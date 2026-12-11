@@ -21,6 +21,7 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -33,6 +34,7 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Message;
@@ -154,6 +156,7 @@ public class TestVertexProvider extends TestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
+		TestResources.closeAll();
 		_server.stop(0);
 		if (_service != null) {
 			LLMProviderServiceFixture.stop(_service);
@@ -268,7 +271,7 @@ public class TestVertexProvider extends TestCase {
 	 */
 	public void testRequiredRefusedWithoutRequest() throws Exception {
 		try {
-			provider("tool-choice='auto'").createProvider().stream(request(ToolChoice.REQUIRED, Map.of()),
+			TestResources.closeAfterTest(provider("tool-choice='auto'").createProvider()).stream(request(ToolChoice.REQUIRED, Map.of()),
 				event -> {
 					// Not observed.
 				});
@@ -392,7 +395,7 @@ public class TestVertexProvider extends TestCase {
 		_status = status;
 		_responseBody = body;
 		try {
-			provider("").createProvider().stream(request(null, Map.of()), event -> {
+			TestResources.closeAfterTest(provider("").createProvider()).stream(request(null, Map.of()), event -> {
 				// Not observed.
 			});
 			fail("An error response must fail the request.");
@@ -404,7 +407,7 @@ public class TestVertexProvider extends TestCase {
 
 	private List<StreamEvent> stream(VertexProviderConfig provider, ProviderRequest request) throws Exception {
 		List<StreamEvent> events = new ArrayList<>();
-		provider.createProvider().stream(request, events::add);
+		TestResources.closeAfterTest(provider.createProvider()).stream(request, events::add);
 		return events;
 	}
 
@@ -450,7 +453,9 @@ public class TestVertexProvider extends TestCase {
 			+ " config:interface='" + VertexProviderConfig.Config.class.getName() + "'"
 			+ " class='" + VertexProviderConfig.class.getName() + "' name='test'"
 			+ " base-url='" + baseUrl + "' project='my-project' location='eu'"
-			+ " api-key='unencrypted:vertex-key'" + models + " " + attributes + ">" + content + "</provider>";
+			+ models + " " + attributes + ">"
+			+ FixedSecretSource.element(VertexProviderConfig.Config.API_KEY, "vertex-key")
+			+ content + "</provider>";
 		return (LLMProviderConfig.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 	}
 

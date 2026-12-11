@@ -5,7 +5,7 @@
  */
 package test.com.top_logic.layout.view.form;
 
-import static com.top_logic.model.search.expr.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT;
+import static com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -52,6 +52,7 @@ import com.top_logic.layout.react.control.table.CommitRowArguments;
 import com.top_logic.layout.react.control.table.DiscardRowArguments;
 import com.top_logic.layout.react.control.table.SelectRowArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -915,6 +916,16 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		@Override
 		public void closeDialogsAbove(DialogHandle dialog) {
 			// Not used.
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return List.of();
+		}
+
+		@Override
+		public void closeAllDialogs(DialogResult<Void> result) {
+			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
 		}
 	}
 

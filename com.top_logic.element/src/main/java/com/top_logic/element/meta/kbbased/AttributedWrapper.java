@@ -16,7 +16,7 @@ import com.top_logic.tool.boundsec.wrap.AbstractBoundWrapper;
  * 
  * @author    <a href=mailto:fma@top-logic.com>fma</a>
  */
-public class AttributedWrapper extends AbstractBoundWrapper implements AttributedObject, PersistentTLScope {
+public class AttributedWrapper extends AbstractBoundWrapper implements AttributedObject {
 
 	/**
 	 * @see KnowledgeItemImpl#createWrapper(KnowledgeItem)

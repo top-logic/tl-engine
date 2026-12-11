@@ -24,6 +24,7 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
@@ -45,6 +46,7 @@ import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.FieldDisplay;
 import com.top_logic.layout.configedit.I18NConstants;
 import com.top_logic.layout.configedit.PolymorphicItemControl;
+import com.top_logic.layout.configedit.PolymorphicOptions;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -55,6 +57,7 @@ import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.ControlState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.util.Resources;
@@ -325,6 +328,51 @@ public class TestConfigFormControl extends TestCase {
 
 		@Name(ENTRIES)
 		java.util.List<FormatEntry> getEntries();
+	}
+
+	/** A functional interface, implemented by a Java class or by a static method. */
+	public interface Check {
+
+		/** Whether the given value is accepted. */
+		boolean accept(Object value);
+	}
+
+	/** {@link Check} implemented by a Java class. */
+	public static class AcceptAll implements Check {
+		@Override
+		public boolean accept(Object value) {
+			return true;
+		}
+	}
+
+	/** {@link Check} implemented by a static method. */
+	public static boolean acceptNone(Object value) {
+		return false;
+	}
+
+	/** Reference to {@link #acceptNone(Object)}. */
+	private static final String ACCEPT_NONE =
+		TestConfigFormControl.class.getName() + MethodReference.SEPARATOR + "acceptNone";
+
+	/** An entry of {@link CheckEntriesConfig#getEntries()} with a {@link Check}. */
+	public interface CheckEntry extends ListEntry {
+
+		/** Property name for {@link #getCheck()}. */
+		String CHECK = "check";
+
+		@Name(CHECK)
+		PolymorphicConfiguration<? extends Check> getCheck();
+	}
+
+	/** A keyed collection, whose entries are pending until confirmed, with a {@link Check} each. */
+	public interface CheckEntriesConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getEntries()}. */
+		String ENTRIES = "entries";
+
+		@Name(ENTRIES)
+		@Key(ListEntry.TITLE)
+		java.util.List<CheckEntry> getEntries();
 	}
 
 	/** Marker interface for the polymorphic handler implementations, for the type-selector tests. */
@@ -1113,6 +1161,33 @@ public class TestConfigFormControl extends TestCase {
 		assertNotNull("The entry must still be pending.", findButton(form, label(I18NConstants.CONFIRM_ENTRY)));
 	}
 
+	/**
+	 * The type selector of a confirmed entry shows the static method that was selected after a Java
+	 * class while the entry was pending: the entry is rendered again when it is confirmed, and its
+	 * selector is derived from the value.
+	 */
+	public void testConfirmedEntryShowsTheMethodSelectedAfterAClass() {
+		CheckEntriesConfig config = TypedConfiguration.newConfigItem(CheckEntriesConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+		click(findButton(form, label(I18NConstants.EDIT)));
+		click(findAddButton(form));
+		String methodKey = PolymorphicOptions.keyFor(MethodReference.class);
+
+		findTypeFieldModel(form).setValue(PolymorphicOptions.keyFor(AcceptAll.class));
+		findTypeFieldModel(form).setValue(methodKey);
+		fieldOf(form, MethodReference.Config.METHOD).setValue(ACCEPT_NONE);
+		pendingKeyField(form).setValue("entry");
+		click(findButton(form, label(I18NConstants.CONFIRM_ENTRY)));
+
+		assertEquals(methodKey, findTypeFieldModel(form).getValue());
+		assertEquals(ACCEPT_NONE, fieldOf(form, MethodReference.Config.METHOD).getValue());
+
+		assertNull(applyRefusal(form));
+		PolymorphicConfiguration<? extends Check> check = config.getEntries().get(0).getCheck();
+		assertEquals(MethodReference.class, check.getImplementationClass());
+		assertEquals(ACCEPT_NONE, ((MethodReference.Config<?>) check).getMethod());
+	}
+
 	/** Confirming the entry clears the way: Apply then goes through and keeps the entry. */
 	public void testApplyProceedsOnceTheEntryIsConfirmed() {
 		KeyedCollectionConfig config = TypedConfiguration.newConfigItem(KeyedCollectionConfig.class);
@@ -1164,6 +1239,18 @@ public class TestConfigFormControl extends TestCase {
 		assertNotNull("Edit mode offers Apply.", findButton(form, label(I18NConstants.APPLY)));
 		assertNotNull("Edit mode offers Cancel.", findButton(form, label(I18NConstants.CANCEL)));
 		assertNull("Edit mode does not offer Edit again.", findButton(form, label(I18NConstants.EDIT)));
+	}
+
+	/** Edit asks the form to take the keyboard focus, so that the user types right away. */
+	public void testEditFocusesTheForm() {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+		String focus = "\"" + ControlState.FOCUS__PROP + "\":";
+		assertFalse("No focus without Edit.", form.stateAsJSON().contains(focus));
+
+		click(findButton(form, label(I18NConstants.EDIT)));
+
+		assertTrue("Edit requests the focus.", form.stateAsJSON().contains(focus));
 	}
 
 	/** Typing while editing does not reach the item until Apply. */

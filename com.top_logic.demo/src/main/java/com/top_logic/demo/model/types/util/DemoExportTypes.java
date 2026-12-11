@@ -94,7 +94,7 @@ public class DemoExportTypes extends AbstractExcelExportHandler {
 				continue;
 			}
 			String attributeName = attribute.getName();
-			Object attributeValue = exportedObject.getValue(attributeName);
+			Object attributeValue = exportedObject.tValueByName(attributeName);
 
 			String valueLabel;
 			if (attributeValue != null) {

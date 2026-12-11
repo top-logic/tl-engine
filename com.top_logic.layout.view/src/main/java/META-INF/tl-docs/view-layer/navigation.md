@@ -1,5 +1,5 @@
 ---
-description: Read before building navigation in a .view.xml - <adaptive-detail> master-detail, <tile-stack> drill-down with <frame> / <frame-ref> declarations and <navigate-push frame>, <wizard> multi-step flows, object navigation with display targets, <show-object> / <show-view>, and URL routing.
+description: Read before building navigation in a .view.xml - <adaptive-detail> master-detail, <tile-stack> drill-down with <frame> / <frame-ref> declarations, <navigate-push frame> and <frame follow>, <display-switch> arranging the same views differently for wide and narrow windows, <wizard> multi-step flows, object navigation with display targets, <show-object> / <show-view>, and URL routing.
 order: 70
 ---
 
@@ -77,6 +77,7 @@ A plain `<split-panel>` adapts as well, but only by its arrangement: on a `COMPA
 - **Pop**: `<navigate-pop>` drops the top frame, `<navigate-pop-to depth="1">` truncates to a given depth. Each of the two is a `ViewCommand` *and*, under the same tag, a `ViewAction` (`NavigatePopAction` / `NavigatePopToAction`) — the command delegates to the action, and the tag is resolved per list type, so the same `<navigate-pop/>` names the command in a `<commands>` list and the action in a `<generic-command>` chain. Leaving a frame is therefore the last step of a longer command: `<generic-command><execute-script .../><navigate-pop/></generic-command>` deletes the displayed object and then leaves the frame that displayed it. Neither has a result: the actions after them work with the same arguments of the chain.
 - **The path inside a frame**: `<tile-stack bind-path-to="navPath">` registers the stack's own path channel under that name in every mounted frame's context, so a frame view declaring `<channel name="navPath"/>` reads the live path — the declaration is pre-bound and not instantiated locally. `<derived-channel name="depth" inputs="navPath" expr="$navPath.size()"/>` turns it into the frame's depth, which a command with `inputs="depth"` tests via `<executability><visible-if expr="$depth > 0"/></executability>`: that is how a Back button hides itself on the initial frame and shows on every pushed one. Without `bind-path-to` a frame sees only the parameters it was pushed with.
 - **Channels shared with every frame**: `<tile-stack><bindings><bind channel="services" to="services"/></bindings>…</tile-stack>` registers a channel of the enclosing view in every mounted frame, under the name `channel` - the same `<bind>` as in a [`<view-ref>`](doc:view-layer/channels#embedding-a-view-view-ref-and-bind). Unlike a frame parameter it is live: a value a pushed frame writes reaches the frames it covers, which stay alive meanwhile. That is how the services view of the administration (`admin/system/services.view.xml`) lets the detail frame of a service refresh the service table of the overview frame it came from.
+- **A frame following a channel**: `<frame id="document" follow="document" route="document/:document" view="documents/document.view.xml">` (`FrameRouteConfig#getFollow`) opens its frame whenever the channel `document` of the view declaring the stack takes a value, with no `<navigate-push>` in the view that writes it - a list displayed as the `initial` view, say, whose selection reaches that channel through the stack's `<bindings>`. The frame is placed like a push: on the nearest frame of the path, from the top, whose declaration has this one as successor (the initial view for a declaration directly inside the stack); the frames above that one are left, and a frame of this declaration on top is replaced by the one of the new value. An empty channel leaves the frame and everything above it. The channel follows the path in turn: leaving the frame - a crumb, a `<navigate-pop>`, a navigation replacing the path - empties it, a frame restored from the URL writes its parameter value into it, and a value the channel holds when the stack is displayed opens the frame right away. The value becomes the frame parameter named like the channel; `follow="selection as document"` hands it to the parameter `document` instead. That parameter must be the only one of the frame apart from path parameters, and a frame without a route still declares it (`<param name="document"/>`). Mind the names when the followed channel is also shared through `<bindings>`: a binding registers its channel in every frame, and a frame with a parameter of the same name fails to build (a duplicate channel name). Bind the list's own channel under a name of its own (`<bind channel="selection" to="document"/>`), or rename the parameter with `as`.
 - `<tile-breadcrumb path="navPath">` reads the same channel and renders a crumb per frame; clicking a crumb truncates the path. Wrapping the breadcrumb in `<slot-content to="appbar-content">` raises it to the app bar instead of showing it inside the frame.
 - A trail over any other path is a `<breadcrumb path="location" label="$entry.get(…)"/>` (`BreadcrumbElement`): its channel holds the list of places from the outermost to the current one, each entry before the current one is a link, and clicking it writes the path up to that entry back to the channel. The `label` script sees an entry as `$entry`; without it an entry shows its own label. The View Designer shows the trail of view files it navigated through this way.
 - A frame's parameters are a snapshot, not live channels: `TileFrame` is the id of its declaration, the view reference, the label, and the parameter values captured at push time, which become the mounted view's channels. The path channel a `bind-path-to` adds is the exception — that one is the stack's own.
@@ -101,6 +102,50 @@ A plain `<split-panel>` adapts as well, but only by its arrangement: on a `COMPA
 `<tile-stack>` holds one frame per stack position (`ReactTileStackControl`): the `initial` view, followed by the frames of the path channel. The frame at the end of the path is the displayed one; the frames it covers keep their control tree and their layout box (`.tl-tile-stack__frame[data-tl-state~="covered"]` takes them out of the flow at the size of the stack and makes them invisible). Returning to a frame - a breadcrumb click, a `<navigate-pop>` - therefore shows it as the user left it: the selected tab, the selected table row, the values being edited and the scroll offsets included. A path change keeps the frames of the longest common prefix and disposes the ones it drops, so a path reconstructed from a URL keeps the frames it names (`TileFrame` compares by view, label and params). A covered frame is rendered but not seen, and the stack reports only the active frame as `visibleChildren()`: the URL is composed from the participants below the visible children, and only those take up a route of an adopted URL, so a tab bar inside a covered frame neither names its tab in the address nor is offered the segment meant for the tab bar of the frame on top.
 
 The hiding sits on a wrapper element the stack renders itself: a frame's content renders its own root element, and a style set on that from the outside is overwritten the next time the content re-renders.
+
+## Different arrangements per display class: `<display-switch>`
+
+`<display-switch>` (`DisplaySwitchElement`) shows its `<regular>` content while the window has the `REGULAR` display class and its `<compact>` content while it has the `COMPACT` one (a browser window up to 768 px wide). Only the content of the current class is built; when the class changes - a window resized across the breakpoint, a tablet rotated - the other content is built and the shown one is disposed, together with whatever it contributed to a `<slot>`. The channels of the enclosing view keep their values, so the other arrangement shows the same selection.
+
+It is meant for a page that arranges several views side by side in a wide window and needs a different navigation between them on a phone. The functional content - the list with its commands, the form with its commands, the preview - is written once, in views of its own, and each arrangement includes them with [`<view-ref>`](doc:view-layer/channels#embedding-a-view-view-ref-and-bind), connected through the channels of the enclosing view. The narrow arrangement typically is a `<tile-stack>` whose `initial` view is the list and whose frame follows its selection (`follow`, see above), so the list needs no command of its own for the narrow window:
+
+```xml
+<view>
+	<channels>
+		<channel name="document"/>
+		<channel name="navPath"/>
+	</channels>
+	<display-switch>
+		<regular>
+			<split-panel orientation="horizontal" resizable="true">
+				<panes>
+					<pane size="30" unit="%">
+						<view-ref view="documents/list.view.xml"><bind channel="selection" to="document"/></view-ref>
+					</pane>
+					<pane size="70" unit="%">
+						<view-ref view="documents/preview.view.xml"><bind channel="document" to="document"/></view-ref>
+					</pane>
+				</panes>
+			</split-panel>
+		</regular>
+		<compact>
+			<stack>
+				<tile-breadcrumb path="navPath"/>
+				<tile-stack initial="documents/list.view.xml" path="navPath">
+					<bindings><bind channel="selection" to="document"/></bindings>
+					<frame id="document" follow="document" route="document/:document" view="documents/preview.view.xml">
+						<param name="document" expr="objectId($document)" reverse="$value.objectResolve(`demo.documents:Document`)"/>
+					</frame>
+				</tile-stack>
+			</stack>
+		</compact>
+	</display-switch>
+</view>
+```
+
+The list view declares the channel `selection` and writes its selected document there; in the wide arrangement the `<view-ref>` binds it to `document`, in the narrow one the stack binding does, and the followed frame receives the document as its parameter `document` - a parameter of the frame, which a binding named `document` would collide with. Further frames nested in the followed one (the properties and the preview of the document, pushed from tiles of a `<dashboard>`) take the document as a path parameter (`<param name="document"/>`), so the address names it once. A breadcrumb meant for a page that is also an entry point of its own stands above the stack rather than in the app bar (`<slot-content to="appbar-content">`), because without the app shell there is no app bar to receive it. The demo is `demo/pdf-demo.view.xml` in `com.top_logic.demo.react`.
+
+For one selector and one detail, `<adaptive-detail>` (see above) does all of this by itself - a split or a drawer in a wide window, a drill-in in a narrow one - and needs no `<display-switch>`. Use the switch where the arrangements differ in more than that: several detail views, a dashboard in between, or a wide arrangement of nested splits. A horizontal `<split-panel>` stacks its panes on a narrow screen anyway (see [split panels](doc:view-layer/layout#panes-the-user-resizes-split-panel)); the switch is for a page where all panes below each other would not do.
 
 ## Multi-step flows with `<wizard>`
 

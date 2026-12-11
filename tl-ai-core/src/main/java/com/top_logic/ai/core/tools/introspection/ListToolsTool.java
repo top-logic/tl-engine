@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
@@ -29,7 +30,7 @@ import com.top_logic.ai.core.tools.interaction.SkillTool;
  * <p>
  * <b>Self-inspection only.</b> It answers "what is in <em>my</em> toolset", never "what does this
  * application have". The second question is registry-wide inspection, stays behind
- * {@link ToolGroups#AGENT_META} in {@code TL_agenticAuthoring}, and is a different subject that the
+ * {@link ToolGroups#AGENT_META} in {@code tl-agentic-authoring}, and is a different subject that the
  * output keeps apart in so many words.
  * </p>
  *
@@ -71,7 +72,7 @@ public class ListToolsTool implements Tool {
 
 	private final String _agentName;
 
-	private final List<Tool> _ownTools;
+	private final Supplier<List<Tool>> _ownTools;
 
 	private final List<SkillDefinition> _skills;
 
@@ -98,10 +99,27 @@ public class ListToolsTool implements Tool {
 	 */
 	public ListToolsTool(String agentName, List<Tool> ownTools, List<SkillDefinition> skills,
 			SkillTool skillTool) {
+		this(agentName, constant(List.copyOf(ownTools)), skills, skillTool);
+	}
+
+	/**
+	 * Creates the self-inspection tool of one agent whose own tools grow while it runs, e.g. by the
+	 * tools of an MCP server the person signs in at.
+	 *
+	 * @param ownTools
+	 *        Asked at every call for the tools the agent carries without loading anything, see
+	 *        {@link #ListToolsTool(String, List, List, SkillTool)}.
+	 */
+	public ListToolsTool(String agentName, Supplier<List<Tool>> ownTools, List<SkillDefinition> skills,
+			SkillTool skillTool) {
 		_agentName = agentName;
-		_ownTools = List.copyOf(ownTools);
+		_ownTools = ownTools;
 		_skills = List.copyOf(skills);
 		_skillTool = skillTool;
+	}
+
+	private static Supplier<List<Tool>> constant(List<Tool> tools) {
+		return () -> tools;
 	}
 
 	@Override
@@ -179,7 +197,7 @@ public class ListToolsTool implements Tool {
 		usable.add(name());
 		List<String> withheld = new ArrayList<>();
 		List<String> idle = new ArrayList<>();
-		for (Tool tool : _ownTools) {
+		for (Tool tool : _ownTools.get()) {
 			String reason = capabilities.unusableReason(tool);
 			if (reason != null) {
 				withheld.add("- `" + tool.name() + "` - " + reason + ".");

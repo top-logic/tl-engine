@@ -137,7 +137,7 @@ public class TestSecurityContextFactory extends TestCase {
 		List<ApprovalRequest> asked = new ArrayList<>();
 		ApprovalCallback approval = request -> {
 			asked.add(request);
-			return new ApprovalResult.Approved();
+			return new ApprovalResult.Approved(null);
 		};
 
 		AgentLoop loop = new AgentLoop(params(), provider, catalog);

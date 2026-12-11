@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.table;
 
+import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,7 +14,6 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.annotate.ui.ValueColor;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.table.Column;
 import com.top_logic.table.impl.DelegatingColumn;
 
@@ -36,51 +36,42 @@ public final class ColumnHeader {
 	/**
 	 * The heading without a color role and without a CSS class of its own.
 	 */
-	public static final ColumnHeader NONE = new ColumnHeader(null, null, List.of(), new Object[0]);
+	public static final ColumnHeader NONE = new ColumnHeader(null, null, List.of());
 
-	/** The script computing the role, {@code null} for none. */
-	private final QueryExecutor _role;
+	/** The function computing the role, {@code null} for none. */
+	private final Supplier<Object> _role;
 
-	/** The script computing the class, {@code null} for none. */
-	private final QueryExecutor _cssClass;
+	/** The function computing the class, {@code null} for none. */
+	private final Supplier<Object> _cssClass;
 
-	/** The channels whose values lead the arguments of the scripts. */
+	/** The channels whose values the functions read. */
 	private final List<ViewChannel> _channels;
 
-	/** The values the scripts receive behind the values of the {@link #_channels}. */
-	private final Object[] _supplied;
-
-	private ColumnHeader(QueryExecutor role, QueryExecutor cssClass, List<ViewChannel> channels,
-			Object[] supplied) {
+	private ColumnHeader(Supplier<Object> role, Supplier<Object> cssClass, List<ViewChannel> channels) {
 		_role = role;
 		_cssClass = cssClass;
 		_channels = channels;
-		_supplied = supplied;
 	}
 
 	/**
-	 * The heading whose role and class the given scripts compute from the values of the given
+	 * The heading whose role and class the given functions compute from the values of the given
 	 * channels.
 	 *
 	 * @param role
-	 *        The compiled script computing the color role, see
-	 *        {@link AbstractColumnDeclaration#valueColor(Object)}; {@code null} for none.
+	 *        The function computing the color role from the current values of the given channels,
+	 *        see {@link AbstractColumnDeclaration#valueColor(Object)}; {@code null} for none.
 	 * @param cssClass
-	 *        The compiled script computing the CSS class, see
-	 *        {@link AbstractColumnDeclaration#cssClass(Object)}; {@code null} for none.
+	 *        The function computing the CSS class from the current values of the given channels,
+	 *        see {@link AbstractColumnDeclaration#cssClass(Object)}; {@code null} for none.
 	 * @param inputs
-	 *        The channels whose current values lead the arguments of the scripts.
-	 * @param supplied
-	 *        The values the scripts receive behind the values of the channels, fixed for the
-	 *        heading, e.g. the object a dynamic column stands for.
-	 * @return {@link #NONE} where neither script is given.
+	 *        The channels whose current values the functions read.
+	 * @return {@link #NONE} where neither function is given.
 	 */
-	public static ColumnHeader of(QueryExecutor role, QueryExecutor cssClass, List<ViewChannel> inputs,
-			Object... supplied) {
+	public static ColumnHeader of(Supplier<Object> role, Supplier<Object> cssClass, List<ViewChannel> inputs) {
 		if (role == null && cssClass == null) {
 			return NONE;
 		}
-		return new ColumnHeader(role, cssClass, List.copyOf(inputs), supplied);
+		return new ColumnHeader(role, cssClass, List.copyOf(inputs));
 	}
 
 	/**
@@ -91,7 +82,7 @@ public final class ColumnHeader {
 		if (_role == null) {
 			return null;
 		}
-		return AbstractColumnDeclaration.valueColor(_role.execute(ChannelInputs.arguments(_channels, _supplied)));
+		return AbstractColumnDeclaration.valueColor(_role.get());
 	}
 
 	/**
@@ -102,7 +93,7 @@ public final class ColumnHeader {
 		if (_cssClass == null) {
 			return null;
 		}
-		return AbstractColumnDeclaration.cssClass(_cssClass.execute(ChannelInputs.arguments(_channels, _supplied)));
+		return AbstractColumnDeclaration.cssClass(_cssClass.get());
 	}
 
 	/**

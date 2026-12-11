@@ -8,7 +8,6 @@ package com.top_logic.knowledge.wrap;
 import java.io.IOError;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.Reader;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -23,8 +22,6 @@ import com.top_logic.basic.TLID;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.convert.FormatConverterFactory;
-import com.top_logic.convert.converters.FormatConverter;
 import com.top_logic.dob.attr.NextCommitNumberFuture;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.util.MetaObjectUtils;
@@ -41,8 +38,6 @@ import com.top_logic.knowledge.indexing.IndexingService;
 import com.top_logic.knowledge.objects.DCMetaData;
 import com.top_logic.knowledge.objects.KOAttributes;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.objects.LifecycleAttributes;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
@@ -50,8 +45,6 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.tool.boundsec.BoundHelper;
-import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.wrap.AbstractBoundWrapper;
 import com.top_logic.util.error.TopLogicException;
 
@@ -91,6 +84,14 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 
 	/** Full qualified name of the {@link TLType} of a {@link Document}. */
 	public static final String DOCUMENT_TYPE = "tl.folder:Document";
+
+	/**
+	 * Name of the derived attribute of {@link #DOCUMENT_TYPE} holding the content of the current
+	 * version of the document.
+	 *
+	 * @see #getData()
+	 */
+	public static final String CONTENT_ATTR = "content";
 
 	/**
 	 * Resolves {@link #DOCUMENT_TYPE}.
@@ -139,6 +140,30 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
     }
 
 	/**
+	 * The name of the data source holding the content of this document.
+	 * 
+	 * @return The data source name, or <code>null</code> if this document has no physical
+	 *         resource.
+	 */
+	public String getDSN() {
+		return tGetDataString(KOAttributes.PHYSICAL_RESOURCE);
+	}
+
+	/**
+	 * The physical representation of this document.
+	 * 
+	 * @return The {@link DataAccessProxy} of {@link #getDSN()}, or <code>null</code> if this
+	 *         document has no physical resource.
+	 */
+	public DataAccessProxy getDAP() throws DatabaseAccessException {
+		String dsn = getDSN();
+		if (dsn == null) {
+			return null;
+		}
+		return new DataAccessProxy(dsn);
+	}
+
+	/**
 	 * Method returns the content of the represented document.
 	 * 
 	 * @return The content of the document. Must be {@link InputStream#close() closed} after
@@ -147,51 +172,31 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	public InputStream getContent() throws DatabaseAccessException {
 		DataAccessProxy theDap = getDAP();
 		if (theDap != null && theDap.exists() && theDap.isEntry()) {
-			return dap.getEntry(String.valueOf(getVersionNumber()));
+			return theDap.getEntry(String.valueOf(getVersionNumber()));
 		} else {
 			return null;
 		}
 	}
 
-	@Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		super.generateFullText(buffer);
-        addDocumentContent(buffer);
-    }
-
 	/**
-	 * Converts the content of this document to character like content and adds it to the given
-	 * {@link FullTextBuBuffer}.
+	 * The content of the current version of this document as {@link BinaryData} with the name and
+	 * content type of this document.
+	 *
+	 * <p>
+	 * Value of the derived attribute {@link #CONTENT_ATTR}.
+	 * </p>
+	 *
+	 * @return This document, or <code>null</code>, if it has no physical representation.
+	 *
+	 * @see #exists()
 	 */
-	protected void addDocumentContent(FullTextBuBuffer buffer) {
-		try {
-            if (exists()) {
-				String mimeType = getContentType();
-                FormatConverterFactory factory = FormatConverterFactory.getInstance();
-                FormatConverter converter = factory.getFormatConverter(mimeType);
-                if(converter != null) {
-					try (InputStream content = getStream()) {
-						try (Reader reader = converter.convert(content, mimeType)) {
-							buffer.add(reader);
-						}
-					}
-                }else {
-					Logger.info("Unable to find a matching format converter for the document ('" + getName() + "').",
-						Document.class);
-                }
-            }
-            else {
-				Logger.info("Document does not exist yet: " + this + " | DAP: " + getDAP(), Document.class);
-            }
-        }
-        catch (Exception ex) {
-			Logger.error("Failed to resolve full text: " + this, ex, Document.class);
-        }
+	public BinaryData getData() {
+		return exists() ? this : null;
 	}
 
 	/**
 	 * Updates this document.
-	 * 
+	 *
 	 * This method takes care of the physical existence of the document. If it's not present in the
 	 * data source, it'll be created with the given data, if it exists, the entry will be updated
 	 * using the {@link DataAccessProxy#putEntry(InputStream)} method.
@@ -298,7 +303,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	public Person getUpdater() {
 		final Revision updateRevision = getUpdateRevision();
-		return WrapperHistoryUtils.getWrapper(updateRevision, this).getModifier();
+		return WrapperHistoryUtils.getWrapper(updateRevision, this).tLastModifier();
 	}
 
 	/**
@@ -314,7 +319,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	private Revision getUpdateRevision() {
 		final Long updateRevisionNumber = getUpdateRevisionNumber();
-		return getKnowledgeBase().getHistoryManager().getRevision(updateRevisionNumber);
+		return tKnowledgeBase().getHistoryManager().getRevision(updateRevisionNumber);
 	}
 
 	/**
@@ -455,7 +460,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	public boolean exists() {
         DataAccessProxy theDAP = getDAP();
-		if (dap == null) {
+		if (theDAP == null) {
 			return false;
 		}
 
@@ -572,36 +577,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
         return false;
     }
     
-    /**
-     * @see com.top_logic.knowledge.wrap.Wrapper#getValue(java.lang.String)
-     */
-    @Override
-	public Object getValue(String aKey) {
-        if ("changed".equals(aKey)) {
-            try {
-				return tGetDataLong(LifecycleAttributes.MODIFIED);
-            }
-            catch (Exception ex) {
-                Logger.error("Unable to get value for key '" + aKey + "'!", ex, this);
-
-                return (null);
-            }
-        }
-        else if ("size".equals(aKey)) {
-            try {
-				return (this.getSize());
-            }
-            catch (Exception ex) {
-                Logger.error("Unable to get value for key '" + aKey + "'!", ex, this);
-
-                return (null);
-            }
-        }
-        else {
-            return (super.getValue(aKey));
-        }
-    }
-
     /**
 	 * Create a new Document with the specified name, physical resource, and size 0.
 	 * 
@@ -732,17 +707,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	public long getSize() {
 		return tGetDataLongValue(SIZE);
 	}
-
-    /**
-	 * The {@link WebFolder} which contains the document is a security parent in addition to the
-	 * configured ones.
-	 * 
-	 * @see com.top_logic.tool.boundsec.wrap.BoundWrapper#getSecurityParents()
-	 */
-    @Override
-	public Collection<? extends BoundObject> getSecurityParents() {
-		return BoundHelper.withSecurityParent(super.getSecurityParents(), WebFolder.getWebFolder(this));
-    }
 
 	/**
 	 * Returns the {@link DocumentVersion} corresponding to the content of this document.

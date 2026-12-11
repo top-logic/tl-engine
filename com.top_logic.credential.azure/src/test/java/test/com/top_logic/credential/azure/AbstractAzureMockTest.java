@@ -21,7 +21,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import junit.framework.Test;
+import junit.framework.TestCase;
+
+import test.com.top_logic.basic.CustomPropertiesDecorator;
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.TestSetupDecorator;
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -34,6 +41,9 @@ import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretStore;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.module.BasicRuntimeModule;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.credential.azure.AzureRuntime;
 
 /**
  * Base class for tests against a mock of Azure endpoints (managed identity endpoints, Key Vault).
@@ -42,12 +52,6 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 public abstract class AbstractAzureMockTest extends AbstractTypedConfigurationTestCase {
 
 	private static final String ROOT_TAG = "config";
-
-	static {
-		// Read once by the Azure SDK, when it first creates an HTTP client.
-		System.setProperty(com.azure.core.util.Configuration.PROPERTY_AZURE_HTTP_CLIENT_IMPLEMENTATION,
-			ImdsRedirectHttpClientProvider.class.getName());
-	}
 
 	/**
 	 * Path of the token endpoint of the instance metadata service.
@@ -76,7 +80,7 @@ public abstract class AbstractAzureMockTest extends AbstractTypedConfigurationTe
 	/**
 	 * A request received by the mock server.
 	 */
-	static final class Received {
+	public static final class Received {
 
 		final String _path;
 
@@ -103,7 +107,7 @@ public abstract class AbstractAzureMockTest extends AbstractTypedConfigurationTe
 	/**
 	 * Response of a mock endpoint.
 	 */
-	interface Responder {
+	public interface Responder {
 		/**
 		 * @param count
 		 *        Number of the request to this endpoint, starting with 1.
@@ -133,14 +137,14 @@ public abstract class AbstractAzureMockTest extends AbstractTypedConfigurationTe
 		_baseUrl = "http://localhost:" + _server.getAddress().getPort();
 		_server.createContext("/", this::handle);
 		_server.start();
-		ImdsRedirectHttpClientProvider.setTarget(_baseUrl);
+		ImdsRedirect.setTarget(_baseUrl);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
 		_server.stop(0);
 		_executor.shutdownNow();
-		ImdsRedirectHttpClientProvider.setTarget(null);
+		ImdsRedirect.setTarget(null);
 		super.tearDown();
 	}
 
@@ -198,7 +202,7 @@ public abstract class AbstractAzureMockTest extends AbstractTypedConfigurationTe
 	 * Redirects the requests to the instance metadata service to the given base URL.
 	 */
 	protected static void redirectImds(String baseUrl) {
-		ImdsRedirectHttpClientProvider.setTarget(baseUrl);
+		ImdsRedirect.setTarget(baseUrl);
 	}
 
 	/**
@@ -266,6 +270,32 @@ public abstract class AbstractAzureMockTest extends AbstractTypedConfigurationTe
 				assertTrue("Revealed in message key: " + key, !key.contains(text));
 			}
 		}
+	}
+
+	/**
+	 * The suite of the given test class, running with the {@link AzureRuntime} of the tests.
+	 */
+	protected static Test suite(Class<? extends TestCase> testClass) {
+		return suite(testClass, new BasicRuntimeModule<?>[0]);
+	}
+
+	/**
+	 * The suite of the given test class, running with the {@link AzureRuntime} of the tests and
+	 * the given services.
+	 */
+	protected static Test suite(Class<? extends TestCase> testClass, BasicRuntimeModule<?>... services) {
+		BasicRuntimeModule<?>[] modules = new BasicRuntimeModule<?>[services.length + 2];
+		modules[0] = ResourcesModule.Module.INSTANCE;
+		System.arraycopy(services, 0, modules, 1, services.length);
+		modules[services.length + 1] = AzureRuntime.Module.INSTANCE;
+		return ModuleTestSetup.setupModule(ServiceTestSetup.createSetup(testConfiguration(), testClass, modules));
+	}
+
+	/**
+	 * The configuration of the tests, see <code>AbstractAzureMockTest.properties.config.xml</code>.
+	 */
+	protected static TestSetupDecorator testConfiguration() {
+		return CustomPropertiesDecorator.newDecorator(AbstractAzureMockTest.class, true);
 	}
 
 	@Override

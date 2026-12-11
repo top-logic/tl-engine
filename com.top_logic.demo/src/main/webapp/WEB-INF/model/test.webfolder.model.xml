@@ -58,8 +58,9 @@
 				>
 					<annotations>
 						<folder>
-							<value class="com.top_logic.model.search.providers.AttributeValueLocatorByExpression"
-								expr="x -> $x.container().get(`test.webfolder:Context#folder`)"
+							<value
+								locate-attribute-value="x -> $x.container().get(`test.webfolder:Context#folder`)"
+								without-security="true"
 							/>
 						</folder>
 					</annotations>

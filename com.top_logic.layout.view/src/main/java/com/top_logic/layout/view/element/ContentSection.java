@@ -69,7 +69,7 @@ public final class ContentSection {
 		String icon = config.getIcon();
 		return new ContentSection(config.getId(), config.getLabel(), StringServices.isEmpty(icon) ? null : icon,
 			UnitAccess.create(context, config.getAccessControl()),
-			UnitVisibility.create(config.getVisibility()),
+			UnitVisibility.create(context, config.getVisibility()),
 			config.getChildren().stream()
 				.map(context::getInstance)
 				.collect(Collectors.toList()));
@@ -159,7 +159,7 @@ public final class ContentSection {
 	 */
 	public ReactControl createContent(ViewContext contentContext) {
 		return AccessChecks.guard(_access, UnitVisibility.bind(_visibility, contentContext), contentContext,
-			ctx -> ContentControls.toControl(_children, ctx));
+			ctx -> ContentControls.toControl(_children, ctx, _id));
 	}
 
 }

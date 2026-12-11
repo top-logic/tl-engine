@@ -99,26 +99,139 @@
 			give to the members of the "user" group; the project member and project administrator
 			roles that the role rules below give to the members and the administrators of a project,
 			on that project only; the project manager role that a role rule below gives to the members
-			of the "DemoProjectManagers" group on the security root; the chart reader role that
+			of the "user" group on the security root; the chart reader role that
 			makes the sales and purchases of the chart demo visible to a visitor without an account,
-			granted by a role rule below as well; and the ticket watcher and project path viewer
-			roles of the ticket-watcher scenario, see the grants and role rules below.
+			granted by a role rule below as well; the ticket watcher and project path viewer
+			roles of the ticket-watcher scenario, see the grants and role rules below; and the leave
+			approver and leave requester roles of the leave request workflow
+			(WEB-INF/workflow/LeaveRequest.bpmn.xml), which the process engine gives to the actors of
+			the steps "Antrag prüfen" and "Ablehnung ansehen" on the leave request while the step is
+			active, see the grants on demo.process:LeaveRequest below. The
+			administrator role and the notifier role, granted the operation "ExternalCommunication" on
+			the security root, are held by the members of the groups "demoAdministrators" and
+			"demoNotifiers", by the role rules on the security root below. In the same way, the
+			inviter role, granted the operation "ManageInvitations", is held by the members of the
+			group "demoInviters", and the resource reader role, granted the operation
+			"ReadWebResources", by the members of the group "demoResourceReaders".
+			
+			Each role carries its description in its declaration; the administration shows the
+			description as the tooltip of the role.
 		-->
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="demo.react.Administrator"/>
-					<role name="demo.react.AccountReader"/>
-					<role name="demo.react.User"/>
-					<role name="demo.react.ProjectMember"/>
-					<role name="demo.react.ProjectAdmin"/>
-					<role name="demo.react.ProjectManager"/>
-					<role name="demo.react.ChartReader"/>
-					<role name="demo.react.TicketWatcher"/>
-					<role name="demo.react.ProjectPathViewer"/>
-					<role name="demo.react.BaselineReviewer"/>
-					<role name="demo.react.EstimateReader"/>
+					<role name="demo.react.Administrator">
+						<description>
+							<en>Administrator of the application: opens the administration, calls the script functions that read or change the configuration of the application, and manages invitations and registrations. The members of the group "demoAdministrators" hold this role on the security root.</en>
+							<de>Administrator der Anwendung: öffnet die Administration, ruft die Skript-Funktionen auf, die die Konfiguration der Anwendung lesen oder ändern, und verwaltet Einladungen und Registrierungen. Die Mitglieder der Gruppe "demoAdministrators" haben diese Rolle auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
+					<role name="demo.react.Notifier">
+						<description>
+							<en>May call the script functions that reach out of the application, e.g. send an e-mail. The members of the group "demoNotifiers" hold this role on the security root.</en>
+							<de>Darf die Skript-Funktionen aufrufen, die aus der Anwendung hinausreichen, z.B. eine E-Mail versenden. Die Mitglieder der Gruppe "demoNotifiers" haben diese Rolle auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
+					<role name="demo.react.Inviter">
+						<description>
+							<en>May create and send invitations in the administration, but sees no other part of the administration. The members of the group "demoInviters" hold this role on the security root, from which the invitations take it.</en>
+							<de>Darf in der Administration Einladungen erstellen und versenden, sieht aber keinen anderen Teil der Administration. Die Mitglieder der Gruppe "demoInviters" haben diese Rolle auf der Sicherheitswurzel, von der die Einladungen sie übernehmen.</de>
+						</description>
+					</role>
+					<role name="demo.react.ResourceReader">
+						<description>
+							<en>May read files of the web application with the script function webResource(), but call no other administrative function. The members of the group "demoResourceReaders" hold this role on the security root.</en>
+							<de>Darf mit der Skript-Funktion webResource() Dateien der Web-Anwendung lesen, aber keine andere administrative Funktion aufrufen. Die Mitglieder der Gruppe "demoResourceReaders" haben diese Rolle auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
+					<role name="demo.react.AccountReader">
+						<description>
+							<en>Reads all accounts and groups, e.g. to choose a deputy. The members of the group "user" hold this role on every account and every group.</en>
+							<de>Liest alle Konten und Gruppen, z.B. um einen Vertreter auszuwählen. Die Mitglieder der Gruppe "user" haben diese Rolle auf jedem Konto und jeder Gruppe.</de>
+						</description>
+					</role>
+					<role name="demo.react.User">
+						<description>
+							<en>User of the demos: reads, edits, creates and deletes the data of the demo modules and reads units, currencies and workflows. The members of the group "user" hold this role on the security root and on the objects of the demo modules.</en>
+							<de>Benutzer der Demos: liest, bearbeitet, erstellt und löscht die Daten der Demo-Module und liest Einheiten, Währungen und Workflows. Die Mitglieder der Gruppe "user" haben diese Rolle auf der Sicherheitswurzel und auf den Objekten der Demo-Module.</de>
+						</description>
+					</role>
+					<role name="demo.react.ProjectMember">
+						<description>
+							<en>Member of a project: reads the project with its milestones, notes and tickets and edits it, except for its members and administrators. An account listed in the members of a project holds this role on that project.</en>
+							<de>Mitglied eines Projekts: liest das Projekt mit seinen Meilensteinen, Notizen und Tickets und bearbeitet es, außer seinen Mitgliedern und Administratoren. Ein Konto, das unter den Mitgliedern eines Projekts aufgeführt ist, hat diese Rolle auf diesem Projekt.</de>
+						</description>
+					</role>
+					<role name="demo.react.ProjectAdmin">
+						<description>
+							<en>Administrator of a project: edits the whole project, including its members and administrators, and approves its milestones. An account listed in the administrators of a project holds this role on that project.</en>
+							<de>Administrator eines Projekts: bearbeitet das Projekt vollständig, einschließlich seiner Mitglieder und Administratoren, und gibt seine Meilensteine frei. Ein Konto, das unter den Administratoren eines Projekts aufgeführt ist, hat diese Rolle auf diesem Projekt.</de>
+						</description>
+					</role>
+					<role name="demo.react.ProjectManager">
+						<description>
+							<en>May create projects. The members of the group "user" hold this role on the security root, the context in which a project is created.</en>
+							<de>Darf neue Projekte anlegen. Die Mitglieder der Gruppe "user" haben diese Rolle auf der Sicherheitswurzel, dem Kontext, in dem ein Projekt angelegt wird.</de>
+						</description>
+					</role>
+					<role name="demo.react.ChartReader">
+						<description>
+							<en>Reads the sales and purchases of the chart demo. The role is given to the anonymous account on these objects, so that a visitor without an account sees them.</en>
+							<de>Liest die Umsätze und Einkäufe der Diagramm-Demo. Die Rolle wird dem anonymen Konto auf diesen Objekten vergeben, so dass ein Besucher ohne Konto sie sieht.</de>
+						</description>
+					</role>
+					<role name="demo.react.TicketWatcher">
+						<description>
+							<en>Watcher of a ticket: reads that ticket and nothing else of its project. An account listed in the watchers of a ticket holds this role on that ticket.</en>
+							<de>Beobachter eines Tickets: liest dieses Ticket und sonst nichts aus seinem Projekt. Ein Konto, das unter den Beobachtern eines Tickets aufgeführt ist, hat diese Rolle auf diesem Ticket.</de>
+						</description>
+					</role>
+					<role name="demo.react.ProjectPathViewer">
+						<description>
+							<en>Sees the path to a watched ticket: the project and its milestones with their names, but no other attribute. A watcher of a ticket holds this role on the project of the ticket.</en>
+							<de>Sieht den Pfad zu einem beobachteten Ticket: das Projekt und seine Meilensteine mit ihren Namen, aber keine weiteren Attribute. Ein Beobachter eines Tickets hat diese Rolle auf dem Projekt des Tickets.</de>
+						</description>
+					</role>
+					<role name="demo.react.BaselineReviewer">
+						<description>
+							<en>Reviewer of a baseline: reads the baseline and the deliverables with their sections in the version the baseline records. An account listed in the reviewers of a baseline holds this role on that baseline.</en>
+							<de>Prüfer einer Baseline: liest die Baseline und die Liefergegenstände mit ihren Abschnitten in der Version, die die Baseline festhält. Ein Konto, das unter den Prüfern einer Baseline aufgeführt ist, hat diese Rolle auf dieser Baseline.</de>
+						</description>
+					</role>
+					<role name="demo.react.EstimateReader">
+						<description>
+							<en>Reads the estimate of a deliverable in the version a baseline records. An account the deliverable names as a reader of its estimate holds this role on that version, as far as it reads the baseline.</en>
+							<de>Liest die Aufwandsschätzung eines Liefergegenstands in der Version, die eine Baseline festhält. Ein Konto, das der Liefergegenstand als Leser seiner Schätzung nennt, hat diese Rolle auf dieser Version, soweit es die Baseline liest.</de>
+						</description>
+					</role>
+					<role name="demo.react.LeaveApprover">
+						<description>
+							<en>Checks a leave request: the process engine gives this role to the actor of the step "Antrag prüfen" on the leave request while the step is active.</en>
+							<de>Prüft einen Urlaubsantrag: Die Prozess-Engine gibt diese Rolle dem Bearbeiter des Schritts "Antrag prüfen" auf dem Urlaubsantrag, solange der Schritt aktiv ist.</de>
+						</description>
+					</role>
+					<role name="demo.react.LeaveRequester">
+						<description>
+							<en>Requester of a leave request: the process engine gives this role to the actor of the step "Ablehnung ansehen" on the leave request while the step is active.</en>
+							<de>Antragsteller eines Urlaubsantrags: Die Prozess-Engine gibt diese Rolle dem Bearbeiter des Schritts "Ablehnung ansehen" auf dem Urlaubsantrag, solange der Schritt aktiv ist.</de>
+						</description>
+					</role>
 				</roles>
+			</instance>
+		</config>
+		<!--
+			The groups whose members hold the administrator role, the notifier role, the inviter role
+			and the resource reader role on the security root. They start without members: an administrator adds accounts to them in
+			Administration > Access control > Groups.
+		-->
+		<config service-class="com.top_logic.base.services.InitialGroupManager">
+			<instance>
+				<groups>
+					<group name="demoAdministrators"/>
+					<group name="demoNotifiers"/>
+					<group name="demoInviters"/>
+					<group name="demoResourceReaders"/>
+				</groups>
 			</instance>
 		</config>
 		<config service-class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
@@ -126,6 +239,29 @@
 				<group name="Approve" type="write"/>
 				<group name="ShowPlanning" type="read"/>
 				<group name="ArrangeCockpit" type="write"/>
+				<!--
+					The operations of the security root this application declares in addition to
+					those of the engine, see the entry of the security root in the security-config
+					below: managing the invitations without the rest of the administration, and
+					reading web resources with webResource() without the other administrative
+					functions.
+				-->
+				<group name="ManageInvitations" type="write"/>
+				<group name="ReadWebResources" type="read"/>
+			</instance>
+		</config>
+		<!--
+			The function webResource() requires the operation "ReadWebResources" of this application
+			instead of "Administration", so that a role can be allowed this one function
+			(views/demo/function-operations-demo.view.xml).
+		-->
+		<config service-class="com.top_logic.model.search.expr.config.SearchBuilder">
+			<instance>
+				<required-operations>
+					<function name="webResource"
+						operation="ReadWebResources"
+					/>
+				</required-operations>
 			</instance>
 		</config>
 		<config service-class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
@@ -162,6 +298,19 @@
 							$milestones.foreach(m -> $m.set(`tl.demo.projectManagement:Milestone#approved`, true));
 							$milestones;
 						}</implementation>
+					</privileged-script>
+					<!--
+						Whether the automatic translation is switched on, for every logged-in account:
+						the function reads one configuration variable, which requires the operation
+						"Administration" in a secured script, and answers nothing but that one setting.
+						Its check is the right of an account to read itself, which every account holds
+						(views/demo/function-operations-demo.view.xml).
+					-->
+					<privileged-script name="demoTranslationEnabled"
+						command-group="Read"
+						security-object="currentUser()"
+					>
+						<implementation>configVariable('TRANSLATION_ENABLED') == 'true'</implementation>
 					</privileged-script>
 					<!--
 						The comment views enter the attachments of a comment as a list of files and store
@@ -274,19 +423,12 @@
 			<instance report-lock-owner-details="true"/>
 		</config>
 		<!--
-			Every newly created account joins the "user" group defined by the engine. The
-			administration hub shows the default-group flag on that group. The members of the
-			"DemoProjectManagers" group create projects; an administrator adds an account to it in
-			the administration hub.
-		-->
-		<config service-class="com.top_logic.base.services.InitialGroupManager">
-			<instance>
-				<groups>
-					<group name="DemoProjectManagers"/>
-				</groups>
-			</instance>
-		</config>
-		<!--
+			Every newly created account joins the "user" group defined by the engine (the
+			administration hub shows the default-group flag on that group). Its members see and edit
+			the data of all demos: they read, write, create and delete the objects of the demo
+			modules, create projects in the project management and work in the projects listing them
+			as members or administrators, see the grants and role rules below.
+			
 			Every member of the "user" group reads every account and every group, so that the
 			deputy settings can offer the other accounts and show who stands in for whom. This is a
 			decision of this demo; a real application decides for itself whether and which accounts
@@ -340,21 +482,21 @@
 						
 						A project whose members and administrators do not list the account is not
 						visible to it at all. Creating a project is decided against the security root,
-						where a project manager - every member of the "DemoProjectManagers" group, by
-						the role rule below - holds the role granted the creation. The "New Project"
-						dialog presets its creator as the administrator of the project, so the creator
-						sees and administers the project once it is created. Whoever creates a project
-						decides on all of its attributes, including the budget and the administrators:
-						the rights of a project are given by its members and administrators, which a
-						project being created does not have yet.
+						where a project manager - every member of the "user" group, by the role rule
+						below - holds the role granted the creation. The "New Project" dialog presets
+						its creator as the administrator of the project, so the creator sees and
+						administers the project once it is created, while the projects of others stay
+						invisible to the creator. Whoever creates a project decides on all of its
+						attributes, including the budget and the administrators: the rights of a project
+						are given by its members and administrators, which a project being created does
+						not have yet.
 						
 						A user - every member of the "user" group - reads the person contacts, which
-						belong to no project and are the assignees of the project tickets, and the
-						tickets of the ticket demo.
+						belong to no project and are the assignees of the project tickets.
 						
 						The views follow these rights: for an account that is a member of P1 but not
-						of P2 and no project manager, the project list shows P1 only; "New Project" is
-						not offered at all;
+						of P2 and has not created a project, the project list shows P1 only; "New
+						Project" is offered and creates a project the account administers;
 						"Delete" is not offered, neither without a selection nor once P1 is selected,
 						since the account administers no project at all, whereas for an account
 						administering another project it is offered but disabled; "New Milestone", "New
@@ -367,8 +509,7 @@
 						milestone of P1 is read-only for a member administering no project, disabled for
 						a member administering another project and editable for an administrator, both
 						in the "New Milestone" dialog and when editing the milestone; a member creates a
-						milestone that is not approved. The ticket demo shows its tickets, but neither
-						creates nor deletes nor edits one.
+						milestone that is not approved.
 
 						A member or an administrator of P1 approves a milestone of P1 with the "Approve"
 						command of the milestone list (the privileged script approveMilestone), a ticket
@@ -436,7 +577,7 @@
 						/>
 						<!--
 							A project is created without a container, so its creation is decided on the
-							security root, where a project manager holds the role. The administrators of a
+							security root, where every user is a project manager. The administrators of a
 							project hold their role on the project only, so the module grant to them does not
 							apply here.
 						-->
@@ -624,17 +765,289 @@
 							roles="demo.react.User"
 						/>
 					</class>
+					<!--
+						A user - every member of the "user" group, by the role rules below - reads, edits,
+						creates and deletes the objects of the demo modules. An object without a
+						container is created on the security root, on which a user holds the role. The
+						parts of a composition that delegate to the object holding them (see the access
+						parents below) are created, edited and deleted by writing that object; the other
+						parts decide for themselves and are created in their container, on which a user
+						holds the role as well.
+					-->
+					<module name="demo.calendar">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.charts">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.dnd">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.documents">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.filter">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<!--
+						The leave requests of the process demo: every user reads them and starts one, but
+						only the actor of the active step changes a request. The process engine gives the
+						actors of a step the roles of the step (actorRoles in
+						WEB-INF/workflow/LeaveRequest.bpmn.xml) on the request while the step is active:
+						the approver of the request, while "Antrag prüfen" is active, holds the leave
+						approver role and edits the request; its requester, while "Ablehnung ansehen" is
+						active, holds the leave requester role and deletes the rejected request. A
+						rejection is decided by the request holding it.
+					-->
+					<module name="demo.process">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+					</module>
+					<!-- The requester of a leave request is the account that entered it, changed by nobody. -->
+					<part name="demo.process:LeaveRequest#requester">
+						<grant
+							operation="Write"
+							roles=""
+						/>
+					</part>
+					<class name="demo.process:LeaveRequest">
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.LeaveApprover"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.LeaveRequester"
+						/>
+					</class>
+					<module name="demo.react">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
 					<module name="demo.tickets">
 						<grant
 							inherit="true"
 							operation="Read"
 							roles="demo.react.User"
 						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="test.constraints">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="test.flowchart">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
 					</module>
 					<!--
-						A user - every member of the "user" group, by the role rules below - reads and
-						edits the sites and the sensors of the temperature demo, and creates and deletes
-						sensors.
+						A user - every member of the "user" group, by the role rules below - reads the
+						workflows of the process engine, so that the start dialog offers the released
+						workflows the user is an actor of, and the task list and the process views show
+						the workflow, its nodes and lanes. The workflows are edited by an administrator
+						only. Which processes a user starts and which tasks a user finishes is decided by
+						the lanes of the workflow; the process executions and their tokens are read by
+						every user. The process executions of a workflow without a process type of its own
+						are written by every user as well; the grant is not passed on to the process types
+						of the applications (inherit is not set), which decide who writes them, as the
+						leave request does above.
+					-->
+					<module name="tl.bpe.bpml">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="tl.bpe.execution">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							operation="Write"
+							roles="demo.react.User"
+						/>
+					</module>
+					<!--
+						A user - every member of the "user" group, by the role rules below - reads, edits,
+						creates and deletes the sites and the sensors of the temperature demo. A site is
+						created on the security root, a sensor in its site; the user holds the role on
+						both.
 					-->
 					<module name="demo.temperature">
 						<grant
@@ -649,18 +1062,15 @@
 						/>
 						<grant
 							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
 							operation="Delete"
 							roles="demo.react.User"
 						/>
 					</module>
-					<!-- A sensor is created in its site, on which a user holds the role. -->
-					<class name="demo.temperature:DemoSensor">
-						<grant
-							inherit="true"
-							operation="Create"
-							roles="demo.react.User"
-						/>
-					</class>
 					<class name="demo.charts:Transaktion">
 						<grant
 							inherit="true"
@@ -697,6 +1107,28 @@
 						/>
 					</module>
 					<!--
+						The inviter role reads the invitations, creates one and sends it, which changes
+						it: what the view "Invitations" needs to invite an address and to send an
+						invitation again. It neither deletes an invitation nor sees the registrations.
+					-->
+					<class name="tl.security.selfservice:Invitation">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.Inviter"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.Inviter"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.Inviter"
+						/>
+					</class>
+					<!--
 						A user - every member of the "user" group, by the role rule on the security
 						root below - reads the units and currencies, but does not change them.
 					-->
@@ -707,17 +1139,52 @@
 							roles="demo.react.User"
 						/>
 					</module>
-					<!-- The administrator role opens the administration area. -->
+					<!--
+						The administrator role opens the administration area and calls the TL-Script
+						functions reading the configuration of the application. The notifier role calls
+						the functions reaching out of the application, such as sending a mail
+						(views/demo/function-operations-demo.view.xml).
+						
+						The two operations of this application are implied by "Administration", so an
+						administrator holds them as well. "ManageInvitations" opens the view
+						"Invitations" of the administration and nothing else of it: the overlays
+						views/app.view.xml and views/admin/admin.view.xml check it at the navigation
+						item, at the section and at the view. "ReadWebResources" is the operation the
+						function webResource() requires in this application.
+					-->
 					<singleton name="SecurityStructure#ROOT">
+						<operations>
+							<operation name="ManageInvitations"
+								implied-by="Administration"
+							/>
+							<operation name="ReadWebResources"
+								implied-by="Administration"
+							/>
+						</operations>
+						<grant
+							operation="ManageInvitations"
+							roles="demo.react.Inviter"
+						/>
+						<grant
+							operation="ReadWebResources"
+							roles="demo.react.ResourceReader"
+						/>
 						<grant
 							operation="Administration"
 							roles="demo.react.Administrator"
 						/>
+						<grant
+							operation="ExternalCommunication"
+							roles="demo.react.Notifier"
+						/>
 					</singleton>
-					<!-- Composition parts decided by the object holding them. -->
-					<class name="demo.dnd:Node">
-						<access-parent><container/></access-parent>
-					</class>
+					<!--
+						Composition parts decided by the object holding them. The nodes of the drag and
+						drop demo and the parts and usages of the flowchart demo are not listed: they
+						exist inside a composition as well as without a container (the root nodes of
+						the tree, the parts and usages not held by a product), and decide for themselves
+						by the role rules below.
+					-->
 					<class name="demo.process:Rejection">
 						<access-parent><container/></access-parent>
 					</class>
@@ -731,12 +1198,6 @@
 						<access-parent><container/></access-parent>
 					</class>
 					<class name="test.flowchart:Location">
-						<access-parent><container/></access-parent>
-					</class>
-					<class name="test.flowchart:Part">
-						<access-parent><container/></access-parent>
-					</class>
-					<class name="test.flowchart:Usage">
 						<access-parent><container/></access-parent>
 					</class>
 				</security-config>
@@ -767,14 +1228,14 @@
 							project need no role of their own, since the project decides their access.
 						-->
 						<!--
-							A member of the "DemoProjectManagers" group is a project manager on the
-							security root, the context in which a project is created.
+							Every member of the "user" group is a project manager on the security root,
+							the context in which a project is created.
 						-->
-						<singleton-rule id="ProjectManagersOfGroup"
+						<singleton-rule id="ProjectManagersOnRoot"
 							role="demo.react.ProjectManager"
 							target="SecurityStructure#ROOT"
 						>
-							<group-with-name name="DemoProjectManagers"/>
+							<group-with-name name="user"/>
 						</singleton-rule>
 						<rule id="MembersOfProject"
 							inherit="true"
@@ -990,6 +1451,41 @@
 							</path>
 						</inheritance-rule>
 						<!--
+							The members of the group "demoAdministrators" are administrators and the
+							members of the group "demoNotifiers" notifiers on the security root, where
+							the operations "Administration" and "ExternalCommunication" are granted.
+						-->
+						<singleton-rule id="AdministratorsOnRoot"
+							role="demo.react.Administrator"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="demoAdministrators"/>
+						</singleton-rule>
+						<singleton-rule id="NotifiersOnRoot"
+							role="demo.react.Notifier"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="demoNotifiers"/>
+						</singleton-rule>
+						<!--
+							The members of the group "demoInviters" are inviters and the members of the
+							group "demoResourceReaders" resource readers on the security root, where
+							the operations "ManageInvitations" and "ReadWebResources" are granted. The
+							invitations take their roles from the security root.
+						-->
+						<singleton-rule id="InvitersOnRoot"
+							role="demo.react.Inviter"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="demoInviters"/>
+						</singleton-rule>
+						<singleton-rule id="ResourceReadersOnRoot"
+							role="demo.react.ResourceReader"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="demoResourceReaders"/>
+						</singleton-rule>
+						<!--
 							Every member of the "user" group is a user on the security root, from which
 							the units and currencies inherit their roles.
 						-->
@@ -1001,7 +1497,8 @@
 						</singleton-rule>
 						<!--
 							Every member of the "user" group is a user on the person contacts and on every
-							object of the ticket demo.
+							object of the demo modules that decides for itself: the objects without a
+							container and the composition parts without an access parent.
 						-->
 						<rule id="PersonContactsOfUsers"
 							inherit="true"
@@ -1027,6 +1524,152 @@
 						<rule id="AttachmentsOfUsers"
 							inherit="true"
 							meta-element="demo.tickets:Attachment"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="KeywordsOfUsers"
+							inherit="true"
+							meta-element="demo.tickets:Keyword"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="KeywordCatalogsOfUsers"
+							inherit="true"
+							meta-element="demo.tickets:KeywordCatalog"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="AppointmentCategoriesOfUsers"
+							inherit="true"
+							meta-element="demo.calendar:AppointmentCategory"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="AppointmentsOfUsers"
+							inherit="true"
+							meta-element="demo.calendar:Appointment"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="ChartCategoriesOfUsers"
+							inherit="true"
+							meta-element="demo.charts:Kategorie"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="ChartTransactionsOfUsers"
+							inherit="true"
+							meta-element="demo.charts:Transaktion"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="DndNodesOfUsers"
+							inherit="true"
+							meta-element="demo.dnd:Node"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="DndNotesOfUsers"
+							inherit="true"
+							meta-element="demo.dnd:Note"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="DocumentsOfUsers"
+							inherit="true"
+							meta-element="demo.documents:Document"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="LongRangesOfUsers"
+							inherit="true"
+							meta-element="demo.filter:LongRange"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<!--
+							Every member of the "user" group is a user on the workflows and on the
+							process executions, the leave requests of the process demo among them. The
+							parts of a workflow (its processes, nodes, lanes, ...) and the tokens of a
+							process execution are decided by the object holding them.
+						-->
+						<rule id="WorkflowsOfUsers"
+							inherit="true"
+							meta-element="tl.bpe.bpml:Collaboration"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="WorkflowAnnotationAssociationsOfUsers"
+							inherit="true"
+							meta-element="tl.bpe.bpml:AnnotationAssociation"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="ProcessExecutionsOfUsers"
+							inherit="true"
+							meta-element="tl.bpe.execution:ProcessExecution"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="DemosOfUsers"
+							inherit="true"
+							meta-element="demo.react:Demo"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="SymbolsOfUsers"
+							inherit="true"
+							meta-element="demo.react:Symbol"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="CatalogItemsOfUsers"
+							inherit="true"
+							meta-element="demo.react:CatalogItem"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="ConstraintTestTypesOfUsers"
+							inherit="true"
+							meta-element="test.constraints:ConstraintTestType"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="FlowchartProductsOfUsers"
+							inherit="true"
+							meta-element="test.flowchart:Product"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="FlowchartPartsOfUsers"
+							inherit="true"
+							meta-element="test.flowchart:Part"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="FlowchartUsagesOfUsers"
+							inherit="true"
+							meta-element="test.flowchart:Usage"
 							role="demo.react.User"
 						>
 							<group-with-name name="user"/>

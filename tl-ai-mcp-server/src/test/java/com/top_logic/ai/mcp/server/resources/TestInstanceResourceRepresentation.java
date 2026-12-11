@@ -19,7 +19,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.ai.core.representation.AgentRepresentation;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ReadFilter;
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpResourceContents;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -32,7 +33,6 @@ import com.top_logic.util.model.ModelService;
 import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.json.JsonReader;
 import de.haumacher.msgbuf.json.JsonUtil;
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * Tests that {@link InstanceResource} and {@link TypeInstancesResource} use the
@@ -91,22 +91,22 @@ public class TestInstanceResourceRepresentation extends BasicTestCase {
 	}
 
 	private static String readInstance(TLObject obj) {
-		McpSchema.ReadResourceRequest request =
-			McpSchema.ReadResourceRequest.builder("toplogic://instance/" + ReadFilter.idOf(obj)).build();
-		return contentOf(McpCallerContext.withCaller(PersonManager.getManager().getRoot(),
-			() -> InstanceResource.createSpecification().readHandler().apply(null, request)));
+		return contentOf(InstanceResource.definition().reader().read(root(),
+			"toplogic://instance/" + ReadFilter.idOf(obj)));
 	}
 
 	private static String listInstances(String type) {
-		McpSchema.ReadResourceRequest request = McpSchema.ReadResourceRequest
-			.builder("toplogic://model/modules/" + MODULE + "/types/" + type + "/instances").build();
-		return contentOf(McpCallerContext.withCaller(PersonManager.getManager().getRoot(),
-			() -> TypeInstancesResource.createSpecification().readHandler().apply(null, request)));
+		return contentOf(TypeInstancesResource.definition().reader().read(root(),
+			"toplogic://model/modules/" + MODULE + "/types/" + type + "/instances"));
 	}
 
-	private static String contentOf(McpSchema.ReadResourceResult result) {
-		assertEquals(1, result.contents().size());
-		return ((McpSchema.TextResourceContents) result.contents().get(0)).text();
+	private static McpCaller root() {
+		return McpCaller.of(PersonManager.getManager().getRoot());
+	}
+
+	private static String contentOf(List<McpResourceContents> contents) {
+		assertEquals(1, contents.size());
+		return ((McpResourceContents.Text) contents.get(0)).text();
 	}
 
 	private static Object parse(String json) {

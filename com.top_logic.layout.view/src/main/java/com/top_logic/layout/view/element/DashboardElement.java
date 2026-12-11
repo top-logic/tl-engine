@@ -5,6 +5,10 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.model.search.script.ScriptEnvironment;
+import com.top_logic.layout.view.channel.InputEnvironment;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
@@ -15,6 +19,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
@@ -44,7 +49,6 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -56,13 +60,11 @@ import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.ObservableRule;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
-import com.top_logic.layout.view.list.InputValues;
+import com.top_logic.layout.view.list.AliveValues;
+import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
 import com.top_logic.layout.view.security.UnitHiding;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.TLContext;
 
 /**
@@ -98,7 +100,8 @@ import com.top_logic.util.TLContext;
  * instead, e.g. at the displayed object for all users; the
  * {@link Config#getArrangementAccess() arrangement access} decides who may change it, and a user
  * who may not is offered no editing of the layout. When an {@link Config#getInputs() input}
- * changes, the dashboard reads its arrangement anew.
+ * changes, or an object in the inputs is changed in any session, the dashboard reads its
+ * arrangement anew.
  * </p>
  *
  * <p>
@@ -261,7 +264,15 @@ public class DashboardElement implements UIElement {
 		 * Stored ids without a tile are skipped; tiles without a stored position follow the stored
 		 * ones, in the order of their declaration. A tile that is mentioned in neither list has its
 		 * default visibility. So an arrangement can be kept at the displayed object, the same for
-		 * every user. The dashboard reads it again when an input changes.
+		 * every user.
+		 * </p>
+		 *
+		 * <p>
+		 * The dashboard reads the arrangement again when an input changes, and when an object in
+		 * the inputs is changed, in this session or in another one; it shows the arrangement read
+		 * if it differs from the displayed one. Only the objects in the inputs are observed: an
+		 * application keeping the arrangement at an object other than the displayed one gives that
+		 * object as a further input, e.g. through a derived channel yielding it.
 		 * </p>
 		 *
 		 * <p>
@@ -270,8 +281,7 @@ public class DashboardElement implements UIElement {
 		 * </p>
 		 */
 		@Name(ARRANGEMENT)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getArrangement();
+		PolymorphicConfiguration<? extends InputFunction> getArrangement();
 
 		/**
 		 * TL-Script function storing a changed arrangement, the counterpart of the
@@ -293,8 +303,34 @@ public class DashboardElement implements UIElement {
 		@Name(STORE_ARRANGEMENT)
 		@Supplies(ORDER)
 		@Supplies(HIDDEN)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getStoreArrangement();
+		PolymorphicConfiguration<? extends ArrangementStore> getStoreArrangement();
+
+		/**
+		 * The function storing the arrangement of the tiles of a dashboard.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the arrangement and the
+		 * inputs as variables, see {@link InputEnvironment}.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface ArrangementStore {
+
+			/**
+			 * Stores the given arrangement.
+			 *
+			 * @param inputs
+			 *        The current values of the inputs.
+			 * @param order
+			 *        The ids of all tiles, in their order.
+			 * @param hidden
+			 *        The ids of the hidden tiles, in their order.
+			 * @return The result of the function, which the dashboard does not use.
+			 */
+			Object store(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, List<String> order,
+					List<String> hidden);
+
+		}
 
 		/**
 		 * What storing the {@link #getArrangement() arrangement} does in the model, checked in the
@@ -330,8 +366,7 @@ public class DashboardElement implements UIElement {
 		 * </p>
 		 */
 		@Name(PERSONALIZE_BY)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getPersonalizeBy();
+		PolymorphicConfiguration<? extends InputFunction> getPersonalizeBy();
 
 		/**
 		 * The checks of the {@link #getArrangementAccess() arrangement access} see the values of the
@@ -368,13 +403,13 @@ public class DashboardElement implements UIElement {
 	private final Config _config;
 
 	/** The {@link Config#getArrangement() arrangement}, {@code null} for the personal one. */
-	private final QueryExecutor _arrangement;
+	private final InputFunction _arrangement;
 
 	/** The {@link Config#getStoreArrangement() store function}, {@code null} for none. */
-	private final QueryExecutor _storeArrangement;
+	private final Config.ArrangementStore _storeArrangement;
 
 	/** The {@link Config#getPersonalizeBy() key addition}, {@code null} for none. */
-	private final QueryExecutor _personalizeBy;
+	private final InputFunction _personalizeBy;
 
 	/**
 	 * Creates a new {@link DashboardElement} from configuration.
@@ -393,9 +428,9 @@ public class DashboardElement implements UIElement {
 			}
 		}
 		_cssClass = config.getCssClass();
-		_arrangement = InputScript.compile(config, Config.ARRANGEMENT);
-		_storeArrangement = InputScript.compile(config, Config.STORE_ARRANGEMENT);
-		_personalizeBy = InputScript.compile(config, Config.PERSONALIZE_BY);
+		_arrangement = context.getInstance(config.getArrangement());
+		_storeArrangement = context.getInstance(config.getStoreArrangement());
+		_personalizeBy = context.getInstance(config.getPersonalizeBy());
 	}
 
 	@Override
@@ -468,6 +503,12 @@ public class DashboardElement implements UIElement {
 		/** Ends the observation of the inputs and of the access while the dashboard is displayed. */
 		private final List<Runnable> _observations = new ArrayList<>();
 
+		/**
+		 * Observes the objects in the inputs for a change of the {@link Config#getArrangement()
+		 * arrangement} stored at them, {@code null} for a personal arrangement.
+		 */
+		private final ChannelObjectObserver _arrangementObserver;
+
 		Display(ViewContext context) {
 			_changeable = _arrangement != null ? _storeArrangement != null : !TLContext.isAnonymous();
 			_inputs = ChannelInputs.resolve(context, _config.getInputs());
@@ -502,6 +543,9 @@ public class DashboardElement implements UIElement {
 			_editable = mayStore();
 			_control.setRearrangeable(_editable);
 
+			_arrangementObserver = _arrangement == null ? null
+				: new ChannelObjectObserver(_inputs, Set.of(), this::handleObjectsChanged);
+
 			_control.addAttachListener(() -> attach(context));
 			_control.addDetachListener(this::detach);
 			_control.addCleanupAction(() -> {
@@ -523,6 +567,10 @@ public class DashboardElement implements UIElement {
 			_observations.add(inputs::dispose);
 			if (_access instanceof ObservableRule observable) {
 				_observations.add(observable.observe(this::updateEditable));
+			}
+			if (_arrangementObserver != null) {
+				_arrangementObserver.attach(context.getModelScope());
+				_observations.add(_arrangementObserver::detach);
 			}
 			if (!Arrays.equals(_inputValues, inputValues())) {
 				handleInputsChanged();
@@ -566,10 +614,28 @@ public class DashboardElement implements UIElement {
 		}
 
 		/**
+		 * An object in the inputs was changed, possibly in another session: the arrangement stored
+		 * by the application is read again and displayed where it differs from the displayed one.
+		 *
+		 * <p>
+		 * The edit mode stays open. Storing an arrangement of this display changes the objects as
+		 * well, and reads back what is displayed already.
+		 * </p>
+		 */
+		private void handleObjectsChanged() {
+			Arrangement displayed = arrangement();
+			loadArrangement();
+			if (!arrangement().equals(displayed)) {
+				tilesChanged();
+			}
+			updateEditable();
+		}
+
+		/**
 		 * The current values of the inputs, a deleted object being no value.
 		 */
 		private Object[] inputValues() {
-			return InputValues.alive(ChannelInputs.arguments(_inputs));
+			return AliveValues.alive(ChannelInputs.arguments(_inputs));
 		}
 
 		/**
@@ -580,7 +646,7 @@ public class DashboardElement implements UIElement {
 			_order = List.of();
 			_visibility = new HashMap<>();
 			if (_arrangement != null) {
-				if (_arrangement.execute(_inputValues) instanceof Map<?, ?> stored) {
+				if (_arrangement.compute(InputValues.of(_inputNames, _inputValues)) instanceof Map<?, ?> stored) {
 					_order = ids(stored.get(Config.ORDER));
 					for (String id : _order) {
 						_visibility.put(id, Boolean.TRUE);
@@ -603,7 +669,7 @@ public class DashboardElement implements UIElement {
 			if (_personalizeBy == null) {
 				return null;
 			}
-			Object value = _personalizeBy.execute(_inputValues);
+			Object value = _personalizeBy.compute(InputValues.of(_inputNames, _inputValues));
 			return value == null ? null : TileListElement.objectKey(value);
 		}
 
@@ -697,6 +763,21 @@ public class DashboardElement implements UIElement {
 			return stored != null ? stored.booleanValue() : !entry.optional();
 		}
 
+		/**
+		 * The arrangement of the current tiles: all of them in their order, and the hidden ones.
+		 */
+		private Arrangement arrangement() {
+			List<String> order = new ArrayList<>();
+			List<String> hidden = new ArrayList<>();
+			for (DashboardTiles.Entry entry : arrangedEntries()) {
+				order.add(entry.id());
+				if (!isVisible(entry)) {
+					hidden.add(entry.id());
+				}
+			}
+			return new Arrangement(order, hidden);
+		}
+
 		private void handleReorder(List<String> order) {
 			_order = new ArrayList<>(order);
 			if (_arrangement != null) {
@@ -735,19 +816,12 @@ public class DashboardElement implements UIElement {
 		 * arrangement, in a transaction.
 		 */
 		private void storeArrangement() {
-			List<String> order = new ArrayList<>();
-			List<String> hidden = new ArrayList<>();
-			for (DashboardTiles.Entry entry : arrangedEntries()) {
-				order.add(entry.id());
-				if (!isVisible(entry)) {
-					hidden.add(entry.id());
-				}
-			}
-			Object[] arguments = InputValues.alive(ChannelInputs.arguments(_inputs, order, hidden));
+			Arrangement arrangement = arrangement();
+			InputValues inputs = InputValues.of(_inputNames, inputValues());
 			KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 			Transaction tx = kb.beginTransaction(I18NConstants.STORED_DASHBOARD_ARRANGEMENT);
 			try {
-				_storeArrangement.execute(arguments);
+				_storeArrangement.store(inputs, arrangement.order(), arrangement.hidden());
 				tx.commit();
 			} finally {
 				tx.rollback();
@@ -819,6 +893,18 @@ public class DashboardElement implements UIElement {
 			_scope.removeCommand(command);
 			command.detach();
 		}
+	}
+
+	/**
+	 * The arrangement of the tiles of a dashboard.
+	 *
+	 * @param order
+	 *        The ids of all tiles in their order.
+	 * @param hidden
+	 *        The ids of the hidden tiles, in their order.
+	 */
+	private record Arrangement(List<String> order, List<String> hidden) {
+		// Pure value.
 	}
 
 	/**

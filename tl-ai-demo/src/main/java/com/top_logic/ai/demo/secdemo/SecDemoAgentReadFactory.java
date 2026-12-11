@@ -150,6 +150,11 @@ public class SecDemoAgentReadFactory extends AbstractConfiguredInstance<SecDemoA
 		}
 
 		@Override
+		public boolean canDiscover(TLObject obj) {
+			return _account.canDiscover(obj) && reaches(obj);
+		}
+
+		@Override
 		public boolean canRead(TLObject obj) {
 			return _account.canRead(obj) && reaches(obj);
 		}

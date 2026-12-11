@@ -212,7 +212,7 @@ public class TileElement implements TileDeclaration {
 		_width = config.getWidth();
 		_rowSpan = Math.max(1, config.getRowSpan());
 		_access = UnitAccess.create(context, config.getAccessControl());
-		_visibility = UnitVisibility.create(config.getVisibility());
+		_visibility = UnitVisibility.create(context, config.getVisibility());
 		_content = context.getInstance(config.getContent());
 		_cssClass = config.getCssClass();
 		PolymorphicConfiguration<? extends ViewCommand> actionConfig = config.getAction();
@@ -297,7 +297,7 @@ public class TileElement implements TileDeclaration {
 		ViewContext contentContext = AccessChecks.contentContext(_access, context);
 		ReactControl inner =
 			AccessChecks.guard(_access, UnitVisibility.bind(_visibility, contentContext), contentContext,
-				ctx -> (ReactControl) _content.createControl(ctx));
+				ctx -> (ReactControl) ctx.createControl(_content));
 		if (_cssClass != null) {
 			// A tile displays itself through its content, so the class of the tile goes on the control
 			// of that content. It is written only when the tile declares one, so that the content

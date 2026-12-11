@@ -15,7 +15,7 @@
 	stored value and the pending change, selects the description of the new snapshot with the name of
 	the edited one, and closes the dialog.
 -->
-<view>
+<view help="admin/system/config-variables">
 	<channels>
 		<channel name="variable"/>
 		<channel name="variables"/>

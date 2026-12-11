@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
@@ -29,6 +30,12 @@ import com.top_logic.ai.core.provider.StreamEvent;
  */
 public class TestAnthropicProvider extends TestCase {
 
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
+
 	/** */
 	public void testSimpleMessage() throws Exception {
 		String apiKey = getApiKey();
@@ -37,7 +44,7 @@ public class TestAnthropicProvider extends TestCase {
 			return;
 		}
 
-		AnthropicMessagesProvider provider = new AnthropicMessagesProvider(FixedCredentials.anthropic(apiKey));
+		AnthropicMessagesProvider provider = TestResources.closeAfterTest(new AnthropicMessagesProvider(FixedCredentials.anthropic(apiKey)));
 
 		UserMessage userMsg = new UserMessage(
 			UUID.randomUUID().toString(),
@@ -100,7 +107,7 @@ public class TestAnthropicProvider extends TestCase {
 			return;
 		}
 
-		AnthropicMessagesProvider provider = new AnthropicMessagesProvider(FixedCredentials.anthropic(apiKey));
+		AnthropicMessagesProvider provider = TestResources.closeAfterTest(new AnthropicMessagesProvider(FixedCredentials.anthropic(apiKey)));
 
 		UserMessage userMsg = new UserMessage(
 			UUID.randomUUID().toString(),

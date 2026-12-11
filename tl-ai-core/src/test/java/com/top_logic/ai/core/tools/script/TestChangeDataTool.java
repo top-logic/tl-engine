@@ -10,6 +10,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import junit.framework.Test;
@@ -24,6 +25,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
+import com.top_logic.basic.thread.LiveThreads;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -42,6 +44,7 @@ import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.tools.DiscoverScenario;
 import com.top_logic.ai.core.security.ToolChangeSet;
 import com.top_logic.ai.core.tools.refusal.messages.ApplicationRefusal;
 import com.top_logic.ai.core.tools.refusal.messages.Reason;
@@ -71,12 +74,21 @@ public class TestChangeDataTool extends BasicTestCase {
 
 	private static final String CAPTION = "`test.objectedit:Cover#caption`";
 
+	/** The name the tool gives the threads of its dry runs. */
+	private static final String DRY_RUN_THREAD = "changeData-dry-run";
+
 	private ChangeDataTool _tool;
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
 		_tool = new ChangeDataTool();
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		_tool.close();
+		super.tearDown();
 	}
 
 	@Override
@@ -126,6 +138,40 @@ public class TestChangeDataTool extends BasicTestCase {
 		assertEquals("before", agent.getDescription());
 		assertTrue("A dry run leaves nothing in the caller's transaction context.",
 			ToolChangeSet.pending(PersistencyLayer.getKnowledgeBase()).isEmpty());
+	}
+
+	/**
+	 * The thread a dry run runs on belongs to the tool and ends when the tool is closed, which its
+	 * factory does when the tool registry shuts down.
+	 */
+	public void testCloseEndsTheDryRunThreads() throws Exception {
+		Set<Thread> before = LiveThreads.named(DRY_RUN_THREAD).live();
+		Agent agent = agent("before");
+
+		ToolResult result = _tool.changeData(set(agent, "after"), true, context());
+		assertFalse(result.text(), result.failed());
+		LiveThreads.named(DRY_RUN_THREAD).assertSomeStartedSince("The dry run ran on a thread of the tool", before);
+
+		_tool.close();
+
+		LiveThreads.named(DRY_RUN_THREAD).assertNoneStartedSince("The dry run threads end with the tool", before);
+	}
+
+	/**
+	 * A dry run that is called after the tool was closed is answered with a refusal, starts no
+	 * thread and changes nothing.
+	 */
+	public void testADryRunAfterCloseIsRefused() throws Exception {
+		Set<Thread> before = LiveThreads.named(DRY_RUN_THREAD).live();
+		Agent agent = agent("before");
+		_tool.close();
+
+		ToolResult result = _tool.changeData(set(agent, "after"), true, context());
+
+		assertTrue(result.failed());
+		assertEquals(ChangeDataTool.STOPPING, result.text());
+		assertEquals("before", agent.getDescription());
+		LiveThreads.named(DRY_RUN_THREAD).assertNoneStartedSince("A closed tool starts no dry run", before);
 	}
 
 	/**
@@ -219,6 +265,25 @@ public class TestChangeDataTool extends BasicTestCase {
 		assertContains("session", made.text());
 		assertFalse("The session is gone.", session.tValid());
 		assertNull(memory.tValue(memory.tType().getPart("session")));
+	}
+
+	/**
+	 * (k) The report names a changed object the run may discover but not read by its identity, with
+	 * the attribute it may read, and a changed object it may not discover without any sign of it.
+	 */
+	public void testTheReportNamesADiscoverableObjectAndHidesAnUndiscoverableOne() {
+		DiscoverScenario s = new DiscoverScenario();
+		String note = DiscoverScenario.attribute(DiscoverScenario.PART, DiscoverScenario.NOTE);
+
+		ToolResult result = _tool.changeData("{ d = " + resolve(s._discovered) + ".set(" + note
+			+ ", 'changed'); h = " + resolve(s._hidden) + ".set(" + note + ", 'changed') }", true, s.context());
+
+		assertContains("changed 2 objects", result.text());
+		assertContains(ReadFilter.identityJson(s._discovered) + ": " + DiscoverScenario.NOTE + " \""
+			+ DiscoverScenario.VISIBLE_NOTE + "\" -> \"changed\"", result.text());
+		assertContains("changed an object your account may not see", result.text());
+		assertFalse(result.text(), result.text().contains(ReadFilter.idOf(s._hidden)));
+		assertFalse(result.text(), result.text().contains(DiscoverScenario.SECRET));
 	}
 
 	/** A violated constraint is named by the dry run, before anybody is asked to approve the change. */

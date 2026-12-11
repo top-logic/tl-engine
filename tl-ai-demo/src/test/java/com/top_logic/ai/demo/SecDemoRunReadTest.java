@@ -29,10 +29,11 @@ import com.top_logic.ai.index.AiIndexConfig;
 import com.top_logic.ai.index.AiIndexService;
 import com.top_logic.ai.index.script.AiIndexScriptFunctions;
 import com.top_logic.ai.mcp.server.MCPServerService;
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
 import com.top_logic.ai.mcp.server.dynamic.ConfigurableResourceTemplate;
 import com.top_logic.ai.mcp.server.dynamic.DynamicResource;
 import com.top_logic.ai.mcp.server.dynamic.ResourceTemplateConfig;
+import com.top_logic.ai.mcp.server.publication.McpResourceContents;
 import com.top_logic.ai.mcp.server.resources.InstanceResource;
 import com.top_logic.ai.mcp.server.resources.TypeInstancesResource;
 import com.top_logic.ai.mcp.server.tools.ExposedTool;
@@ -56,8 +57,6 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.ModelService;
-
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * The read paths of the AI modules read with the model access of the run, which the factory of the
@@ -250,27 +249,21 @@ public class SecDemoRunReadTest extends SecDemoPersonaTest {
 
 	/** Reads {@code toplogic://instance/{tid}} as the given persona, through the registered handler. */
 	private static String readInstance(String login, String tid) {
-		McpSchema.ReadResourceRequest request = McpSchema.ReadResourceRequest.builder("toplogic://instance/" + tid).build();
-		return contentOf(McpCallerContext.withCaller(account(login),
-			() -> InstanceResource.createSpecification().readHandler().apply(null, request)));
+		return contentOf(InstanceResource.definition().reader()
+			.read(McpCaller.of(account(login)), "toplogic://instance/" + tid));
 	}
 
 	/** Reads the instances of a type as the given persona, through the registered handler. */
 	private static String listInstances(String login, String module, String type) {
 		String uri = "toplogic://model/modules/" + module + "/types/" + type + "/instances";
-		return contentOf(McpCallerContext.withCaller(account(login),
-			() -> TypeInstancesResource.createSpecification().readHandler()
-				.apply(null, McpSchema.ReadResourceRequest.builder(uri).build())));
+		return contentOf(TypeInstancesResource.definition().reader().read(McpCaller.of(account(login)), uri));
 	}
 
 	/** The contents of {@link #TICKETS_RESOURCE} as the given persona: one for each ticket. */
-	private static List<McpSchema.ResourceContents> readTickets(String login) throws ConfigurationException {
+	private static List<McpResourceContents> readTickets(String login) throws ConfigurationException {
 		ConfigurableResourceTemplate resource = new ConfigurableResourceTemplate(
 			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, ticketsResource());
-		McpSchema.ReadResourceResult result = McpCallerContext.withCaller(account(login),
-			() -> resource.createSpecification().readHandler()
-				.apply(null, McpSchema.ReadResourceRequest.builder(TICKETS_RESOURCE).build()));
-		return result.contents();
+		return resource.createDefinition().reader().read(McpCaller.of(account(login)), TICKETS_RESOURCE);
 	}
 
 	/** The configuration of {@link #TICKETS_RESOURCE} in {@code secdemo.config.xml}. */
@@ -304,10 +297,8 @@ public class SecDemoRunReadTest extends SecDemoPersonaTest {
 		// What the authentication filter binds for a request: the account, also as the person of the
 		// context of the thread.
 		actAs(account(login));
-		McpSchema.CallToolResult result = McpCallerContext.withCaller(account(login),
-			() -> McpToolAdapter.adapt(published.get(0)).callHandler().apply(null,
-				McpSchema.CallToolRequest.builder(toolName).arguments(new HashMap<>(arguments)).build()));
-		return ((McpSchema.TextContent) result.content().get(0)).text();
+		return McpToolAdapter.define(published.get(0)).handler()
+			.call(McpCaller.of(account(login)), new HashMap<>(arguments)).text();
 	}
 
 	@SuppressWarnings("unchecked")
@@ -416,9 +407,9 @@ public class SecDemoRunReadTest extends SecDemoPersonaTest {
 	}
 
 	/** The text of the single content item of a resource result. */
-	private static String contentOf(McpSchema.ReadResourceResult result) {
-		assertEquals("A resource read answers with exactly one content item.", 1, result.contents().size());
-		return ((McpSchema.TextResourceContents) result.contents().get(0)).text();
+	private static String contentOf(List<McpResourceContents> result) {
+		assertEquals("A resource read answers with exactly one content item.", 1, result.size());
+		return ((McpResourceContents.Text) result.get(0)).text();
 	}
 
 	private static String tidOf(TLObject object) {

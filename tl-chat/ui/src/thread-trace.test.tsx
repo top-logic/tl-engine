@@ -7,6 +7,7 @@ import { Thread } from './thread'
 import { chatReducer, type ChatAction } from './reducer'
 import { bundle, type Language } from './i18n'
 import type { ChatMessage } from './types'
+import { buttonName } from '../test/buttons'
 
 /**
  * What the recorded trace says about an approval, once a reader opens it (Gitea #512).
@@ -64,10 +65,14 @@ async function openTrace(actions: ChatAction[], language: Language, entries = tr
       title: 'Titel',
     } as never),
   ))
-  /* The panel renders its entries only once it is open, so the entry heads are clicked afterwards. */
-  for (const selector of entries ? ['.trace-panel-head', '.trace-entry-head'] : ['.trace-panel-head']) {
-    for (const head of container.querySelectorAll(selector)) {
-      commit(() => (head as HTMLElement).click())
+  /* The panel renders its entries only once it is open, so the entry toggles are pressed afterwards. */
+  const labels = bundle(language)
+  for (const toggle of container.querySelectorAll('button[aria-expanded="false"]')) {
+    if (buttonName(toggle) === labels.expand(labels.trace)) commit(() => (toggle as HTMLElement).click())
+  }
+  if (entries) {
+    for (const toggle of container.querySelectorAll('.trace-panel button[aria-expanded="false"]')) {
+      commit(() => (toggle as HTMLElement).click())
     }
   }
   return container.innerHTML
@@ -192,5 +197,35 @@ describe('the collapsed tool call', () => {
 
   it('hides the preview once the entry is open', async () => {
     expect(preview(await openTrace(callWith({ description: 'Build with tests' }), 'de'))).toEqual([])
+  })
+})
+
+/** A question in the trace says how it ended: "answered" only for a question somebody answered. */
+describe('the recorded question', () => {
+  it('says whether it was answered, timed out or stopped', async () => {
+    const html = await openTrace(
+      [
+        { type: 'ADD_USER', id: 'u1', text: 'Leg den Bericht an' },
+        { type: 'START_RUN', runId: 'r1' },
+        { type: 'ADD_INTERACTION', requestId: 'q1', question: 'Welche Region?' },
+        { type: 'RESOLVE_INTERACTION', requestId: 'q1', end: 'RESOLVED' },
+        { type: 'ADD_INTERACTION', requestId: 'q2', question: 'Welches Jahr?' },
+        { type: 'RESOLVE_INTERACTION', requestId: 'q2', end: 'TIMED_OUT' },
+        { type: 'ADD_INTERACTION', requestId: 'q3', question: 'Welcher Kunde?' },
+        { type: 'RESOLVE_INTERACTION', requestId: 'q3', end: 'CANCELLED' },
+        { type: 'END_RUN', runId: 'r1' },
+      ],
+      'de',
+      false,
+    )
+    const container = document.createElement('div')
+    container.innerHTML = html
+    const de = bundle('de')
+
+    expect([...container.querySelectorAll('.trace-meta')].map((node) => node.textContent)).toEqual([
+      de.answered,
+      de.timedOut,
+      de.stopped,
+    ])
   })
 })

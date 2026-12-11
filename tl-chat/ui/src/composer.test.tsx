@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
-import { React } from 'tl-react-bridge'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { EscapeToClose, KeyboardScopeProvider, React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { Composer } from './composer'
 import { bundle } from './i18n'
 import type { ReferenceCandidate } from './extensions'
 import { createDraftReporter } from './draft'
 import { eventually } from '../test/eventually'
+import { buttonMatching, buttonNamed } from '../test/buttons'
 
 /**
  * The composer under input that arrives faster than React commits (#419).
@@ -38,6 +39,8 @@ function baseProps(extra: Record<string, unknown> = {}) {
     }),
     onCancelImprovePrompt: () => {},
     onRespond: async () => {},
+    onSignIn: async () => 'signed_in' as const,
+    onStartSignIn: async () => ({ kind: 'gone' }) as const,
     agents: [],
     models: [],
     agent: 'assistant',
@@ -78,19 +81,35 @@ function baseProps(extra: Record<string, unknown> = {}) {
   }
 }
 
-let mounted: { root: Root; container: HTMLElement; off: () => void } | null = null
+let mounted: { root: Root; container: HTMLElement; labels: ReturnType<typeof bundle>; off: () => void } | null = null
 
-/** Renders a composer into the document and collects every error the page would have reported. */
-async function mount(extra: Record<string, unknown> = {}) {
+/**
+ * Renders a composer into the document and collects every error the page would have reported.
+ *
+ * With `outerEscape`, the composer sits in a keyboard scope binding Escape to it, as it sits in the
+ * panel of the chat dock.
+ */
+async function mount(extra: Record<string, unknown> = {}, outerEscape?: () => void) {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
   const errors: string[] = []
   const onError = (event: ErrorEvent) => errors.push(String(event.error ?? event.message))
   window.addEventListener('error', onError)
-  mounted = { root, container, off: () => window.removeEventListener('error', onError) }
+  const labels = (baseProps(extra) as { labels: ReturnType<typeof bundle> }).labels
+  mounted = { root, container, labels, off: () => window.removeEventListener('error', onError) }
 
-  root.render(React.createElement(Composer, baseProps(extra) as never))
+  const composer = React.createElement(Composer, baseProps(extra) as never)
+  root.render(
+    outerEscape
+      ? React.createElement(
+          KeyboardScopeProvider,
+          null,
+          React.createElement(EscapeToClose, { onClose: outerEscape }),
+          composer,
+        )
+      : composer,
+  )
   await eventually(() => expect(container.querySelector('.token-input')).toBeTruthy())
 
   const field = container.querySelector('.token-input') as HTMLElement
@@ -246,28 +265,22 @@ describe('the composer under a burst of input', () => {
     // The chip is what the removed per-keystroke `setState` used to drive; its timing is the
     // behaviour that had to survive the fix.
     const { field, errors } = await mount({ promptImprovementEnabled: true })
-    const chip = () =>
-      Array.from(document.querySelectorAll('.overlay-chip')).find(
-        (element) => element.textContent?.includes(bundle('en').improvePrompt),
-      )
+    const chip = () => buttonNamed(document, bundle('en').improvePrompt)
 
     await burst(field, 'Fasse den Bericht zusammen.')
-    expect(chip()).toBeUndefined()
+    expect(chip()).toBeNull()
 
     await new Promise((resolve) => setTimeout(resolve, 900))
     expect(chip()).toBeTruthy()
 
     await burst(field, ' Kurz.')
-    expect(chip()).toBeUndefined()
+    expect(chip()).toBeNull()
     expect(errors).toEqual([])
   })
 
   /** The chip that starts an improvement, once the pause after typing has shown it. */
   async function improveChip(): Promise<HTMLButtonElement> {
-    const find = () =>
-      Array.from(document.querySelectorAll<HTMLButtonElement>('.overlay-chip')).find(
-        (element) => element.textContent?.includes(bundle('en').improvePrompt),
-      )
+    const find = () => buttonNamed(document, bundle('en').improvePrompt)
     await eventually(() => expect(find()).toBeTruthy())
     return find()!
   }
@@ -310,10 +323,7 @@ describe('the composer under a burst of input', () => {
     await burst(field, 'bericht kurz')
     ;(await improveChip()).click()
     await eventually(() => expect(started).toHaveLength(1))
-    const cancel = Array.from(document.querySelectorAll<HTMLButtonElement>('.overlay-chip')).find((element) =>
-      element.textContent?.includes(bundle('en').improving),
-    )
-    cancel!.click()
+    buttonMatching(document, new RegExp(`^${bundle('en').improving}`))!.click()
 
     await eventually(() => expect(cancelled).toEqual(started))
     expect(draft()).toBe('bericht kurz')
@@ -350,11 +360,12 @@ describe('the composer under a burst of input', () => {
 
     await burst(field, 'Bitte ')
     await burst(field, '@Konz')
-    await eventually(() => expect(document.querySelector('.mention-popover button')).toBeTruthy())
+    await eventually(() => expect(document.querySelector('[role="listbox"] [role="option"]')).toBeTruthy())
 
-    const option = document.querySelector('.mention-popover button') as HTMLButtonElement
-    // The row takes the candidate on mousedown, so the editor keeps its caret.
+    const option = document.querySelector('[role="listbox"] [role="option"]') as HTMLElement
+    // The press into the list keeps the editor's caret; the click takes the candidate.
     option.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    option.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }))
     await settle()
 
     await burst(field, ' kürzen und den Rest der Seite so lassen, wie er im Entwurf steht, bitte.')
@@ -372,6 +383,73 @@ describe('the composer under a burst of input', () => {
  * sentence, and it replaces both framework variants - including the one that offers "@". What it
  * does *not* replace is the wording while a run is going: that sentence is about the run.
  */
+describe('the sentence about a file that was not attached', () => {
+  /** Picks a file in the composer's file input, as the file dialog does. */
+  function pick(name: string) {
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    expect(input).toBeTruthy()
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['x'], name)] })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+
+  const noticeText = () => document.querySelector('.composer-notice span')?.textContent ?? ''
+
+  it('stands in front of a notice of the conversation, which is back once it is dismissed', async () => {
+    await mount({
+      notice: 'The model refused the key.',
+      onAttach: async (files: File[]) => `${files[0].name}: this file type cannot be attached`,
+    })
+    expect(noticeText()).toBe('The model refused the key.')
+
+    pick('data.csv')
+    await eventually(() => expect(noticeText()).toBe('data.csv: this file type cannot be attached'))
+
+    ;(document.querySelector('.composer-notice button') as HTMLElement).click()
+    await eventually(() => expect(noticeText()).toBe('The model refused the key.'))
+  })
+
+  it('stays its own time when it follows an earlier one', async () => {
+    await mount({
+      onAttach: async (files: File[]) => `${files[0].name}: refused`,
+    })
+    // Only the timers are faked: React commits on tasks of its own, which `commits` waits for.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const commits = async () => {
+      for (let n = 0; n < 5; n++) {
+        await new Promise<void>((resolve) => {
+          const channel = new MessageChannel()
+          channel.port1.onmessage = () => {
+            channel.port1.close()
+            resolve()
+          }
+          channel.port2.postMessage(null)
+        })
+      }
+    }
+    try {
+      pick('first.csv')
+      await commits()
+      expect(noticeText()).toBe('first.csv: refused')
+
+      vi.advanceTimersByTime(5000)
+      pick('second.csv')
+      await commits()
+      expect(noticeText()).toBe('second.csv: refused')
+
+      // The first sentence's time is over; the second one has its own left.
+      vi.advanceTimersByTime(1500)
+      await commits()
+      expect(noticeText()).toBe('second.csv: refused')
+
+      vi.advanceTimersByTime(5000)
+      await commits()
+      expect(noticeText()).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('a host placeholder on the composer', () => {
   const HOST = 'Fragen Sie nach diesem Projekt, seinen Dokumenten oder den Beteiligten.'
 
@@ -410,6 +488,168 @@ describe('a host placeholder on the composer', () => {
   })
 })
 
+/** A click, as the browser delivers it: the button pressed takes the focus first. */
+function click(element: Element) {
+  if (element instanceof HTMLElement) element.focus()
+  element.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+}
+
+/** A key on the focused element, as the browser delivers it. */
+function pressKey(key: string) {
+  const target = document.activeElement ?? document.body
+  target.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+}
+
+/** Types `text` into an input, as React learns of it. */
+function type(input: HTMLInputElement, text: string) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
+  setter.call(input, text)
+  input.dispatchEvent(new window.Event('input', { bubbles: true }))
+}
+
+/** The trigger of the "+" menu. */
+function plusTrigger(): HTMLButtonElement {
+  return buttonNamed(mounted!.container, mounted!.labels.plusMenuLabel)!
+}
+
+/** The trigger of the model menu, named by the model it shows; `null` while none is offered. */
+function modelTrigger(): HTMLButtonElement | null {
+  return buttonMatching(mounted!.container, new RegExp(`^${mounted!.labels.model}: `))
+}
+
+/** The texts of the status announcements in the composer. */
+function statusTexts(): string[] {
+  return Array.from(mounted!.container.querySelectorAll('[role="status"]'), (element) => element.textContent ?? '')
+}
+
+/** The menu that is open; it stands in the body, over the page. */
+function openedMenu(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[role="menu"]')
+}
+
+/** Opens the menu of the given trigger, the focus on the trigger as after a press. */
+async function openMenu(trigger: HTMLElement | null) {
+  click(trigger!)
+  await eventually(() => expect(openedMenu()).not.toBeNull())
+}
+
+/** The search field of the "+" menu. */
+function searchField(): HTMLInputElement {
+  return openedMenu()!.querySelector<HTMLInputElement>('input')!
+}
+
+/** The way back of the page shown. */
+function wayBack(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[role="menu"] .tl-menu__item--back')
+}
+
+/** The name a screen reader gives an element: its text without what is hidden from it. */
+function accessibleName(element: Element): string {
+  const copy = element.cloneNode(true) as Element
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove())
+  return (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+/** The description of an element, the text of the elements its `aria-describedby` names. */
+function description(element: Element): string {
+  return (element.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+}
+
+/** The entry of the open menu whose label is `label`, if it shows one. */
+function menuEntry(label: string): HTMLElement | null {
+  return (
+    Array.from(openedMenu()?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []).find(
+      (item) => item.querySelector('.tl-menu__label')?.textContent === label,
+    ) ?? null
+  )
+}
+
+/** The entry of the open menu whose label is `label`, once the menu shows it. */
+async function entry(label: string): Promise<HTMLElement> {
+  await eventually(() => expect(menuEntry(label)).not.toBeNull())
+  return menuEntry(label)!
+}
+
+/**
+ * The "@" list of the composer (#30674): the part Listbox at the input, which keeps the focus. The input is a combobox
+ * naming the list and the entry the arrows moved to, so that a screen reader says the suggestion.
+ */
+describe('the "@" list', () => {
+  const candidates: ReferenceCandidate[] = [
+    {
+      id: 'doc-1',
+      label: 'Konzept.docx',
+      hint: 'Dokumente',
+      token: { kind: 'document', id: 'doc-1', label: 'Konzept.docx', location: '', text: '' },
+    },
+    {
+      id: 'doc-2',
+      label: 'Konzept-alt.docx',
+      token: { kind: 'document', id: 'doc-2', label: 'Konzept-alt.docx', location: '', text: '' },
+    },
+  ]
+
+  function list(): HTMLElement | null {
+    return document.querySelector<HTMLElement>('[role="listbox"]')
+  }
+
+  function options(): HTMLElement[] {
+    return Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'))
+  }
+
+  it('makes the input a combobox naming the list and its active entry', async () => {
+    const { field } = await mount({ referenceCandidates: () => candidates })
+    expect(field.getAttribute('role')).toBe('combobox')
+    expect(field.getAttribute('aria-expanded')).toBe('false')
+    expect(field.hasAttribute('aria-controls')).toBe(false)
+
+    await burst(field, '@')
+    await eventually(() => expect(options().length).toBe(2))
+    expect(field.getAttribute('aria-expanded')).toBe('true')
+    expect(field.getAttribute('aria-autocomplete')).toBe('list')
+    expect(field.getAttribute('aria-controls')).toBe(list()!.id)
+    expect(field.getAttribute('aria-activedescendant')).toBe(options()[0].id)
+    expect(options()[0].getAttribute('aria-selected')).toBe('true')
+
+    field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    await eventually(() => expect(field.getAttribute('aria-activedescendant')).toBe(options()[1].id))
+    expect(options()[1].getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('describes a suggestion by its hint', async () => {
+    const { field } = await mount({ referenceCandidates: () => candidates })
+    await burst(field, '@')
+    await eventually(() => expect(options().length).toBe(2))
+
+    const described = options()[0]
+    const hint = document.getElementById(described.getAttribute('aria-describedby') ?? '')
+    expect(hint?.textContent).toBe('Dokumente')
+    expect(options()[1].hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  it('closes on Escape, and the input says so', async () => {
+    const { field } = await mount({ referenceCandidates: () => candidates })
+    await burst(field, '@')
+    await eventually(() => expect(list()).not.toBeNull())
+
+    field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await eventually(() => expect(list()).toBeNull())
+    expect(field.getAttribute('aria-expanded')).toBe('false')
+    expect(field.hasAttribute('aria-activedescendant')).toBe(false)
+  })
+
+  it('leaves the input a multi-line text box where the host offers nothing to reference', async () => {
+    const { field } = await mount()
+    expect(field.getAttribute('role')).toBe('textbox')
+    expect(field.getAttribute('aria-multiline')).toBe('true')
+    expect(field.hasAttribute('aria-expanded')).toBe(false)
+  })
+})
+
 /**
  * What a row of the "+" menu tells the person reading it (#635).
  *
@@ -429,60 +669,33 @@ describe('a row of the "+" menu', () => {
     { name: 'invoices', label: 'Rechnungsprüfung', summary: SUMMARY },
   ]
 
-  function click(element: Element) {
-    element.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
-  }
-
-  /** The text the ids of an `aria-labelledby` / `aria-describedby` point at, as a screen reader joins it. */
-  function referenced(row: Element, attribute: string): string {
-    return (row.getAttribute(attribute) ?? '')
-      .split(' ')
-      .filter(Boolean)
-      .map((id) => document.getElementById(id)?.textContent ?? '')
-      .join(' ')
-  }
-
-  function rows(): HTMLElement[] {
-    return Array.from(mounted!.container.querySelectorAll<HTMLElement>('.plus-popover .plus-row'))
-  }
-
-  async function openMenu() {
-    click(mounted!.container.querySelector('.plus-trigger')!)
-    await eventually(() => expect(rows().length).toBeGreaterThan(0))
-  }
-
-  /** The row named `name`, once the menu shows it. */
-  async function row(name: string): Promise<HTMLElement> {
-    await eventually(() => expect(rows().find((item) => referenced(item, 'aria-labelledby') === name)).toBeTruthy())
-    return rows().find((item) => referenced(item, 'aria-labelledby') === name)!
-  }
-
   it('describes an agent by its whole summary, however long it is', async () => {
     await mount({ agents, labels: bundle('de') })
-    await openMenu()
-    click(rows().find((item) => referenced(item, 'aria-labelledby').startsWith('Agent'))!)
+    await openMenu(plusTrigger())
+    click(await entry('Agent'))
 
-    const invoices = await row('Rechnungsprüfung')
-    expect(referenced(invoices, 'aria-describedby')).toBe(SUMMARY)
+    const invoices = await entry('Rechnungsprüfung')
+    expect(accessibleName(invoices)).toBe('Rechnungsprüfung')
+    expect(description(invoices)).toBe(SUMMARY)
     expect(invoices.textContent).toContain(SUMMARY)
   })
 
   it('names a setting by its label and value and describes it by its hint', async () => {
     const de = bundle('de')
     await mount({ agents, labels: de, traceMode: 'summary' })
-    await openMenu()
+    await openMenu(plusTrigger())
 
-    const trace = rows().find((row) => referenced(row, 'aria-labelledby').startsWith(de.traceLevel))!
-    expect(referenced(trace, 'aria-labelledby')).toBe(`${de.traceLevel} ${de.traceSummary}`)
-    expect(referenced(trace, 'aria-describedby')).toBe(de.traceHint)
+    const trace = await entry(de.traceLevel)
+    expect(accessibleName(trace)).toBe(`${de.traceLevel} ${de.traceSummary}`)
+    expect(description(trace)).toBe(de.traceHint)
   })
 
   it('gives a row without a hint no description', async () => {
     await mount({ agents })
-    await openMenu()
-    click(rows().find((item) => referenced(item, 'aria-labelledby').startsWith('Agent'))!)
+    await openMenu(plusTrigger())
+    click(await entry('Agent'))
 
-    const albert = await row('Albert')
+    const albert = await entry('Albert')
     expect(albert.hasAttribute('aria-describedby')).toBe(false)
   })
 })
@@ -491,18 +704,17 @@ describe('the chips above the composer', () => {
   /* A subagent that waits for the user's answer is said first, before the working chip (#776). */
   it('says how many subagents wait for the user', async () => {
     const question = {
-      type: 'interaction_request' as const, id: 'q1', requestId: 'r1', question: 'Welches Jahr?', answered: false,
+      type: 'interaction_request' as const, id: 'q1', requestId: 'r1', question: 'Welches Jahr?',
       timestamp: 0, askedBy: { subagentId: 'sa-1', agent: 'researcher' },
     }
     const leadQuestion = { ...question, id: 'q2', requestId: 'r2', askedBy: undefined }
     await mount({ pendingQuestions: [question, leadQuestion] })
-    const chip = mounted!.container.querySelector('.overlay-chip.is-waiting')
-    expect(chip?.textContent).toBe('1 waiting for you')
+    expect(statusTexts()).toContain('1 waiting for you')
   })
 
   it('says nothing while no subagent waits', async () => {
     await mount()
-    expect(mounted!.container.querySelector('.overlay-chip.is-waiting')).toBeNull()
+    expect(statusTexts().some((text) => text.includes('waiting for you'))).toBe(false)
   })
 })
 
@@ -546,18 +758,14 @@ describe('the draft after a send', () => {
 describe('the model menu', () => {
   const models = [{ id: 'claude-sonnet-4-6', provider: 'anthropic' }]
 
-  function trigger(): HTMLElement | null {
-    return mounted!.container.querySelector<HTMLElement>('.model-trigger')
-  }
-
   it('is offered while there is a model to choose', async () => {
     await mount({ models, model: 'claude-sonnet-4-6' })
-    expect(trigger()).not.toBeNull()
+    expect(modelTrigger()).not.toBeNull()
   })
 
   it('stays away while no model is offered, e.g. no provider has its credentials', async () => {
     await mount({ models: [] })
-    expect(trigger()).toBeNull()
+    expect(modelTrigger()).toBeNull()
   })
 })
 
@@ -632,7 +840,7 @@ describe('the Enter that ends a composition', () => {
     await burst(field, '@')
     field.dispatchEvent(new window.CompositionEvent('compositionstart', { bubbles: true }))
     await burst(field, 'Konz')
-    await eventually(() => expect(document.querySelector('.mention-popover button')).toBeTruthy())
+    await eventually(() => expect(document.querySelector('[role="listbox"] [role="option"]')).toBeTruthy())
     endWithEnter(field, form)
     await settle()
 
@@ -640,5 +848,259 @@ describe('the Enter that ends a composition', () => {
 
     pressEnter(field)
     await eventually(() => expect(field.querySelectorAll('.ref-token').length).toBe(1))
+  })
+})
+
+/**
+ * Escape in a menu of the composer, inside a surface that Escape closes itself - the panel of the
+ * chat dock (#30668).
+ *
+ * The open menu is a keyboard scope above the panel's: Escape leaves a page for the first level of the menu,
+ * closes the menu from its root and hands the focus back to the button that opened it, and only the
+ * Escape after that reaches the panel.
+ */
+describe('Escape in a menu of the composer', () => {
+  const models = [{ id: 'claude-sonnet-4-6', provider: 'anthropic' }]
+
+  /** How often Escape reached the surface around the composer. */
+  let closed = 0
+  const closeSurface = () => {
+    closed++
+  }
+
+  afterEach(() => {
+    closed = 0
+  })
+
+  it('closes the "+" menu and leaves the surface around it open; the next Escape closes the surface', async () => {
+    await mount({}, closeSurface)
+    await openMenu(plusTrigger())
+
+    pressKey('Escape')
+    await eventually(() => expect(openedMenu()).toBeNull())
+    expect(closed).toBe(0)
+    expect(document.activeElement).toBe(plusTrigger())
+
+    pressKey('Escape')
+    expect(closed).toBe(1)
+  })
+
+  it('goes back from a page of the "+" menu to its first level and keeps the menu open', async () => {
+    await mount({ agents: [{ name: 'assistant', label: 'Albert' }] }, closeSurface)
+    await openMenu(plusTrigger())
+    click(await entry(bundle('en').agent))
+    await eventually(() => expect(wayBack()).not.toBeNull())
+
+    pressKey('Escape')
+    await eventually(() => expect(wayBack()).toBeNull())
+    expect(openedMenu()).not.toBeNull()
+    expect(closed).toBe(0)
+
+    pressKey('Escape')
+    await eventually(() => expect(openedMenu()).toBeNull())
+    expect(closed).toBe(0)
+  })
+
+  it('closes the model menu and leaves the surface around it open; the next Escape closes the surface', async () => {
+    await mount({ models, model: 'claude-sonnet-4-6' }, closeSurface)
+    await openMenu(modelTrigger())
+
+    pressKey('Escape')
+    await eventually(() => expect(openedMenu()).toBeNull())
+    expect(closed).toBe(0)
+    expect(document.activeElement).toBe(modelTrigger())
+
+    pressKey('Escape')
+    expect(closed).toBe(1)
+  })
+
+  it('goes back from a page of the model menu to its first level and keeps the menu open', async () => {
+    await mount({ models, model: 'claude-sonnet-4-6' }, closeSurface)
+    await openMenu(modelTrigger())
+    click(await entry(bundle('en').model))
+    await eventually(() => expect(wayBack()).not.toBeNull())
+
+    pressKey('Escape')
+    await eventually(() => expect(wayBack()).toBeNull())
+    expect(openedMenu()).not.toBeNull()
+    expect(closed).toBe(0)
+  })
+})
+
+/**
+ * The focus in the menus of the composer (#30674).
+ *
+ * The "+" menu and the model menu are the menus of the UI: the focus goes into a menu when it opens, into a page when
+ * it opens, back to the row of a page when going back from it, and back to the trigger when the menu closes - never
+ * to the document, from where the next Tab would start at the top of the page.
+ */
+describe('the focus in a menu of the composer', () => {
+  const en = bundle('en')
+
+  // jsdom lays nothing out; a menu only moves the focus to entries that are rendered.
+  let originalGetClientRects: typeof Element.prototype.getClientRects
+  beforeAll(() => {
+    originalGetClientRects = Element.prototype.getClientRects
+    Element.prototype.getClientRects = function () {
+      return [{}] as unknown as DOMRectList
+    }
+  })
+  afterAll(() => {
+    Element.prototype.getClientRects = originalGetClientRects
+  })
+  const models = [
+    { id: 'claude-sonnet-4-6', provider: 'anthropic', contextWindow: 200_000 },
+    { id: 'claude-opus-5', provider: 'anthropic' },
+  ]
+  const agents = [
+    { name: 'assistant', label: 'Albert' },
+    { name: 'invoices', label: 'Rechnungsprüfung' },
+  ]
+
+  it('is in the search field when the "+" menu opens', async () => {
+    await mount({ agents })
+    await openMenu(plusTrigger())
+    expect(document.activeElement).toBe(searchField())
+  })
+
+  it('goes to the first entry with ArrowDown from the search field, and on with ArrowDown', async () => {
+    await mount({ agents, attachmentsEnabled: true })
+    await openMenu(plusTrigger())
+
+    pressKey('ArrowDown')
+    expect(document.activeElement).toBe(await entry(en.uploadFile))
+    pressKey('ArrowDown')
+    expect(document.activeElement).toBe(await entry(en.agent))
+  })
+
+  it('is on the entry in force when a page opens by a click', async () => {
+    await mount({ models, model: 'claude-opus-5' })
+    await openMenu(plusTrigger())
+    click(await entry(en.model))
+
+    await eventually(() => expect(document.activeElement).toBe(menuEntry('Claude Opus 5')))
+    expect(menuEntry('Claude Opus 5')!.getAttribute('aria-current')).toBe('true')
+  })
+
+  it('is on the entry in force when a page opens with ArrowRight', async () => {
+    await mount({ agents, agent: 'invoices' })
+    await openMenu(plusTrigger())
+    const row = await entry(en.agent)
+    row.focus()
+
+    pressKey('ArrowRight')
+    await eventually(() => expect(document.activeElement).toBe(menuEntry('Rechnungsprüfung')))
+  })
+
+  it('is on the row of the page when going back by the way back, by ArrowLeft and by Escape', async () => {
+    await mount({ agents })
+    await openMenu(plusTrigger())
+    const row = () => menuEntry(en.agent)
+
+    click(row()!)
+    await eventually(() => expect(wayBack()).not.toBeNull())
+    click(wayBack()!)
+    await eventually(() => expect(document.activeElement).toBe(row()))
+
+    pressKey('ArrowRight')
+    await eventually(() => expect(wayBack()).not.toBeNull())
+    pressKey('ArrowLeft')
+    await eventually(() => expect(document.activeElement).toBe(row()))
+
+    pressKey('ArrowRight')
+    await eventually(() => expect(wayBack()).not.toBeNull())
+    pressKey('Escape')
+    await eventually(() => expect(document.activeElement).toBe(row()))
+    expect(openedMenu()).not.toBeNull()
+  })
+
+  it('goes back to the trigger when a model is chosen in the "+" menu', async () => {
+    const chosen: string[] = []
+    await mount({ models, model: 'claude-opus-5', onModel: (id: string) => chosen.push(id) })
+    await openMenu(plusTrigger())
+    click(await entry(en.model))
+    click(await entry('Claude Sonnet 4.6'))
+
+    await eventually(() => expect(openedMenu()).toBeNull())
+    expect(chosen).toEqual(['claude-sonnet-4-6'])
+    expect(document.activeElement).toBe(plusTrigger())
+  })
+
+  it('is on the first entry of the model menu when it opens, on the model in force on its page, on the trigger after a choice', async () => {
+    const chosen: string[] = []
+    await mount({ models, model: 'claude-opus-5', onModel: (id: string) => chosen.push(id) })
+    await openMenu(modelTrigger())
+    expect(document.activeElement).toBe(await entry(en.model))
+
+    pressKey('ArrowRight')
+    await eventually(() => expect(document.activeElement).toBe(menuEntry('Claude Opus 5')))
+    pressKey('ArrowUp')
+    expect(document.activeElement).toBe(menuEntry('Claude Sonnet 4.6'))
+    click(document.activeElement!)
+
+    await eventually(() => expect(openedMenu()).toBeNull())
+    expect(chosen).toEqual(['claude-sonnet-4-6'])
+    expect(document.activeElement).toBe(modelTrigger())
+  })
+
+  it('stays in the search field while a term is typed, which lists the hits', async () => {
+    await mount({ models, model: 'claude-opus-5' })
+    await openMenu(plusTrigger())
+    type(searchField(), 'opus')
+
+    await eventually(() => expect(menuEntry('Claude Opus 5')).not.toBeNull())
+    expect(document.activeElement).toBe(searchField())
+    expect(menuEntry('Claude Sonnet 4.6')).toBeNull()
+
+    pressKey('ArrowDown')
+    expect(document.activeElement).toBe(menuEntry('Claude Opus 5'))
+  })
+
+  it('finds an effort level by the label it shows, not only by its identifier', async () => {
+    await mount({ labels: bundle('de'), effortLevels: ['low', 'medium', 'high'], effort: 'medium' })
+    await openMenu(plusTrigger())
+    type(searchField(), 'lang')
+
+    await eventually(() => expect(menuEntry('Lang')).not.toBeNull())
+    expect(menuEntry('Kurz')).toBeNull()
+
+    type(searchField(), 'high')
+    await eventually(() => expect(menuEntry('Lang')).not.toBeNull())
+  })
+
+  it('says that nothing matches a term no entry has', async () => {
+    await mount({ labels: bundle('de'), effortLevels: ['low', 'medium', 'high'], effort: 'medium' })
+    await openMenu(plusTrigger())
+    type(searchField(), 'xyzzy')
+
+    await eventually(() => expect(openedMenu()!.textContent).toContain(bundle('de').nothingMatches('xyzzy')))
+    expect(openedMenu()!.querySelector('[role^="menuitem"]')).toBeNull()
+  })
+
+  it('leaves Home and End to the search field', async () => {
+    await mount({ agents })
+    await openMenu(plusTrigger())
+
+    pressKey('End')
+    expect(document.activeElement).toBe(searchField())
+  })
+
+  it('marks the alternatives as menu entries and the MCP servers as switches', async () => {
+    await mount({
+      mcp: true,
+      mcpServers: [
+        { name: 'files', status: 'connected' },
+        { name: 'web', status: 'disconnected' },
+      ],
+      selectedMcp: ['files'],
+    })
+    await openMenu(plusTrigger())
+    expect((await entry(en.mcpServers)).getAttribute('role')).toBe('menuitem')
+    click(await entry(en.mcpServers))
+
+    const files = await entry('files')
+    expect(files.getAttribute('role')).toBe('menuitemcheckbox')
+    expect(files.getAttribute('aria-checked')).toBe('true')
+    expect(menuEntry('web')!.getAttribute('aria-checked')).toBe('false')
   })
 })

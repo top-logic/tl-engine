@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 
@@ -23,6 +24,8 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -35,7 +38,9 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.thread.LiveThreads;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.anthropic.AnthropicMessagesProvider;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.local.LocalProviderConfig;
@@ -85,6 +90,7 @@ public class TestProviderCredentials extends TestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
+		TestResources.closeAll();
 		_server.stop(0);
 		ModelDiscoveryHelper.clearCache();
 		super.tearDown();
@@ -113,8 +119,8 @@ public class TestProviderCredentials extends TestCase {
 
 	/** The <code>api-key</code> attribute of Anthropic is sent as bare <code>x-api-key</code>. */
 	public void testAnthropicApiKey() throws Exception {
-		Map<String, String> headers = streamOnce(provider(AnthropicProviderConfig.class,
-			"api-key='unencrypted:ant-key'"));
+		Map<String, String> headers = streamOnce(provider(AnthropicProviderConfig.class, "",
+			FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "ant-key")));
 
 		assertEquals("ant-key", headers.get(X_API_KEY));
 		assertNull(headers.get(AUTHORIZATION));
@@ -123,16 +129,16 @@ public class TestProviderCredentials extends TestCase {
 
 	/** The <code>api-key</code> attribute of OpenAI is sent as bearer token. */
 	public void testOpenAIApiKey() throws Exception {
-		Map<String, String> headers = streamOnce(provider(OpenAIProviderConfig.class,
-			"api-key='unencrypted:oai-key'"));
+		Map<String, String> headers = streamOnce(provider(OpenAIProviderConfig.class, "",
+			FixedSecretSource.element(OpenAIProviderConfig.Config.API_KEY, "oai-key")));
 
 		assertEquals("Bearer oai-key", headers.get(AUTHORIZATION));
 	}
 
 	/** Azure OpenAI sends its <code>api-key</code> as bearer token by default. */
 	public void testAzureBearer() throws Exception {
-		Map<String, String> headers = streamOnce(provider(AzureOpenAIProviderConfig.class,
-			"api-key='unencrypted:az-key'"));
+		Map<String, String> headers = streamOnce(provider(AzureOpenAIProviderConfig.class, "",
+			FixedSecretSource.element(AzureOpenAIProviderConfig.Config.API_KEY, "az-key")));
 
 		assertEquals("Bearer az-key", headers.get(AUTHORIZATION));
 		assertNull(headers.get(AZURE_API_KEY));
@@ -141,7 +147,7 @@ public class TestProviderCredentials extends TestCase {
 	/** Azure OpenAI with the subscription-key scheme sends its key in the <code>api-key</code> header. */
 	public void testAzureApiKeyScheme() throws Exception {
 		Map<String, String> headers = streamOnce(provider(AzureOpenAIProviderConfig.class,
-			"api-key='unencrypted:az-key' auth-scheme='API_KEY'"));
+			"auth-scheme='API_KEY'", FixedSecretSource.element(AzureOpenAIProviderConfig.Config.API_KEY, "az-key")));
 
 		assertEquals("az-key", headers.get(AZURE_API_KEY));
 		assertNull(headers.get(AUTHORIZATION));
@@ -154,19 +160,23 @@ public class TestProviderCredentials extends TestCase {
 		assertNull(headers.get(AUTHORIZATION));
 	}
 
-	/** An API key given by an unset environment variable means no API key. */
-	public void testEmptyApiKey() throws Exception {
-		Map<String, String> headers = streamOnce(provider(AnthropicProviderConfig.class,
-			"api-key='unencrypted:'"));
-
-		assertNull(headers.get(X_API_KEY));
+	/**
+	 * An API key given as attribute value is rejected without reporting it, also an empty one:
+	 * without API key, the element is omitted.
+	 */
+	public void testApiKeyAttributeRejected() {
+		SecretAssertions.assertSecretRejected(() -> provider(AnthropicProviderConfig.class,
+			AnthropicProviderConfig.Config.API_KEY + "='attribute-key'"), "attribute-key");
+		SecretAssertions.assertSecretRejected(() -> provider(AnthropicProviderConfig.class,
+			AnthropicProviderConfig.Config.API_KEY + "=''"), "");
 	}
 
 	/** Configured credentials define the header themselves. */
 	public void testCredentials() throws Exception {
 		Map<String, String> headers = streamOnce(provider(AnthropicProviderConfig.class, "",
-			"<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'"
-				+ " secret='unencrypted:gateway-token'/>"));
+			"<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>"
+				+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "gateway-token")
+				+ "</credentials>"));
 
 		assertEquals("Bearer gateway-token", headers.get(AUTHORIZATION));
 		assertNull(headers.get(X_API_KEY));
@@ -175,8 +185,9 @@ public class TestProviderCredentials extends TestCase {
 	/** A provider without API key accepts credentials too. */
 	public void testCredentialsOfLocalProvider() throws Exception {
 		Map<String, String> headers = streamOnce(provider(LocalProviderConfig.class, "",
-			"<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Token'"
-				+ " secret='unencrypted:local-token'/>"));
+			"<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Token'>"
+				+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "local-token")
+				+ "</credentials>"));
 
 		assertEquals("local-token", headers.get("x-token"));
 	}
@@ -184,9 +195,11 @@ public class TestProviderCredentials extends TestCase {
 	/** Credentials and an API key at the same time are refused. */
 	public void testCredentialsAndApiKey() throws Exception {
 		try {
-			provider(OpenAIProviderConfig.class, "api-key='unencrypted:oai-key'",
-				"<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'"
-					+ " secret='unencrypted:gateway-token'/>");
+			provider(OpenAIProviderConfig.class, "",
+				FixedSecretSource.element(OpenAIProviderConfig.Config.API_KEY, "oai-key")
+					+ "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>"
+					+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "gateway-token")
+					+ "</credentials>");
 			fail("Credentials and API key must not be accepted together.");
 		} catch (RuntimeException ex) {
 			assertTrue("Not refused for credentials and API key: " + ex,
@@ -198,7 +211,9 @@ public class TestProviderCredentials extends TestCase {
 	public void testDiscoveryHeaders() throws Exception {
 		_status = headers -> HttpURLConnection.HTTP_OK;
 
-		List<String> models = provider(AnthropicProviderConfig.class, "api-key='unencrypted:ant-key'").discoverModels();
+		List<String> models =
+			provider(AnthropicProviderConfig.class, "", FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "ant-key"))
+				.discoverModels();
 
 		assertEquals(List.of("m1"), models);
 		Map<String, String> headers = _requests.get(0);
@@ -213,7 +228,7 @@ public class TestProviderCredentials extends TestCase {
 			? HttpURLConnection.HTTP_BAD_REQUEST
 			: HttpURLConnection.HTTP_UNAUTHORIZED;
 
-		streamOnce(new OpenAIProviderStub(credentials));
+		streamOnce(TestResources.closeAfterTest(new OpenAIProviderStub(credentials)));
 
 		assertEquals(1, credentials._invalidations);
 		assertEquals(2, _requests.size());
@@ -227,7 +242,7 @@ public class TestProviderCredentials extends TestCase {
 		_status = headers -> HttpURLConnection.HTTP_UNAUTHORIZED;
 
 		try {
-			new OpenAIProviderStub(credentials).stream(request(), event -> {
+			TestResources.closeAfterTest(new OpenAIProviderStub(credentials)).stream(request(), event -> {
 				// Not observed.
 			});
 			fail("A rejected request must fail.");
@@ -246,7 +261,7 @@ public class TestProviderCredentials extends TestCase {
 		};
 
 		try {
-			new OpenAIProviderStub(unobtainable).stream(request(), event -> {
+			TestResources.closeAfterTest(new OpenAIProviderStub(unobtainable)).stream(request(), event -> {
 				// Not observed.
 			});
 			fail("A request without credentials must fail.");
@@ -284,6 +299,19 @@ public class TestProviderCredentials extends TestCase {
 		return false;
 	}
 
+	/**
+	 * The client of a model discovery ends with the discovery.
+	 */
+	public void testModelDiscoveryLeavesNoClient() throws Exception {
+		Set<Thread> before = LiveThreads.httpClientSelectors().live();
+		_status = headers -> HttpURLConnection.HTTP_OK;
+
+		ModelDiscoveryHelper.fetchModels(FixedCredentials.NONE, null, baseUrl());
+
+		assertFalse("The request reached the server.", _requests.isEmpty());
+		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the discovery", before);
+	}
+
 	private LLMProviderConfig provider(Class<? extends LLMProviderConfig> type, String attributes)
 			throws ConfigurationException {
 		return provider(type, attributes, "");
@@ -304,7 +332,7 @@ public class TestProviderCredentials extends TestCase {
 	 * Sends a request through the given provider and returns the headers the server received.
 	 */
 	private Map<String, String> streamOnce(LLMProviderConfig provider) {
-		return streamOnce(provider.createProvider());
+		return streamOnce(TestResources.closeAfterTest(provider.createProvider()));
 	}
 
 	private Map<String, String> streamOnce(LLMProvider provider) {

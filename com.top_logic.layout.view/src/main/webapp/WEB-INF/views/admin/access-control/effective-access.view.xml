@@ -34,7 +34,7 @@
 	selected. The role column's filter narrows them to a role. On a narrow screen the access panel
 	follows the picked object, so the assignments without an object are listed on a wide screen only.
 -->
-<view>
+<view help="admin/access-control/effective-access">
 	<channels>
 		<channel name="selection"/>
 		<derived-channel name="selectedType"

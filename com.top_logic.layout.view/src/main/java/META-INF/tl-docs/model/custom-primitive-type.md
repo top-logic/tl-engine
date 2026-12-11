@@ -150,18 +150,22 @@ Where the notation comes from is model knowledge, so it is an annotation of the 
 </property>
 ```
 
-The annotation is an application interface extending `TLAttributeAnnotation`, with a `@TagName` and an `Expr` property. It needs no registration: the annotations of a model part are resolved by tag name through the `TypeIndex`, which lists every subtype of `TLAttributeAnnotation` on the class path.
+The annotation is an application interface extending `TLAttributeAnnotation`, with a `@TagName` and a function property: a `PolymorphicConfiguration` of a small interface nested in the annotation, whose method takes the owning object. The attribute value is a TL-Script function taking the arguments of the method in their order, the name of a Java class implementing the interface, or a static method with the parameters of the method (`my.app.MyFunctions#myMethod`, see [a static method as implementation](doc:tl-script-properties#a-static-method-as-implementation)). It needs no registration: the annotations of a model part are resolved by tag name through the `TypeIndex`, which lists every subtype of `TLAttributeAnnotation` on the class path.
 
 ```java
 @TagName("temperature-unit")
 public interface TemperatureUnitAnnotation extends TLAttributeAnnotation {
 	@Name("unit")
 	@Mandatory
-	Expr getUnit();
+	PolymorphicConfiguration<? extends UnitComputation> getUnit();
+
+	interface UnitComputation {
+		TLClassifier unit(TLObject object);
+	}
 }
 ```
 
-The storage compiles the function once, in `init(…)`, and evaluates it per read. The function is evaluated without access checks (`QueryExecutor.disableSecurity()`): the notation is part of the display, not data the reader asks for, and a reader who may see the value must see it in the right notation even if they may not read the context object. An attribute without the annotation, and an object for which the function yields nothing, gets the default notation. In the demo the function returns a classifier of the model enumeration `demo.temperature:TemperatureUnit`, which is mapped to the Java enum by name.
+The storage instantiates the function once, in `init(…)`, and calls it per read. The function is evaluated without access checks (`ThreadContext.withoutSecurityChecks(…)`): the notation is part of the display, not data the reader asks for, and a reader who may see the value must see it in the right notation even if they may not read the context object. An attribute without the annotation, and an object for which the function yields nothing, gets the default notation. In the demo the function returns a classifier of the model enumeration `demo.temperature:TemperatureUnit`, which is mapped to the Java enum by name.
 
 ```java
 @Override
@@ -169,8 +173,7 @@ public void init(TLStructuredTypePart attribute) {
 	super.init(attribute);
 	TemperatureUnitAnnotation annotation = attribute.getAnnotation(TemperatureUnitAnnotation.class);
 	if (annotation != null) {
-		_unitFunction = QueryExecutor.compile(annotation.getUnit());
-		_unitFunction.disableSecurity();
+		_unitFunction = TypedConfigUtil.createInstance(annotation.getUnit());
 	}
 }
 
@@ -178,13 +181,14 @@ public TemperatureUnit getUnit(TLObject object) {
 	if (_unitFunction == null || object == null) {
 		return TemperatureUnit.CELSIUS;
 	}
-	Object result = _unitFunction.execute(object);
-	TemperatureUnit unit = result instanceof TLClassifier classifier ? TemperatureUnit.fromClassifier(classifier) : null;
+	TLClassifier classifier = ThreadContext.<TLClassifier, RuntimeException, RuntimeException> withoutSecurityChecks(
+		() -> _unitFunction.unit(object));
+	TemperatureUnit unit = TemperatureUnit.fromClassifier(classifier);
 	return unit == null ? TemperatureUnit.CELSIUS : unit;
 }
 ```
 
-`QueryExecutor.compile(Expr)` may be called while the model is still being loaded: before the knowledge base and the model service are active, it returns an executor that compiles on first use, and `disableSecurity()` is remembered for it.
+The function may be instantiated while the model is still being loaded: before the knowledge base and the model service are active, a TL-Script is compiled on its first call.
 
 If the context can sit at different depths (a sensor in a sub-area of a site), the function walks up, e.g. `s -> recursion($s, x -> $x.container()).filter(x -> $x.instanceOf(`my.module:Site`)).firstElement().get(…)`.
 

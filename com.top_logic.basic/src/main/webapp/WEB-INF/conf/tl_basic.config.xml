@@ -8,6 +8,7 @@
 			<instance class="com.top_logic.basic.module.ModuleSystem">
 				<modules>
 					<module key="com.top_logic.basic.util.AllocationService$Module" value="true"/>
+					<module key="com.top_logic.basic.util.ResourceCleaner$Module" value="true"/>
 					<module key="com.top_logic.basic.credential.SecretStoreService$Module" value="true"/>
 					<module key="com.top_logic.basic.sql.ConnectionPoolRegistry$Module" value="true"/>
 					<module key="com.top_logic.basic.sched.SchedulerService$Module" value="true"/>
@@ -559,6 +560,15 @@
 		</config>
 
 		<config config:interface="com.top_logic.basic.io.file.FileNameConvention">
+			<!-- Directories with local files that are not part of the sources: build output,
+			JavaScript dependencies and the Node installation of the frontend build, temporary
+			files. Directories whose name starts with a dot are skipped as well. -->
+			<skipped-directories>
+				<directory name="target"/>
+				<directory name="node_modules"/>
+				<directory name="node"/>
+				<directory name="tmp"/>
+			</skipped-directories>
 			<!-- The '/' character is not explicitly forbidden, as it is the separator for the
 			filenames, and this expression checks the whole path. The check would therefore always
 			fail, if that character would be forbidden. (The '/' is used as separator on Windows
@@ -567,13 +577,7 @@
 			file with it in the name. And therefore, this rule does not need to check that. -->
 			<rule name="Prevent non-cross-platform compatible characters"
 				regex="^[\x20-\x7E&amp;&amp;[^\\:*?&quot;&lt;&gt;|]]*$"
-			>
-				<exceptions>
-					<!-- Do not check temporary files. These files may contain invalid characters,
-					e.g. when a file was uploaded to the repository. -->
-					<exception value="^tmp/.*" />
-				</exceptions>
-			</rule>
+			/>
 		</config>
 
 	</configs>

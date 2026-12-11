@@ -41,9 +41,13 @@ public abstract class Value {
 	 * 
 	 * @param orig
 	 *        The original {@link SearchExpression} representing the processed operation.
+	 * @param part
+	 *        The accessed attribute.
+	 * @param readChecks
+	 *        Whether the read check of the access must be preserved.
 	 * @return The resulting {@link Value}.
 	 */
-	public abstract Value processAccess(Access orig, TLStructuredTypePart part);
+	public abstract Value processAccess(Access orig, TLStructuredTypePart part, ReadChecks readChecks);
 
 	/**
 	 * Interprets an {@link Not} expression on this this {@link Value}.

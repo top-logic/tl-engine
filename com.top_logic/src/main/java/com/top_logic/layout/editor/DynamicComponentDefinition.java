@@ -52,6 +52,7 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.format.BuiltInFormats;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.ByteArrayStream;
@@ -579,11 +580,12 @@ public class DynamicComponentDefinition {
 			case COMPLEX: {
 				try (ByteArrayStream cache = new ByteArrayStream()) {
 					try {
-						if (property.kind() == PropertyKind.ITEM) {
+						if (property.kind() == PropertyKind.ITEM && !isImpliedScript(parameters, property)) {
 							/* Can not use default method to serialise property: If the property is
 							 * of type PolymorphicConfiguration of X and the property is of the same
 							 * type, then the configuration writer will suppress the implementation
-							 * class. */
+							 * class. A script in element form has no implementation class to
+							 * write: its type is implied by the property it is read for. */
 							serializeItemValue(cache, parameters, property);
 						} else {
 							serializePropertyValue(cache, parameters, property);
@@ -619,6 +621,15 @@ public class DynamicComponentDefinition {
 			throws SAXException, IOException {
 		InputSource source = new InputSource(childContent.getStream());
 		return DOMUtil.getDocumentBuilder().parse(source).getDocumentElement();
+	}
+
+	/**
+	 * Whether the value of the given property is a script whose type is implied by the property,
+	 * see {@link ScriptImplementations#isImpliedScriptElement(PropertyDescriptor, ConfigurationItem)}.
+	 */
+	private static boolean isImpliedScript(ConfigurationItem parameters, PropertyDescriptor property) {
+		ConfigurationItem itemValue = property.getConfigurationAccess().getConfig(parameters.value(property));
+		return itemValue != null && ScriptImplementations.isImpliedScriptElement(property, itemValue);
 	}
 
 	private void serializeItemValue(OutputStream outStream, ConfigurationItem parameters, PropertyDescriptor property)

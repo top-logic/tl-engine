@@ -11,7 +11,7 @@ Drei Menüs, eine Komponente: jedes ist eine Instanz von `TLMenu`. Ein `TLButton
 
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
-| `items` | Liste | Die Einträge in ihrer Reihenfolge; je Eintrag `type` (`item`, `separator`, `header`, `page`), `id`, `label`, `icon`, `disabled`, `active` (in Kraft), `tone` (`danger` für eine destruktive Aktion; fehlt er, ist der Eintrag gewöhnlich), `value` (nur an `page`: der Wert, leise am Zeilenende), `page` (an Überschrift, Trenner und Eintrag: die `id` der `page`-Zeile, zu deren Seite er gehört; fehlt er, gehört er zur ersten Ebene). Die Liste ist flach; die Einträge einer Seite folgen ihrer `page`-Zeile. |
+| `items` | Liste | Die Einträge in ihrer Reihenfolge; je Eintrag `type` (`item`, `separator`, `header`, `page`, `identity`), `id`, `label`, `icon`, `disabled`, `active` (in Kraft), `description` und `descriptionDark` (nur am `item`: die zweite Zeile unter dem Label; `descriptionDark` gilt statt `description`, solange das Betriebssystem Dunkel bevorzugt, nicht solange die Seite dunkel ist), `tone` (`danger` für eine destruktive Aktion; fehlt er, ist der Eintrag gewöhnlich), `value` (an `page`: der Wert, leise am Zeilenende; an `identity`: der Login-Name), `page` (an Überschrift, Trenner und Eintrag: die `id` der `page`-Zeile, zu deren Seite er gehört; fehlt er, gehört er zur ersten Ebene). Die Liste ist flach; die Einträge einer Seite folgen ihrer `page`-Zeile. Ein `identity` (`label` der Name, `value` der Login-Name, ohne `id`) steht nur auf der ersten Ebene, vor allen anderen Einträgen, und ist nicht wählbar. |
 | `open` | boolean | Das Menü ist sichtbar. Fehlt er, ist es zu. |
 | `anchorId` | string | Id des Elements, an dem das Menü hängt; es klappt um, wenn der Platz fehlt. |
 | `anchorX`, `anchorY` | number | Punkt, an dem das Menü hängt, wenn es kein Element gibt (Kontextmenü an der Mausposition). |
@@ -40,7 +40,7 @@ Der Fokus ist echt (Roving-Tabindex): der fokussierte Eintrag trägt `tabindex="
 Ein Menü öffnet immer auf der ersten Ebene. Pfeile, `Home` und `End` laufen nur über die Einträge der gezeigten Ebene, den Rückweg eingeschlossen.
 
 Der DOM-Fokus wandert mit, der Browser scrollt den fokussierten Eintrag ins Bild. Deaktivierte
-Einträge, Kopfzeilen und Trenner werden übersprungen.
+Einträge, Kopfzeilen, der Kopf mit der Identität und Trenner werden übersprungen.
 
 ## Verhalten
 
@@ -68,7 +68,10 @@ Einträge, Kopfzeilen und Trenner werden übersprungen.
 | Wahlzeile, Wert | `--tl-text-secondary`; Wert und Chevron schrumpfen nicht, die Beschriftung gibt nach |
 | Chevron (Wahlzeile, Rückweg) | `--tl-icon-secondary` |
 | Seite, Einblenden | Keyframes aus `slide` (`tl-slide-in-forward`, `tl-slide-in-backward`), `--tl-duration-slow`, `--tl-easing-entrance` |
+| Beschreibung | `--tl-text-secondary`, deaktiviert `--tl-text-disabled`; `--tl-space-2xs` über und unter Beschriftung und Beschreibung; Breite höchstens `--tl-size-popover-content-max` |
 | Kopfzeile | `--tl-text-secondary`, Abstände `--tl-space-2xs` und `--tl-space-control-x` |
+| Kopf mit Identität | Abstände `--tl-space-xs` oben und unten, `--tl-space-control-x` seitlich (der Avatar beginnt auf der Kante der Icons), `--tl-space-sm` zwischen Avatar und Text, Text `--tl-text-primary` |
+| Login-Name im Kopf | wie die Beschreibung; der Name darüber schneidet mit Ellipse ab |
 | Trenner | `--tl-space-2xs` darüber und darunter; die Linie trägt `tl-divider` |
 
 Den Fokusring liefert `base.css` über `:focus-visible`; im Menü liegt er innen, weil der Behälter
@@ -90,10 +93,13 @@ scrollt. In Kraft hat kein eigenes Gewicht im Stylesheet: es trägt die Typo-Kla
 | `tl-menu__item--back` | am Rückweg als erster Eintrag der Seite: `<button role="menuitem">` mit `tl-type-body`, davor `<i class="tl-menu__chevron tl-icon-sm …chevron-left…" aria-hidden="true">`, dann `<span class="tl-menu__label tl-type-body-strong">` mit dem Titel; darunter ein `tl-divider` |
 | `tl-menu__page` | an der Seite: ein `<div>` mit dem Rückweg, dem Trenner und den Einträgen der Ebene. Sie gleitet beim Ankommen ein |
 | `data-tl-state="backward"` | an `tl-menu__page`, wenn man zurück blättert; ohne das Wort kommt sie vorwärts. Nur die ankommende Ebene bewegt sich |
-| `tl-menu__value`, `tl-menu__chevron` | Wert und Chevron der Wahlzeile; der Chevron des Rückwegs trägt dieselbe Klasse |
+| `tl-menu__value`, `tl-menu__chevron` | Wert und Chevron der Wahlzeile; der Chevron des Rückwegs trägt dieselbe Klasse. Einen Wert am Zeilenende (`tl-menu__value tl-type-body`, nach dem Label) trägt auch ein gewöhnlicher Eintrag |
 | `disabled` | am Eintrag, der nicht gewählt werden kann |
 | `tl-menu__icon` | am Icon des Eintrags, zusammen mit `tl-icon-sm`; `aria-hidden="true"` |
 | `tl-menu__label` | am Text des Eintrags; er schneidet mit Ellipse ab |
+| `tl-menu__text` | an einem Eintrag mit Beschreibung: ein `<span>` um `tl-menu__label` und `tl-menu__description`, die untereinander stehen |
+| `tl-menu__description` | an der zweiten Zeile eines Eintrags unter der Beschriftung (z. B. die technische ID einer Wahl, die Zusammenfassung eines Agenten), mit `tl-type-label`, `aria-hidden="true"` und einer `id`, auf die `aria-describedby` des Eintrags zeigt: sie beschreibt den Eintrag und gehört nicht zu seinem Namen. Sie bricht um, höchstens so breit wie ein Inhalts-Popover |
+| `tl-menu__identity` | am Kopf mit der Identität (`type` `identity`): `<div role="presentation">`, darin der Avatar (Part `Avatar`, `medium`, `decorative`) und `tl-menu__text` mit `<span class="tl-menu__name tl-type-body-strong">` und, wo ein Login-Name da ist, `<span class="tl-menu__description tl-type-label">`. Kein Eintrag: kein `role="menuitem"`, kein `tabindex`; Pfeile überspringen ihn. Fehlt der Login-Name oder ist er der Name, entfällt die zweite Zeile |
 | `tl-menu__header` | an einer Kopfzeile, `role="presentation"`, mit `tl-type-label` |
 | `tl-divider` | am Trenner zwischen Gruppen (`<hr>`) |
 | `tl-menu-region` | am Auslöser, immer mit `data-tl-trigger` |
@@ -102,7 +108,7 @@ scrollt. In Kraft hat kein eigenes Gewicht im Stylesheet: es trägt die Typo-Kla
 
 ## Konformität
 
-Ein Menü besteht den Vertrag, wenn die Fläche `role="menu"` trägt, jeder Eintrag ein `<button>` mit
+Ein Menü besteht den Vertrag, wenn die Fläche `role="menu"` trägt, ein Kopf mit Identität weder `menuitem` noch Fokusziel ist, jeder Eintrag ein `<button>` mit
 `role="menuitem"` (oder `menuitemcheckbox` bzw. `menuitemradio` mit `aria-checked`) ist, in einer Radio-Gruppe genau
 ein Eintrag `aria-checked="true"` trägt, der Eintrag in Kraft
 `aria-current="true"` und `tl-type-body-strong` trägt, ein destruktiver Eintrag (`tone` ist

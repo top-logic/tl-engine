@@ -32,6 +32,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.view.ContentPartConfig;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.util.Resources;
 import com.top_logic.layout.react.control.sidebar.DrawerToggleControl;
@@ -406,7 +407,7 @@ public class SidebarElement implements UIElement {
 	@TagName("nav-item")
 	@TypeIcon("css:bi bi-link-45deg")
 	public interface NavItemConfig
-			extends SidebarItemConfig, WithAccessControl, WithVisibility, WithFinalTitle, WithBadge {
+			extends SidebarItemConfig, WithAccessControl, WithVisibility, WithFinalTitle, WithBadge, ContentPartConfig {
 
 		@Override
 		@ClassDefault(NavItemElement.class)
@@ -516,7 +517,7 @@ public class SidebarElement implements UIElement {
 			_hidden = config.getHidden();
 			_finalTitle = config.getFinalTitle();
 			_access = UnitAccess.create(context, config.getAccessControl());
-			_visibility = UnitVisibility.create(config.getVisibility());
+			_visibility = UnitVisibility.create(context, config.getVisibility());
 			_children = config.getChildren().stream()
 				.map(context::getInstance)
 				.collect(Collectors.toList());
@@ -911,17 +912,18 @@ public class SidebarElement implements UIElement {
 		ViewContext itemContext = context.childContext(ITEM_SEGMENT).childContext(itemId);
 		itemContext.setDirtyChannel(dirtyChannel);
 
-		return guarded(elements, itemContext, guards, visible, 0);
+		return guarded(elements, itemId, itemContext, guards, visible, 0);
 	}
 
-	private static ReactControl guarded(List<UIElement> elements, ViewContext context, List<UnitAccess> guards,
-			ChannelCondition visible, int index) {
+	private static ReactControl guarded(List<UIElement> elements, String itemId, ViewContext context,
+			List<UnitAccess> guards, ChannelCondition visible, int index) {
 		if (index == guards.size()) {
-			return MaximizeArea.create(context, areaContext -> ContentControls.toControl(elements, areaContext));
+			return MaximizeArea.create(context,
+				areaContext -> ContentControls.toControl(elements, areaContext, itemId));
 		}
 		UnitAccess access = guards.get(index);
 		return AccessChecks.guard(access, visible, AccessChecks.contentContext(access, context),
-			inner -> guarded(elements, inner, guards, visible, index + 1));
+			inner -> guarded(elements, itemId, inner, guards, visible, index + 1));
 	}
 
 	/**

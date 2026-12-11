@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import junit.framework.TestCase;
 
@@ -113,7 +114,7 @@ public class TestChatEventHandlerRegistry extends TestCase {
 			new AgentEvent.ApprovalRequired("run1", 4, Instant.now(), "tc-2", "ar-1", "write", "{}",
 				"Writes data", Duration.ofMinutes(30)),
 			new AgentEvent.ApprovalResolved("run1", 5, Instant.now(), "tc-2", "ar-1",
-				ApprovalOutcome.APPROVED),
+				ApprovalOutcome.APPROVED, null, null),
 			new AgentEvent.RunCompleted("run1", 6, Instant.now(), StopReason.COMPLETE,
 				TokenUsage.EMPTY, Money.zero(Money.USD)));
 
@@ -177,7 +178,7 @@ public class TestChatEventHandlerRegistry extends TestCase {
 	 */
 	public void testSseHandlerUsesTheSameRegistry() {
 		TaskProgressTracker sseTracker = new TaskProgressTracker();
-		ChatSSEHandler sse = new ChatSSEHandler(sseTracker, null, null, null, null, "test");
+		ChatSSEHandler sse = new ChatSSEHandler(sseTracker, null, null, null, null, "test", Locale.ENGLISH);
 		try {
 			ChatEventHandlerRegistry.register(sse);
 

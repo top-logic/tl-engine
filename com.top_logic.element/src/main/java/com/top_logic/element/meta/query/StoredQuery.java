@@ -229,7 +229,7 @@ public class StoredQuery extends AttributedWrapper {
      * @since     <i>TopLogic</i> 5.4
      */
     public TLClass getQueryMetaElement() {
-		TLID theID = IdentifierUtil.fromExternalForm((String) this.getValue(StoredQuery.QUERY_META_ELEMENT));
+		TLID theID = IdentifierUtil.fromExternalForm((String) this.tValueByName(StoredQuery.QUERY_META_ELEMENT));
         TLClass result = null;
         if (theID != null) {
 			result = KBBasedMetaElement.getInstance(theID);
@@ -252,7 +252,7 @@ public class StoredQuery extends AttributedWrapper {
         }
 
         if (aME instanceof Wrapper) {
-			this.setValue(StoredQuery.QUERY_META_ELEMENT,
+			this.tSetData(StoredQuery.QUERY_META_ELEMENT,
 				IdentifierUtil.toExternalForm(KBUtils.getWrappedObjectName(((Wrapper) aME))));
         }
     }
@@ -319,11 +319,11 @@ public class StoredQuery extends AttributedWrapper {
      */
     public void setResultColumns(List someColumns) {
     	if (CollectionUtil.isEmptyOrNull(someColumns)) {
-    		this.setString(RESULT_COLUMNS, "");
+    		this.tSetData(RESULT_COLUMNS, "");
     	}
     	else {
     		String theString = StringServices.toString(someColumns, ",");
-    		this.setString(RESULT_COLUMNS, theString);
+    		this.tSetData(RESULT_COLUMNS, theString);
     	}
     }
 
@@ -333,7 +333,7 @@ public class StoredQuery extends AttributedWrapper {
      * @return the result columns
      */
     public List<String> getResultColumns() {
-        String theColumns = this.getString(RESULT_COLUMNS);
+        String theColumns = this.tGetDataString(RESULT_COLUMNS);
 
         if (StringServices.isEmpty(theColumns)) {
         	return Collections.emptyList();
@@ -405,8 +405,8 @@ public class StoredQuery extends AttributedWrapper {
     }
 
     @Override
-	public Person getCreator() {
-        Person theP = super.getCreator();
+	public Person tCreator() {
+        Person theP = super.tCreator();
         if (theP == null) {
             return PersonManager.getManager().getRoot();
         }

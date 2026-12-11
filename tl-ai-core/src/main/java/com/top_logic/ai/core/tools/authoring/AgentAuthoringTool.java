@@ -125,7 +125,7 @@ public class AgentAuthoringTool {
 	 */
 	@ToolMethod(description = "Create a new skill (instruction text + optional tools) in the application", group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "createSkillMessage")
 	public String createSkill(
-			@P("Unique skill name — do NOT use the TL_ prefix (reserved for TopLogic)") String name,
+			@P("Unique skill name in the Agent Skills form: lower-case words joined by hyphens, e.g. ingredient-costs. Do NOT use the prefix tl- (reserved for the skills shipped with TopLogic)") String name,
 			@P("Short description that tells the agent WHEN to load this skill, not what it does internally") String description,
 			@P("Skill content — use XML tags for sections (<core_rules>, <workflow>, etc.), flat imperative rules, no filler prose") String content,
 			@P(value = "Qualified tool names this skill provides when loaded (see listAvailableTools); omit for none",
@@ -359,7 +359,7 @@ public class AgentAuthoringTool {
 	 */
 	@ToolMethod(description = "Create a new agent in the application", group = ToolGroups.AGENT_AUTHORING, marking = AnswerMarking.NONE, commitMessage = "createAgentMessage")
 	public String createAgent(
-			@P("Unique agent name — do NOT use the TL_ prefix (reserved for TopLogic)") String name,
+			@P("Unique agent name in camelCase. Do NOT use the prefix TL_ (reserved for the agents shipped with TopLogic)") String name,
 			@P("Short description of the agent") String description,
 			@P("System prompt — use XML tags for sections, flat imperative rules, start with identity sentence") String systemPrompt,
 			@P(value = "Qualified tool names the agent may use (see listAvailableTools); omit for none",

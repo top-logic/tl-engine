@@ -181,7 +181,7 @@ public class NewQueryComponent extends AbstractCreateComponent implements Expand
                     this.fillStoredQuery(theDialogParent, theQuery, (AttributeFormContext) theOuter, theRel.booleanValue());
                 }
             }
-            theQuery.setValue(QueryUtils.IS_EXTENDED, isExtended);
+            theQuery.tSetData(QueryUtils.IS_EXTENDED, isExtended);
 
             return (theQuery);
         }
@@ -238,7 +238,7 @@ public class NewQueryComponent extends AbstractCreateComponent implements Expand
                 throw new IllegalArgumentException("Name of new query is too long (" + theLength + " > " + NewQueryCommandHandler.NAME_LENGTH + ")!");
             }
             else if (aKB == null) {
-                aKB = anOwner.getKnowledgeBase();
+                aKB = anOwner.tKnowledgeBase();
             }
 
             return StoredQuery.newStoredQuery(aName, anOwner, aKB);

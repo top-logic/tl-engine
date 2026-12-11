@@ -18,6 +18,7 @@ import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
 import com.top_logic.ai.chat.api.ChatSSEHandler;
 import com.top_logic.ai.chat.api.messages.StreamAttachReply;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -213,6 +214,7 @@ public class TestChatStreamCommands extends BasicTestCase {
 				AgentExecutionStore.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
-				SessionService.Module.INSTANCE));
+				SessionService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

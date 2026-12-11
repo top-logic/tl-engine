@@ -6,6 +6,7 @@
  */
 
 import { BACKGROUND_COMMAND, enqueueCommand } from './command-channel';
+import { isFollowingOwnLink } from './own-link';
 import { getContextPath, getWindowName, WINDOW_PARAM } from './page-context';
 
 /** Registry of windows opened from this page. */
@@ -147,9 +148,14 @@ function notifyWindowBlocked(windowId: string): void {
  * the server then keeps the window's state for a grace period instead of tearing it down, and a
  * reload arriving within that period keeps its control tree. A window that really went away is
  * collected once the grace period has passed.
+ *
+ * An unload announced while the client follows a link of its own ({@link isFollowingOwnLink}) sends
+ * nothing: the address went to another application, and the page stays.
  */
 export function initSelfCloseNotification(): void {
   window.addEventListener('beforeunload', () => {
+    if (isFollowingOwnLink()) return;
+
     const contextPath = getContextPath();
     const myWindowId = getWindowName();
     if (!myWindowId) return;

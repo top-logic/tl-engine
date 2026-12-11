@@ -231,7 +231,24 @@ class ConfigBuilderImpl implements ConfigBuilder {
 			Object innerValue = property.getConfigurationAccess().createValue(instantiationContext, innerConfig);
 			assert (innerValue != null) || instantiationContext.hasErrors();
 			values.put(property.identifier(), innerValue);
+		} else if (isUninstantiatedConfig(property, value)) {
+			// The configuration of an instance-valued property given in text form, e.g. a script.
+			Object instance = property.getConfigurationAccess().createValue(instantiationContext,
+				(ConfigurationItem) value);
+			values.put(property.identifier(), instance);
 		}
+	}
+
+	/**
+	 * Whether the given value of the given property is the configuration of an instance, although
+	 * the property holds the instance itself.
+	 */
+	private static boolean isUninstantiatedConfig(PropertyDescriptor property, Object value) {
+		if (!property.isInstanceValued() || !(value instanceof PolymorphicConfiguration<?>)) {
+			return false;
+		}
+		Class<?> instanceType = property.getInstanceType();
+		return instanceType != null && !instanceType.isInstance(value);
 	}
 
 	private void createArray(PropertyDescriptor property, InstantiationContext instantiationContext) {

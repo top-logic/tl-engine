@@ -16,7 +16,6 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Random;
-import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -241,10 +240,10 @@ public class TestKBBasedMetaAttributes extends BasicTestCase {
 		TLEnumeration theList = OrderedListHelper.createTestEnumeration(tlModel, EXAMPLE_LIST, false);
 		assertNotNull("FastList is null!", theList);
 		TLModule module = TLModelUtil.makeModule(tlModel, TestKBBasedMetaAttributes.class.getName());
-		TLClass theSuperME = TestMetaElementFactory.addME(module, theSE, OrderedListHelper.SUPER_META_ELEMENT_TYPE);
-		TLClass theME = TestMetaElementFactory.addME(module, theSE, OrderedListHelper.META_ELEMENT_TYPE);
+		TLClass theSuperME = TestMetaElementFactory.addME(module, OrderedListHelper.SUPER_META_ELEMENT_TYPE);
+		TLClass theME = TestMetaElementFactory.addME(module, OrderedListHelper.META_ELEMENT_TYPE);
 		MetaElementUtil.setSuperMetaElement(theME, theSuperME);
-		TLClass theSubME = TestMetaElementFactory.addME(module, theSE, OrderedListHelper.SUB_META_ELEMENT_TYPE);
+		TLClass theSubME = TestMetaElementFactory.addME(module, OrderedListHelper.SUB_META_ELEMENT_TYPE);
 		MetaElementUtil.setSuperMetaElement(theSubME, theME);
 
         checkMetaHierarchy(theSE, theSuperME, theME, theSubME);
@@ -729,7 +728,7 @@ public class TestKBBasedMetaAttributes extends BasicTestCase {
 	 * Check MetaHierary of given parameters
 	 * 
 	 * @param aw
-	 *        will become Holder of me
+	 *        The object that gets the type me.
 	 * @param superMe
 	 *        Root type
 	 * @param me
@@ -747,25 +746,8 @@ public class TestKBBasedMetaAttributes extends BasicTestCase {
         
 		// Test TLObject interface
 		assertEquals(me, aw.tType());
-
-        // Test MetaElementHolder interface
-		assertEquals(superMe, aw.getMetaElement(OrderedListHelper.SUPER_META_ELEMENT_TYPE));
-		assertEquals(me, aw.getMetaElement(OrderedListHelper.META_ELEMENT_TYPE));
-		assertEquals(subME, aw.getMetaElement(OrderedListHelper.SUB_META_ELEMENT_TYPE));
-        
-		Set<TLClass> theMetaElements = aw.getMetaElements();
-        assertNotNull(theMetaElements);
-        assertEquals(3, theMetaElements.size());
-        assertTrue(theMetaElements.contains(me));
-        assertTrue(theMetaElements.contains(superMe));
-        assertTrue(theMetaElements.contains(subME));
-        
-        // Remove and re-add Sub Meta element
-        aw.removeMetaElement(subME);
-        assertNull (aw.getMetaElement(OrderedListHelper.SUB_META_ELEMENT_TYPE));
-        assertFalse(aw.getMetaElements().contains(subME));
-        aw.addMetaElement(subME);
-
+		assertEquals(List.of(superMe), me.getGeneralizations());
+		assertEquals(List.of(me), subME.getGeneralizations());
     }
 
     /**
@@ -941,7 +923,8 @@ public class TestKBBasedMetaAttributes extends BasicTestCase {
         assertNotNull(theKB);
         
 		AttributedStructuredElementWrapper theAttributed = OrderedListHelper.getAttributedWrapper();
-        TLClass theME = theAttributed.getMetaElement(OrderedListHelper.META_ELEMENT_TYPE);
+		TLClass theME = (TLClass) ModelService.getApplicationModel()
+			.getModule(TestKBBasedMetaAttributes.class.getName()).getType(OrderedListHelper.META_ELEMENT_TYPE);
 
         // Get the FastList that is used as holder, attributes, and classification list ;-)
 		TLEnumeration theList =

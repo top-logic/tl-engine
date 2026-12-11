@@ -25,7 +25,6 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.Wrapper;
-import com.top_logic.knowledge.wrap.exceptions.WrapperRuntimeException;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -110,11 +109,6 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	}
 
 	@Override
-	public int compareTo(Wrapper o) {
-		return KBUtils.compareKey(tId(), o.tHandle().tId());
-	}
-
-	@Override
 	public String getName() {
 		if (MetaObjectUtils.hasAttribute(tTable(), AbstractWrapper.NAME_ATTRIBUTE)) {
 			return (String) getKOValue(AbstractWrapper.NAME_ATTRIBUTE);
@@ -124,18 +118,19 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	}
 
 	@Override
-	public Long getLastModified() {
-		return ((Long) this.getKOValue(LifecycleAttributes.MODIFIED));
+	public long tLastModificationTime() {
+		Long modified = (Long) this.getKOValue(LifecycleAttributes.MODIFIED);
+		return modified != null ? modified.longValue() : 0L;
 	}
 
 	@Override
-	public Date getModified() {
+	public Date tLastModificationDate() {
 		Long modified = (Long) this.getKOValue(LifecycleAttributes.MODIFIED);
 		return ((modified != null) ? new Date(modified.longValue()) : null);
 	}
 
 	@Override
-	public Person getModifier() {
+	public Person tLastModifier() {
 		try {
 			KnowledgeObject wrappedObject = this.tHandle();
 			String contextId = (String) wrappedObject.getAttributeValue(LifecycleAttributes.MODIFIER);
@@ -147,7 +142,7 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	}
 
 	@Override
-	public Person getCreator() {
+	public Person tCreator() {
 		try {
 			KnowledgeObject wrappedObject = this.tHandle();
 			String contextId = (String) wrappedObject.getAttributeValue(LifecycleAttributes.CREATOR);
@@ -169,7 +164,7 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	}
 
 	@Override
-	public Date getCreated() {
+	public Date tCreationDate() {
 		Long theVal = (Long) this.getKOValue(LifecycleAttributes.CREATED);
 
 		return ((theVal != null) ? new Date(theVal.longValue()) : null);
@@ -178,16 +173,6 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	@Override
 	public KnowledgeObject tHandle() {
 		return (KnowledgeObject) super.tHandle();
-	}
-
-	@Override
-	public Object getValue(String attributeName) {
-		return getKOValue(attributeName);
-	}
-
-	@Override
-	public void setValue(String attributeName, Object aValue) {
-		setKOValue(attributeName, aValue);
 	}
 
 	@Override
@@ -211,17 +196,6 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 			Logger.error("Access to unknown attribute '" + attributeName + "' in '" + this + "'.", ex,
 				AbstractWrapper.class);
 			return null;
-		}
-	}
-
-	private boolean setKOValue(String attributeName, Object newValue) {
-		if (!tValid()) {
-			throw new WrapperRuntimeException("Access to invalid object.");
-		}
-
-		{
-			setAttributeValue(attributeName, newValue);
-			return true;
 		}
 	}
 

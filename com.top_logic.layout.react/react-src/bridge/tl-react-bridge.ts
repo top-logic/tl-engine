@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useSyncExternalStore, useCallback, useLayoutEffect, useRef, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import type { TLCellProps } from './types';
 import { getComponent } from './registry';
 import { wrapRoot } from './root-wrapper';
 import { installTouchDrag } from './touch-drag';
@@ -9,6 +8,7 @@ import { connect, subscribe, unsubscribe } from './sse-client';
 import { getApiBase, setMountContext } from './page-context';
 import { createScope, registerScope, addBinding, pageScope, isCompositionKey, type GestureHandler, type KeyboardScope } from './keyboard-dispatcher';
 import { pushTrap, firstFocusable } from './focus-trap';
+import { FOCUS_STATE, useFocusRequest } from './focus-request';
 import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, parseResponse, registerPendingFlush, unregisterPendingFlush } from './command-channel';
 import type { CommandOptions, CommandResponse } from './command-channel';
 import type { ChildControlJson } from '../state/control-state';
@@ -302,7 +302,7 @@ export function findMountPoint(controlId: string, root: ParentNode = document): 
 }
 
 /** The controls whose mount points are the given element or lie within it. */
-function mountedIn(element: HTMLElement): string[] {
+function mountedIn(element: Element): string[] {
   const result: string[] = [];
   const own = element.getAttribute(MOUNT_ATTRIBUTE);
   if (own) {
@@ -375,6 +375,9 @@ export function mount(
     useLayoutEffect(() => {
       element.style.display = state.hidden === true ? 'none' : '';
     }, [state.hidden]);
+
+    // A request of the server to focus the control, answered once the control is rendered.
+    useFocusRequest(controlId, state[FOCUS_STATE], () => element);
 
     return React.createElement(
       TLControlContext.Provider,
@@ -1326,6 +1329,18 @@ export function discoverAndMount(root: ParentNode = document.body): void {
   }
 }
 
+/** The `nodeType` of an element (`Node.ELEMENT_NODE`). */
+const ELEMENT_NODE = 1;
+
+/**
+ * Whether the node is an element. Read from the node itself rather than by `instanceof HTMLElement`: an element
+ * moved in from another window (a popup, a frame) is no instance of this window's HTMLElement, and the records of a
+ * window being torn down are delivered when this window's globals may already be gone.
+ */
+function isElement(node: Node): node is Element {
+  return node.nodeType === ELEMENT_NODE;
+}
+
 /**
  * Combined MutationObserver that auto-mounts newly added React controls
  * and auto-unmounts removed ones.
@@ -1339,7 +1354,7 @@ function setupDOMObserver(): void {
     // returning null from render).
     for (const mutation of mutations) {
       for (const removed of mutation.removedNodes) {
-        if (removed instanceof HTMLElement) {
+        if (isElement(removed)) {
           for (const id of mountedIn(removed)) {
             const entry = _mounts.get(id);
             if (entry !== undefined && entry.root !== null) {
@@ -1353,7 +1368,7 @@ function setupDOMObserver(): void {
     // Check for newly added mount points.
     for (const mutation of mutations) {
       for (const added of mutation.addedNodes) {
-        if (added instanceof HTMLElement) {
+        if (isElement(added)) {
           // The added node itself may be a mount point.
           if (added.hasAttribute(MOUNT_ATTRIBUTE)) {
             discoverAndMount(added.parentElement ?? document.body);

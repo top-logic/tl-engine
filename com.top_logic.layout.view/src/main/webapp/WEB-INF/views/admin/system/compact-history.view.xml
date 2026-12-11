@@ -26,7 +26,7 @@
 	(databaseRestartPersistency), which drops the caches still describing the discarded history and
 	ends all sessions, this one included. The maintenance window stays active.
 -->
-<view>
+<view help="admin/system/database">
 	<channels>
 		<derived-channel name="modes">
 			<expr><![CDATA[list(#("Date"@en, "Datum"@de), #("Revision"@en, "Revision"@de))]]></expr>

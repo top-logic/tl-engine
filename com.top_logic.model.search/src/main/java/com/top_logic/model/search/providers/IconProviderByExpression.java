@@ -6,7 +6,6 @@
 package com.top_logic.model.search.providers;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -15,6 +14,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.layout.Flavor;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.provider.icon.IconProvider;
+import com.top_logic.layout.provider.icon.ToIcon;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -22,8 +22,15 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * {@link IconProvider} that can be parameterized with a TL-Script expression.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the icon provider with a TL-Script directly, e.g.
+ *             <code>&lt;dynamic-icon icon-provider="object -&gt; ..."/&gt;</code>, see
+ *             {@link com.top_logic.model.search.script.ScriptImplementation}. Such a script
+ *             receives the object like the function of this adapter, the flavor is not passed to a
+ *             script implementing {@link IconProvider#getIcon(Object, Flavor)}. Its result is
+ *             converted by {@link ToIcon}.
  */
-@InApp
+@Deprecated
 public class IconProviderByExpression extends AbstractConfiguredInstance<IconProviderByExpression.Config>
 		implements IconProvider {
 
@@ -78,11 +85,14 @@ public class IconProviderByExpression extends AbstractConfiguredInstance<IconPro
 		super(context, config);
 
 		_iconFunction = QueryExecutor.compile(config.getIcon());
+		// Icons belong to Discover like labels (R12 of the Discover specification) and are computed
+		// unsecured.
+		_iconFunction.disableSecurity();
 	}
 
 	@Override
 	public ThemeImage getIcon(Object object, Flavor flavor) {
-		return ThemeImage.fromValue(_iconFunction.execute(object));
+		return ToIcon.INSTANCE.fromScript(_iconFunction.execute(object));
 	}
 
 }

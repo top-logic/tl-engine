@@ -63,8 +63,9 @@ public final class QueryLanguage {
 		+ " (0 = January), .day(). Thirty days later: today().toUserCalendar().withDayAdded(30).toDate(),"
 		+ " likewise withMonthAdded and withYearAdded. The month as a text: dateFormat(\"yyyy-MM\").format($d).\n"
 		+ "- round(value: $n, digits: 2), $x.instanceOf(`m:T`).\n"
-		+ "- filterSecurity(all(`m:T`)) - only the objects the user may read. Use it before you count objects"
-		+ " or turn them into text: a number and a label are plain values and are not filtered afterwards.\n"
+		+ "- all() and references deliver every object the user may discover, also one the user may not read;"
+		+ " an object the user may not discover is missing, so size() counts only the others."
+		+ " $set.filter(x -> $x.canRead()) keeps only the objects the user may read.\n"
 		+ "- Several results: a dictionary with quoted keys, {\"open\": $a.size(), \"total\": $b.size()}"
 		+ " (not {open = ...}).\n";
 

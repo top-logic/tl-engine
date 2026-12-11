@@ -7,14 +7,11 @@ package com.top_logic.layout.view.login;
 
 import org.bouncycastle.util.encoders.Base32;
 
-import dev.samstevens.totp.code.DefaultCodeGenerator;
-import dev.samstevens.totp.code.DefaultCodeVerifier;
 import dev.samstevens.totp.code.HashingAlgorithm;
 import dev.samstevens.totp.exceptions.QrGenerationException;
 import dev.samstevens.totp.qr.QrData;
 import dev.samstevens.totp.qr.QrGenerator;
 import dev.samstevens.totp.qr.ZxingPngQrGenerator;
-import dev.samstevens.totp.time.SystemTimeProvider;
 
 import com.top_logic.base.security.util.Password;
 import com.top_logic.basic.config.ApplicationConfig;
@@ -23,17 +20,17 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.component.configuration.MFAConfig;
+import com.top_logic.layout.component.configuration.TotpVerifier;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Headless helpers for the React login MFA steps: TOTP secret generation, QR-code rendering and code
- * verification.
+ * Headless helpers for the React login MFA steps: TOTP secret generation and QR-code rendering.
  *
  * <p>
- * Reuses the same services as the legacy login dialog (the {@link MFAConfig}, the {@code totp}
- * library and {@link SecureRandomService}), so both UIs validate against an identical TOTP
- * contract.
+ * Uses the same services as the login dialog of the classic UI (the {@link MFAConfig}, the
+ * {@code totp} library and {@link SecureRandomService}). Entered codes are checked by the
+ * {@link TotpVerifier}, which both UIs share.
  * </p>
  */
 public class MfaSupport {
@@ -72,21 +69,6 @@ public class MfaSupport {
 		} catch (QrGenerationException ex) {
 			throw new TopLogicException(I18NConstants.MFA_QR_CODE_FAILED, ex);
 		}
-	}
-
-	/**
-	 * Whether the given one-time code is currently valid for the given secret.
-	 */
-	public static boolean isValidCode(Password secret, String code) {
-		if (secret == null || code == null || code.isEmpty()) {
-			return false;
-		}
-		MFAConfig mfaConfig = mfaConfig();
-		DefaultCodeGenerator codeGenerator = new DefaultCodeGenerator(HashingAlgorithm.SHA1, mfaConfig.getDigits());
-		DefaultCodeVerifier verifier = new DefaultCodeVerifier(codeGenerator, new SystemTimeProvider());
-		verifier.setTimePeriod(mfaConfig.getPeriod());
-		verifier.setAllowedTimePeriodDiscrepancy(mfaConfig.getAllowedTimePeriodDiscrepancy());
-		return verifier.isValidCode(secret.decrypt(), code);
 	}
 
 	private static MFAConfig mfaConfig() {

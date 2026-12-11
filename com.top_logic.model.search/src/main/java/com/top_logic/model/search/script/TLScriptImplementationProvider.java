@@ -7,8 +7,6 @@ package com.top_logic.model.search.script;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
-import java.lang.reflect.TypeVariable;
-import java.lang.reflect.WildcardType;
 import java.util.List;
 
 import com.top_logic.basic.config.ConfigBuilder;
@@ -20,6 +18,8 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.script.MethodProperty;
 import com.top_logic.basic.config.script.ScriptImplementationProvider;
+import com.top_logic.basic.config.script.ScriptImplementations;
+import com.top_logic.basic.config.script.WithImplementedType;
 import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.layout.ScriptFunction0;
 import com.top_logic.layout.ScriptFunction4;
@@ -69,6 +69,15 @@ import com.top_logic.model.search.form.WithExpression;
  * </p>
  *
  * <p>
+ * A script configuration evaluated {@link WithScriptSecurity#isWithoutSecurity() without access
+ * checks} is given in element form, since the text form consists of the script alone:
+ * <code>&lt;filter without-security="true" test="x -&gt; ..."/&gt;</code>, with the property
+ * <code>test</code> of the implemented method {@link java.util.function.Predicate#test(Object)}.
+ * This holds for all script configurations, including the script functions below
+ * (<code>&lt;function without-security="true" expression="x -&gt; ..."/&gt;</code>).
+ * </p>
+ *
+ * <p>
  * A property of type {@link ScriptFunction0} to {@link ScriptFunction4} is implemented by the
  * corresponding {@link ScriptFunction1Impl ScriptFunctionNImpl}, which is configured by its text
  * form or in element form with its {@link WithExpression#EXPRESSION expression} attribute.
@@ -115,14 +124,14 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 
 	@Override
 	public boolean supports(PropertyDescriptor property) {
-		return isGeneric(property) || scriptFunction(property.getType()) != null;
+		return isGeneric(property) || scriptFunction(ScriptImplementations.getValueConfigType(property)) != null;
 	}
 
 	/**
 	 * Whether the given property is implemented by a {@link ScriptImplementation}.
 	 */
 	private static boolean isGeneric(PropertyDescriptor property) {
-		return property.getType() == PolymorphicConfiguration.class;
+		return ScriptImplementations.getValueConfigType(property) == PolymorphicConfiguration.class;
 	}
 
 	private static ScriptFunctionType scriptFunction(Class<?> propertyType) {
@@ -150,7 +159,9 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 			if (type.isValue(method)) {
 				value = methodProperty.getValueProvider().getValue(property.getPropertyName(), text);
 			} else {
-				value = ExprFormat.INSTANCE.getValue(property.getPropertyName(), text);
+				Expr expression = ExprFormat.INSTANCE.getValue(property.getPropertyName(), text);
+				ScriptImplementation.checkArity(type.getImplementedType(), method, expression);
+				value = expression;
 			}
 			ScriptImplementation.Config<?> result = type.newConfig();
 			result.update(methodProperty, value);
@@ -168,14 +179,23 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 		if (type != null) {
 			return config.getImplementationClass() == ScriptImplementation.class
 				&& !config.valueSet(config.descriptor().getProperty(WithImplementedType.IMPLEMENTED_TYPE))
+				&& !isWithoutSecurity(config)
 				&& type.isFunctional(config);
 		}
 		for (ScriptFunctionType scriptFunction : SCRIPT_FUNCTIONS) {
 			if (scriptFunction.isInstance(config)) {
-				return true;
+				return !isWithoutSecurity(config);
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether the given script configuration switches the security of its scripts off, which the
+	 * text form of a script cannot express.
+	 */
+	private static boolean isWithoutSecurity(PolymorphicConfiguration<?> config) {
+		return config instanceof WithScriptSecurity security && security.isWithoutSecurity();
 	}
 
 	@Override
@@ -205,7 +225,7 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 			return TypedConfiguration.createConfigBuilder(
 				ScriptImplementationType.of(implementedType(property)).getDescriptor());
 		}
-		ScriptFunctionType scriptFunction = scriptFunction(property.getType());
+		ScriptFunctionType scriptFunction = scriptFunction(ScriptImplementations.getValueConfigType(property));
 		if (scriptFunction == null) {
 			return null;
 		}
@@ -220,29 +240,10 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 	 *
 	 * @param property
 	 *        A {@link #supports(PropertyDescriptor) supported} property.
-	 * @return The type argument of {@link PolymorphicConfiguration} in the generic type of the
-	 *         property, without wildcard and type variables, see
-	 *         {@link WithImplementedType#getImplementedType()}.
+	 * @return The implemented type, see {@link ScriptImplementations#getImplementedType(PropertyDescriptor)}.
 	 */
 	public static Type implementedType(PropertyDescriptor property) {
-		Type type = JavaTypeUtil.resolve(property.getGenericType(),
-			PolymorphicConfiguration.class.getTypeParameters()[0]);
-		while (true) {
-			if (type instanceof WildcardType wildcard) {
-				// A property type with a wildcard: PolymorphicConfiguration<? extends F>.
-				type = wildcard.getUpperBounds()[0];
-			} else if (type instanceof TypeVariable<?> variable) {
-				// A type variable, or the capture of a wildcard.
-				type = variable.getBounds()[0];
-			} else {
-				break;
-			}
-		}
-		type = JavaTypeUtil.eraseTypeVariables(type);
-		if (!JavaTypeUtil.getRawClass(type).isInterface()) {
-			return property.getInstanceType();
-		}
-		return type;
+		return ScriptImplementations.getImplementedType(property);
 	}
 
 	/**
@@ -273,16 +274,17 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 
 	/**
 	 * The expression to start the implementation of the given method with: a function taking the
-	 * arguments of the method and returning <code>null</code>, e.g.
-	 * <code>context -&gt; attribute -&gt; null</code> for a method with the parameters
-	 * <code>context</code> and <code>attribute</code>, and <code>null</code> for a method without
-	 * arguments.
+	 * arguments a script receives (see {@link MethodProperty#getScriptParameters(Method)}) and
+	 * returning <code>null</code>, e.g. <code>context -&gt; attribute -&gt; null</code> for a method
+	 * with the parameters <code>context</code> and <code>attribute</code>, and <code>null</code> for
+	 * a method whose script receives no arguments or sees its values as variables (a method with a
+	 * {@link ScriptEnvironment}).
 	 *
 	 * <p>
 	 * An argument is named like its parameter, see
 	 * {@link ScriptImplementationLabels#argumentName(Method, int)}. A parameter name that is no
-	 * valid TL-Script variable name is replaced with the generic name
-	 * {@link ScriptImplementationLabels#ARGUMENT_PREFIX argN}.
+	 * valid TL-Script variable name is replaced with the generic name of the argument, see
+	 * {@link ScriptImplementationLabels#genericArgumentName(Method, int)}.
 	 * </p>
 	 *
 	 * @param method
@@ -293,8 +295,10 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 	 */
 	public static Expr skeleton(Method method) throws ConfigurationException {
 		StringBuilder text = new StringBuilder();
-		for (int n = 0, cnt = method.getParameterCount(); n < cnt; n++) {
-			text.append(variableName(method, n)).append(" -> ");
+		if (ImplicitVariables.environment(method) == null) {
+			for (Integer parameter : MethodProperty.getScriptParameters(method)) {
+				text.append(variableName(method, parameter.intValue())).append(" -> ");
+			}
 		}
 		text.append("null");
 		return ExprFormat.INSTANCE.getValue(method.getName(), text);
@@ -307,7 +311,7 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 			return name;
 		} catch (ConfigurationException | RuntimeException ex) {
 			// Not a valid variable name in TL-Script, e.g. a keyword.
-			return ScriptImplementationLabels.ARGUMENT_PREFIX + (index + 1);
+			return ScriptImplementationLabels.genericArgumentName(method, index);
 		}
 	}
 
@@ -356,7 +360,7 @@ public class TLScriptImplementationProvider implements ScriptImplementationProvi
 
 	private static WithExpression newScriptFunctionConfig(PropertyDescriptor property) {
 		ConfigurationItem result =
-			TypedConfiguration.newConfigItem(scriptFunction(property.getType()).configInterface());
+			TypedConfiguration.newConfigItem(scriptFunction(ScriptImplementations.getValueConfigType(property)).configInterface());
 		((WithImplementedType) result).setImplementedType(implementedType(property));
 		return (WithExpression) result;
 	}

@@ -12,7 +12,10 @@ import java.util.Set;
 
 import junit.framework.Test;
 
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpResourceContents;
+import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
+import com.top_logic.ai.mcp.server.publication.McpToolResult;
 import com.top_logic.ai.mcp.server.dynamic.ConfigurableResourceTemplate;
 import com.top_logic.ai.mcp.server.dynamic.ResourceTemplateConfig;
 import com.top_logic.ai.mcp.server.resources.InstanceResource;
@@ -31,9 +34,6 @@ import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.tool.api.ToolGroups;
-
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * TL-Script that a tool of a background run executes calls {@code aiCallTool} in a background run of
@@ -121,11 +121,10 @@ public class SecDemoNestedRunCeilingTest extends SecDemoPersonaTest {
 		Map<String, Object> args = new HashMap<>();
 		args.put("script", NESTED_CALL);
 
-		McpSchema.CallToolResult result = McpCallerContext.withCaller(administrator, CHANGING,
-			() -> McpToolAdapter.adapt(published.get(0)).callHandler()
-				.apply(null, McpSchema.CallToolRequest.builder(SCRIPT_TOOL).arguments(args).build()));
+		McpToolResult result =
+			McpToolAdapter.define(published.get(0)).handler().call(new McpCaller(administrator, CHANGING), args);
 
-		assertRefusedBy(CREDENTIAL, ((McpSchema.TextContent) result.content().get(0)).text());
+		assertRefusedBy(CREDENTIAL, result.text());
 	}
 
 	/**
@@ -135,14 +134,14 @@ public class SecDemoNestedRunCeilingTest extends SecDemoPersonaTest {
 	public void testANestedCallOfAnMcpResourceIsBoundedByTheCredential() throws Exception {
 		Person administrator = anyAdministrator();
 		actAs(administrator);
-		McpServerFeatures.SyncResourceTemplateSpecification resource = new ConfigurableResourceTemplate(
+		McpResourceTemplateDefinition resource = new ConfigurableResourceTemplate(
 			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, resourceTemplate(NESTED_CALL))
-				.createSpecification();
+				.createDefinition();
 
-		McpSchema.ReadResourceResult result = McpCallerContext.withCaller(administrator, CHANGING,
-			() -> resource.readHandler().apply(null, new McpSchema.ReadResourceRequest(RESOURCE_URI)));
+		List<McpResourceContents> result =
+			resource.reader().read(new McpCaller(administrator, CHANGING), RESOURCE_URI);
 
-		String content = ((McpSchema.TextResourceContents) result.contents().get(0)).text();
+		String content = ((McpResourceContents.Text) result.get(0)).text();
 		assertFalse("The nested call must not run the agent.meta tool: " + content, content.contains(TOOL_ANSWER));
 		assertTrue("The nested call must be refused: " + content, content.contains(NESTED_REFUSAL));
 		assertTrue("The refusal must name the credential: " + content, content.contains(CREDENTIAL));
@@ -159,11 +158,10 @@ public class SecDemoNestedRunCeilingTest extends SecDemoPersonaTest {
 		String tid = ticketOf(ALPHA).tId().asString();
 
 		withAgentRepresentation("pm:Ticket", "t -> " + NESTED_CALL, null, () -> {
-			McpSchema.ReadResourceResult result = McpCallerContext.withCaller(administrator, CHANGING,
-				() -> InstanceResource.createSpecification().readHandler()
-					.apply(null, new McpSchema.ReadResourceRequest("toplogic://instance/" + tid)));
+			List<McpResourceContents> result = InstanceResource.definition().reader()
+				.read(new McpCaller(administrator, CHANGING), "toplogic://instance/" + tid);
 
-			String content = ((McpSchema.TextResourceContents) result.contents().get(0)).text();
+			String content = ((McpResourceContents.Text) result.get(0)).text();
 			assertFalse("The nested call must not run the agent.meta tool: " + content,
 				content.contains(TOOL_ANSWER));
 			assertTrue("The refusal must name the credential: " + content, content.contains(CREDENTIAL));

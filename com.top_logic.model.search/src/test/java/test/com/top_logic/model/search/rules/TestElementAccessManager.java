@@ -208,11 +208,11 @@ public class TestElementAccessManager extends BasicTestCase {
             projectOne    = (StructuredElementWrapper) theRoot   .createChild("p1",  "Project");
             subProjectOne = (StructuredElementWrapper) projectOne.createChild("sp1", "Subproject");
 
-            subProjectOne.setValue("AbhaengigVon",     Collections.singleton(projectOne));
-            projectOne   .setValue("Verantwortlicher", personA);
-            subProjectOne.setValue("Verantwortlicher", personC);
-            projectOne   .setValue("Mitarbeiter",      Collections.singleton(personB));
-            subProjectOne.setValue("Mitarbeiter",      Collections.singleton(personD));
+            subProjectOne.tUpdateByName("AbhaengigVon",     Collections.singleton(projectOne));
+            projectOne   .tUpdateByName("Verantwortlicher", personA);
+            subProjectOne.tUpdateByName("Verantwortlicher", personC);
+            projectOne   .tUpdateByName("Mitarbeiter",      Collections.singleton(personB));
+            subProjectOne.tUpdateByName("Mitarbeiter",      Collections.singleton(personD));
 
 			commit(tx);
 
@@ -320,11 +320,11 @@ public class TestElementAccessManager extends BasicTestCase {
             projectOne    = (StructuredElementWrapper) theRoot   .createChild("pr1",  "Project");
             subProjectOne = (StructuredElementWrapper) projectOne.createChild("spr1", "Subproject");
 
-            subProjectOne.setValue("AbhaengigVon",     Collections.singleton(projectOne));
-            projectOne   .setValue("Verantwortlicher", personA);
-            subProjectOne.setValue("Verantwortlicher", personC);
-            projectOne   .setValue("Mitarbeiter",      Collections.singleton(personB));
-            subProjectOne.setValue("Mitarbeiter",      Collections.singleton(personD));
+            subProjectOne.tUpdateByName("AbhaengigVon",     Collections.singleton(projectOne));
+            projectOne   .tUpdateByName("Verantwortlicher", personA);
+            subProjectOne.tUpdateByName("Verantwortlicher", personC);
+            projectOne   .tUpdateByName("Mitarbeiter",      Collections.singleton(personB));
+            subProjectOne.tUpdateByName("Mitarbeiter",      Collections.singleton(personD));
 
 			commit(tx1);
 
@@ -338,11 +338,11 @@ public class TestElementAccessManager extends BasicTestCase {
             assertRoles(theAM, personD, subProjectOne, new String[] {"projElement.Mitarbeiter"});
 
 			Transaction tx2 = begin();
-            subProjectOne.setValue("AbhaengigVon",     null);
-            projectOne   .setValue("Verantwortlicher", null);
-            subProjectOne.setValue("Verantwortlicher", personC);
-            projectOne   .setValue("Mitarbeiter",      null);
-            subProjectOne.setValue("Mitarbeiter",      Collections.singleton(personD));
+            subProjectOne.tUpdateByName("AbhaengigVon",     null);
+            projectOne   .tUpdateByName("Verantwortlicher", null);
+            subProjectOne.tUpdateByName("Verantwortlicher", personC);
+            projectOne   .tUpdateByName("Mitarbeiter",      null);
+            subProjectOne.tUpdateByName("Mitarbeiter",      Collections.singleton(personD));
 
 			commit(tx2);
 
@@ -460,13 +460,13 @@ public class TestElementAccessManager extends BasicTestCase {
             assertFalse("Expected no Verantwortlicher for personA bevor set.", theAM.getRoles(personA, projectOne).contains(theResponsibleRole));
 
 			Transaction tx4 = begin();
-            projectOne.setValue("Verantwortlicher", personA);
+            projectOne.tUpdateByName("Verantwortlicher", personA);
 			commit(tx4);
 
             assertTrue("Expected Verantwortlicher for personA after set.", theAM.getRoles(personA, projectOne).contains(theResponsibleRole));
 
 			Transaction tx5 = begin();
-            projectOne.setValue("Verantwortlicher", null);
+            projectOne.tUpdateByName("Verantwortlicher", null);
 			commit(tx5);
 
             assertFalse("Expected Verantwortlicher for personA after unset.", theAM.getRoles(personA, projectOne).contains(theResponsibleRole));
@@ -580,7 +580,7 @@ public class TestElementAccessManager extends BasicTestCase {
             Person[] allPersons = new Person[] {personAphrodite, personAthene, personHades, personPoseidon, personZeus};
 
 			theRoot = (StructuredElementWrapper) projectRoot();
-            theRoot.setValue("Name", "Universum");
+            theRoot.tSetData("Name", "Universum");
             project1 = (StructuredElementWrapper)theRoot.createChild("Milchstraße", "Project");
             project2 = (StructuredElementWrapper)theRoot.createChild("Pegasus", "Project");
             project3 = (StructuredElementWrapper)theRoot.createChild("Andromeda", "Project");
@@ -786,23 +786,23 @@ public class TestElementAccessManager extends BasicTestCase {
             // Allocate responsibles:
 
 			Transaction tx11 = begin();
-            project1.setValue(chefAttr, personZeus);
-            project2.setValue(chefAttr, personZeus);
-            project3.setValue(chefAttr, personHades);
-            project1.setValue(hanselAttr, Collections.singleton(personPoseidon));
-            project2.setValue(hanselAttr, Collections.singleton(personPoseidon));
-            project3.setValue(hanselAttr, Collections.singleton(personHades));
+            project1.tUpdateByName(chefAttr, personZeus);
+            project2.tUpdateByName(chefAttr, personZeus);
+            project3.tUpdateByName(chefAttr, personHades);
+            project1.tUpdateByName(hanselAttr, Collections.singleton(personPoseidon));
+            project2.tUpdateByName(hanselAttr, Collections.singleton(personPoseidon));
+            project3.tUpdateByName(hanselAttr, Collections.singleton(personHades));
 
-            project1_1.setValue(chefAttr, personPoseidon);
-            project1_2.setValue(chefAttr, personAthene);
-            project1_3.setValue(chefAttr, personZeus);
-            project1_4.setValue(chefAttr, personAthene);
-            project1_5.setValue(chefAttr, personZeus);
-            project1_6.setValue(chefAttr, personAthene);
-            project1_7.setValue(chefAttr, personPoseidon);
-            project1_8.setValue(chefAttr, personPoseidon);
-            project1_3.setValue(hanselAttr, CollectionUtil.toList(new Person[] {personAthene, personHades, personPoseidon}));
-            project1_3_1.setValue(chefAttr, personHades);
+            project1_1.tUpdateByName(chefAttr, personPoseidon);
+            project1_2.tUpdateByName(chefAttr, personAthene);
+            project1_3.tUpdateByName(chefAttr, personZeus);
+            project1_4.tUpdateByName(chefAttr, personAthene);
+            project1_5.tUpdateByName(chefAttr, personZeus);
+            project1_6.tUpdateByName(chefAttr, personAthene);
+            project1_7.tUpdateByName(chefAttr, personPoseidon);
+            project1_8.tUpdateByName(chefAttr, personPoseidon);
+            project1_3.tUpdateByName(hanselAttr, CollectionUtil.toList(new Person[] {personAthene, personHades, personPoseidon}));
+            project1_3_1.tUpdateByName(chefAttr, personHades);
 
 			commit(tx11);
 
@@ -892,16 +892,16 @@ public class TestElementAccessManager extends BasicTestCase {
             // Change responsibilities:
 
 				Transaction tx14 = begin();
-				project1_3_1.setValue(chefAttr, personAphrodite);
-            project1_1.setValue(chefAttr, null);
-            project1_7.setValue(chefAttr, personAthene);
-            project2.setValue(hanselAttr, CollectionUtil.intoList(null));
-            project2_1.setValue(hanselAttr, CollectionUtil.intoList(personAphrodite));
-            project2_2.setValue(chefAttr, personAthene);
-            project2_3.setValue(chefAttr, personHades);
-            project2_4.setValue(hanselAttr, CollectionUtil.intoList(personHades));
-            project2_5.setValue(chefAttr, personPoseidon);
-            project2_5.setValue(chefAttr, null);
+				project1_3_1.tUpdateByName(chefAttr, personAphrodite);
+            project1_1.tUpdateByName(chefAttr, null);
+            project1_7.tUpdateByName(chefAttr, personAthene);
+            project2.tUpdateByName(hanselAttr, CollectionUtil.intoList(null));
+            project2_1.tUpdateByName(hanselAttr, CollectionUtil.intoList(personAphrodite));
+            project2_2.tUpdateByName(chefAttr, personAthene);
+            project2_3.tUpdateByName(chefAttr, personHades);
+            project2_4.tUpdateByName(hanselAttr, CollectionUtil.intoList(personHades));
+            project2_5.tUpdateByName(chefAttr, personPoseidon);
+            project2_5.tUpdateByName(chefAttr, null);
 
 				commit(tx14);
 
@@ -954,9 +954,9 @@ public class TestElementAccessManager extends BasicTestCase {
             // Change more:
 
 				Transaction tx15 = begin();
-            project1_8.setValue(chefAttr, null);
-            project1.setValue(hanselAttr, Collections.EMPTY_LIST);
-            project1_3.setValue(chefAttr, personAthene);
+            project1_8.tUpdateByName(chefAttr, null);
+            project1.tUpdateByName(hanselAttr, Collections.EMPTY_LIST);
+            project1_3.tUpdateByName(chefAttr, personAthene);
 
 				commit(tx15);
 
@@ -991,7 +991,7 @@ public class TestElementAccessManager extends BasicTestCase {
             // Change even more:
 
 				Transaction tx16 = begin();
-            project1_3.setValue(hanselAttr, null);
+            project1_3.tUpdateByName(hanselAttr, null);
 
 				commit(tx16);
 
@@ -1003,9 +1003,9 @@ public class TestElementAccessManager extends BasicTestCase {
             assertRoles(theAM, personHades,     workPackage1_3_3,   new String[] {});
 
 				Transaction tx17 = begin();
-            workPackage1_3_1.setValue(chefAttr, personPoseidon);
-            workPackage1_3_2.setValue(chefAttr, personHades);
-            workPackage1_3_3.setValue(hanselAttr, CollectionUtil.intoList(personPoseidon));
+            workPackage1_3_1.tUpdateByName(chefAttr, personPoseidon);
+            workPackage1_3_2.tUpdateByName(chefAttr, personHades);
+            workPackage1_3_3.tUpdateByName(hanselAttr, CollectionUtil.intoList(personPoseidon));
 
 				commit(tx17);
 
@@ -1248,9 +1248,9 @@ public class TestElementAccessManager extends BasicTestCase {
 
             // Change values:
 			Transaction tx2 = begin();
-            project1.setValue(chefAttr, personA);
-            project1.setValue(hanselAttr, CollectionUtil.intoList(personB));
-            project1_2.setValue(chefAttr, personB);
+            project1.tUpdateByName(chefAttr, personA);
+            project1.tUpdateByName(hanselAttr, CollectionUtil.intoList(personB));
+            project1_2.tUpdateByName(chefAttr, personB);
 			commit(tx2);
 
             // Assert normal behavior is correct:
@@ -1265,9 +1265,9 @@ public class TestElementAccessManager extends BasicTestCase {
 
             // Remove values:
 			Transaction tx3 = begin();
-            project1.setValue(chefAttr, null);
-            project1.setValue(hanselAttr, null);
-            project1_2.setValue(chefAttr, null);
+            project1.tUpdateByName(chefAttr, null);
+            project1.tUpdateByName(hanselAttr, null);
+            project1_2.tUpdateByName(chefAttr, null);
 			commit(tx3);
 
             // Assert no roles:
@@ -1279,9 +1279,9 @@ public class TestElementAccessManager extends BasicTestCase {
 
 			Transaction tx4 = begin();
             // Change values:
-            project1.setValue(chefAttr, personA);
-            project1.setValue(hanselAttr, CollectionUtil.intoList(personB));
-            project1_2.setValue(chefAttr, personB);
+            project1.tUpdateByName(chefAttr, personA);
+            project1.tUpdateByName(hanselAttr, CollectionUtil.intoList(personB));
+            project1_2.tUpdateByName(chefAttr, personB);
 
             // Assert that roles aren't set before commit:
             // This works with StorageAccessManager only.
@@ -1301,7 +1301,7 @@ public class TestElementAccessManager extends BasicTestCase {
             }
 
             // Causing the next commit to fail:
-            project1_1.setValue("NonExistantAttribute", personA);
+            project1_1.tSetData("NonExistantAttribute", personA);
 			commitFailed(tx4);
 
             // Assert no roles were given because of failed commit:
@@ -1312,9 +1312,9 @@ public class TestElementAccessManager extends BasicTestCase {
 
 			Transaction tx5 = begin();
             // Change values:
-            project1.setValue(chefAttr, personA);
-            project1.setValue(hanselAttr, CollectionUtil.intoList(personB));
-            project1_2.setValue(chefAttr, personB);
+            project1.tUpdateByName(chefAttr, personA);
+            project1.tUpdateByName(hanselAttr, CollectionUtil.intoList(personB));
+            project1_2.tUpdateByName(chefAttr, personB);
 			commit(tx5);
 
             // Assert normal behavior is correct:
@@ -1329,9 +1329,9 @@ public class TestElementAccessManager extends BasicTestCase {
 
 			Transaction tx6 = begin();
             // Remove values:
-            project1.setValue(chefAttr, null);
-            project1.setValue(hanselAttr, null);
-            project1_2.setValue(chefAttr, null);
+            project1.tUpdateByName(chefAttr, null);
+            project1.tUpdateByName(hanselAttr, null);
+            project1_2.tUpdateByName(chefAttr, null);
 
             // Assert that roles aren't removed before commit:
             // This works with StorageAccessManager only.
@@ -1351,7 +1351,7 @@ public class TestElementAccessManager extends BasicTestCase {
             }
 
             // Causing the next commit to fail:
-            project1_1.setValue("NonExistantAttribute", personA);
+            project1_1.tSetData("NonExistantAttribute", personA);
 			commitFailed(tx6);
 
             // Assert no roles were removed because of failed commit:

@@ -5,6 +5,10 @@
  */
 package com.top_logic.layout.react.chartjs;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,12 +32,8 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * {@link UIElement} that renders a Chart.js chart via the React control layer.
@@ -96,8 +96,7 @@ public class ChartElement implements UIElement {
 		 */
 		@Mandatory
 		@Name(DATA)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getData();
+		PolymorphicConfiguration<? extends InputFunction> getData();
 
 		/**
 		 * Named click handlers. Each handler has a {@link ClickHandlerConfig#getName() name}
@@ -131,11 +130,11 @@ public class ChartElement implements UIElement {
 		ResKey getNoDataMessage();
 	}
 
-	private final QueryExecutor _dataFun;
+	private final InputFunction _dataFun;
 
 	private final Map<String, ClickHandlerConfig> _handlers;
 
-	private final Map<String, QueryExecutor> _tooltips;
+	private final Map<String, ItemFunction> _tooltips;
 
 	private final List<InputRef> _inputs;
 
@@ -150,7 +149,7 @@ public class ChartElement implements UIElement {
 	 */
 	@CalledByReflection
 	public ChartElement(InstantiationContext context, Config config) {
-		_dataFun = InputScript.compile(config, Config.DATA);
+		_dataFun = context.getInstance(config.getData());
 		_inputs = config.getInputs();
 		_zoomEnabled = config.getZoomEnabled();
 		_cssClass = config.getCssClass();
@@ -163,7 +162,7 @@ public class ChartElement implements UIElement {
 
 		_tooltips = new HashMap<>();
 		for (TooltipProviderConfig tooltip : config.getTooltips()) {
-			_tooltips.put(tooltip.getName(), InputScript.compile(tooltip, TooltipProviderConfig.EXPR));
+			_tooltips.put(tooltip.getName(), context.getInstance(tooltip.getExpr()));
 		}
 	}
 
@@ -171,7 +170,7 @@ public class ChartElement implements UIElement {
 	public IReactControl createControl(ViewContext context) {
 		List<ViewChannel> channels = ChannelInputs.resolve(context, _inputs);
 
-		Object[] inputValues = ChannelInputs.arguments(channels);
+		InputValues inputValues = ChannelInputs.values(_inputs, channels);
 
 		ReactChartJsControl control = new ReactChartJsControl(
 			context, _dataFun, _handlers, _tooltips,
@@ -181,8 +180,7 @@ public class ChartElement implements UIElement {
 		// Re-evaluate on channel changes.
 		for (ViewChannel channel : channels) {
 			ViewChannel.ChannelListener listener = (sender, oldVal, newVal) -> {
-				Object[] values = ChannelInputs.arguments(channels);
-				control.updateChartData(values);
+				control.updateChartData(inputValues);
 			};
 			Registration registration = channel.addListener(listener);
 			control.addCleanupAction(registration::dispose);

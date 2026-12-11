@@ -19,16 +19,14 @@ import com.top_logic.ai.core.representation.AgentRepresentation;
 import com.top_logic.ai.core.representation.AgentRepresentations;
 import com.top_logic.ai.core.representation.AgentRepresentations.Level;
 import com.top_logic.ai.core.security.ReadFilter;
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpResourceContents;
+import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
 import com.top_logic.ai.mcp.server.util.JsonResponseBuilder;
 import com.top_logic.common.json.gstream.JsonWriter;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
-
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.server.McpSyncServerExchange;
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * MCP resource that provides paginated instances of a specific TopLogic type.
@@ -57,10 +55,11 @@ import io.modelcontextprotocol.spec.McpSchema;
  * <ul>
  * <li><code>module</code> - The module name</li>
  * <li><code>type</code> - The type name</li>
- * <li><code>totalCount</code> - The total number of instances</li>
+ * <li><code>totalCount</code> - The number of instances the calling account may discover</li>
  * <li><code>limit</code> - The page size used</li>
  * <li><code>offset</code> - The starting offset for this page</li>
- * <li><code>instances</code> - An array of TIDs for instances on this page</li>
+ * <li><code>instances</code> - An array of TIDs for instances on this page, each one the calling
+ * account may discover, as the tool <code>listInstances</code> lists them</li>
  * <li><code>briefs</code> - For the instances whose type has an {@link AgentRepresentation} with a
  * brief description, this description by TID; absent if there is none</li>
  * <li><code>nextCursor</code> - Cursor for next page (null if last page)</li>
@@ -91,42 +90,56 @@ public class TypeInstancesResource {
 	private static final int MAX_LIMIT = 1000;
 
 	/**
-	 * Creates the MCP resource template specification for retrieving type instances.
+	 * The MCP resource template definition for retrieving type instances.
 	 *
-	 * @return The resource template specification that can be registered with the MCP server.
+	 * @return The definition to publish.
 	 */
-	public static McpServerFeatures.SyncResourceTemplateSpecification createSpecification() {
-		McpSchema.ResourceTemplate resource = McpSchema.ResourceTemplate.builder(URI_PATTERN, NAME)
-			.description(DESCRIPTION)
-			.mimeType(MIME_TYPE)
-			.build();
-
-		return new McpServerFeatures.SyncResourceTemplateSpecification(
-			resource,
-			TypeInstancesResource::handleReadRequest
-		);
+	public static McpResourceTemplateDefinition definition() {
+		return new McpResourceTemplateDefinition(URI_PATTERN, NAME, null, DESCRIPTION, MIME_TYPE, TypeInstancesResource::read);
 	}
 
 	/**
 	 * Handles requests to read the type instances resource.
 	 *
 	 * <p>
-	 * Establishes the security context of the request and delegates to {@link #readTypeInstances}.
+	 * Establishes the {@link McpCaller#inRequestContext security context of the request} and delegates
+	 * to {@link #read(ReadFilter, String)} with its read filter.
 	 * </p>
 	 *
-	 * @param exchange
-	 *        The MCP server exchange for interacting with the client.
-	 * @param request
-	 *        The read resource request containing the URI with module and type parameters.
+	 * @param caller
+	 *        The account the request was authenticated as.
+	 * @param uri
+	 *        The URI of the resource, with module and type parameters.
 	 * @return The resource content with the list of instance TIDs.
 	 */
-	private static McpSchema.ReadResourceResult handleReadRequest(
-			McpSyncServerExchange exchange,
-			McpSchema.ReadResourceRequest request) {
+	private static List<McpResourceContents> read(McpCaller caller, String uri) {
+		// Read as the account this request was authenticated as, so that model access rights
+		// apply. The system interaction this used to open is the engine's super-user bypass. The
+		// brief representation of an instance is TL-Script, which reads as in a tool call of the
+		// request. The context is built first, before the type is looked up, so that a factory that
+		// refuses this request gives the same answer for every type.
+		McpCaller request = McpCaller.require(caller);
+		try {
+			return request.inRequestContext(readFilter -> read(readFilter, uri));
+		} catch (RuntimeException ex) {
+			return createErrorResult(uri, "Error retrieving instances: " + ex.getMessage());
+		}
+	}
 
-		// Extract module and type from URI
-		String uri = request.uri();
-
+	/**
+	 * Reads the type instances resource with the given URI as the given read filter allows.
+	 *
+	 * <p>
+	 * Must be called in the context of the account the read filter belongs to.
+	 * </p>
+	 *
+	 * @param readFilter
+	 *        What the calling account may see.
+	 * @param uri
+	 *        The URI of the resource, with module and type parameters.
+	 * @return The resource content with the list of instance TIDs, or an error message.
+	 */
+	static List<McpResourceContents> read(ReadFilter readFilter, String uri) {
 		// Strip query string before path matching
 		String baseUri = uri;
 		if (uri.contains("?")) {
@@ -135,24 +148,13 @@ public class TypeInstancesResource {
 
 		PathParameters params = extractPathParameters(baseUri);
 		if (params == null) {
-			return createErrorResult(request.uri(), "Invalid type instances URI: missing module or type parameters");
+			return createErrorResult(uri, "Invalid type instances URI: missing module or type parameters");
 		}
 
 		// Extract query parameters
 		QueryParams queryParams = extractQueryParameters(uri);
 
-		// Read as the account this request was authenticated as, so that model access rights
-		// apply. The system interaction this used to open is the engine's super-user bypass. The
-		// brief representation of an instance is TL-Script, which reads as in a tool call of the
-		// request. The context is built first, before the type is looked up, so that a factory that
-		// refuses this request gives the same answer for every type.
-		try {
-			return McpCallerContext.inRequestContext(
-				readFilter -> readTypeInstances(readFilter, params.moduleName, params.typeName, queryParams, request));
-		} catch (RuntimeException ex) {
-			return createErrorResult(request.uri(),
-				"Error retrieving instances for type '" + params.typeName + "': " + ex.getMessage());
-		}
+		return readTypeInstances(readFilter, params.moduleName, params.typeName, queryParams, uri);
 	}
 
 	/**
@@ -228,76 +230,79 @@ public class TypeInstancesResource {
 	 * Reads instances of a specific type from the TopLogic knowledge base with pagination.
 	 *
 	 * <p>
-	 * This method must be called within the security context of the request (see
-	 * {@link #handleReadRequest}).
+	 * This method must be called within a TopLogic thread context (see {@link #read(McpCaller, String)}).
 	 * </p>
 	 *
 	 * @param readFilter
-	 *        The read filter of this request.
+	 *        What the calling account may see.
 	 * @param moduleName
 	 *        The name of the module containing the type.
 	 * @param typeName
 	 *        The name of the type to retrieve instances for.
 	 * @param queryParams
 	 *        The query parameters for pagination (limit and cursor).
-	 * @param request
-	 *        The read resource request.
+	 * @param uri
+	 *        The URI of the resource.
 	 * @return The resource content with paginated instance TIDs as JSON, or an error message.
 	 */
-	private static McpSchema.ReadResourceResult readTypeInstances(ReadFilter readFilter, String moduleName,
-			String typeName, QueryParams queryParams, McpSchema.ReadResourceRequest request) {
-		// Validate and normalize limit
-		int effectiveLimit = queryParams.limit != null ? queryParams.limit : DEFAULT_LIMIT;
-		if (effectiveLimit <= 0) {
-			return createErrorResult(request.uri(), "Limit must be positive, got: " + effectiveLimit);
-		}
-		if (effectiveLimit > MAX_LIMIT) {
-			effectiveLimit = MAX_LIMIT; // Clamp to maximum
-		}
-
-		// Decode cursor to offset
-		int offset;
+	private static List<McpResourceContents> readTypeInstances(ReadFilter readFilter, String moduleName,
+			String typeName, QueryParams queryParams, String uri) {
 		try {
-			offset = PaginationCursor.decode(queryParams.cursor);
-		} catch (IllegalArgumentException ex) {
-			return createErrorResult(request.uri(), "Invalid cursor: " + ex.getMessage());
+			// Validate and normalize limit
+			int effectiveLimit = queryParams.limit != null ? queryParams.limit : DEFAULT_LIMIT;
+			if (effectiveLimit <= 0) {
+				return createErrorResult(uri, "Limit must be positive, got: " + effectiveLimit);
+			}
+			if (effectiveLimit > MAX_LIMIT) {
+				effectiveLimit = MAX_LIMIT; // Clamp to maximum
+			}
+
+			// Decode cursor to offset
+			int offset;
+			try {
+				offset = PaginationCursor.decode(queryParams.cursor);
+			} catch (IllegalArgumentException ex) {
+				return createErrorResult(uri, "Invalid cursor: " + ex.getMessage());
+			}
+
+			// Get the type using MetaElementUtil
+			TLClass type = MetaElementUtil.getGlobalType(moduleName, typeName);
+			if (type == null) {
+				return createErrorResult(uri,
+					"Type '" + typeName + "' not found in module '" + moduleName + "'");
+			}
+
+			// Get the instances of this type the calling account may discover. Filtered *before* the
+			// count and the pagination: a total taken over the unfiltered list would disclose a
+			// cardinality the account may not see, and a page taken from it would come back short
+			// with no explanation.
+			List<TLObject> allInstances =
+				readFilter.discoverable(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
+			int totalCount = allInstances.size();
+
+			// Apply pagination
+			List<TLObject> pageInstances = allInstances.stream()
+				.skip(offset)
+				.limit(effectiveLimit)
+				.collect(Collectors.toList());
+
+			// Calculate next cursor
+			int nextOffset = offset + pageInstances.size();
+			String nextCursor = (nextOffset < totalCount) ? PaginationCursor.encode(nextOffset) : null;
+			boolean hasMore = nextOffset < totalCount;
+
+			// Build JSON response with paginated TIDs
+			String json = buildInstancesJson(moduleName, typeName, totalCount, effectiveLimit, offset,
+				pageInstances, nextCursor, hasMore, readFilter);
+
+			McpResourceContents contents = McpResourceContents.text(uri, MIME_TYPE, json);
+
+			return List.of(contents);
+
+		} catch (Exception ex) {
+			return createErrorResult(uri,
+				"Error retrieving instances for type '" + typeName + "': " + ex.getMessage());
 		}
-
-		// Get the type using MetaElementUtil
-		TLClass type = MetaElementUtil.getGlobalType(moduleName, typeName);
-		if (type == null) {
-			return createErrorResult(request.uri(),
-				"Type '" + typeName + "' not found in module '" + moduleName + "'");
-		}
-
-		// Get the instances of this type this request may read. Filtered *before* the
-		// count and the pagination: a total taken over the unfiltered list would disclose a
-		// cardinality the account may not see, and a page taken from it would come back short
-		// with no explanation.
-		List<TLObject> allInstances =
-			readFilter.readable(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
-		int totalCount = allInstances.size();
-
-		// Apply pagination
-		List<TLObject> pageInstances = allInstances.stream()
-			.skip(offset)
-			.limit(effectiveLimit)
-			.collect(Collectors.toList());
-
-		// Calculate next cursor
-		int nextOffset = offset + pageInstances.size();
-		String nextCursor = (nextOffset < totalCount) ? PaginationCursor.encode(nextOffset) : null;
-		boolean hasMore = nextOffset < totalCount;
-
-		// Build JSON response with paginated TIDs
-		String json = buildInstancesJson(moduleName, typeName, totalCount, effectiveLimit, offset,
-			pageInstances, nextCursor, hasMore, readFilter);
-
-		McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(request.uri(), json)
-			.mimeType(MIME_TYPE)
-			.build();
-
-		return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
 	}
 
 	/**
@@ -320,7 +325,7 @@ public class TypeInstancesResource {
 	 * @param hasMore
 	 *        Whether more pages exist.
 	 * @param readFilter
-	 *        The read filter of this request, for the brief {@link AgentRepresentation}s.
+	 *        The read filter of the calling account, for the brief {@link AgentRepresentation}s.
 	 * @return JSON string with paginated instance TIDs and metadata.
 	 */
 	private static String buildInstancesJson(String moduleName, String typeName, int totalCount, int limit,
@@ -381,16 +386,14 @@ public class TypeInstancesResource {
 	 *
 	 * @param uri The original URI
 	 * @param message The error message
-	 * @return A ReadResourceResult containing the error message
+	 * @return The contents holding the error message
 	 */
-	private static McpSchema.ReadResourceResult createErrorResult(String uri, String message) {
+	private static List<McpResourceContents> createErrorResult(String uri, String message) {
 		String errorJson = JsonResponseBuilder.buildErrorJson(message);
 
-		McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(uri, errorJson)
-			.mimeType(MIME_TYPE)
-			.build();
+		McpResourceContents contents = McpResourceContents.text(uri, MIME_TYPE, errorJson);
 
-		return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
+		return List.of(contents);
 	}
 
 	/**

@@ -130,10 +130,19 @@
 									<tabInfo label="${resPrefix}demoStructureDemoTypesGrid.tab"/>
 								</inject>
 								<dialogs>
-									<include name="element/createStructuredElement.xml"
+									<include name="com.top_logic.element/create/genericCreateStructure.xml"
+										detailComponentName="${namePrefix}${structure}newElementDialog"
+										dialogName="${namePrefix}${structure}newElementLayoutDialog"
+										model="model(dialogParent())"
 										namePrefix="${namePrefix}${structure}"
 										newModelAction="set-parent-selection"
 									>
+										<typeOptions class="com.top_logic.element.layout.create.CombinedCreateTypeOptions">
+											<option class="com.top_logic.element.layout.create.StructureChildTypeOptions"/>
+											<option class="com.top_logic.model.search.providers.CreateTypeOptionsByExpression"
+												possible-types="parent -> demoCType($parent)"
+											/>
+										</typeOptions>
 										<inject>
 											<dialogInfo
 												executability="CreateElementRule"
@@ -170,9 +179,12 @@
 										contextSelector="com.top_logic.element.layout.grid.SibblingCreateContext"
 										group="Create"
 										image="theme:DEMO_NEW_CS"
-										nodeType="C"
 										resourceKey="layouts.demo.grid.newCSibling"
-									/>
+									>
+										<type-options class="com.top_logic.model.search.providers.CreateTypeOptionsByExpression"
+											possible-types="parent -> demoCType($parent)"
+										/>
+									</button>
 								</buttons>
 							</include>
 							<include name="com.top_logic.demo/structure/demoTypes/treeGrid/tree_grid.xml"

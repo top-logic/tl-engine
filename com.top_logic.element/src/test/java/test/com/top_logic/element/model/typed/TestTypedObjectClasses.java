@@ -18,10 +18,9 @@ import java.util.stream.Collectors;
 
 import junit.framework.Test;
 
+import com.top_logic.element.meta.kbbased.PersistentTLScope;
 import com.top_logic.element.structured.StructuredElement;
-import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.DefaultFullTextBuffer;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
+import com.top_logic.knowledge.searching.FullTexts;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLNamed;
@@ -43,7 +42,8 @@ import com.top_logic.model.impl.TypedObjectClasses;
  * <code>Node</code> below <code>tl.element:StructuredElement</code> has the Java interface
  * {@link Node} extending the framework interface {@link StructuredElement}, and
  * <code>ModelClass</code> is bound to the framework interface {@link TLClass} that a transient
- * object cannot implement.
+ * object cannot implement, and <code>ScopeHolder</code> is bound to the mixin
+ * {@link PersistentTLScope}.
  * </p>
  */
 @SuppressWarnings("javadoc")
@@ -130,9 +130,8 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 
 	/**
 	 * A transient object of a type below <code>tl.element:StructuredElement</code> implements
-	 * the Java interface of its type and {@link StructuredElement}. Typed accessors and
-	 * {@link Wrapper#getValue(String)}, {@link Wrapper#setValue(String, Object)} access the values
-	 * of the object.
+	 * the Java interface of its type and {@link StructuredElement}. Typed accessors access the
+	 * values of the object.
 	 */
 	public void testStructuredElement() {
 		TLObject object = newTransient("Node");
@@ -143,9 +142,8 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 
 		node.setLabel("l1");
 		assertEquals("l1", object.tValueByName(Node.LABEL_ATTR));
-		assertEquals("l1", node.getValue(Node.LABEL_ATTR));
 
-		node.setValue(Node.LABEL_ATTR, "l2");
+		node.tUpdateByName(Node.LABEL_ATTR, "l2");
 		assertEquals("l2", object.tValueByName(Node.LABEL_ATTR));
 		assertEquals("l2", node.getLabel());
 
@@ -155,8 +153,8 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 	}
 
 	/**
-	 * {@link Wrapper#tHandle()} of a transient object fails as {@link TLObject#tHandle()} does,
-	 * and the generated class implements it with the narrowed return type.
+	 * {@link Wrapper#tHandle()} of a transient object fails as {@link TLObject#tHandle()} does: the
+	 * generated class needs no rule for it and inherits the method of the base class.
 	 */
 	public void testHandle() throws NoSuchMethodException {
 		TLObject object = newTransient("Node");
@@ -173,10 +171,8 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 			// Expected.
 		}
 
-		assertEquals(KnowledgeObject.class, object.getClass().getMethod(T_HANDLE).getReturnType());
-		Method declared = declaredMethods(object.getClass()).get(T_HANDLE + "()");
-		assertNotNull(declared);
-		assertEquals(KnowledgeObject.class, declared.getReturnType());
+		assertEquals(TransientTLObjectImpl.class.getMethod(T_HANDLE), object.getClass().getMethod(T_HANDLE));
+		assertNull(declaredMethods(object.getClass()).get(T_HANDLE + "()"));
 	}
 
 	/**
@@ -186,23 +182,20 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 		Node node = (Node) newTransient("Node");
 		node.setElementName("fullTextName");
 
-		DefaultFullTextBuffer buffer = new DefaultFullTextBuffer();
-		node.generateFullText(buffer);
-		assertEquals("fullTextName", buffer.toString());
+		assertEquals("fullTextName", FullTexts.getFullText(node));
 	}
 
 	/**
-	 * A transient object without persistent counterpart defines no types.
+	 * A Java interface that opts into {@link PersistentTLScope} is implemented by the generated
+	 * class through its default methods.
 	 */
-	public void testScopeOfTransient() {
-		Node node = (Node) newTransient("Node");
+	public void testPersistentScopeMixin() {
+		TLClass scopeHolder = type(MODULE + ":ScopeHolder");
 
-		assertTrue(node.getTypes().isEmpty());
-		assertTrue(node.getClasses().isEmpty());
-		assertTrue(node.getAssociations().isEmpty());
-		assertTrue(node.getEnumerations().isEmpty());
-		assertTrue(node.getDatatypes().isEmpty());
-		assertNull(node.getType("x"));
+		Class<?> generated = TypedObjectClasses.classFor(TransientTLObjectImpl.class, scopeHolder);
+		assertTrue(PersistentTLScope.class.isAssignableFrom(generated));
+		assertTrue(newTransient("ScopeHolder") instanceof PersistentTLScope);
+		assertTrue(declaredMethods(generated).isEmpty());
 	}
 
 	/**
@@ -238,16 +231,16 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 	}
 
 	/**
-	 * The methods of {@link Wrapper}, {@link StructuredElement} and their super interfaces that a
-	 * transient object implements by the rules of {@link TypedObjectClasses}, and the default
-	 * methods it deliberately inherits.
+	 * All abstract methods of {@link Wrapper}, {@link StructuredElement} and their super interfaces
+	 * are implemented by the base class of a transient object or by default methods, so that the
+	 * class generated by {@link TypedObjectClasses} declares no methods of its own.
 	 *
 	 * <p>
-	 * Fails, if a method of these interfaces is added or removed that requires a rule, so that the
-	 * rules are adjusted along with the interfaces.
+	 * Fails, if an abstract method is added to these interfaces that a transient object cannot
+	 * implement.
 	 * </p>
 	 */
-	public void testRules() throws NoSuchMethodException {
+	public void testNoGeneratedMethods() {
 		Set<String> abstractMethods = new TreeSet<>();
 		Set<String> concrete = concreteSignatures(TransientTLObjectImpl.class.getMethods());
 		concrete.addAll(concreteSignatures(StructuredElement.class.getMethods()));
@@ -256,38 +249,10 @@ public class TestTypedObjectClasses extends AbstractTypedObjectTest {
 				abstractMethods.add(signature(method));
 			}
 		}
-		assertEquals(new TreeSet<>(List.of(
-			"tHandle():KnowledgeObject",
-			"getClasses():Collection",
-			"getAssociations():Collection",
-			"getEnumerations():Collection",
-			"getDatatypes():Collection",
-			"getTypes():Collection",
-			"getType(String):TLType")), abstractMethods);
+		assertEquals(new TreeSet<>(), abstractMethods);
 
 		Class<?> generated = newTransient("Node").getClass();
-		assertEquals(new TreeSet<>(List.of(
-			"tHandle()",
-			"getValue(String)",
-			"setValue(String,Object)",
-			"getClasses()",
-			"getAssociations()",
-			"getEnumerations()",
-			"getDatatypes()",
-			"getTypes()",
-			"getType(String)")), declaredMethods(generated).keySet());
-
-		Method getValue = Wrapper.class.getMethod("getValue", String.class);
-		Method setValue = Wrapper.class.getMethod("setValue", String.class, Object.class);
-		assertTrue(getValue.isDefault());
-		assertTrue(setValue.isDefault());
-
-		Method compareTo = generated.getMethod("compareTo", Wrapper.class);
-		Method generateFullText = generated.getMethod("generateFullText", FullTextBuBuffer.class);
-		assertTrue(compareTo.isDefault());
-		assertTrue(generateFullText.isDefault());
-		assertEquals(Wrapper.class, compareTo.getDeclaringClass());
-		assertEquals(Wrapper.class, generateFullText.getDeclaringClass());
+		assertEquals(new TreeSet<>(), declaredMethods(generated).keySet());
 	}
 
 	private static Set<String> concreteSignatures(Method[] methods) {

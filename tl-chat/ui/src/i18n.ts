@@ -56,8 +56,8 @@ const EN = {
     `${count} later turn${count === 1 ? '' : 's'} removed. Change the message and send it again.`,
   copyAnswer: 'Copy answer',
   copied: 'Copied',
+  copyFailed: 'Could not copy - select the text and press Ctrl+C',
   copyCode: 'Copy code',
-  copyShort: 'Copy',
   goodAnswer: 'Good answer',
   badAnswer: 'Bad answer',
   regenerate: 'Answer again',
@@ -108,7 +108,7 @@ const EN = {
   undoImprovement: 'Undo improvement',
   retry: 'Retry',
   reconnecting: 'Reconnecting…',
-  dropHint: 'Drop images or PDFs to attach',
+  dropHint: 'Drop files to attach',
   /** Stands in for the message text of a send that is nothing but an attachment. */
   attachmentOnly: 'Attachment',
   dismiss: 'Dismiss',
@@ -123,8 +123,10 @@ const EN = {
   staleWindow: 'This page is out of date because the sign-in has changed. Reload the page to continue.',
   /** Shown when the server refused a request but sent no reason of its own. */
   notAllowed: 'This agent, model or MCP server is not available to you.',
-  onlyImagesAndPdf: 'only images and PDF can be attached',
-  largerThan10Mb: 'larger than 10 MB',
+  noAttachments: 'this chat takes no files',
+  typeNotAllowed: (types: string) => `this file type cannot be attached; allowed: ${types}`,
+  largerThan: (limit: string) => `larger than ${limit}`,
+  messageLargerThan: (limit: string) => `the files of one message may be at most ${limit} in all`,
   atMostFiles: (max: number) => `at most ${max} files`,
   removeFile: (name: string) => `Remove ${name}`,
 
@@ -135,6 +137,8 @@ const EN = {
   conversation: 'Conversation',
   toolResults: 'Tool results',
   lastAnswer: 'Last answer',
+  /** The popup's line summing the tokens and costs of all runs of the conversation. */
+  conversationTotal: 'This conversation',
   tokensWritten: (tokens: string) => `${tokens} tokens written`,
   contextMeasured:
     'Measured by the provider for the last request - everything the model read, tool results included. Rows marked ~ are estimates of how that total splits.',
@@ -177,6 +181,22 @@ const EN = {
   leftToAnswer: ' left to answer',
   collapse: (kind: string) => `Collapse ${kind}`,
   expand: (kind: string) => `Expand ${kind}`,
+  /** The kind of card that asks the user to sign in at a service an agent wants to use. */
+  signInKind: 'Sign-in',
+  signInRequest: (agent: string, service: string) =>
+    `${agent || 'The agent'} wants to use ${service}. Please sign in.`,
+  signInAction: 'Sign in',
+  signInDialogTitle: (service: string) => `Sign in to ${service}`,
+  signInToken: 'Access token',
+  signInRejected: 'The service did not accept this token. Please check it and try again.',
+  signInFailed: 'The token could not be checked, because the service did not answer. Please try again later.',
+  signInGone:
+    'This request has ended, and the token was not stored. You can still sign in under Settings › Connected applications › Sign in to service.',
+  signInOpened: (service: string) =>
+    `Sign in to ${service} in the new window. The agent goes on once you are signed in.`,
+  signInPopupBlocked:
+    'The browser did not open a window for the page of the service. Please allow pop-ups for this application and try again.',
+  signInStartFailed: 'The sign-in could not be started. Please try again later.',
 
   trace: 'Trace',
   toolsUsed: (count: number) => `${count} tool${count === 1 ? '' : 's'} used`,
@@ -191,11 +211,14 @@ const EN = {
   running: 'running',
   waiting: 'waiting',
   answered: 'answered',
+  timedOut: 'timed out',
+  stopped: 'stopped',
   /** How a recorded approval ended, in the reader's language (#512). */
   approvalOutcomeApproved: 'approved once',
   approvalOutcomeSession: 'approved for this chat',
   approvalOutcomeRejected: 'denied',
   approvalOutcomeTimedOut: 'timed out',
+  approvalOutcomeCancelled: 'stopped',
   approvalOutcomeInterrupted: 'lapsed at restart',
   showLess: 'Show less',
   showMore: (chars: number) => `Show ${chars} more characters`,
@@ -325,6 +348,15 @@ const EN = {
   runSteps: (count: number) => (count === 1 ? 'Done in 1 step' : `Done in ${count} steps`),
   /** A run that ended before it finished - cancelled, or cut off by a restart (#598). */
   runStepsStopped: (count: number) => (count === 1 ? 'Stopped after 1 step' : `Stopped after ${count} steps`),
+  /** The input of a run that was not read from the cache, in the run's line; `tokens` is formatted. */
+  runTokensIn: (tokens: string) => `${tokens} in`,
+  /** The cache a run read and wrote, in the run's line. */
+  runTokensCache: (tokens: string) => `${tokens} cache`,
+  /** What a run wrote, reasoning included, in the run's line. */
+  runTokensOut: (tokens: string) => `${tokens} out`,
+  /** The tooltip of a run's tokens: every count, each one formatted. */
+  runTokensBreakdown: (input: string, cacheRead: string, cacheWrite: string, output: string, reasoning: string) =>
+    `Input ${input} · Cache read ${cacheRead} · Cache written ${cacheWrite} · Output ${output}, of which reasoning ${reasoning}`,
   /** Tooltip of a picture in an answer, which shows as a thumbnail. */
   imageEnlarge: 'Show in full size',
   /** The close button of a picture shown in full size. */
@@ -372,8 +404,8 @@ const DE: Bundle = {
     `${count} spätere ${count === 1 ? 'Antwort wurde' : 'Antworten wurden'} entfernt. Ändere die Nachricht und sende sie erneut.`,
   copyAnswer: 'Antwort kopieren',
   copied: 'Kopiert',
+  copyFailed: 'Kopieren nicht möglich - Text markieren und Strg+C drücken',
   copyCode: 'Code kopieren',
-  copyShort: 'Kopieren',
   goodAnswer: 'Gute Antwort',
   badAnswer: 'Schlechte Antwort',
   regenerate: 'Neu beantworten',
@@ -424,7 +456,7 @@ const DE: Bundle = {
   undoImprovement: 'Verbesserung rückgängig',
   retry: 'Erneut',
   reconnecting: 'Verbindung wird wiederhergestellt …',
-  dropHint: 'Bilder oder PDFs zum Anhängen hier ablegen',
+  dropHint: 'Dateien zum Anhängen hier ablegen',
   attachmentOnly: 'Anhang',
   dismiss: 'Schließen',
   busyHint:
@@ -434,8 +466,10 @@ const DE: Bundle = {
   staleWindow:
     'Diese Seite ist nicht mehr aktuell, weil sich die Anmeldung geändert hat. Bitte die Seite neu laden.',
   notAllowed: 'Dieser Agent, dieses Modell oder dieser MCP-Server steht dir nicht zur Verfügung.',
-  onlyImagesAndPdf: 'nur Bilder und PDF können angehängt werden',
-  largerThan10Mb: 'größer als 10 MB',
+  noAttachments: 'dieser Chat nimmt keine Dateien an',
+  typeNotAllowed: (types: string) => `dieser Dateityp kann nicht angehängt werden; erlaubt: ${types}`,
+  largerThan: (limit: string) => `größer als ${limit}`,
+  messageLargerThan: (limit: string) => `die Dateien einer Nachricht dürfen zusammen höchstens ${limit} groß sein`,
   atMostFiles: (max: number) => `höchstens ${max} Dateien`,
   removeFile: (name: string) => `${name} entfernen`,
 
@@ -446,6 +480,7 @@ const DE: Bundle = {
   conversation: 'Konversation',
   toolResults: 'Tool-Ergebnisse',
   lastAnswer: 'Letzte Antwort',
+  conversationTotal: 'Diese Unterhaltung',
   tokensWritten: (tokens: string) => `${tokens} Token geschrieben`,
   contextMeasured:
     'Vom Anbieter für die letzte Anfrage gemessen - alles, was das Modell gelesen hat, Tool-Ergebnisse eingeschlossen. Mit ~ markierte Zeilen schätzen die Aufteilung.',
@@ -481,6 +516,21 @@ const DE: Bundle = {
   leftToAnswer: ' verbleiben zum Antworten',
   collapse: (kind: string) => `${kind} einklappen`,
   expand: (kind: string) => `${kind} ausklappen`,
+  signInKind: 'Anmeldung',
+  signInRequest: (agent: string, service: string) =>
+    `${agent || 'Der Agent'} möchte ${service} nutzen. Dafür ist eine Anmeldung nötig.`,
+  signInAction: 'Anmelden',
+  signInDialogTitle: (service: string) => `Bei ${service} anmelden`,
+  signInToken: 'Zugangstoken',
+  signInRejected: 'Der Dienst hat dieses Token nicht angenommen. Token prüfen und erneut versuchen.',
+  signInFailed: 'Das Token ließ sich nicht prüfen, weil der Dienst nicht geantwortet hat. Später erneut versuchen.',
+  signInGone:
+    'Diese Anfrage ist beendet, das Token wurde nicht gespeichert. Die Anmeldung ist weiter möglich unter Einstellungen › Verbundene Anwendungen › Dienst anmelden.',
+  signInOpened: (service: string) =>
+    `Die Anmeldung bei ${service} läuft im neuen Fenster. Danach arbeitet der Agent weiter.`,
+  signInPopupBlocked:
+    'Der Browser hat kein Fenster für die Seite des Dienstes geöffnet. Pop-ups für diese Anwendung erlauben und erneut versuchen.',
+  signInStartFailed: 'Die Anmeldung ließ sich nicht starten. Später erneut versuchen.',
 
   trace: 'Verlauf',
   toolsUsed: (count: number) => `${count} Tool${count === 1 ? '' : 's'} benutzt`,
@@ -495,10 +545,13 @@ const DE: Bundle = {
   running: 'läuft',
   waiting: 'wartet',
   answered: 'beantwortet',
+  timedOut: 'Zeit abgelaufen',
+  stopped: 'gestoppt',
   approvalOutcomeApproved: 'einmal freigegeben',
   approvalOutcomeSession: 'für diesen Chat freigegeben',
   approvalOutcomeRejected: 'abgelehnt',
   approvalOutcomeTimedOut: 'Zeit abgelaufen',
+  approvalOutcomeCancelled: 'gestoppt',
   approvalOutcomeInterrupted: 'beim Neustart verfallen',
   showLess: 'Weniger anzeigen',
   showMore: (chars: number) => `${chars} weitere Zeichen anzeigen`,
@@ -599,6 +652,11 @@ const DE: Bundle = {
   citationMarker: (n: number) => `Quelle ${n}`,
   runSteps: (count: number) => (count === 1 ? 'In 1 Schritt erledigt' : `In ${count} Schritten erledigt`),
   runStepsStopped: (count: number) => (count === 1 ? 'Nach 1 Schritt beendet' : `Nach ${count} Schritten beendet`),
+  runTokensIn: (tokens: string) => `${tokens} ein`,
+  runTokensCache: (tokens: string) => `${tokens} Cache`,
+  runTokensOut: (tokens: string) => `${tokens} aus`,
+  runTokensBreakdown: (input: string, cacheRead: string, cacheWrite: string, output: string, reasoning: string) =>
+    `Eingabe ${input} · Cache gelesen ${cacheRead} · Cache geschrieben ${cacheWrite} · Ausgabe ${output}, davon Reasoning ${reasoning}`,
   imageEnlarge: 'In voller Größe anzeigen',
   imageClose: 'Bild schließen',
 }

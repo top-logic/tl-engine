@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.tiles;
 
+import com.top_logic.layout.view.channel.ItemFunction;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -26,12 +27,10 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * The compiled {@link FrameRouteConfig &lt;frame&gt;} declaration of a {@link TileStackElement tile
@@ -85,6 +84,8 @@ public final class FrameRoute {
 	private final TileLabelProvider _label;
 
 	private final boolean _finalTitle;
+
+	private final InputRef _follow;
 
 	private List<FrameRoute> _successors = List.of();
 
@@ -188,6 +189,51 @@ public final class FrameRoute {
 			Map<String, BiFunction<List<ViewChannel>, Object, String>> toUrl,
 			Map<String, BiFunction<List<ViewChannel>, String, Object>> fromUrl, Map<String, List<InputRef>> inputs,
 			List<String> pathParams, TileLabelProvider label, boolean finalTitle) {
+		this(id, viewRef, route, toUrl, fromUrl, inputs, pathParams, label, finalTitle, null);
+	}
+
+	/**
+	 * Creates a {@link FrameRoute}.
+	 *
+	 * @param id
+	 *        The {@link #id() id} of the declaration, {@code null} only for the
+	 *        {@link #initial(String, List) declaration of the initial view}.
+	 * @param viewRef
+	 *        Path of the frame view this route describes, relative to {@code /WEB-INF/views/}.
+	 * @param route
+	 *        Pattern of the URL segments a frame of that view occupies, e.g.
+	 *        {@code "person/:person"}, or {@code null} for a frame without an address.
+	 * @param toUrl
+	 *        Conversions of parameter values to URL texts, by parameter name, each applied to the
+	 *        resolved inputs of its parameter and the value. A parameter without an entry is
+	 *        converted by its own text representation.
+	 * @param fromUrl
+	 *        Conversions of URL texts to parameter values, by parameter name, each applied to the
+	 *        resolved inputs of its parameter and the text. A parameter without an entry is taken
+	 *        as the text it is.
+	 * @param inputs
+	 *        The channels the conversions of a parameter read, by parameter name, see
+	 *        {@link #resolveInputs(ViewContext)}. A parameter without an entry reads none.
+	 * @param pathParams
+	 *        Names of the parameters the frame takes from the frames below it on the path, see
+	 *        {@link #pathParams()}. None of them is a placeholder of the route.
+	 * @param label
+	 *        Provider naming a frame of this view, or {@code null} for frames named by whoever
+	 *        pushes them.
+	 * @param finalTitle
+	 *        Whether the label of a frame of this view is the final title of the page, see
+	 *        {@link #isFinalTitle()}.
+	 * @param follow
+	 *        The channel the frame follows, see {@link #follow()}, {@code null} for a frame that is
+	 *        pushed only.
+	 * @throws IllegalArgumentException
+	 *         If a path parameter is a placeholder of the route, or the followed channel is bound to
+	 *         a parameter that is not the only one of the frame apart from its path parameters.
+	 */
+	public FrameRoute(String id, String viewRef, String route,
+			Map<String, BiFunction<List<ViewChannel>, Object, String>> toUrl,
+			Map<String, BiFunction<List<ViewChannel>, String, Object>> fromUrl, Map<String, List<InputRef>> inputs,
+			List<String> pathParams, TileLabelProvider label, boolean finalTitle, InputRef follow) {
 		_id = id;
 		_viewRef = viewRef;
 		_pattern = route == null ? null : RoutePattern.compile(route, viewRef);
@@ -203,6 +249,39 @@ public final class FrameRoute {
 		}
 		_label = label;
 		_finalTitle = finalTitle;
+		if (follow != null) {
+			String problem = followProblem(id, follow, placeholders(), _pathParams);
+			if (problem != null) {
+				throw new IllegalArgumentException(problem);
+			}
+		}
+		_follow = follow;
+	}
+
+	/**
+	 * Why the given channel cannot be followed by a frame with the given parameters, {@code null}
+	 * if it can.
+	 *
+	 * <p>
+	 * A followed value is all a frame is opened with, so the parameter it is bound to must be the
+	 * only one of the frame apart from the path parameters, which are taken from the frames below.
+	 * </p>
+	 */
+	private static String followProblem(String id, InputRef follow, List<String> placeholders,
+			List<String> pathParams) {
+		String name = follow.getName();
+		Set<String> own = new LinkedHashSet<>(placeholders);
+		boolean known = own.contains(name) || pathParams.contains(name);
+		own.remove(name);
+		if (known && own.isEmpty()) {
+			return null;
+		}
+		Set<String> all = new LinkedHashSet<>(placeholders);
+		all.addAll(pathParams);
+		return "The frame '" + id + "' follows the channel '" + follow.getChannel().getChannelName()
+			+ "' with its parameter '" + name + "', but holds the parameters " + all + " of which " + pathParams
+			+ " are taken from the frames below: a followed value is bound to the only parameter of the frame"
+			+ " that is not taken from the frames below.";
 	}
 
 	/**
@@ -335,15 +414,16 @@ public final class FrameRoute {
 				pathParams.add(param.getName());
 				continue;
 			}
-			QueryExecutor expr = InputScript.compile(param, FrameParamConfig.EXPR);
+			List<InputRef> paramInputs = param.getInputs();
+			ItemFunction expr = context.getInstance(param.getExpr());
 			if (expr != null) {
 				toUrl.put(param.getName(),
-					(channels, value) -> asText(expr.execute(ChannelInputs.arguments(channels, value))));
+					(channels, value) -> asText(expr.apply(ChannelInputs.values(paramInputs, channels), value)));
 			}
-			QueryExecutor reverse = InputScript.compile(param, FrameParamConfig.REVERSE);
+			ItemFunction reverse = context.getInstance(param.getReverse());
 			if (reverse != null) {
 				fromUrl.put(param.getName(),
-					(channels, text) -> reverse.execute(ChannelInputs.arguments(channels, text)));
+					(channels, text) -> reverse.apply(ChannelInputs.values(paramInputs, channels), text));
 			}
 			if (!param.getInputs().isEmpty()) {
 				inputs.put(param.getName(), param.getInputs());
@@ -351,8 +431,16 @@ public final class FrameRoute {
 		}
 		PolymorphicConfiguration<? extends TileLabelProvider> labelConfig = config.getLabel();
 		TileLabelProvider label = labelConfig != null ? context.getInstance(labelConfig) : null;
+		InputRef follow = config.getFollow();
+		if (follow != null) {
+			String problem = followProblem(config.getId(), follow, placeholders, pathParams);
+			if (problem != null) {
+				context.error(problem + " (at " + config.location() + ")");
+				follow = null;
+			}
+		}
 		return new FrameRoute(config.getId(), config.getView().getPath(), route, toUrl, fromUrl, inputs, pathParams,
-			label, config.getFinalTitle());
+			label, config.getFinalTitle(), follow);
 	}
 
 	/**
@@ -413,6 +501,54 @@ public final class FrameRoute {
 	 */
 	public RoutePattern pattern() {
 		return _pattern;
+	}
+
+	/**
+	 * The channel of the view declaring the stack whose value a frame of this declaration follows,
+	 * and the parameter the value is bound to as its {@link InputRef#getName() name}; {@code null}
+	 * for a frame that is pushed only.
+	 *
+	 * @see FrameRouteConfig#getFollow()
+	 */
+	public InputRef follow() {
+		return _follow;
+	}
+
+	/**
+	 * The parameters of the frame opened for a value of the {@link #follow() followed channel} on
+	 * top of the given frames.
+	 *
+	 * @param value
+	 *        The value of the followed channel, not {@code null}.
+	 * @param below
+	 *        The frames of the path below the frame to open, lowest first. The other
+	 *        {@link #pathParams() path parameters} are taken from them.
+	 * @return The parameter values, or {@code null} if no frame below holds the value of a path
+	 *         parameter - a frame that cannot be opened there.
+	 */
+	public Map<String, Object> followParams(Object value, List<TileFrame> below) {
+		String name = _follow.getName();
+		Map<String, Object> params = new LinkedHashMap<>();
+		params.put(name, value);
+		for (String pathParam : _pathParams) {
+			if (pathParam.equals(name)) {
+				continue;
+			}
+			Object fromBelow = valueBelow(below, pathParam);
+			if (fromBelow == null) {
+				return null;
+			}
+			params.put(pathParam, fromBelow);
+		}
+		return params;
+	}
+
+	/**
+	 * The value the given frame of this declaration holds for the {@link #follow() followed
+	 * channel}.
+	 */
+	public Object followedValue(TileFrame frame) {
+		return frame.getParams().get(_follow.getName());
 	}
 
 	/**

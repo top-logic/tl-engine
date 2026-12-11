@@ -28,7 +28,6 @@ import com.top_logic.layout.view.form.FunctionFieldModel;
 import com.top_logic.layout.view.form.FunctionSelectFieldModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -148,23 +147,24 @@ public class ValueCellEditing implements CellEditing {
 	 * A value of a class or an enumeration is chosen from what the given expression computes for
 	 * the row, in the order it computes them, or, without an expression, from the options of the
 	 * type, in the order of the type, see
-	 * {@link AttributeOptions#optionsFor(TLType, QueryExecutor, Object...)}.
+	 * {@link AttributeOptions#optionsFor(TLType, java.util.function.Supplier)}.
 	 * </p>
 	 *
 	 * @param type
 	 *        What the column's values are.
 	 * @param options
-	 *        The expression computing the options, {@code null} for the options of the type.
-	 * @param arguments
-	 *        The arguments the expression is applied to for a row.
+	 *        The function computing the options for a row, {@code null} for the options of the
+	 *        type.
 	 */
-	public static Options options(ColumnType type, QueryExecutor options, Function<Object, Object[]> arguments) {
+	public static Options options(ColumnType type, Function<Object, Object> options) {
 		if (!type.resolved() || !AttributeOptions.isStructuralSelect(type.type())) {
 			return null;
 		}
 		TLType valueType = type.type();
-		return new Options(row -> AttributeOptions.optionsFor(valueType, options, arguments.apply(row)),
-			options != null);
+		if (options == null) {
+			return new Options(row -> AttributeOptions.optionsFor(valueType), false);
+		}
+		return new Options(row -> AttributeOptions.optionsFor(valueType, () -> options.apply(row)), true);
 	}
 
 	@Override

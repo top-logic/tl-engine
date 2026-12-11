@@ -63,6 +63,38 @@ message DraftAttachmentDto {
 }
 
 /**
+ * Which files a message of a conversation may carry, as the answerer of the conversation states them
+ * in its {@link com.top_logic.ai.chat.backend.AttachmentPolicy}.
+ *
+ * <p>
+ * The browser offers and accepts only these files; the server checks them again on upload and send.
+ * </p>
+ */
+message AttachmentPolicyDto {
+	/**
+	 * The value of the <code>accept</code> attribute of the file input, empty when every file type
+	 * is allowed.
+	 */
+	string accept;
+
+	/**
+	 * The allowed file types one by one: MIME types like <code>text/csv</code>, MIME patterns like
+	 * <code>text/*</code> and file patterns like <code>*.zip</code>. Empty, or holding
+	 * <code>*&#47;*</code> or <code>*.*</code>, when every type is allowed.
+	 */
+	repeated string types;
+
+	/** How many files one message may carry; <code>0</code> when it may carry none. */
+	int maxFiles;
+
+	/** The largest file a message may carry, in bytes; <code>0</code> for no limit. */
+	long maxFileSize;
+
+	/** The largest sum of the sizes of all files of one message, in bytes; <code>0</code> for no limit. */
+	long maxMessageSize;
+}
+
+/**
  * Which functions beyond sending a message the answerer of a conversation supports.
  *
  * <p>
@@ -90,8 +122,8 @@ message ConversationFeaturesDto {
 	/** Whether the user can choose the MCP servers attached to the run. */
 	boolean mcpPicker;
 
-	/** Whether a message may carry files. */
-	boolean attachments;
+	/** Which files a message may carry. */
+	AttachmentPolicyDto attachments;
 
 	/** Whether the run asks the user for approvals in the chat, which the auto-approve switch answers. */
 	boolean approvals;
@@ -232,8 +264,40 @@ message ChatSessionDto {
 }
 
 /**
- * A pending human-in-the-loop request (approval/question/choice) awaiting the current user, with
- * the chat session it belongs to, as a {@link RunStateEvent} lists it.
+ * What a card needs that asks the person to sign in at an MCP server. Never a token.
+ */
+message SignInDto {
+	/**
+	 * The name of the MCP server as configured. Only shown: the answer refers to the server of the
+	 * waiting request, never to a name the browser sends.
+	 */
+	string server;
+
+	/**
+	 * What the person calls the service, in the language of the reader.
+	 */
+	string label;
+
+	/**
+	 * How the person signs in: "token" for a token the person enters, "oauth" for the page of the
+	 * service in a window of its own.
+	 */
+	string method;
+
+	/**
+	 * Where the person creates a token, in the language of the reader; empty for none.
+	 */
+	string hint;
+
+	/**
+	 * What the person calls the agent that needs the sign-in, in the language of the reader.
+	 */
+	string agent;
+}
+
+/**
+ * A pending human-in-the-loop request (approval/question/choice/sign-in) awaiting the current
+ * user, with the chat session it belongs to, as a {@link RunStateEvent} lists it.
  */
 message PendingInteractionDto {
 	/**
@@ -242,7 +306,7 @@ message PendingInteractionDto {
 	string requestId;
 
 	/**
-	 * Request kind: "approval", "question", or "choice".
+	 * Request kind: "approval", "question", "choice", or "sign_in".
 	 */
 	string type;
 
@@ -318,6 +382,12 @@ message PendingInteractionDto {
 
 	/** The name of the agent the asking subagent runs; empty when {@link #askedBySubagentId} is. */
 	string askedByAgent;
+
+	/**
+	 * For a request of type "sign_in", the server and the texts of the card, read off the run that
+	 * is still waiting; absent for every other request.
+	 */
+	SignInDto signIn;
 }
 
 /**
@@ -427,6 +497,16 @@ message RecordedRunDto {
 
 	/** The ISO 4217 code of the currency of {@link #cost}; empty if the run reported no cost. */
 	string currency;
+
+	/**
+	 * The tokens the run consumed; not set if the run reported no consumption.
+	 *
+	 * <p>
+	 * Given whether or not the run has a {@link #cost}, as the end of a live run reports it in
+	 * {@link RunCompletedEvent#totalUsage}.
+	 * </p>
+	 */
+	TokenUsageDto usage;
 }
 
 /**
@@ -465,7 +545,7 @@ message UserInteractionEvent {
 	string header;
 
 	/**
-	 * Interaction type: "approval", "text", or "choice".
+	 * Interaction type: "text", "choice", or "sign_in".
 	 */
 	string type;
 
@@ -497,6 +577,11 @@ message UserInteractionEvent {
 	 * The name of the agent the asking subagent runs; empty when {@link #askedBySubagentId} is.
 	 */
 	string askedByAgent;
+
+	/**
+	 * For type "sign_in", the server and the texts of the card; absent for every other request.
+	 */
+	SignInDto signIn;
 }
 
 /**
@@ -732,27 +817,27 @@ message ApprovalResolvedEvent {
 	/** Approval request ID. */
 	string approvalRequestId;
 
-	/** Outcome: APPROVED, APPROVED_FOR_SESSION, REJECTED, TIMED_OUT. */
+	/** Outcome: APPROVED, APPROVED_FOR_SESSION, REJECTED, TIMED_OUT, CANCELLED. */
 	string outcome;
 }
 
 /**
- * SSE event telling a chat UI that a human-in-the-loop request it may be showing has been answered.
+ * SSE event telling a chat UI that a human-in-the-loop request it may be showing has ended.
  *
  * <p>
- * Sent to the other windows of the responder's account when one of them answers an approval or a
- * question. The window the run belongs to learns the same thing from the run's own
- * {@code approval_resolved} frame; a window that only listed the request - a second tab, a reloaded
- * page - has no run to hear it from, and would keep showing a card nobody is waiting on.
+ * Sent to every window of the responder's account, the window of the asking run included, when an
+ * approval or a question ends: answered in any window or on another way of the application, timed
+ * out, or stopped.
  * </p>
  */
 message InteractionResolvedEvent {
-	/** Correlation id of the approval or question that was answered. */
+	/** Correlation id of the approval or question that ended. */
 	string requestId;
 
 	/**
-	 * What the responder decided: "APPROVED", "APPROVED_FOR_SESSION", "REJECTED", or the answer of
-	 * a question.
+	 * How it ended. For an approval the decision, "APPROVED", "APPROVED_FOR_SESSION" or "REJECTED",
+	 * or "TIMED_OUT" or "CANCELLED". For a question only the end: "RESOLVED", "TIMED_OUT" or
+	 * "CANCELLED".
 	 */
 	string outcome;
 }
@@ -1340,6 +1425,27 @@ message ChatStatusReply {
 	string status;
 
 	/** Why the request was refused, a sentence in the user's language; absent unless it was. */
+	@Nullable
+	string reason;
+}
+
+/**
+ * Reply to the command of {@code ChatControl} that starts a sign-in at the page of a service
+ * (OAuth) for a sign-in request of a run.
+ */
+message SignInStartReply {
+	/** What became of the request, one of the status codes of {@code ChatControl}. */
+	string status;
+
+	/**
+	 * The address of the page of the service, which the browser opens in a window of its own; absent
+	 * unless the sign-in started. It holds the state of the login, which only the browser of the
+	 * person gets.
+	 */
+	@Nullable
+	string url;
+
+	/** Why the sign-in did not start, a sentence in the user's language; absent unless it failed. */
 	@Nullable
 	string reason;
 }

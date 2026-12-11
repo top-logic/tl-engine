@@ -24,9 +24,11 @@
 			Revoking a token deletes it; deleting the account deletes its tokens.
 		-->
 		<!--
-			An application a person connected to their account: a client that acts as the person, with
-			the permissions the person granted it. The settings dialog lists the connections of the
-			logged-in person and revokes them through com.top_logic.element.connection.Connection#revoke().
+			An application connected to the account of a person: a client that acts as the person in this
+			application, with the permissions the person granted it, or a service at which the person
+			signed in, so that this application acts as the person there. The settings dialog lists the
+			connections of the logged-in person and revokes them through
+			com.top_logic.element.connection.Connection#revoke().
 
 			Every module with a kind of connection of its own lets its type implement this interface and
 			derives the attributes below from its own ones, so that the list knows the kinds through the
@@ -40,7 +42,7 @@
 				<implementation-binding interface-name="com.top_logic.element.connection.Connection"/>
 			</annotations>
 			<attributes>
-				<!-- What the person calls the connection, e.g. the name of the client. -->
+				<!-- What the person calls the connection, e.g. the name of the client or of the service. -->
 				<property name="connectionName"
 					type="tl.core:String"
 				>
@@ -48,7 +50,7 @@
 						<visibility value="read-only"/>
 					</annotations>
 				</property>
-				<!-- The account the client acts as. -->
+				<!-- The account of the person who made the connection. -->
 				<reference name="connectionOwner"
 					kind="forwards"
 					type="Person"
@@ -65,7 +67,7 @@
 						<visibility value="read-only"/>
 					</annotations>
 				</property>
-				<!-- How the client was connected, e.g. with an access token or by signing in. -->
+				<!-- How the connection was made, e.g. with an access token or by signing in at a service. -->
 				<property name="connectionKind"
 					type="tl.model.i18n:I18NString"
 				>
@@ -76,6 +78,7 @@
 				<!--
 					The names of the permissions the person granted the client, separated by spaces: the
 					names of access token permissions, see com.top_logic.element.accesstoken.AccessTokenPermissions.
+					Empty for a sign-in at another service, which grants nothing in this application.
 				-->
 				<property name="connectionPermissions"
 					type="tl.core:String"
@@ -121,7 +124,7 @@
 				<!-- Lower-case hex SHA-256 of the whole token. Never shown. -->
 				<property name="secretHash"
 					mandatory="true"
-					type="tl.core:String"
+					type="tl.core:Secret"
 				>
 					<annotations>
 						<visibility value="hidden"/>
@@ -141,7 +144,7 @@
 					permission that binds to the session.
 				-->
 				<property name="sessionKey"
-					type="tl.core:String"
+					type="tl.core:Secret"
 				>
 					<annotations>
 						<visibility value="hidden"/>
@@ -706,7 +709,7 @@
 						<field
 							attribute="description"
 							fullQualifiedName="tl.accounts:Role#description"
-							type="tl.core:String"
+							type="tl.model.i18n:I18NString"
 						/>
 					</form>
 				</form-definition>
@@ -728,7 +731,7 @@
 					</annotations>
 				</property>
 				<property name="description"
-					type="tl.core:String"
+					type="tl.model.i18n:I18NString"
 				>
 					<annotations>
 						<delete-protected/>

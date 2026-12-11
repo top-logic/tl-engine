@@ -99,7 +99,7 @@ public class TestWebFolderFactory extends BasicTestCase {
         WebFolder folder = fac.createNewWebFolder(name,type);
         
         assertNotNull("no folder created", folder); 
-        assertTrue(folder.getKnowledgeBase().commit());
+        assertTrue(folder.tKnowledgeBase().commit());
     }
     
     public void testCreateTreeFolder() throws Exception {
@@ -130,7 +130,7 @@ public class TestWebFolderFactory extends BasicTestCase {
                 for (int i=0; i < PAR_COUNT; i++) {
                     fac.createNewWebFolder("testConcurrent", type);
                 }
-                assertTrue(wf.getKnowledgeBase().commit());
+                assertTrue(wf.tKnowledgeBase().commit());
 
             }
         };
@@ -144,7 +144,7 @@ public class TestWebFolderFactory extends BasicTestCase {
                 for (int i=0; i < PAR_COUNT; i++) {
                     fac.createNewWebFolder("testConcurrent", type);
                 }
-                assertTrue(wf.getKnowledgeBase().commit());
+                assertTrue(wf.tKnowledgeBase().commit());
             }
         };
 

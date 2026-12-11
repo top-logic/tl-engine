@@ -12,6 +12,7 @@ import java.util.List;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
@@ -24,8 +25,6 @@ import com.top_logic.layout.form.component.PostCreateAction;
 import com.top_logic.layout.form.component.WithPostCreateActions;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.form.implementation.FormEditorContext;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.boundsec.CommandHandler.ExecutabilityConfig;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.CombinedExecutabilityRule;
@@ -37,7 +36,7 @@ import com.top_logic.tool.execution.ExecutableState;
  */
 public class UIAction extends AbstractVariableDefinition<UIAction.Config> {
 
-	private final QueryExecutor _targetObject;
+	private final LinkDefinition.Config.ClickTarget _targetObject;
 
 	private final List<PostCreateAction> _actions;
 
@@ -68,15 +67,14 @@ public class UIAction extends AbstractVariableDefinition<UIAction.Config> {
 		String TARGET_OBJECT = "target-object";
 
 		/**
-		 * Function taking the rendered object as argument and computing the object that should be
-		 * displayed when clicking.
+		 * The object the actions are executed on when clicking.
 		 * 
 		 * <p>
-		 * By default, the rendered object is displayed.
+		 * By default, the actions are executed on the rendered object.
 		 * </p>
 		 */
 		@Name(TARGET_OBJECT)
-		Expr getTargetObject();
+		PolymorphicConfiguration<? extends LinkDefinition.Config.ClickTarget> getTargetObject();
 
 	}
 
@@ -94,13 +92,13 @@ public class UIAction extends AbstractVariableDefinition<UIAction.Config> {
 
 		_executability =
 			CombinedExecutabilityRule.combine(TypedConfiguration.getInstanceList(context, config.getExecutability()));
-		_targetObject = QueryExecutor.compileOptional(config.getTargetObject());
+		_targetObject = context.getInstance(config.getTargetObject());
 		_actions = TypedConfiguration.getInstanceList(context, config.getPostCreateActions());
 	}
 
 	@Override
 	public Object eval(LayoutComponent component, FormEditorContext editorContext, Object model) {
-		Object target = _targetObject != null ? _targetObject.execute(model) : model;
+		Object target = _targetObject != null ? _targetObject.getTarget(model) : model;
 		return new LinkFragment(component, target);
 	}
 

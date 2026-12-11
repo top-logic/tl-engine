@@ -17,6 +17,9 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse;
+import com.top_logic.ai.chat.api.messages.RecordedRunDto;
+import com.top_logic.ai.chat.api.messages.TokenUsageDto;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
@@ -24,6 +27,7 @@ import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.history.ChatHistoryService.RecordedRun;
 import com.top_logic.ai.chat.layout.ChatProcessor;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.tool.api.CancellationToken;
@@ -53,8 +57,8 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * The figures the chat shows about a run answered by a {@link ConversationBackend}: the context
- * window is the one the backend reports, not the one of the framework's agent, and the cost and
- * the start the run reported are found again when the conversation is read back.
+ * window is the one the backend reports, not the one of the framework's agent, and the cost, the
+ * tokens and the start the run reported are found again when the conversation is read back.
  */
 public class TestBackendRunFigures extends BasicTestCase {
 
@@ -64,6 +68,8 @@ public class TestBackendRunFigures extends BasicTestCase {
 	private static final long PREPARATION_MILLIS = 300;
 
 	private static final TokenUsage USAGE = new TokenUsage(10, 5, 0, 0, 0);
+
+	private static final Money COST = new Money(0.0025, Money.USD);
 
 	private Person _owner;
 
@@ -86,6 +92,7 @@ public class TestBackendRunFigures extends BasicTestCase {
 		_session = (AgentSession) ChatHistoryService.createSession("Figures", _owner, ApprovalMode.MANUAL, _subject);
 		HistoryUtils.updateSessionRevision();
 		_window = new TaskProgressTracker();
+		_window.claim(_owner);
 		assertTrue(_window.setActiveSessionId(_session.tHandle().getObjectName().toExternalForm(), _owner));
 	}
 
@@ -103,16 +110,16 @@ public class TestBackendRunFigures extends BasicTestCase {
 	public void testContextWindowOfABackend() {
 		assertNull("The framework's agent answers.", ChatSSEHandler.backendContextWindow(_window));
 
-		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(0) : null);
+		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(0, USAGE, COST) : null);
 		assertEquals(Integer.valueOf(0), ChatSSEHandler.backendContextWindow(_window));
 
-		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(200_000) : null);
+		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(200_000, USAGE, COST) : null);
 		assertEquals(Integer.valueOf(200_000), ChatSSEHandler.backendContextWindow(_window));
 	}
 
 	/** The cost a run reported is read back with the turn the run ended with. */
 	public void testCostIsReadBack() throws Exception {
-		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(0) : null);
+		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(0, USAGE, COST) : null);
 		Map<String, RecordedRun> runs = sendAndReadBack();
 		assertEquals(1, runs.size());
 		Money cost = runs.values().iterator().next().cost();
@@ -127,7 +134,7 @@ public class TestBackendRunFigures extends BasicTestCase {
 	 * what the backend did before - starting a process - is no part of the run's duration.
 	 */
 	public void testStartIsReadBack() throws Exception {
-		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(0) : null);
+		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(0, USAGE, COST) : null);
 		long sentAt = System.currentTimeMillis();
 		Map<String, RecordedRun> runs = sendAndReadBack();
 		assertEquals(1, runs.size());
@@ -137,6 +144,49 @@ public class TestBackendRunFigures extends BasicTestCase {
 		assertTrue("The run started before the backend reported its start.",
 			run.startedAt().getTime() >= sentAt + PREPARATION_MILLIS);
 		assertTrue("The run ended before it started.", run.endedAt().getTime() >= run.startedAt().getTime());
+	}
+
+	/**
+	 * A run without a price is read back with the tokens it consumed: the answer to opening the
+	 * chat names the five counts of the run and no cost.
+	 */
+	public void testUsageWithoutPriceIsReadBack() throws Exception {
+		TokenUsage usage = new TokenUsage(109, 9, 3, 200, 65);
+		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(0, usage, null) : null);
+		sendAndReadBack();
+
+		RecordedRunDto run = onlyRun(sessionDetail());
+		assertTrue("The run's tokens are missing.", run.hasUsage());
+		TokenUsageDto dto = run.getUsage();
+		assertEquals(109, dto.getInputTokens());
+		assertEquals(9, dto.getOutputTokens());
+		assertEquals(3, dto.getThinkingTokens());
+		assertEquals(200, dto.getCacheReadTokens());
+		assertEquals(65, dto.getCacheWriteTokens());
+		assertEquals("A run without a price has no currency.", "", run.getCurrency());
+		assertEquals(0.0, run.getCost(), 0.0);
+	}
+
+	/** A run that reported no consumption is read back without tokens. */
+	public void testNoUsageWithoutTokens() throws Exception {
+		ScriptedBackend.install(subject -> subject.equals(_subject) ? backend(0, TokenUsage.EMPTY, null) : null);
+		Map<String, RecordedRun> runs = sendAndReadBack();
+		assertNull(runs.values().iterator().next().usage());
+
+		assertFalse("A run without consumption has tokens.", onlyRun(sessionDetail()).hasUsage());
+	}
+
+	private ChatSessionDetailResponse sessionDetail() throws Exception {
+		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(null, _owner,
+			_session.tHandle().getObjectName().toExternalForm());
+		assertNotNull("The chat cannot be read.", detail);
+		return detail;
+	}
+
+	private static RecordedRunDto onlyRun(ChatSessionDetailResponse detail) {
+		List<RecordedRunDto> runs = detail.getRuns();
+		assertEquals(1, runs.size());
+		return runs.get(0);
 	}
 
 	private Map<String, RecordedRun> sendAndReadBack() throws InterruptedException {
@@ -156,7 +206,7 @@ public class TestBackendRunFigures extends BasicTestCase {
 		}
 	}
 
-	private static ConversationBackend backend(int contextWindow) {
+	private static ConversationBackend backend(int contextWindow, TokenUsage usage, Money cost) {
 		return new ConversationBackend() {
 			@Override
 			public String agentName() {
@@ -185,10 +235,10 @@ public class TestBackendRunFigures extends BasicTestCase {
 				sink.onEvent(new AgentEvent.RunStarted(runId, 0, Instant.now(), "test-model"));
 				sink.onEvent(new AgentEvent.TurnStarted(runId, 1, Instant.now()));
 				sink.onEvent(new AgentEvent.TextDelta(runId, 1, Instant.now(), "Little."));
-				sink.onEvent(new AgentEvent.TurnCompleted(runId, 1, Instant.now(), USAGE,
+				sink.onEvent(new AgentEvent.TurnCompleted(runId, 1, Instant.now(), usage,
 					List.of(new TextContent("Little."))));
-				sink.onEvent(new AgentEvent.RunCompleted(runId, 1, Instant.now(), StopReason.COMPLETE, USAGE,
-					new Money(0.0025, Money.USD)));
+				sink.onEvent(new AgentEvent.RunCompleted(runId, 1, Instant.now(), StopReason.COMPLETE, usage,
+					cost));
 				return "Little.";
 			}
 		};
@@ -208,6 +258,7 @@ public class TestBackendRunFigures extends BasicTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
-				ConversationBackendService.Module.INSTANCE));
+				ConversationBackendService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

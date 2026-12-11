@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The sign-in of each person at an MCP server, with OAuth (developer article ai/mcp-sign-in).
+	Enable it in metaConf.txt after mcp-sign-in-demo.xml and mcp-sign-in-demo.config.xml.
+
+	The server "events-oauth" is the MCP endpoint /mcp of this demo, and its authorization server is
+	the one of this demo (tl-oauth-server). A person signs in on the consent page of the demo in a
+	window of its own; the agent "Veranstaltungen über MCP (OAuth)" then reaches the data with the
+	rights of that person.
+
+	The sign-in names no class, so the application asks the server which sign-in it expects. The
+	server names its authorization server, and the application registers itself there as client at
+	the first sign-in. The scope limits the access to reading.
+-->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<!-- With its class: the service is declared in an autoconf file of tl-ai-core, which is read after this file. -->
+		<config service-class="com.top_logic.ai.core.mcp.McpServerRegistry">
+			<instance class="com.top_logic.ai.core.mcp.McpServerRegistry">
+				<servers>
+					<server name="events-oauth">
+						<transport url="%MCP_SIGN_IN_DEMO_APP%/mcp">
+							<sign-in scope="agent-endpoints:model.read agent-endpoints:data.read">
+								<label>
+									<en>Events (OAuth)</en>
+									<de>Veranstaltungen (OAuth)</de>
+								</label>
+							</sign-in>
+						</transport>
+					</server>
+				</servers>
+			</instance>
+		</config>
+
+		<!-- An overlay replaces the servers of the group, so both servers of the demo are named. -->
+		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
+			<instance>
+				<tool-groups>
+					<group name="data.read"
+						servers="events-token, events-oauth"
+					/>
+				</tool-groups>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+			<instance>
+				<agents>
+					<agent name="EventsByOAuth"
+						description="Answers questions about the events and invoices of this application through its MCP server, with the rights of the person in the chat."
+					>
+						<display-name>
+							<en>Events over MCP (OAuth)</en>
+							<de>Veranstaltungen über MCP (OAuth)</de>
+						</display-name>
+						<summary>
+							<en>Answers through the MCP server of this application, after an OAuth sign-in of the person.</en>
+							<de>Antwortet über den MCP-Server dieser Anwendung, nach einer Anmeldung der Person mit OAuth.</de>
+						</summary>
+						<system-prompt><![CDATA[You answer questions about the events, sessions, venues, contacts and invoices of this application. You reach the data only through the tools of the MCP server events-oauth. They act with the rights of the person in the chat, so another person may see more or less.
+
+- Call outline_model or search_model to find the qualified names, then answer with ONE query expression, e.g. all(`demo.events:Invoice`).size() for the number of invoices.
+- A query that finds nothing means that the person sees no such objects. Say so; never claim that none exist and never guess.
+- Answer in the language of the question and name the objects you found.]]></system-prompt>
+						<mcp-servers>
+							<mcp-server name="events-oauth"/>
+						</mcp-servers>
+					</agent>
+				</agents>
+			</instance>
+		</config>
+	</services>
+</application>

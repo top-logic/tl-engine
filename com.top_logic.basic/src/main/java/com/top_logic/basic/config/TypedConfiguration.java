@@ -52,6 +52,7 @@ import com.top_logic.basic.config.annotation.defaults.ShortDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.copy.ConfigCopier;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.config.script.ScriptImplementationFormat;
 import com.top_logic.basic.io.Content;
 import com.top_logic.basic.io.character.CharacterContent;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -158,11 +159,25 @@ public class TypedConfiguration {
 	/**
 	 * Creates a {@link ConfigBuilder} that creates a {@link PolymorphicConfiguration} to
 	 * instantiate the given implementation class.
+	 *
+	 * @param implementationClass
+	 *        The class to instantiate.
+	 * @param expectedDescriptor
+	 *        The descriptor of the configuration expected at the given property, or
+	 *        <code>null</code>.
+	 * @param owningProperty
+	 *        The property the configuration is created for, or <code>null</code>. If given, the
+	 *        implementation class must be a subtype of its
+	 *        {@link PropertyDescriptor#getInstanceType() instance type}.
+	 * @throws ConfigurationException
+	 *         If the implementation class has no polymorphic configuration or is not compatible
+	 *         with the given property.
 	 */
 	public static ConfigBuilder createConfigBuilderForImplementationClass(Class<?> implementationClass,
-			ConfigurationDescriptor expectedDescriptor) throws ConfigurationException {
+			ConfigurationDescriptor expectedDescriptor, PropertyDescriptor owningProperty)
+			throws ConfigurationException {
 		ConfigurationDescriptor configDescriptor =
-			getDescriptorForImplementationClassConfig(implementationClass, expectedDescriptor);
+			getDescriptorForImplementationClassConfig(implementationClass, expectedDescriptor, owningProperty);
 		ConfigBuilder configBuilder = TypedConfiguration.createConfigBuilder(configDescriptor);
 		fillImplementationClass(implementationClass, configDescriptor, configBuilder);
 		return configBuilder;
@@ -198,15 +213,40 @@ public class TypedConfiguration {
 	 */
 	public static <T> PolymorphicConfiguration<T> createConfigItemForImplementationClass(Class<T> implementationClass,
 			ConfigurationDescriptor expectedDescriptor) throws ConfigurationException {
+		return createConfigItemForImplementationClass(implementationClass, expectedDescriptor, null);
+	}
+
+	/**
+	 * Creates a {@link PolymorphicConfiguration} for the given {@link ConfigurationDescriptor} with
+	 * the given implementation class as value of the given property.
+	 *
+	 * @param implementationClass
+	 *        The class to instantiate.
+	 * @param expectedDescriptor
+	 *        The descriptor of the configuration expected at the given property, or
+	 *        <code>null</code>.
+	 * @param owningProperty
+	 *        The property the configuration is created for, or <code>null</code>. If given, the
+	 *        implementation class must be a subtype of its
+	 *        {@link PropertyDescriptor#getInstanceType() instance type}.
+	 * @throws ConfigurationException
+	 *         If the implementation class has no polymorphic configuration or is not compatible
+	 *         with the given property.
+	 */
+	public static <T> PolymorphicConfiguration<T> createConfigItemForImplementationClass(Class<T> implementationClass,
+			ConfigurationDescriptor expectedDescriptor, PropertyDescriptor owningProperty)
+			throws ConfigurationException {
 		ConfigurationDescriptor configDescriptor =
-			getDescriptorForImplementationClassConfig(implementationClass, expectedDescriptor);
+			getDescriptorForImplementationClassConfig(implementationClass, expectedDescriptor, owningProperty);
 		PolymorphicConfiguration<T> item = newInstance(configDescriptor);
 		fillImplementationClass(implementationClass, configDescriptor, item);
 		return item;
 	}
 
 	private static ConfigurationDescriptor getDescriptorForImplementationClassConfig(Class<?> implementationClass,
-			ConfigurationDescriptor expectedDescriptor) throws ConfigurationException {
+			ConfigurationDescriptor expectedDescriptor, PropertyDescriptor owningProperty)
+			throws ConfigurationException {
+		checkImplementationClass(implementationClass, owningProperty);
 		Factory factory = DefaultConfigConstructorScheme.getFactory(implementationClass);
 		Class<?> configurationInterface = factory.getConfigurationInterface();
 		if (!PolymorphicConfiguration.class.isAssignableFrom(configurationInterface)) {
@@ -217,6 +257,35 @@ public class TypedConfiguration {
 			return expectedDescriptor;
 		}
 		return internalGetConfigurationDescriptor(configurationInterface);
+	}
+
+	/**
+	 * Checks that the given implementation class creates values the given property accepts.
+	 *
+	 * @param implementationClass
+	 *        The class configured for the given property.
+	 * @param owningProperty
+	 *        The property, or <code>null</code> for no check.
+	 * @throws ConfigurationException
+	 *         If the implementation class cannot create instances of the
+	 *         {@link PropertyDescriptor#getInstanceType() instance type} of the property.
+	 *
+	 * @see DefaultConfigConstructorScheme#mayCreateInstanceOf(Class, Class)
+	 */
+	private static void checkImplementationClass(Class<?> implementationClass, PropertyDescriptor owningProperty)
+			throws ConfigurationException {
+		if (owningProperty == null) {
+			return;
+		}
+		Class<?> expectedType = owningProperty.getInstanceType();
+		if (expectedType == null
+			|| DefaultConfigConstructorScheme.mayCreateInstanceOf(implementationClass, expectedType)) {
+			return;
+		}
+		throw new ConfigurationException(
+			I18NConstants.ERROR_IMPLEMENTATION_CLASS_INCOMPATIBLE__CLASS_TYPE_PROPERTY.fill(
+				implementationClass.getName(), expectedType.getName(), owningProperty.toString()),
+			owningProperty.getPropertyName(), implementationClass.getName());
 	}
 
 	private static void fillImplementationClass(Class<?> implementationClass, ConfigurationDescriptor configDescriptor,
@@ -262,7 +331,8 @@ public class TypedConfiguration {
 			Object value;
 			String rawValue = entry.getValue();
 			final ConfigurationValueProvider<?> valueProvider = property.getValueProvider();
-			if (valueProvider == null) {
+			if (valueProvider == null || (property.isInstanceValued()
+				&& ScriptImplementationFormat.isImplementationClass(valueProvider, rawValue))) {
 				if (!property.isInstanceValued()) {
 					throw new ConfigurationException("Can not interpret '" + rawValue + "' as value for property '"
 						+ property + "', because the property has no @" + Format.class.getSimpleName() + " annotation.");
@@ -271,6 +341,9 @@ public class TypedConfiguration {
 				value = ConfigUtil.getInstanceWithInstanceDefault(Object.class, propertyName, rawValue, null);
 			} else {
 				value = valueProvider.getValue(propertyName, rawValue);
+				if (property.isInstanceValued() && value instanceof PolymorphicConfiguration<?> implementation) {
+					value = TypedConfigUtil.createInstance(implementation);
+				}
 			}
 			config.update(property, value);
 		}

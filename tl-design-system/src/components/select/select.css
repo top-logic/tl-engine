@@ -207,6 +207,34 @@
   background: var(--tl-surface-interactive-strong);
 }
 
+/* Ein Vorschlag mit Icon und Beschreibung (Teil Listbox, z. B. die Objekte hinter „@“ im Chat): das Icon vor der
+   Beschriftung in der Farbe der Icons, Beschriftung und Beschreibung untereinander in tl-select__option-text. Die Zeile
+   wächst über --tl-size-row hinaus und hält oben und unten den Abstand --tl-space-2xs. Beide brechen um statt
+   abzuschneiden: zwei Objekte, deren Namen sich erst am Ende unterscheiden, wären sonst zwei gleiche Zeilen. Die
+   Beschreibung ist leise und höchstens so breit wie ein Inhalts-Popover. */
+.tl-select__option-icon {
+  flex: 0 0 auto;
+  color: var(--tl-icon-secondary);
+}
+
+.tl-select__option-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  padding-block: var(--tl-space-2xs);
+}
+
+.tl-select__option-label {
+  overflow-wrap: anywhere;
+}
+
+.tl-select__option-description {
+  max-inline-size: var(--tl-size-popover-content-max);
+  overflow-wrap: anywhere;
+  color: var(--tl-text-secondary);
+}
+
 /* Die Wahl ist ein Haken am Zeilenende (aria-selected), unabhängig von der Hervorhebung. Die Liste
    einer Einfachauswahl führt alle Optionen, die gewählte mit Haken; die einer Mehrfachauswahl nur die
    ungewählten, das Gewählte steht als Chip in der Wurzel. */

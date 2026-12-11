@@ -28,7 +28,6 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.script.ScriptImplementations;
-import com.top_logic.basic.config.annotation.Encrypted;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
@@ -50,7 +49,6 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
 import com.top_logic.layout.react.control.form.ReactNumberInputControl;
-import com.top_logic.layout.react.control.form.ReactPasswordInputControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.state.DatePickerState.Precision;
@@ -77,8 +75,6 @@ import com.top_logic.mig.html.HTMLFormatter;
  * The widget for a property is resolved in this order:
  * </p>
  * <ol>
- * <li>An encrypted property always gets the password field, deliberately ahead of every other
- * step.</li>
  * <li>The map from an annotation of the property or of its value type to a control of this
  * service ({@link Config#getAnnotationControls()}) - an annotation states what the value means
  * (e.g. that its text spans multiple lines), and the map decides how such a value is edited. The
@@ -132,12 +128,6 @@ import com.top_logic.mig.html.HTMLFormatter;
  *           value no format accepts is written in structured form - and edited by a nested editor
  *           or a type selector here.
  *           <p>
- *           {@code @Encrypted} runs before the annotation map, not just before the built-in
- *           steps: a module may choose the control for a property, but it must never be able to
- *           make a secret readable by choosing a control that displays it in the clear. This is
- *           a deliberate security decision on its own terms, independent of the specialization
- *           veto below.
- *           <p>
  *           The specialization veto is why a property with its own format is never handed to the
  *           "direct" widget for its Java type: a {@code Date} formatted as a time of day is
  *           edited through that format as text, not in a date picker that could not show or
@@ -188,7 +178,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 		 *
 		 * <p>
 		 * A control chosen here takes precedence over every other mapping of this service and over
-		 * a select. Only an encrypted property is never edited with a control chosen here.
+		 * a select.
 		 * A provider declines a property whose value it cannot edit in the form the other rules
 		 * give it - a text area declines a property edited by selecting, for instance - and leaves
 		 * it to those rules.
@@ -420,30 +410,11 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 			}
 			return withFormModel(selectModel, formModel);
 		}
-		if (isClaimedTyped(property, formatProvider)) {
+		if (isClaimed(property, formatProvider)) {
 			// Claimed: the claim states that the control bound to this model edits the value in
 			// its typed form, regardless of whether isDirectlyEditable's built-in set happens to
 			// include this property's Java type. Structural, not coincidental: a future mapping
 			// for a value provider over e.g. ResKey must not produce a model/control mismatch.
-			//
-			// The @Encrypted guard of isClaimedTyped mirrors isSpecialized's and createControl's
-			// own - a secret must never be pulled away from the format/password domain by a claim,
-			// the same invariant stated (and enforced) there. It cannot currently be exercised from
-			// here: an @Encrypted property's PropertyDescriptorImpl wraps its value provider in an
-			// EncodingConfigurationValueProvider (com.top_logic.basic.config) before this method
-			// ever sees it, and that wrapper *delegates* to the original provider through a field
-			// rather than extending it, so formatProvider's superclass walk over the wrapper's own
-			// class never reaches whatever class was actually registered - formatProvider(property)
-			// already answers null for every @Encrypted property today, guard or no guard, as long
-			// as no mapping targets EncodingConfigurationValueProvider itself (a framework
-			// encryption-wrapper class, never a legitimate registration target). The guard stays
-			// anyway, so this method does not rely on that wrapping detail of a
-			// different class in a different module to keep its own invariant; if that wrapping
-			// ever changed, that guard - not an accident three layers away - is what would still
-			// hold the line. The observable outcome (an encrypted, claimed property still getting
-			// the format model and the password control) is covered by
-			// testEncryptedWinsOverFormatProviderMapping, taken via isSpecialized's earlier,
-			// always-reachable @Encrypted check instead.
 			return withFormModel(new ConfigFieldModel(config, property), formModel);
 		}
 		if (property.getValueProvider() != null) {
@@ -509,15 +480,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 		PropertyDescriptor property = model.getProperty();
 		checkSupportedKind(model.getConfig(), property);
 
-		// 1. Encrypted always wins, deliberately ahead of every other step including the annotation
-		// map: a module may choose the control for a property, but it must never be able to make a
-		// secret readable by choosing a control that displays it in the clear. This is a security
-		// decision, independent of anything the other steps decide.
-		if (annotation(property, Encrypted.class) != null) {
-			return ReactPasswordInputControl::new;
-		}
-
-		// 2. Configured provider for an annotation on the property or on its value type. Edits the
+		// 1. Configured provider for an annotation on the property or on its value type. Edits the
 		// value in the domain createModel chose by the remaining rules - the mapping is no claim. A
 		// provider that cannot edit the value in that domain declines, and the next steps decide.
 		for (Map.Entry<Class<? extends Annotation>, ConfigAnnotationControlProvider<?>> entry : _providerByAnnotation) {
@@ -527,18 +490,18 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 			}
 		}
 
-		// 3. Edited by selecting.
+		// 2. Edited by selecting.
 		if (model instanceof ConfigSelectFieldModel) {
 			return (context, selectModel) -> createSelect(context, (ConfigSelectFieldModel) selectModel);
 		}
 
-		// 4. Configured provider by value type.
+		// 3. Configured provider by value type.
 		ConfigControlProvider mapped = _providerByType.get(property.getType());
 		if (mapped != null) {
 			return mapped;
 		}
 
-		// 5. Configured provider by the property's value provider class (or one of its
+		// 4. Configured provider by the property's value provider class (or one of its
 		// superclasses) - claims a specialized property away from the generic format text field
 		// the fallback would otherwise give it. Checked before the fallback, not gated behind
 		// isSpecialized: isSpecialized already reports such a property as not specialized (see its
@@ -548,7 +511,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 			return formatProvider;
 		}
 
-		// 6. Built-in fallback. formatProvider is known null here (the check above), passed on
+		// 5. Built-in fallback. formatProvider is known null here (the check above), passed on
 		// instead of resolving it a second time inside fallback's own isSpecialized check.
 		return (context, fallbackModel) -> fallback(context, fallbackModel, fallbackModel.getProperty(), null);
 	}
@@ -633,13 +596,14 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * <p>
 	 * That is the case where the value the property currently holds
 	 * {@link #hasTextForm(ConfigurationItem, PropertyDescriptor) has a text form}, unless the
-	 * property {@link ScriptImplementations#acceptsScript(PropertyDescriptor) accepts a script}
-	 * as implementation. Such a property is implemented either by a Java class or by a script, and
-	 * which of the two is chosen in the type selector of a polymorphic item, the same as for a
-	 * property implemented by Java classes only. A script is then edited in the nested form of its
-	 * script configuration, one script editor per method. The text form of a script value is only
-	 * the way the configuration writes it: editing it as plain text would hide the choice of the
-	 * implementation and offer no way to switch to a Java implementation.
+	 * property {@link ScriptImplementations#hasImplementationChoice(PropertyDescriptor) accepts a
+	 * script or a static method} as implementation. Such a property is implemented either by a
+	 * Java class, by a static method or by a script, and which of them is chosen in the type
+	 * selector of a polymorphic item, the same as for a property implemented by Java classes only.
+	 * A script is then edited in the nested form of its script configuration, one script editor per
+	 * method, a static method in the nested form of its reference. The text form of such a value is
+	 * only the way the configuration writes it: editing it as plain text would hide the choice of
+	 * the implementation and offer no way to switch to a Java implementation.
 	 * </p>
 	 *
 	 * <p>
@@ -654,7 +618,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *        The property to decide for.
 	 */
 	public static boolean isEditedAsText(ConfigurationItem config, PropertyDescriptor property) {
-		return hasTextForm(config, property) && !ScriptImplementations.acceptsScript(property)
+		return hasTextForm(config, property) && !ScriptImplementations.hasImplementationChoice(property)
 			&& !isEditedTyped(property);
 	}
 
@@ -704,24 +668,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 			return false;
 		}
 		ConfigControlService service = getInstance();
-		return service.isClaimedTyped(property, service.formatProvider(property));
-	}
-
-	/**
-	 * Whether a configured control claims the given property for its typed value, see
-	 * {@link #isClaimed(PropertyDescriptor, ConfigControlProvider)}.
-	 *
-	 * <p>
-	 * An {@link Encrypted} property is never claimed: a secret must never be pulled away from the
-	 * password field by a claim, see {@link #createControl(ReactContext, ConfigFieldModel)}.
-	 * </p>
-	 *
-	 * @param formatProvider
-	 *        The {@link #formatProvider(PropertyDescriptor) format claim}, as resolved once by the
-	 *        caller, or {@code null} if none claims it.
-	 */
-	private boolean isClaimedTyped(PropertyDescriptor property, ConfigControlProvider formatProvider) {
-		return annotation(property, Encrypted.class) == null && isClaimed(property, formatProvider);
+		return service.isClaimed(property, service.formatProvider(property));
 	}
 
 	/**
@@ -862,18 +809,6 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * </p>
 	 *
 	 * <p>
-	 * {@code @Encrypted} forces {@code false} unconditionally - a secret must never be offered as a
-	 * dropdown of options, since that would
-	 * display its value (and every other option) in the clear. This is what makes
-	 * {@link #isSpecialized(PropertyDescriptor, DerivedProperty, ConfigControlProvider)}'s
-	 * inclusion of {@code @Encrypted} hold for every property, not only the ones whose Java type a
-	 * "direct" widget would otherwise handle: without it, an {@code @Encrypted} enum or an
-	 * {@code @Encrypted} property with {@code @Options} would still reach
-	 * {@link ConfigSelectFieldModel} here, and {@code createControl} would then hand that
-	 * select-domain model to the text-only password control.
-	 * </p>
-	 *
-	 * <p>
 	 * Options resolve for more than a value list: {@link ConfigPropertyOptions#optionProvider} also
 	 * answers the implementation types a polymorphic property may be given, which the type selector
 	 * offers, not a field. The {@link Options @Options} annotation is what tells the two apart - it
@@ -901,10 +836,6 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 *        it has none.
 	 */
 	private boolean isSelect(PropertyDescriptor property, DerivedProperty<? extends Iterable<?>> optionProvider) {
-		if (annotation(property, Encrypted.class) != null) {
-			// A secret is never offered as a dropdown of options - see this method's own doc comment.
-			return false;
-		}
 		if (property.getType().isEnum()) {
 			// A plain enum has an intrinsic, fixed option list even without an @Options
 			// annotation.
@@ -997,7 +928,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * never be handed to a type-specific widget bound to its raw, typed value.
 	 *
 	 * <p>
-	 * Three of the four base conditions mirror the classic declarative form's {@code ValueEditor}
+	 * The three base conditions mirror the classic declarative form's {@code ValueEditor}
 	 * (there: {@code isSpecializedPrimitive}) - options, an explicit {@code @Format}, or a value
 	 * binding. This is what keeps a {@code Date} formatted as a time of day out of the plain date
 	 * picker, which could neither show nor accept the time - <em>unless</em> that same format is
@@ -1005,23 +936,9 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * </p>
 	 *
 	 * <p>
-	 * {@code @Encrypted} is added on top, for a reason {@code ValueEditor} does not share: its
-	 * password control is a text control (see {@link ReactPasswordInputControl}), so an encrypted
-	 * property must go through the same text domain as any other formatted property - never the
-	 * raw typed value a "direct" widget (e.g. a checkbox for a {@code boolean}) would bind to.
-	 * Without this, an encrypted non-{@code String} property would pair a text control with a
-	 * model holding the raw typed value, exactly the domain mismatch this method exists to
-	 * prevent for {@code @Format} and options. {@code @Encrypted} is checked first and returns
-	 * {@code true} unconditionally, before options and the format-provider claim below are even
-	 * considered: a module must never be able to make a secret readable by mapping a control to
-	 * its value provider, exactly the same security decision {@code createControl} makes by
-	 * checking {@code @Encrypted} ahead of every other step, including this map.
-	 * </p>
-	 *
-	 * <p>
 	 * A property whose {@link PropertyDescriptor#getValueProvider() value provider} (or one of its
 	 * superclasses) is {@link #formatProvider(PropertyDescriptor) claimed} by the configured
-	 * value-provider-to-provider map is a deliberate exception to the remaining two base
+	 * value-provider-to-provider map is a deliberate exception to two of the base
 	 * conditions ({@code @Format}, a value binding): such a property is reported as <em>not</em>
 	 * specialized, so {@code createModel} gives it the plain, typed {@link ConfigFieldModel}, and
 	 * {@code createControl} hands that same model to the claimed control instead of the format
@@ -1035,7 +952,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * to be noticed by every property that happens to use that class. The narrower, explicit
 	 * statement must not be overridden by the broader one, so a property that is both claimed and
 	 * optioned stays specialized and is edited by selecting - {@code isSelect} and
-	 * {@code createControl}'s select step (3, ahead of the claim step 5) then keep the model and
+	 * {@code createControl}'s select step (2, ahead of the claim step 4) then keep the model and
 	 * the widget in agreement, the same way they already do for every other optioned property.
 	 * </p>
 	 *
@@ -1050,9 +967,6 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 */
 	private boolean isSpecialized(PropertyDescriptor property, DerivedProperty<? extends Iterable<?>> optionProvider,
 			ConfigControlProvider formatProvider) {
-		if (annotation(property, Encrypted.class) != null) {
-			return true;
-		}
 		if (optionProvider != null) {
 			return true;
 		}

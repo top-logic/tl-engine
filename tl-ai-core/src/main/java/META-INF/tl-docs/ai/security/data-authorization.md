@@ -1,5 +1,5 @@
 ---
-description: Read before writing a tool that reads or discloses model objects, when an agent sees too much or nothing, or when an agent run is to read less than its account - layer L2: the ModelSecurity facade over ModelAccessRights (canRead/canWrite/canCreate/accessibleTypes, ModelAccessRightsSecurity), the ReadFilter chokepoint, TidResolver and TidDiagnostics, why counts and object labels are not read-scoped (filterSecurity), which tools disclose what, restricting what a run reads (an operation in <security-config>, a SecurityContextFactory that narrows modelSecurity() with canPerform, the script tools denied, RunSecurityBinding.modelSecurity() for aiIndexSearch, aiIndexSimilar, vectorIndexSearch and AgentObjectFormat, the MCP resources) and its limits (TL-Script in a tool or written by an administrator computes with the rights of the account; A2A artifact sources and other Java code of the application can read with the access of the run through ToolContext.forCurrentUser()), and how tool RBAC on the security root and per-object rights combine.
+description: Read before writing a tool that reads, discloses or writes model objects, when an agent sees too much or nothing, or when an agent run is to read less than its account - layer L2: the ModelSecurity facade over ModelAccessRights (canDiscover/canRead/canWrite/canCreate/accessibleTypes, ModelAccessRightsSecurity), the ReadFilter chokepoint and its Discover rule with the masked view ({"_hidden": true} in getInstance, listInstances, the MCP resources) and the filtered view (query), the write side (a reference may point to every discoverable object), TidResolver and TidDiagnostics, why counts and object labels are bounded by the Discover right (canRead), which tools disclose what, restricting what a run reads (an operation in <security-config>, a SecurityContextFactory that narrows modelSecurity() with canPerform, the script tools denied, RunSecurityBinding.modelSecurity() for aiIndexSearch, aiIndexSimilar, vectorIndexSearch and AgentObjectFormat, the MCP resources) and its limits (TL-Script in a tool or written by an administrator computes with the rights of the account; A2A artifact sources and other Java code of the application can read with the access of the run through ToolContext.forCurrentUser()), and how tool RBAC on the security root and per-object rights combine.
 order: 30
 ---
 
@@ -12,6 +12,7 @@ Every tool reaches the model access rights through the context it receives:
 ```java
 public interface ModelSecurity {
 
+    boolean canDiscover(TLObject obj);
     boolean canRead(TLObject obj);
     boolean canRead(TLObject obj, TLStructuredTypePart attribute);
     boolean canWrite(TLObject obj);
@@ -39,6 +40,7 @@ public interface ModelSecurity {
 
 | Facade | Engine call |
 |---|---|
+| `canDiscover(obj)` | `isDiscoverAllowed(person, obj)` |
 | `canRead(obj)` | `isAllowed(person, obj, SimpleBoundCommandGroup.READ)` |
 | `canRead(obj, attr)` | `isAllowed(person, obj, attr, SimpleBoundCommandGroup.READ)` |
 | `canWrite(obj)` | `isAllowed(person, obj, SimpleBoundCommandGroup.WRITE)` |
@@ -55,17 +57,27 @@ public interface ModelSecurity {
 
 Every conversion of a `TLObject` into something a model sees goes through **one** class, `ReadFilter`, and an instance of it cannot exist without the `ModelSecurity` of the run being served (`ReadFilter.of(context)` refuses a call that has no agent run to name a principal). Tools do not write serializers of their own, because a serializer of its own is a check one can forget. Two shapes make the unsafe path absent rather than discouraged:
 
-- **`TidResolver.resolve(String, ModelSecurity)` has no single-argument form.** It is the only place a model-supplied TID becomes a live object in `tl-ai-core`, so a tool cannot reach an object the run named without saying whose rights apply. An object the principal may not read is refused with the message of one that does not exist - "exists but hidden" is itself a disclosure.
+- **`TidResolver` has no resolution without the run's rights.** It is the only place a model-supplied TID becomes a live object in `tl-ai-core`, so a tool cannot reach an object the run named without saying whose rights apply. `resolveDiscoverable(String, ModelSecurity)` asks for the Discover right - for the tools that disclose no more than the identity and the attributes the principal may read one by one (`getInstance`, `present`, the target of a reference, see [the write side](#the-write-side)); `resolve(String, ModelSecurity)` asks for the Read right - for the object parameters of every other tool. An object the principal may not resolve is refused with the message of one that does not exist - "exists but hidden" is itself a disclosure.
 - **`ExecutionResult.toJson(ReadFilter)` has no argument-less form.** The engine's `all()` leaves securing the result to the caller; this is where the agent framework does.
 
-What `ReadFilter` enforces:
+What `ReadFilter` enforces are the rules of the engine's [Discover right](doc:access-discover-spec), which TL-Script and the user interface follow as well:
 
-1. An unreadable object contributes **nothing** - no `_tid`, no `_type`, no `_display`, no attribute value - and is *omitted* from a collection rather than replaced by a placeholder, because a placeholder still discloses existence and count.
-2. `attributesOf` respects **per-attribute** Read; an attribute the principal may not read is left out and the object still renders.
-3. Filtering is recursive, through collections, map keys, map values, arrays and object-valued attributes. The traversal mirrors `SearchExpression.filterSecurity`, down to returning the input unchanged when nothing had to be removed.
-4. A formatted text (an HTML attribute, also in several languages) keeps each object link with a copy of the label and the identity of its object. A link to an object the principal may not read becomes the placeholder of a masked element, as in the user interface, see [the rule for object links in a formatted text](doc:access-discover-spec#r11b---object-links-in-a-formatted-text-are-masked-elements).
+1. **An object is visible if the principal may discover it** ([R1](doc:access-discover-spec#r1---discover-makes-an-object-visible)): it is disclosed with its identity - `_tid`, `_type`, `_display` - also when the principal may not read it. An object the principal may not discover contributes **nothing**: no identifier, no type, no label, no attribute value.
+2. **The value of an attribute is visible if the principal may read the attribute** ([R3](doc:access-discover-spec#r3---attribute-rights-replace-the-class-right-for-their-attribute)). `attributesOf` respects **per-attribute** Read; an attribute the principal may not read is left out and the object still renders - also an object the principal may discover but not read, which renders with the attributes granted to it.
+3. **Two views of a reference value**, as the specification has them ([R8](doc:access-discover-spec#r8---one-mechanism-for-tl-script-and-ui)):
+   - The **masked view** ([R11](doc:access-discover-spec#r11---form-fields-mask-undiscoverable-elements)) of the tools that read the attribute values of an object - `getInstance`, `listInstances`, the MCP resources: an object the principal may not discover is the placeholder `{"_hidden": true}` at its place, in a list, as the value of a single-valued reference and as the value of a map entry. The placeholder is the same for every hidden object and says nothing about it; number and order of the elements stay, as in a form field. `ReadFilter.visible` and `disclose` produce it.
+   - The **filtered view** ([R4](doc:access-discover-spec#r4---every-object-source-filters-for-discover)) of the result of a script - `query`: an object the principal may not discover is missing from a list and a reference to it is `null`, as the secured evaluation of the script delivers it. `ReadFilter.filtered` produces it, also for an object a script reached in another way.
+   The descriptions of the three tools name the difference, so that the model need not discover it: `getInstance` shows three elements of a reference where `size()` in a query counts two.
+4. Filtering is recursive, through collections, map keys, map values, arrays and object-valued attributes, down to returning the input unchanged when nothing had to be replaced. A map entry *keyed* by an undiscoverable object is left out in both views.
+5. A formatted text (an HTML attribute, also in several languages) keeps each object link with a copy of the label and the identity of its object. A link to an object the principal may not discover becomes the placeholder of a masked element, as in the user interface, see [the rule for object links in a formatted text](doc:access-discover-spec#r11b---object-links-in-a-formatted-text-are-masked-elements).
 
-**What a refused identifier is told.** "Invalid TID format" is true of every wrong identifier and helps with none of them, so `TidDiagnostics` classifies the string the model wrote and names the remedy: a uuid copied out of a read answer, an object pasted in its printed form, a type name no table has, an abstract table, an id the engine's parser rejects, or none of those. An application adds the one class the framework cannot know - the code its own users speak, `LEAD-014` - as a pattern and a sentence in the `<object-ids>` section of `AgentApplicationService`; a configured hint is tried first. The classification runs on the error path only and asks the type repository about the type name, never the database about the object. Every refusing branch of `resolve` calls the same method with the same string, so an object the principal may not read and an object that does not exist are refused with the same sentence, character for character (`TestTidResolverDiagnostics.testAHiddenObjectIsRefusedLikeAMissingOne`).
+**What a refused identifier is told.** "Invalid TID format" is true of every wrong identifier and helps with none of them, so `TidDiagnostics` classifies the string the model wrote and names the remedy: a uuid copied out of a read answer, an object pasted in its printed form, a type name no table has, an abstract table, an id the engine's parser rejects, or none of those. An application adds the one class the framework cannot know - the code its own users speak, `LEAD-014` - as a pattern and a sentence in the `<object-ids>` section of `AgentApplicationService`; a configured hint is tried first. The classification runs on the error path only and asks the type repository about the type name, never the database about the object. Every refusing branch of `resolve` and `resolveDiscoverable` calls the same method with the same string, so an object the principal may not resolve and an object that does not exist are refused with the same sentence, character for character (`TestTidResolverDiagnostics.testAHiddenObjectIsRefusedLikeAMissingOne`); the sentence ("unknown, or not visible to you") names neither right.
+
+### The write side
+
+Writing follows reading ([R7](doc:access-discover-spec#r7---setting-references)): a reference may be set to every object the principal may discover - `updateObject` and `createObject` resolve the target of a reference with `resolveDiscoverable` - and a write of a multi-valued reference changes exactly the elements a read shows. The elements a read shows as placeholders stay, at their place in an ordered reference ([the object tools](doc:ai/security/object-tools#a-value-that-the-account-reads-only-in-part)). The rights for the operation itself do not change: `Write` on the object and on the attribute, `Create`, `Delete`.
+
+`changeData` runs a script, which writes as the specification says ([R10](doc:access-discover-spec#r10---writing-a-multi-valued-reference-replace-or-change)): `set` replaces the whole value, also the elements the principal may not discover, `add` and `remove` change single elements. Its report names a changed object the principal may discover by its identity, an attribute it may not read without its values, and an object it may not discover without any sign of it.
 
 ### What it does not claim: aggregates
 
@@ -92,26 +104,27 @@ Only TL-Script's **attribute** access (`AccessLike.lookupValue`) consults `Model
 
 A label discloses whatever the model's label provider renders. A type with a `name` attribute is labelled by its name; a type without one gets the generic *"Unnamed object of type Ticket"*, so coercing such objects discloses how many of them the account may discover and nothing else.
 
-**The caller narrows further with `filterSecurity(...)`** - the engine's TL-Script function behind `SearchExpression.filterSecurity` - which applies the current user's *Read* permissions to a value, dropping the objects the user may discover but not read, recursively through collections and maps. Applied *before* the coercion, there is no object left to label:
+**The caller narrows further with `canRead()`** - the engine's TL-Script function that tells whether the current user may read an object. Filtering with it *before* the coercion or the count leaves no object the user may discover but not read:
 
 ```
-filterSecurity(all(`pm:Project`)).map(p -> toString($p))   // the labels of the projects the user may read
-all(`pm:Project`).map(p -> toString($p))                   // the labels of the projects the user may discover
+all(`pm:Project`).filter(p -> $p.canRead()).map(p -> toString($p))   // the labels of the projects the user may read
+all(`pm:Project`).map(p -> toString($p))                              // the labels of the projects the user may discover
 ```
 
-The cheat sheet of the query language (`QueryLanguage`, which a failing query is answered with and which the skill `TL_writingDataChanges` carries) and that skill's security section say so. A script reaches a reader through `query` and `present`, which are in `data.read`: what it may count or label is bounded by the account's rights on the objects, not by the tool layer.
+The cheat sheet of the query language (`QueryLanguage`, which a failing query is answered with and which the skill `tl-change-data` carries), that skill's security section and the skill `tl-query-data` say so. A script reaches a reader through `query` and `present`, which are in `data.read`: what it may count or label is bounded by the account's rights on the objects, not by the tool layer.
 
 ## What the tools disclose
 
 | Tool | Disclosure |
 |---|---|
-| `InstanceBrowserTool.listInstances` | Filters the instance list through `readable(...)` **before** the count is taken and before the page is cut, so `totalCount` is the number of instances the user may see. An unfiltered `totalCount` leaks cardinality; a page cut before the filter leaks it through short pages. |
-| `InstanceBrowserTool.getInstance` | Resolves the TID through the read check, then serializes only the attributes `canRead(obj, attr)` allows. The container is another object's identity and is disclosed only when that object is readable too. |
-| `QueryTool.query`, `ChangeDataTool.changeData` | The result is disclosed through `ReadFilter`: an unreadable object is left out, so a script whose whole result is one hidden object reports `null`. `changeData`'s report of what changed names an attribute the principal may not read without its values, and an object it may not read without its label. Inside TL-Script the engine enforces the model access rights itself; `changeData` and its dry run refuse a system context. |
+| `InstanceBrowserTool.listInstances` | Filters the instance list through `discoverable(...)` **before** the count is taken and before the page is cut, so `totalCount` is the number of instances the user may discover. An unfiltered `totalCount` leaks cardinality; a page cut before the filter leaks it through short pages. The requested attributes are those `attributesOf` reports, in the masked view. |
+| `InstanceBrowserTool.getInstance` | Resolves the TID through the Discover check, then serializes only the attributes `canRead(obj, attr)` allows, in the masked view. The agent representation of a type is shown only for an object the principal may read - it describes the object as a whole. The container is another object's identity and is disclosed only when that object is discoverable too. |
+| `QueryTool.query`, `ChangeDataTool.changeData` | The result of `query` is disclosed through `ReadFilter` in the filtered view: an undiscoverable object is left out, so a script whose whole result is one hidden object reports `null`. `changeData`'s report, see [the write side](#the-write-side). Inside TL-Script the engine enforces the model access rights itself; `changeData` and its dry run refuse a system context. |
+| `PresentTool.present`, `ChartData` | A table, form or chart shows the objects of a query that the user may discover; ids are resolved with the Discover check, all or nothing. A chart has neither point nor label for an object the user may not discover. |
 | `ScriptToolExecutor` (every TL-Script tool) | The result is disclosed as JSON through `ReadFilter.markedJson(...)`, every object in it as its identity. Object *arguments* are read-checked with the model access of the run when the arguments are bound to the declared parameters (`DeclaredParameters`, `AgentObjectFormat`), so a script body cannot be handed an object the run may not read. |
 | `ViewDocumentTool.viewDocument` | Uses the resolver's check, so "no such object" and "not yours" are one answer. |
 | `VectorIndexSearchTool`, `index.search` | Filtered per hit at query time, see [result filtering](doc:ai/security/result-filtering#the-vector-index). |
-| The MCP resources `InstanceResource`, `TypeInstancesResource`, `<dynamic-resources>` | Read with the model access of the request - the security context that the tools of the endpoint get - and disclosed through the same filter: "not found" for an unreadable object, unreadable attributes left out, listings filtered before they are counted and paginated. |
+| The MCP resources `InstanceResource`, `TypeInstancesResource`, `<dynamic-resources>` | Read with the model access of the request - the security context that the tools of the endpoint get - and disclosed through the same filter, by the rule of `getInstance` and `listInstances`: "not found" for an object the request may not discover, an object it may discover with the attributes it may read, the masked view in a reference, listings filtered before they are counted and paginated. |
 | The TL-Script functions `aiIndexSearch`, `aiIndexSimilar`, `vectorIndexSearch` | In a run, they return only what the run may read (`RunSecurityBinding.modelSecurity()`); outside a run, what the account may read. |
 | `ModelSearchTool.searchModel`, `ModelBrowserTool.listModules` / `listTypes` / `listTypeParts` / `listClassifiers`, `TypeAnalysisTool.*`, the MCP model-metadata resources | Disclose model *structure* - types, attributes, labels - not business data, so the read filter has nothing to filter. `outlineModel`, which hands over the whole model in one call, is bounded by `accessibleTypes(READ)` ([the model digest](doc:ai/security/result-filtering#the-model-digest)); these tools enumerate the same information a type at a time and are not bounded by it. |
 | `ModelEditorTool.*`, `ModelAnnotationEditorTool.*` | Structural: gated by the `model.structure` group at L1, which is their only check - they ask no per-object model right. |
@@ -155,7 +168,7 @@ With the shipped factory, each of them reads exactly what the account may read. 
    </config>
    ```
 
-2. **A factory that narrows `modelSecurity()` with `canPerform`.** Build the shipped context, and wrap its model access: an object of a type that declares the operation is read, changed and deleted only if the account may also perform the operation on it.
+2. **A factory that narrows `modelSecurity()` with `canPerform`.** Build the shipped context, and wrap its model access: an object of a type that declares the operation is discovered, read, changed and deleted only if the account may also perform the operation on it.
 
    ```java
    @Override
@@ -165,8 +178,8 @@ With the shipped factory, each of them reads exactly what the account may read. 
 
    // AgentReadContext extends SecurityContextProxy: modelSecurity() answers the restricted access,
    // copy(SecurityContext) wraps the narrowed delegate again, so that the restriction survives
-   // withBackgroundCeiling(). The restricted access asks in canRead, canWrite, canDelete,
-   // canPerform and filterReadable, after the account's own answer:
+   // withBackgroundCeiling(). The restricted access asks in canDiscover, canRead, canWrite,
+   // canDelete, canPerform and filterReadable, after the account's own answer:
    boolean reaches(TLObject obj) {
        return !ModelAccessRights.getInstance().getObjectOperations(obj).appliesTo(_operation)
            || _account.canPerform(obj, _operation);
@@ -197,7 +210,7 @@ The factory restricts what a run reads, not what a script of the run computes. T
 - **TL-Script in a tool** - `query`, `present`, `changeData`, a script tool of the application - computes with the rights of the account: `all(...)`, references and attribute values deliver what the account may read. The factory sees only the result. The read filter removes from the result each object that the run may not read, but a value computed from such an object - a title, a count, a label, the data of a chart - is a text or a number by then. In the test bed, ``all(`pm:Ticket`).map(t -> $t.get(`pm:Ticket#title`))`` in a run of Cara answers the titles of the tickets of Alpha, which her run may not read (row R7). Step 3 denies these tools.
 - **TL-Script that an administrator wrote** and that a run executes: the facts of an agent, the `prompt-expression` and `subject-expression` of a scheduled `AgentTask`, the script of a `<dynamic-resources>` entry, a derived attribute. It computes with the rights of the account, and a role cannot deny it. Its result reaches the run as the administrator wrote it; a value that is not an object is not filtered.
 - **A2A artifacts.** `GET /a2a-artifacts` and the tool `fetchArtifact` ask the `A2AArtifactSource` of the application in the `TLContext` of the account. The engine ships no source, so the engine itself reads no object there; a source is Java code of the application, see the next item.
-- **Java code of the application** - its own TL-Script function, an `A2AArtifactSource`, an MCP resource that builds `new ModelAccessRightsSecurity(caller)` - reads with what it builds. In a run, `ToolContext.forCurrentUser()` answers the context of the run, so ``ReadFilter.of(ToolContext.forCurrentUser())`` reads with the access of the run, as a tool does. Outside a run, the same call asks the factory for a new run of the account (`RunEntryPoint.SCRIPT`) and fails without an account. An MCP resource of the application runs its handler with `McpCallerContext.inRequestContext(readFilter -> ...)`: it reads with the access of the request, and TL-Script in it runs as in a tool call of the request.
+- **Java code of the application** - its own TL-Script function, an `A2AArtifactSource`, an MCP resource that builds `new ModelAccessRightsSecurity(caller)` - reads with what it builds. In a run, `ToolContext.forCurrentUser()` answers the context of the run, so ``ReadFilter.of(ToolContext.forCurrentUser())`` reads with the access of the run, as a tool does. Outside a run, the same call asks the factory for a new run of the account (`RunEntryPoint.SCRIPT`) and fails without an account. An MCP resource of the application runs its handler with `caller.inRequestContext(readFilter -> ...)` on the `McpCaller` of the request: it reads with the access of the request, and TL-Script in it runs as in a tool call of the request.
 
 ## How the two layers combine
 
@@ -222,7 +235,7 @@ The factory restricts what a run reads, not what a script of the run computes. T
 Worked example: a clerk holding the role `SalesAssistantUser` asks "list all customers and raise their credit limit". `SalesAssistantUser` is assigned by two rules: a `<singleton-rule>` on `SecurityStructure#ROOT` for the members of the group `salesAssistants`, and a `<rule type="reference">` that derives it on each `Customer` of the clerk's own region.
 
 1. **L1** - the clerk holds `SalesAssistantUser` on the security root through the tier rule, and the policy grants that role `data.read`. `listInstances` passes. `changeData` is in `script` (privileged, not granted) - denied, and the model is told so.
-2. **L2** - `listInstances` calls `readable(...)`. `ModelAccessRights` finds the Read grant of `Customer` for `SalesAssistantUser` and evaluates the role *per instance*: through the scope rule the clerk holds it on their own region's customers only. Result: their region's customers.
+2. **L2** - `listInstances` calls `discoverable(...)`. `ModelAccessRights` finds the Read grant of `Customer` for `SalesAssistantUser` and evaluates the role *per instance*: through the scope rule the clerk holds it on their own region's customers only. Result: their region's customers.
 3. **L3** - the filtered list is serialized; `totalCount` reports the filtered count.
 
 **The scope assignment alone is not enough.** A role held only on regional customers is invisible to L1, which looks at the root and nowhere else, so step 1 would deny `listInstances` and step 2 would never run. The tier assignment makes L1 pass; the scope assignment makes L2 narrow. Neither substitutes for the other, and `use-default-security-parent` must stay `false`, or the tier assignment swallows the scope one. The [worked example](doc:ai/security/role-model-worked-example) builds exactly this, in full.

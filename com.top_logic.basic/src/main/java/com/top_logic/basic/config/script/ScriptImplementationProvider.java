@@ -39,6 +39,14 @@ import com.top_logic.basic.reflect.JavaTypeUtil;
  * </ul>
  *
  * <p>
+ * The same holds for an entry of a list or array of {@link PolymorphicConfiguration
+ * PolymorphicConfiguration&lt;F&gt;}, which is given as element, and for a property whose value
+ * is an instance of <code>F</code> (e.g. annotated
+ * {@link com.top_logic.basic.config.annotation.InstanceFormat}), whose script is instantiated
+ * like a Java implementation.
+ * </p>
+ *
+ * <p>
  * A script configuration that the provider {@link #isScript(PolymorphicConfiguration) recognizes}
  * is written back in its {@link #getSpecification(PolymorphicConfiguration) text form}. All other
  * configurations are written as without a provider.
@@ -52,6 +60,12 @@ import com.top_logic.basic.reflect.JavaTypeUtil;
  * implemented in Java only.
  * </p>
  *
+ * <p>
+ * A static Java method as implementation of a functional interface (a {@link MethodReference},
+ * <code>filter="com.example.Filters#isDone"</code>) is no script: it is read by the configuration
+ * framework itself, with and without a provider.
+ * </p>
+ *
  * @see ScriptImplementations#getProvider()
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -62,13 +76,16 @@ public interface ScriptImplementationProvider {
 	 * Whether the given property accepts script implementations.
 	 *
 	 * <p>
-	 * The given property is a {@link PropertyKind#ITEM} property without an explicit format, whose
-	 * {@link PropertyDescriptor#getType() type} is a {@link PolymorphicConfiguration} and whose
-	 * {@link PropertyDescriptor#getInstanceType() instance type} is an interface. The provider
-	 * decides based on the property type: each script configuration it creates for the property
-	 * must be an instance of the property type. A provider therefore supports the plain
-	 * {@link PolymorphicConfiguration} and only those sub interfaces its script configurations
-	 * implement.
+	 * The given property is a property without an explicit format whose
+	 * {@link PropertyDescriptor#getInstanceType() instance type} is an interface: a
+	 * {@link PropertyKind#ITEM} property, or a {@link PropertyKind#LIST} or
+	 * {@link PropertyKind#ARRAY} property without key, whose values (entries) are
+	 * {@link PolymorphicConfiguration}s or {@link PropertyDescriptor#isInstanceValued() instances}
+	 * created from a {@link PolymorphicConfiguration}. The provider decides based on the
+	 * {@link ScriptImplementations#getValueConfigType(PropertyDescriptor) configuration type of a
+	 * value}: each script configuration it creates for the property must be an instance of that
+	 * type. A provider therefore supports the plain {@link PolymorphicConfiguration} and only those
+	 * sub interfaces its script configurations implement.
 	 * </p>
 	 *
 	 * <p>

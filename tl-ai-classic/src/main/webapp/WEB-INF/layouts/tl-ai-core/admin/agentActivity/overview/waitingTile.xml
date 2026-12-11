@@ -14,8 +14,7 @@
 		label="admin.ai.agentActivity.overview.waiting.label"
 	>
 		<preview class="com.top_logic.model.search.tiles.ModelBasedTilePreview">
-			<description class="com.top_logic.model.search.tiles.DynamicTilePreviewText">
-				<text><![CDATA[
+			<description><![CDATA[
 					model -> {
 						open = all(`tl.ai.execution:InteractionRequest`)
 							.filter(r -> $r.get(`tl.ai.execution:InteractionRequest#state`) == `tl.ai.execution:InteractionState#PENDING`);
@@ -38,8 +37,7 @@
 							</div>
 						}}};
 					}
-				]]></text>
-			</description>
+			]]></description>
 		</preview>
 	</tile-info>
 	<components>

@@ -15,7 +15,9 @@ import java.util.Map;
 import jakarta.activation.MimeType;
 import jakarta.activation.MimeTypeParseException;
 
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpResourceContents;
+import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
 import com.top_logic.ai.mcp.server.UriPattern;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
@@ -27,10 +29,6 @@ import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.ai.core.security.ReadFilter;
-
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.server.McpSyncServerExchange;
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * Implementation of {@link DynamicResource} that uses TL-Script expressions to dynamically
@@ -93,29 +91,10 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 	}
 
 	@Override
-	public McpServerFeatures.SyncResourceTemplateSpecification createSpecification() {
-		McpSchema.ResourceTemplate.Builder builder = McpSchema.ResourceTemplate.builder(getConfig().getUriTemplate(),
-			getConfig().getName());
-
-		// Add optional metadata
-		if (getConfig().getTitle() != null) {
-			builder.title(getConfig().getTitle());
-		}
-
-		if (getConfig().getDescription() != null) {
-			builder.description(getConfig().getDescription());
-		}
-
-		if (getConfig().getMimeType() != null) {
-			builder.mimeType(getConfig().getMimeType());
-		}
-
-		McpSchema.ResourceTemplate template = builder.build();
-
-		return new McpServerFeatures.SyncResourceTemplateSpecification(
-			template,
-			this::handleReadRequest
-		);
+	public McpResourceTemplateDefinition createDefinition() {
+		ResourceTemplateConfig config = getConfig();
+		return new McpResourceTemplateDefinition(config.getUriTemplate(), config.getName(), config.getTitle(),
+			config.getDescription(), config.getMimeType(), this::read);
 	}
 
 	/**
@@ -123,46 +102,39 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 	 *
 	 * <p>
 	 * Establishes the security context of the request and delegates to
-	 * {@link #readResource(McpSchema.ReadResourceRequest, ReadFilter)}.
+	 * {@link #readResource(ReadFilter, String)}.
 	 * </p>
 	 *
-	 * @param exchange
-	 *        The MCP server exchange for interacting with the client.
-	 * @param request
-	 *        The read resource request containing the URI with parameters.
+	 * @param caller
+	 *        The account the request was authenticated as.
+	 * @param uri
+	 *        The URI of the resource, with the parameters.
 	 * @return The resource content computed by the TL-Script expression.
 	 */
-	private McpSchema.ReadResourceResult handleReadRequest(
-			McpSyncServerExchange exchange,
-			McpSchema.ReadResourceRequest request) {
-
+	private List<McpResourceContents> read(McpCaller caller, String uri) {
 		// Evaluate as the account this request was authenticated as, not in system context: the
 		// expression reaches TopLogic services and whatever they can read. Nobody approves anything
 		// of an MCP request, as for its tool calls: a run that the expression starts has the limits
 		// of a tool call of the request - the tool groups of its credential. The result is filtered
 		// with the model access of the same context, so the factory of the application is asked once
 		// and decides both.
-		return McpCallerContext.inRequestContext(readFilter -> readResource(request, readFilter));
+		return McpCaller.require(caller).inRequestContext(readFilter -> readResource(readFilter, uri));
 	}
 
 	/**
 	 * Reads the resource by executing the TL-Script expression with parameters from the URI.
 	 *
 	 * <p>
-	 * This method must be called within the security context of the request (see
-	 * {@link #handleReadRequest}).
+	 * This method must be called within the security context of the request (see {@link #read}).
 	 * </p>
 	 *
-	 * @param request
-	 *        The read resource request containing the URI with parameters.
 	 * @param readFilter
 	 *        What this request may see of the model.
-	 * @return The resource content as text.
+	 * @param uri
+	 *        The URI of the resource, with the parameters.
+	 * @return The resource content.
 	 */
-	private McpSchema.ReadResourceResult readResource(McpSchema.ReadResourceRequest request,
-			ReadFilter readFilter) {
-		String uri = request.uri();
-
+	private List<McpResourceContents> readResource(ReadFilter readFilter, String uri) {
 		// Extract parameters from URI
 		Map<String, String> parameters = _uriPattern.extractParameters(uri);
 
@@ -175,7 +147,7 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 		}
 
 		// Execute compiled function with parameters as arguments, and remove from its result
-		// whatever this request may not read. The expression is administrator-authored, so it
+		// whatever the calling account may not read. The expression is administrator-authored, so it
 		// may reach anything at all; ReadFilter.visible is structure-preserving, so a filtered
 		// result renders exactly like an unfiltered one, minus what has to go.
 		//
@@ -185,9 +157,7 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 		Object result = readFilter.visible(_compiledFunction.execute(arguments));
 
 		// Handle different result types
-		List<McpSchema.ResourceContents> contentsList = createResourceContentsList(uri, result);
-
-		return McpSchema.ReadResourceResult.builder(contentsList).build();
+		return createResourceContentsList(uri, result);
 	}
 
 	/**
@@ -195,7 +165,7 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 	 *
 	 * <p>
 	 * If the result is a {@link Collection}, each element is converted to a separate
-	 * {@link io.modelcontextprotocol.spec.McpSchema.ResourceContents} item. Otherwise, a
+	 * {@link McpResourceContents} item. Otherwise, a
 	 * single-item list is returned.
 	 * </p>
 	 *
@@ -205,10 +175,10 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 	 *        The result from executing the TL-Script expression.
 	 * @return List of resource contents.
 	 */
-	private List<McpSchema.ResourceContents> createResourceContentsList(String uri, Object result) {
+	private List<McpResourceContents> createResourceContentsList(String uri, Object result) {
 		// Handle Collection - create multiple resource contents
 		if (result instanceof Collection<?> collection) {
-			List<McpSchema.ResourceContents> contentsList = new ArrayList<>(collection.size());
+			List<McpResourceContents> contentsList = new ArrayList<>(collection.size());
 			for (Object item : collection) {
 				contentsList.add(createResourceContents(uri, item));
 			}
@@ -228,11 +198,11 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 	 *        The result from executing the TL-Script expression.
 	 * @return The resource contents with appropriate content type.
 	 */
-	private McpSchema.ResourceContents createResourceContents(String uri, Object result) {
+	private McpResourceContents createResourceContents(String uri, Object result) {
 		// Handle null result
 		if (result == null) {
 			String mimeType = getConfiguredMimeType("text/plain");
-			return McpSchema.TextResourceContents.builder(uri, "").mimeType(mimeType).build();
+			return McpResourceContents.text(uri, mimeType, "");
 		}
 
 		// Handle BinaryDataSource - check if text-based or binary
@@ -248,15 +218,11 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 				if (isTextContentType(contentType)) {
 					// Read as text for text-based content types
 					String content = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
-					return McpSchema.TextResourceContents.builder(uri, content)
-						.mimeType(mimeType)
-						.build();
+					return McpResourceContents.text(uri, mimeType, content);
 				} else {
 					// Encode as base64 for blob transport
 					String base64Content = java.util.Base64.getEncoder().encodeToString(bytes);
-					return McpSchema.BlobResourceContents.builder(uri, base64Content)
-						.mimeType(mimeType)
-						.build();
+					return McpResourceContents.blob(uri, mimeType, base64Content);
 				}
 			} catch (Exception ex) {
 				throw new RuntimeException("Failed to read binary content: " + ex.getMessage(), ex);
@@ -267,20 +233,20 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 		if (result instanceof Map) {
 			String content = serializeMapAsJson((Map<?, ?>) result);
 			String mimeType = getConfiguredMimeType("application/json");
-			return McpSchema.TextResourceContents.builder(uri, content).mimeType(mimeType).build();
+			return McpResourceContents.text(uri, mimeType, content);
 		}
 
 		// Handle HTMLFragment - render to HTML string
 		if (result instanceof HTMLFragment htmlFragment) {
 			String content = renderHtmlFragment(htmlFragment);
 			String mimeType = getConfiguredMimeType("text/html");
-			return McpSchema.TextResourceContents.builder(uri, content).mimeType(mimeType).build();
+			return McpResourceContents.text(uri, mimeType, content);
 		}
 
 		// Default: convert to string using toString()
 		String content = result.toString();
 		String mimeType = getConfiguredMimeType("text/plain");
-		return McpSchema.TextResourceContents.builder(uri, content).mimeType(mimeType).build();
+		return McpResourceContents.text(uri, mimeType, content);
 	}
 
 	/**

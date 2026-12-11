@@ -27,7 +27,7 @@
 				initOperation="container -> obj -> $container.add(`test.fallback:A#contents`, $obj)"
 			>
 				<executability>
-					<rule-by-expression decision="model -> $model != null"/>
+					<rule is-executable="model -> $model != null"/>
 				</executability>
 				<checkScopeProvider/>
 				<type-options

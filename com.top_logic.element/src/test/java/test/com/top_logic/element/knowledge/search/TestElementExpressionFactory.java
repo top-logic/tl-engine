@@ -81,7 +81,7 @@ public class TestElementExpressionFactory extends BasicTestCase {
 
 	private void setList1Value(Wrapper target, List<?> newValue) throws KnowledgeBaseException {
 		Transaction tx2 = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
-		target.setValue(Setup.LIST_1_ATTR, newValue);
+		target.tUpdateByName(Setup.LIST_1_ATTR, newValue);
 		tx2.commit();
 	}
 

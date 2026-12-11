@@ -39,7 +39,6 @@ import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.FileSecretSource;
 import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.credential.I18NConstants;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.credential.NoCredentials;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.SecretSource;
@@ -102,14 +101,14 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 
 	public void testBearer() throws ConfigurationException {
 		Map<String, String> headers = authenticate(provider(
-			"<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer' secret='unencrypted:s3cr3t'/>"));
+			"<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>" + FixedSecretSource.element("secret", "s3cr3t") + "</credentials>"));
 
 		assertEquals(Collections.singletonMap("Authorization", "Bearer s3cr3t"), headers);
 	}
 
 	public void testCustomHeaderWithoutScheme() throws ConfigurationException {
 		Map<String, String> headers = authenticate(provider(
-			"<credentials class='" + HeaderCredentials.class.getName() + "' header='x-api-key' secret='unencrypted:s3cr3t'/>"));
+			"<credentials class='" + HeaderCredentials.class.getName() + "' header='x-api-key'>" + FixedSecretSource.element("secret", "s3cr3t") + "</credentials>"));
 
 		assertEquals(Collections.singletonMap("x-api-key", "s3cr3t"), headers);
 	}
@@ -117,17 +116,14 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 	public void testCustomScheme() throws ConfigurationException {
 		Map<String, String> headers = authenticate(provider(
 			"<credentials class='" + HeaderCredentials.class.getName()
-				+ "' scheme='DeepL-Auth-Key' secret='unencrypted:s3cr3t'/>"));
+				+ "' scheme='DeepL-Auth-Key'>" + FixedSecretSource.element("secret", "s3cr3t") + "</credentials>"));
 
 		assertEquals(Collections.singletonMap("Authorization", "DeepL-Auth-Key s3cr3t"), headers);
 	}
 
 	public void testHeaderCredentialsInCode() {
-		LiteralSecretSource.Config secret = TypedConfiguration.newConfigItem(LiteralSecretSource.Config.class);
-		secret.setValue("s3cr3t");
-
 		Map<String, String> headers =
-			authenticate(getInstance(HeaderCredentials.config("x-api-key", null, secret)));
+			authenticate(getInstance(HeaderCredentials.config("x-api-key", null, FixedSecretSource.config("s3cr3t"))));
 
 		assertEquals(Collections.singletonMap("x-api-key", "s3cr3t"), headers);
 	}
@@ -135,7 +131,7 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 	public void testBasic() throws ConfigurationException {
 		Map<String, String> headers = authenticate(provider(
 			"<credentials class='" + BasicCredentials.class.getName()
-				+ "' user='service-user' password='unencrypted:pässwörd'/>"));
+				+ "' user='service-user'>" + FixedSecretSource.element("password", "pässwörd") + "</credentials>"));
 
 		String expected = "Basic " + Base64.getEncoder()
 			.encodeToString("service-user:pässwörd".getBytes(StandardCharsets.UTF_8));
@@ -144,7 +140,7 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 
 	public void testBasicWithUserPasswordSecret() throws ConfigurationException {
 		Map<String, String> headers = authenticate(provider(
-			"<credentials class='" + BasicCredentials.class.getName() + "' password='unencrypted:svc:pa:ss'/>"));
+			"<credentials class='" + BasicCredentials.class.getName() + "'>" + FixedSecretSource.element("password", "svc:pa:ss") + "</credentials>"));
 
 		String expected = "Basic " + Base64.getEncoder()
 			.encodeToString("svc:pa:ss".getBytes(StandardCharsets.UTF_8));
@@ -154,7 +150,8 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 	public void testBasicWithUserPasswordSecretWithoutSeparator() throws ConfigurationException {
 		String secret = "no-separator-s3cr3t";
 		CredentialProvider provider = provider(
-			"<credentials class='" + BasicCredentials.class.getName() + "' password='unencrypted:" + secret + "'/>");
+			"<credentials class='" + BasicCredentials.class.getName() + "'>"
+				+ FixedSecretSource.element("password", secret) + "</credentials>");
 
 		try {
 			authenticate(provider);
@@ -170,7 +167,7 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 
 	public void testBasicUserWithSeparatorInPassword() throws ConfigurationException {
 		Map<String, String> headers = authenticate(provider(
-			"<credentials class='" + BasicCredentials.class.getName() + "' user='u' password='unencrypted:p:w'/>"));
+			"<credentials class='" + BasicCredentials.class.getName() + "' user='u'>" + FixedSecretSource.element("password", "p:w") + "</credentials>"));
 
 		assertEquals(Collections.singletonMap("Authorization", BasicCredentials.basicAuthorization("u", "p:w")),
 			headers);
@@ -219,8 +216,8 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 
 	public void testProviderList() throws ConfigurationException {
 		Config config = read("<config><providers>"
-			+ "<" + HeaderCredentials.Config.TAG_NAME + " header='api-key' secret='unencrypted:key'/>"
-			+ "<" + BasicCredentials.Config.TAG_NAME + " user='u' password='unencrypted:p'/>"
+			+ "<" + HeaderCredentials.Config.TAG_NAME + " header='api-key'>" + FixedSecretSource.element("secret", "key") + "</" + HeaderCredentials.Config.TAG_NAME + ">"
+			+ "<" + BasicCredentials.Config.TAG_NAME + " user='u'>" + FixedSecretSource.element("password", "p") + "</" + BasicCredentials.Config.TAG_NAME + ">"
 			+ "<" + NoCredentials.Config.TAG_NAME + "/>"
 			+ "</providers></config>");
 
@@ -231,7 +228,7 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 
 	public void testHttpRequestBuilderAdapter() throws ConfigurationException {
 		CredentialProvider provider = provider(
-			"<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer' secret='unencrypted:s3cr3t'/>");
+			"<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>" + FixedSecretSource.element("secret", "s3cr3t") + "</credentials>");
 		HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost/"));
 
 		provider.authenticate(RequestAuthentication.of(builder));
@@ -240,13 +237,13 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 	}
 
 	public void testCreateFromApiKey() throws ConfigurationException {
-		Map<String, String> headers = authenticate(create("<config api-key='unencrypted:s3cr3t'/>"));
+		Map<String, String> headers = authenticate(create("<config>" + FixedSecretSource.element("api-key", "s3cr3t") + "</config>"));
 
 		assertEquals(Collections.singletonMap("x-api-key", "s3cr3t"), headers);
 	}
 
 	public void testCreateFromApiKeyWithScheme() throws ConfigurationException {
-		Config config = read("<config api-key='unencrypted:s3cr3t'/>");
+		Config config = read("<config>" + FixedSecretSource.element("api-key", "s3cr3t") + "</config>");
 		CredentialProvider provider = CredentialProvider.create(context, OWNER, config.getCredentials(),
 			config.getApiKey(), CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
 
@@ -255,7 +252,7 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 
 	public void testCreateFromCredentials() throws ConfigurationException {
 		Map<String, String> headers = authenticate(create("<config>"
-			+ "<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Gateway' secret='unencrypted:gw'/>"
+			+ "<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Gateway'>" + FixedSecretSource.element("secret", "gw") + "</credentials>"
 			+ "</config>"));
 
 		assertEquals(Collections.singletonMap("X-Gateway", "gw"), headers);
@@ -268,15 +265,9 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 		assertEquals(Collections.emptyMap(), authenticate(provider));
 	}
 
-	public void testCreateWithEmptyApiKey() throws ConfigurationException {
-		CredentialProvider provider = create("<config api-key='unencrypted:'/>");
-
-		assertTrue(provider instanceof NoCredentials);
-	}
-
 	public void testCreateRefusesCredentialsAndApiKey() throws ConfigurationException {
 		try {
-			create("<config api-key='unencrypted:s3cr3t'>"
+			create("<config>" + FixedSecretSource.element("api-key", "s3cr3t")
 				+ "<credentials class='" + NoCredentials.class.getName() + "'/>"
 				+ "</config>");
 			fail("Credentials and an API key must not be accepted together.");
@@ -338,9 +329,9 @@ public class TestCredentialProvider extends AbstractTypedConfigurationTestCase {
 		assertTrue(provider.isAvailable());
 	}
 
-	public void testLiteralSecretAvailable() throws ConfigurationException {
+	public void testFixedSecretAvailable() throws ConfigurationException {
 		CredentialProvider provider = provider(
-			"<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer' secret='unencrypted:s3cr3t'/>");
+			"<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>" + FixedSecretSource.element("secret", "s3cr3t") + "</credentials>");
 
 		assertTrue(provider.isAvailable());
 	}

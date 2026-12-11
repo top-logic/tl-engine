@@ -87,7 +87,7 @@ public class ShowViewAction extends ArgumentsViewAction {
 	 */
 	@CalledByReflection
 	public ShowViewAction(InstantiationContext context, Config config) {
-		this(ShowStep.fromConfig(config, ActionScope.of(context)));
+		this(ShowStep.fromConfig(context, config, ActionScope.of(context)));
 	}
 
 	/**

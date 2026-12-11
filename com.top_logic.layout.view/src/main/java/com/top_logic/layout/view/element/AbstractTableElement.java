@@ -22,7 +22,10 @@ import java.util.function.Supplier;
 
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.config.container.ConfigPart;
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
@@ -35,6 +38,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
+import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
@@ -96,9 +100,6 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.SecurityFilterReport;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
@@ -196,6 +197,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		/** Configuration name for {@link #getActivationButton()}. */
 		String ACTIVATION_BUTTON = "activation-button";
 
+		/** Configuration name for {@link #getRowCommands()}. */
+		String ROW_COMMANDS = "row-commands";
+
 		/** Configuration name for {@link #getFilterBar()}. */
 		String FILTER_BAR = "filter-bar";
 
@@ -265,8 +269,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * </p>
 		 */
 		@Name(TYPES_EXPR)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTypesExpr();
+		PolymorphicConfiguration<? extends InputFunction> getTypesExpr();
 
 		/**
 		 * The columns to display, in display order.
@@ -379,8 +382,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		@Name(ROW_EDITABLE)
 		@Nullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getRowEditable();
+		PolymorphicConfiguration<? extends ItemFunction> getRowEditable();
 
 		/**
 		 * Optional {@link ViewChannel} to write the selected row object(s) to.
@@ -450,12 +452,13 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		String getOnActivateAs();
 
 		/**
-		 * The {@link #getOnActivate() command} runs with the activated row as argument named by
-		 * {@link #getOnActivateAs()}.
+		 * The {@link #getOnActivate() command} and the {@link #getRowCommands() row commands} run
+		 * with their row as argument named by {@link #getOnActivateAs()}.
 		 */
 		@Override
 		default ActionScope actionScope(ConfigurationItem part, ActionScope outer) {
-			if (part != null && part == getOnActivate()) {
+			if (part != null && (part == getOnActivate()
+				|| getRowCommands().stream().anyMatch(command -> command == part))) {
 				return ActionScope.single(getOnActivateAs());
 			}
 			return outer;
@@ -484,6 +487,36 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		@Name(ACTIVATION_BUTTON)
 		@BooleanDefault(true)
 		boolean getActivationButton();
+
+		/**
+		 * Commands offered on every row, each as a button in a column of its own at the right edge
+		 * of the table.
+		 *
+		 * <p>
+		 * Each is an ordinary command, configured like the {@link #getOnActivate() activation
+		 * command} - a rename behind an {@code <open-dialog>}, a delete behind a {@code <confirm>}.
+		 * It runs with the row of the pressed button as its main argument, named by
+		 * {@link #getOnActivateAs() activate-as}; the values of its own inputs are available beside
+		 * it. Pressing the button leaves the selection of the table as it is.
+		 * </p>
+		 *
+		 * <p>
+		 * The command's executability rules decide for each row: a row the rules reject shows a
+		 * disabled button with the reason as tooltip, a row they hide shows an empty cell. The
+		 * button shows the command's image, or a neutral one for a command without image, and the
+		 * command's label as tooltip.
+		 * </p>
+		 *
+		 * <p>
+		 * The columns stand in the order of the configuration, before the button of the
+		 * {@link #getActivationButton() activation command}, which is always the last column. They
+		 * are not part of an export of the table.
+		 * </p>
+		 */
+		@Name(ROW_COMMANDS)
+		@EntryTag("command")
+		@TreeProperty
+		List<PolymorphicConfiguration<? extends ViewCommand>> getRowCommands();
 
 		/**
 		 * Whether the table shows its filter bar: the named filters it offers as chips, a search
@@ -799,8 +832,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * </p>
 		 */
 		@Name(EXPR)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getExpr();
+		PolymorphicConfiguration<? extends InputFunction> getExpr();
 
 		/**
 		 * The criterion written in the form of the column's filter, as an alternative to the value
@@ -899,11 +931,20 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	/** The configuration {@link #_onActivate} was instantiated from, {@code null} without one. */
 	private final ViewCommand.Config _onActivateConfig;
 
+	/** The instantiated {@link Config#getRowCommands() row commands}, in configuration order. */
+	private final List<ViewCommand> _rowCommands = new ArrayList<>();
+
+	/** The configurations of the {@link #_rowCommands}, in the same order. */
+	private final List<ViewCommand.Config> _rowCommandConfigs = new ArrayList<>();
+
 	/** The instantiated {@link Config#getExport()} command, {@code null} for a table not exported. */
 	private final TableExportCommand _export;
 
 	/** The compiled {@link Config#getTypesExpr()}, {@code null} for a table with fixed types. */
-	private final QueryExecutor _typesExpr;
+	private final InputFunction _typesExpr;
+
+	/** The names of the {@link Config#getInputs() inputs}, which name the values the functions of the table see. */
+	private final List<String> _inputNames;
 
 	/** The compiled {@link Config#getRowEditable() row condition of the edit}. */
 	private final RowFunction<Boolean> _rowEditable;
@@ -942,17 +983,17 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * @param inverted
 	 *        Whether the column accepts exactly the rows the criterion does not select.
 	 */
-	private record CompiledCriterion(String column, QueryExecutor value, FilterStateTemplate state,
+	private record CompiledCriterion(String column, InputFunction value, FilterStateTemplate state,
 			boolean inverted) {
 
 		/**
 		 * The criterion selected by the given input values.
 		 */
-		DeclaredFilters.Criterion evaluate(Object[] arguments) {
+		DeclaredFilters.Criterion evaluate(InputValues inputs) {
 			if (state != null) {
-				return new DeclaredFilters.Criterion.State(column, state.evaluate(arguments), inverted);
+				return new DeclaredFilters.Criterion.State(column, state.evaluate(inputs), inverted);
 			}
-			return new DeclaredFilters.Criterion.Value(column, value.execute(arguments), inverted);
+			return new DeclaredFilters.Criterion.Value(column, value.compute(inputs), inverted);
 		}
 	}
 
@@ -975,13 +1016,21 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		PolymorphicConfiguration<? extends ViewCommand> onActivate = config.getOnActivate();
 		_onActivateConfig = onActivate instanceof ViewCommand.Config activateConfig ? activateConfig : null;
 		_onActivate = ViewCommands.instantiate(context, onActivate, config.getOnActivateAs());
+		for (PolymorphicConfiguration<? extends ViewCommand> rowCommand : config.getRowCommands()) {
+			ViewCommand command = ViewCommands.instantiate(context, rowCommand, config.getOnActivateAs());
+			if (command != null && rowCommand instanceof ViewCommand.Config commandConfig) {
+				_rowCommands.add(command);
+				_rowCommandConfigs.add(commandConfig);
+			}
+		}
 
 		TableExportCommand.Config export = config.getExport();
-		_export = export == null ? null : new TableExportCommand(export);
+		_export = export == null ? null : TableExportCommand.forTable(context, export);
 
-		_rowEditable = RowFunction.compile(config, Config.ROW_EDITABLE, SearchExpression::isTrue);
+		_rowEditable = RowFunction.compile(context, config, Config.ROW_EDITABLE, SearchExpression::isTrue);
 
-		_typesExpr = InputScript.compile(config, Config.TYPES_EXPR);
+		_inputNames = InputRef.names(config.getInputs());
+		_typesExpr = context.getInstance(config.getTypesExpr());
 		if (_typesExpr != null && !config.getTypes().isEmpty()) {
 			context.error("A <" + tagName() + "> states its types either as fixed types ('" + Config.TYPES
 				+ "') or by an expression ('" + Config.TYPES_EXPR + "'), not both.");
@@ -1124,7 +1173,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		control.setSelectionChannel(selectionChannel);
 		control.setSelectionMode(_config.getSelectionMode());
 		control.setActivationHandler(activationHandler(activation));
-		control.setTrailingColumns(this.<TLObject> rowCommandColumns(activation, control::activate));
+		control.setTrailingColumns(this.<TLObject> rowCommandColumns(context, activation, control::activate));
 		control.setRowCssClass(rowCssClass);
 		control.setRowColor(rowColor);
 		control.setRowEditable(rowEditable(inputChannels));
@@ -1327,7 +1376,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler)
 				: setup.buildColumn());
 		}
-		columns.addAll(this.<Object> rowCommandColumns(activation, activate));
+		columns.addAll(this.<Object> rowCommandColumns(context, activation, activate));
 		S source = sourceFactory.apply(columns);
 		Set<String> hiddenByDefault = ColumnDeclarations.hiddenByDefault(setups);
 		TableViewState initialState = DefaultTableView.initialState(columns, defaultSort(), hiddenByDefault);
@@ -1437,7 +1486,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (_export == null) {
 			return;
 		}
-		if (!_export.contribute(context, control, view, renderers, () -> ChannelInputs.arguments(inputChannels))) {
+		InputValues inputValues = ChannelInputs.values(_config.getInputs(), inputChannels);
+		if (!_export.contribute(context, control, view, renderers, () -> inputValues)) {
 			_log.info("The <" + Config.EXPORT + "> of a <" + tagName() + "> needs an enclosing element with a "
 				+ "toolbar, e.g. a <panel>, to be offered.");
 		}
@@ -1609,11 +1659,12 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (_presets.isEmpty()) {
 			return List.of();
 		}
+		InputValues inputs = inputValues(arguments);
 		List<DeclaredFilters.Declaration> declarations = new ArrayList<>(_presets.size());
 		for (CompiledPreset preset : _presets) {
 			List<DeclaredFilters.Criterion> criteria = new ArrayList<>(preset.criteria().size());
 			for (CompiledCriterion criterion : preset.criteria()) {
-				criteria.add(criterion.evaluate(arguments));
+				criteria.add(criterion.evaluate(inputs));
 			}
 			declarations.add(new DeclaredFilters.Declaration(preset.id(), preset.label(), criteria,
 				preset.cssClass(), preset.counted()));
@@ -1657,7 +1708,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * Compiles the criterion expressions of the configured presets, so that building the table only
 	 * has to evaluate them.
 	 */
-	private static List<CompiledPreset> compilePresets(Log log, PresetsConfig presetsConfig) {
+	private static List<CompiledPreset> compilePresets(InstantiationContext log, PresetsConfig presetsConfig) {
 		if (presetsConfig == null) {
 			return List.of();
 		}
@@ -1691,9 +1742,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * filter - exactly one of the two, so a criterion declaring both or neither is reported and
 	 * dropped.
 	 */
-	private static CompiledCriterion compileCriterion(Log log, PresetConfig presetConfig,
+	private static CompiledCriterion compileCriterion(InstantiationContext log, PresetConfig presetConfig,
 			CriterionConfig criterionConfig) {
-		Expr expr = criterionConfig.getExpr();
+		PolymorphicConfiguration<? extends InputFunction> expr = criterionConfig.getExpr();
 		List<FilterStateConfig> states = criterionConfig.getStates();
 		if (states.size() > 1) {
 			log.error(criterion(presetConfig, criterionConfig) + " declares " + states.size()
@@ -1708,8 +1759,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			return null;
 		}
 		return new CompiledCriterion(criterionConfig.getColumn(),
-			InputScript.compile(criterionConfig, CriterionConfig.EXPR),
-			state == null ? null : FilterStateTemplate.compile(state),
+			log.getInstance(expr),
+			state == null ? null : FilterStateTemplate.compile(log, state),
 			criterionConfig.getInverted());
 	}
 
@@ -1836,10 +1887,14 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * row.
 	 *
 	 * <p>
-	 * The activation button of a row activates that row like the activation gesture does: the
+	 * The {@link Config#getRowCommands() row commands} come first, in the order of the
+	 * configuration; each runs with the row of its button and leaves the selection as it is. The
+	 * activation button comes last. It activates its row like the activation gesture does: the
 	 * row becomes the table's selection, then the activation command runs with it.
 	 * </p>
 	 *
+	 * @param context
+	 *        The context the row commands run in, resolving their inputs and executability rules.
 	 * @param activation
 	 *        The model of the activation command, {@code null} when the table configures none. It
 	 *        decides the button's state for each row.
@@ -1847,14 +1902,20 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 *        Activates a row in the table control displaying it - the selection, then the
 	 *        {@link #activationHandler(ViewCommandModel) activation handler}.
 	 */
-	protected final <R> List<Column<R, R>> rowCommandColumns(ViewCommandModel activation,
+	protected final <R> List<Column<R, R>> rowCommandColumns(ViewContext context, ViewCommandModel activation,
 			Consumer<? super R> activate) {
-		if (activation == null || !_config.getActivationButton()) {
-			return List.of();
+		List<RowCommandColumn.RowCommand<R>> commands = new ArrayList<>(_rowCommands.size() + 1);
+		for (int n = 0, cnt = _rowCommands.size(); n < cnt; n++) {
+			ViewCommandModel model = ViewCommandModel.forCommand(context, _rowCommands.get(n),
+				_rowCommandConfigs.get(n), _config.getOnActivateAs());
+			commands.add(RowCommandColumn.RowCommand.of(model, Icons.TABLE_ROW_COMMAND,
+				I18NConstants.TABLE_ROW_COMMAND));
 		}
-		return RowCommandColumn.columns(List.of(
-			new RowCommandColumn.RowCommand<R>(activation, activate, Icons.TABLE_ACTIVATE_ROW,
-				I18NConstants.TABLE_ACTIVATE_ROW)));
+		if (activation != null && _config.getActivationButton()) {
+			commands.add(new RowCommandColumn.RowCommand<R>(activation, activate, Icons.TABLE_ACTIVATE_ROW,
+				I18NConstants.TABLE_ACTIVATE_ROW));
+		}
+		return RowCommandColumn.columns(commands);
 	}
 
 	/**
@@ -1914,7 +1975,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (_typesExpr == null) {
 			return RowTypes.configured(_config.getTypes());
 		}
-		Object result = _typesExpr.execute(inputValues);
+		Object result = _typesExpr.compute(inputValues(inputValues));
 		Collection<?> values = result instanceof Collection<?> collection ? collection
 			: (result == null ? List.of() : List.of(result));
 		List<TLStructuredType> types = new ArrayList<>(values.size());
@@ -1926,6 +1987,17 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			types.add(type);
 		}
 		return RowTypes.computed(types);
+	}
+
+	/**
+	 * The given values of the {@link Config#getInputs() input channels} as the values the functions
+	 * of the table see.
+	 *
+	 * @param values
+	 *        The value of each input, in declaration order.
+	 */
+	protected final InputValues inputValues(Object[] values) {
+		return InputValues.of(_inputNames, values);
 	}
 
 	/**

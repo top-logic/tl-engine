@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Dialog of the command "Sign in to service" of the connected applications (connections.view.xml,
+	overlay of tl-ai-core): signs the logged-in person in at an MCP server that runs in the context
+	of the person, in the same way as the card of the chat.
+	
+	The form edits a transient tl.ai.mcp:TokenEntry. It offers the servers at which the person has no
+	usable sign-in (mcpSignInServers, by what the person calls them, mcpSignInLabel) and preselects the
+	only one. Until a server is chosen, the form shows only this choice. The hint of the chosen server
+	(the derived attribute hint) shows only when the server has one, and the token field only for a
+	server whose sign-in takes a token (the dynamic visibility of both attributes).
+	
+	For a server whose sign-in takes a token (mcpSignInTakesToken), the form takes the token in a
+	masked input that only the browser of the person fills (McpTokenInputControlProvider). Sign in
+	stores the form state and passes the object to mcp-sign-in-with-token, which asks the service with
+	the token, stores the sign-in only once the service accepted it, and removes the token from the
+	object and the form. A refused token, or a service that does not answer, is an error of the
+	command and leaves the dialog open with an empty token field.
+	
+	For a server with OAuth, Sign in passes the object to mcp-sign-in-with-oauth, which opens the page
+	of the service in a window of its own, but only on a click that the browser of the person sent.
+	The return from that page stores the sign-in (McpSignInServlet).
+	
+	No TL-Script function stores a sign-in or starts one.
+-->
+<view>
+	<channels>
+		<channel name="model"
+			init="{ servers = mcpSignInServers(); new(`tl.ai.mcp:TokenEntry`, transient: true)..set(`tl.ai.mcp:TokenEntry#server`, if($servers.size() == 1, $servers.firstElement(), null)) }"
+		/>
+	</channels>
+	<window
+		resizable="false"
+		width="480px"
+	>
+		<title>
+			<en>Sign in to service</en>
+			<de>Dienst anmelden</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="model"
+			label-position="top"
+			max-columns="1"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<text>
+				<label>
+					<en>This application then acts as you at the service, with the rights of your account there. Some services take a token they issued to you. For the others, their own page opens in a new window to sign in there. The sign-in is stored encrypted and never shown.</en>
+					<de>Diese Anwendung handelt dann beim Dienst mit den Rechten des Kontos dort. Manche Dienste nehmen ein Token, das sie für dieses Konto ausgestellt haben. Bei den anderen öffnet sich ihre eigene Anmeldeseite in einem neuen Fenster. Die Anmeldung wird verschlüsselt gespeichert und nie angezeigt.</de>
+				</label>
+			</text>
+			<field attribute="server">
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
+					<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
+						label="server -> mcpSignInLabel($server)"
+					/>
+				</input-control>
+			</field>
+			<field
+				attribute="hint"
+				label-position="hide-label"
+			/>
+			<field attribute="token"/>
+			<commands>
+				<generic-command
+					image="css:bi bi-box-arrow-in-right"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Sign in</en>
+						<de>Anmelden</de>
+					</label>
+					<store-form-state>
+						<with-result>
+							<if test="mcpSignInTakesToken($result.get(`tl.ai.mcp:TokenEntry#server`))">
+								<then>
+									<mcp-sign-in-with-token/>
+								</then>
+								<else>
+									<mcp-sign-in-with-oauth/>
+								</else>
+							</if>
+							<close-dialog/>
+						</with-result>
+					</store-form-state>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

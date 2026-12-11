@@ -14,6 +14,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
@@ -52,7 +53,8 @@ public class TestFieldControlProviderPreview extends TestCase {
 	 */
 	public void testTextIsLargeWhenMultiline() {
 		TextInputControlProvider provider =
-			new TextInputControlProvider(null, TypedConfiguration.newConfigItem(TextInputControlProvider.Config.class));
+			new TextInputControlProvider(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+				TypedConfiguration.newConfigItem(TextInputControlProvider.Config.class));
 
 		assertFalse(provider.isLarge(FieldSpec.of(String.class, "Text")));
 		assertFalse(provider.isLarge(FieldSpec.of(String.class, "Text").setMultilineRows(1)));

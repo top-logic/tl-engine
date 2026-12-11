@@ -1,5 +1,5 @@
 ---
-description: Read before offering users a password reset, a reset of their second factor, an invitation to create their own account or an open self-registration without invitation - the UI-independent module tl-security-selfservice-core (InvitationModule with the invitation lifecycle - createInvitation, findOpenInvitation, acceptInvitation, renewInvitation, sendInvitation, resendInvitation -, its options invitation-validity, invitation-link and authentication-device, InvitationLink, the configurable mail texts (invitation-text, verification-text, reset-password-text, reset-mfa-text, MailText) and mail scripts written in the language of the recipient, sendResetPasswordMail, sendResetMFAMail, the TL-Script functions sendInvitation, invitationRenew, invitationResend and invitationExistingAccount, taken addresses (existingAccount, Person.allByEMail, accounts synchronized by LDAP or provisioned by OpenID with a user name other than their e-mail address), the model type tl.security.selfservice:Invitation with its state open / expired / accepted and its language, CurrentUserLanguageDefault, the self-registration SelfRegistration with its option self-registration - mode off / direct / approval, set from the variable tl_self_registration (alias %SELF_REGISTRATION%, default off), captcha, set from the variable tl_self_registration_captcha (alias %SELF_REGISTRATION_CAPTCHA%, default true), callback, registration-text, registration-mail, registration-exists-text, registration-exists-mail, approval-text, approval-mail -, requestCode, register, approve, reject, pendingRegistration, the TL-Script functions registrationEnabled, registrationCaptcha, registrationApprove, registrationReject and registrationPending, the model type tl.security.selfservice:Registration with its state pending / approved, ApplicationAddress), the classic module tl-security-selfservice (the login hook CreateLoginHook, the shared dialogs CheckAccountCode and CreateAccountDialog with the classic AccountRequest (InvitationRequest, RegistrationRequest), the registration dialog RegisterDialog with its login command RegisterDialog$Opener and the captcha field, ForgotPasswordDialog, ResetMFADialog, AbstractVerificationCodeDialog, the admin dialogs "Invite users", "Invitations" with the commands "Revoke invitation" and "Revoke access", and "Registrations" with the commands "Approve registration" and "Reject registration", and the command "Approve registration" of the account table) and the React flows of tl-layout-view-selfservice (<request-password-reset>, <apply-password-reset>, forgot-password.view.xml, reset-password.view.xml, the invitation page accept-invitation.view.xml with <request-invitation-code>, the registration dialog register.view.xml with <request-registration-code> and the captcha, the shared dialogs verification-code.view.xml and create-account.view.xml with <check-verification-code>, <send-new-code>, <create-own-account> and the AccountRequest (InvitationRequest, RegistrationRequest), the login command "Register", the administration views admin/access-control/invitations.view.xml with create-invitation.view.xml and the commands "Revoke invitation" and "Revoke access", admin/access-control/registrations.view.xml with the commands "Approve" and "Reject", the command "Approve" added to accounts.view.xml), the approval and rejection of registered accounts and who may approve or reject, the demo setup, and VerificationCode, the code of all these flows.
+description: Read before offering users a password reset, a reset of their second factor, an invitation to create their own account or an open self-registration without invitation - the UI-independent module tl-security-selfservice-core (InvitationModule with the invitation lifecycle - createInvitation, findOpenInvitation, acceptInvitation, renewInvitation, sendInvitation, resendInvitation -, its options invitation-validity, invitation-link and authentication-device, InvitationLink, the configurable mail texts (invitation-text, verification-text, reset-password-text, reset-mfa-text, MailText) and mail scripts written in the language of the recipient, sendResetPasswordMail, sendResetMFAMail, the TL-Script functions sendInvitation, invitationRenew, invitationResend and invitationExistingAccount, taken addresses (existingAccount, Person.allByEMail, accounts synchronized by LDAP or provisioned by OpenID with a user name other than their e-mail address), the model type tl.security.selfservice:Invitation with its state open / expired / accepted and its language, CurrentUserLanguageDefault, the self-registration SelfRegistration with its option self-registration - mode off / direct / approval, set from the variable tl_self_registration (alias %SELF_REGISTRATION%, default off), captcha, set from the variable tl_self_registration_captcha (alias %SELF_REGISTRATION_CAPTCHA%, default true), callback, registration-text, registration-mail, registration-exists-text, registration-exists-mail, approval-text, approval-mail -, requestCode, register, approve, reject, pendingRegistration, the TL-Script functions registrationEnabled, registrationCaptcha, registrationApprove, registrationReject and registrationPending, the model type tl.security.selfservice:Registration with its state pending / approved, ApplicationAddress), the classic module tl-security-selfservice (the login hook CreateLoginHook, the shared dialogs CheckAccountCode and CreateAccountDialog with the classic AccountRequest (InvitationRequest, RegistrationRequest), the registration dialog RegisterDialog with its login command RegisterDialog$Opener and the captcha field, ForgotPasswordDialog, ResetMFADialog, AbstractVerificationCodeDialog, the admin dialogs "Invite users", "Invitations" with the commands "Revoke invitation" and "Revoke access", and "Registrations" with the commands "Approve registration" and "Reject registration", and the command "Approve registration" of the account table) and the React flows of tl-layout-view-selfservice (<request-password-reset> with the PasswordResetRequest and the PasswordResetFlow - the second factor through EnrolledSecondFactorStep, the new password through ResetPasswordStep in change-password.view.xml -, its option password-reset-timeout, the TL-Script function passwordResetEnabled, forgot-password.view.xml, the reset of a lost authenticator app at the login with <request-second-factor-reset>, the ResetSecondFactorRequest, the overlay of otp.view.xml, LoginFlow.allowsSecondFactorReset and LoginFlow.cancel, the TL-Script function secondFactorResetAvailable, the invitation page accept-invitation.view.xml with <request-invitation-code>, the registration dialog register.view.xml with <request-registration-code> and the captcha, the shared dialogs verification-code.view.xml and create-account.view.xml with <check-verification-code>, <send-new-code>, <create-own-account>, the MailCodeRequest and the AccountRequest (InvitationRequest, RegistrationRequest), the login command "Register", the administration views admin/access-control/invitations.view.xml with create-invitation.view.xml and the commands "Revoke invitation" and "Revoke access", admin/access-control/registrations.view.xml with the commands "Approve" and "Reject", the command "Approve" added to accounts.view.xml), the approval and rejection of registered accounts and who may approve or reject, the demo setup, and VerificationCode, the code of all these flows.
 order: 20
 ---
 
@@ -14,7 +14,7 @@ without an invitation. The flows live in three modules:
 |---|---|---|
 | `tl-security-selfservice-core` | none | `InvitationModule` with the invitation lifecycle and the self-registration, `sendInvitation`, the mail scripts and their texts, the `Invitation` and `Registration` models, their schema and migrations |
 | `tl-security-selfservice` | classic | the dialogs for password reset, MFA reset, account creation and registration, the admin dialogs for invitations and registrations; depends on `tl-security-selfservice-core` and on `tl-security-captcha` for the captcha field |
-| `com.top_logic.layout.view.selfservice` (`tl-layout-view-selfservice`) | React view UI | password reset, the page accepting an invitation, the registration, the administration of the invitations and registrations; depends on `tl-security-selfservice-core` for `InvitationModule` and on `tl-security-captcha-view` for the captcha |
+| `com.top_logic.layout.view.selfservice` (`tl-layout-view-selfservice`) | React view UI | password reset, reset of a lost authenticator app at the login, the page accepting an invitation, the registration, the administration of the invitations and registrations; depends on `tl-security-selfservice-core` for `InvitationModule` and on `tl-security-captcha-view` for the captcha |
 
 The second factor itself is described in [Multi-factor authentication](doc:authentication/mfa).
 
@@ -22,7 +22,7 @@ The second factor itself is described in [Multi-factor authentication](doc:authe
 
 - Mail delivery: `tl-security-selfservice-core` depends on `tl-mail-smtp`; the mails are sent by
   the TL-Script function `sendMail(...)`. Without a configured `MailSenderService` the classic "Forgot password" and
-  "Reset multi-factor authentication" commands are hidden.
+  "Reset multi-factor authentication" commands and the React "Forgot password?" are hidden.
 - An e-mail address on the account (`getUser().getEMail()`), and for a password reset an
   `AuthenticationDevice` that allows password changes (`allowPwdChange()`).
 
@@ -66,6 +66,7 @@ options of the invitations and the four mail scripts with their texts. `tl-secur
 | Option | Meaning |
 |---|---|
 | `code-validity` | How long a verification code is accepted after it was created. |
+| `password-reset-timeout` | The time a password reset has in both UIs, once the mailed code is confirmed, to confirm the second factor and set the new password, default 15 minutes (`InvitationModule.passwordResetDeadline()`). |
 | `verification-code-size` | Number of digits of a code (4 to 18). |
 | `invitation-validity` | How long an invitation can be accepted after it was created or renewed, default 7 days. |
 | `invitation-link` | The page the invitation link leads to (`InvitationLink`), see [the link](doc:authentication/self-service#the-link). |
@@ -123,9 +124,32 @@ A script declaring only the first three parameters keeps working; it ignores the
 scripts send the HTML content as `text/html` by wrapping it in
 `binary(name: "mail.html", contentType: "text/html", data: ...)`, since `sendMail` sends a plain
 string as `text/plain`. An application redefines the scripts in its own configuration of the
-service. `reset-password-mail`, `reset-mfa-mail` and `verification-mail` run before anyone is
-logged in and are therefore executed without access checks; `invitation-mail` runs with the access
-rights of the administrator sending it.
+service.
+
+Instead of a script, each mail option also takes the name of a Java class implementing the function
+the option stands for, nested in the configuration interface declaring it: `invitation-mail`
+`InvitationModule.Config.InvitationMail`, `verification-mail`
+`InvitationModule.Config.VerificationMail`, `reset-password-mail`, `reset-mfa-mail` and
+`registration-mail` `InvitationModule.Config.CodeMail`, `registration-exists-mail`
+`SelfRegistration.Config.RegistrationExistsMail` and `approval-mail`
+`SelfRegistration.Config.ApprovalMail`. The parameters of their method `send(...)` are the arguments
+of the script in the same order, the subject and content of the text as `ResKey`; its result is
+the result of the script.
+
+```xml
+<reset-password-mail>com.example.mail.MyCodeMail</reset-password-mail>
+```
+
+All mail functions are executed without access checks: `reset-password-mail`, `reset-mfa-mail` and
+`verification-mail` run before anyone is logged in, and the recipient of `invitation-mail` is fixed
+by the invitation, so the account sending an invitation needs no right to
+[send mail](doc:access-script-functions) on its own. Whether an account may send an invitation is
+decided by the functions `sendInvitation` and `invitationResend`: called from a script evaluated
+with the access rights of the current user, they require the right to change (`Write`) the
+invitation, as does `invitationRenew`, which invalidates its link, and fail with a `TopLogicException` naming the function otherwise. An invitation created
+in the same transaction may be sent by its creator. A call from a script evaluated without access
+checks is not checked. `registrationApprove`, which sends the `approval-mail`, requires the right to
+change the registration in the same way.
 
 ### Language of the mails
 
@@ -153,29 +177,96 @@ toolbar of the login dialog through `LoginViewDialog$Config`. In `ForgotPassword
 enters the user name and requests a code; the code is mailed through `reset-password-mail`
 (`InvitationModule.sendResetPasswordMail(account, code)`) only if
 the account exists, allows a password change and has an e-mail address, and the dialog shows the
-same message in every case, so it does not reveal which user names exist. A correct code opens
-`ChangePasswordDialog`; after the change the user logs in with the new password.
+same message in every case, so it does not reveal which user names exist. A correct code is used
+up and starts the rest of the reset, whose time is `password-reset-timeout`, counted from the
+confirmed code (`InvitationModule.passwordResetDeadline()`, a `LoginDeadline`):
+
+- An account with a second factor (`Person.getMFASecret()`) confirms it in `CheckOTPDialog` with
+  the one-time code of its authenticator app. The dialog opens `withoutToolbarCommands()`, so
+  "Reset multi-factor authentication" is not offered: the mailbox alone does not replace the
+  password of an account with a second factor. Wrong codes count in `LoginFailuresModule` as at the
+  login. An account without a second factor skips this step.
+- `ChangePasswordDialog` asks for the new password twice, without the forgotten one.
+
+A step finished after `password-reset-timeout` closes its dialog with "The password reset has taken
+too long" (`ERROR_PASSWORD_RESET_EXPIRED`), and the user requests a new code in
+`ForgotPasswordDialog`. After the change the user logs in with the new password.
 
 React UI: `tl-layout-view-selfservice` contributes "Forgot password?" to `<login-commands/>`
 (`WEB-INF/autoconf/login.selfservice.config.xml`, see
-[contributing a login command](doc:authentication#contributing-a-login-command)).
-`forgot-password.view.xml` takes the user name (`tl.login:ForgotPassword`) and runs
-`<request-password-reset/>` (`RequestPasswordResetAction`), which generates a code, mails it under the
-same conditions and opens `reset-password.view.xml`. That dialog takes the code and the new password
-twice (`tl.login:PasswordReset`) and runs `<apply-password-reset/>` (`ApplyPasswordResetAction`): it
-checks the code and its age against `code-validity` and sets the password through
-`AuthenticationDevice.setPassword(...)`, which applies the password policy of the device. The user
-is not logged in by the reset.
+[contributing a login command](doc:authentication#contributing-a-login-command)), shown while
+`passwordResetEnabled()` holds (`PasswordResetFunctions`): the `InvitationModule` is active and
+mail is configured.
+
+1. `forgot-password.view.xml` takes the user name (`tl.login:ForgotPassword`) and runs
+   `<request-password-reset/>` (`RequestPasswordResetAction`). Without a configured
+   `MailSenderService` it refuses the request (`ERROR_MAIL_NOT_CONFIGURED`): the code is sent by
+   mail only. Requests for the same user name are throttled (`VerificationCode.throttleRequest`).
+   It mails a `VerificationCode` under the same conditions as the classic dialog and opens the
+   shared code dialog `verification-code.view.xml` with the message "If an account with that name
+   exists, ...". The dialog carries a `PasswordResetRequest` and the code on its channels `request`
+   and `verification`, which stay on the server. For a user name without a suitable account the
+   code is `VerificationCode.unmatchable()`: the dialog answers exactly as for a wrong code, so it
+   does not reveal which user names exist. "Send new code" requests a new code for the same user
+   name.
+2. `<check-verification-code/>` checks the entered code (expiry after `code-validity`, refused after
+   three wrong entries) and begins the `PasswordResetFlow` of the account, a `LoginFlow` with fixed
+   steps whose time is `password-reset-timeout`, counted from the confirmed code:
+   - `EnrolledSecondFactorStep`: an account that has set up a second factor confirms it exactly as
+     at the login - the one-time code of its authenticator app, its passkey, or a choice of several.
+     The step never sets a second factor up; an account without one passes it. The mailbox alone
+     therefore does not replace the password of an account with a second factor.
+   - `ResetPasswordStep`: `change-password.view.xml` asks for the new password twice, without the
+     forgotten one; `<change-password/>` (`ChangePasswordApplyAction`) sets it through
+     `AuthenticationDevice.setPassword(...)`, which applies the password policy of the device. The
+     action finishes the step only while it is the due step of the flow, so no client skips the
+     second factor.
+3. After the last step the dialog closes with the message that the password has been changed. The
+   user is not logged in by the reset and logs in with the new password. A step finished after
+   `password-reset-timeout` is refused (`ERROR_PASSWORD_RESET_EXPIRED`), and the user requests a new
+   code.
+
+The steps of the login configured in the application (e.g. accepting terms of use) do not run in a
+password reset.
 
 ## Resetting the second factor
 
-Classic UI only. `tl-security-selfservice` adds "Reset multi-factor authentication"
-(`ResetMFADialog$Opener`) to the toolbar of `CheckOTPDialog` through `CheckOTPDialog$Config`, so it
-is offered after the password was accepted, when the account has a secret and an e-mail address and
-mail is configured. `ResetMFADialog` mails a code through `reset-mfa-mail`
-(`InvitationModule.sendResetMFAMail(account, code)`); a correct code clears the
-secret and logs the session out. At the next login an `optional` account logs in with the password
-alone, a `required` account sets a new second factor up.
+A user who has lost the authenticator app removes it from the account at the login, with a code
+mailed to the account (`reset-mfa-mail`, `InvitationModule.sendResetMFAMail(account, code)`). Both
+UIs offer it after the password was accepted, when the account has an authenticator app (a secret)
+and an e-mail address and mail is configured - never during a password reset: there the mailbox has
+taken the place of the password already, and a reset of the second factor by a further mail code
+would let the mailbox alone replace both factors. A correct code clears the secret
+(`Person.setMFASecret(null)`) and ends the login. At the next login an `optional` account logs in
+with the password alone, a `required` account sets a new second factor up.
+
+Classic UI: `tl-security-selfservice` adds "Reset multi-factor authentication"
+(`ResetMFADialog$Opener`) to the toolbar of `CheckOTPDialog` through `CheckOTPDialog$Config`. The
+`CheckOTPDialog` of a password reset does not offer it. A correct code in `ResetMFADialog` clears the
+secret and logs the session out.
+
+React UI: `tl-layout-view-selfservice` adds "Lost your authenticator app?" to the authenticator app
+dialog `otp.view.xml` of `tl-layout-view` with a same-path overlay (`<form config:ref="otp-form">`),
+shown while `secondFactorResetAvailable()` holds (`SecondFactorResetFunctions`): the
+`InvitationModule` is active, mail is configured, and `RequestSecondFactorResetAction.resettableAccount()`
+finds the account - the `LoginFlow` of the window is pending, its due step is the
+`SecondFactorLoginStep`, it `allowsSecondFactorReset()` (`PasswordResetFlow` answers `false`), and the
+account has a secret - which has an e-mail address.
+
+1. `<request-second-factor-reset/>` (`RequestSecondFactorResetAction`) checks all of it again, apart
+   from the e-mail address, refusing with `SECOND_FACTOR_RESET_NOT_POSSIBLE` or the expired message
+   of the login. Requests for the same account are throttled (`VerificationCode.throttleRequest`). It
+   mails a `VerificationCode` and opens the shared code dialog `verification-code.view.xml` above the
+   authenticator app dialog, which stays open: cancelling the code dialog returns to it. The user is
+   known by the password here, so the answers hide nothing: a mail that could not be sent - the
+   account has no e-mail address - is refused with `ERROR_VERIFICATION_CODE_NOT_SENT`. The code
+   dialog carries a `ResetSecondFactorRequest` and the code on its channels `request` and
+   `verification`. "Send new code" mails a new code for the same login.
+2. `<check-verification-code/>` checks the entered code (expiry after `code-validity`, refused after
+   three wrong entries). The `ResetSecondFactorRequest` checks again that the login is pending
+   within its `second-factor-timeout`, still allows the reset and is the login of the same account,
+   clears the secret, cancels the login (`LoginFlow.cancel()`, which closes the authenticator app
+   dialog without logging the user in) and tells the user to log in again.
 
 ## Limits on codes
 
@@ -189,9 +280,8 @@ by the dialog that sent it and never stored in the database.
 - `AbstractVerificationCodeDialog`, the base of the classic code dialogs, keeps such a code and
   throttles code requests per user name, account, invitation or registered address. A correct code
   lifts the throttling of its key.
-- The React acceptance of an invitation and the registration in both UIs use `VerificationCode`
-  the same way.
-- The React password reset has neither limit.
+- The React acceptance of an invitation, the React password reset, the React reset of the
+  authenticator app and the registration in both UIs use `VerificationCode` the same way.
 
 ## Invitations
 
@@ -252,10 +342,14 @@ The second case covers accounts whose user name is not their e-mail address, e.g
 synchronized from an LDAP directory or provisioned by an OpenID login (`jdoe` with the e-mail address
 `john.doe@example.com`). `InvitationModule.existingAccount(address)` answers the account that has
 taken an address, `null` for a free address; the TL-Script function
-`invitationExistingAccount(email)` calls it. The check applies to
+`invitationExistingAccount(email)` calls it. In a secured script, the function answers only an
+account the current user may see (`Discover`), `null` otherwise; without access checks, it answers
+every account. The check applies to
 
 - the constraint of `Invitation#email` of an invitation not yet accepted, so no invitation goes to a
-  taken address (the address of an accepted invitation is taken by the account created from it),
+  taken address (the address of an accepted invitation is taken by the account created from it);
+  constraints are evaluated without access checks, so the constraint also refuses an address taken
+  by an account the inviting user does not see,
 - the creation of the account (`InvitationModule.createAccount(...)`), shared by
   `acceptInvitation` and the self-registration `register`, which refuses a taken address with
   `ERROR_ACCOUNT_EXISTS__EMAIL`, and
@@ -313,8 +407,8 @@ with the dialog "Registrations", see
     deleted with it) is deleted itself. The command is disabled for the own account and for an
     administrator account.
 
-  "Revoke invitation" and "Revoke access" are switched by visibility (`rule-by-expression` with
-  `show-disabled="false"`), never shown both. "Send invitation again" is disabled for an accepted
+  "Revoke invitation" and "Revoke access" are switched by visibility (executability scripts
+  returning `false`), never shown both. "Send invitation again" is disabled for an accepted
   invitation.
 
 The messages of these commands are the keys `tl.security.selfservice.invitations.*` of the bundle
@@ -359,9 +453,9 @@ transaction:
 
 | Function | Operation |
 |---|---|
-| `sendInvitation($invitation)` (`SendInvitation`, registered on `SearchBuilder`) | `InvitationModule.sendInvitation(...)`, answers the result of `invitation-mail`, `true` when the shipped script sent the mail. |
-| `invitationRenew($invitation)` (`InvitationFunctions`) | `InvitationModule.renewInvitation(...)`. |
-| `invitationResend($invitation)` (`InvitationFunctions`) | `InvitationModule.resendInvitation(...)`, answers the result of `invitation-mail`. |
+| `sendInvitation($invitation)` (`SendInvitation`, registered on `SearchBuilder`) | `InvitationModule.sendInvitation(...)`, answers the result of `invitation-mail`, `true` when the shipped script sent the mail. In a secured script, requires `Write` on the invitation. |
+| `invitationRenew($invitation)` (`InvitationFunctions`) | `InvitationModule.renewInvitation(...)`. In a secured script, requires `Write` on the invitation. |
+| `invitationResend($invitation)` (`InvitationFunctions`) | `InvitationModule.resendInvitation(...)`, answers the result of `invitation-mail`. In a secured script, requires `Write` on the invitation. |
 | `invitationRefusal($token)` (`InvitationFunctions`) | `InvitationModule.refusal(...)`: why the invitation with the token cannot be accepted, `null` for an open one; needs no access rights, the token is the proof. |
 
 ```
@@ -478,7 +572,7 @@ updates the `<self-registration>` element of an earlier one instead of replacing
 |---|---|
 | `mode` | `off`, `direct` or `approval`, see above; set in the shipped configuration from the variable `tl_self_registration`. |
 | `captcha` | Whether a code request needs a solved captcha, checked by `CaptchaService` of `tl-security-captcha` (see [Captcha](doc:authentication/captcha)); set in the shipped configuration from the variable `tl_self_registration_captcha`, default `true`. |
-| `callback` | Function called with each registered account in the transaction creating it, e.g. to assign roles or groups. It answers `null` to accept the account, or an internationalizable value as the reason to refuse it (`ERROR_ACCOUNT_CREATION_DENIED` with the answer as details), which rolls the registration back. |
+| `callback` | Function called with each registered account in the transaction creating it, e.g. to assign roles or groups. It answers `null` to accept the account, or an internationalizable value (a `ResKey` or a string) as the reason to refuse it (`ERROR_ACCOUNT_CREATION_DENIED` with the answer as details), which rolls the registration back. A TL-Script `account -> ...`, or the name of a Java class implementing `SelfRegistration.Config.AccountCallback`. |
 | `registration-text` | Subject and content of the mail with the verification code; `{0}` is the application title, `{1}` the code. |
 | `registration-mail` | Called with the e-mail address, the application title, the verification code and subject and content of `registration-text`. |
 | `registration-exists-text` | Subject and content of the mail sent instead of the code when the address is [taken](doc:authentication/self-service#taken-addresses) or has an open invitation; `{0}` is the application title. The shipped text points to "Forgot password". |
@@ -504,7 +598,7 @@ application can send mails (`MailSenderService.isConfigured()`).
 | `requestCode(email, captchaPayload, clientAddress)` | Refuses when registration is not enabled (`ERROR_SELF_REGISTRATION_DISABLED`); checks the captcha if required; checks the syntax of the address (`ERROR_INVALID_EMAIL__ADDRESS`, the same check as the constraint of `Invitation#email`); throttles; sends `registration-mail` with a new `VerificationCode`, or `registration-exists-mail` if the address is [taken](doc:authentication/self-service#taken-addresses) by an account (in the language of the account) or has an open invitation (in the language of the invitation), and answers a code in all cases, so the caller behaves the same and does not reveal which addresses have an account. A script answering `false` fails with `ERROR_VERIFICATION_CODE_NOT_SENT`. Nothing is stored. |
 | `register(email, surname, givenName, password)` | Refuses when registration is not enabled. In one transaction: creates the account like an accepted invitation (`InvitationModule.createAccount(...)`: device `authentication-device`, the address as user name, surname, given name, the password checked against the password rules of the device; a [taken address](doc:authentication/self-service#taken-addresses) is refused with `ERROR_ACCOUNT_EXISTS__EMAIL`), locks it in mode `approval`, runs `callback`, and stores a `Registration`. A refusal leaves neither account nor record. The caller has checked the code sent to the address before. |
 | `approve(registration)` | Refuses a registration that is not pending (`ERROR_REGISTRATION_NOT_PENDING`). In one transaction: unlocks the account and sets `approved` and `approvedBy` (the current user, the approving administrator); then sends `approval-mail` and answers its result. Without a public address and request, nothing is changed (`ERROR_NO_PUBLIC_ADDRESS`). |
-| `reject(registration)` | Refuses a registration that is not pending (`ERROR_REGISTRATION_NOT_PENDING`) and an account the current user may not delete (`DeleteObject.checkDeletePermission(...)`, the check of the TL-Script function `delete()`). In the transaction of the caller: deletes the account and its user data (`Person.getUser()` if it is a persistent object - the `PersonContact` if the contact module is used, also a contact the registration has taken over), and with the account the `Registration`. No mail is sent; the address can be registered again. |
+| `reject(registration)` | Refuses a registration that is not pending (`ERROR_REGISTRATION_NOT_PENDING`). Does not check the access rights of the current user. In the transaction of the caller: deletes the account and its user data (`Person.getUser()` if it is a persistent object - the `PersonContact` if the contact module is used, also a contact the registration has taken over), and with the account the `Registration`. No mail is sent; the address can be registered again. |
 | `pendingRegistration(account)`, `isPending(registration)` | The registration of an account that waits for its approval - not approved, account locked -, `null` otherwise. |
 
 A user interface keeps the `VerificationCode` and the address it was sent to on the server side of
@@ -517,9 +611,9 @@ TL-Script functions (`RegistrationFunctions`):
 |---|---|
 | `registrationEnabled()` | `isEnabled()`. |
 | `registrationCaptcha()` | `isCaptchaRequired()`, the option `captcha`. |
-| `registrationApprove($registration)` | `approve(...)`, in a transaction of its own; answers the result of `approval-mail`. |
-| `registrationReject($registration)` | `reject(...)`, in the transaction of the calling command. |
-| `registrationPending($account)` | `pendingRegistration(...)`. |
+| `registrationApprove($registration)` | `approve(...)`, in a transaction of its own; answers the result of `approval-mail`. In a secured script, requires `Write` on the registration. |
+| `registrationReject($registration)` | `reject(...)`, in the transaction of the calling command. In a secured script, requires that the current user may delete the account (`DeleteRight.checkDeletePermission(...)`, the check of the TL-Script function `delete()`). |
+| `registrationPending($account)` | `pendingRegistration(...)`. In a secured script, answers only a registration the current user may see (`Discover`), `null` otherwise. |
 
 ### Classic UI
 
@@ -700,7 +794,9 @@ administrators hold on the security root, together with those for the invitation
 The approval itself unlocks the account without a further check, so `Write` on the account is not
 needed. Rejecting checks in addition that the current user may delete the account (operation
 `Delete` on the `tl.accounts:Person`); without it, the rejection is refused and nothing is
-deleted. An account with `admin` set (such as `root`) needs no grant.
+deleted. The command approving from the account administration finds the registration of an
+account through `registrationPending(...)`, which answers only a registration the user may see. An
+account with `admin` set (such as `root`) needs no grant.
 
 ### The demo applications
 
@@ -729,7 +825,8 @@ with the variable `tl_self_registration_captcha=false` of `tl-security-selfservi
   request is processed, and its link carries the address of that request.
 - An invitation stored without expiry date gets "time of the update plus `invitation-validity`"
   from the migration `Ticket_30041_invitation_lifecycle` (startup action `InitInvitationExpiry`).
-- The reset of the second factor is classic UI only.
+- The self-service reset of the second factor removes the authenticator app only. An account that
+  has lost another second factor (a passkey) needs an administrator, or a second method set up.
 - An application with both `tl-security-selfservice` and `tl-layout-view-selfservice` gets the
   invitation link of the module configured last; it sets `page` in its own configuration of
   `InvitationModule` to the UI that is to accept invitations.

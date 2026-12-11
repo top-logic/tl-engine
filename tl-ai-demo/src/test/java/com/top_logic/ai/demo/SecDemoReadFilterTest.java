@@ -19,7 +19,8 @@ import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.ToolExecutions;
 
 /**
- * End-to-end test that the data tools disclose only what the acting persona may read (issue #289).
+ * End-to-end test that the data tools disclose only what the acting persona may see (issue #289): an
+ * object the persona may discover, with the attributes it may read.
  *
  * <p>
  * Every row here is a <b>pair</b>, deliberately: a persona who may read nothing getting an empty
@@ -121,14 +122,14 @@ public class SecDemoReadFilterTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * An object the persona may not read is reported exactly like one that does not exist.
+	 * An object the persona may not discover is reported exactly like one that does not exist.
 	 *
 	 * <p>
 	 * "Exists but hidden" would disclose that it exists, which is the disclosure the read filter is
 	 * there to prevent, so the two answers are deliberately spelled the same way.
 	 * </p>
 	 */
-	public void testUnreadableObjectIsReportedAsMissing() {
+	public void testUndiscoverableObjectIsReportedAsMissing() {
 		String tid = tidOf(project(BETA));
 
 		String forAnna = getInstance(ANNA, tid);
@@ -141,31 +142,32 @@ public class SecDemoReadFilterTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * A query result discloses the identity and the label of the objects the persona may read, and
+	 * A query result discloses the identity and the label of the objects the persona may discover, and
 	 * nothing of the others.
 	 *
 	 * <p>
-	 * The secured evaluation of the script already narrows {@code all()} to the objects the account may
-	 * discover; the read filter holds up the other half of the contract for the <em>objects</em> in the
-	 * result, the ones it may discover but not read. A script that coerces its objects to strings first
-	 * leaves nothing to filter, which is {@link #testStringCoercionLabelsOnlyDiscoverableObjects}.
+	 * The secured evaluation of the script narrows {@code all()} to the objects the account may
+	 * discover, and the read filter shows the result in the filtered view, so an object the account may
+	 * not discover is missing and leaves no placeholder. A script that coerces its objects to strings
+	 * first leaves nothing to filter, which is {@link #testStringCoercionLabelsOnlyDiscoverableObjects}.
 	 * </p>
 	 */
-	public void testScriptResultDisclosesOnlyReadableObjects() {
+	public void testScriptResultDisclosesOnlyDiscoverableObjects() {
 		String forAnna = queryAs(ANNA, "all(`pm:Project`)");
 		assertHas("Anna may read her project, so the query names it.", "\"" + ReadFilter.TID + "\"", forAnna);
 		assertHas(ALPHA, forAnna);
 
 		String forDora = queryAs(DORA, "all(`pm:Project`)");
-		assertHasNot("No identifier of an unreadable object may reach the model.", "\"" + ReadFilter.TID + "\"", forDora);
+		assertHasNot("No identifier of an undiscoverable object may reach the model.", "\"" + ReadFilter.TID + "\"", forDora);
+		assertHasNot("The filtered view has no placeholder.", ReadFilter.HIDDEN, forDora);
 		assertHasNot("A label is business data.", ALPHA, forDora);
 		assertEquals("An empty collection is the honest answer.", "[]", MarkedResults.disclosed(forDora));
 	}
 
 	/**
-	 * A query whose whole result is one unreadable object reports {@code null}, not the object.
+	 * A query whose whole result is one undiscoverable object reports {@code null}, not the object.
 	 */
-	public void testSingleUnreadableResultIsNull() {
+	public void testSingleUndiscoverableResultIsNull() {
 		String result = queryAs(DORA, "all(`pm:Project`).firstElement()");
 
 		assertEquals("null", MarkedResults.disclosed(result));
@@ -219,7 +221,7 @@ public class SecDemoReadFilterTest extends SecDemoPersonaTest {
 			MarkedResults.disclosed(mapped));
 
 		for (String result : new String[] { collectionAccess, mapped }) {
-			assertHasNot("No attribute value of an unreadable object is disclosed.", ALPHA, result);
+			assertHasNot("No attribute value of an undiscoverable object is disclosed.", ALPHA, result);
 			assertHasNot(BETA, result);
 		}
 
@@ -261,24 +263,26 @@ public class SecDemoReadFilterTest extends SecDemoPersonaTest {
 	 * than in prose: filter inside the script for the Read right, before anything coerces.
 	 *
 	 * <p>
-	 * ``filterSecurity(...)`` is the engine's own function for exactly this - it applies the current
-	 * user's read permissions to a value, dropping the objects the user may not read. Once the objects
-	 * are gone there is nothing left to label. This is what the cheat sheet of the query language and
-	 * the skill that changes data tell an agent to do, and this row is why they can.
+	 * ``canRead()`` is the engine's own function for exactly this - it tells whether the current user
+	 * may read an object, so filtering with it drops the objects the user may discover but not read.
+	 * Once the objects are gone there is nothing left to label. This is what the cheat sheet of the
+	 * query language and the skills for reading and changing data tell an agent to do, and this row is
+	 * why they can. ``filterSecurity(...)`` is no such control: it applies the Discover right, which
+	 * the secured {@code all} has applied already.
 	 * </p>
 	 */
 	public void testFilteringInsideTheScriptIsTheControl() {
-		String filtered = queryAs(DORA, "filterSecurity(all(`pm:Project`)).map(p -> toString($p))");
+		String filtered = queryAs(DORA, "all(`pm:Project`).filter(p -> $p.canRead()).map(p -> toString($p))");
 
 		assertEquals("Nothing survives the filter, so nothing is labelled.", "[]",
 			MarkedResults.disclosed(filtered));
 		assertHasNot(ALPHA, filtered);
 		assertHasNot(BETA, filtered);
 
-		String forAnna = queryAs(ANNA, "filterSecurity(all(`pm:Project`)).map(p -> toString($p))");
+		String forAnna = queryAs(ANNA, "all(`pm:Project`).filter(p -> $p.canRead()).map(p -> toString($p))");
 		assertHas("...and it is a filter, not a blanket refusal: Anna keeps the project she partners on.",
 			ALPHA, forAnna);
-		assertHasNot("...and loses the one she does not, which is what D7 hands back unfiltered.",
+		assertHasNot("...and not the one she does not.",
 			BETA, forAnna);
 	}
 

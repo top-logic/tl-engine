@@ -21,10 +21,13 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.base.mail.MailText;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
+import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
@@ -35,10 +38,21 @@ import com.top_logic.knowledge.wrap.person.MfaRequirement;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.provider.CurrentUserLanguageDefault;
+import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.security.selfservice.invitation.InvitationModule;
+import com.top_logic.security.selfservice.invitation.script.InvitationFunctions;
 import com.top_logic.security.selfservice.model.Invitation;
+import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.util.TLContextManager;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
@@ -82,6 +96,31 @@ public class TestInvitationMails extends BasicTestCase {
 	private static final String RESET_SCRIPT =
 		"email -> applicationName -> code -> subject -> body -> "
 			+ "list($email, $subject.fill($applicationName).localize(), $body.fill($applicationName, $code).localize())";
+
+	/** Kind of the mail recorded by {@link #EXTERNAL_INVITATION_SCRIPT}. */
+	private static final String INVITATION_KIND = "invitation";
+
+	/** Name of the TL-Script function {@link RecordedMails#externalMail(String, String, String, String)}. */
+	private static final String EXTERNAL_MAIL = RecordedMails.PREFIX + "ExternalMail";
+
+	/**
+	 * Invitation script recording the mail with a function requiring the operation
+	 * {@link FunctionOperations#EXTERNAL_COMMUNICATION}, like the shipped script sending the mail.
+	 */
+	private static final String EXTERNAL_INVITATION_SCRIPT =
+		"invitation -> applicationName -> link -> subject -> body -> "
+			+ EXTERNAL_MAIL + "('" + INVITATION_KIND
+			+ "', $invitation.get(`tl.security.selfservice:Invitation#email`), $link, null)";
+
+	/** Name of the TL-Script function sending an invitation. */
+	private static final String SEND_INVITATION = "sendInvitation";
+
+	private static final String SEND = "invitation -> " + SEND_INVITATION + "($invitation)";
+
+	private static final String RESEND = "invitation -> " + InvitationFunctions.RESEND + "($invitation)";
+
+	private static final String READ_EMAIL =
+		"invitation -> $invitation.get(`tl.security.selfservice:Invitation#email`)";
 
 	private final List<Invitation> _invitations = new ArrayList<>();
 
@@ -163,6 +202,175 @@ public class TestInvitationMails extends BasicTestCase {
 		Invitation invitation = invite("three-arguments@example.com");
 		TestInvitationLifecycle.withPublicAddress(PUBLIC_ADDRESS,
 			() -> assertEquals(module.invitationLink(invitation), module.sendInvitation(invitation)));
+	}
+
+	/**
+	 * The invitation mail script runs without access checks: an inviting account holding neither
+	 * {@link FunctionOperations#ADMINISTRATION} nor {@link FunctionOperations#EXTERNAL_COMMUNICATION}
+	 * gets the mail sent, although it cannot call the sending function itself.
+	 */
+	public void testInvitationMailOfAccountWithoutOperation() throws Exception {
+		InvitationModule module = recordingModule(EXTERNAL_INVITATION_SCRIPT, VERIFICATION_SCRIPT, RESET_SCRIPT);
+		String email = "no-operation@example.com";
+		Invitation invitation = invite(email);
+
+		Person inviter;
+		try (Transaction tx = kb().beginTransaction(ResKey.text("Create inviting account"))) {
+			inviter = TestPerson.createPerson("invitingAccount");
+			tx.commit();
+		}
+		try {
+			TestInvitationLifecycle.withPublicAddress(PUBLIC_ADDRESS, () -> {
+				String link = module.invitationLink(invitation);
+				RecordedMails.take();
+				TLContextManager.inPersonContext(inviter, () -> {
+					assertFalse("The inviting account is subject to access checks.",
+						ThreadContext.isSecurityBypassed());
+					assertRefused(EXTERNAL_MAIL + "('direct', '" + email + "', null, null)",
+						FunctionOperations.EXTERNAL_COMMUNICATION);
+					assertRefused("resolveAlias('NoAlias')", FunctionOperations.ADMINISTRATION);
+
+					assertEquals(Boolean.TRUE, module.sendInvitation(invitation));
+				});
+				assertEquals(Arrays.asList(new RecordedMails.Mail(INVITATION_KIND, email, link, null)),
+					RecordedMails.take());
+			});
+		} finally {
+			try (Transaction tx = kb().beginTransaction(ResKey.text("Delete inviting account"))) {
+				TestPerson.deletePersonAndUser(inviter);
+				tx.commit();
+			}
+		}
+	}
+
+	/**
+	 * An account that reads the invitation but may not change it is refused to send it from a
+	 * script evaluated with its access rights; no mail leaves the application.
+	 */
+	public void testSendRefusedWithoutWriteRight() throws Exception {
+		Invitation invitation = invite("read-only@example.com");
+		withAccount("invitationReader", SecuredCalls.READER_ROLE, () -> {
+			RecordedMails.take();
+			assertEquals("read-only@example.com", SecuredCalls.call(READ_EMAIL, invitation));
+
+			SecuredCalls.assertChangeRightRequired(SEND_INVITATION, invitation);
+			SecuredCalls.assertChangeRightRequired(InvitationFunctions.RESEND, invitation);
+
+			assertTrue(RecordedMails.take().isEmpty());
+		});
+	}
+
+	/**
+	 * Renewing an invitation from a script evaluated with the access rights of the current user
+	 * requires the right to change it: an account that only reads it leaves its link valid.
+	 */
+	public void testRenewRequiresWriteRight() throws Exception {
+		Invitation invitation = invite("renew@example.com");
+		String token = invitation.getId();
+		withAccount("invitationRenewReader", SecuredCalls.READER_ROLE,
+			() -> SecuredCalls.assertChangeRightRequired(InvitationFunctions.RENEW, invitation));
+		assertEquals(token, invitation.getId());
+
+		withAccount("invitationRenewWriter", SecuredCalls.WRITER_ROLE,
+			() -> SecuredCalls.call("invitation -> " + InvitationFunctions.RENEW + "($invitation)", invitation));
+		assertFalse(token.equals(invitation.getId()));
+	}
+
+	/**
+	 * Sending an invitation is an effect of the running script: the function is neither free of
+	 * side effects nor evaluated when a script is compiled.
+	 */
+	public void testSendInvitationHasSideEffect() throws Exception {
+		GenericMethod send = (GenericMethod) SearchBuilder.getInstance().getBuilder(SEND_INVITATION).build(null,
+			new SearchExpression[] { SearchExpressionFactory.literal(null) });
+		assertFalse(send.isSideEffectFree());
+		assertFalse(send.canEvaluateAtCompileTime(new Object[] { null }));
+	}
+
+	/**
+	 * An account that may change the invitation sends it from a script evaluated with its access
+	 * rights, although it holds neither {@link FunctionOperations#ADMINISTRATION} nor
+	 * {@link FunctionOperations#EXTERNAL_COMMUNICATION}.
+	 */
+	public void testSendAllowedWithWriteRight() throws Exception {
+		String email = "writable@example.com";
+		Invitation invitation = invite(email);
+		withAccount("invitationWriter", SecuredCalls.WRITER_ROLE, () -> {
+			RecordedMails.take();
+			assertRefused(EXTERNAL_MAIL + "('direct', '" + email + "', null, null)",
+				FunctionOperations.EXTERNAL_COMMUNICATION);
+			assertRefused("resolveAlias('NoAlias')", FunctionOperations.ADMINISTRATION);
+
+			assertEquals(Boolean.TRUE, SecuredCalls.call(SEND, invitation));
+			assertEquals(Boolean.TRUE, SecuredCalls.call(RESEND, invitation));
+
+			List<RecordedMails.Mail> mails = RecordedMails.take();
+			assertEquals(2, mails.size());
+			for (RecordedMails.Mail mail : mails) {
+				assertEquals(INVITATION_KIND, mail.kind());
+				assertEquals(email, mail.to());
+			}
+		});
+	}
+
+	/**
+	 * A script evaluated without access checks sends the invitation for an account that may not
+	 * change it.
+	 */
+	public void testUnsecuredSendIsNotChecked() throws Exception {
+		String email = "unsecured@example.com";
+		Invitation invitation = invite(email);
+		withAccount("invitationUnsecured", SecuredCalls.READER_ROLE, () -> {
+			RecordedMails.take();
+			assertEquals(Boolean.TRUE, SecuredCalls.callUnsecured(SEND, invitation));
+			assertEquals(Boolean.TRUE, SecuredCalls.callUnsecured(RESEND, invitation));
+			assertEquals(2, RecordedMails.take().size());
+		});
+	}
+
+	/**
+	 * Runs the given check as a new account holding the given role on the security root, with the
+	 * public address of the application configured.
+	 */
+	private void withAccount(String name, String role, Runnable check) throws Exception {
+		Person account;
+		try (Transaction tx = kb().beginTransaction(ResKey.text("Create test account"))) {
+			account = TestPerson.createPerson(name);
+			tx.commit();
+		}
+		// The roles of an account are computed for a committed account only.
+		SecuredCalls.assignRole(account, role);
+		try {
+			TestInvitationLifecycle.withPublicAddress(PUBLIC_ADDRESS,
+				() -> TLContextManager.inPersonContext(account, () -> {
+					assertFalse("The account is subject to access checks.", ThreadContext.isSecurityBypassed());
+					check.run();
+				}));
+		} finally {
+			SecuredCalls.removeRole(account, role);
+			try (Transaction tx = kb().beginTransaction(ResKey.text("Delete test account"))) {
+				TestPerson.deletePersonAndUser(account);
+				tx.commit();
+			}
+		}
+	}
+
+	/**
+	 * Asserts that the current user must not evaluate the given script, since it lacks the given
+	 * operation.
+	 */
+	private static void assertRefused(String script, String operation) {
+		try {
+			QueryExecutor.compile(ExprFormat.INSTANCE.getValue("script", script)).execute();
+			fail("The account must not hold the operation '" + operation + "'.");
+		} catch (ConfigurationException ex) {
+			throw new AssertionError(ex);
+		} catch (TopLogicException ex) {
+			assertEquals(
+				com.top_logic.model.search.expr.config.operations.I18NConstants.ERROR_OPERATION_REQUIRED__FUNCTION_OPERATION,
+				ex.getErrorKey().plain());
+			assertTrue(ex.getMessage(), ex.getErrorKey().arguments()[1].toString().contains(operation));
+		}
 	}
 
 	/** The verification mail is written in the language of the invitation. */
@@ -263,7 +471,8 @@ public class TestInvitationMails extends BasicTestCase {
 
 	private static void setScript(InvitationModule.Config config, String property, String script)
 			throws ConfigurationException {
-		config.update(config.descriptor().getProperty(property), ExprFormat.INSTANCE.getValue(property, script));
+		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
+		config.update(descriptor, descriptor.getValueProvider().getValue(property, script));
 	}
 
 	/**
@@ -331,6 +540,10 @@ public class TestInvitationMails extends BasicTestCase {
 				PersonManager.Module.INSTANCE,
 				TLSecurityDeviceManager.Module.INSTANCE,
 				SearchBuilder.Module.INSTANCE,
+				AccessManager.Module.INSTANCE,
+				InitialRolesManager.Module.INSTANCE,
+				SecurityConfigurationService.Module.INSTANCE,
+				BoundHelper.Module.INSTANCE,
 				InvitationModule.Module.INSTANCE));
 	}
 

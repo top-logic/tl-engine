@@ -11,6 +11,7 @@ import java.util.Set;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
@@ -29,17 +30,15 @@ import com.top_logic.layout.react.control.common.TextTone;
 import com.top_logic.layout.react.control.common.TextVariant;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.SingleInput;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.table.AbstractColumnDeclaration;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -48,7 +47,8 @@ import com.top_logic.util.Resources;
  * <p>
  * Either a static {@link Config#getLabel() label} or the value of an {@link Config#getInput() input
  * channel} (rendered through {@link MetaLabelProvider}, updating reactively when the channel
- * changes).
+ * changes). A {@link Config#getValue() value expression} computes the displayed value from the
+ * input instead, e.g. a state of the object on the channel.
  * </p>
  *
  * <p>
@@ -106,18 +106,23 @@ public class TextElement implements UIElement {
 		/** Configuration name for {@link #getTooltip()}. */
 		String TOOLTIP = "tooltip";
 
+		/** Configuration name for {@link #getValue()}. */
+		String VALUE = "value";
+
 		/**
-		 * Static text to display. Ignored when an {@link #getInput() input channel} is set.
+		 * Static text to display. Ignored when an {@link #getInput() input channel} or a
+		 * {@link #getValue() value expression} is set.
 		 */
 		@Name(LABEL)
 		@Nullable
 		ResKey getLabel();
 
 		/**
-		 * Channel whose value is displayed (rendered via {@link MetaLabelProvider}).
+		 * Channel whose value is displayed (rendered via {@link MetaLabelProvider}), or which the
+		 * {@link #getValue() value expression} computes the displayed value from.
 		 *
 		 * <p>
-		 * The {@link #getTooltip() tooltip} sees the value as a variable named after the channel, or
+		 * The {@link #getValue() value expression} and the {@link #getTooltip() tooltip} see the value as a variable named after the channel, or
 		 * by the name given with {@code as}: {@code state as s} names it {@code s}.
 		 * </p>
 		 */
@@ -178,6 +183,30 @@ public class TextElement implements UIElement {
 		TextAppearance getAppearance();
 
 		/**
+		 * The value displayed: a TL-Script expression computing it from the input, e.g. a state of
+		 * the object on the {@link #getInput() input channel}.
+		 *
+		 * <p>
+		 * The expression sees the channel value as a variable and is recomputed together with the
+		 * {@link #getTooltip() tooltip}, whenever the channel takes another value or the object it
+		 * holds changes. The tooltip still sees the channel value, not the result of this
+		 * expression: a pill showing the state of an object explains that state from the object.
+		 * Without an input channel, the expression is a constant displayed in place of the
+		 * {@link #getLabel() label}.
+		 * </p>
+		 *
+		 * <p>
+		 * The result is a text, an internationalized text, or any other value shown by its label;
+		 * a value the model gives a color - a classifier, an object whose type computes the color
+		 * of its instances - is displayed as a pill in that color. Unset, the channel value itself
+		 * is displayed.
+		 * </p>
+		 */
+		@Name(VALUE)
+		@Nullable
+		PolymorphicConfiguration<? extends InputFunction> getValue();
+
+		/**
 		 * The tooltip of the text: a TL-Script expression computing what the user reads when
 		 * pointing at it.
 		 *
@@ -197,8 +226,7 @@ public class TextElement implements UIElement {
 		 */
 		@Name(TOOLTIP)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTooltip();
+		PolymorphicConfiguration<? extends InputFunction> getTooltip();
 	}
 
 	private final ResKey _label;
@@ -215,7 +243,15 @@ public class TextElement implements UIElement {
 
 	private final TextAppearance _appearance;
 
-	private final QueryExecutor _tooltip;
+	private final InputFunction _tooltip;
+
+	private final InputFunction _value;
+
+	/**
+	 * The name of the input, as the {@link Config#getValue() value function} and the
+	 * {@link Config#getTooltip() tooltip function} see it.
+	 */
+	private final List<String> _inputNames;
 
 	/**
 	 * Creates a new {@link TextElement} from configuration.
@@ -229,7 +265,9 @@ public class TextElement implements UIElement {
 		_variant = config.getVariant();
 		_tone = config.getTone();
 		_appearance = config.getAppearance();
-		_tooltip = InputScript.compile(config, Config.TOOLTIP);
+		_tooltip = context.getInstance(config.getTooltip());
+		_value = context.getInstance(config.getValue());
+		_inputNames = _inputRef == null ? List.of() : List.of(_inputRef.getName());
 	}
 
 	@Override
@@ -237,13 +275,15 @@ public class TextElement implements UIElement {
 		if (_inputRef != null) {
 			ViewChannel channel = context.resolveChannel(_inputRef.getChannel());
 			Object value = channel.get();
-			ReactTextControl control = text(context, label(value));
-			control.setColorRole(ReactValueColor.roleOf(value));
+			Object displayed = displayed(value);
+			ReactTextControl control = text(context, label(displayed));
+			control.setColorRole(ReactValueColor.roleOf(displayed));
 			setTooltip(control, value);
 
 			Runnable update = () -> {
 				Object current = channel.get();
-				control.setText(label(current), ReactValueColor.roleOf(current));
+				Object currentDisplayed = displayed(current);
+				control.setText(label(currentDisplayed), ReactValueColor.roleOf(currentDisplayed));
 				setTooltip(control, current);
 			};
 
@@ -257,11 +297,26 @@ public class TextElement implements UIElement {
 
 			return control;
 		}
-		ReactTextControl control = text(context, _label != null ? Resources.getInstance().getString(_label) : "");
+		ReactTextControl control;
+		if (_value != null) {
+			Object displayed = _value.compute(InputValues.NONE);
+			control = text(context, label(displayed));
+			control.setColorRole(ReactValueColor.roleOf(displayed));
+		} else {
+			control = text(context, _label != null ? Resources.getInstance().getString(_label) : "");
+		}
 		if (_tooltip != null) {
-			setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(_tooltip.execute()));
+			setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(_tooltip.compute(InputValues.NONE)));
 		}
 		return control;
+	}
+
+	/**
+	 * The value displayed for the given input value: the result of the {@link Config#getValue()
+	 * value expression}, or the input value itself without one.
+	 */
+	private Object displayed(Object value) {
+		return _value == null ? value : _value.compute(InputValues.of(_inputNames, value));
 	}
 
 	/**
@@ -272,7 +327,8 @@ public class TextElement implements UIElement {
 		if (_tooltip == null) {
 			return;
 		}
-		setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(_tooltip.execute(value)));
+		setTooltipHtml(control,
+			AbstractColumnDeclaration.tooltipHtml(_tooltip.compute(InputValues.of(_inputNames, value))));
 	}
 
 	private static void setTooltipHtml(ReactTextControl control, String html) {

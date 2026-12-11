@@ -12,7 +12,9 @@
 <view>
 	<channels>
 		<!-- The passkey shown (bound by the list). -->
-		<channel name="passkey"/>
+		<channel name="passkey"
+			type="tl.security.passkey:Passkey"
+		/>
 		<!--
 			When the passkey was created and last used, as one line: a sentence split into texts side
 			by side would read with gaps between its words. The dates are written by their label, as a

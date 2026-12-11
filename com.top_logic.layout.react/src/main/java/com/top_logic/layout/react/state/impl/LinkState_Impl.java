@@ -118,6 +118,12 @@ public class LinkState_Impl extends com.top_logic.layout.react.state.impl.Contro
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.LinkState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return LINK_STATE__TYPE;
 	}

@@ -180,7 +180,7 @@ public class ObjectListItems {
 		_newElementChannelName = newElementChannelName;
 		_elementType = elementType;
 		_emptyText = emptyText;
-		_lastInputValues = InputValues.of(inputs);
+		_lastInputValues = AliveValues.of(inputs);
 
 		createNewElementControls(scope);
 	}
@@ -271,7 +271,7 @@ public class ObjectListItems {
 		for (int i = 0; i < _newElementContent.size(); i++) {
 			String segment = NEW_ELEMENT_SEGMENT + i;
 			ViewContext childContext = _templateContext.childContext(segment).withChildSlotPath(segment);
-			ReactControl control = (ReactControl) _newElementContent.get(i).createControl(childContext);
+			ReactControl control = (ReactControl) childContext.createControl(_newElementContent.get(i));
 			_newElementControls.add(control);
 		}
 	}
@@ -312,7 +312,7 @@ public class ObjectListItems {
 	 * </p>
 	 */
 	private boolean showsNewElement() {
-		if (_newElementChannel == null || !InputValues.complete(InputValues.of(_inputs))) {
+		if (_newElementChannel == null || !AliveValues.complete(AliveValues.of(_inputs))) {
 			return false;
 		}
 		return _linkAccess.isExecutable(_newElementChannel.get()).isExecutable();
@@ -340,7 +340,7 @@ public class ObjectListItems {
 		if (_inputs.isEmpty()) {
 			return null;
 		}
-		Object value = InputValues.aliveOrNull(_inputs.get(0).get());
+		Object value = AliveValues.aliveOrNull(_inputs.get(0).get());
 		return value instanceof TLObject object ? object : null;
 	}
 
@@ -351,7 +351,7 @@ public class ObjectListItems {
 	 *        The current list elements, in display order.
 	 */
 	public void showElements(List<Object> elements) {
-		List<Object> inputValues = InputValues.of(_inputs);
+		List<Object> inputValues = AliveValues.of(_inputs);
 		if (!inputValues.equals(_lastInputValues)) {
 			_lastInputValues = inputValues;
 			if (_newElementChannel != null) {

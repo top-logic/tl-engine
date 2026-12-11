@@ -236,9 +236,9 @@ public class TestExcelTransformerWrappers extends AbstractTestExcelTransformer {
         OrgUnit theChild1 = (OrgUnit) theHead.createChild("Abt1", OrgUnitFactory.ELEMENT_NAME_ORG_UNIT);
         OrgUnit theChild2 = (OrgUnit) theHead.createChild("Abt2", OrgUnitFactory.ELEMENT_NAME_ORG_UNIT);
 
-        theHead.setValue(OrgHead.ATTRIBUTE_ORG_ID, "Company");
-        theChild1.setValue(OrgUnit.ATTRIBUTE_ORG_ID, "Abt1");
-        theChild2.setValue(OrgUnit.ATTRIBUTE_ORG_ID, "Abt2");
+        theHead.tUpdateByName(OrgHead.ATTRIBUTE_ORG_ID, "Company");
+        theChild1.tUpdateByName(OrgUnit.ATTRIBUTE_ORG_ID, "Abt1");
+        theChild2.tUpdateByName(OrgUnit.ATTRIBUTE_ORG_ID, "Abt2");
 
         TraversalFactory.traverse(theRoot, theVisitor, TraversalFactory.DEPTH_FIRST);
     }

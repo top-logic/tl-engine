@@ -223,8 +223,7 @@ public final class MailSenderService extends ConfiguredManagedClass<MailSenderSe
 		 * Recommended is a reference to the password by its secret name, so that the password is
 		 * not part of the configuration, e.g. <code>&lt;password name="smtp_pass"/&gt;</code>,
 		 * which the default secret store reads from the environment variable of that name holding
-		 * the plain password. An attribute value is an encrypted password, or a plain password
-		 * with the prefix <code>unencrypted:</code>.
+		 * the plain password.
 		 * </p>
 		 * 
 		 * <p>
@@ -411,10 +410,28 @@ public final class MailSenderService extends ConfiguredManagedClass<MailSenderSe
 
 	@Override
 	protected void shutDown() {
-		ReloadableManager.getInstance().removeReloadable(this);
-		_server = null;
+		try {
+			ReloadableManager.getInstance().removeReloadable(this);
+			_server = null;
+		} finally {
+			try {
+				closeTransports();
+			} finally {
+				super.shutDown();
+			}
+		}
+	}
 
-		super.shutDown();
+	/**
+	 * Closes the pool of connections to the mail server, which ends the connections in it and its
+	 * eviction of idle connections.
+	 */
+	private void closeTransports() {
+		try {
+			_transports.close();
+		} catch (Exception ex) {
+			Logger.error("Cannot close transport connection pool", ex, MailSenderService.class);
+		}
 	}
 
     @Override

@@ -2,7 +2,7 @@
 
 <!--
 	The page TestForwardToView forwards to: an anonymous entry point displaying the parameter "nr"
-	it is handed as query.
+	it is handed as query, below a title in the language of the session.
 -->
 <view>
 	<channels>
@@ -14,5 +14,8 @@
 			query-param="nr"
 		/>
 	</query-bindings>
-	<text input="nr"/>
+	<stack>
+		<text label="test.forwardToView.title"/>
+		<text input="nr"/>
+	</stack>
 </view>

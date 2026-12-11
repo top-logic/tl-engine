@@ -19,6 +19,8 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.annotation.DefaultValueProviderShared;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
@@ -50,7 +52,8 @@ import com.top_logic.layout.react.theme.RoleFills;
 import com.top_logic.layout.table.export.ExcelExportHandler;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.InputsOf;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
@@ -63,9 +66,6 @@ import com.top_logic.layout.view.element.JobStatusElement;
 import com.top_logic.layout.view.job.JobMonitor;
 import com.top_logic.layout.view.job.JobRunner;
 import com.top_logic.layout.view.job.JobStatus;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.table.TableView;
 import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.tool.export.tableview.ExportMonitor;
@@ -176,9 +176,8 @@ public class TableExportCommand implements ViewCommand {
 		 * </p>
 		 */
 		@Name(DOWNLOAD_NAME)
-		@ScriptContextVariables(InputScript.Variables.class)
 		@InputsOf(AbstractTableElement.Config.class)
-		Expr getDownloadName();
+		PolymorphicConfiguration<? extends InputFunction> getDownloadName();
 
 		/**
 		 * The name of the sheet the table is written to.
@@ -294,7 +293,7 @@ public class TableExportCommand implements ViewCommand {
 
 	private final Config _config;
 
-	private final QueryExecutor _downloadName;
+	private final InputFunction _downloadName;
 
 	/**
 	 * Reports a configuration that uses the export as a command of its own.
@@ -311,7 +310,7 @@ public class TableExportCommand implements ViewCommand {
 	 */
 	@CalledByReflection
 	public TableExportCommand(InstantiationContext context, Config config) {
-		this(config);
+		this(context, config, null);
 		context.error("The table export can only be configured as <"
 			+ AbstractTableElement.Config.EXPORT
 			+ "> of a <table>, a <tree-table> or another table element, not as a command of its own.");
@@ -321,8 +320,24 @@ public class TableExportCommand implements ViewCommand {
 	 * Creates the export of a table from its configuration.
 	 */
 	public TableExportCommand(Config config) {
+		this(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config, null);
+	}
+
+	private TableExportCommand(InstantiationContext context, Config config, Void table) {
 		_config = config;
-		_downloadName = InputScript.compile(config, Config.DOWNLOAD_NAME);
+		_downloadName = context.getInstance(config.getDownloadName());
+	}
+
+	/**
+	 * Creates the export of a table from its configuration.
+	 *
+	 * @param context
+	 *        The context creating the configured functions.
+	 * @param config
+	 *        The configuration of the export.
+	 */
+	public static TableExportCommand forTable(InstantiationContext context, Config config) {
+		return new TableExportCommand(context, config, null);
 	}
 
 	/**
@@ -355,7 +370,7 @@ public class TableExportCommand implements ViewCommand {
 	 *        {@link Config#getDownloadName() download name} function.
 	 */
 	public ViewCommand bind(Supplier<? extends TableView<?>> view,
-			Supplier<? extends Map<String, ExcelCellRenderer>> renderers, Supplier<Object[]> inputs) {
+			Supplier<? extends Map<String, ExcelCellRenderer>> renderers, Supplier<InputValues> inputs) {
 		return (context, input) -> export(context, view.get(), renderers.get(), inputs.get());
 	}
 
@@ -379,7 +394,7 @@ public class TableExportCommand implements ViewCommand {
 	 *         with a toolbar.
 	 */
 	public boolean contribute(ViewContext context, ReactControl control, Supplier<? extends TableView<?>> view,
-			Supplier<? extends Map<String, ExcelCellRenderer>> renderers, Supplier<Object[]> inputs) {
+			Supplier<? extends Map<String, ExcelCellRenderer>> renderers, Supplier<InputValues> inputs) {
 		CommandScope scope = context.getScope(CommandScope.class);
 		if (scope == null) {
 			return false;
@@ -403,7 +418,7 @@ public class TableExportCommand implements ViewCommand {
 	 * Exports the given table and hands the file to the user.
 	 */
 	void export(ReactContext context, TableView<?> view, Map<String, ExcelCellRenderer> renderers,
-			Object[] inputs) {
+			InputValues inputs) {
 		TableViewExcelExport export = createExport(renderers);
 		Snapshot snapshot = export.snapshot(view);
 		String downloadName = downloadName(inputs);
@@ -444,10 +459,10 @@ public class TableExportCommand implements ViewCommand {
 	 * The name the file is saved under: what the configured function computes, or the date, the
 	 * default title and the application name - the name the export of a classic table gets.
 	 */
-	private String downloadName(Object[] inputs) {
+	private String downloadName(InputValues inputs) {
 		String name = null;
 		if (_downloadName != null) {
-			Object computed = _downloadName.execute(inputs);
+			Object computed = _downloadName.compute(inputs);
 			if (computed instanceof ResKey key) {
 				name = Resources.getInstance().getString(key);
 			} else if (computed != null) {

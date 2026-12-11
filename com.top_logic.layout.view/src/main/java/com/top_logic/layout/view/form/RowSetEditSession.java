@@ -38,6 +38,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.ValidationResult;
+import com.top_logic.model.security.DeleteRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.TLContext;
@@ -234,7 +235,7 @@ public class RowSetEditSession implements FormParticipant {
 
 	/**
 	 * The persistent object each new row was stored as by the last save, see
-	 * {@link #savedObject(TLObject)}.
+	 * {@link #savedObject(TLObject)}. Filled when the transaction of the save is committed.
 	 */
 	private final Map<TLObject, TLObject> _savedObjects = new IdentityHashMap<>();
 
@@ -1065,7 +1066,14 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
-	 * Checks the write right of every changed row and the right to create every added row.
+	 * Checks the write right of every change the save writes, the right to create every added row
+	 * and the right to delete every removed row the save deletes.
+	 *
+	 * <p>
+	 * The save writes the changes of the rows, of the objects edited with them, and of the buffers
+	 * in their compositions, also of a buffer a confirmed dialog left there, see
+	 * {@link BufferSave#checkApply(List)}.
+	 * </p>
 	 *
 	 * <p>
 	 * A row added to the rows of a persistent owner is created when the form is saved: the user
@@ -1073,26 +1081,56 @@ public class RowSetEditSession implements FormParticipant {
 	 * an attribute of the owner, the right to write that attribute. Rows of a transient owner
 	 * become persistent together with it, where that creation is checked.
 	 * </p>
+	 *
+	 * <p>
+	 * A row removed from the rows of a persistent owner is deleted when the form is saved, if the
+	 * binding {@link RowSetBinding.RemoveMode#DELETE deletes} removed rows: the user needs the right
+	 * to delete it, see {@link DeleteRight#checkDeletePermission(TLObject)}.
+	 * </p>
 	 */
 	@Override
 	public void checkApplyState() {
 		if (_fieldModel == null) {
 			return;
 		}
-		for (CompositionRowModel row : _rowModels) {
-			TLObjectOverlay overlay = row.getRowOverlay();
-			// The values of a new row are not checked attribute by attribute, its creation is.
-			if (!row.isNew() && overlay.isDirty()) {
-				overlay.checkApply();
-			}
-		}
-		for (TLObjectOverlay edited : _editedObjects) {
-			if (isOwnEditedObject(edited) && edited.isDirty()) {
-				edited.checkApply();
-			}
-		}
+		BufferSave.checkApply(storedBuffers());
 		if (!_owner.isTransient()) {
 			checkCreateRights();
+			checkDeleteRights();
+		}
+	}
+
+	/**
+	 * The buffers this session stores: the current rows and the objects edited with them that the
+	 * session stores itself.
+	 */
+	private List<TLObject> storedBuffers() {
+		List<TLObject> result = new ArrayList<>(_fieldModel.getCurrentList());
+		for (TLObjectOverlay edited : _editedObjects) {
+			if (isOwnEditedObject(edited)) {
+				result.add(edited);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Checks the right to delete each removed row, for a binding that deletes removed rows.
+	 *
+	 * <p>
+	 * A row that is a part of another removed row is deleted with that row and is not checked on
+	 * its own: a delete checks the deleted object, not the parts deleted with it.
+	 * </p>
+	 */
+	private void checkDeleteRights() {
+		if (_binding.getRemoveMode() != RowSetBinding.RemoveMode.DELETE) {
+			return;
+		}
+		for (TLObject removed : _removedObjects) {
+			// A row deleted by someone else in the meantime is not deleted by the save.
+			if (removed.tValid() && !isPartOf(removed, _removedObjects, _removedNewObjects)) {
+				DeleteRight.checkDeletePermission(removed);
+			}
 		}
 	}
 
@@ -1189,6 +1227,31 @@ public class RowSetEditSession implements FormParticipant {
 		}
 	}
 
+	/**
+	 * Announces the rows and the objects edited with them, which {@link #persist(Transaction)}
+	 * stores.
+	 *
+	 * <p>
+	 * The editing buffer of the owner gets the rows as the session holds them, with the rows
+	 * adopted since the last change of the membership: the save of the form writes them.
+	 * </p>
+	 */
+	@Override
+	public void announceBuffers(BufferSave save) {
+		if (_fieldModel == null || _owner.isTransient()) {
+			return;
+		}
+		_binding.updateMembership(_owner.object(), _fieldModel.getCurrentList());
+		save.add(storedBuffers(), _owner.base(), rowReference());
+	}
+
+	/**
+	 * The reference of the owner holding the rows, {@code null} for rows no reference holds.
+	 */
+	private TLReference rowReference() {
+		return _binding.getBoundPart() instanceof TLReference reference ? reference : null;
+	}
+
 	@Override
 	public void persist(Transaction tx) {
 		if (_fieldModel == null) {
@@ -1201,38 +1264,42 @@ public class RowSetEditSession implements FormParticipant {
 		}
 
 		// Store the buffers of the rows - changed rows, new rows, and the changes within their
-		// compositions - and build the persisted row list.
-		TLStructuredTypePart boundPart = _binding.getBoundPart();
+		// compositions - and build the persisted row list. The save of the form stores the editing
+		// buffer of the owner through the same BufferSave, which writes the new rows it holds as the
+		// objects created here.
 		List<TLObject> currentList = _fieldModel.getCurrentList();
-		List<TLObject> buffers = new ArrayList<>(currentList);
-		List<TLObjectOverlay> holders = new ArrayList<>();
-		for (TLObjectOverlay edited : _editedObjects) {
-			if (isOwnEditedObject(edited)) {
-				buffers.add(edited);
-			} else {
-				// The editing buffer of the owner, stored by the form: the buffers and new objects of
-				// this session it holds must be the stored objects when the form stores it.
-				holders.add(edited);
-			}
-		}
-		List<TLObject> persistedList = BufferSave.save(buffers, _owner.base(),
-			boundPart instanceof TLReference reference ? reference : null, holders)
+		List<TLObject> persistedList = formSave().store(storedBuffers(), _owner.base(), rowReference())
 			.subList(0, currentList.size());
 
+		// The rows are saved when the outermost transaction is committed.
+		Map<TLObject, TLObject> saved = new IdentityHashMap<>();
 		for (int n = 0; n < currentList.size(); n++) {
 			TLObject row = currentList.get(n);
 			if (EditLevel.isNew(row)) {
-				_savedObjects.put(baseObject(row), persistedList.get(n));
+				saved.put(baseObject(row), persistedList.get(n));
 			}
 		}
+		tx.afterCommit(changes -> _savedObjects.putAll(saved));
 
-		// Write the row set back and apply the binding's remove semantics to orphaned objects.
+		// Apply the binding's remove semantics to orphaned objects.
 		_binding.commit(_owner.object(), persistedList, _originalPersistentObjects);
 	}
 
 	/**
+	 * The {@link BufferSave} of the save of the form this session takes part in.
+	 */
+	private BufferSave formSave() {
+		FormControl form = _owner.form();
+		BufferSave save = form == null ? null : form.bufferSave();
+		if (save == null) {
+			throw new IllegalStateException("The rows of a form are stored by the save of the form.");
+		}
+		return save;
+	}
+
+	/**
 	 * The persistent object the given new object of a row was stored as when the form was saved
-	 * last.
+	 * last. A row is saved when the outermost transaction storing it is committed.
 	 *
 	 * <p>
 	 * A display keyed by the new objects of the rows takes up the stored objects with it - the
@@ -1402,8 +1469,8 @@ public class RowSetEditSession implements FormParticipant {
 	 * <p>
 	 * The row is {@link #checkRowErrors(TLObject) checked} first, then the right to write its
 	 * changes or to create it. A refusal stores nothing and leaves the buffers as they are, so the
-	 * user can correct the row. The buffers are left as they are after the save as well; a
-	 * display showing the stored values starts the session anew.
+	 * user can correct the row, and so does a commit that fails. The buffers are left as they are
+	 * after the save as well; a display showing the stored values starts the session anew.
 	 * </p>
 	 *
 	 * @param row
@@ -1440,15 +1507,17 @@ public class RowSetEditSession implements FormParticipant {
 					.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
 			try {
 				TLObject result = BufferSave.save(List.of(row)).get(0);
+				if (rowModel.isNew()) {
+					// The row is saved when the outermost transaction is committed.
+					TLObject newObject = baseObject(row);
+					tx.afterCommit(changes -> _savedObjects.put(newObject, result));
+				}
 				tx.commit();
 				return result;
 			} finally {
 				tx.rollback();
 			}
 		});
-		if (rowModel.isNew()) {
-			_savedObjects.put(baseObject(row), stored);
-		}
 		return stored;
 	}
 
@@ -1599,6 +1668,27 @@ public class RowSetEditSession implements FormParticipant {
 
 		membershipChanged(currentList);
 		return row;
+	}
+
+	/**
+	 * Whether the current user may remove the given row.
+	 *
+	 * <p>
+	 * When the binding {@link RowSetBinding.RemoveMode#DELETE deletes} removed rows, the save
+	 * deletes the stored object of a removed row, which needs the right to delete it, see
+	 * {@link #checkApplyState()}. A new row stores nothing, a row that is only unlinked keeps its
+	 * object, and the save does not delete a row someone else deleted in the meantime.
+	 * </p>
+	 *
+	 * @param rowObject
+	 *        The row object (the overlay it is edited in).
+	 */
+	public boolean mayRemove(TLObject rowObject) {
+		if (_binding.getRemoveMode() != RowSetBinding.RemoveMode.DELETE) {
+			return true;
+		}
+		TLObject stored = storedObject(rowObject);
+		return stored == null || !stored.tValid() || DeleteRight.mayDelete(stored);
 	}
 
 	/**

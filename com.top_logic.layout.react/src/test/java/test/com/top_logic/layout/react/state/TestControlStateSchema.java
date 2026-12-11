@@ -184,6 +184,7 @@ public class TestControlStateSchema extends TestCase {
 			setHasWarnings(true);
 			setErrorMessage("error");
 			setHidden(true);
+			requestFocus();
 			setCssClass("css");
 		}
 	}
@@ -212,6 +213,7 @@ public class TestControlStateSchema extends TestCase {
 		button.setNavigateUrl("https://example.com/");
 		button.setNavigateNewWindow(true);
 		button.setHidden(true);
+		button.requestFocus();
 		button.setCssClass("css");
 		button.setBadge(new BadgeDisplay("3", false, BadgeRole.ERROR, "3 new"));
 
@@ -515,6 +517,7 @@ public class TestControlStateSchema extends TestCase {
 		// Creates the content of the expanded section.
 		control.attach();
 		control.setHidden(true);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -579,6 +582,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setLabel("Label");
 		control.setIcon(ThemeImage.cssIcon("fas fa-home"));
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -652,6 +656,54 @@ public class TestControlStateSchema extends TestCase {
 		assertFalse(page.containsKey(MenuState.Entry.PAGE__PROP));
 		assertEquals("page:0", ((Map<?, ?>) items.get(1)).get(MenuState.Entry.PAGE__PROP));
 		assertFalse(((Map<?, ?>) items.get(2)).containsKey(MenuState.Entry.PAGE__PROP));
+	}
+
+	/**
+	 * The head of a menu sends name and login name; the login name is left out where it is the
+	 * name, and an identity has no ID.
+	 */
+	public void testMenuEntryIdentity() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.identity("Giulia Ferrante", "gferrante"),
+			MenuEntry.identity("root", "root"),
+			MenuEntry.identity("anna", null)),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		List<?> items = (List<?>) state(control).get(MenuState.ITEMS__PROP);
+		assertEachDeclared(items, MenuState.Entry.class);
+		Map<?, ?> named = (Map<?, ?>) items.get(0);
+		assertEquals("identity", named.get(MenuState.Entry.TYPE__PROP));
+		assertEquals("Giulia Ferrante", named.get(MenuState.Entry.LABEL__PROP));
+		assertEquals("gferrante", named.get(MenuState.Entry.VALUE__PROP));
+		assertFalse(named.containsKey(MenuState.Entry.ID__PROP));
+		assertFalse(((Map<?, ?>) items.get(1)).containsKey(MenuState.Entry.VALUE__PROP));
+		assertFalse(((Map<?, ?>) items.get(2)).containsKey(MenuState.Entry.VALUE__PROP));
+	}
+
+	/**
+	 * An entry with a description sends it; the dark one only where it differs, an entry without
+	 * one sends none.
+	 */
+	public void testMenuEntryDescription() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.item("a", "System").withDescription("Follows the system - Light", "Follows the system - Dark"),
+			MenuEntry.item("b", "Same").withDescription("Same", "Same"),
+			MenuEntry.item("c", "Edit")),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		List<?> items = (List<?>) state(control).get(MenuState.ITEMS__PROP);
+		assertEachDeclared(items, MenuState.Entry.class);
+		Map<?, ?> system = (Map<?, ?>) items.get(0);
+		assertEquals("Follows the system - Light", system.get(MenuState.Entry.DESCRIPTION__PROP));
+		assertEquals("Follows the system - Dark", system.get(MenuState.Entry.DESCRIPTION_DARK__PROP));
+		Map<?, ?> same = (Map<?, ?>) items.get(1);
+		assertEquals("Same", same.get(MenuState.Entry.DESCRIPTION__PROP));
+		assertFalse(same.containsKey(MenuState.Entry.DESCRIPTION_DARK__PROP));
+		assertFalse(((Map<?, ?>) items.get(2)).containsKey(MenuState.Entry.DESCRIPTION__PROP));
 	}
 
 	/**
@@ -743,6 +795,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setClosable(true);
 		control.setActions(List.of(toggle()));
 		control.setCssClass("css");
+		control.requestFocus();
 
 		Map<?, ?> state = state(control);
 		assertDeclared(state, AlertState.class);
@@ -765,6 +818,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setTooltip("<p>Tooltip</p>", null);
 		control.setTooltipText("Tooltip");
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 		control.setResetAction(() -> {
 			// Nothing to reset.
@@ -799,6 +853,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setRole("alert");
 		control.setTooltip("<p>Tooltip</p>", null, false);
 		control.setHidden(false);
+		control.requestFocus();
 
 		Map<?, ?> state = state(control);
 		assertDeclared(state, TextState.class);
@@ -843,6 +898,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setKind(LinkKind.EMAIL);
 		control.setNewWindow(false);
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -865,6 +921,7 @@ public class TestControlStateSchema extends TestCase {
 		ReactCardControl control = new ReactCardControl(createContext(), "Title", CardVariant.ELEVATED,
 			CardPadding.COMPACT, List.of(toggle()), toggle());
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -900,6 +957,7 @@ public class TestControlStateSchema extends TestCase {
 			new ReactToolbarControl(context), List.of(toggle()), toggle());
 		control.setTitle("Other title");
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -929,6 +987,7 @@ public class TestControlStateSchema extends TestCase {
 				// Not navigated.
 			});
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -945,6 +1004,7 @@ public class TestControlStateSchema extends TestCase {
 		ReactProgressControl control = new ReactProgressControl(createContext(), null, null);
 		control.setProgress(Double.valueOf(0.5), "1 / 2");
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -982,6 +1042,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setPlaceholder("placeholder");
 		control.setSubmitListener(value -> {});
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 	}
 

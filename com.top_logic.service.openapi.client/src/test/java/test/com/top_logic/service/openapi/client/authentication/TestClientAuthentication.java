@@ -24,6 +24,8 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.service.openapi.common.authentication.TestOIDCProvider;
 
@@ -33,14 +35,12 @@ import org.apache.hc.core5.http.message.BasicClassicHttpRequest;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -51,6 +51,9 @@ import com.top_logic.service.openapi.client.authentication.http.basic.ClientBasi
 import com.top_logic.service.openapi.client.authentication.oauth.ClientCredentialSecret;
 import com.top_logic.service.openapi.client.registry.ServiceMethodRegistry;
 import com.top_logic.service.openapi.client.registry.impl.call.uri.UriBuilder;
+import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
+import com.top_logic.service.openapi.common.authentication.http.LoginCredentials;
+import com.top_logic.service.openapi.common.authentication.oauth.ClientSecret;
 import com.top_logic.service.openapi.common.authentication.oauth.DefaultURIProvider;
 import com.top_logic.service.openapi.common.authentication.oauth.OpenIDURIProvider;
 
@@ -170,12 +173,9 @@ public class TestClientAuthentication extends TestCase {
 		assertEquals(HEADER + "=" + API_KEY, lastApiRequest().header("Cookie"));
 	}
 
-	public void testAPIKeyAttributeForm() throws Exception {
-		SecurityEnhancer enhancer =
-			enhancer(apiKeyConfig("header", "api-key='" + ConfigurationEncryption.encrypt(API_KEY) + "'", ""));
-
-		assertEquals(200, call(enhancer));
-		assertEquals(API_KEY, lastApiRequest().header(HEADER));
+	public void testAPIKeyAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> parse(apiKeyConfig("header", APIKeySecret.API_KEY + "='" + API_KEY + "'", "")), API_KEY);
 	}
 
 	public void testWriteAPIKeyReference() throws Exception {
@@ -190,29 +190,28 @@ public class TestClientAuthentication extends TestCase {
 		assertEquals(VARIABLE, ((EnvironmentSecretSource.Config) copy.getAPIKey()).getName());
 	}
 
-	public void testWriteAPIKeyLiteralEncrypted() throws Exception {
+	public void testWriteAPIKeyConfiguredSource() throws Exception {
 		ServiceMethodRegistry.Config<?> config =
-			parse(apiKeyConfig("header", "api-key='unencrypted:" + API_KEY + "'", ""));
+			parse(apiKeyConfig("header", "", FixedSecretSource.element(APIKeySecret.API_KEY, API_KEY)));
 
 		String xml = toXML(config);
-		assertFalse("Secret written in plain text: " + xml, xml.contains(API_KEY));
-		assertTrue("Not written as encrypted attribute: " + xml,
-			xml.contains("api-key=\"" + ConfigurationEncryption.AUTHENTICATED_PREFIX));
+		assertTrue("Source not written with its class: " + xml, xml.contains(FixedSecretSource.class.getName()));
+
+		ClientAPIKeySecret copy = (ClientAPIKeySecret) parse(xml).getSecrets().get(DOMAIN);
+		assertEquals(API_KEY, ((FixedSecretSource.Config) copy.getAPIKey()).getValue());
 	}
 
-	public void testBasicAuthAttributeForm() throws Exception {
-		SecurityEnhancer enhancer = enhancer(basicConfig("password='unencrypted:" + PASSWORD + "'", ""));
-
-		assertEquals(200, call(enhancer));
-		assertEquals(basic(USER, PASSWORD), lastApiRequest().header(AUTHORIZATION));
-	}
-
-	public void testBasicAuthEncryptedAttributeForm() throws Exception {
+	public void testBasicAuthConfiguredSource() throws Exception {
 		SecurityEnhancer enhancer =
-			enhancer(basicConfig("password='" + ConfigurationEncryption.encrypt(PASSWORD) + "'", ""));
+			enhancer(basicConfig("", FixedSecretSource.element(LoginCredentials.PASSWORD, PASSWORD)));
 
 		assertEquals(200, call(enhancer));
 		assertEquals(basic(USER, PASSWORD), lastApiRequest().header(AUTHORIZATION));
+	}
+
+	public void testBasicAuthAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> parse(basicConfig(LoginCredentials.PASSWORD + "='" + PASSWORD + "'", "")), PASSWORD);
 	}
 
 	public void testBasicAuthEnvironmentReadAtUse() throws Exception {
@@ -229,7 +228,7 @@ public class TestClientAuthentication extends TestCase {
 	}
 
 	public void testOAuthTokenReused() throws Exception {
-		SecurityEnhancer enhancer = enhancer(oauthConfig(tokenUrlProvider(), clientSecretAttribute()));
+		SecurityEnhancer enhancer = enhancer(oauthConfig(tokenUrlProvider(), fixedClientSecret()));
 
 		assertEquals(200, call(enhancer));
 		assertEquals(200, call(enhancer));
@@ -244,7 +243,7 @@ public class TestClientAuthentication extends TestCase {
 
 	public void testOAuthRenewedAfterMargin() throws Exception {
 		_provider.setTokenLifetime(2);
-		SecurityEnhancer enhancer = enhancer(oauthConfig(tokenUrlProvider(), clientSecretAttribute()));
+		SecurityEnhancer enhancer = enhancer(oauthConfig(tokenUrlProvider(), fixedClientSecret()));
 
 		assertEquals(200, call(enhancer));
 		assertEquals(200, call(enhancer));
@@ -258,7 +257,7 @@ public class TestClientAuthentication extends TestCase {
 	}
 
 	public void testOAuthUnauthorizedFetchesNewToken() throws Exception {
-		SecurityEnhancer enhancer = enhancer(oauthConfig(tokenUrlProvider(), clientSecretAttribute()));
+		SecurityEnhancer enhancer = enhancer(oauthConfig(tokenUrlProvider(), fixedClientSecret()));
 
 		assertEquals(200, call(enhancer));
 		_apiStatus = UNAUTHORIZED;
@@ -283,7 +282,7 @@ public class TestClientAuthentication extends TestCase {
 	public void testOAuthIssuerDiscovery() throws Exception {
 		String provider = "<uri-provider class='" + OpenIDURIProvider.class.getName() + "' open-id-issuer='"
 			+ _provider.getIssuerUrl() + "'/>";
-		SecurityEnhancer enhancer = enhancer(oauthConfig(provider, clientSecretAttribute()));
+		SecurityEnhancer enhancer = enhancer(oauthConfig(provider, fixedClientSecret()));
 
 		assertEquals(200, call(enhancer));
 		assertEquals(1, _provider.getDiscoveryRequestCount());
@@ -303,17 +302,15 @@ public class TestClientAuthentication extends TestCase {
 		assertEquals(VARIABLE, ((NamedSecretSource.Config) copy.getLogin().getPassword()).getName());
 	}
 
-	public void testWriteLiteralEncrypted() throws Exception {
+	public void testWriteConfiguredSource() throws Exception {
 		ServiceMethodRegistry.Config<?> config =
-			parse(oauthConfig(tokenUrlProvider(), clientSecretAttribute()));
+			parse(oauthConfig(tokenUrlProvider(), fixedClientSecret()));
 
 		String xml = toXML(config);
-		assertFalse("Secret written in plain text: " + xml, xml.contains(CLIENT_SECRET));
-		assertTrue("Not written as encrypted attribute: " + xml,
-			xml.contains("password=\"" + ConfigurationEncryption.AUTHENTICATED_PREFIX));
+		assertTrue("Source not written with its class: " + xml, xml.contains(FixedSecretSource.class.getName()));
 
 		ClientCredentialSecret copy = (ClientCredentialSecret) parse(xml).getSecrets().get(DOMAIN);
-		LiteralSecretSource.Config password = (LiteralSecretSource.Config) copy.getClientSecret().getPassword();
+		FixedSecretSource.Config password = (FixedSecretSource.Config) copy.getClientSecret().getPassword();
 		assertEquals(CLIENT_SECRET, password.getValue());
 	}
 
@@ -351,8 +348,10 @@ public class TestClientAuthentication extends TestCase {
 			+ _provider.getTokenEndpointUrl() + "'/>";
 	}
 
-	private static String clientSecretAttribute() {
-		return "<client-secret client-id='" + CLIENT_ID + "' password='unencrypted:" + CLIENT_SECRET + "'/>";
+	private static String fixedClientSecret() {
+		return "<client-secret client-id='" + CLIENT_ID + "'>"
+			+ FixedSecretSource.element(ClientSecret.PASSWORD, CLIENT_SECRET)
+			+ "</client-secret>";
 	}
 
 	private static String environmentPassword() {

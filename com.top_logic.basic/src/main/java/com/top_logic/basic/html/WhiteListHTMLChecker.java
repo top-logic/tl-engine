@@ -155,6 +155,9 @@ class WhiteListHTMLChecker implements HTMLChecker {
 				continue;
 			}
 			String tag = localName(element.normalName());
+			if (isReadOnlyCheckbox(tag, element)) {
+				continue;
+			}
 			checkElementName(tag, element.attr(SafeHTML.TYPE_ATTR));
 			checkAttributes(tag, element);
 		}

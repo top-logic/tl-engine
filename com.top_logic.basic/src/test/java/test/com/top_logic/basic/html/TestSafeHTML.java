@@ -319,6 +319,21 @@ public class TestSafeHTML extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * Test that the check of parsed elements allows the read-only checkbox of a Markdown task list,
+	 * and refuses a checkbox the user can change.
+	 */
+	public void testParsedElementsReadOnlyCheckbox() throws I18NException {
+		_safeHTML.check(Jsoup.parseBodyFragment("<ul><li><input type=\"checkbox\" disabled=\"\" checked=\"\"> done</li></ul>").body());
+		Element editable = Jsoup.parseBodyFragment("<input type=\"checkbox\">").body();
+		try {
+			_safeHTML.check(editable);
+			fail("Not refused: " + editable.html());
+		} catch (I18NException exception) {
+			assertEquals(I18NConstants.INVALID_TAG_NAME.fill("input"), getErrorKey(exception));
+		}
+	}
+
 	/** Test that the check of parsed elements refuses an element that is not allowed. */
 	public void testParsedElementsInvalidTagName() {
 		Element content = Jsoup.parseBodyFragment("<p><" + VIDEO_TAG + "></" + VIDEO_TAG + "></p>").body();

@@ -15,17 +15,17 @@ import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.dnd.DragConfig;
 
 /**
- * Configuration of the {@code <drag>} of a {@link KanbanBoardElement}: that its cards may be
+ * Configuration of the {@code <drag>} of a {@link DataGridElement}: that its cards may be
  * dragged, the {@link #getKind() kind} of such a drag, and when they may be dragged.
  *
  * <p>
- * The {@link #getExecutability() executability} rules decide for the board as a whole over the
+ * The {@link #getExecutability() executability} rules decide for the grid as a whole over the
  * value of the {@link #getInput() input} channel, and are followed live: while they refuse, no card
  * can be dragged. The {@link #getCardExecutability() card executability} rules decide for each card
  * separately, with the card's object as their input.
  * </p>
  */
-public interface KanbanDragConfig extends DragConfig {
+public interface DataGridDragConfig extends DragConfig {
 
 	/** Configuration name for {@link #getCardExecutability()}. */
 	String CARD_EXECUTABILITY = "card-executability";
@@ -36,13 +36,13 @@ public interface KanbanDragConfig extends DragConfig {
 	 *
 	 * <p>
 	 * A script rule sees the card's object as the variable
-	 * {@value ElementAsConfig#DEFAULT_ELEMENT_AS}, or by the name the board gives it with
+	 * {@value ElementAsConfig#DEFAULT_ELEMENT_AS}, or by the name the grid gives it with
 	 * {@value ElementAsConfig#ELEMENT_AS}.
 	 * </p>
 	 *
 	 * <p>
 	 * A card the rules refuse offers no drag. Empty (default) lets every card be dragged while the
-	 * board-wide {@link #getExecutability() executability} allows dragging at all.
+	 * grid-wide {@link #getExecutability() executability} allows dragging at all.
 	 * </p>
 	 */
 	@Name(CARD_EXECUTABILITY)

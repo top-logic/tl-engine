@@ -11,7 +11,7 @@ import com.top_logic.layout.scripting.recorder.ref.ModelName;
 
 /**
  * The {@link ObjectIdentities} of a control displaying several kinds of objects, each kind with
- * ids of its own - e.g. the cards and the columns of a board.
+ * ids of its own - e.g. the cards and the columns of a data grid.
  *
  * <p>
  * The ids of the parts are disjoint, so an id resolves in the part that allocated it. An object

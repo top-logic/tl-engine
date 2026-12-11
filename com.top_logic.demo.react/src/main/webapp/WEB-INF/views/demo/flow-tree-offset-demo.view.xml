@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The column offset of a connection in a compact tree (columnOffset of reactFlowConnection).
+	
+	Both tiles draw the same compact tree: a product with three assemblies, the first of which has
+	a subtree of three levels. In the left tile all assemblies stand in the column next to the
+	product, so the parts of Assembly B and C start below the parts A1 to A3. In the right tile the
+	connection to Assembly A has the column offset 1: Assembly A and its subtree stand one column
+	further out, the line to it is extended, and Assembly B and C with their parts move up beside
+	the subtree of Assembly A, which makes the tree lower.
+-->
+<view>
+	<dashboard id="flow-tree-offset">
+		<tile id="without-offset"
+			row-span="3"
+			width="half"
+		>
+			<panel fill="true">
+				<title>
+					<en>Without column offset</en>
+					<de>Ohne Spaltenversatz</de>
+				</title>
+				<flow-diagram>
+					<inputs/>
+					<createChart><![CDATA[{
+offset = 0;
+node = name -> reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
+root = $node("Product");
+a = $node("Assembly A");
+aParts = list("A1", "A2", "A3").map(n -> list($node($n), $node($n + " part")));
+b = $node("Assembly B");
+bParts = list("B1", "B2").map(n -> $node($n));
+c = $node("Assembly C");
+cParts = list("C1", "C2").map(n -> $node($n));
+reactFlowChart(
+  root: reactFlowPadding(all: 16, content: reactFlowTree(
+    compact: true,
+    nodes: concat(list($root, $a, $b, $c), $aParts.flatten(), $bParts, $cParts),
+    connections: concat(
+      list(
+        reactFlowConnection(parent: $root, child: $a, columnOffset: $offset),
+        reactFlowConnection(parent: $root, child: $b),
+        reactFlowConnection(parent: $root, child: $c)),
+      $aParts.map(p -> list(
+        reactFlowConnection(parent: $a, child: $p[0]),
+        reactFlowConnection(parent: $p[0], child: $p[1]))).flatten(),
+      $bParts.map(p -> reactFlowConnection(parent: $b, child: $p)),
+      $cParts.map(p -> reactFlowConnection(parent: $c, child: $p))))))
+}]]></createChart>
+				</flow-diagram>
+			</panel>
+		</tile>
+		<tile id="with-offset"
+			row-span="3"
+			width="half"
+		>
+			<panel fill="true">
+				<title>
+					<en>Column offset 1 for Assembly A</en>
+					<de>Spaltenversatz 1 für Baugruppe A</de>
+				</title>
+				<flow-diagram>
+					<inputs/>
+					<createChart><![CDATA[{
+offset = 1;
+node = name -> reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
+root = $node("Product");
+a = $node("Assembly A");
+aParts = list("A1", "A2", "A3").map(n -> list($node($n), $node($n + " part")));
+b = $node("Assembly B");
+bParts = list("B1", "B2").map(n -> $node($n));
+c = $node("Assembly C");
+cParts = list("C1", "C2").map(n -> $node($n));
+reactFlowChart(
+  root: reactFlowPadding(all: 16, content: reactFlowTree(
+    compact: true,
+    nodes: concat(list($root, $a, $b, $c), $aParts.flatten(), $bParts, $cParts),
+    connections: concat(
+      list(
+        reactFlowConnection(parent: $root, child: $a, columnOffset: $offset),
+        reactFlowConnection(parent: $root, child: $b),
+        reactFlowConnection(parent: $root, child: $c)),
+      $aParts.map(p -> list(
+        reactFlowConnection(parent: $a, child: $p[0]),
+        reactFlowConnection(parent: $p[0], child: $p[1]))).flatten(),
+      $bParts.map(p -> reactFlowConnection(parent: $b, child: $p)),
+      $cParts.map(p -> reactFlowConnection(parent: $c, child: $p))))))
+}]]></createChart>
+				</flow-diagram>
+			</panel>
+		</tile>
+	</dashboard>
+</view>

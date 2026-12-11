@@ -42,6 +42,16 @@
 				<classifier name="FEEDBACK"/>
 			</enum>
 
+			<!--
+				What a GeneratedDocument is written in: a Markdown or HTML text, shown rendered and
+				exported on demand, or a TL-Script whose file is made when the script is written.
+			-->
+			<enum name="DocumentKind">
+				<classifier name="markdown"/>
+				<classifier name="html"/>
+				<classifier name="script"/>
+			</enum>
+
 			<enum name="InteractionState">
 				<classifier name="PENDING"/>
 				<classifier name="RESOLVED"/>
@@ -700,33 +710,27 @@
 			<!--
 				A document an agent wrote for the user: a text source of a document kind (Markdown, HTML),
 				shown rendered and exported to files on demand, or a TL-Script (kind script) whose file is
-				made when the script is written and stored with it. A part of the conversation it was
-				created in (AgentSession#documents), and read and written by the owner of that conversation
-				alone (tl-ai-core.chatSecurity.config.xml). Generic storage: no table of its own.
+				made when the script is written and stored with it (GeneratedDocuments). A part of the
+				conversation it was created in (AgentSession#documents), and read and written by the owner
+				of that conversation alone (tl-ai-core.chatSecurity.config.xml). Generic storage: no table
+				of its own.
 			-->
 			<class name="GeneratedDocument">
 				<annotations>
-					<id-column value="name"/>
-					<main-properties properties="name,kind,createdAt"/>
-					<document
-						file="file"
-						kind-attribute="kind"
-						name="name"
-						source="source"
-					/>
+					<id-column value="title"/>
+					<main-properties properties="title,kind,createdAt"/>
 				</annotations>
 				<attributes>
 					<!-- The title, without an extension: each export adds its own. -->
-					<property name="name"
+					<property name="title"
 						mandatory="true"
 						type="tl.core:String"
 					/>
-					<!-- The name of a document kind of the service DocumentKinds. -->
-					<property name="kind"
+					<reference name="kind"
 						mandatory="true"
-						type="tl.core:String"
+						type="tl.ai.execution:DocumentKind"
 					/>
-					<!-- The text the document is written in, in the language of its kind. -->
+					<!-- The text the document is written in, in the language of its kind; for kind script the TL-Script. -->
 					<property name="source"
 						type="tl.core:Text"
 					/>

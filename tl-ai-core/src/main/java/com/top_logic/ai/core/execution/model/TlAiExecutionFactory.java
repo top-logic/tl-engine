@@ -182,6 +182,38 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	public static final String PREFERENCE_MEMORY_KIND_CLASSIFIER = MemoryKind.PREFERENCE_CLASSIFIER;
 
 	/**
+	 * Name of the enumeration <code>DocumentKind</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link DocumentKind#TYPE_NAME}.
+	 */
+	@Deprecated
+	public static final String DOCUMENT_KIND_ENUM = DocumentKind.TYPE_NAME;
+
+	/**
+	 * Name of the classifier <code>html</code> in enumeration <code>DocumentKind</code>.
+	 * 
+	 * @deprecated Use {@link DocumentKind#HTML_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String HTML_DOCUMENT_KIND_CLASSIFIER = DocumentKind.HTML_CLASSIFIER;
+
+	/**
+	 * Name of the classifier <code>markdown</code> in enumeration <code>DocumentKind</code>.
+	 * 
+	 * @deprecated Use {@link DocumentKind#MARKDOWN_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String MARKDOWN_DOCUMENT_KIND_CLASSIFIER = DocumentKind.MARKDOWN_CLASSIFIER;
+
+	/**
+	 * Name of the classifier <code>script</code> in enumeration <code>DocumentKind</code>.
+	 * 
+	 * @deprecated Use {@link DocumentKind#SCRIPT_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String SCRIPT_DOCUMENT_KIND_CLASSIFIER = DocumentKind.SCRIPT_CLASSIFIER;
+
+	/**
 	 * Name of the enumeration <code>InteractionState</code> in module {@value #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link InteractionState#TYPE_NAME}.
@@ -656,17 +688,17 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
-	 * Lookup {@link GeneratedDocument#KIND_ATTR} of {@link GeneratedDocument}.
+	 * Lookup {@link GeneratedDocument#FILE_ATTR} of {@link GeneratedDocument}.
 	 */
-	public static com.top_logic.model.TLProperty getKindGeneratedDocumentAttr() {
-		return (com.top_logic.model.TLProperty) getGeneratedDocumentType().getPart(GeneratedDocument.KIND_ATTR);
+	public static com.top_logic.model.TLProperty getFileGeneratedDocumentAttr() {
+		return (com.top_logic.model.TLProperty) getGeneratedDocumentType().getPart(GeneratedDocument.FILE_ATTR);
 	}
 
 	/**
-	 * Lookup {@link GeneratedDocument#NAME_ATTR} of {@link GeneratedDocument}.
+	 * Lookup {@link GeneratedDocument#KIND_ATTR} of {@link GeneratedDocument}.
 	 */
-	public static com.top_logic.model.TLProperty getNameGeneratedDocumentAttr() {
-		return (com.top_logic.model.TLProperty) getGeneratedDocumentType().getPart(GeneratedDocument.NAME_ATTR);
+	public static com.top_logic.model.TLReference getKindGeneratedDocumentAttr() {
+		return (com.top_logic.model.TLReference) getGeneratedDocumentType().getPart(GeneratedDocument.KIND_ATTR);
 	}
 
 	/**
@@ -681,6 +713,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getSourceGeneratedDocumentAttr() {
 		return (com.top_logic.model.TLProperty) getGeneratedDocumentType().getPart(GeneratedDocument.SOURCE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link GeneratedDocument#TITLE_ATTR} of {@link GeneratedDocument}.
+	 */
+	public static com.top_logic.model.TLProperty getTitleGeneratedDocumentAttr() {
+		return (com.top_logic.model.TLProperty) getGeneratedDocumentType().getPart(GeneratedDocument.TITLE_ATTR);
 	}
 
 	/**
@@ -983,6 +1022,46 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	@Deprecated
 	public static com.top_logic.model.TLClassifier getPREFERENCEMemoryKindClassifier() {
 		return MemoryKind.preferenceClassifier();
+	}
+
+	/**
+	 * Lookup the enumeration <code>DocumentKind</code>.
+	 * 
+	 * @deprecated Use {@link DocumentKind#type()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLEnumeration getDocumentKindEnum() {
+		return DocumentKind.type();
+	}
+
+	/**
+	 * Lookup classifier <code>html</code> of enumeration <code>DocumentKind</code>.
+	 * 
+	 * @deprecated Use {@link DocumentKind#htmlClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getHtmlDocumentKindClassifier() {
+		return DocumentKind.htmlClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>markdown</code> of enumeration <code>DocumentKind</code>.
+	 * 
+	 * @deprecated Use {@link DocumentKind#markdownClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getMarkdownDocumentKindClassifier() {
+		return DocumentKind.markdownClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>script</code> of enumeration <code>DocumentKind</code>.
+	 * 
+	 * @deprecated Use {@link DocumentKind#scriptClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getScriptDocumentKindClassifier() {
+		return DocumentKind.scriptClassifier();
 	}
 
 	/**

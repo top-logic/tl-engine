@@ -69,8 +69,6 @@ import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.tools.web.WebSearchHit;
 import com.top_logic.ai.core.tools.web.WebToolsService;
 import com.top_logic.util.TLContextManager;
-import com.top_logic.model.search.document.DocumentKinds;
-import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -233,9 +231,9 @@ public class TestDeepResearchSkill extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 		assertEquals("The report is one document of the conversation.", 1, session.getDocuments().size());
 		GeneratedDocument document = session.getDocuments().get(0);
-		assertEquals(QUESTION, document.getName());
+		assertEquals(QUESTION, document.getTitle());
 		assertEquals(root, document.getOwner());
-		String markdown = DocumentType.ofOrFail(document).source(document);
+		String markdown = document.getSource();
 		for (Topic topic : TOPICS) {
 			assertTrue("The document lists every page the report cites: " + markdown,
 				markdown.contains("](<" + topic.url() + ">)"));
@@ -420,7 +418,6 @@ public class TestDeepResearchSkill extends BasicTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
-				DocumentKinds.Module.INSTANCE,
 				SubagentWorkers.Module.INSTANCE));
 	}
 }

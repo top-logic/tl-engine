@@ -49,12 +49,13 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
+import com.top_logic.ai.core.document.DocumentContent;
+import com.top_logic.ai.core.document.GeneratedDocuments;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
@@ -1942,22 +1943,22 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @param origin
 	 *        The run the document was created in; must not be <code>null</code>. <b>Read on the
 	 *        writer thread</b>, not here - see {@link ExecutionHandle#get()}.
-	 * @param name
+	 * @param title
 	 *        The title of the document.
 	 * @param kind
-	 *        The name of its document kind.
+	 *        Its kind, a classifier of {@link com.top_logic.ai.core.execution.model.DocumentKind}.
 	 * @param content
 	 *        Its source and the file made of it, prepared on the thread of the writer, whose rights
-	 *        a script of the source is run with.
+	 *        a script of the source is run with ({@link GeneratedDocuments#prepare(TLClassifier, String)}).
 	 * @return The external form of the identifier of the stored document, which the caller resolves
 	 *         on its own thread.
-	 * @see GeneratedDocument#create(AgentSession, String, String, DocumentType.Write)
+	 * @see GeneratedDocument#create(AgentSession, String, TLClassifier, DocumentContent)
 	 */
-	public String createDocument(AgentExecution origin, String name, String kind, DocumentType.Write content) {
+	public String createDocument(AgentExecution origin, String title, TLClassifier kind, DocumentContent content) {
 		Objects.requireNonNull(origin, "A document is stored in the session of its run.");
 		return write(() -> {
 			try (Transaction tx = beginTx("Store document")) {
-				GeneratedDocument document = GeneratedDocument.create(origin.getSession(), name, kind, content);
+				GeneratedDocument document = GeneratedDocument.create(origin.getSession(), title, kind, content);
 				tx.commit();
 				return document.tId().asString();
 			}
@@ -1965,26 +1966,26 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * Gives a stored document a new name and content, in its own transaction on the writer thread
-	 * like {@link #createDocument(AgentExecution, String, String, DocumentType.Write)}.
+	 * Gives a stored document a new title and content, in its own transaction on the writer thread
+	 * like {@link #createDocument(AgentExecution, String, TLClassifier, DocumentContent)}.
 	 *
 	 * @param document
 	 *        The document; its kind stays as it is.
-	 * @param name
+	 * @param title
 	 *        Its new title.
 	 * @param content
 	 *        Its new source and the file made of it, prepared for its kind.
 	 * @return Whether the document was changed; <code>false</code> when it was deleted meanwhile.
 	 */
-	public boolean replaceDocument(GeneratedDocument document, String name, DocumentType.Write content) {
+	public boolean replaceDocument(GeneratedDocument document, String title, DocumentContent content) {
 		Objects.requireNonNull(document, "No document to replace.");
 		return write(() -> {
 			if (!document.tValid()) {
 				return Boolean.FALSE;
 			}
 			try (Transaction tx = beginTx("Replace document")) {
-				document.setName(name);
-				DocumentType.ofOrFail(document).store(document, content);
+				document.setTitle(title);
+				GeneratedDocuments.store(document, content);
 				tx.commit();
 				return Boolean.TRUE;
 			}

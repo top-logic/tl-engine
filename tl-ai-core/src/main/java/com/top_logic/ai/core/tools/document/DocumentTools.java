@@ -5,10 +5,11 @@
  */
 package com.top_logic.ai.core.tools.document;
 
-import java.util.Locale;
-
 import com.top_logic.ai.core.agent.PresentationPlace;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.document.DocumentContent;
+import com.top_logic.ai.core.document.DocumentFormat;
+import com.top_logic.ai.core.document.GeneratedDocuments;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
@@ -24,30 +25,25 @@ import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.document.DocumentFormat;
-import com.top_logic.model.search.document.DocumentKind;
-import com.top_logic.model.search.document.DocumentKinds;
-import com.top_logic.model.search.document.DocumentType;
-import com.top_logic.model.search.document.FileView;
-import com.top_logic.model.search.document.ScriptKind;
 import com.top_logic.util.error.TopLogicException;
 
 /**
  * The tool with which an agent writes a document for the user.
  *
  * <p>
- * A document is a source of a document kind ({@link DocumentKinds}), stored as a
- * {@link GeneratedDocument} of the conversation, which only the conversation's owner reads and
- * writes. It is shown beside the conversation ({@link PresentationPlace}), where the user exports
- * it to a file. The agent changes it afterwards with the text-edit tools on its source attribute.
+ * A document is a source of a kind of {@link com.top_logic.ai.core.execution.model.DocumentKind},
+ * stored as a {@link GeneratedDocument} of the conversation, which only the conversation's owner
+ * reads and writes. It is shown beside the conversation ({@link PresentationPlace}), where the user
+ * exports it to a file. The agent changes it afterwards with the text-edit tools on its source attribute.
  * </p>
  *
  * <p>
  * The source of a document of kind <code>script</code> is a TL-Script returning a file. It is run
- * here, read-only and with the rights of the user, by the write rule of the document API
- * ({@link DocumentType#prepare(DocumentKind, String)}); the file is stored with the source, and a
- * script that fails stores nothing.
+ * here, read-only and with the rights of the user, by the write rule of documents
+ * ({@link GeneratedDocuments#prepare(TLClassifier, String)}); the file is stored with the source,
+ * and a script that fails stores nothing.
  * </p>
  *
  * <h2>Why READ</h2>
@@ -118,32 +114,31 @@ public class DocumentTools {
 		mode = ToolMode.READ, group = ToolGroups.WORKSPACE,
 		marking = AnswerMarking.NONE, unavailable = "noPlaceToShow")
 	public String createDocument(
-			@P("Short title in the user's language, e.g. \"Projektbericht\"; an export adds the file extension.") String name,
+			@P("Short title in the user's language, e.g. \"Projektbericht\"; an export adds the file extension.") String title,
 			@P("markdown, html or script.") String kind,
 			@P("The whole document in the language of its kind; for script one TL-Script expression returning the file.") String content,
 			ToolContext context) {
-		if (StringServices.isEmpty(name)) {
-			return "Error: the document needs a name.";
+		if (StringServices.isEmpty(title)) {
+			return "Error: the document needs a title.";
 		}
-		DocumentKinds kinds = DocumentKinds.getInstance();
-		String kindName = kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
-		DocumentKind documentKind = kinds.getKind(kindName);
+		TLClassifier documentKind = GeneratedDocuments.kind(kind);
 		if (documentKind == null) {
-			return "Error: unknown kind '" + kind + "'. Use one of: " + String.join(", ", kinds.getNames()) + ".";
+			return "Error: unknown kind '" + kind + "'. Use one of: "
+				+ String.join(", ", GeneratedDocuments.kindNames()) + ".";
 		}
 		AgentExecution origin = context == null ? null : context.executionHandle().get();
 		if (origin == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return NOT_RECORDED;
 		}
-		DocumentType.Write write;
+		DocumentContent write;
 		try {
-			write = DocumentType.prepare(documentKind, content);
+			write = GeneratedDocuments.prepare(documentKind, content);
 		} catch (TopLogicException ex) {
 			return "Error: nothing was created. " + TLScriptExecutor.messageOf(ex);
 		}
 		String id;
 		try {
-			id = AgentExecutionStore.getInstance().createDocument(origin, name.trim(), kindName, write);
+			id = AgentExecutionStore.getInstance().createDocument(origin, title.trim(), documentKind, write);
 		} catch (RuntimeException ex) {
 			Logger.error("Storing a document failed: " + ex.getMessage(), ex, DocumentTools.class);
 			return "Error: the document could not be stored: " + ex.getMessage();
@@ -153,10 +148,10 @@ public class DocumentTools {
 			context.catchUpWithCommits();
 			document = TidResolver.resolve(id, ReadFilter.of(context).security());
 		} catch (IllegalArgumentException ex) {
-			return "Created the document '" + name + "'. It is kept with this conversation, but cannot be shown: "
+			return "Created the document '" + title + "'. It is kept with this conversation, but cannot be shown: "
 				+ ex.getMessage();
 		}
-		String created = "Created the document '" + name + "' (kind " + kindName + "), object id '"
+		String created = "Created the document '" + title + "' (kind " + documentKind.getName() + "), object id '"
 			+ ReadFilter.idOf(document) + "', source attribute '" + GeneratedDocument.SOURCE_ATTR + "'."
 			+ (write.file() == null ? "" : " " + describe(write.file()));
 		String refusal = PresentationPlace.get().show(document, context);
@@ -167,19 +162,11 @@ public class DocumentTools {
 	}
 
 	/**
-	 * What the agent is told about the file of a script: name, format, size, and what the
-	 * {@link FileView} of its format says about its content.
+	 * What the agent is told about the file of a script: name, format and size.
 	 */
 	static String describe(BinaryData file) {
-		DocumentFormat format = ScriptKind.format(file);
-		StringBuilder result = new StringBuilder("File '").append(file.getName()).append("' (")
-			.append(format.name()).append(", ").append(file.getSize()).append(" bytes).");
-		FileView view = DocumentKinds.getInstance().getFileView(format.name());
-		String content = view == null ? null : view.describe(file);
-		if (content != null) {
-			result.append(' ').append(content);
-		}
-		return result.toString();
+		return "File '" + file.getName() + "' (" + DocumentFormat.ofFile(file).name() + ", " + file.getSize()
+			+ " bytes).";
 	}
 
 }

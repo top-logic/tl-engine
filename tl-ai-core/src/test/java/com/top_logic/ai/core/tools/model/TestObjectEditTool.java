@@ -41,7 +41,6 @@ import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.base.locking.LockService;
-import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
@@ -52,13 +51,13 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.search.document.DocumentKinds;
-import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.ExecutionMode;
+import com.top_logic.ai.core.document.GeneratedDocuments;
+import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.agent.SecurityContext;
@@ -113,7 +112,7 @@ public class TestObjectEditTool extends BasicTestCase {
 
 	private static final String LETTER = "test.objectedit:Letter";
 
-	private static final String REPORT = "test.objectedit:Report";
+	private static final String DOCUMENT = "tl.ai.execution:GeneratedDocument";
 
 	private static final String MEMO = "test.objectedit:Memo";
 
@@ -1013,43 +1012,37 @@ public class TestObjectEditTool extends BasicTestCase {
 
 	/** createObject runs the script of a new document and stores its file with the script. */
 	public void testCreatingADocumentRunsItsScript() {
-		assertSucceeded(create(REPORT, values("name", "Q3", "recipe", "binary(name: \"q3.txt\", data: \"One\")")));
+		assertSucceeded(create(DOCUMENT, values("title", "Q3", "kind", "script",
+			"source", "binary(name: \"q3.txt\", data: \"One\")")));
 
-		TLObject report = only(REPORT, "name", "Q3");
-		assertEquals("binary(name: \"q3.txt\", data: \"One\")", report.tValue(part(report, "recipe")));
-		assertEquals("q3.txt", ((BinaryData) report.tValue(part(report, "file"))).getName());
+		GeneratedDocument report = (GeneratedDocument) only(DOCUMENT, "title", "Q3");
+		assertEquals("binary(name: \"q3.txt\", data: \"One\")", report.getSource());
+		assertEquals("q3.txt", report.getFile().getName());
 	}
 
 	/** A script that fails creates no object. */
 	public void testFailingScriptCreatesNoObject() {
-		int before = instances(REPORT).size();
+		int before = instances(DOCUMENT).size();
 
-		assertRefused(create(REPORT, values("name", "Broken", "recipe", "\"no file\"")), "nothing was created");
+		assertRefused(create(DOCUMENT, values("title", "Broken", "kind", "script", "source", "\"no file\"")),
+			"nothing was created");
 
-		assertEquals(before, instances(REPORT).size());
+		assertEquals(before, instances(DOCUMENT).size());
 	}
 
 	/** The file of a document is made by its script, never given: a value for it is refused. */
 	public void testFileOfADocumentIsNotGiven() {
-		int before = instances(REPORT).size();
+		int before = instances(DOCUMENT).size();
 
-		assertRefused(create(REPORT, values("name", "Given", "recipe", "binary(name: \"a.txt\", data: \"A\")",
-			"file", "a.txt")), "Files cannot be written");
+		assertRefused(create(DOCUMENT, values("title", "Given", "kind", "script",
+			"source", "binary(name: \"a.txt\", data: \"A\")", "file", "a.txt")), "Files cannot be written");
 
-		assertEquals(before, instances(REPORT).size());
+		assertEquals(before, instances(DOCUMENT).size());
 	}
 
 	/** updateObject runs the new script and stores its file; a script that fails changes nothing. */
 	public void testUpdatingTheScriptOfADocumentMakesItsFile() {
-		String source = "binary(name: \"notes.txt\", data: \"One\")";
-		GeneratedDocument document;
-		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			document = TlAiExecutionFactory.getInstance().createGeneratedDocument();
-			document.setName("Notes");
-			document.setKind("script");
-			DocumentType.ofOrFail(document).writeSource(document, source);
-			tx.commit();
-		}
+		GeneratedDocument document = scriptDocument("binary(name: \"notes.txt\", data: \"One\")");
 
 		String changed = "binary(name: \"two.txt\", data: \"Two\")";
 		assertSucceeded(update(document, values(GeneratedDocument.SOURCE_ATTR, changed)));
@@ -1062,6 +1055,33 @@ public class TestObjectEditTool extends BasicTestCase {
 
 		assertRefused(update(document, values(GeneratedDocument.FILE_ATTR, "x.txt")), "Files cannot be written");
 		assertEquals("two.txt", document.getFile().getName());
+	}
+
+	/** A change of the kind writes the source again: a text that becomes a script makes its file. */
+	public void testChangingTheKindOfADocumentRunsItsSource() {
+		GeneratedDocument document = scriptDocument("binary(name: \"notes.txt\", data: \"One\")");
+
+		assertSucceeded(update(document, values(GeneratedDocument.KIND_ATTR, "markdown")));
+		assertNull("A text stores no file.", document.getFile());
+
+		assertSucceeded(update(document, values(GeneratedDocument.KIND_ATTR, "script")));
+		assertEquals("notes.txt", document.getFile().getName());
+
+		assertSucceeded(update(document, values(GeneratedDocument.SOURCE_ATTR, "# Notes",
+			GeneratedDocument.KIND_ATTR, "markdown")));
+		assertRefused(update(document, values(GeneratedDocument.KIND_ATTR, "script")), "nothing was changed");
+		assertEquals("markdown", document.getKind().getName());
+	}
+
+	private static GeneratedDocument scriptDocument(String source) {
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			GeneratedDocument document = TlAiExecutionFactory.getInstance().createGeneratedDocument();
+			document.setTitle("Notes");
+			document.setKind(DocumentKind.scriptClassifier());
+			GeneratedDocuments.writeSource(document, source);
+			tx.commit();
+			return document;
+		}
 	}
 
 	private ToolResult update(TLObject target, Map<String, Object> values) {
@@ -1434,6 +1454,6 @@ public class TestObjectEditTool extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(new TestSuite(TestObjectEditTool.class), ModelService.Module.INSTANCE,
-				LockService.Module.INSTANCE, DocumentKinds.Module.INSTANCE));
+				LockService.Module.INSTANCE));
 	}
 }

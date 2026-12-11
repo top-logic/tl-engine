@@ -40,15 +40,14 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
-import com.top_logic.model.search.document.DocumentKind;
-import com.top_logic.model.search.document.DocumentKinds;
-import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.model.security.HiddenElements;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.LockConflictException;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.document.GeneratedDocuments;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.ToolSecurityException;
@@ -248,10 +247,11 @@ public class ObjectEditTool {
 				+ quoted(withheld) + " of " + nameOf(target) + ". Nothing was changed. Tell the user;"
 				+ " do not try another way to change it.");
 		}
-		DocumentType document = DocumentType.of(target);
-		TLStructuredTypePart fileAttribute = document == null ? null : document.getFileAttribute();
-		boolean writesSource = document != null && parts.containsKey(document.getSourceAttribute());
-		if (writesSource && fileAttribute != null && !security.canWrite(target, fileAttribute)) {
+		GeneratedDocument document = target instanceof GeneratedDocument generated ? generated : null;
+		TLStructuredTypePart fileAttribute = document == null ? null : type.getPart(GeneratedDocument.FILE_ATTR);
+		boolean writesSource = document != null && (parts.containsKey(type.getPart(GeneratedDocument.SOURCE_ATTR))
+			|| parts.containsKey(type.getPart(GeneratedDocument.KIND_ATTR)));
+		if (writesSource && !security.canWrite(target, fileAttribute)) {
 			throw new Denied("Permission denied: your account may not change '" + fileAttribute.getName()
 				+ "' of " + nameOf(target) + ", which its script writes. Nothing was changed. Tell the user;"
 				+ " do not try another way to change it.");
@@ -279,7 +279,7 @@ public class ObjectEditTool {
 				+ " already has these values. Nothing was written.");
 		}
 
-		if (writesSource && fileAttribute != null) {
+		if (writesSource) {
 			// Taken back with the rest when the write is refused; no value of the call.
 			before.put(fileAttribute, snapshot(target.tValue(fileAttribute)));
 		}
@@ -288,7 +288,7 @@ public class ObjectEditTool {
 		Written outcome = writing("updateObject", () -> {
 			written.forEach(target::tUpdate);
 			if (writesSource) {
-				String failure = throughWriteRule(document, target);
+				String failure = throughWriteRule(document);
 				if (failure != null) {
 					before.forEach(target::tUpdate);
 					return new Written(List.of(), failure);
@@ -477,15 +477,6 @@ public class ObjectEditTool {
 	}
 
 	/**
-	 * For a created document, how the user gets to see it: the user asked for a text to read, and a
-	 * document nobody shows stays in a tab the user may never open.
-	 *
-	 * <p>
-	 * A hint rather than showing the document right away: what this call wrote is committed with the
-	 * turn, and the page beside the conversation cannot show an object before that.
-	 * </p>
-	 */
-	/**
 	 * What the write of {@code updateObject} ended with.
 	 *
 	 * @param violations
@@ -498,36 +489,39 @@ public class ObjectEditTool {
 	}
 
 	/**
-	 * Stores the source the given document holds through the write rule of its type, in the
-	 * transaction of the call: a kind that makes a file of its source runs it now, with the rights of
-	 * the run, and the file is stored with the source.
+	 * Stores the source the given document holds through the write rule of documents, in the
+	 * transaction of the call: a document of kind <code>script</code> runs its source now, with the
+	 * rights of the run, and the file is stored with the source.
 	 *
 	 * <p>
-	 * A source that is no plain text (an HTML text of type {@code tl.model.wysiwyg:Html}) stays as
-	 * written: no kind makes a file of it. So does the source of a kind the application does not have.
+	 * A document without a kind stays as written; the constraint of the mandatory kind refuses it.
 	 * </p>
 	 *
 	 * @return Why the rule refused the source, <code>null</code> when it is stored.
 	 */
-	private static String throughWriteRule(DocumentType document, TLObject object) {
-		Object source = object.tValue(document.getSourceAttribute());
-		if (source != null && !(source instanceof CharSequence)) {
-			return null;
-		}
-		DocumentKind kind = DocumentKinds.getInstance().getKind(String.valueOf(document.kindName(object)));
-		if (kind == null || (source == null && !kind.storesFile())) {
+	private static String throughWriteRule(GeneratedDocument document) {
+		if (document.getKind() == null) {
 			return null;
 		}
 		try {
-			document.store(object, DocumentType.prepare(kind, source == null ? null : source.toString()));
+			GeneratedDocuments.writeSource(document, document.getSource());
 			return null;
 		} catch (TopLogicException ex) {
 			return TLScriptExecutor.messageOf(ex);
 		}
 	}
 
+	/**
+	 * For a created document, how the user gets to see it: the user asked for a text to read, and a
+	 * document nobody shows stays in a tab the user may never open.
+	 *
+	 * <p>
+	 * A hint rather than showing the document right away: what this call wrote is committed with the
+	 * turn, and the page beside the conversation cannot show an object before that.
+	 * </p>
+	 */
 	private static String documentHint(TLObject created) {
-		if (DocumentType.of(created) == null) {
+		if (!(created instanceof GeneratedDocument)) {
 			return "";
 		}
 		return " It is a document: to show it to the user, call present with ids [\""
@@ -600,8 +594,6 @@ public class ObjectEditTool {
 		}
 
 		private void create(NewObject planned, TLObject container, TLReference place, ModelSecurity security) {
-			DocumentType document = DocumentType.of(planned.type());
-			TLStructuredTypePart fileAttribute = document == null ? null : document.getFileAttribute();
 			TLObject object = ModelService.getInstance().getFactory().createObject(planned.type(), container);
 			_objects.put(planned, object);
 			_order.add(planned);
@@ -623,14 +615,15 @@ public class ObjectEditTool {
 				}
 			}
 			planned.values().forEach(object::tUpdate);
-			if (document != null) {
-				if (fileAttribute != null && document.storesFile(object)
+			if (object instanceof GeneratedDocument document) {
+				TLStructuredTypePart fileAttribute = planned.type().getPart(GeneratedDocument.FILE_ATTR);
+				if (GeneratedDocuments.storesFile(document.getKind())
 					&& !security.canSetInitial(object, fileAttribute)) {
 					throw new Denied("Permission denied: your account may not set '" + fileAttribute.getName()
 						+ "' of a new '" + qualified(planned.type()) + "', which its script writes. Nothing was"
 						+ " created. Tell the user.");
 				}
-				String failure = throughWriteRule(document, object);
+				String failure = throughWriteRule(document);
 				if (failure != null) {
 					throw new Denied("The script of the new '" + qualified(planned.type()) + "'"
 						+ (planned.place().isEmpty() ? "" : " (" + planned.place() + ")")

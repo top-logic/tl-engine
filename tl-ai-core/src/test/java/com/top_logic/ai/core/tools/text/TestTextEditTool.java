@@ -28,14 +28,14 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.search.document.DocumentKinds;
-import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.ai.core.agent.AgentTuning;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.document.GeneratedDocuments;
+import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.model.Agent;
@@ -349,7 +349,7 @@ public class TestTextEditTool extends BasicTestCase {
 
 		assertContains("Replaced 1 occurrence.", answer);
 		assertEquals("binary(name: \"notes.txt\", data: \"Two\")", document.getSource());
-		assertEquals("Two", text(document.getFile()));
+		assertEquals("Two", text(GeneratedDocuments.file(document)));
 	}
 
 	/** A script that fails after the edit leaves source and file as they were. */
@@ -363,7 +363,7 @@ public class TestTextEditTool extends BasicTestCase {
 			"nothing was changed");
 
 		assertEquals(source, document.getSource());
-		assertEquals("One", text(document.getFile()));
+		assertEquals("One", text(GeneratedDocuments.file(document)));
 	}
 
 	/** An omitted argument is not an empty one: a model that forgot 'newText' must not delete. */
@@ -481,9 +481,9 @@ public class TestTextEditTool extends BasicTestCase {
 	private GeneratedDocument scriptDocument(String source) {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			GeneratedDocument document = TlAiExecutionFactory.getInstance().createGeneratedDocument();
-			document.setName("Notes");
-			document.setKind("script");
-			DocumentType.ofOrFail(document).writeSource(document, source);
+			document.setTitle("Notes");
+			document.setKind(DocumentKind.scriptClassifier());
+			GeneratedDocuments.writeSource(document, source);
 			tx.commit();
 			return document;
 		}
@@ -670,7 +670,6 @@ public class TestTextEditTool extends BasicTestCase {
 		return KBSetup.getSingleKBTest(
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestTextEditTool.class),
-				ModelService.Module.INSTANCE,
-				DocumentKinds.Module.INSTANCE));
+				ModelService.Module.INSTANCE));
 	}
 }

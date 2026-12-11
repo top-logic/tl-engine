@@ -28,7 +28,6 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -39,6 +38,8 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.TaskState;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
+import com.top_logic.ai.core.document.DocumentContent;
+import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.UserMemory;
@@ -151,8 +152,8 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			BinaryData file = BinaryDataFactory.createBinaryData("Hello".getBytes(StandardCharsets.UTF_8),
 				"text/plain", "notes.txt");
-			ownedDocument = GeneratedDocument.create(ownedSession, "Notes", "script",
-				new DocumentType.Write("binary(name: \"notes.txt\", data: \"Hello\")", file));
+			ownedDocument = GeneratedDocument.create(ownedSession, "Notes", DocumentKind.scriptClassifier(),
+				new DocumentContent("binary(name: \"notes.txt\", data: \"Hello\")", file));
 			tx.commit();
 		}
 		HistoryUtils.updateSessionRevision();

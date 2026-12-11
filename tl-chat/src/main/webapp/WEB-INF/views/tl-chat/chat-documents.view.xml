@@ -32,10 +32,10 @@
 			<input channel="chatSession"/>
 		</inputs>
 		<lines>
-			<line attribute="name"/>
+			<line attribute="title"/>
 			<line emphasis="secondary">
 				<value><![CDATA[d -> {
-					format = documentFormatLabel($d);
+					format = aiDocumentFormatLabel($d);
 					created = $d.get(`tl.ai.execution:GeneratedDocument#createdAt`);
 					date = ifElse(isEmpty($created), "", dateFormat("yyyy-MM-dd").format($created));
 					list($format, $date).filter(t -> !isEmpty($t)).join(" - ");
@@ -52,7 +52,7 @@
 					<de>Herunterladen</de>
 				</label>
 				<execute-script>
-					<function><![CDATA[documentExport($document)]]></function>
+					<function><![CDATA[aiDocumentExport($document)]]></function>
 					<with-result>
 						<download/>
 					</with-result>
@@ -81,7 +81,7 @@
 						<de>Dokument löschen</de>
 					</title>
 					<expr><![CDATA[{
-						name = $document.get(`tl.ai.execution:GeneratedDocument#name`);
+						name = $document.get(`tl.ai.execution:GeneratedDocument#title`);
 						{
 							"en": "Delete “" + $name + "”? This cannot be undone.",
 							"de": "„" + $name + "“ löschen? Das lässt sich nicht rückgängig machen."

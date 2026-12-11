@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Creates tl.ai.execution:GeneratedDocument, the document an agent writes for the user, and the
-	composition tl.ai.execution:AgentSession#documents holding the documents of a conversation. The
-	documents use the generic storage, so no table changes.
+	Creates tl.ai.execution:GeneratedDocument, the document an agent writes for the user, the
+	enumeration tl.ai.execution:DocumentKind of its kinds, and the composition
+	tl.ai.execution:AgentSession#documents holding the documents of a conversation. The documents use
+	the generic storage, so no table changes.
 	
 	A database whose automatic model upgrade already created these model elements keeps them: the
 	processors skip what already exists.
@@ -44,19 +45,18 @@
 		/>
 	</dependencies>
 	<processors>
+		<create-enumeration name="tl.ai.execution:DocumentKind"/>
+		<create-classifier name="tl.ai.execution:DocumentKind#markdown"/>
+		<create-classifier name="tl.ai.execution:DocumentKind#html"/>
+		<create-classifier name="tl.ai.execution:DocumentKind#script"/>
 		<create-class name="tl.ai.execution:GeneratedDocument"
 			abstract="false"
 			final="false"
 			without-primary-generalization="true"
 		>
 			<annotations>
-				<id-column value="name"/>
-				<main-properties properties="name,kind,createdAt"/>
-				<document name="name"
-					file="file"
-					kind-attribute="kind"
-					source="source"
-				/>
+				<id-column value="title"/>
+				<main-properties properties="title,kind,createdAt"/>
 			</annotations>
 		</create-class>
 		<add-class-generalizations name="tl.ai.execution:GeneratedDocument">
@@ -64,13 +64,13 @@
 				<generalization type="tl.model:TLObject"/>
 			</generalizations>
 		</add-class-generalizations>
-		<create-property name="tl.ai.execution:GeneratedDocument#name"
+		<create-property name="tl.ai.execution:GeneratedDocument#title"
 			mandatory="true"
 			type="tl.core:String"
 		/>
-		<create-property name="tl.ai.execution:GeneratedDocument#kind"
+		<create-reference name="tl.ai.execution:GeneratedDocument#kind"
 			mandatory="true"
-			type="tl.core:String"
+			type="tl.ai.execution:DocumentKind"
 		/>
 		<create-property name="tl.ai.execution:GeneratedDocument#source"
 			type="tl.core:Text"

@@ -106,28 +106,6 @@
 				/>
 			</attributes>
 		</class>
-		<!-- A document whose source is a script that makes a file, stored with the script. -->
-		<class name="Report">
-			<annotations>
-				<document
-					file="file"
-					kind="script"
-					name="name"
-					source="recipe"
-				/>
-			</annotations>
-			<attributes>
-				<property name="name"
-					type="tl.core:String"
-				/>
-				<property name="recipe"
-					type="tl.core:Text"
-				/>
-				<property name="file"
-					type="tl.core:Binary"
-				/>
-			</attributes>
-		</class>
 		<class name="Cover">
 			<attributes>
 				<property name="text"

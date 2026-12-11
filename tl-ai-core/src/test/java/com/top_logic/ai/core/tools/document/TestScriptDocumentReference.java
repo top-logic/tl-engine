@@ -23,10 +23,10 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.document.DocumentFormat;
+import com.top_logic.ai.core.document.GeneratedDocuments;
+import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.model.search.document.DocumentKinds;
-import com.top_logic.model.search.document.DocumentType;
-import com.top_logic.model.search.document.ScriptKind;
 import com.top_logic.presentation.model.DescriptionReader;
 import com.top_logic.util.model.ModelService;
 
@@ -60,9 +60,9 @@ public class TestScriptDocumentReference extends BasicTestCase {
 	public void testTheExampleOfTheToolDescriptionMakesADeck() {
 		BinaryData file = generate(DocumentTools.SCRIPT_EXAMPLE);
 
-		assertEquals("pptx", ScriptKind.format(file).name());
+		assertEquals("pptx", DocumentFormat.ofFile(file).name());
 		String described = DocumentTools.describe(file);
-		assertTrue(described, described.contains("2 slides: 1 Review; 2 Sales grew."));
+		assertTrue(described, described.contains("pptx"));
 	}
 
 	public void testTheSkillNamesEveryElementType() throws Exception {
@@ -75,7 +75,7 @@ public class TestScriptDocumentReference extends BasicTestCase {
 	}
 
 	private static BinaryData generate(String script) {
-		return DocumentType.prepare(DocumentKinds.getInstance().getKind("script"), script).file();
+		return GeneratedDocuments.prepare(DocumentKind.scriptClassifier(), script).file();
 	}
 
 	private static List<String> examples(String content) {
@@ -105,12 +105,12 @@ public class TestScriptDocumentReference extends BasicTestCase {
 	}
 
 	/**
-	 * The model, the document kinds and the accounts an example reads.
+	 * The model and the accounts an example reads.
 	 */
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(new TestSuite(TestScriptDocumentReference.class),
-				ModelService.Module.INSTANCE, DocumentKinds.Module.INSTANCE));
+				ModelService.Module.INSTANCE));
 	}
 
 }

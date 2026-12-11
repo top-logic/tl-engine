@@ -19,6 +19,8 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.document.DocumentContent;
+import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -34,7 +36,6 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.document.DocumentKinds;
-import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContext;
@@ -64,7 +65,8 @@ public class TestDocumentPane extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 		GeneratedDocument document;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			document = GeneratedDocument.create(session, "Plan", "markdown", new DocumentType.Write("# Plan\n\n- [ ] start", null));
+			document = GeneratedDocument.create(session, "Plan", DocumentKind.markdownClassifier(),
+				DocumentContent.text("# Plan\n\n- [ ] start"));
 			tx.commit();
 		}
 		assertEquals("document", shownAs(document));
@@ -81,7 +83,8 @@ public class TestDocumentPane extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 		GeneratedDocument document;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			document = GeneratedDocument.create(own, "Notes", "markdown", new DocumentType.Write("# Notes", null));
+			document = GeneratedDocument.create(own, "Notes", DocumentKind.markdownClassifier(),
+				DocumentContent.text("# Notes"));
 			tx.commit();
 		}
 		assertFalse(ChatConversationControl.isPartOfOtherSession(document, own));

@@ -53,8 +53,6 @@ import com.top_logic.ai.core.scripting.AIScriptFunctions;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.tools.web.WebSearchHit;
 import com.top_logic.ai.core.tools.web.WebToolsService;
-import com.top_logic.model.search.document.DocumentKinds;
-import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -151,11 +149,11 @@ public class TestHeadlessResearch extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 		assertEquals("The report is kept as one document of the chat.", 1, session.getDocuments().size());
 		GeneratedDocument document = session.getDocuments().get(0);
-		assertEquals(QUESTION, document.getName());
-		assertEquals("markdown", document.getKind());
+		assertEquals(QUESTION, document.getTitle());
+		assertEquals("markdown", document.getKind().getName());
 		assertEquals("The document belongs to the owner, not to the system context it was started in.", root,
 			document.getOwner());
-		String markdown = DocumentType.ofOrFail(document).source(document);
+		String markdown = document.getSource();
 		assertTrue("The footnote of the report: " + markdown, markdown.contains(FACT + "[1]"));
 		assertTrue("The page the report cites is its first source: " + markdown,
 			markdown.contains("1. [Austria subsidy page](<" + URL + ">)"));
@@ -288,7 +286,6 @@ public class TestHeadlessResearch extends BasicTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
-				DocumentKinds.Module.INSTANCE,
 				SubagentWorkers.Module.INSTANCE));
 	}
 }

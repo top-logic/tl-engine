@@ -27,17 +27,18 @@ import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.RunInfoBinding;
+import com.top_logic.ai.core.document.DocumentContent;
+import com.top_logic.ai.core.document.GeneratedDocuments;
 import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.research.ResearchReport;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.document.DocumentTools;
 import com.top_logic.ai.core.tools.model.TidResolver;
 import com.top_logic.ai.core.tools.web.WebFetchTool;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.document.DocumentKind;
-import com.top_logic.model.search.document.DocumentKinds;
-import com.top_logic.model.search.document.DocumentType;
 
 /**
  * The research tools that work on what a run tree read: record a finding, list the findings, read a
@@ -72,9 +73,6 @@ public class FindingTools {
 
 	/** The longest claim. */
 	static final int MAX_CLAIM = 600;
-
-	/** The document kind a research report is kept in. */
-	static final String MARKDOWN = "markdown";
 
 	/**
 	 * Creates a {@link FindingTools}.
@@ -207,10 +205,7 @@ public class FindingTools {
 			return "Error: effort must be quick, standard or deep.";
 		}
 		AgentExecution origin = context == null ? null : context.executionHandle().get();
-		DocumentKind markdown = DocumentKinds.Module.INSTANCE.isActive()
-			? DocumentKinds.getInstance().getKind(MARKDOWN)
-			: null;
-		if (origin == null || markdown == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+		if (origin == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			return "Error: this run keeps no documents. Give the user the report as your answer.";
 		}
 		ResearchReport.Document document = ResearchReport.write(question, report, effort, status, list,
@@ -218,12 +213,13 @@ public class FindingTools {
 		String id;
 		boolean replaced;
 		try {
-			DocumentType.Write write = DocumentType.prepare(markdown, document.markdown());
+			TLClassifier markdown = DocumentKind.markdownClassifier();
+			DocumentContent write = GeneratedDocuments.prepare(markdown, document.markdown());
 			AgentExecutionStore store = AgentExecutionStore.getInstance();
 			GeneratedDocument before = kept(list.reportDocument(), context);
 			replaced = before != null && store.replaceDocument(before, document.name(), write);
 			id = replaced ? list.reportDocument()
-				: store.createDocument(origin, document.name(), MARKDOWN, write);
+				: store.createDocument(origin, document.name(), markdown, write);
 		} catch (RuntimeException ex) {
 			Logger.error("Keeping a research report failed: " + ex.getMessage(), ex, FindingTools.class);
 			return "Error: the report could not be kept: " + ex.getMessage()

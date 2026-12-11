@@ -35,8 +35,6 @@ import com.top_logic.ai.tool.api.RunInfo;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.model.search.document.DocumentKinds;
-import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.Resources;
@@ -109,9 +107,9 @@ public class TestResearchReportDocument extends BasicTestCase {
 		assertTrue(answer, answer.contains("1 cited sources, 1 findings"));
 
 		GeneratedDocument document = theDocument();
-		assertEquals("How much storage was installed in 2025?", document.getName());
-		assertEquals("markdown", document.getKind());
-		String markdown = DocumentType.ofOrFail(document).source(document);
+		assertEquals("How much storage was installed in 2025?", document.getTitle());
+		assertEquals("markdown", document.getKind().getName());
+		String markdown = document.getSource();
 		assertTrue(markdown, markdown.startsWith("# How much storage was installed in 2025?\n"));
 		assertEquals("the question is the title once: " + markdown, 1,
 			markdown.split("How much storage was installed", -1).length - 1);
@@ -134,8 +132,8 @@ public class TestResearchReportDocument extends BasicTestCase {
 
 		assertTrue(answer, answer.startsWith("Replaced the report document of this run"));
 		GeneratedDocument document = theDocument();
-		assertEquals("Twice, again?", document.getName());
-		String markdown = DocumentType.ofOrFail(document).source(document);
+		assertEquals("Twice, again?", document.getTitle());
+		String markdown = document.getSource();
 		assertTrue(markdown, markdown.contains("Second laut Bericht[1]"));
 		assertFalse(markdown, markdown.contains("First"));
 	}
@@ -150,7 +148,7 @@ public class TestResearchReportDocument extends BasicTestCase {
 		String answer = keep(list, "Deleted?", "Second [laut Bericht](" + CITED + ").");
 
 		assertTrue(answer, answer.startsWith("Kept the report as a document"));
-		assertTrue(DocumentType.ofOrFail(theDocument()).source(theDocument()).contains("Second"));
+		assertTrue(theDocument().getSource().contains("Second"));
 	}
 
 	/**
@@ -233,7 +231,6 @@ public class TestResearchReportDocument extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE,
-				DocumentKinds.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE));
 	}
 }

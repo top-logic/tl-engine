@@ -21,9 +21,10 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.document.GeneratedDocuments;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.ToolSecurityException;
@@ -307,9 +308,8 @@ public class TextEditTool {
 		if (!security.canWrite(target, part)) {
 			throw new ToolSecurityException(SimpleBoundCommandGroup.WRITE, typeName(target));
 		}
-		DocumentType document = documentSource(target, part);
-		if (document != null && document.getFileAttribute() != null
-			&& !security.canWrite(target, document.getFileAttribute())) {
+		GeneratedDocument document = documentSource(target, part);
+		if (document != null && !security.canWrite(target, document.tType().getPart(GeneratedDocument.FILE_ATTR))) {
 			throw new ToolSecurityException(SimpleBoundCommandGroup.WRITE, typeName(target));
 		}
 
@@ -333,7 +333,7 @@ public class TextEditTool {
 		if (document != null) {
 			// The write rule of documents: the source of a script is run, and its file stored with it.
 			try {
-				document.writeSource(target, edit.text());
+				GeneratedDocuments.writeSource(document, edit.text());
 			} catch (TopLogicException ex) {
 				return ERROR + "nothing was changed. " + TLScriptExecutor.messageOf(ex);
 			}
@@ -355,12 +355,14 @@ public class TextEditTool {
 	}
 
 	/**
-	 * The document type of the given object when the given attribute is its source, whose writes go
-	 * through {@link DocumentType#writeSource(TLObject, String)}; <code>null</code> otherwise.
+	 * The given object as a document of an agent when the given attribute is its source, whose writes
+	 * go through {@link GeneratedDocuments#writeSource(GeneratedDocument, String)}; <code>null</code>
+	 * otherwise.
 	 */
-	private static DocumentType documentSource(TLObject target, TLStructuredTypePart part) {
-		DocumentType type = DocumentType.of(target);
-		return type != null && type.getSourceAttribute().equals(part) ? type : null;
+	private static GeneratedDocument documentSource(TLObject target, TLStructuredTypePart part) {
+		return target instanceof GeneratedDocument document && GeneratedDocument.SOURCE_ATTR.equals(part.getName())
+			? document
+			: null;
 	}
 
 	/**

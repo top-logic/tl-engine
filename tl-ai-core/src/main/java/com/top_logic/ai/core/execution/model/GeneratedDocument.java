@@ -7,7 +7,9 @@ package com.top_logic.ai.core.execution.model;
 
 import java.util.Date;
 
-import com.top_logic.model.search.document.DocumentType;
+import com.top_logic.ai.core.document.DocumentContent;
+import com.top_logic.ai.core.document.GeneratedDocuments;
+import com.top_logic.model.TLClassifier;
 
 /**
  * Interface for {@link #GENERATED_DOCUMENT_TYPE} business objects.
@@ -27,20 +29,20 @@ public interface GeneratedDocument extends com.top_logic.ai.core.execution.model
 	 *
 	 * @param session
 	 *        The conversation the document was created in.
-	 * @param name
+	 * @param title
 	 *        The title of the document.
 	 * @param kind
-	 *        The name of its document kind.
+	 *        Its kind, a classifier of {@link DocumentKind}.
 	 * @param content
 	 *        Its source and the file made of it, prepared by
-	 *        {@link DocumentType#prepare(com.top_logic.model.search.document.DocumentKind, String)}.
+	 *        {@link GeneratedDocuments#prepare(TLClassifier, String)}.
 	 * @return The new, not yet committed document.
 	 */
-	static GeneratedDocument create(AgentSession session, String name, String kind, DocumentType.Write content) {
+	static GeneratedDocument create(AgentSession session, String title, TLClassifier kind, DocumentContent content) {
 		GeneratedDocument document = TlAiExecutionFactory.getInstance().createGeneratedDocument();
-		document.setName(name);
+		document.setTitle(title);
 		document.setKind(kind);
-		DocumentType.ofOrFail(document).store(document, content);
+		GeneratedDocuments.store(document, content);
 		document.setCreatedAt(new Date());
 		document.setOwner(session.getOwner());
 		session.addDocument(document);

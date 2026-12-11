@@ -1634,7 +1634,7 @@ Then read the style once more for the PDF and the narrow pane: nothing the reade
 4. Compose the HTML in one pass from the constructs that work everywhere. Inline all custom CSS.
 5. Run the self-check above. Fix anything that reads as default.
 6. **Announce the choice.** Before calling `createDocument`, send one short sentence to the reader naming what you're about to make — the aesthetic direction, the format, and (if you have one) a signature touch — and tell them this will take a moment to generate. The tool call and the subsequent page render take a few seconds; this sentence streams immediately and gives the reader something to read while it happens. Examples: *"Alright — an editorial broadside in vermillion-on-cream, with a timeline down the margin and one big bar chart. Give me a moment to put it together."* / *"Making this as a dark KPI dashboard, monospace numerals, one orange status accent — one second while it renders."*
-7. Call `createDocument(name, "html", html)`. `name` is short and human; it names the document and its exports.
+7. Call `createDocument(title, "html", html)`. `title` is short and human; it names the document and its exports.
 8. Answer in one sentence what you made. Direction was already named in step 6 — don't repeat yourself.
 
 ---

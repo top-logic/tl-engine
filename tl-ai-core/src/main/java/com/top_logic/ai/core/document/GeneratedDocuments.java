@@ -174,7 +174,7 @@ public final class GeneratedDocuments {
 	/**
 	 * The source of the given document, the empty text when there is none.
 	 */
-	public static String source(GeneratedDocument document) {
+	private static String source(GeneratedDocument document) {
 		String source = document.getSource();
 		return source == null ? "" : source;
 	}

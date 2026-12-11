@@ -1010,32 +1010,12 @@ public class TestObjectEditTool extends BasicTestCase {
 		return null;
 	}
 
-	/** createObject runs the script of a new document and stores its file with the script. */
-	public void testCreatingADocumentRunsItsScript() {
-		assertSucceeded(create(DOCUMENT, values("title", "Q3", "kind", "script",
-			"source", "binary(name: \"q3.txt\", data: \"One\")")));
-
-		GeneratedDocument report = (GeneratedDocument) only(DOCUMENT, "title", "Q3");
-		assertEquals("binary(name: \"q3.txt\", data: \"One\")", report.getSource());
-		assertEquals("q3.txt", report.getFile().getName());
-	}
-
-	/** A script that fails creates no object. */
-	public void testFailingScriptCreatesNoObject() {
+	/** A document is created by createDocument only, even for an account that may create one. */
+	public void testADocumentIsNotCreatedWithCreateObject() {
 		int before = instances(DOCUMENT).size();
 
-		assertRefused(create(DOCUMENT, values("title", "Broken", "kind", "script", "source", "\"no file\"")),
-			"nothing was created");
-
-		assertEquals(before, instances(DOCUMENT).size());
-	}
-
-	/** The file of a document is made by its script, never given: a value for it is refused. */
-	public void testFileOfADocumentIsNotGiven() {
-		int before = instances(DOCUMENT).size();
-
-		assertRefused(create(DOCUMENT, values("title", "Given", "kind", "script",
-			"source", "binary(name: \"a.txt\", data: \"A\")", "file", "a.txt")), "Files cannot be written");
+		assertRefused(create(DOCUMENT, values("title", "Q3", "kind", "markdown", "source", "# Q3")),
+			"createDocument");
 
 		assertEquals(before, instances(DOCUMENT).size());
 	}

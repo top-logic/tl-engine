@@ -21,7 +21,7 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * TL-Script functions on the documents an agent writes, objects of
- * <code>tl.ai.execution:GeneratedDocument</code>.
+ * {@link GeneratedDocument}.
  *
  * @see GeneratedDocuments
  */
@@ -37,7 +37,7 @@ public class DocumentFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param document
-	 *        A <code>tl.ai.execution:GeneratedDocument</code>.
+	 *        A {@link GeneratedDocument}.
 	 * @param format
 	 *        The format of the file, one of <code>aiDocumentFormats($document)</code>: a Markdown
 	 *        document exports to <code>md</code>, <code>html</code> and <code>pdf</code>, an HTML
@@ -62,7 +62,7 @@ public class DocumentFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param document
-	 *        A <code>tl.ai.execution:GeneratedDocument</code>.
+	 *        A {@link GeneratedDocument}.
 	 * @return The format names, each usable with <code>aiDocumentExport()</code>.
 	 */
 	@Label("Export formats of a document of an agent")
@@ -82,7 +82,7 @@ public class DocumentFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param document
-	 *        A <code>tl.ai.execution:GeneratedDocument</code>.
+	 *        A {@link GeneratedDocument}.
 	 * @param format
 	 *        The format, one of <code>aiDocumentFormats($document)</code>. Without it, the first of
 	 *        these.

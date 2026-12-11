@@ -136,7 +136,7 @@ public final class DocumentPages {
 	/**
 	 * Whether the given HTML is a complete page rather than a fragment.
 	 */
-	public static boolean isPage(String html) {
+	static boolean isPage(String html) {
 		return html.toLowerCase(Locale.ROOT).contains("<html");
 	}
 
@@ -240,7 +240,7 @@ public final class DocumentPages {
 	 * The name of a file of the given format: the name of the document without the characters a
 	 * file system refuses, with the extension of the format.
 	 */
-	public static String fileName(String name, DocumentFormat format) {
+	private static String fileName(String name, DocumentFormat format) {
 		String cleaned = name == null ? "" : name.replaceAll(NOT_IN_FILE_NAME, " ").strip();
 		if (cleaned.isEmpty()) {
 			cleaned = UNNAMED;

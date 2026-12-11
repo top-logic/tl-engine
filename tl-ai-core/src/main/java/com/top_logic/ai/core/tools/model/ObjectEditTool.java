@@ -48,6 +48,7 @@ import com.top_logic.ai.core.agent.LockConflictException;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.document.GeneratedDocuments;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.ToolSecurityException;
@@ -360,8 +361,8 @@ public class ObjectEditTool {
 		+ " Parts nest up to " + MAX_DEPTH + " levels; the whole tree is one call and one approval."
 		+ " To add a part to an object that exists, name that object as 'container'. The answer gives the"
 		+ " identifiers and values of everything created - that IS the confirmation. For values"
-		+ " calculated from other data, use changeData. A document made by a script gets its file from"
-		+ " the script: give the script, never the file. " + ApplicationRefusals.DESCRIPTION
+		+ " calculated from other data, use changeData. A document is created with createDocument, not"
+		+ " here. " + ApplicationRefusals.DESCRIPTION
 		+ " A refusal of the application's rules lists the mandatory attributes of the types concerned"
 		+ " under 'mandatory'.",
 		mode = ToolMode.DATA_WRITE, group = ToolGroups.DATA_WRITE, marking = AnswerMarking.TOOL,
@@ -471,8 +472,7 @@ public class ObjectEditTool {
 		TLObject root = created.of(tree);
 		int count = created.count();
 		return ToolResult.of((count == 1 ? "Created 1 object; use its id to change it further. "
-			: "Created " + count + " objects; use their ids to change them further. ") + SAVED
-			+ documentHint(root) + "\n"
+			: "Created " + count + " objects; use their ids to change them further. ") + SAVED + "\n"
 			+ ReadFilter.marked(ReadFilter.idOf(root), json(created.shown(tree, filter, in))));
 	}
 
@@ -509,23 +509,6 @@ public class ObjectEditTool {
 		} catch (TopLogicException ex) {
 			return TLScriptExecutor.messageOf(ex);
 		}
-	}
-
-	/**
-	 * For a created document, how the user gets to see it: the user asked for a text to read, and a
-	 * document nobody shows stays in a tab the user may never open.
-	 *
-	 * <p>
-	 * A hint rather than showing the document right away: what this call wrote is committed with the
-	 * turn, and the page beside the conversation cannot show an object before that.
-	 * </p>
-	 */
-	private static String documentHint(TLObject created) {
-		if (!(created instanceof GeneratedDocument)) {
-			return "";
-		}
-		return " It is a document: to show it to the user, call present with ids [\""
-			+ ReadFilter.idOf(created) + "\"], where the page offers it.";
 	}
 
 	/**
@@ -615,21 +598,6 @@ public class ObjectEditTool {
 				}
 			}
 			planned.values().forEach(object::tUpdate);
-			if (object instanceof GeneratedDocument document) {
-				TLStructuredTypePart fileAttribute = planned.type().getPart(GeneratedDocument.FILE_ATTR);
-				if (GeneratedDocuments.storesFile(document.getKind())
-					&& !security.canSetInitial(object, fileAttribute)) {
-					throw new Denied("Permission denied: your account may not set '" + fileAttribute.getName()
-						+ "' of a new '" + qualified(planned.type()) + "', which its script writes. Nothing was"
-						+ " created. Tell the user.");
-				}
-				String failure = throughWriteRule(document);
-				if (failure != null) {
-					throw new Denied("The script of the new '" + qualified(planned.type()) + "'"
-						+ (planned.place().isEmpty() ? "" : " (" + planned.place() + ")")
-						+ " failed, so nothing was created: " + failure);
-				}
-			}
 			for (Map.Entry<TLReference, List<NewObject>> parts : planned.parts().entrySet()) {
 				TLReference composition = parts.getKey();
 				for (NewObject part : parts.getValue()) {
@@ -710,6 +678,10 @@ public class ObjectEditTool {
 
 	private static NewObject plan(TLClass type, Map<String, Object> given, Map<TLStructuredTypePart, Object> named,
 			String place, int depth, ModelSecurity security, List<String> problems) {
+		if (TLModelUtil.isGeneralization(TlAiExecutionFactory.getGeneratedDocumentType(), type)) {
+			// A document needs its owner and its chat, which only AgentExecutionStore.createDocument sets.
+			problems.add(at(place, "a document is created with createDocument, not with createObject."));
+		}
 		Map<TLStructuredTypePart, Object> plain = new LinkedHashMap<>();
 		Map<TLReference, Object> compositions = new LinkedHashMap<>();
 		for (Map.Entry<TLStructuredTypePart, Object> entry : named.entrySet()) {

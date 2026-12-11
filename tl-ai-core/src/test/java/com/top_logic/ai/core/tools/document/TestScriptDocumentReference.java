@@ -62,7 +62,9 @@ public class TestScriptDocumentReference extends BasicTestCase {
 
 		assertEquals("pptx", DocumentFormat.ofFile(file).name());
 		String described = DocumentTools.describe(file);
-		assertTrue(described, described.contains("pptx"));
+		assertTrue(described, described.contains("'" + file.getName() + "'"));
+		assertTrue(described, described.contains("(pptx, "));
+		assertTrue(described, described.contains(file.getSize() + " bytes"));
 	}
 
 	public void testTheSkillNamesEveryElementType() throws Exception {

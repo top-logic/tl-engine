@@ -6,6 +6,11 @@
 	(tl.accounts:Person#aiPreferences). A same-path overlay, merged onto the base in dependency order,
 	so tl-layout-view needs no knowledge of this module. The tab stands after the tabs of the account
 	itself and before the connected applications.
+	
+	The connected applications are also shown where the application has an MCP server that runs in
+	the context of the person (mcpSignInAvailable): the person signs in there and revokes the
+	sign-ins, see the overlay of connections.view.xml. The base shows the tab only where a module
+	offers a permission for an access token.
 -->
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<tab-bar config:ref="settings-tabs">
@@ -21,6 +26,11 @@
 					<de>Assistent</de>
 				</label>
 				<view-ref view="tl-ai-core/assistant-settings.view.xml"/>
+			</tab>
+			<tab id="connections"
+				config:operation="update"
+			>
+				<visibility expr="!accessTokenPermissions().isEmpty() or mcpSignInAvailable()"/>
 			</tab>
 		</tabs>
 	</tab-bar>

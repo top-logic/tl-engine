@@ -47,8 +47,10 @@ import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.Flavor;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ScriptFunction1;
+import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -61,6 +63,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.form.WithExpression;
 import com.top_logic.model.search.providers.AttributeValueLocatorByExpression;
 import com.top_logic.model.search.providers.DynamicColumnProviderByExpression;
+import com.top_logic.model.search.providers.IconProviderByExpression;
 import com.top_logic.model.annotate.util.I18NConstants;
 import com.top_logic.model.annotate.util.ToConstraintMessage;
 import com.top_logic.model.search.providers.LabelByExpression;
@@ -1079,6 +1082,47 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_pathUser);
 		assertEquals("a1", provider.getLabel(_a1));
 		assertNull(tooltipExpr.execute(_a1));
+	}
+
+	/**
+	 * R12: Like the label, an icon script is evaluated unsecured: a user holding only Discover on
+	 * an object gets the same icon as a user who may read the attribute the icon is computed from.
+	 */
+	public void testIconScriptUnsecured() throws Exception {
+		IconProviderByExpression.Config config =
+			TypedConfiguration.newConfigItem(IconProviderByExpression.Config.class);
+		config.update(config.descriptor().getProperty("icon"),
+			parse("x -> if($x.get(`TestTLScriptSecurity:PathNode#name`) == 'a1', 'css:fas fa-check', 'css:fas fa-times')"));
+		IconProviderByExpression provider =
+			new IconProviderByExpression(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+
+		becomeUser(PersonManager.getManager().getRoot());
+		ThemeImage readerIcon = provider.getIcon(_a1, Flavor.DEFAULT);
+		assertEquals(ThemeImage.cssIcon("fas fa-check"), readerIcon);
+
+		becomeUser(_pathUser);
+		assertNull("Precondition: the path user holds only Discover on a1.",
+			eval(NAME_SCRIPT, _a1));
+		assertEquals(readerIcon, provider.getIcon(_a1, Flavor.DEFAULT));
+	}
+
+	/**
+	 * R12: A tooltip script reading the same attribute as the icon script of
+	 * {@link #testIconScriptUnsecured()} stays secured and delivers nothing to a user holding only
+	 * Discover.
+	 */
+	public void testTooltipBesideIconScriptSecured() throws Exception {
+		TooltipProviderByExpression.Config<?> config =
+			TypedConfiguration.newConfigItem(TooltipProviderByExpression.Config.class);
+		config.update(config.descriptor().getProperty("tooltip"), parse(NAME_SCRIPT));
+		TooltipProviderByExpression<?> provider =
+			new TooltipProviderByExpression<>(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+
+		becomeUser(PersonManager.getManager().getRoot());
+		assertEquals("a1", provider.getTooltip(_a1));
+
+		becomeUser(_pathUser);
+		assertNull(provider.getTooltip(_a1));
 	}
 
 	private static final String BS_SCRIPT = "x -> $x.get(`TestTLScriptSecurity:PathA#bs`)";

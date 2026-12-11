@@ -13,7 +13,8 @@ import java.util.function.Function;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -58,12 +59,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.annotate.ui.ValueColor;
-import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.SecurityFilterReport;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.impl.ListRowSource;
@@ -124,7 +120,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		String DROPS = "drops";
 
 		/**
-		 * TL-Script expression computing the row objects (a {@link Collection}).
+		 * Function computing the row objects (a {@link Collection}), typically a TL-Script expression.
 		 *
 		 * <p>
 		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
@@ -135,8 +131,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		@Name(ROWS)
 		@Mandatory
 		@NonNullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getRows();
+		PolymorphicConfiguration<? extends InputFunction> getRows();
 
 		/**
 		 * The names of the columns whose values the rows are initially grouped by, outermost group
@@ -214,8 +209,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		 * </p>
 		 */
 		@Name(CREATE_TYPE_EXPR)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getCreateTypeExpr();
+		PolymorphicConfiguration<? extends InputFunction> getCreateTypeExpr();
 
 		/**
 		 * Whether the table tells below its rows how many rows it has.
@@ -271,10 +265,10 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		return new GroupSpec(_config.getGroupBy());
 	}
 
-	private final QueryExecutor _rowsExecutor;
+	private final Function<Object[], Object> _rowsExecutor;
 
 	/** The compiled {@link Config#getCreateTypeExpr()}, {@code null} without one. */
-	private final QueryExecutor _createTypeExpr;
+	private final InputFunction _createTypeExpr;
 
 	/** The compiled {@link Config#getRowClass() row class function}. */
 	private final RowFunction<String> _rowClass;
@@ -294,15 +288,15 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	@CalledByReflection
 	public TableElement(InstantiationContext context, Config config) {
 		super(context, config);
-		_rowsExecutor = InputScript.compile(config, Config.ROWS);
-		_createTypeExpr = InputScript.compile(config, Config.CREATE_TYPE_EXPR);
+		_rowsExecutor = ChannelInputs.evaluator(config.getInputs(), context.getInstance(config.getRows()));
+		_createTypeExpr = context.getInstance(config.getCreateTypeExpr());
 		if (_createTypeExpr != null && config.getCreateType() != null) {
 			context.error("A <table> states its create type either as a fixed type ('" + Config.CREATE_TYPE
 				+ "') or by an expression ('" + Config.CREATE_TYPE_EXPR + "'), not both.");
 		}
-		_rowClass = RowFunction.rowClass(config);
-		_rowRole = RowFunction.rowRole(config);
-		_rowKey = RowFunction.rowKey(config);
+		_rowClass = RowFunction.rowClass(context, config);
+		_rowRole = RowFunction.rowRole(context, config);
+		_rowKey = RowFunction.rowKey(context, config);
 		_drops = compileDrops(context, config.getDrops(), dropConfig -> dropConfig.getTarget().signature());
 		checkRowEdit(context, _drops);
 	}
@@ -332,7 +326,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			() -> ColumnDeclarations.exportRenderers(table.setups()), inputChannels);
 
 		// Refresh the rows when observed objects change or an input channel changes.
-		QueryExecutor rowsExecutor = _rowsExecutor;
+		Function<Object[], Object> rowsExecutor = _rowsExecutor;
 		Function<Object, Object> rowKey = _rowKey.bind(inputChannels);
 		ViewChannel selection =
 			rowKey != null && _config.getSelection() != null ? context.resolveChannel(_config.getSelection()) : null;
@@ -392,7 +386,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		TLClass createType = createType(inputValues);
 		List<TLStructuredType> rowTypes = resolveRowTypes(types, initialRows.rows());
 		TLStructuredType rowType = rowTypes.isEmpty() ? null : rowTypes.get(0);
-		QueryExecutor rowsExecutor = _rowsExecutor;
+		Function<Object[], Object> rowsExecutor = _rowsExecutor;
 		// The row function is handed to the binding before the control it reports its diagnostics to
 		// exists, so the target is filled in below.
 		ReactControl[] diagnosticsTarget = new ReactControl[1];
@@ -434,7 +428,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 */
 	public TLClass createType(Object[] inputValues) {
 		if (_createTypeExpr != null) {
-			Object result = _createTypeExpr.execute(inputValues);
+			Object result = _createTypeExpr.compute(inputValues(inputValues));
 			if (result == null || result instanceof TLClass) {
 				return (TLClass) result;
 			}
@@ -490,11 +484,9 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 *
 	 * @see #applyRowDiagnostics(ReactControl, SecurityFilterReport)
 	 */
-	private static RowsResult executeRows(QueryExecutor rowsExecutor, Object[] channelValues) {
+	private static RowsResult executeRows(Function<Object[], Object> rowsExecutor, Object[] channelValues) {
 		SecurityFilterReport securityReport = new SecurityFilterReport();
-		EvalContext definitions = rowsExecutor.context();
-		definitions.setSecurityReport(securityReport);
-		Object result = rowsExecutor.executeWith(definitions, Args.some(channelValues));
+		Object result = SecurityFilterReport.collect(securityReport, () -> rowsExecutor.apply(channelValues));
 		return new RowsResult(toRows(result), securityReport);
 	}
 
@@ -504,9 +496,9 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 * @param control
 	 *        The control displaying the rows, {@code null} while it is not built yet.
 	 *
-	 * @see #executeRows(QueryExecutor, Object[])
+	 * @see #executeRows(Function, Object[])
 	 */
-	private static Collection<?> refreshRows(QueryExecutor rowsExecutor, Object[] channelValues,
+	private static Collection<?> refreshRows(Function<Object[], Object> rowsExecutor, Object[] channelValues,
 			ReactControl control) {
 		RowsResult result = executeRows(rowsExecutor, channelValues);
 		if (control != null) {

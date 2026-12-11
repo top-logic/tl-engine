@@ -390,7 +390,7 @@ public class TestUnitVisibility extends AbstractModelAccessTest {
 			TypedConfiguration.getConfigurationDescriptor(VisibilityCondition.class));
 		ConfigurationReader reader = new ConfigurationReader(context, descriptors);
 		reader.setSource(CharacterContents.newContent(xml));
-		UnitVisibility result = UnitVisibility.create((VisibilityCondition) reader.read());
+		UnitVisibility result = UnitVisibility.create(context, (VisibilityCondition) reader.read());
 		context.checkErrors();
 		return result;
 	}

@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.table;
 
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
@@ -12,9 +13,7 @@ import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.container.ConfigPart;
-import com.top_logic.layout.view.channel.InputScript;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.table.filter.ComparisonOperator;
 
 /**
@@ -79,8 +78,7 @@ public interface FilterStateConfig extends ConfigPart {
 		@Name(PATTERN)
 		@Mandatory
 		@NonNullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getPattern();
+		PolymorphicConfiguration<? extends InputFunction> getPattern();
 
 		/**
 		 * Whether upper and lower case have to match, too.
@@ -137,8 +135,7 @@ public interface FilterStateConfig extends ConfigPart {
 		@Name(PRIMARY)
 		@Mandatory
 		@NonNullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getPrimary();
+		PolymorphicConfiguration<? extends InputFunction> getPrimary();
 
 		/**
 		 * TL-Script expression computing the upper bound of a comparison against a range, which is
@@ -146,8 +143,7 @@ public interface FilterStateConfig extends ConfigPart {
 		 */
 		@Name(SECONDARY)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getSecondary();
+		PolymorphicConfiguration<? extends InputFunction> getSecondary();
 	}
 
 	/**
@@ -176,8 +172,7 @@ public interface FilterStateConfig extends ConfigPart {
 		@Name(SELECTED)
 		@Mandatory
 		@NonNullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getSelected();
+		PolymorphicConfiguration<? extends InputFunction> getSelected();
 	}
 
 	/**
@@ -205,8 +200,7 @@ public interface FilterStateConfig extends ConfigPart {
 		@Name(ACCEPT)
 		@Mandatory
 		@NonNullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getAccept();
+		PolymorphicConfiguration<? extends InputFunction> getAccept();
 	}
 
 }

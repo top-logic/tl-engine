@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.chat.api;
 
+import java.net.URI;
 import java.util.Set;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
@@ -13,13 +14,18 @@ import com.top_logic.ai.chat.layout.ChatSessionManager;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.PendingApproval;
+import com.top_logic.ai.core.agent.approval.SignInRequest;
+import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentInbox;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
+import com.top_logic.ai.core.mcp.McpServerRegistry;
 
 /**
  * What an account does to its chat runs while they work: answering what a run asks, stopping a run,
@@ -69,7 +75,9 @@ public final class AccountRuns {
 	 * way it comes. The tool of an approval {@link #APPROVED_FOR_SESSION approved for this chat} is
 	 * the tool of the request, and it is added to the run's chat before the waiting thread is let
 	 * go: ending the request unparks the agent mid-turn, and it may call the next tool before this
-	 * call has returned.
+	 * call has returned. An answer to a sign-in request cancels it, whatever it says: a sign-in is
+	 * completed only by {@link #signIn(Person, String, String)} or by the return from the page of
+	 * the service ({@link #startSignIn(Person, String)}).
 	 * </p>
 	 *
 	 * <p>
@@ -118,10 +126,17 @@ public final class AccountRuns {
 				throw new IllegalArgumentException(
 					"Not a decision on approval " + requestId + ": " + response);
 			}
-		} else if (store.pendingRequest(requestId) == null) {
-			return ignoreEnded(requestId);
-		} else if (response == null) {
-			throw new IllegalArgumentException("No answer to question " + requestId + ".");
+		} else {
+			UserInteractionRequest question = store.pendingRequest(requestId);
+			if (question == null) {
+				return ignoreEnded(requestId);
+			}
+			if (question.getSignIn() != null) {
+				return store.end(requestId, InteractionAnswer.cancelled(), null) || ignoreEnded(requestId);
+			}
+			if (response == null) {
+				throw new IllegalArgumentException("No answer to question " + requestId + ".");
+			}
 		}
 
 		Runnable beforeRelease = () -> {
@@ -137,6 +152,150 @@ public final class AccountRuns {
 			return ignoreEnded(requestId);
 		}
 		return true;
+	}
+
+	/**
+	 * Signs the account in with a token at the MCP server of the sign-in request a run of the
+	 * account waits for, and lets the run go on.
+	 *
+	 * <p>
+	 * A refused token leaves the request waiting, so that the person can enter another one. The
+	 * listeners of the store tell the windows of the account that the request ended.
+	 * </p>
+	 *
+	 * @param person
+	 *        The acting account.
+	 * @param requestId
+	 *        The id of the sign-in request.
+	 * @param token
+	 *        The token the person entered. It goes into no log line and no answer.
+	 * @return What came of it. A request of another account is {@link SignInStatus#IGNORED}, exactly
+	 *         like one that does not exist.
+	 * @see McpServerRegistry#signInWithToken(Person, String, String)
+	 */
+	public static SignInStatus signIn(Person person, String requestId, String token) {
+		if (requestId == null || !McpServerRegistry.Module.INSTANCE.isActive()) {
+			return SignInStatus.IGNORED;
+		}
+		PendingInteractionRegistry.Waiting run = PendingInteractionRegistry.findWaiting(person, requestId);
+		UserInteractionRequest request = run == null ? null : run.store().pendingRequest(requestId);
+		SignInRequest signIn = request == null ? null : request.getSignIn();
+		if (signIn == null) {
+			Logger.info("Ignoring sign-in for request " + requestId
+				+ ": no run of this account is waiting for such a request.", AccountRuns.class);
+			return SignInStatus.IGNORED;
+		}
+		switch (McpServerRegistry.getInstance().signInWithToken(person, signIn.server(), token)) {
+			case REJECTED:
+				return SignInStatus.REJECTED;
+			case FAILED:
+				return SignInStatus.FAILED;
+			case ACCEPTED:
+				run.store().end(requestId, signedIn(), null);
+				return SignInStatus.SIGNED_IN;
+		}
+		throw new IllegalStateException("Unknown answer of the token check.");
+	}
+
+	/**
+	 * Starts the sign-in with OAuth at the MCP server of the sign-in request a run of the account
+	 * waits for.
+	 *
+	 * <p>
+	 * The return from the page of the service answers the request. A run that stopped waiting
+	 * meanwhile is left alone; the sign-in stays for its next call.
+	 * </p>
+	 *
+	 * @param person
+	 *        The acting account.
+	 * @param requestId
+	 *        The id of the sign-in request.
+	 * @return What came of it. A request of another account is {@link SignInStart#IGNORED}, exactly
+	 *         like one that does not exist, or one whose sign-in takes a token.
+	 * @see McpServerRegistry#startOAuthSignIn(Person, String, java.util.function.Consumer)
+	 */
+	public static SignInStart startSignIn(Person person, String requestId) {
+		if (requestId == null || !McpServerRegistry.Module.INSTANCE.isActive()) {
+			return SignInStart.IGNORED;
+		}
+		PendingInteractionRegistry.Waiting run = PendingInteractionRegistry.findWaiting(person, requestId);
+		UserInteractionRequest request = run == null ? null : run.store().pendingRequest(requestId);
+		SignInRequest signIn = request == null ? null : request.getSignIn();
+		if (signIn == null || !SignInRequest.METHOD_OAUTH.equals(signIn.method())) {
+			Logger.info("Ignoring the start of a sign-in for request " + requestId
+				+ ": no run of this account is waiting for such a request.", AccountRuns.class);
+			return SignInStart.IGNORED;
+		}
+		URI page;
+		try {
+			page = McpServerRegistry.getInstance().startOAuthSignIn(person, signIn.server(),
+				response -> returned(run, requestId, response));
+		} catch (I18NRuntimeException ex) {
+			Logger.warn("Could not start the sign-in at MCP server '" + signIn.server() + "' for request "
+				+ requestId + ": " + ex.getMessage(), AccountRuns.class);
+			return new SignInStart(null, ex.getErrorKey());
+		}
+		return new SignInStart(page, null);
+	}
+
+	/**
+	 * Ends the given sign-in request, once the browser returned from the page of the service: with
+	 * a sign-in the run goes on, without one the request is cancelled.
+	 */
+	private static void returned(PendingInteractionRegistry.Waiting run, String requestId, String response) {
+		InteractionAnswer answer =
+			UserInteractionRequest.SIGNED_IN.equals(response) ? signedIn() : InteractionAnswer.cancelled();
+		if (!run.store().end(requestId, answer, null)) {
+			Logger.info("Returned from the sign-in for request " + requestId + " with " + response
+				+ ", but no run waits for it any more.", AccountRuns.class);
+		}
+	}
+
+	private static InteractionAnswer signedIn() {
+		return InteractionAnswer.resolved(UserInteractionRequest.SIGNED_IN, null, null, ANSWERED_IN_CHAT);
+	}
+
+	/**
+	 * What came of the start of a sign-in at the page of a service.
+	 *
+	 * @param page
+	 *        The address of the page of the service, which the browser of the person opens;
+	 *        <code>null</code> unless the sign-in started.
+	 * @param failure
+	 *        Why the sign-in did not start, e.g. the authorization server cannot be reached;
+	 *        <code>null</code> unless it failed.
+	 *
+	 * @implNote The answer of {@link AccountRuns#startSignIn(Person, String)}.
+	 */
+	public record SignInStart(URI page, ResKey failure) {
+
+		/** No run of the account waits for such a request. */
+		public static final SignInStart IGNORED = new SignInStart(null, null);
+
+		@Override
+		public String toString() {
+			// Without the address, which holds the state of the login.
+			return "SignInStart(started=" + (page != null) + ", failure=" + failure + ")";
+		}
+	}
+
+	/**
+	 * What came of a sign-in at a service that a running agent asked for.
+	 *
+	 * @implNote The answer of {@link AccountRuns#signIn(Person, String, String)}.
+	 */
+	public enum SignInStatus {
+		/** The token is stored, and the run goes on. */
+		SIGNED_IN,
+
+		/** The server refused the token. Nothing is stored, and the run still waits. */
+		REJECTED,
+
+		/** The server gave no answer. Nothing is stored, and the run still waits. */
+		FAILED,
+
+		/** No run of the account waits for such a request. */
+		IGNORED;
 	}
 
 	private static boolean ignoreEnded(String requestId) {

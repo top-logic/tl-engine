@@ -121,7 +121,7 @@ public class SectionItemElement implements SidebarItemElement {
 		_label = config.getLabel();
 		_icon = config.getIcon();
 		_access = UnitAccess.create(context, config.getAccessControl());
-		_visibility = UnitVisibility.create(config.getVisibility());
+		_visibility = UnitVisibility.create(context, config.getVisibility());
 		_items = new ArrayList<>();
 		for (SidebarItemConfig itemConfig : config.getItems()) {
 			_items.add(context.getInstance(itemConfig));

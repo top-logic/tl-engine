@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.list;
 
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -23,7 +26,6 @@ import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ObservableRule;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
@@ -41,9 +43,12 @@ public class ObjectListScope {
 
 	private final List<ViewChannel> _inputs;
 
-	private final QueryExecutor _link;
+	/** The names of the {@link #_inputs}, as the link / remove functions see them. */
+	private final List<String> _inputNames;
 
-	private final QueryExecutor _remove;
+	private final ItemFunction _link;
+
+	private final ItemFunction _remove;
 
 	private Runnable _newElementReset;
 
@@ -56,18 +61,21 @@ public class ObjectListScope {
 	/**
 	 * Creates an {@link ObjectListScope}.
 	 *
+	 * @param inputRefs
+	 *        The inputs of the list, which name the values the link / remove functions see.
 	 * @param inputs
-	 *        The channels whose values lead the arguments of the link / remove functions, in
-	 *        declaration order.
+	 *        The channels of the given inputs, in declaration order.
 	 * @param link
-	 *        The compiled link function taking the values of the inputs followed by the element, or
-	 *        {@code null} when the list has no link function configured.
+	 *        The link function taking the values of the inputs and the element, or {@code null}
+	 *        when the list has no link function configured.
 	 * @param remove
-	 *        The compiled remove function taking the values of the inputs followed by the element,
-	 *        or {@code null} when the list has no remove function configured.
+	 *        The remove function taking the values of the inputs and the element, or {@code null}
+	 *        when the list has no remove function configured.
 	 */
-	public ObjectListScope(List<ViewChannel> inputs, QueryExecutor link, QueryExecutor remove) {
+	public ObjectListScope(List<InputRef> inputRefs, List<ViewChannel> inputs, ItemFunction link,
+			ItemFunction remove) {
 		_inputs = inputs;
+		_inputNames = InputRef.names(inputRefs);
 		_link = link;
 		_remove = remove;
 	}
@@ -193,11 +201,11 @@ public class ObjectListScope {
 			throw new TopLogicException(I18NConstants.ERROR_NO_LINK_FUNCTION);
 		}
 		Object[] arguments = arguments(element);
-		if (!InputValues.complete(Arrays.asList(arguments).subList(0, _inputs.size()))) {
+		if (!AliveValues.complete(Arrays.asList(arguments).subList(0, _inputs.size()))) {
 			throw new TopLogicException(I18NConstants.ERROR_MISSING_INPUT_VALUE);
 		}
 		return inTransaction(I18NConstants.ADDED_LIST_ELEMENT__ELEMENT.fill(label(element)),
-			() -> _link.execute(arguments));
+			() -> _link.apply(inputValues(arguments), arguments[_inputs.size()]));
 	}
 
 	/**
@@ -224,7 +232,7 @@ public class ObjectListScope {
 		}
 		Object[] arguments = arguments(element);
 		return inTransaction(I18NConstants.REMOVED_LIST_ELEMENT__ELEMENT.fill(label(element)),
-			() -> _remove.execute(arguments));
+			() -> _remove.apply(inputValues(arguments), arguments[_inputs.size()]));
 	}
 
 	/**
@@ -232,7 +240,14 @@ public class ObjectListScope {
 	 * declaration order, and the element behind them.
 	 */
 	private Object[] arguments(Object element) {
-		return InputValues.alive(ChannelInputs.arguments(_inputs, element));
+		return AliveValues.alive(ChannelInputs.arguments(_inputs, element));
+	}
+
+	/**
+	 * The values of the inputs among the given {@link #arguments(Object) arguments}.
+	 */
+	private InputValues inputValues(Object[] arguments) {
+		return InputValues.of(_inputNames, Arrays.copyOf(arguments, _inputs.size()));
 	}
 
 	private static String label(Object element) {

@@ -22,7 +22,10 @@ import java.util.function.Supplier;
 
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.config.container.ConfigPart;
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
@@ -97,9 +100,6 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.SecurityFilterReport;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
@@ -269,8 +269,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * </p>
 		 */
 		@Name(TYPES_EXPR)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTypesExpr();
+		PolymorphicConfiguration<? extends InputFunction> getTypesExpr();
 
 		/**
 		 * The columns to display, in display order.
@@ -383,8 +382,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		@Name(ROW_EDITABLE)
 		@Nullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getRowEditable();
+		PolymorphicConfiguration<? extends ItemFunction> getRowEditable();
 
 		/**
 		 * Optional {@link ViewChannel} to write the selected row object(s) to.
@@ -834,8 +832,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * </p>
 		 */
 		@Name(EXPR)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getExpr();
+		PolymorphicConfiguration<? extends InputFunction> getExpr();
 
 		/**
 		 * The criterion written in the form of the column's filter, as an alternative to the value
@@ -944,7 +941,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	private final TableExportCommand _export;
 
 	/** The compiled {@link Config#getTypesExpr()}, {@code null} for a table with fixed types. */
-	private final QueryExecutor _typesExpr;
+	private final InputFunction _typesExpr;
+
+	/** The names of the {@link Config#getInputs() inputs}, which name the values the functions of the table see. */
+	private final List<String> _inputNames;
 
 	/** The compiled {@link Config#getRowEditable() row condition of the edit}. */
 	private final RowFunction<Boolean> _rowEditable;
@@ -983,17 +983,17 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * @param inverted
 	 *        Whether the column accepts exactly the rows the criterion does not select.
 	 */
-	private record CompiledCriterion(String column, QueryExecutor value, FilterStateTemplate state,
+	private record CompiledCriterion(String column, InputFunction value, FilterStateTemplate state,
 			boolean inverted) {
 
 		/**
 		 * The criterion selected by the given input values.
 		 */
-		DeclaredFilters.Criterion evaluate(Object[] arguments) {
+		DeclaredFilters.Criterion evaluate(InputValues inputs) {
 			if (state != null) {
-				return new DeclaredFilters.Criterion.State(column, state.evaluate(arguments), inverted);
+				return new DeclaredFilters.Criterion.State(column, state.evaluate(inputs), inverted);
 			}
-			return new DeclaredFilters.Criterion.Value(column, value.execute(arguments), inverted);
+			return new DeclaredFilters.Criterion.Value(column, value.compute(inputs), inverted);
 		}
 	}
 
@@ -1025,11 +1025,12 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		}
 
 		TableExportCommand.Config export = config.getExport();
-		_export = export == null ? null : new TableExportCommand(export);
+		_export = export == null ? null : TableExportCommand.forTable(context, export);
 
-		_rowEditable = RowFunction.compile(config, Config.ROW_EDITABLE, SearchExpression::isTrue);
+		_rowEditable = RowFunction.compile(context, config, Config.ROW_EDITABLE, SearchExpression::isTrue);
 
-		_typesExpr = InputScript.compile(config, Config.TYPES_EXPR);
+		_inputNames = InputRef.names(config.getInputs());
+		_typesExpr = context.getInstance(config.getTypesExpr());
 		if (_typesExpr != null && !config.getTypes().isEmpty()) {
 			context.error("A <" + tagName() + "> states its types either as fixed types ('" + Config.TYPES
 				+ "') or by an expression ('" + Config.TYPES_EXPR + "'), not both.");
@@ -1485,7 +1486,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (_export == null) {
 			return;
 		}
-		if (!_export.contribute(context, control, view, renderers, () -> ChannelInputs.arguments(inputChannels))) {
+		InputValues inputValues = ChannelInputs.values(_config.getInputs(), inputChannels);
+		if (!_export.contribute(context, control, view, renderers, () -> inputValues)) {
 			_log.info("The <" + Config.EXPORT + "> of a <" + tagName() + "> needs an enclosing element with a "
 				+ "toolbar, e.g. a <panel>, to be offered.");
 		}
@@ -1657,11 +1659,12 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (_presets.isEmpty()) {
 			return List.of();
 		}
+		InputValues inputs = inputValues(arguments);
 		List<DeclaredFilters.Declaration> declarations = new ArrayList<>(_presets.size());
 		for (CompiledPreset preset : _presets) {
 			List<DeclaredFilters.Criterion> criteria = new ArrayList<>(preset.criteria().size());
 			for (CompiledCriterion criterion : preset.criteria()) {
-				criteria.add(criterion.evaluate(arguments));
+				criteria.add(criterion.evaluate(inputs));
 			}
 			declarations.add(new DeclaredFilters.Declaration(preset.id(), preset.label(), criteria,
 				preset.cssClass(), preset.counted()));
@@ -1705,7 +1708,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * Compiles the criterion expressions of the configured presets, so that building the table only
 	 * has to evaluate them.
 	 */
-	private static List<CompiledPreset> compilePresets(Log log, PresetsConfig presetsConfig) {
+	private static List<CompiledPreset> compilePresets(InstantiationContext log, PresetsConfig presetsConfig) {
 		if (presetsConfig == null) {
 			return List.of();
 		}
@@ -1739,9 +1742,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * filter - exactly one of the two, so a criterion declaring both or neither is reported and
 	 * dropped.
 	 */
-	private static CompiledCriterion compileCriterion(Log log, PresetConfig presetConfig,
+	private static CompiledCriterion compileCriterion(InstantiationContext log, PresetConfig presetConfig,
 			CriterionConfig criterionConfig) {
-		Expr expr = criterionConfig.getExpr();
+		PolymorphicConfiguration<? extends InputFunction> expr = criterionConfig.getExpr();
 		List<FilterStateConfig> states = criterionConfig.getStates();
 		if (states.size() > 1) {
 			log.error(criterion(presetConfig, criterionConfig) + " declares " + states.size()
@@ -1756,8 +1759,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			return null;
 		}
 		return new CompiledCriterion(criterionConfig.getColumn(),
-			InputScript.compile(criterionConfig, CriterionConfig.EXPR),
-			state == null ? null : FilterStateTemplate.compile(state),
+			log.getInstance(expr),
+			state == null ? null : FilterStateTemplate.compile(log, state),
 			criterionConfig.getInverted());
 	}
 
@@ -1972,7 +1975,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (_typesExpr == null) {
 			return RowTypes.configured(_config.getTypes());
 		}
-		Object result = _typesExpr.execute(inputValues);
+		Object result = _typesExpr.compute(inputValues(inputValues));
 		Collection<?> values = result instanceof Collection<?> collection ? collection
 			: (result == null ? List.of() : List.of(result));
 		List<TLStructuredType> types = new ArrayList<>(values.size());
@@ -1984,6 +1987,17 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			types.add(type);
 		}
 		return RowTypes.computed(types);
+	}
+
+	/**
+	 * The given values of the {@link Config#getInputs() input channels} as the values the functions
+	 * of the table see.
+	 *
+	 * @param values
+	 *        The value of each input, in declaration order.
+	 */
+	protected final InputValues inputValues(Object[] values) {
+		return InputValues.of(_inputNames, values);
 	}
 
 	/**

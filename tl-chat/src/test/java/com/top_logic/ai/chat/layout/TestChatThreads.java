@@ -6,6 +6,7 @@
 package com.top_logic.ai.chat.layout;
 
 import java.util.Collections;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -133,7 +134,7 @@ public class TestChatThreads extends TestCase {
 		SSEUpdateQueue queue = registry.getOrCreateQueue(WINDOW);
 		TaskProgressTracker tracker = new TaskProgressTracker();
 
-		ChatSSEHandler running = new ChatSSEHandler(tracker, null, registry, WINDOW, queue, "t1");
+		ChatSSEHandler running = new ChatSSEHandler(tracker, null, registry, WINDOW, queue, "t1", Locale.ENGLISH);
 		try {
 			assertTrue("With the service, the stream starts.", running.start());
 			assertTrue(running.isActive());
@@ -143,7 +144,7 @@ public class TestChatThreads extends TestCase {
 
 		ModuleUtil.INSTANCE.shutDown(ChatThreads.Module.INSTANCE);
 
-		ChatSSEHandler refused = new ChatSSEHandler(tracker, null, registry, WINDOW, queue, "t2");
+		ChatSSEHandler refused = new ChatSSEHandler(tracker, null, registry, WINDOW, queue, "t2", Locale.ENGLISH);
 		assertFalse(refused.start());
 		assertFalse(refused.isActive());
 		assertNull(ChatEventHandlerRegistry.find(tracker));

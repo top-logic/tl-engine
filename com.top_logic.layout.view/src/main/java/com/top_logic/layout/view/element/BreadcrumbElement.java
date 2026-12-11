@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -29,14 +32,10 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputsOf;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -97,13 +96,12 @@ public class BreadcrumbElement implements UIElement {
 		@Name(LABEL)
 		@Supplies(ENTRY)
 		@InputsOf(Config.class)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getLabel();
+		PolymorphicConfiguration<? extends ItemFunction> getLabel();
 	}
 
 	private final Config _config;
 
-	private final QueryExecutor _label;
+	private final ItemFunction _label;
 
 	/**
 	 * Creates a new {@link BreadcrumbElement} from configuration.
@@ -111,7 +109,7 @@ public class BreadcrumbElement implements UIElement {
 	@CalledByReflection
 	public BreadcrumbElement(InstantiationContext context, Config config) {
 		_config = config;
-		_label = InputScript.compile(config, Config.LABEL);
+		_label = context.getInstance(config.getLabel());
 	}
 
 	@Override
@@ -142,7 +140,7 @@ public class BreadcrumbElement implements UIElement {
 
 	private String label(Object place) {
 		if (_label != null && place != null) {
-			Object result = _label.execute(place);
+			Object result = _label.apply(InputValues.NONE, place);
 			if (result != null) {
 				return result instanceof ResKey key ? Resources.getInstance().getString(key)
 					: SearchExpression.asString(result);

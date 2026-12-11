@@ -19,7 +19,7 @@ import com.top_logic.ai.core.tools.script.TLScriptExecutor;
  *
  * <p>
  * The value the {@code present} tool hands to a page. It carries the objects themselves, already
- * reduced to the ones the acting user may read, or the computed data as {@link ChartData}, never the
+ * reduced to the ones the acting user may discover, or the computed data as {@link ChartData}, never the
  * expression that found them - a page re-evaluating the query would ask a second time, at another
  * moment and possibly with other rights, and could show something the agent never saw. The
  * {@link #query() query} is kept as text only to say where the objects or the data came from.
@@ -128,7 +128,7 @@ public final class Presentation {
 	 *        {@link PresentAs#CHART} or {@link PresentAs#TABLE}; a table takes data that
 	 *        {@link ChartData#isTabular() reads as one}.
 	 * @param data
-	 *        The data, already reduced to what the user may read.
+	 *        The data, already reduced to what the user may discover.
 	 * @param title
 	 *        What the page calls this view, or {@code null} to let the page decide.
 	 * @param query

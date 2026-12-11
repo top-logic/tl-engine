@@ -1,5 +1,5 @@
 ---
-description: Read before changing how agents talk to other systems - the MCP client (McpServerRegistry, McpTool, mcp__{server}__{tool}, servers in the context of the person), the MCP server of tl-ai-mcp-server (MCPServerService, McpToolAdapter, toplogic:// resources, <exposed-tools>, <exposed-skills> and the Skills extension (McpSkillExposure, McpSkillsFeature, skill://<name>/SKILL.md), <dynamic-resources>, the protocol revisions served side by side: McpPublication, McpSessionServerAdapter for initialize, McpStatelessServerAdapter for server/discover of 2026-07-28), the endpoint authentication shared by /mcp/* and /a2a/* (EndpointAuthentication, personal access tokens, HTTP basic refused, GrantedScopes and the tool groups of the credential), and A2A (A2AService, /a2a/{agent}, the a2a.* client tools, A2AObserver).
+description: Read before changing how agents talk to other systems - the MCP client (McpServerRegistry, McpTool, mcp__{server}__{tool}, servers in the context of the person), the MCP server of tl-ai-mcp-server (MCPServerService, McpToolAdapter, toplogic:// resources, <exposed-tools>, <exposed-skills> and the Skills extension (McpSkillExposure, McpSkillsFeature, skill://<name>/SKILL.md), <dynamic-resources>, the protocol revisions served side by side: McpPublication, McpSessionServerAdapter for initialize, McpStatelessServerAdapter for server/discover of 2026-07-28), the endpoint authentication shared by /mcp/* and /a2a/* (EndpointAuthentication, personal access tokens, HTTP basic refused, GrantedScopes and the tool groups of the credential), and A2A (A2AService, /a2a/{agent}, the a2a.* client tools, A2AObserver, the labels and groups of the form of A2AService).
 order: 65
 ---
 
@@ -45,3 +45,19 @@ The authenticator that accepts a credential reports what it grants through `Gran
 - *Administration > A2A* (`tl-ai-a2a/admin/a2a.view.xml`) lists the conversations of both directions from persisted data: served contexts from their sessions, outgoing calls from the run transcripts.
 
 `tl-ai-a2a/README.md` describes the configuration.
+
+### The form of the A2A service
+
+The service editor displays the settings of `A2AService` in this order. The labels are those of the English form.
+
+| Place in the form | Labels | Configuration |
+|---|---|---|
+| Top | *Application name*, *Public address* | `app`, `public-url` |
+| Group *Incoming* | *Authentications*, *Exposed agents* | `<authentications>`, `<agents>`. An *Exposed agent* has *Path*, *Agent*, *Display name*, *Description*, *Allow changes* (`allow-writes`), *Model* and *Skills*; the *Identifier* of a *Skill* is `id` |
+| Group *Outgoing* | *Remote agents* | `<remote-agents>`. A *Remote agent* has *Name*, *Address of the agent card* (`card-url`) and *Sign-in* (`<credentials>`); *Additional allowed addresses* (`endpoint-origins`) and *Client TLS* (`<tls>`) are advanced |
+| Group *Advanced* | *Stored keys*, *Maximum blocking seconds*, *Subject resolvers*, *Artifact sources*, *Artifact contributors*, *Data handlers*, *Observers* | `<secrets>`, `max-blocking-seconds`, `<subject-resolvers>`, `<artifact-sources>`, `<artifact-contributors>`, `<data-handlers>`, `<observers>` |
+
+- **The help texts of the form are written for an administrator.** The technical rules are in `tl-ai-a2a/README.md` and in the `@implNote` of the properties.
+- **An entry of *Exposed agents* is titled by its path, a *Skill* by its identifier and a *Remote agent* by its name.** These are the key properties of the lists.
+- **The *Agent* of an *Exposed agent* is chosen from the agents of the application.** The *Model* is a text in the form `provider/model` or only `model`.
+- **The five lists of extensions are filled by a developer.** `A2ASubjectResolver`, `A2AArtifactSource`, `A2AArtifactContributor`, `A2ADataHandler` and `A2AObserver` are annotated `@NoScriptImplementation`: an entry is a Java class, and the form offers no type "TL-Script". The engine ships no implementation of them.

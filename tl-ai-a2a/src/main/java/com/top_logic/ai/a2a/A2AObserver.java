@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.a2a;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
+
 /**
  * Application hook: learns of the A2A exchanges of this application in both directions - what
  * remote clients ask its agents, and what its agents ask remote agents.
@@ -29,7 +31,13 @@ package com.top_logic.ai.a2a;
  * runs with no rights check of its own. An observer that passes them on to anything outside the
  * application must authenticate and authorize that itself.
  * </p>
+ *
+ * <p>
+ * An observer is implemented in Java only: a script cannot work with the {@link A2AExchange} that
+ * {@link #onExchange(A2AExchange)} takes.
+ * </p>
  */
+@NoScriptImplementation
 @FunctionalInterface
 public interface A2AObserver {
 

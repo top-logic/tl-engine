@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.a2a;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
+
 /**
  * Application hook: handles a structured data part of an incoming message before the agent reads it,
  * and tells the agent what became of it instead of handing it the raw JSON.
@@ -16,7 +18,13 @@ package com.top_logic.ai.a2a;
  * reads. Without an answer the part reaches the agent as JSON. A handler that throws is logged and
  * skipped.
  * </p>
+ *
+ * <p>
+ * A handler is implemented in Java only: a script cannot work with the {@link Request} that
+ * {@link #handle(Request)} takes.
+ * </p>
  */
+@NoScriptImplementation
 public interface A2ADataHandler {
 
 	/**

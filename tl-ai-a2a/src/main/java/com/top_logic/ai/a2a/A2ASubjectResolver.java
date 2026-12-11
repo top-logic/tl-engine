@@ -7,6 +7,7 @@ package com.top_logic.ai.a2a;
 
 import java.util.Map;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.model.TLObject;
 
 /**
@@ -28,7 +29,13 @@ import com.top_logic.model.TLObject;
  * {@link com.top_logic.ai.core.execution.model.AgentSession} the conversation is recorded in gets
  * no subject.
  * </p>
+ *
+ * <p>
+ * A resolver is implemented in Java only: a script cannot work with the {@link Request} that
+ * {@link #resolveSubject(Request)} takes.
+ * </p>
  */
+@NoScriptImplementation
 public interface A2ASubjectResolver {
 
 	/**

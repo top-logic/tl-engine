@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.a2a;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.model.TLObject;
 
 /**
@@ -15,7 +16,13 @@ import com.top_logic.model.TLObject;
  * it reads the conversation's subject and what the run created. Contributors are asked in order
  * ({@code <artifact-contributors>} on {@link A2AService}); one that throws is logged and skipped.
  * </p>
+ *
+ * <p>
+ * A contributor is implemented in Java only: a script cannot work with the {@link Request} and the
+ * {@link Sink} that {@link #contribute(Request, Sink)} takes.
+ * </p>
  */
+@NoScriptImplementation
 public interface A2AArtifactContributor {
 
 	/**

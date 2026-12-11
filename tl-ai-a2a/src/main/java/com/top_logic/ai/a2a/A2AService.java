@@ -5,6 +5,10 @@
  */
 package com.top_logic.ai.a2a;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,10 +33,15 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.config.order.DisplayInherited;
+import com.top_logic.basic.config.order.DisplayInherited.DisplayStrategy;
+import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -41,26 +50,35 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.services.ServletContextService;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
+import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.form.values.edit.annotation.PropertyGroup;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
+import com.top_logic.service.openapi.server.authentication.apikey.APIKeyAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentications;
+import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentials;
+import com.top_logic.ai.core.agent.AgentService.AllAgentNameOptions;
 import com.top_logic.ai.core.access.EndpointAuthentication;
 import com.top_logic.ai.core.access.EndpointSecret;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.observe.ObserverQueue;
 
 /**
- * Connects this application's agents to other agents over the A2A protocol v1.0: exposes configured
- * agents ({@code /a2a/*}, {@link A2AServlet}) and lets local agents call configured remote agents
- * (tool factory {@code a2a}, {@code A2AClientTools}).
+ * Connects the agents of this application with the agents of other applications over the A2A
+ * protocol: other applications call the exposed agents, and the agents of this application call
+ * the remote agents. An agent can be called from outside only if it is listed under the exposed
+ * agents, and only by a caller that one of the authentications accepts.
  *
- * <p>
- * Deny by default: an agent is reachable only if it is listed under &lt;agents&gt;, and only with a
- * credential one of the &lt;authentications&gt; accepts - the schemes of the MCP endpoint, personal
- * access tokens among them. A run acts as the account the credential names.
- * </p>
+ * @implNote Implements the A2A protocol v1.0: exposes the configured agents ({@code /a2a/*},
+ *           {@link A2AServlet}) and lets local agents call the configured remote agents (tool
+ *           factory {@code a2a}, {@code A2AClientTools}). Deny by default: an agent is reachable
+ *           only if it is listed in {@link Config#getAgents()}, and only with a credential one of
+ *           the {@link Config#getAuthentications() authentications} accepts - the schemes of the
+ *           MCP endpoint, personal access tokens among them. A run acts as the account the
+ *           credential names.
  */
 @ServiceDependencies({
 	AgentExecutionStore.Module.class,
@@ -72,123 +90,251 @@ import com.top_logic.ai.core.observe.ObserverQueue;
 public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 
 	/**
+	 * What other applications may call: how a caller signs in, and which agents of this application
+	 * it reaches.
+	 */
+	@PropertyGroup
+	@Label("Incoming")
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface IncomingGroup {
+		// Pure marker.
+	}
+
+	/**
+	 * What the agents of this application may call in other applications.
+	 */
+	@PropertyGroup
+	@Label("Outgoing")
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface OutgoingGroup {
+		// Pure marker.
+	}
+
+	/**
 	 * Configuration of {@link A2AService}.
 	 */
+	@DisplayOrder({
+		Config.APP,
+		Config.PUBLIC_URL,
+		ServerAuthentications.AUTHENTICATIONS,
+		Config.AGENTS,
+		Config.REMOTE_AGENTS,
+		Config.SECRETS,
+		Config.MAX_BLOCKING_SECONDS,
+		Config.SUBJECT_RESOLVERS,
+		Config.ARTIFACT_SOURCES,
+		Config.ARTIFACT_CONTRIBUTORS,
+		Config.DATA_HANDLERS,
+		Config.OBSERVERS,
+	})
+	@DisplayInherited(DisplayStrategy.PREPEND)
 	public interface Config<I extends A2AService> extends ConfiguredManagedClass.Config<I>, ServerAuthentications {
 
+		/** @see #getApp() */
+		String APP = "app";
+
+		/** @see #getPublicUrl() */
+		String PUBLIC_URL = "public-url";
+
+		/** @see #getMaxBlockingSeconds() */
+		String MAX_BLOCKING_SECONDS = "max-blocking-seconds";
+
+		/** @see #getSecrets() */
+		String SECRETS = "secrets";
+
+		/** @see #getAgents() */
+		String AGENTS = "agents";
+
+		/** @see #getRemoteAgents() */
+		String REMOTE_AGENTS = "remote-agents";
+
+		/** @see #getSubjectResolvers() */
+		String SUBJECT_RESOLVERS = "subject-resolvers";
+
+		/** @see #getArtifactSources() */
+		String ARTIFACT_SOURCES = "artifact-sources";
+
+		/** @see #getArtifactContributors() */
+		String ARTIFACT_CONTRIBUTORS = "artifact-contributors";
+
+		/** @see #getDataHandlers() */
+		String DATA_HANDLERS = "data-handlers";
+
+		/** @see #getObservers() */
+		String OBSERVERS = "observers";
+
 		/**
-		 * The name of this application in artifact references and in the metadata it sends. Empty: the
-		 * servlet context path without its slash.
+		 * The name by which this application names itself to other applications, for example
+		 * <code>orders</code>. Empty: the name is taken from the address of the application.
+		 *
+		 * @implNote The name of this application in artifact references and in the metadata it sends.
+		 *           Empty: the servlet context path without its slash.
 		 */
-		@Name("app")
+		@Name(APP)
+		@Label("Application name")
 		@Nullable
 		String getApp();
 
 		/**
-		 * The public base URL of the application, e.g. {@code https://example.com/app}, for the agent
-		 * cards. Empty: taken from the request that fetches the card.
+		 * The address under which other applications reach this application, for example
+		 * <code>https://example.com/app</code>. Enter it if the application runs behind a proxy.
+		 * Empty: the address is taken from the request of the caller.
 		 *
-		 * <p>
-		 * Set it behind a proxy that ends TLS, unless the servlet container applies the forwarding
-		 * headers of the proxy. Otherwise the cards name http addresses, and a caller that reads a card
-		 * over https refuses them.
-		 * </p>
+		 * @implNote The public base URL of the application for the agent cards. Set it behind a proxy
+		 *           that ends TLS, unless the servlet container applies the forwarding headers of the
+		 *           proxy. Otherwise the cards name http addresses, and a caller that reads a card
+		 *           over https refuses them.
 		 */
-		@Name("public-url")
+		@Name(PUBLIC_URL)
+		@Label("Public address")
 		@Nullable
 		String getPublicUrl();
 
 		/**
-		 * The longest time a blocking {@code SendMessage} waits for its task, and the longest time a
-		 * local {@code askAgent} waits for a remote agent.
+		 * How many seconds a call waits for the answer of an agent at most. The value holds in both
+		 * directions: for a caller that waits for an agent of this application, and for an agent of
+		 * this application that waits for a remote agent.
+		 *
+		 * @implNote The longest time a blocking {@code SendMessage} waits for its task, and the
+		 *           longest time a local {@code askAgent} waits for a remote agent.
 		 */
-		@Name("max-blocking-seconds")
+		@Name(MAX_BLOCKING_SECONDS)
+		@Advanced
 		@IntDefault(1500)
 		int getMaxBlockingSeconds();
 
 		/**
-		 * How a calling agent proves who it is: personal access tokens
-		 * (&lt;personal-access-token-authentication&gt;), an API key mapped to an account, OAuth
-		 * bearer tokens. Empty: every call is refused. HTTP basic is not accepted: the service does
-		 * not start with it.
+		 * Without an entry, every call of an agent of this application is refused. An entry is one
+		 * way by which a calling application proves who it is: a personal access token, an API key
+		 * that belongs to an account, or an OAuth token.
+		 *
+		 * @implNote A caller may present any one of the configured schemes, e.g.
+		 *           {@code <personal-access-token-authentication>}. HTTP basic is not accepted: the
+		 *           service does not start with it.
 		 */
 		@Override
-		@DisplayMinimized
+		@IncomingGroup
 		Map<String, ServerAuthentication.Config<?>> getAuthentications();
 
 		/**
-		 * The secrets the {@link #getAuthentications() authentications} check against.
+		 * Needed only for the authentications of the kinds {@link APIKeyAuthentication} and
+		 * {@link ServerCredentials}: the key that such an authentication checks a caller against. The
+		 * other kinds need no entry here.
+		 *
+		 * @implNote Each secret names the domain of the {@link #getAuthentications() authentication}
+		 *           it belongs to.
 		 */
-		@Name("secrets")
+		@Name(SECRETS)
+		@Label("Stored keys")
+		@Advanced
 		@DisplayMinimized
 		List<EndpointSecret> getSecrets();
 
 		/**
-		 * The agents this application exposes; the first one also answers
-		 * {@code /.well-known/agent-card.json}.
+		 * The agents of this application that other applications may call. An agent that is not
+		 * listed here cannot be called from outside. A caller that names no agent reaches the first
+		 * entry.
+		 *
+		 * @implNote The first one also answers {@code /.well-known/agent-card.json}.
 		 */
-		@Name("agents")
+		@Name(AGENTS)
+		@Label("Exposed agents")
+		@IncomingGroup
 		@Key(ExposedAgentConfig.PATH)
 		List<ExposedAgentConfig> getAgents();
 
 		/**
-		 * The remote A2A agents local agents may call.
+		 * The agents of other applications that the agents of this application may call. Empty: the
+		 * agents of this application call no agent of another application.
+		 *
+		 * @implNote The local agents call them with the tools of the tool factory {@code a2a}.
 		 */
-		@Name("remote-agents")
+		@Name(REMOTE_AGENTS)
+		@OutgoingGroup
 		@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
 		List<RemoteAgentConfig> getRemoteAgents();
 
 		/**
-		 * Hooks that decide the subject of an incoming conversation, asked in order.
+		 * Extensions that find the object of the application that an incoming conversation is about.
+		 * No such extension is included as standard: a developer adds an entry (a Java class) in the
+		 * configuration. Empty: no extension is asked.
+		 *
+		 * @implNote Each entry is an {@link A2ASubjectResolver}; they are asked in order.
 		 */
-		@Name("subject-resolvers")
+		@Name(SUBJECT_RESOLVERS)
+		@Advanced
 		@EntryTag("resolver")
 		List<PolymorphicConfiguration<? extends A2ASubjectResolver>> getSubjectResolvers();
 
 		/**
-		 * Hooks that publish this application's artifacts by reference, asked in order.
+		 * Extensions that hand contents of this application to other applications by a reference. No
+		 * such extension is included as standard: a developer adds an entry (a Java class) in the
+		 * configuration. Empty: only the results of the calls can be read by a reference.
+		 *
+		 * @implNote Each entry is an {@link A2AArtifactSource}; they are asked in order.
 		 */
-		@Name("artifact-sources")
+		@Name(ARTIFACT_SOURCES)
+		@Advanced
 		@EntryTag("source")
 		List<PolymorphicConfiguration<? extends A2AArtifactSource>> getArtifactSources();
 
 		/**
-		 * Hooks that add artifacts to a completed task.
+		 * Extensions that add further results to the answer of a completed call. No such extension
+		 * is included as standard: a developer adds an entry (a Java class) in the configuration.
+		 * Empty: a caller gets only the answer of the agent.
+		 *
+		 * @implNote Each entry is an {@link A2AArtifactContributor}.
 		 */
-		@Name("artifact-contributors")
+		@Name(ARTIFACT_CONTRIBUTORS)
+		@Advanced
 		@EntryTag("contributor")
 		List<PolymorphicConfiguration<? extends A2AArtifactContributor>> getArtifactContributors();
 
 		/**
-		 * Hooks that handle the structured data parts of incoming messages, asked in order.
+		 * Extensions that process the structured data of an incoming message before the agent reads
+		 * the message. No such extension is included as standard: a developer adds an entry (a Java
+		 * class) in the configuration. Empty: the agent reads the data unchanged.
+		 *
+		 * @implNote Each entry is an {@link A2ADataHandler}; they are asked in order.
 		 */
-		@Name("data-handlers")
+		@Name(DATA_HANDLERS)
+		@Advanced
 		@EntryTag("handler")
 		List<PolymorphicConfiguration<? extends A2ADataHandler>> getDataHandlers();
 
 		/**
-		 * Hooks that learn of the A2A exchanges in both directions. None by default; one that passes
-		 * them on outside the application must authenticate that itself - see {@link A2AObserver}.
+		 * Extensions that are told of every message that this application exchanges with other
+		 * applications, in both directions. No such extension is included as standard: a developer
+		 * adds an entry (a Java class) in the configuration. Empty: nobody is told.
+		 *
+		 * @implNote Each entry is an {@link A2AObserver}. One that passes the exchanges on outside the
+		 *           application must authenticate that itself.
 		 */
-		@Name("observers")
+		@Name(OBSERVERS)
+		@Advanced
 		@EntryTag("observer")
 		List<PolymorphicConfiguration<? extends A2AObserver>> getObservers();
 	}
 
 	/**
-	 * An agent this application exposes.
+	 * An agent of this application that other applications may call.
 	 */
+	@Label("Exposed agent")
+	@DisplayOrder({
+		ExposedAgentConfig.PATH,
+		ExposedAgentConfig.AGENT,
+		ExposedAgentConfig.DISPLAY_NAME,
+		ExposedAgentConfig.DESCRIPTION,
+		ExposedAgentConfig.ALLOW_WRITES,
+		ExposedAgentConfig.MODEL,
+		ExposedAgentConfig.SKILLS,
+	})
 	public interface ExposedAgentConfig extends ConfigurationItem {
 
 		/** @see #getPath() */
 		String PATH = "path";
-
-		/**
-		 * The agent's name in URLs: {@code /a2a/{path}}.
-		 */
-		@Name(PATH)
-		@Mandatory
-		String getPath();
 
 		/** @see #getAgent() */
 		String AGENT = "agent";
@@ -199,133 +345,199 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 		/** @see #getDescription() */
 		String DESCRIPTION = "description";
 
+		/** @see #getAllowWrites() */
+		String ALLOW_WRITES = "allow-writes";
+
+		/** @see #getModel() */
+		String MODEL = "model";
+
+		/** @see #getSkills() */
+		String SKILLS = "skills";
+
 		/**
-		 * The tl-ai agent that serves it.
+		 * The name of the agent in its address, for example <code>support</code>. Other applications
+		 * reach the agent at <code>/a2a/</code> and this name, below the address of the application.
+		 */
+		@Name(PATH)
+		@Mandatory
+		String getPath();
+
+		/**
+		 * The agent of this application that answers the calls.
 		 */
 		@Name(AGENT)
 		@Mandatory
+		@Options(fun = AllAgentNameOptions.class)
 		String getAgent();
 
 		/**
-		 * The name on the agent card. Empty: the path.
+		 * The name of the agent that other applications display. Empty: the {@link #getPath() path}.
 		 */
 		@Name(DISPLAY_NAME)
 		@Nullable
 		String getDisplayName();
 
 		/**
-		 * What the agent does, for the agent card.
+		 * What the agent does, in one or two sentences. Other applications read the text to decide
+		 * whether they call the agent. Empty: a standard text with the name of the agent.
 		 */
 		@Name(DESCRIPTION)
 		@Nullable
 		String getDescription();
 
 		/**
-		 * Whether a run started over A2A may use tools that change the application.
+		 * On: in a call from outside, the agent may use tools that change data of the application,
+		 * within the rights of the caller and without the approval of a person. Off: such tools are
+		 * not offered to the agent in a call from outside.
 		 *
-		 * <p>
-		 * An A2A run has nobody to approve a tool call, so the credential of the calling agent bounds
-		 * its tools: the tool groups of its access token, or the roles of the account of an API key.
-		 * On: a tool that changes the application is offered within that bound and runs without an
-		 * approval prompt. Off: those tools are not offered to the run.
-		 * </p>
+		 * @implNote An A2A run has nobody to approve a tool call, so the credential of the calling
+		 *           agent bounds its tools: the tool groups of its access token, or the roles of the
+		 *           account of an API key. On: a tool that changes the application is offered within
+		 *           that bound and runs without an approval prompt. Off: those tools are not offered
+		 *           to the run.
 		 */
-		@Name("allow-writes")
+		@Name(ALLOW_WRITES)
+		@Label("Allow changes")
 		boolean getAllowWrites();
 
 		/**
-		 * The model the runs use. Empty: the agent's own model or the application default.
+		 * The AI model that answers the calls, in the form <code>provider/model</code> or only
+		 * <code>model</code>. Empty: the own model of the agent, or the default model of the
+		 * application.
 		 */
-		@Name("model")
+		@Name(MODEL)
 		@Nullable
 		String getModel();
 
 		/**
-		 * The skills on the agent card.
+		 * What the agent can do, as other applications read it before they call the agent. Empty:
+		 * the agent names no skill.
+		 *
+		 * @implNote The skills on the agent card.
 		 */
-		@Name("skills")
+		@Name(SKILLS)
+		@Label("Skills")
 		@Key(SkillConfig.ID)
 		List<SkillConfig> getSkills();
 	}
 
 	/**
-	 * A skill on an agent card.
+	 * One thing that an exposed agent can do, as other applications read it.
+	 *
+	 * @implNote A skill on an agent card.
 	 */
+	@Label("Skill")
 	public interface SkillConfig extends ConfigurationItem {
 
 		/** @see #getId() */
 		String ID = "id";
 
-		/** The skill id. */
+		/**
+		 * A short name that tells the skill from the other skills of the agent, for example
+		 * <code>answer</code>. No two skills of an agent have the same identifier.
+		 */
 		@Name(ID)
+		@Label("Identifier")
 		@Mandatory
 		String getId();
 
-		/** The skill name. Empty: the id. */
+		/**
+		 * The name of the skill that other applications display. Empty: the {@link #getId()
+		 * identifier}.
+		 */
 		@Name("name")
 		@Nullable
 		String getName();
 
-		/** What the skill does. */
+		/**
+		 * What the skill does and when to use it, in one or two sentences. Other applications read
+		 * the text to choose the skill. Empty: the skill has no description.
+		 */
 		@Name("description")
 		@Nullable
 		String getDescription();
 
-		/** Keywords. */
+		/**
+		 * Keywords by which a caller finds the skill, separated by commas, for example
+		 * <code>questions, orders</code>. Empty: none.
+		 */
 		@Name("tags")
 		@Format(CommaSeparatedStrings.class)
 		List<String> getTags();
 	}
 
 	/**
-	 * A remote A2A agent.
+	 * An agent of another application that the agents of this application may call.
 	 */
+	@Label("Remote agent")
+	@DisplayOrder({
+		NamedConfigMandatory.NAME_ATTRIBUTE,
+		RemoteAgentConfig.CARD_URL,
+		RemoteAgentConfig.CREDENTIALS,
+		RemoteAgentConfig.ENDPOINT_ORIGINS,
+		ClientTLSConfig.TLS,
+	})
 	public interface RemoteAgentConfig extends NamedConfigMandatory, ClientTLSConfig {
 
-		/**
-		 * The URL of the remote agent card.
-		 *
-		 * <p>
-		 * The card is read without credentials. The calls to the agent, with its credentials and the
-		 * messages, go only to the origin (scheme, host and port) of this URL and to the
-		 * {@link #getEndpointOrigins() endpoint origins}. An address of the card at another origin
-		 * ends the call, and no request is sent. Use https: an http URL to a host that is not a
-		 * loopback host gives a warning at the start.
-		 * </p>
-		 */
-		@Name("card-url")
-		@Mandatory
-		String getCardUrl();
+		/** Configuration property name for {@link #getCardUrl()}. */
+		String CARD_URL = "card-url";
 
-		/**
-		 * More origins that the card may name for the calls to the remote agent, besides the origin
-		 * of the {@link #getCardUrl() card URL}.
-		 *
-		 * <p>
-		 * For a card on the address of a domain and an agent on another host, as the A2A protocol
-		 * permits. The calls to these origins carry the {@link #getCredentials() credentials} and
-		 * the messages, so name only origins of the remote application. An origin is
-		 * {@code http://host} or {@code https://host[:port]}, with no path, query, fragment or user
-		 * info, e.g. {@code https://agents.example.com}. Separate more than one with commas. Empty:
-		 * only the origin of the card URL.
-		 * </p>
-		 */
-		@Name("endpoint-origins")
-		@Format(CommaSeparatedStrings.class)
-		List<String> getEndpointOrigins();
+		/** Configuration property name for {@link #getEndpointOrigins()}. */
+		String ENDPOINT_ORIGINS = "endpoint-origins";
 
 		/** Configuration property name for {@link #getCredentials()}. */
 		String CREDENTIALS = "credentials";
 
 		/**
-		 * How the calls to the remote agent are authenticated.
+		 * The name by which the agents of this application call the remote agent, for example
+		 * <code>support</code>.
+		 */
+		@Override
+		String getName();
+
+		/**
+		 * The address of the agent card of the remote agent, for example
+		 * <code>https://example.com/app/a2a/support/agent-card.json</code>. The card says how the
+		 * agent is called. Use an address that starts with <code>https</code>.
 		 *
-		 * <p>
-		 * Typically a personal access token of the remote application, sent as bearer token and
-		 * read from an environment variable or a file:
-		 * </p>
+		 * @implNote The card is read without credentials. The calls to the agent, with its
+		 *           credentials and the messages, go only to the origin (scheme, host and port) of
+		 *           this URL and to the {@link #getEndpointOrigins() endpoint origins}. An address of
+		 *           the card at another origin ends the call, and no request is sent. An http URL to
+		 *           a host that is not a loopback host gives a warning at the start.
+		 */
+		@Name(CARD_URL)
+		@Label("Address of the agent card")
+		@Mandatory
+		String getCardUrl();
+
+		/**
+		 * The calls to the remote agent may also go to these addresses, in addition to the server of
+		 * the {@link #getCardUrl() agent card}. Enter each address in the form
+		 * <code>https://host[:port]</code>, separated by commas. Empty: the calls go only to the
+		 * server of the agent card.
 		 *
-		 * <pre>
+		 * @implNote More origins that the card may name for the calls to the remote agent, for a card
+		 *           on the address of a domain and an agent on another host, as the A2A protocol
+		 *           permits. The calls to these origins carry the {@link #getCredentials()
+		 *           credentials} and the messages, so name only origins of the remote application. An
+		 *           origin is {@code http://host} or {@code https://host[:port]}, with no path, query,
+		 *           fragment or user info, e.g. {@code https://agents.example.com}.
+		 */
+		@Name(ENDPOINT_ORIGINS)
+		@Label("Additional allowed addresses")
+		@Advanced
+		@Format(CommaSeparatedStrings.class)
+		List<String> getEndpointOrigins();
+
+		/**
+		 * How this application signs in at the remote agent, usually with a personal access token of
+		 * the remote application. Empty: the calls are sent without credentials.
+		 *
+		 * @implNote Typically a personal access token of the remote application, sent as bearer token
+		 *           and read from an environment variable or a file:
+		 *
+		 *           <pre>
 		 * &lt;remote-agent name="other" card-url="https://example.com/other/a2a/agent/agent-card.json"&gt;
 		 *   &lt;credentials class="com.top_logic.basic.credential.HeaderCredentials" scheme="Bearer"&gt;
 		 *     &lt;secret name="OTHER_A2A_TOKEN"/&gt;
@@ -333,15 +545,20 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 		 * &lt;/remote-agent&gt;
 		 * </pre>
 		 *
-		 * <p>
-		 * If not set, the calls are sent without credentials. The agent card is always fetched
-		 * without credentials, but with the {@link #getTls() client TLS}. A call whose credentials
-		 * are rejected (HTTP 401) is repeated once with fresh credentials.
-		 * </p>
+		 *           <p>
+		 *           The agent card is always fetched without credentials, but with the
+		 *           {@link #getTls() client TLS}. A call whose credentials are rejected (HTTP 401) is
+		 *           repeated once with fresh credentials.
+		 *           </p>
 		 */
 		@Name(CREDENTIALS)
+		@Label("Sign-in")
 		@Nullable
 		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
+
+		@Override
+		@Advanced
+		PolymorphicConfiguration<? extends ClientTLS> getTls();
 	}
 
 	/**

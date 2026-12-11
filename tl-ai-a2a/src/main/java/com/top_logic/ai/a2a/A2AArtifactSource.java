@@ -8,6 +8,7 @@ package com.top_logic.ai.a2a;
 import java.util.List;
 
 import com.top_logic.ai.a2a.protocol.ArtifactRef;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 
 /**
  * Application hook: publishes artifacts by reference, so agents hand each other
@@ -20,7 +21,13 @@ import com.top_logic.ai.a2a.protocol.ArtifactRef;
  * account, so its read rights apply. Sources are asked in order ({@code <artifact-sources>} on
  * {@link A2AService}); the first non-<code>null</code> answer wins.
  * </p>
+ *
+ * <p>
+ * A source is implemented in Java only: a script cannot create the {@link Artifact} that
+ * {@link #resolve(ArtifactRef)} returns.
+ * </p>
  */
+@NoScriptImplementation
 public interface A2AArtifactSource {
 
 	/**

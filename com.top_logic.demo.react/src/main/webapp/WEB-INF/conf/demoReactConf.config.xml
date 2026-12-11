@@ -1191,6 +1191,9 @@
 					<class name="demo.react:DemoPart">
 						<access-parent><container/></access-parent>
 					</class>
+					<class name="demo.react:TripStop">
+						<access-parent><container/></access-parent>
+					</class>
 					<class name="test.constraints:ConstraintTestItem">
 						<access-parent><container/></access-parent>
 					</class>
@@ -1642,6 +1645,20 @@
 						<rule id="CatalogItemsOfUsers"
 							inherit="true"
 							meta-element="demo.react:CatalogItem"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="TripsOfUsers"
+							inherit="true"
+							meta-element="demo.react:Trip"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="TravelPlansOfUsers"
+							inherit="true"
+							meta-element="demo.react:TravelPlan"
 							role="demo.react.User"
 						>
 							<group-with-name name="user"/>

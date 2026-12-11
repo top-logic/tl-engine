@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 
 /**
@@ -28,6 +29,26 @@ public interface FormModel {
 	 * @return The current object, or {@code null} if no object is selected.
 	 */
 	TLObject getCurrentObject();
+
+	/**
+	 * The object the form shows, without the buffers holding the values entered.
+	 *
+	 * <p>
+	 * While the form is edited, the {@link #getCurrentObject() current object} is a buffer over the
+	 * object the form shows, possibly over the buffer of an enclosing edit (the row of a table
+	 * edited in a dialog). This is the object below all of them: a stored object, or the new
+	 * object that is not stored yet (the draft of a create dialog, a new row of a table). It is
+	 * the same object in view mode and in edit mode, and changes only when the form shows another
+	 * object.
+	 * </p>
+	 *
+	 * @return The object the form shows, or {@code null} if no object is selected.
+	 *
+	 * @see TLFormObjectBase#editedObject(TLObject)
+	 */
+	default TLObject getBaseObject() {
+		return TLFormObjectBase.editedObject(getCurrentObject());
+	}
 
 	/**
 	 * Whether the form is currently in edit mode.

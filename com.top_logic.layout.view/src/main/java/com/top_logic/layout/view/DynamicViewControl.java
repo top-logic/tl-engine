@@ -171,8 +171,11 @@ public class DynamicViewControl extends ReactControl {
 				DynamicViewControl.class);
 			return ViewLoadError.createControl(_context, _source, ex);
 		}
-		return ViewUnitControl.create(_context,
-			ctx -> (ReactControl) ViewBindings.embeddedContext(ctx, _bindings).createControl(element));
+		return ViewUnitControl.create(_context, ctx -> {
+			// A view not declaring a bound channel is reported like a view that cannot be loaded.
+			ViewBindings.checkDeclared(element, _source, ViewBindings.boundChannels(_bindings));
+			return (ReactControl) ViewBindings.embeddedContext(ctx, _bindings).createControl(element);
+		});
 	}
 
 	@Override

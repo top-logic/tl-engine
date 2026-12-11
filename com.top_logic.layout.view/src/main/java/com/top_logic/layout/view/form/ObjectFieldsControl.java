@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -14,8 +15,6 @@ import java.util.Set;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.layout.form.component.I18NConstants;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
@@ -45,7 +44,10 @@ import com.top_logic.model.listen.ModelScope;
  * constraints of either object see the values entered for the other one), and this control takes
  * part in the form's editing lifecycle as {@link FormParticipant}. Dirty state, validation, the
  * write-rights check, cancel and save are therefore those of the form; a save stores the changes of
- * the referenced object in the transaction storing the form's object.
+ * the referenced object in the transaction storing the form's object. A form editing on top of
+ * the {@link FormControl#setParentLevel(EditLevel) level of its object} - the dialog of a table
+ * cell, say - edits the referenced object in a buffer of its own level and commits it into that
+ * level with its object.
  * </p>
  *
  * <p>
@@ -239,7 +241,10 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			dropOverlay();
 			_base = target;
 			if (editing) {
-				_overlay = TLObjectOverlay.newOverlay(target);
+				EditLevel level = _form.editLevel();
+				// A form editing on top of the level of its object commits the overlay into that
+				// level, see levelBuffers().
+				_overlay = level != null ? (TLObjectOverlay) level.buffer(target) : TLObjectOverlay.newOverlay(target);
 				_session = session;
 				session.addOverlay(_overlay, target);
 			}
@@ -329,6 +334,10 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	private void dropOverlay() {
 		if (_overlay != null && _session != null && _session == _form.getValidationModel()) {
 			_session.removeOverlay(_overlay);
+			EditLevel level = _form.editLevel();
+			if (level != null) {
+				level.release(_overlay);
+			}
 		}
 		_overlay = null;
 		_session = null;
@@ -447,26 +456,22 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 */
 	@Override
 	public void applyState() {
-		TLObjectOverlay overlay = _overlay;
-		if (overlay == null || !overlay.isDirty()) {
-			return;
+		if (_overlay != null) {
+			_form.storeAlong(_overlay);
 		}
-		if (_base.tTransient()) {
-			overlay.apply();
-			return;
+	}
+
+	/**
+	 * The buffer of the referenced object, when the form edits on top of the level of its object:
+	 * the form commits it with its object, see {@link FormControl#setParentLevel(EditLevel)}.
+	 */
+	@Override
+	public Collection<TLObjectOverlay> levelBuffers() {
+		EditLevel level = _form.editLevel();
+		if (_overlay == null || level == null || !level.owns(_overlay)) {
+			return List.of();
 		}
-		Transaction tx = _base.tKnowledgeBase().beginTransaction(
-			I18NConstants.UPDATED__MODEL.fill(MetaLabelProvider.INSTANCE.getLabel(_base)));
-		try {
-			_form.bufferSave().store(overlay);
-			tx.afterCommit(changes -> overlay.reset());
-			// Also a form over a transient object, which stores in no transaction of its own,
-			// continues its edit session when this one is committed.
-			_form.joinStore(tx);
-			tx.commit();
-		} finally {
-			tx.rollback();
-		}
+		return List.of(_overlay);
 	}
 
 	@Override

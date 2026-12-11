@@ -134,6 +134,12 @@ import com.top_logic.util.TLCollator;
  * </p>
  *
  * <p>
+ * A value that is only the recipe of content computed for the object of the row - a macro producing
+ * HTML - offers no filter, no sort and no search text at all, see
+ * {@link Config#getComputedContentTypes() the computed content types}.
+ * </p>
+ *
+ * <p>
  * A list of values offers the values occurring in the rows, see
  * {@link OptionsColumnFilter#occurring(Function, BoundCodec, int) the occurring values filter}, at
  * most {@link Config#getMaxValueOptions()} of them at a time, narrowed down by a search text where
@@ -208,6 +214,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 
 		/** Property name of {@link #getGraphicTypes()}. */
 		String GRAPHIC_TYPES = "graphic-types";
+
+		/** Property name of {@link #getComputedContentTypes()}. */
+		String COMPUTED_CONTENT_TYPES = "computed-content-types";
 
 		/**
 		 * Provider mappings keyed by model type reference.
@@ -323,8 +332,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		@Name(CONTENT_TYPES)
 		@com.top_logic.basic.config.annotation.Format(TLModelPartRef.CommaSeparatedTLModelPartRefs.class)
 		@FormattedDefault("tl.model.wysiwyg:Html, tl.model.i18n:I18NHtml, tl.model.search:Expr, "
-			+ "tl.model.search:Code, tl.model.search:Template, tl.model.search:Report, tl.model.search:Macro, "
-			+ "tl.util:JSON")
+			+ "tl.model.search:Code, tl.model.search:Template, tl.util:JSON")
 		List<TLModelPartRef> getContentTypes();
 
 		/**
@@ -341,6 +349,31 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		@com.top_logic.basic.config.annotation.Format(TLModelPartRef.CommaSeparatedTLModelPartRefs.class)
 		@FormattedDefault("tl.util:Color, tl.core:Icon")
 		List<TLModelPartRef> getGraphicTypes();
+
+		/**
+		 * The types whose values are shown as content computed for the object of the row, e.g. the
+		 * HTML a macro produces for its object.
+		 *
+		 * <p>
+		 * The value itself is no more than the recipe of the content - the source of a script - and
+		 * the content exists only once it is computed for the row. A column over such a type
+		 * therefore offers no filter of its own, is not sortable, and takes no part in the
+		 * free-text search of its table: a search computes no content, and the recipe is not what
+		 * the user reads.
+		 * </p>
+		 *
+		 * <p>
+		 * What a column configures explicitly is applied all the same: a value filter or a
+		 * scripted filter filters it, and a comparator of its own sorts it. Without one, the
+		 * column stays unfiltered and unsortable, and it is never searched. A
+		 * {@link #getProviders() provider configured} for the type builds the column instead,
+		 * deciding all of this itself.
+		 * </p>
+		 */
+		@Name(COMPUTED_CONTENT_TYPES)
+		@com.top_logic.basic.config.annotation.Format(TLModelPartRef.CommaSeparatedTLModelPartRefs.class)
+		@FormattedDefault("tl.model.search:Macro, tl.model.search:Report")
+		List<TLModelPartRef> getComputedContentTypes();
 
 	}
 
@@ -374,6 +407,8 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 
 	private Set<String> _graphicTypes;
 
+	private Set<String> _computedContentTypes;
+
 	/**
 	 * Creates a {@link ColumnProviderService} from configuration.
 	 */
@@ -389,6 +424,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		_providerByQualifiedType = new HashMap<>();
 		_contentTypes = qualifiedNames(getConfig().getContentTypes());
 		_graphicTypes = qualifiedNames(getConfig().getGraphicTypes());
+		_computedContentTypes = qualifiedNames(getConfig().getComputedContentTypes());
 		for (ProviderMapping mapping : getConfig().getProviders().values()) {
 			TLModelPartRef typeRef = mapping.getType();
 			if (typeRef != null) {
@@ -456,7 +492,28 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 			};
 			return new UnreadableAwareColumn<>(mapped.createColumn(name, label, type, readable), value);
 		}
+		if (isComputedContent(type)) {
+			// The content exists only once computed for a row: nothing to filter, sort or search by.
+			return new UnsearchedColumn<>(displayColumn(name, label, type, defaultWidth(type), value).build());
+		}
 		return defaultColumn(name, label, type, value, text);
+	}
+
+	/**
+	 * Whether the cells of a column over the described values show content computed for the
+	 * object of the row, see {@link Config#getComputedContentTypes()}.
+	 *
+	 * <p>
+	 * Such a column offers no filter derived from its type, is not sortable, and takes no part in
+	 * the free-text search: it is an {@link UnsearchedColumn}.
+	 * </p>
+	 *
+	 * @param type
+	 *        What the column's values are, see {@link ColumnType}.
+	 */
+	public boolean isComputedContent(ColumnType type) {
+		TLType valueType = type.type();
+		return valueType != null && _computedContentTypes.contains(TLModelUtil.qualifiedName(valueType));
 	}
 
 	/**
@@ -514,6 +571,12 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 */
 	public Column<Object, ?> createColumn(String name, ResKey label, ColumnType type, Function<Object, Object> value,
 			ColumnFilter<String> customFilter, Function<Object, String> text) {
+		if (isComputedContent(type)) {
+			// The configured filter applies, but there is no text to sort or search by.
+			return new UnsearchedColumn<>(displayColumn(name, label, type, defaultWidth(type), value)
+				.filter(byText(customFilter, text))
+				.build());
+		}
 		return valueColumn(name, label, type, defaultWidth(type), value)
 			.sort(cellSort(() -> Comparator.comparing(text)))
 			.filter(byText(customFilter, text))
@@ -1347,8 +1410,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * <p>
 	 * The two belong together: a form display is a control, which carries no text of its own, so a
 	 * column built from it takes part in a search only through a text derived from the value. Every
-	 * column this service builds goes through here, so that showing a value and finding it never
-	 * come apart.
+	 * column this service builds with a search text goes through here, so that showing a value and
+	 * finding it never come apart; only a column over {@link #isComputedContent(ColumnType)
+	 * computed content} has no search text at all.
 	 * </p>
 	 *
 	 * @param width
@@ -1359,12 +1423,28 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 */
 	private static <V> DefaultColumn.Builder<Object, V> valueColumn(String name, ResKey label, ColumnType type,
 			int width, Function<Object, V> value) {
+		return displayColumn(name, label, type, width, value)
+			.rowSearchText(cellText(type));
+	}
+
+	/**
+	 * A column over a value whose cell shows the {@link #displayContent(ColumnType, Object, Object)
+	 * form display} of the value's type for the object owning the value, with no text derived for
+	 * the search.
+	 *
+	 * <p>
+	 * The base of every column this service builds: a column the search examines adds its text,
+	 * see {@link #valueColumn(String, ResKey, ColumnType, int, Function)}, a column over
+	 * {@link #isComputedContent(ColumnType) computed content} takes no part in the search.
+	 * </p>
+	 */
+	private static <V> DefaultColumn.Builder<Object, V> displayColumn(String name, ResKey label, ColumnType type,
+			int width, Function<Object, V> value) {
 		return DefaultColumn.<Object, V> builder(name, value)
 			.label(label)
 			.width(width)
 			.renderer(cellValue -> displayContent(type, cellValue))
-			.rowRenderer((row, cellValue) -> displayContent(type, type.ownerOf(row), cellValue))
-			.rowSearchText(cellText(type));
+			.rowRenderer((row, cellValue) -> displayContent(type, type.ownerOf(row), cellValue));
 	}
 
 	/**

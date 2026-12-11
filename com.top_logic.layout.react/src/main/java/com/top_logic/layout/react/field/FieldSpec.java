@@ -819,11 +819,12 @@ public final class FieldSpec {
 	 * The object owning the edited value, {@code null} where it is not known.
 	 *
 	 * <p>
-	 * A value displayed apart from its object - in a table cell, or in the dialog a
-	 * {@link #isCompact() compact} field opens over a copy of the value - is held by a field model
-	 * that knows nothing of the object. A {@link ReactFieldControlProvider} whose control needs the
+	 * The same object wherever the value is shown: in a form field, in a table cell, and in the
+	 * dialog a {@link #isCompact() compact} field opens over a copy of the value, whose field model
+	 * knows nothing of the object. A {@link ReactFieldControlProvider} whose control needs the
 	 * surroundings of the value, the way an option function inside a configuration value looks at
-	 * the object it configures, reads the object here.
+	 * the object it configures, or the way a value computed for its object is computed, reads the
+	 * object here.
 	 * </p>
 	 */
 	public Object getOwner() {

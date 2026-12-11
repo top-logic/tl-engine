@@ -416,11 +416,9 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @return A React control for the cell input widget.
 	 */
 	public ReactControl createCellControl(ReactContext context, TLStructuredTypePart part, FieldModel model) {
+		// The description names the object of the row as owner: the dialog of a compact cell edits a
+		// copy of the value, which knows nothing of the row.
 		FieldSpec field = cellSpec(fieldSpec(part, model));
-		if (model instanceof AttributeFieldModel attributeField) {
-			// The dialog of a compact cell edits a copy of the value, which knows nothing of the row.
-			field.setOwner(attributeField.getObject());
-		}
 		return createFieldControl(context, part, field, model, null);
 	}
 
@@ -826,7 +824,8 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 *        Whether the value is a collection of values rather than a single one.
 	 * @param model
 	 *        The field model holding the value. The object it is {@link BoundFieldModel#getObject()
-	 *        bound to} is the object a {@link TLUnit unit} function is computed for.
+	 *        bound to} is the object a {@link TLUnit unit} function is computed for, and the
+	 *        {@link FieldSpec#getOwner() owner} of the described value.
 	 * @return The description to pass to {@link ReactFieldControlProvider#createControl}. Its values
 	 *         are not {@link FieldSpec#isOrdered() ordered}: with no attribute holding them, the type
 	 *         states no order the user could arrange; a caller whose values carry an order states it
@@ -859,7 +858,8 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			.setWidth(dimension(annotations, TLDimensions::getWidth))
 			.setHeight(dimension(annotations, TLDimensions::getHeight))
 			.setSendValueOnBlur(ValueNormalizer.isAnnotated(annotations))
-			.setAnnotations(annotations);
+			.setAnnotations(annotations)
+			.setOwner(ownerOf(model));
 	}
 
 	/**

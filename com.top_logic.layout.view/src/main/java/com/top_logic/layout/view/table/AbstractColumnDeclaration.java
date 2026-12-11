@@ -397,6 +397,12 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		 * The class comes on top of the one the model annotates to the attribute of the column, see
 		 * {@link TLCssClass}: a cell carries both.
 		 * </p>
+		 *
+		 * <p>
+		 * The script is evaluated with the rights of the user, like the value it styles: a class computed
+		 * from data the user may not read would reveal that data. Where the script reads such a value,
+		 * the cell gets no class.
+		 * </p>
 		 */
 		@Name(CELL_CLASS)
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
@@ -442,6 +448,12 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		 * <pre>
 		 * $value != null &amp;&amp; $value &lt; today() ? "error" : null
 		 * </pre>
+		 *
+		 * <p>
+		 * The script is evaluated with the rights of the user, like the value it styles: a role computed
+		 * from data the user may not read would reveal that data. Where the script reads such a value,
+		 * the cell gets no role.
+		 * </p>
 		 */
 		@Name(CELL_ROLE)
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
@@ -957,8 +969,8 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		if (executor == null) {
 			return null;
 		}
-		return (row, value) -> ReadDenied.orElse(() -> tooltipText(executor.apply(inputs, row, value)),
-			MaskedValues.placeholder());
+		return (row, value) -> ReadDenied.orElseGet(() -> tooltipText(executor.apply(inputs, row, value)),
+			MaskedValues::placeholder);
 	}
 
 	/**

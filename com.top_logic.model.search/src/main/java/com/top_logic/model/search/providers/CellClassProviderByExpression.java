@@ -106,6 +106,12 @@ public class CellClassProviderByExpression extends AbstractConfiguredInstance<Ce
 		 * All these classes can be combined with the class <code>tl-lighter</code> to make the
 		 * highlighting less prominent.
 		 * </p>
+		 *
+		 * <p>
+		 * The script is evaluated with the rights of the user, like the value it styles: a class computed
+		 * from data the user may not read would reveal that data. Where the script reads such a value,
+		 * the cell gets no class.
+		 * </p>
 		 */
 		@Mandatory
 		@Label("CSS classes")

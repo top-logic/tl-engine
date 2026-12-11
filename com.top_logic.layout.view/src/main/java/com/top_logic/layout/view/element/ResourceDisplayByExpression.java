@@ -164,6 +164,12 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 		 * The {@link #getCssClass() CSS class} next to it is the hook for the application's own
 		 * stylesheet.
 		 * </p>
+		 *
+		 * <p>
+		 * The script is evaluated with the rights of the user, like the value it styles: a role computed
+		 * from data the user may not read would reveal that data. Where the script reads such a value,
+		 * the display is drawn as if the script yielded nothing.
+		 * </p>
 		 */
 		@Name(ROLE)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
@@ -180,6 +186,12 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 		 * empty string gives the display no class, a list all of its members, any other value its
 		 * text. Unset, the display carries the class the type of the object gives it. The display
 		 * is colored by its {@link #getRole() role}.
+		 * </p>
+		 *
+		 * <p>
+		 * The script is evaluated with the rights of the user, like the value it styles: a class computed
+		 * from data the user may not read would reveal that data. Where the script reads such a value,
+		 * the display gets no class.
 		 * </p>
 		 */
 		@Name(CSS_CLASS)
@@ -274,7 +286,8 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 	@Override
 	public String getLabel(Object object) {
 		if (_label != null && object != null) {
-			Object result = ReadDenied.orElse(() -> _label.apply(InputValues.NONE, object), MaskedValues.placeholder());
+			Object result = ReadDenied.orElseGet(() -> _label.apply(InputValues.NONE, object),
+				MaskedValues::placeholder);
 			if (result != null) {
 				return result instanceof ResKey key ? Resources.getInstance().getString(key)
 					: SearchExpression.asString(result);
@@ -335,7 +348,7 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 		if (_tooltip == null) {
 			return MetaResourceProvider.INSTANCE.getTooltip(object);
 		}
-		Object result = ReadDenied.orElse(() -> _tooltip.apply(InputValues.NONE, object), MaskedValues.placeholder());
+		Object result = ReadDenied.orElseGet(() -> _tooltip.apply(InputValues.NONE, object), MaskedValues::placeholder);
 		return AbstractColumnDeclaration.tooltipHtml(result);
 	}
 

@@ -313,7 +313,17 @@ options of a select and the children of a tree node of a view are empty; a condi
 `false`); an operation is aborted and its changes are rolled back. For a command started in the
 user interface, the user sees the message above; a REST request (OpenAPI server) is answered with
 status 403 and the message. A part of a view whose building is aborted nevertheless shows the
-message in place of its contents. A script that should treat a denied attribute as empty checks the right
+message in place of its contents. Scripts that represent or identify an object are computed without
+the rights of the user and never abort: the label, icon and color the model computes for an object
+(`LabelProviderByExpression`, `IconProviderByExpression`, `ColorByExpression`, and a script
+implementing `LabelProvider`, `IconProvider` or `ValueColorProvider` directly), the name, label,
+heading role and heading class of a dynamic column of a view, and the personalization key of a
+dashboard. Scripts that style a row, a cell or an element of a view by its data - `cell-class`,
+`cell-role`, `row-class` and `row-role` of a table, `css-class` and `role` of a displayed object,
+`CellClassProviderByExpression` - are part of the display of that data and run with the rights of
+the user, like the cell value and its tooltip: a cell colored red because a budget is exceeded would
+otherwise reveal the budget to a user who may not read it. Where such a script reads a denied value,
+the row or cell gets no class or role. A script that should treat a denied attribute as empty checks the right
 explicitly: `` if($x.canReadAttribute(`my.module:Named#name`), $x.get(`my.module:Named#name`), null) ``.
 
 Java code executing a secured script through a `QueryExecutor` receives the abort as the

@@ -15,7 +15,6 @@ import com.top_logic.layout.Flavor;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.provider.icon.IconProvider;
 import com.top_logic.layout.provider.icon.ToIcon;
-import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -49,6 +48,11 @@ public class IconProviderByExpression extends AbstractConfiguredInstance<IconPro
 		 * The function expects the object the icon is requested for as single argument. The
 		 * function result is either the icon itself, a string representing the icon resource, or
 		 * image data (a value of type <code>tl.core:Binary</code> with an image content type).
+		 * </p>
+		 * 
+		 * <p>
+		 * Like the label of an object, its icon is computed without the access rights of the
+		 * current user, so that a user sees the icon of an object the user may only discover.
 		 * </p>
 		 * 
 		 * <p>
@@ -93,18 +97,10 @@ public class IconProviderByExpression extends AbstractConfiguredInstance<IconPro
 
 	/**
 	 * Evaluates the configured icon function.
-	 *
-	 * <p>
-	 * If the function reads a value the user must not read ({@link ReadDenied}), there is no icon.
-	 * </p>
 	 */
 	@Override
 	public ThemeImage getIcon(Object object, Flavor flavor) {
-		try {
-			return ToIcon.INSTANCE.fromScript(_iconFunction.execute(object));
-		} catch (ReadDenied ex) {
-			return null;
-		}
+		return ToIcon.INSTANCE.fromScript(_iconFunction.execute(object));
 	}
 
 }

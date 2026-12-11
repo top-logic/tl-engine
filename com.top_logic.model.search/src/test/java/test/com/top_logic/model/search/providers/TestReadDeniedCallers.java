@@ -33,12 +33,14 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.Flavor;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.table.export.ComponentDownloadName;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ModeSelector;
+import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.search.constraint.DeleteConstraintByExpression;
 import com.top_logic.model.search.expr.ReadDenied;
@@ -48,6 +50,7 @@ import com.top_logic.model.search.providers.ColorByExpression;
 import com.top_logic.model.search.providers.DownloadNameByExpression;
 import com.top_logic.model.search.providers.ExecutabilityByExpression;
 import com.top_logic.model.search.providers.FilterByExpression;
+import com.top_logic.model.search.providers.IconProviderByExpression;
 import com.top_logic.model.search.providers.LabelByExpression;
 import com.top_logic.model.search.providers.ListModelByExpression;
 import com.top_logic.model.search.providers.ModeSelectorByExpression;
@@ -226,11 +229,26 @@ public class TestReadDeniedCallers extends AbstractSearchExpressionTest {
 		assertEquals("A label is computed without security.", "s1", provider.getLabel(_p));
 	}
 
-	public void testColorByExpressionDeniedHasNoColor() throws Exception {
+	/**
+	 * The color of an object is computed without security like its label, so it sees the
+	 * confidential value.
+	 */
+	public void testColorByExpressionIsUnsecured() throws Exception {
 		becomeUser(_user);
 		ColorByExpression provider = create(ColorByExpression.class, ColorByExpression.Config.COLOR,
-			"p -> if(" + CONFIDENTIAL + " == null, 'category-3', null)");
-		assertNull(provider.colorOf(_p));
+			"p -> if(" + CONFIDENTIAL + " == 's1', 'category-3', null)");
+		assertEquals(ValueColor.CATEGORY_3, provider.colorOf(_p));
+	}
+
+	/**
+	 * The icon of an object is computed without security like its label, so it sees the
+	 * confidential value.
+	 */
+	public void testIconByExpressionIsUnsecured() throws Exception {
+		becomeUser(_user);
+		IconProviderByExpression provider = create(IconProviderByExpression.class, "icon",
+			"p -> if(" + CONFIDENTIAL + " == 's1', 'css:fas fa-car', null)");
+		assertNotNull(provider.getIcon(_p, Flavor.DEFAULT));
 	}
 
 	/**

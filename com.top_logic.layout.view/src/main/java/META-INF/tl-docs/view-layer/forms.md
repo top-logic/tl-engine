@@ -87,9 +87,8 @@ configured at the control. The images stay those of the options.
 </field>
 ```
 
-Such a label script is evaluated with the access rights of the user. Labels of objects that read
-attributes the user may not read are configured in element form without access checks
-(`<option-labels without-security="true" get-label="object -> ..."/>`), see
+Such a label script is evaluated without access checks, like every script implementing a
+`LabelProvider`: the label of an option may read attributes the user may not read, see
 [script properties](doc:tl-script-properties#access-checks).
 
 An order by label sorts by the labels the field displays: by those of the control where it states

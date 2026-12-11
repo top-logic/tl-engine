@@ -6,6 +6,7 @@
 package com.top_logic.model.annotate.ui;
 
 import com.top_logic.basic.config.script.ScriptConversion;
+import com.top_logic.basic.config.script.ScriptWithoutSecurity;
 
 /**
  * Algorithm answering the color a value is displayed with.
@@ -35,13 +36,17 @@ public interface ValueColorProvider {
 	 * result, and for <code>null</code>, the value has no color.
 	 * </p>
 	 *
-	 * @implNote The result of a script is converted by {@link ToValueColor}.
+	 * @implNote The result of a script is converted by {@link ToValueColor}. The script runs
+	 *           without access checks, like the label, icon and color the model computes for an
+	 *           object: it represents the object and must not abort the display for a value the
+	 *           user may not read.
 	 *
 	 * @param value
 	 *        The value to display. May be <code>null</code>.
 	 * @return The color of the given value, or <code>null</code> if it has none.
 	 */
 	@ScriptConversion(ToValueColor.class)
+	@ScriptWithoutSecurity
 	ValueColor colorOf(Object value);
 
 }

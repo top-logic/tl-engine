@@ -1150,11 +1150,11 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A script configured directly at a property is evaluated secured, unless its configuration
-	 * switches the security off: the attribute of a discover-only object is only read without
-	 * security.
+	 * A label script configured directly at a property is evaluated without security, whatever its
+	 * configuration says, like the label adapter: it reads the attribute of a discover-only object.
+	 * A script function reading the same attribute is evaluated secured and is aborted.
 	 */
-	public void testDirectScriptWithoutSecurity() throws Exception {
+	public void testDirectLabelScriptWithoutSecurity() throws Exception {
 		LabelProvider secured = instance(read(TLLabel.class,
 			"<config label-provider=\"" + TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/>").getLabelProvider());
 		LabelProvider explicitlySecured = instance(read(TLLabel.class,
@@ -1169,11 +1169,15 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		config.update(config.descriptor().getProperty(LabelProviderByExpression.Config.LABEL), parse(NAME_SCRIPT));
 		LabelProvider adapter = instance(config);
 
+		IFunction1<Object, Object> function = read(WithFunction.class,
+			"<config function=\"" + TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/>").getFunction().impl();
+
 		becomeUser(_pathUser);
-		assertEquals("", secured.getLabel(_a1));
-		assertEquals("", explicitlySecured.getLabel(_a1));
+		assertEquals("a1", secured.getLabel(_a1));
+		assertEquals("a1", explicitlySecured.getLabel(_a1));
 		assertEquals("a1", unsecured.getLabel(_a1));
-		assertEquals(adapter.getLabel(_a1), unsecured.getLabel(_a1));
+		assertEquals("a1", adapter.getLabel(_a1));
+		assertReadDenied(() -> function.apply(_a1));
 	}
 
 	/**

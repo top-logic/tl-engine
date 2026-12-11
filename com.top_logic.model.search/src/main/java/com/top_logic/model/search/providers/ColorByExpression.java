@@ -17,7 +17,6 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.model.annotate.ui.ToValueColor;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.annotate.ui.ValueColorProvider;
-import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -57,6 +56,11 @@ public class ColorByExpression extends AbstractConfiguredInstance<ColorByExpress
 		 * <code>category-1</code> to <code>category-8</code>. For any other result, and for
 		 * <code>null</code>, the object is displayed without a color.
 		 * </p>
+		 * 
+		 * <p>
+		 * Like the label of an object, its color is computed without the access rights of the
+		 * current user, so that a user sees the color of an object the user may only discover.
+		 * </p>
 		 */
 		@Name(COLOR)
 		@Mandatory
@@ -79,26 +83,18 @@ public class ColorByExpression extends AbstractConfiguredInstance<ColorByExpress
 		super(context, config);
 
 		_colorExpr = QueryExecutor.compile(config.getColor());
+		// The color belongs to the representation of the object like its label (Discover, R1/R12
+		// of the Discover specification) and is computed unsecured.
+		_colorExpr.disableSecurity();
 	}
 
 	/**
 	 * Evaluates the configured {@link Config#getColor() color expression} with the given object and
 	 * converts its result with {@link ToValueColor}.
-	 *
-	 * <p>
-	 * If the expression reads a value the user must not read ({@link ReadDenied}), there is no
-	 * color.
-	 * </p>
 	 */
 	@Override
 	public ValueColor colorOf(Object value) {
-		Object result;
-		try {
-			result = _colorExpr.execute(value);
-		} catch (ReadDenied ex) {
-			return null;
-		}
-		return ToValueColor.INSTANCE.fromScript(result);
+		return ToValueColor.INSTANCE.fromScript(_colorExpr.execute(value));
 	}
 
 }

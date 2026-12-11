@@ -36,6 +36,7 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TextElement;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 
@@ -117,6 +118,47 @@ public class TestColumnFunctionsReadDenied extends AbstractModelAccessTest {
 
 		becomeUser(_responsible);
 		assertFalse(column.editing().canEdit(_project));
+	}
+
+	/**
+	 * The name of a dynamic column is computed without the rights of the user, so that the column
+	 * keeps its name, and the user's arrangement of it, whatever the user may read.
+	 */
+	public void testDynamicColumnNameIgnoresRights() throws Exception {
+		DefaultViewChannel channel = new DefaultViewChannel(CHANNEL);
+		_context.registerChannel(CHANNEL, channel);
+		channel.set(_project);
+		String declaration = "<dynamic-columns name='d' column-as='m' type='tl.core:String'>"
+			+ "<inputs><input channel='" + CHANNEL + "'/></inputs>"
+			+ "<columns>[$" + CHANNEL + "]</columns>"
+			+ "<column-name>$m.get(`" + qualified(PROJECT) + "#" + CLASSIFIED + "`)</column-name>"
+			+ "<value>null</value>"
+			+ "</dynamic-columns>";
+		assertEquals("d." + CLASSIFIED_VALUE, column(declaration).name());
+
+		becomeUser(_responsible);
+		assertEquals("The name does not depend on the rights of the user.", "d." + CLASSIFIED_VALUE,
+			column(declaration).name());
+	}
+
+	/**
+	 * The heading role of a dynamic column is computed without the rights of the user, like the
+	 * heading label.
+	 */
+	public void testDynamicColumnHeaderRoleIgnoresRights() throws Exception {
+		DefaultViewChannel channel = new DefaultViewChannel(CHANNEL);
+		_context.registerChannel(CHANNEL, channel);
+		channel.set(_project);
+		String declaration = "<dynamic-columns name='d' column-as='m' type='tl.core:String'>"
+			+ "<inputs><input channel='" + CHANNEL + "'/></inputs>"
+			+ "<columns>[$" + CHANNEL + "]</columns>"
+			+ "<header-role>if($m.get(`" + qualified(PROJECT) + "#" + CLASSIFIED + "`) != null, 'info', null)"
+			+ "</header-role>"
+			+ "<value>null</value>"
+			+ "</dynamic-columns>";
+
+		becomeUser(_responsible);
+		assertEquals(ValueColor.INFO, column(declaration).header().role());
 	}
 
 	/**

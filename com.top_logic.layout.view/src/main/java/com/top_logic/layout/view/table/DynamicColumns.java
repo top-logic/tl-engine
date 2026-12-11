@@ -292,11 +292,17 @@ public class DynamicColumns implements ColumnDeclaration {
 		 * is a text that stays the same across sessions, as the user's arrangement of a column is
 		 * remembered under its name. Unset, the display label of the object names its column.
 		 * </p>
+		 *
+		 * <p>
+		 * Like the {@link #getColumnLabel() header label}, the name is computed without the access
+		 * rights of the current user: it identifies the column, and a column must keep its name when
+		 * the rights of the user change.
+		 * </p>
 		 */
 		@Name(COLUMN_NAME)
 		@Nullable
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		PolymorphicConfiguration<? extends ItemFunction> getColumnName();
+		PolymorphicConfiguration<? extends ColumnHeading> getColumnName();
 
 		/**
 		 * The expression computing the header label of one column.
@@ -318,6 +324,27 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Nullable
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
 		PolymorphicConfiguration<? extends ColumnLabel> getColumnLabel();
+
+		/**
+		 * A function computing a part of the heading of one column of a set of computed columns:
+		 * its {@link #getColumnName() name}, {@link #getHeaderRole() role} or
+		 * {@link #getHeaderClass() class}.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the column object and
+		 * the inputs as variables, see {@link InputEnvironment}. Like the {@link ColumnLabel label},
+		 * the script is evaluated without the access rights of the current user: the heading
+		 * identifies the column.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface ColumnHeading extends ItemFunction {
+
+			@Override
+			@ScriptWithoutSecurity
+			Object apply(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object column);
+
+		}
 
 		/**
 		 * The function computing the header label of one column of a set of computed columns.
@@ -618,10 +645,15 @@ public class DynamicColumns implements ColumnDeclaration {
 		 * The role is put on the heading only, the data cells do not carry it. It follows the
 		 * inputs without the table being built again. Unset, the headings have no role.
 		 * </p>
+		 *
+		 * <p>
+		 * Like the {@link #getColumnLabel() header label}, the role is computed without the access
+		 * rights of the current user: it belongs to the heading that names the column.
+		 * </p>
 		 */
 		@Name(HEADER_ROLE)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		PolymorphicConfiguration<? extends ItemFunction> getHeaderRole();
+		PolymorphicConfiguration<? extends ColumnHeading> getHeaderRole();
 
 		/**
 		 * The CSS class of the heading of every column: an expression computing the class from the
@@ -634,10 +666,15 @@ public class DynamicColumns implements ColumnDeclaration {
 		 * string gives the heading no class, a list all of its members, any other value its text.
 		 * The data cells do not carry it. Unset, the headings have no class of their own.
 		 * </p>
+		 *
+		 * <p>
+		 * Like the {@link #getColumnLabel() header label}, the class is computed without the access
+		 * rights of the current user.
+		 * </p>
 		 */
 		@Name(HEADER_CLASS)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		PolymorphicConfiguration<? extends ItemFunction> getHeaderClass();
+		PolymorphicConfiguration<? extends ColumnHeading> getHeaderClass();
 
 		/**
 		 * How a cell of every column displays its value, in place of the display the type of the
@@ -1014,23 +1051,10 @@ public class DynamicColumns implements ColumnDeclaration {
 				return _objects;
 			}
 
-			/**
-			 * {@inheritDoc}
-			 *
-			 * <p>
-			 * Where the name script reads a value the user must not read ({@link ReadDenied}), the
-			 * column is named as without a name script: a name identifies the column and must not be
-			 * a placeholder that several columns share.
-			 * </p>
-			 */
 			@Override
 			public String name(Object column) {
 				if (_columnName != null) {
-					try {
-						return SearchExpression.asString(_columnName.apply(_cells.values(), column));
-					} catch (ReadDenied ex) {
-						// Named as without a name script, see above.
-					}
+					return SearchExpression.asString(_columnName.apply(_cells.values(), column));
 				}
 				return MetaLabelProvider.INSTANCE.getLabel(column);
 			}
@@ -1165,9 +1189,9 @@ public class DynamicColumns implements ColumnDeclaration {
 					return null;
 				}
 				ColumnCellValueFunction tooltip = _tooltip;
-				return (row, value) -> ReadDenied.orElse(
+				return (row, value) -> ReadDenied.orElseGet(
 					() -> AbstractColumnDeclaration.tooltipText(tooltip.apply(_cells.values(), row, column, value)),
-					MaskedValues.placeholder());
+					MaskedValues::placeholder);
 			}
 
 			@Override

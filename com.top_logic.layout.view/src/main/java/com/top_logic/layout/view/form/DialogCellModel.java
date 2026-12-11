@@ -17,75 +17,75 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 
 /**
- * The field of a composition of a row edited in a table: its value is the list of the parts the
- * buffer of the row holds.
+ * The field of an attribute of a row edited in a table whose value is edited in a dialog, on a
+ * level of its own on top of the {@link #getLevel() level} the row is edited in: the parts of a
+ * composition (see {@link CompositionEditing}), or an attribute with a {@link TLAttributeView}, whose
+ * view edits the row (see {@link com.top_logic.layout.view.element.AttributeViewEditing}).
  *
  * <p>
- * The parts are read through the buffers of the {@link #getLevel() level} that edit them, see
- * {@link #readValue()}. The parts are edited in a dialog, on a level of its own on top of the {@link #getLevel() level}
- * the row is edited in, see {@link CompositionEditing}. A dialog that is open when the edit of the
- * row ends - the field is {@link #dispose() disposed} - is closed.
+ * The objects of the value are read through the buffers of the {@link #getLevel() level} that edit
+ * them, see {@link #readValue()}. A dialog that is open when the edit of the row ends - the field
+ * is {@link #dispose() disposed} - is closed.
  * </p>
  */
-public class CompositionCellModel extends AttributeFieldModel {
+public class DialogCellModel extends AttributeFieldModel {
 
 	private final RowSetOwner _owner;
 
 	private final EditLevel _level;
 
-	private final boolean _partsEditable;
+	private final boolean _valueEditable;
 
 	/**
-	 * Creates a {@link CompositionCellModel}.
+	 * Creates a {@link DialogCellModel}.
 	 *
 	 * @param row
 	 *        The buffer of the row.
 	 * @param part
-	 *        The composition of the row.
+	 *        The attribute of the row.
 	 * @param owner
 	 *        The owner of the row set the row belongs to.
 	 * @param level
 	 *        The level holding the buffer of the row.
 	 * @param editable
-	 *        Whether the parts may be changed; otherwise they are displayed only.
+	 *        Whether the value may be changed; otherwise it is displayed only.
 	 */
-	public CompositionCellModel(TLObject row, TLStructuredTypePart part, RowSetOwner owner, EditLevel level,
+	public DialogCellModel(TLObject row, TLStructuredTypePart part, RowSetOwner owner, EditLevel level,
 			boolean editable) {
 		super(row, part);
 		_owner = owner;
 		_level = level;
-		_partsEditable = editable;
+		_valueEditable = editable;
 	}
 
 	/**
-	 * The owner of the row set the row belongs to, whose validation and announcements the edit of
-	 * the parts takes part in.
+	 * The owner of the row set the row belongs to, whose validation and announcements the edit in
+	 * the dialog takes part in.
 	 */
 	public RowSetOwner getOwner() {
 		return _owner;
 	}
 
 	/**
-	 * The level holding the buffer of the row, the level the dialog editing the parts edits on top
-	 * of.
+	 * The level holding the buffer of the row, the level the dialog edits on top of.
 	 */
 	public EditLevel getLevel() {
 		return _level;
 	}
 
 	/**
-	 * Whether the parts may be changed: the field must be editable, and the user must be allowed to
-	 * change the composition.
+	 * Whether the value may be changed: the field must be editable, and the user must be allowed to
+	 * change the attribute.
 	 */
 	@Override
 	public boolean isEditable() {
-		return super.isEditable() && _partsEditable;
+		return super.isEditable() && _valueEditable;
 	}
 
 	/**
-	 * The parts the buffer of the row holds, each as it is {@link EditLevel#current(TLObject)
-	 * edited} on the level of the row: a part that is a row of the same table shows the values
-	 * entered in its cells, and the dialog edits on top of them.
+	 * The value the buffer of the row holds, each object in it as it is
+	 * {@link EditLevel#current(TLObject) edited} on the level of the row: a part that is a row of
+	 * the same table shows the values entered in its cells, and the dialog edits on top of them.
 	 */
 	@Override
 	protected Object readValue() {
@@ -93,16 +93,23 @@ public class CompositionCellModel extends AttributeFieldModel {
 	}
 
 	/**
+	 * Whether the attribute of this field is a composition, whose values are the parts of the row.
+	 */
+	public boolean isComposition() {
+		return AttributeOptions.isComposition(getPart());
+	}
+
+	/**
 	 * A copy of the given parts for the row of this field, as a value of the field: each part is
 	 * copied with the parts nested in it, see {@link CopyOperation}.
 	 *
 	 * <p>
-	 * The copies are new (transient) objects, created in the buffer of the row for the composition
-	 * of this field. Set as value of the field, they replace the parts of the row as the parts a
-	 * user creates in the dialog of the composition do: they are stored as parts of the row when
-	 * the form is saved, and the former parts of the row are deleted; they are dropped when the
-	 * edit is cancelled. A reference within the copied parts to another copied part refers to its
-	 * copy.
+	 * Only for the field of a {@link #isComposition() composition}. The copies are new (transient)
+	 * objects, created in the buffer of the row for the composition of this field. Set as value of
+	 * the field, they replace the parts of the row as the parts a user creates in the dialog of the
+	 * composition do: they are stored as parts of the row when the form is saved, and the former
+	 * parts of the row are deleted; they are dropped when the edit is cancelled. A reference within
+	 * the copied parts to another copied part refers to its copy.
 	 * </p>
 	 *
 	 * <p>

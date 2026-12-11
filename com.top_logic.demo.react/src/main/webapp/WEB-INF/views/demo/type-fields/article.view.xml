@@ -2,27 +2,55 @@
 
 <!--
 	The form of an article, named by the <form-view> annotation of the type demo.react:Article. The
-	<type-fields/> of the catalog demo embeds it for every article: its fields edit the object of the
-	enclosing form and are saved with it. Unlike the fields generated for a type without form view, it
-	groups the fields into sections.
+	<type-fields/> of the tab "Form of the type" embeds it for every article: its fields edit the object
+	of the enclosing form and are saved with it. Unlike the fields generated for a type without form
+	view, it groups the fields into sections.
+	
+	The annotation binds the article to the channel "article" with self-channel="article". The derived
+	channel "journalInfo" computes from it how many articles of the catalog appear in the journal of the
+	article, shown below the sections. It holds the stored article: it changes when the article is
+	saved, not while it is edited.
 -->
 <view>
-	<fields>
-		<group border="subtle">
-			<label>
-				<en>Article</en>
-				<de>Artikel</de>
-			</label>
-			<field attribute="name"/>
-			<field attribute="summary"/>
-		</group>
-		<group border="subtle">
-			<label>
-				<en>Publication</en>
-				<de>Veröffentlichung</de>
-			</label>
-			<field attribute="journal"/>
-			<field attribute="published"/>
-		</group>
-	</fields>
+	<channels>
+		<channel name="article"
+			type="demo.react:Article"
+		/>
+		<derived-channel name="journalInfo"
+			inputs="article"
+			observed-types="demo.react:Article"
+		>
+			<expr><![CDATA[if($article == null, null, {
+	journal = $article.get(`demo.react:Article#journal`);
+	articles = all(`demo.react:Article`);
+	if($journal == null,
+		#('The article appears in no journal.'@en, 'Der Artikel erscheint in keiner Zeitschrift.'@de),
+		#('Articles of the catalog in "{0}": {1} of {2}'@en, 'Artikel des Katalogs in "{0}": {1} von {2}'@de).fill(
+			$journal,
+			$articles.filter(a -> $a.get(`demo.react:Article#journal`) == $journal).size(),
+			$articles.size()))
+})]]></expr>
+		</derived-channel>
+	</channels>
+	<stack>
+		<fields>
+			<group border="subtle">
+				<label>
+					<en>Article</en>
+					<de>Artikel</de>
+				</label>
+				<field attribute="name"/>
+				<field attribute="summary"/>
+			</group>
+			<group border="subtle">
+				<label>
+					<en>Publication</en>
+					<de>Veröffentlichung</de>
+				</label>
+				<field attribute="journal"/>
+				<field attribute="published"/>
+			</group>
+		</fields>
+		<text input="journalInfo"/>
+	</stack>
 </view>

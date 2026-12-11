@@ -52,9 +52,9 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.BoundFieldModel;
-import com.top_logic.layout.view.form.CompositionCellModel;
 import com.top_logic.layout.view.form.CompositionEditing;
 import com.top_logic.layout.view.form.CompositionRowModel;
+import com.top_logic.layout.view.form.DialogCellModel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.QueryRowSetBinding;
@@ -901,7 +901,7 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 	 * Edits the parts of the given composition cell in its dialog and confirms the dialog.
 	 */
 	private void editInDialog(BoundFieldModel cell, Consumer<List<TLObject>> edit) {
-		CompositionCellModel composition = (CompositionCellModel) cell;
+		DialogCellModel composition = (DialogCellModel) cell;
 		EditorSession dialog = new CompositionEditing(composition).open(composition, true);
 		RowSetTableControl dialogTable = (RowSetTableControl) dialog.createEditor(_reactContext, () -> {
 			// No dialog to close.

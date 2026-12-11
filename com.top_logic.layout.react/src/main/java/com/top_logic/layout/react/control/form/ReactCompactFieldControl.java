@@ -214,6 +214,10 @@ public class ReactCompactFieldControl extends ReactStackControl {
 
 	private boolean _previewShowsAll;
 
+	private DisplayDimension _dialogWidth = DIALOG_WIDTH;
+
+	private DisplayDimension _dialogHeight;
+
 	/**
 	 * Creates a {@link ReactCompactFieldControl}.
 	 *
@@ -370,6 +374,19 @@ public class ReactCompactFieldControl extends ReactStackControl {
 	}
 
 	/**
+	 * Sets the size the dialog opens with.
+	 *
+	 * @param width
+	 *        The width of the dialog, {@code null} for the default width.
+	 * @param height
+	 *        The height of the dialog, {@code null} for a height following its content.
+	 */
+	public void setDialogSize(DisplayDimension width, DisplayDimension height) {
+		_dialogWidth = width != null ? width : DIALOG_WIDTH;
+		_dialogHeight = height;
+	}
+
+	/**
 	 * The text currently standing for the value of the field.
 	 */
 	public String getPreviewText() {
@@ -413,7 +430,10 @@ public class ReactCompactFieldControl extends ReactStackControl {
 		};
 		ReactControl editor = session.createEditor(context, close);
 
-		ReactWindowControl window = new ReactWindowControl(context, dialogTitle(), DIALOG_WIDTH, cancel);
+		ReactWindowControl window = new ReactWindowControl(context, dialogTitle(), _dialogWidth, cancel);
+		if (_dialogHeight != null) {
+			window.setHeight(_dialogHeight);
+		}
 		window.setResizable(true);
 		// The window body is flush; the editor keeps the page inset from its border. The inset is the
 		// place of the value, as the input area of a form field: a read-only value takes its type.

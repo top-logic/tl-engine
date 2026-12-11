@@ -23,6 +23,7 @@ import { GAPS, useItems } from './items';
  *   selectable stack is a list box
  * - hidden: boolean (default: false) - the stack is not displayed and takes no place in its
  *   container, not even a gap
+ * - fullLine: boolean (default: false) - the stack spans all columns of the surrounding form grid
  *
  * Takes part in the fill contract as a container: a stack hosting a filling child fills its own
  * container, so that the child's height resolves against a definite one; a stack with fill does so
@@ -45,6 +46,7 @@ const TLStack: React.FC<TLCellProps> = ({ controlId }) => {
   const maxWidth = (state.maxWidth as string) ?? null;
   const growFirst = state.growFirst === true;
   const fill = state.fill === true;
+  const fullLine = state.fullLine === true;
   const stateWords = (state.stateWords as string | undefined) || undefined;
   const items = useItems(state);
 
@@ -59,6 +61,7 @@ const TLStack: React.FC<TLCellProps> = ({ controlId }) => {
     `tl-stack--justify-${justify}`,
     wrap && 'tl-stack--wrap',
     growFirst && 'tl-stack--grow-first',
+    fullLine && 'tl-stack--full-line',
     maxWidth && 'tl-bounded',
     fillClass,
   );

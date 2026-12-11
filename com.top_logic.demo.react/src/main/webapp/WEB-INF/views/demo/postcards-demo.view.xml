@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	HTML attributes demo: macro, report and template attributes of the type Postcard.
+	
+	The headline is a macro: an expression of the model, evaluated for each card; the field and the
+	table cell show the HTML it computes, never the expression. The text is a report: a template
+	entered per card, shown as the HTML it produces for the card while the form is not in edit mode,
+	and as its HTML source in a code editor while it is. The greeting is a template: it is shown and
+	edited as its source only.
+	
+	The table shows all of them. The columns of the headline and the text show computed HTML, so
+	they offer no filter, no sorting and no grouping; the column of the greeting shows text and
+	offers all of them.
+-->
+<view>
+	<channels>
+		<channel name="postcard"
+			type="demo.react:Postcard"
+		/>
+	</channels>
+
+	<panel with-inset="true">
+		<title>
+			<en>HTML attributes</en>
+			<de>HTML-Attribute</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-plus-lg"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>New Postcard</en>
+					<de>Neue Postkarte</de>
+				</label>
+				<create-transient type="demo.react:Postcard">
+					<with-result>
+						<open-dialog
+							bind-input-to="model"
+							dialog-view="demo/create-postcard.view.xml"
+						>
+							<bind
+								channel="selection"
+								to="postcard"
+							/>
+						</open-dialog>
+					</with-result>
+				</create-transient>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-trash"
+				inputs="postcard"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Delete</en>
+					<de>Löschen</de>
+				</label>
+				<delete-object/>
+				<write-channel name="postcard"
+					clear="true"
+				/>
+			</generic-command>
+		</commands>
+
+		<text>
+			<label>
+				<en>The headline is a macro computed from the recipient, the text a report: a template evaluated for the card, shown as HTML and edited as its source in edit mode. The greeting is a template, always shown as its source. Change the recipient or the text of a card in the form and save: headline and text follow.</en>
+				<de>Die Überschrift ist ein Makro, das aus dem Empfänger berechnet wird, der Text ein Bericht: eine für die Karte ausgewertete Vorlage, die als HTML angezeigt und im Bearbeitungsmodus als Quelltext bearbeitet wird. Der Gruß ist eine Vorlage und wird immer als Quelltext angezeigt. Ändern Sie im Formular den Empfänger oder den Text einer Karte und speichern Sie: Überschrift und Text folgen.</de>
+			</label>
+		</text>
+
+		<grid
+			gap="default"
+			max-columns="2"
+			min-column-width="24rem"
+		>
+			<table
+				observed-types="demo.react:Postcard"
+				selection="postcard"
+				types="demo.react:Postcard"
+			>
+				<columns>
+					<column attribute="name"/>
+					<column attribute="headline"/>
+					<column attribute="text"/>
+					<column attribute="greeting"/>
+				</columns>
+				<rows>all(`demo.react:Postcard`)</rows>
+			</table>
+			<form input="postcard">
+				<field attribute="name"/>
+				<field attribute="headline"/>
+				<field attribute="text"/>
+				<field attribute="greeting"/>
+			</form>
+		</grid>
+	</panel>
+</view>

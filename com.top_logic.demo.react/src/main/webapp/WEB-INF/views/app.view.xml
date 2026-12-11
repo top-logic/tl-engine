@@ -286,6 +286,15 @@
 							<de>HTML-Inhalte</de>
 						</label>
 					</nav-item>
+					<nav-item id="html-attributes"
+						icon="css:bi bi-postcard"
+					>
+						<view-ref view="demo/postcards-demo.view.xml"/>
+						<label>
+							<en>HTML attributes</en>
+							<de>HTML-Attribute</de>
+						</label>
+					</nav-item>
 					<nav-item id="alert-demo"
 						icon="css:bi bi-exclamation-triangle"
 					>

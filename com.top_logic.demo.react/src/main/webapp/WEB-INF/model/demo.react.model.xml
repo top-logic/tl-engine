@@ -636,6 +636,47 @@
 				</attributes>
 			</class>
 			<!--
+				Postcard of the HTML attributes demo: the text of a card is a report, a template
+				evaluated for the card in view mode and edited as its source; the greeting is a template
+				shown and edited as source only; the headline is a macro computed from the recipient.
+			-->
+			<class name="Postcard">
+				<annotations>
+					<instance-presentation icon="css:bi bi-postcard"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="headline"
+						type="tl.model.search:Macro"
+					>
+						<annotations>
+							<storage-algorithm>
+								<macro>
+									<expr><![CDATA[card -> {{{<p>To <b>{$card.get(`demo.react:Postcard#name`).toUpperCase()}</b> ({$card.get(`demo.react:Postcard#name`).length()} letters)</p>}}}]]></expr>
+								</macro>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<property name="text"
+						type="tl.model.search:Report"
+					>
+						<annotations>
+							<multi-line rows="6"/>
+						</annotations>
+					</property>
+					<property name="greeting"
+						type="tl.model.search:Template"
+					>
+						<annotations>
+							<multi-line rows="3"/>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+			<!--
 				Catalog of the <type-fields/> demo: items of different types shown by one form. A book
 				names no form view, so the form shows a field for each of its attributes, the inherited
 				ones included. An article names its own view with a grouped layout as its form, which reads

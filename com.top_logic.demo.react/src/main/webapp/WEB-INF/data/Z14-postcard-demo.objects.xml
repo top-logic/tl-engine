@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!--
+		The postcards of the HTML attributes demo. The text of each card is a template evaluated for
+		the card ($model), so it names the recipient of the card; the greeting is a template that is
+		only shown as source. The headline is computed by the macro of the type.
+	-->
+	<object id="postcard-1"
+		type="demo.react:Postcard"
+	>
+		<attribute name="name"
+			value="Anna"
+		/>
+		<attribute name="text"
+			value="&lt;p>Dear &lt;b>{$model.get(`demo.react:Postcard#name`)}&lt;/b>,&lt;/p>&#10;&lt;p>greetings from the coast.&#10;The sea is &lt;i>calm&lt;/i> and the sun is out.&lt;/p>"
+		/>
+		<attribute name="greeting"
+			value="&lt;p>See you soon, {$model.get(`demo.react:Postcard#name`)}!&lt;/p>"
+		/>
+	</object>
+	<object id="postcard-2"
+		type="demo.react:Postcard"
+	>
+		<attribute name="name"
+			value="Bartholomew"
+		/>
+		<attribute name="text"
+			value="&lt;p>Hello &lt;b>{$model.get(`demo.react:Postcard#name`)}&lt;/b>,&lt;/p>&#10;&lt;ul>&#10;&lt;li>mountains climbed: 3&lt;/li>&#10;&lt;li>lakes visited: 2&lt;/li>&#10;&lt;/ul>"
+		/>
+		<attribute name="greeting"
+			value="&lt;p>Best wishes&lt;/p>"
+		/>
+	</object>
+	<object id="postcard-3"
+		type="demo.react:Postcard"
+	>
+		<attribute name="name"
+			value="Chen"
+		/>
+		<attribute name="text"
+			value="&lt;h4>Greetings, {$model.get(`demo.react:Postcard#name`)}!&lt;/h4>&#10;&lt;p>The city is loud,&#10;the food is &lt;b>excellent&lt;/b>.&lt;/p>"
+		/>
+		<attribute name="greeting"
+			value="&lt;p>Yours&lt;/p>"
+		/>
+	</object>
+</objects>

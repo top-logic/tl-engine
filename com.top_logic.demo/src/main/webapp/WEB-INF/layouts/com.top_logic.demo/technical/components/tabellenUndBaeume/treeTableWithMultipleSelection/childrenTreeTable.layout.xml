@@ -47,5 +47,7 @@
 			</button>
 		</buttons>
 		<selectionFilter>x -&gt; !$x.get(`DemoTypes:A#name`).stringEndsWith("-final")</selectionFilter>
+		<subtreeSelectionFilter>node -&gt; model -&gt; !$node.get(`DemoTypes:DemoTypes.All#name`).stringEndsWith("-skip")</subtreeSelectionFilter>
+		<subtreeSelectionStop>node -&gt; model -&gt; $node.get(`DemoTypes:DemoTypes.All#name`).stringEndsWith("-stop")</subtreeSelectionStop>
 	</arguments>
 </config:template-call>

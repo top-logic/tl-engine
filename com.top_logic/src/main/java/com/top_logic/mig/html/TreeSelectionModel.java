@@ -5,6 +5,7 @@
  */
 package com.top_logic.mig.html;
 
+import com.top_logic.basic.col.Filter;
 import com.top_logic.layout.tree.model.TreeUIModel;
 
 /**
@@ -33,6 +34,44 @@ public interface TreeSelectionModel<T> extends SelectionModel<T> {
 	 * Updates the selection state of the whole sub-tree rooted at the given node.
 	 */
 	void setSelectedSubtree(T obj, boolean select);
+
+	/**
+	 * Updates the selection state of the nodes of the sub-tree rooted at the given node that are
+	 * accepted by the given filter, without descending into the children of stop nodes.
+	 * 
+	 * <p>
+	 * In contrast to {@link #setSelectedSubtree(Object, boolean)}, nodes rejected by the given
+	 * filter and nodes below stop nodes keep their selection state, also when deselecting.
+	 * </p>
+	 * 
+	 * <p>
+	 * All changes are reported in a single event.
+	 * </p>
+	 * 
+	 * @param obj
+	 *        The root of the sub-tree to update.
+	 * @param select
+	 *        Whether to select or deselect the nodes.
+	 * @param filter
+	 *        Filter accepting the nodes to update.
+	 * @param stop
+	 *        Filter accepting the nodes whose children are not updated.
+	 * 
+	 * @see #getSubtreeSelectionFilter()
+	 * @see #getSubtreeSelectionStop()
+	 */
+	void setSelectedSubtree(T obj, boolean select, Filter<? super T> filter, Filter<? super T> stop);
+
+	/**
+	 * The filter accepting the nodes that {@link #setSelectedSubtree(Object, boolean)} selects.
+	 */
+	Filter<? super T> getSubtreeSelectionFilter();
+
+	/**
+	 * The filter accepting the nodes into whose children {@link #setSelectedSubtree(Object, boolean)}
+	 * does not descend.
+	 */
+	Filter<? super T> getSubtreeSelectionStop();
 
 	/**
 	 * The underlying tree model.

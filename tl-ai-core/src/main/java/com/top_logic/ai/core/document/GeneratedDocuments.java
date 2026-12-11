@@ -136,19 +136,18 @@ public final class GeneratedDocuments {
 			throw new TopLogicException(
 				I18NConstants.ERROR_SCRIPT_FAILED__REASON.fill(ReadOnlyScripts.messageOf(ex)), ex);
 		}
+		if (result == null) {
+			throw new TopLogicException(I18NConstants.ERROR_SCRIPT_RETURNED_NOTHING);
+		}
 		if (!(result instanceof BinaryData file)) {
-			throw new TopLogicException(I18NConstants.ERROR_SCRIPT_NO_FILE__RESULT.fill(describe(result)));
+			throw new TopLogicException(I18NConstants.ERROR_SCRIPT_NO_FILE__RESULT.fill(shortened(result)));
 		}
 		return file;
 	}
 
-	private static String describe(Object result) {
-		if (result == null) {
-			return "nothing";
-		}
+	private static String shortened(Object result) {
 		String text = String.valueOf(result);
-		String shortened = text.length() > 80 ? text.substring(0, 80) + "..." : text;
-		return result.getClass().getSimpleName() + " " + shortened;
+		return text.length() > 80 ? text.substring(0, 80) + "..." : text;
 	}
 
 	/**

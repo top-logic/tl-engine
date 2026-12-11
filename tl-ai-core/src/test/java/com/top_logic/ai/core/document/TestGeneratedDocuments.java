@@ -197,6 +197,7 @@ public class TestGeneratedDocuments extends BasicTestCase {
 	public void testResultMustBeFile() {
 		GeneratedDocument report = script("Report");
 		assertWriteRefused(report, "1 + 1", I18NConstants.ERROR_SCRIPT_NO_FILE__RESULT);
+		assertWriteRefused(report, "null", I18NConstants.ERROR_SCRIPT_RETURNED_NOTHING.getKey());
 		assertNull(GeneratedDocuments.file(report));
 	}
 
@@ -282,11 +283,15 @@ public class TestGeneratedDocuments extends BasicTestCase {
 	}
 
 	private static void assertWriteRefused(GeneratedDocument document, String source, ResKeyTemplate expected) {
+		assertWriteRefused(document, source, expected.getKey());
+	}
+
+	private static void assertWriteRefused(GeneratedDocument document, String source, String expectedKey) {
 		try {
 			write(document, source);
 			fail("Expected a refusal of: " + source);
 		} catch (TopLogicException ex) {
-			assertEquals(ex.getMessage(), expected.getKey(), ex.getErrorKey().plain().getKey());
+			assertEquals(ex.getMessage(), expectedKey, ex.getErrorKey().plain().getKey());
 		}
 	}
 

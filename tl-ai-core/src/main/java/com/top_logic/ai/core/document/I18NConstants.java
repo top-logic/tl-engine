@@ -67,11 +67,19 @@ public class I18NConstants extends I18NConstantsBase {
 
 	/**
 	 * @en The script must return a file (e.g. of pptDeck(), excelFile() or pdfFile()), but returned
-	 *     {0}.
+	 *     "{0}".
 	 * @de Das Skript muss eine Datei liefern (z.B. von pptDeck(), excelFile() oder pdfFile()), hat
-	 *     aber {0} geliefert.
+	 *     aber „{0}“ geliefert.
 	 */
 	public static ResKey1 ERROR_SCRIPT_NO_FILE__RESULT;
+
+	/**
+	 * @en The script must return a file (e.g. of pptDeck(), excelFile() or pdfFile()), but returned
+	 *     nothing.
+	 * @de Das Skript muss eine Datei liefern (z.B. von pptDeck(), excelFile() oder pdfFile()), hat
+	 *     aber nichts geliefert.
+	 */
+	public static ResKey ERROR_SCRIPT_RETURNED_NOTHING;
 
 	/**
 	 * @en The document has no file yet.

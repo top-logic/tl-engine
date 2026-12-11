@@ -37,6 +37,13 @@ import com.top_logic.table.Option;
  * updates the {@link #label()} and the {@link #isVisible() visibility} of the field when its value
  * changes.
  * </p>
+ *
+ * <p>
+ * A field whose value shapes the fields of the editor - a search text narrowing down the options
+ * offered - is {@link #rebuilding() rebuilding}: a UI tier fetches {@link FilterEditor#fields()}
+ * again when its value changes. A {@link #notice(ResKey) notice} is no input but a text informing
+ * about the other fields.
+ * </p>
  */
 public final class FilterField {
 
@@ -59,6 +66,10 @@ public final class FilterField {
 	private final Function<Object, ResKey> _labelFor;
 
 	private final Predicate<Object> _visibleFor;
+
+	private final boolean _rebuilding;
+
+	private final boolean _notice;
 
 	/**
 	 * Creates a {@link FilterField} rendered by the field model's natural control.
@@ -101,12 +112,12 @@ public final class FilterField {
 
 	private FilterField(ResKey label, FieldModel model, LabelProvider optionLabels, BoundCodec<?> valueCodec,
 			Option option, Integer count, boolean columnValue) {
-		this(label, model, optionLabels, valueCodec, option, count, columnValue, null, null, null);
+		this(label, model, optionLabels, valueCodec, option, count, columnValue, null, null, null, false, false);
 	}
 
 	private FilterField(ResKey label, FieldModel model, LabelProvider optionLabels, BoundCodec<?> valueCodec,
 			Option option, Integer count, boolean columnValue, FieldModel source, Function<Object, ResKey> labelFor,
-			Predicate<Object> visibleFor) {
+			Predicate<Object> visibleFor, boolean rebuilding, boolean notice) {
 		_label = label;
 		_model = model;
 		_optionLabels = optionLabels;
@@ -117,6 +128,8 @@ public final class FilterField {
 		_source = source;
 		_labelFor = labelFor;
 		_visibleFor = visibleFor;
+		_rebuilding = rebuilding;
+		_notice = notice;
 	}
 
 	/**
@@ -134,7 +147,27 @@ public final class FilterField {
 	public FilterField following(FieldModel source, Function<Object, ResKey> labelFor,
 			Predicate<Object> visibleFor) {
 		return new FilterField(_label, _model, _optionLabels, _valueCodec, _option, _count, _columnValue, source,
-			labelFor, visibleFor);
+			labelFor, visibleFor, _rebuilding, _notice);
+	}
+
+	/**
+	 * This field as a field whose value shapes the fields of the editor.
+	 *
+	 * @return A copy of this field that is {@link #isRebuilding() rebuilding}.
+	 */
+	public FilterField rebuilding() {
+		return new FilterField(_label, _model, _optionLabels, _valueCodec, _option, _count, _columnValue, _source,
+			_labelFor, _visibleFor, true, _notice);
+	}
+
+	/**
+	 * A text informing about the other fields of the editor, without input.
+	 *
+	 * @param text
+	 *        The text shown, the {@link #label()} of the field.
+	 */
+	public static FilterField notice(ResKey text) {
+		return new FilterField(text, null, null, null, null, null, false, null, null, null, false, true);
 	}
 
 	/**
@@ -183,9 +216,29 @@ public final class FilterField {
 		return _source;
 	}
 
-	/** The field model holding the input value. */
+	/** The field model holding the input value, {@code null} for a {@link #isNotice() notice}. */
 	public FieldModel model() {
 		return _model;
+	}
+
+	/**
+	 * Whether a change of the value of this field changes the {@link FilterEditor#fields() fields}
+	 * of the editor, so that a UI tier fetches them again.
+	 *
+	 * @see #rebuilding()
+	 */
+	public boolean isRebuilding() {
+		return _rebuilding;
+	}
+
+	/**
+	 * Whether this field is no input but a text, its {@link #label()}, informing about the other
+	 * fields of the editor.
+	 *
+	 * @see #notice(ResKey)
+	 */
+	public boolean isNotice() {
+		return _notice;
 	}
 
 	/** Option labels for a select field model, or {@code null}. */

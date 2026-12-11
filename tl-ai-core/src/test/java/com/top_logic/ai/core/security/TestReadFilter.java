@@ -515,6 +515,8 @@ public class TestReadFilter extends TestCase {
 		return (TLObject) Proxy.newProxyInstance(TLObject.class.getClassLoader(),
 			new Class<?>[] { TLObject.class },
 			(proxy, method, args) -> switch (method.getName()) {
+				// A stored object, though one without an identifier.
+				case "tTransient" -> Boolean.FALSE;
 				case "toString" -> name;
 				case "hashCode" -> name.hashCode();
 				case "equals" -> proxy == args[0];
@@ -543,6 +545,8 @@ public class TestReadFilter extends TestCase {
 				case "tType" -> type;
 				case "tValue" -> values.containsKey(args[0]) ? values.get(args[0])
 					: args[0] == TITLE ? "Chief" : "120000";
+				// A stored object, though one without an identifier.
+				case "tTransient" -> Boolean.FALSE;
 				case "toString" -> name;
 				case "hashCode" -> name.hashCode();
 				case "equals" -> proxy == args[0];

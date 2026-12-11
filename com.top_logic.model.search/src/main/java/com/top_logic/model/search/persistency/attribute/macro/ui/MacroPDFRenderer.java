@@ -11,12 +11,13 @@ import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.persistency.attribute.macro.MacroEvaluation;
 import com.top_logic.tool.export.pdf.PDFRenderer;
 
 /**
  * {@link PDFRenderer} for macro {@link SearchExpression}.
  * 
- * @see MacroDisplayControl
+ * @see MacroEvaluation
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -29,7 +30,7 @@ public class MacroPDFRenderer implements PDFRenderer {
 		}
 		out.beginTag(HTMLConstants.DIV);
 		{
-			MacroDisplayControl.writeEvaluatedMacro(context, out, contextObject, (SearchExpression) value);
+			MacroEvaluation.write(context, out, contextObject, (SearchExpression) value);
 		}
 		out.endTag(HTMLConstants.DIV);
 

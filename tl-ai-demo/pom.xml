@@ -59,9 +59,16 @@
       <artifactId>tl-starter-classic</artifactId>
       <type>pom</type>
     </dependency>
+    <!-- The process engine in the classic UI: the workflow modeler and the task screens of the LayoutServlet. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-bpe-app</artifactId>
+    </dependency>
+    <!-- The process engine in the React UI: the Workflows section of the administration and the task
+         page bpe/tasks.view.xml, the item "Tasks" of app.view.xml. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-bpe-view</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>

@@ -8,6 +8,7 @@ package com.top_logic.layout.view.element;
 import java.util.Collection;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
@@ -15,11 +16,10 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.NonNegative;
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * Configuration of an element displaying a tree of objects: the object the tree is built from and
@@ -66,8 +66,7 @@ public interface TreeStructureConfig extends ConfigurationItem, NodeAsConfig {
 	@Name(ROOT)
 	@Mandatory
 	@NonNullable
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getRoot();
+	PolymorphicConfiguration<? extends InputFunction> getRoot();
 
 	/**
 	 * TL-Script expression computing the children of a node.
@@ -87,8 +86,7 @@ public interface TreeStructureConfig extends ConfigurationItem, NodeAsConfig {
 	@Mandatory
 	@NonNullable
 	@Supplies(value = NodeAsConfig.DEFAULT_NODE_AS, renamedBy = NodeAsConfig.NODE_AS)
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getChildren();
+	PolymorphicConfiguration<? extends ItemFunction> getChildren();
 
 	/**
 	 * Optional TL-Script expression computing what holds an object in the tree.
@@ -111,8 +109,7 @@ public interface TreeStructureConfig extends ConfigurationItem, NodeAsConfig {
 	 */
 	@Name(PARENTS)
 	@Supplies(value = NodeAsConfig.DEFAULT_NODE_AS, renamedBy = NodeAsConfig.NODE_AS)
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getParents();
+	PolymorphicConfiguration<? extends ItemFunction> getParents();
 
 	/**
 	 * Whether the tree supports expand-all.

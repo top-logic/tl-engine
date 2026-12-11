@@ -39,8 +39,9 @@ import com.top_logic.ai.core.tools.refusal.messages.Reason;
  * <p>
  * Taken while the transaction is still open, because a dry run rolls it back right after and the
  * objects it created are gone with it; a report therefore holds text only. It shows what the
- * principal may read: an attribute the account may not read is named as changed without its values,
- * and an object it may not read is counted without its label.
+ * principal may see: an object it may discover is named by its identity, also when it may not read
+ * it; an attribute the account may not read is named as changed without its values; and an object it
+ * may not discover is counted without its identity.
  * </p>
  */
 public final class ChangeReport {
@@ -50,6 +51,9 @@ public final class ChangeReport {
 
 	/** How long a value may be before it is cut. */
 	private static final int MAX_VALUE_LENGTH = 80;
+
+	/** What an object the principal may not discover is called in a line of the report. */
+	private static final String HIDDEN_OBJECT = "an object your account may not see";
 
 	private final int _created;
 
@@ -188,7 +192,7 @@ public final class ChangeReport {
 			if (deletedLines.size() < MAX_LISTED) {
 				// Deleted in this transaction, so it is only readable as it was before.
 				deletedLines.add("deleted " + kb.withoutModifications(
-					() -> security.canRead(object) ? ReadFilter.identityJson(object) : "an object your account may not read"));
+					() -> security.canDiscover(object) ? ReadFilter.identityJson(object) : HIDDEN_OBJECT));
 			}
 		}
 
@@ -292,8 +296,8 @@ public final class ChangeReport {
 			Map<TLStructuredTypePart, Object> olds, Map<TLStructuredTypePart, Object> earlier, KnowledgeBase kb,
 			ModelSecurity security, ReadFilter filter) {
 		try {
-			if (!security.canRead(object)) {
-				return "changed an object your account may not read";
+			if (!security.canDiscover(object)) {
+				return "changed " + HIDDEN_OBJECT;
 			}
 			List<String> values = new ArrayList<>();
 			for (TLStructuredTypePart part : differing) {
@@ -325,7 +329,7 @@ public final class ChangeReport {
 
 	private static List<Reason> violations(TLObject object, ModelSecurity security) {
 		List<Reason> problems = ObjectConstraints.violations(object);
-		if (!problems.isEmpty() && security.canRead(object)) {
+		if (!problems.isEmpty() && security.canDiscover(object)) {
 			Object identity = ReadFilter.forSecurity(security).disclose(object);
 			for (Reason problem : problems) {
 				problem.setObject(identity);

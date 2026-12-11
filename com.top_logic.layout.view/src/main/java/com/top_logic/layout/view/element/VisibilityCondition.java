@@ -5,14 +5,13 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * The condition under which a UI unit (navigation item, sidebar group and section, tab, accordion
@@ -53,7 +52,6 @@ public interface VisibilityCondition extends Inputs {
 	@Name(EXPR)
 	@Mandatory
 	@NonNullable
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getExpr();
+	PolymorphicConfiguration<? extends InputFunction> getExpr();
 
 }

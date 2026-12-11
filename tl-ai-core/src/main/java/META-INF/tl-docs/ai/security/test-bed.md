@@ -87,7 +87,7 @@ Fire and collect are two executions in the same session ([asynchronous runs](doc
 | The layer that answered | The message |
 |---|---|
 | L1, tool access | `Permission denied: tool '...' requires the 'data.write' capability, which none of your roles grants.` |
-| L2, model access | `Object with TID '...' not found` - the object exists; this account may not read it |
+| L2, model access | `Object with TID '...' not found` - the object exists; this account may not see it |
 | the console's read-only mode | `Illegal modification access. Currently no changes are allowed.` - L1 and L2 both allowed |
 
 To watch a write land, use `root` with *execute and save changes* (T4), or the chat.
@@ -117,23 +117,23 @@ A TL-Script tool carries no annotation, so it is ungrouped and denied to everyon
 
 ### Read filtering - what a permitted tool discloses
 
-Every conversion of a model object into something the agent sees goes through one filter taking the run's rights ([result filtering](doc:ai/security/result-filtering)): an unreadable object is absent, an unreadable attribute is absent from the object. Every row is a pair, because an empty result alone is also what a broken tool returns.
+Every conversion of a model object into something the agent sees goes through one filter taking the run's rights ([result filtering](doc:ai/security/result-filtering)), by the rules of the [Discover right](doc:access-discover-spec): an object the persona may not discover is absent - in a reference shown by `getInstance` it is the placeholder `{"_hidden": true}`, in a query result it is missing -, an unreadable attribute is absent from the object. Every row is a pair, because an empty result alone is also what a broken tool returns.
 
 | # | Behaviour | Persona | Do this (console) | You should see |
 |---|---|---|---|---|
 | D1 | a listing and its count are filtered per object | `anna`, then `ben` | `aiCallTool("model-instances.listInstances", {"moduleName": "pm", "typeName": "Project"})` | Anna `"totalCount":1`; Ben `"totalCount":0`, `"instances":[]` |
-| D2 | an unreadable object is reported missing | `anna`, then `cara` | `aiCallTool("model-instances.getInstance", {"tids": ["<a Beta ticket's TID>"]})` | Anna: `Object with TID '...' not found`, as for a TID naming nothing; Cara: the ticket |
+| D2 | an object the persona may not discover is reported missing | `anna`, then `cara` | `aiCallTool("model-instances.getInstance", {"tids": ["<a Beta ticket's TID>"]})` | Anna: `Object with TID '...' not found`, as for a TID naming nothing; Cara: the ticket |
 | D3 | an unreadable attribute is omitted | `ben`, then `anna` | the same with an Alpha ticket's TID | Ben: `title` and no `body` key; Anna: `body` too - the `<part name="pm:Ticket#body">` grant |
-| D4 | a query result carries no hidden identity | `dora`, then `anna` | ``aiCallTool("model-query.query", {"expression": "all(`pm:Project`)"})`` | Dora `[]`; Anna `[{"_tid":"...","_type":"pm:Project","_display":"Alpha"}]` |
+| D4 | a query result carries no identity of an object the persona may not discover | `dora`, then `anna` | ``aiCallTool("model-query.query", {"expression": "all(`pm:Project`)"})`` | Dora `[]`; Anna `[{"_tid":"...","_type":"pm:Project","_display":"Alpha"}]` |
 | D5 | a single hidden object is `null` | `dora` | the same with ``all(`pm:Project`).firstElement()`` | `null` |
-| D6 | an aggregate is not filtered | `dora` | `secdemo-reporting.countTickets`, then `countVisibleTickets` | `0`, then `0` - a count is a number before any filter sees it, and `all(...)` delivers only the tickets she may discover; the second tool also drops a ticket she may discover but not read (`canRead()` inside the script) |
-| D7 | a string coercion returns a label | `dora` | ``... "all(`pm:Project`).map(p -> toString($p))"`` | `[]` - labels are not access-checked (`MetaLabelProvider`), but `all(...)` delivers no project she may not discover |
+| D6 | an aggregate counts the discoverable objects | `dora` | `secdemo-reporting.countTickets`, then `countVisibleTickets` | `0`, then `0` - a count is a number before any filter sees it, and `all(...)` delivers only the tickets she may discover; the second tool also drops a ticket she may discover but not read (`canRead()` inside the script) |
+| D7 | a string coercion returns the label of a discoverable object | `dora` | ``... "all(`pm:Project`).map(p -> toString($p))"`` | `[]` - a label is as visible as its object (`getInstance` and `query` show it too), and `all(...)` delivers no project she may not discover |
 | D8 | the control | `dora`, then `anna` | ``... "all(`pm:Project`).filter(p -> $p.canRead()).map(p -> toString($p))"`` | Dora `[]`; Anna `["Alpha"]` |
 | D9 | the model digest names only readable types | `ben`, then `anna` | `aiCallTool("model-browser.outlineModel", {"includeFramework": false})` | Ben: `class Ticket` without `class Project`; Anna: both |
 | D10 | a module without a readable type is absent | any | the same call | no `## demo.events` - its model has no `<security-config>` grant |
 | D11 | structure is not instances | `dora` | the same call, then the D1 listing | `class Project` in the digest, `"totalCount":0` in the listing |
 
-D6 to D8 are the boundary of the guarantee: per-object filtering covers objects and attribute values, not a **count** or a **label**, both plain values before any filter runs. Learning how many tickets exist or what a project is called is expected; learning a ticket's `body` would be a finding. Object labels are not secret by design, so a modeller must not encode confidential information in object names. The controls are the caller's: `canRead()` inside the script, or withholding `script`. The digest is bounded by `accessibleTypes(READ)` at the security root: an emitted type is written out in full, attribute-level grants are not reflected (Ben is told about `pm:Ticket#body`; D3 decides what he reads), and Cara, who holds `projectPartner` on no root, is not told about `pm:Project` although she may read an instance - the error is towards disclosing less. The vector index drops a hit whose source object the persona may not read, with its text; the fixture ships no index, so `SecDemoVectorIndexTest` asserts it with chunks shaped as the indexer writes them.
+D6 to D8 are the boundary of the guarantee: per-object filtering covers objects and attribute values, not a **count** or a **label**, both plain values before any filter runs; the secured evaluation bounds them by the Discover right, the same right that decides which objects the data tools show with their label. Learning how many tickets exist or what a project is called is expected; learning a ticket's `body` would be a finding. Object labels are not secret by design, so a modeller must not encode confidential information in object names. The controls are the caller's: `canRead()` inside the script, or withholding `script`. The digest is bounded by `accessibleTypes(READ)` at the security root: an emitted type is written out in full, attribute-level grants are not reflected (Ben is told about `pm:Ticket#body`; D3 decides what he reads), and Cara, who holds `projectPartner` on no root, is not told about `pm:Project` although she may read an instance - the error is towards disclosing less. The vector index drops a hit whose source object the persona may not read, with its text; the fixture ships no index, so `SecDemoVectorIndexTest` asserts it with chunks shaped as the indexer writes them.
 
 ### What the agent is told - skills, delegates, notices
 
@@ -188,7 +188,7 @@ A write is checked by the tool that makes it, and the turn commits what its tool
 | `anna` | change the title of an Alpha ticket / a Beta ticket | changed, the revision's author is Anna / refused, nothing written |
 | `anna` | set `partners` of Alpha | refused, naming `'partners'`: no role may write who partners on a project |
 | `anna` | set `related` of an Alpha ticket that `root` linked to a Beta ticket first, with *execute and save changes*: ``all(`pm:Ticket`).filter(t -> $t.get(`pm:Ticket#title`) == "Alpha: cut the release branch").firstElement().add(`pm:Ticket#related`, all(`pm:Ticket`).filter(t -> $t.get(`pm:Ticket#title`) == "Beta: import the customer list").firstElement())``. Anna sends the list she reads plus the other Alpha ticket / the list she reads | the Beta ticket stays, and the answer does not name it / `No change` |
-| `anna`, in a run that may not read the other Alpha ticket (test only) | set `related` of an Alpha ticket linked to it to `[]` | `No change`, and the link stays: the run sees less than Anna, and it keeps what it does not see |
+| `anna`, in a run that may not discover the other Alpha ticket (test only) | set `related` of an Alpha ticket linked to it to `[]` | `No change`, and the link stays: the run sees less than Anna - the ticket only as a placeholder -, and it keeps what it does not see |
 | `anna` | create a ticket in Alpha / in Beta | created / refused |
 | `anna` | delete an Alpha ticket | refused: `pm:Ticket` has no Delete grant |
 | `ben` | any of the three | not offered (no `data.write`), refused by the model rights when handed the tool anyway |

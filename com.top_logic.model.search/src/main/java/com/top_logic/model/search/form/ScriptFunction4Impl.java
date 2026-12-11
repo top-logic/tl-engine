@@ -21,7 +21,7 @@ import com.top_logic.layout.ScriptFunction4;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.script.ScriptImplementation;
-import com.top_logic.model.search.script.WithImplementedType;
+import com.top_logic.basic.config.script.WithImplementedType;
 import com.top_logic.model.search.script.WithScriptSecurity;
 
 /**

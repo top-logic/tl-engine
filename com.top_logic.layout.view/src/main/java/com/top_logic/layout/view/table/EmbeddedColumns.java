@@ -15,6 +15,7 @@ import java.util.function.Function;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
@@ -23,9 +24,12 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.channel.ChannelInputs;
+import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
@@ -34,9 +38,6 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SortColumn;
@@ -165,8 +166,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		@Name(OBJECT)
 		@Nullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getObject();
+		PolymorphicConfiguration<? extends ItemFunction> getObject();
 
 		/**
 		 * Whether the {@link #getObject()} function yields a collection of objects rather than a
@@ -216,8 +216,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		 */
 		@Override
 		@Name(EXISTS_IF)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getExistsIf();
+		PolymorphicConfiguration<? extends InputFunction> getExistsIf();
 
 	}
 
@@ -249,7 +248,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 
 	private final TLModelPartRef _typeRef;
 
-	private final QueryExecutor _object;
+	private final ItemFunction _object;
 
 	private final boolean _multiple;
 
@@ -260,7 +259,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 	private final List<ColumnDeclaration> _columns;
 
 	/** The compiled {@link Config#getExistsIf() existence condition}, {@code null} for none. */
-	private final QueryExecutor _existsIf;
+	private final InputFunction _existsIf;
 
 	/** The inputs whose values the {@link #_existsIf} sees, empty without one. */
 	private final List<InputRef> _existsInputs;
@@ -273,13 +272,13 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		String reference = config.getReference();
 		_path = reference == null ? List.of() : List.of(reference.split("\\" + NAME_SEPARATOR));
 		_typeRef = config.getType();
-		_object = InputScript.compile(config, Config.OBJECT);
+		_object = context.getInstance(config.getObject());
 		_multiple = config.getMultiple();
 		_inputs = config.getInputs();
 		_label = config.getLabel();
 		_columns = ColumnDeclarations.instantiate(context, config);
 		_name = config.getName() != null ? config.getName() : reference;
-		_existsIf = InputScript.compile(config, Config.EXISTS_IF);
+		_existsIf = context.getInstance(config.getExistsIf());
 		_existsInputs = _existsIf != null
 			? InputScript.inputs(config, config.descriptor().getProperty(Config.EXISTS_IF)) : List.of();
 
@@ -576,9 +575,9 @@ public class EmbeddedColumns implements ColumnDeclaration {
 				+ type + ", which holds no columns.");
 		}
 		List<ViewChannel> inputs = ChannelInputs.resolve(scope.context(), _inputs);
-		QueryExecutor object = _object;
-		Function<Object, Object> navigation =
-			object == null ? row -> null : row -> object.execute(ChannelInputs.arguments(inputs, row));
+		InputValues values = ChannelInputs.values(_inputs, inputs);
+		ItemFunction object = _object;
+		Function<Object, Object> navigation = object == null ? row -> null : row -> object.apply(values, row);
 		return new Target((TLStructuredType) type, navigation, _multiple, _label);
 	}
 

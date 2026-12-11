@@ -15,8 +15,6 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.channel.NamedInputs;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * {@link ViewAction} that evaluates a configured TL-Script.
@@ -82,8 +80,7 @@ public class ExecuteScriptAction extends ArgumentsViewAction {
 		 */
 		@Name(FUNCTION)
 		@Mandatory
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getFunction();
+		PolymorphicConfiguration<? extends ActionFunction> getFunction();
 	}
 
 	private final ActionScript _function;
@@ -93,7 +90,7 @@ public class ExecuteScriptAction extends ArgumentsViewAction {
 	 */
 	@CalledByReflection
 	public ExecuteScriptAction(InstantiationContext context, Config config) {
-		this(ActionScript.compile(config.getFunction(), ActionScope.of(context), config.getInputs()));
+		this(ActionScript.of(context.getInstance(config.getFunction()), config.getInputs()));
 	}
 
 	/**

@@ -197,6 +197,17 @@ public final class MethodProperty {
 	}
 
 	/**
+	 * Whether the result of a script implementing {@link #getMethod()} is not filtered for the
+	 * objects the current user may discover.
+	 *
+	 * @return Whether a {@link #getDeclarations() declaration} of the method is annotated
+	 *         {@link ScriptIntermediateResult}.
+	 */
+	public boolean isIntermediateResult() {
+		return getAnnotation(ScriptIntermediateResult.class) != null;
+	}
+
+	/**
 	 * The converter of the argument of the given parameter to the value a script receives.
 	 *
 	 * @param parameter

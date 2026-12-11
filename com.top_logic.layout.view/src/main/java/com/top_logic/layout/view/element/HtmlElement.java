@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
 import java.util.List;
@@ -42,7 +44,6 @@ import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
@@ -52,9 +53,6 @@ import com.top_logic.layout.view.command.ActionScopeDefinition;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -255,8 +253,7 @@ public class HtmlElement implements UIElement {
 		 */
 		@Name(RESOURCE)
 		@Supplies(RESOURCE_KEY)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getResource();
+		PolymorphicConfiguration<? extends ItemFunction> getResource();
 
 		/**
 		 * The {@link #getOnLink() command} runs with the target of the followed link as argument named by
@@ -294,7 +291,7 @@ public class HtmlElement implements UIElement {
 	private final List<InputRef> _inputs;
 
 	/** The function delivering the resources of the content, {@code null} without one. */
-	private final QueryExecutor _resource;
+	private final ItemFunction _resource;
 
 	/**
 	 * Creates a new {@link HtmlElement} from configuration.
@@ -312,7 +309,7 @@ public class HtmlElement implements UIElement {
 		_onLink = ViewCommands.instantiate(context, onLink, config.getOnLinkAs());
 		_onLinkAs = config.getOnLinkAs();
 		_inputs = config.getInputs();
-		_resource = InputScript.compile(config, Config.RESOURCE);
+		_resource = context.getInstance(config.getResource());
 	}
 
 	@Override
@@ -321,7 +318,7 @@ public class HtmlElement implements UIElement {
 			_thumbnailWidth, _thumbnailHeight);
 
 		if (_resource != null) {
-			List<ViewChannel> inputs = ChannelInputs.resolve(context, _inputs);
+			InputValues inputs = ChannelInputs.values(_inputs, ChannelInputs.resolve(context, _inputs));
 			control.setResourceHandler(key -> resource(inputs, key));
 		}
 
@@ -344,8 +341,8 @@ public class HtmlElement implements UIElement {
 	 * The resource of the given key, as the {@link Config#getResource() resource function}
 	 * delivers it over the current values of the given inputs.
 	 */
-	private BinaryData resource(List<ViewChannel> inputs, String key) {
-		Object result = _resource.execute(ChannelInputs.arguments(inputs, key));
+	private BinaryData resource(InputValues inputs, String key) {
+		Object result = _resource.apply(inputs, key);
 		return result instanceof BinaryData data ? data : null;
 	}
 

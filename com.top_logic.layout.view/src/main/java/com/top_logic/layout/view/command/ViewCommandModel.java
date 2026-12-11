@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.command;
 
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.InstantiationContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +35,6 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.table.AbstractColumnDeclaration;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
@@ -231,11 +233,12 @@ public class ViewCommandModel implements CommandModel {
 		CommandArguments arguments = new CommandArguments(config.getInputs(), trigger, config.parameterNames());
 		_executability = new LiveExecutability(rule, arguments,
 			inputChannels, ObservedTypes.resolve(config.getObservedTypes()), this::updateExecutableState);
-		ActionScope scope = arguments.scope();
-		_labelScript = compile(config.getLabelExpr(), scope);
-		_tooltipScript = compile(config.getTooltipExpr(), scope);
-		_imageScript = compile(config.getImageExpr(), scope);
-		_activeScript = compile(config.getActiveExpr(), scope);
+		InstantiationContext scoped =
+			arguments.scope().bind(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY);
+		_labelScript = script(scoped, config.getLabelExpr());
+		_tooltipScript = script(scoped, config.getTooltipExpr());
+		_imageScript = script(scoped, config.getImageExpr());
+		_activeScript = script(scoped, config.getActiveExpr());
 		Object input = resolveInput();
 		_label = label(input);
 		_tooltip = tooltip(input);
@@ -246,10 +249,14 @@ public class ViewCommandModel implements CommandModel {
 	}
 
 	/**
-	 * Compiles an expression over the arguments of the command, {@code null} for none.
+	 * Instantiates a function over the arguments of the command, {@code null} for none.
+	 *
+	 * @param scoped
+	 *        A context bound to the scope of the arguments of the command.
 	 */
-	private static ActionScript compile(Expr expr, ActionScope scope) {
-		return expr == null ? null : ActionScript.compile(expr, scope, List.of());
+	private static ActionScript script(InstantiationContext scoped,
+			PolymorphicConfiguration<? extends ActionFunction> function) {
+		return function == null ? null : ActionScript.of(scoped.getInstance(function), List.of());
 	}
 
 	/**

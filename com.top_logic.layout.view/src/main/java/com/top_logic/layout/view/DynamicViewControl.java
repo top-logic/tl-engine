@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view;
 
+import java.util.function.Supplier;
 import java.util.List;
 import java.util.Set;
 
@@ -16,13 +17,11 @@ import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.channel.ChannelBindingConfig;
-import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.element.ContentControls;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * Server-side control of {@link DynamicViewElement}: shows the view whose configuration the
@@ -55,7 +54,7 @@ public class DynamicViewControl extends ReactControl {
 
 	private final List<ViewChannel> _inputs;
 
-	private final QueryExecutor _view;
+	private final Supplier<Object> _view;
 
 	private final List<ChannelBindingConfig> _bindings;
 
@@ -76,7 +75,8 @@ public class DynamicViewControl extends ReactControl {
 	 * @param inputs
 	 *        The channels whose values the expression reads.
 	 * @param view
-	 *        The expression computing the configuration of the embedded view from the input values.
+	 *        The function computing the configuration of the embedded view from the current values of
+	 *        the given channels.
 	 * @param bindings
 	 *        The channels shared with the embedded view, see {@link ViewBindings#getBindings()}.
 	 * @param observedTypes
@@ -85,7 +85,7 @@ public class DynamicViewControl extends ReactControl {
 	 * @param source
 	 *        The name of the element in a message about a view that cannot be shown.
 	 */
-	public DynamicViewControl(ViewContext context, List<ViewChannel> inputs, QueryExecutor view,
+	public DynamicViewControl(ViewContext context, List<ViewChannel> inputs, Supplier<Object> view,
 			List<ChannelBindingConfig> bindings, Set<TLStructuredType> observedTypes, String source) {
 		super(context, null, REACT_MODULE);
 		_context = context;
@@ -111,7 +111,7 @@ public class DynamicViewControl extends ReactControl {
 		if (_disposed) {
 			return;
 		}
-		Object view = _view.execute(ChannelInputs.arguments(_inputs));
+		Object view = _view.get();
 		if (_current != null && isShown(view)) {
 			// The same configuration is shown; its content updates itself from its channels.
 			return;
@@ -171,8 +171,11 @@ public class DynamicViewControl extends ReactControl {
 				DynamicViewControl.class);
 			return ViewLoadError.createControl(_context, _source, ex);
 		}
-		return ViewUnitControl.create(_context,
-			ctx -> (ReactControl) ViewBindings.embeddedContext(ctx, _bindings).createControl(element));
+		return ViewUnitControl.create(_context, ctx -> {
+			// A view not declaring a bound channel is reported like a view that cannot be loaded.
+			ViewBindings.checkDeclared(element, _source, ViewBindings.boundChannels(_bindings));
+			return (ReactControl) ViewBindings.embeddedContext(ctx, _bindings).createControl(element);
+		});
 	}
 
 	@Override

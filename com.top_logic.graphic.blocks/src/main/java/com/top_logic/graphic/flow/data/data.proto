@@ -271,6 +271,20 @@ message TreeLayout extends FloatingLayout {
 	 */
 	double bridgeGapY = 20;
 
+	/**
+	 * How the nodes of a tree column are aligned to each other across the column.
+	 *
+	 * <p>
+	 * A column consists of the nodes the layout places one below the other: the children of a
+	 * node, in a {@link #compact} tree all nodes of the same depth below a common parent, and in a
+	 * sub-grid (see {@link #childSplitThreshold}) each sub-column on its own. In a row-wise
+	 * sub-grid (see {@link #rowWise}), the children of the sub-grid's nodes, placed one below the
+	 * other to the right of the sub-grid, form a column as well. The parent of a column is not
+	 * aligned with it.
+	 * </p>
+	 */
+	ColumnAlign columnAlign;
+
 	/** Stroke style of tree connections. */
 	string strokeStyle = "black";
 	
@@ -279,6 +293,19 @@ message TreeLayout extends FloatingLayout {
 	
 	/** The connections connecting the {@link #nodes} of the tree. */
 	repeated TreeConnection connections;
+}
+
+/** Alignment of the nodes in a column of a {@link TreeLayout}. */
+enum ColumnAlign {
+	/** All nodes of a column start at the same edge. */
+	start;
+
+	/**
+	 * The centers of the anchors of all nodes of a column lie on one line. A node without an
+	 * anchor of its own is aligned at its own center. The column is as wide as the largest
+	 * extent of its nodes before plus the largest extent after that line.
+	 */
+	anchor;
 }
 
 /** A layout direction for a structured diagram. */
@@ -322,7 +349,22 @@ message TreeConnection extends Widget {
 	
 	/** Decorations to place on the connection. */
 	repeated EdgeDecoration decorations;
-	
+
+	/**
+	 * Number of columns by which the subtree of the child starts further out than without the offset.
+	 *
+	 * <p>
+	 * The child and its descendants move this many columns outwards in the column raster of the
+	 * tree, the connection line from the parent is extended accordingly. In a {@link TreeLayout#compact}
+	 * tree, the following sibling subtrees move up into the columns that become free next to the
+	 * moved subtree. If the parent arranges its children in a row-wise sub-grid (see
+	 * {@link TreeLayout#rowWise}), the child keeps its cell in the sub-grid, and its descendants start
+	 * this many columns further out to the right of the sub-grid. A value of <code>0</code> keeps the
+	 * child in the column directly next to its parent.
+	 * </p>
+	 */
+	int columnOffset;
+
 	/**
 	 * The placement of the connection bar that represents the fan-out from the one parent to its many children. 
 	 * The bar is rendered perpendicular to the line connecting the nodes with the bar. 

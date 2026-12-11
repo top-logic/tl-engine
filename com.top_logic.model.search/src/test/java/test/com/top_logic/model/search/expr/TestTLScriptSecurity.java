@@ -22,6 +22,14 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.CurrencySystem;
 import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.config.script.ScriptIntermediateResult;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.dob.identifier.ObjectKey;
@@ -399,6 +407,126 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertEquals("The script itself delivers the employee.", _e1, responsible.executeIntermediate(_p1));
 		assertNull("The user must not discover the delivered employee, the executor removes it.",
 			responsible.execute(_p1));
+	}
+
+	/**
+	 * Functions computing a step of a technical processing, see {@link ScriptIntermediateResult}.
+	 */
+	public interface Steps {
+
+		/** A step whose result the caller processes further. */
+		@ScriptIntermediateResult
+		Object step(Object input);
+
+		/** A value handed to the user. */
+		Object result(Object input);
+
+	}
+
+	/**
+	 * A function a script returns.
+	 */
+	public interface Step {
+
+		/** Computes a value from the given input. */
+		Object apply(Object input);
+
+	}
+
+	/**
+	 * Functions producing {@link Step}s.
+	 */
+	public interface StepFactory {
+
+		/** A function computing a step whose result the caller processes further. */
+		@ScriptIntermediateResult
+		Step step(Object context);
+
+		/** A function computing a value handed to the user. */
+		Step result(Object context);
+
+	}
+
+	/**
+	 * Configuration with function properties.
+	 */
+	public interface StepsConfig extends ConfigurationItem {
+
+		/** Configuration name of {@link #getSteps()}. */
+		String STEPS = "steps";
+
+		/** Configuration name of {@link #getFactory()}. */
+		String FACTORY = "factory";
+
+		/** The configured {@link Steps}. */
+		@Name(STEPS)
+		PolymorphicConfiguration<? extends Steps> getSteps();
+
+		/** The configured {@link StepFactory}. */
+		@Name(FACTORY)
+		PolymorphicConfiguration<? extends StepFactory> getFactory();
+
+	}
+
+	/**
+	 * The result of a script implementing a method annotated {@link ScriptIntermediateResult} is
+	 * not filtered for the objects the user may discover, the result of every other script is.
+	 */
+	public void testIntermediateResultOfFunctionNotFiltered() throws Exception {
+		Steps steps = TypedConfigUtil.createInstance(
+			steps("<steps><steps step='e -> $e' result='e -> $e'/></steps>").getSteps());
+
+		becomeUser(_root);
+		assertEquals(_e1, steps.step(_e1));
+		assertEquals(_e1, steps.result(_e1));
+
+		becomeUser(_user);
+		assertEquals("An intermediate result keeps the object the caller computes with.", _e1, steps.step(_e1));
+		assertNull("The user must not discover the employee, the result is filtered.", steps.result(_e1));
+	}
+
+	/**
+	 * The access checks within a script computing an intermediate result stay active: an attribute
+	 * the user must not read stays inaccessible. Only a script evaluated without access checks
+	 * reads it.
+	 */
+	public void testIntermediateResultOfFunctionChecked() throws Exception {
+		String salary = "e -> $e.get(`TestTLScriptSecurity:Employee#salary`)";
+		Steps steps = TypedConfigUtil.createInstance(
+			steps("<steps><steps step='" + salary + "' result='" + salary + "'/></steps>").getSteps());
+		Steps unchecked = TypedConfigUtil.createInstance(
+			steps("<steps><steps without-security='true' step='" + salary + "' result='" + salary + "'/></steps>")
+				.getSteps());
+
+		becomeUser(_root);
+		assertEquals(2000, ((Number) steps.step(_e1)).intValue());
+
+		becomeUser(_user);
+		assertNull("The read access is denied in a script computing an intermediate result.", steps.step(_e1));
+		assertNull(steps.result(_e1));
+		assertEquals("Without access checks, nothing is checked.", 2000, ((Number) unchecked.step(_e1)).intValue());
+		assertEquals(2000, ((Number) unchecked.result(_e1)).intValue());
+	}
+
+	/**
+	 * A function returned by a script computing an intermediate result delivers an intermediate
+	 * result, too.
+	 */
+	public void testIntermediateResultOfReturnedFunction() throws Exception {
+		StepFactory factory = TypedConfigUtil.createInstance(steps(
+			"<steps><factory step='context -> e -> $e' result='context -> e -> $e'/></steps>").getFactory());
+		String salary = "context -> e -> $e.get(`TestTLScriptSecurity:Employee#salary`)";
+		StepFactory reading = TypedConfigUtil.createInstance(steps(
+			"<steps><factory step='" + salary + "' result='" + salary + "'/></steps>").getFactory());
+
+		becomeUser(_user);
+		assertEquals(_e1, factory.step(null).apply(_e1));
+		assertNull(factory.result(null).apply(_e1));
+		assertNull("The access checks within the returned function stay active.", reading.step(null).apply(_e1));
+	}
+
+	private static StepsConfig steps(String xml) throws ConfigurationException {
+		return (StepsConfig) TypedConfiguration.parse("steps", StepsConfig.class, CharacterContents.newContent(xml));
 	}
 
 	/**

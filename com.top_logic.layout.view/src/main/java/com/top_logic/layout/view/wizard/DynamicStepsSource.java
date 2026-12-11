@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.wizard;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -37,16 +40,12 @@ import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ContentControls;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * One step of a {@link WizardElement &lt;wizard&gt;} per element of a list a channel holds.
@@ -190,8 +189,7 @@ public class DynamicStepsSource implements WizardStepSource {
 		@Name(LABEL)
 		@Nullable
 		@Supplies(value = DEFAULT_STEP_AS, renamedBy = STEP_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getLabel();
+		PolymorphicConfiguration<? extends ItemFunction> getLabel();
 
 		/**
 		 * TL-Script expression choosing the icon shown beside the label, e.g.
@@ -206,8 +204,7 @@ public class DynamicStepsSource implements WizardStepSource {
 		@Name(ICON)
 		@Nullable
 		@Supplies(value = DEFAULT_STEP_AS, renamedBy = STEP_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getIcon();
+		PolymorphicConfiguration<? extends ItemFunction> getIcon();
 
 		/**
 		 * TL-Script expression saying how long a step is displayed before the wizard moves on by
@@ -227,8 +224,7 @@ public class DynamicStepsSource implements WizardStepSource {
 		@Name(AUTO_ADVANCE)
 		@Nullable
 		@Supplies(value = DEFAULT_STEP_AS, renamedBy = STEP_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getAutoAdvance();
+		PolymorphicConfiguration<? extends ItemFunction> getAutoAdvance();
 
 		/**
 		 * The content displayed while one of these steps is the current one, with that step's
@@ -252,11 +248,11 @@ public class DynamicStepsSource implements WizardStepSource {
 
 	private final String _elementChannelName;
 
-	private final QueryExecutor _label;
+	private final ItemFunction _label;
 
-	private final QueryExecutor _icon;
+	private final ItemFunction _icon;
 
-	private final QueryExecutor _autoAdvance;
+	private final ItemFunction _autoAdvance;
 
 	private final List<UIElement> _content;
 
@@ -268,9 +264,9 @@ public class DynamicStepsSource implements WizardStepSource {
 		_stepsRef = config.getSteps();
 		_elementChannelName = config.getElementChannel();
 		_inputs = config.getInputs();
-		_label = InputScript.compile(config, Config.LABEL);
-		_icon = InputScript.compile(config, Config.ICON);
-		_autoAdvance = InputScript.compile(config, Config.AUTO_ADVANCE);
+		_label = context.getInstance(config.getLabel());
+		_icon = context.getInstance(config.getIcon());
+		_autoAdvance = context.getInstance(config.getAutoAdvance());
 		_content = config.getContent().stream()
 			.map(context::getInstance)
 			.collect(Collectors.toList());
@@ -279,7 +275,7 @@ public class DynamicStepsSource implements WizardStepSource {
 	@Override
 	public List<WizardStep> steps(ViewContext context) {
 		List<Object> elements = elements(context.resolveChannel(_stepsRef).get());
-		List<ViewChannel> inputs = ChannelInputs.resolve(context, _inputs);
+		InputValues inputs = ChannelInputs.values(_inputs, ChannelInputs.resolve(context, _inputs));
 		List<WizardStep> result = new ArrayList<>(elements.size());
 		for (Object element : elements) {
 			result.add(new WizardStep(element, label(inputs, element), icon(inputs, element),
@@ -321,8 +317,8 @@ public class DynamicStepsSource implements WizardStepSource {
 	 * e.g. <code>#('Role'@en, 'Rolle'@de)</code>, or how its answer, or without one the element
 	 * itself, is named everywhere else in the application.
 	 */
-	private ResKey label(List<ViewChannel> inputs, Object element) {
-		Object value = _label != null ? _label.execute(ChannelInputs.arguments(inputs, element)) : element;
+	private ResKey label(InputValues inputs, Object element) {
+		Object value = _label != null ? _label.apply(inputs, element) : element;
 		if (value instanceof ResKey key) {
 			return key;
 		}
@@ -333,11 +329,11 @@ public class DynamicStepsSource implements WizardStepSource {
 	/**
 	 * The encoded icon of the given element's step, {@code null} for a step without one.
 	 */
-	private String icon(List<ViewChannel> inputs, Object element) {
+	private String icon(InputValues inputs, Object element) {
 		if (_icon == null) {
 			return null;
 		}
-		String encoded = asText(_icon.execute(ChannelInputs.arguments(inputs, element)));
+		String encoded = asText(_icon.apply(inputs, element));
 		return StringServices.isEmpty(encoded) ? null : encoded;
 	}
 
@@ -345,11 +341,11 @@ public class DynamicStepsSource implements WizardStepSource {
 	 * How long the given element's step is displayed before the wizard moves on by itself,
 	 * {@code null} for a step the user leaves.
 	 */
-	private Long autoAdvance(List<ViewChannel> inputs, Object element) {
+	private Long autoAdvance(InputValues inputs, Object element) {
 		if (_autoAdvance == null) {
 			return null;
 		}
-		Object millis = _autoAdvance.execute(ChannelInputs.arguments(inputs, element));
+		Object millis = _autoAdvance.apply(inputs, element);
 		return millis instanceof Number number ? Long.valueOf(number.longValue()) : null;
 	}
 

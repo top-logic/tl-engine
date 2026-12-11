@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- A view declaring no channel, embedded with a self channel. -->
+<view>
+	<fields>
+		<field attribute="name"/>
+	</fields>
+</view>

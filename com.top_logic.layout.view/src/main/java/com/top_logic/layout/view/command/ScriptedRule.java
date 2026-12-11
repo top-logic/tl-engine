@@ -8,7 +8,6 @@ package com.top_logic.layout.view.command;
 import java.util.List;
 
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
@@ -23,10 +22,9 @@ import com.top_logic.tool.execution.ExecutableState;
  * dragging a row, say - the value under the name the element gives it.
  * </p>
  *
- * @implNote The configuration of a subclass declares its script with
- *           {@link com.top_logic.model.search.ui.ScriptContextVariables} of
- *           {@link ActionScriptVariables}, and is a {@link com.top_logic.basic.config.container.ConfigPart},
- *           so that the script editor finds the same names via {@link ActionScopes#scopeAt}.
+ * @implNote The configuration of a subclass declares its script as an {@link ActionFunction}, and
+ *           is a {@link com.top_logic.basic.config.container.ConfigPart}, so that the script editor
+ *           finds the same names via {@link ActionScopes#scopeAt}.
  */
 public abstract class ScriptedRule implements ViewExecutabilityRule {
 
@@ -39,12 +37,13 @@ public abstract class ScriptedRule implements ViewExecutabilityRule {
 	 *
 	 * @param context
 	 *        The context the rule is instantiated in, carrying its {@link ActionScope}.
-	 * @param script
-	 *        The script, using the names of the scope as variables.
+	 * @param function
+	 *        The function deciding, instantiated in the given context. A TL-Script implementing it
+	 *        uses the names of the scope as variables.
 	 */
-	protected ScriptedRule(InstantiationContext context, Expr script) {
+	protected ScriptedRule(InstantiationContext context, ActionFunction function) {
 		_scope = ActionScope.of(context);
-		_script = ActionScript.compile(script, _scope, List.of());
+		_script = ActionScript.of(function, List.of());
 	}
 
 	/**

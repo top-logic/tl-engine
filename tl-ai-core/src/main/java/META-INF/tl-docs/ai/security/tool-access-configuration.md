@@ -1,5 +1,5 @@
 ---
-description: Read before granting roles agent tools - the administrator's guide to the <tool-access> policy of AiToolAccessService (the five-line version, what each tool group lets an agent do, the rules: deny wins, roles matched on the security root, ungrouped tools denied, the default baseline, the <background-allowlist> for unattended runs, MCP and A2A clients bounded by the tool groups of their credential instead), how a group is shown to people (<tool-groups> entries with label, description, preselected) and what it does not decide (<security-config>, approval).
+description: Read before granting roles agent tools - the administrator's guide to the <tool-access> policy of AiToolAccessService (the five-line version, what each tool group lets an agent do, the rules: deny wins, roles matched on the security root, ungrouped tools denied, the default baseline, the <background-allowlist> for unattended runs, MCP and A2A clients bounded by the tool groups of their credential instead), how a group is shown to people and which tools it takes in (<tool-groups> entries with label, description, preselected, tools, servers) and what it does not decide (<security-config>, approval).
 order: 80
 ---
 
@@ -87,6 +87,7 @@ Each group has an entry in `<tool-groups>` that gives it the name and the explan
 - **`label`** names the group, **`description`** says what it lets a client do. Without a label the group is shown under its technical name.
 - **`preselected="true"`** checks the group in advance where a person chooses what a connected application may use; as shipped, `model.read` and `data.read` are. It grants nothing by itself.
 - **`tools`** assigns tools that do not state this group themselves, see [classifying tools](doc:ai/security/tool-access-recipes#classify-tools-that-cannot-declare-their-own-group). A group whose tools state it themselves needs an entry only for its presentation.
+- **`servers`** assigns all tools of the named MCP servers, also the tools a server shows only after a person signed in. A tool that an entry names in `tools` belongs to that entry's group instead.
 
 A person is offered only the groups their roles grant, and never `interaction` and `introspection`, which every run holds anyway.
 
@@ -96,7 +97,7 @@ A person is offered only the groups their roles grant, and never `interaction` a
 - **Several roles add up.** A user holding two roles gets the union of their grants.
 - **A `<deny>` always wins**, over any grant, including one from the user's other roles and including the baseline. That is how one capability is carved out of an otherwise broad grant without re-listing everything.
 - **A tool in no group is denied to everyone** unless a `<grant tools="...">` names it. This is what happens to a remote MCP tool, a TL-Script tool, or a tool whose author forgot to classify it - see [classifying tools](doc:ai/security/tool-access-recipes#classify-tools-that-cannot-declare-their-own-group).
-- **Nothing is reached by a pattern.** Groups and tools are named one at a time, so a tool that appears after the policy was written is denied until it is named. Fail-closed, on purpose.
+- **Nothing is reached by a pattern.** Groups and tools are named one at a time, so a tool that appears after the policy was written is denied until it is named. Fail-closed, on purpose. The one exception is an MCP server named in `servers`: its new tools join the group of the server.
 - **`script` does not include writing.** Making a change with `changeData` costs `data.write` as well; a `<grant tools="...">` naming the tool does not substitute for it.
 - **Roles are matched on the security root, and nowhere else.** A tool call has no object yet when this check runs, so "which roles does this account hold" is asked of the application's security root. A role that the application's role rules only ever produce **on business objects** matches no entry here, however correctly it is spelled: it governs model access and not tool access. A role has to be assigned twice to do both jobs - once on the root (a `<singleton-rule>` naming a group), once on the objects it should scope. The boot log warns about a role granted tools that no rule can produce on the root.
 - **Administrators bypass all of it**, exactly as they bypass the model access rights.

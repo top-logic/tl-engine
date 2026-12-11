@@ -16,7 +16,7 @@ BottomBar und Reiter setzen es. (`feedback.test.mjs` verlangt den Satz „kein C
 | `role` | `brand`, `error`, `warning`, `success`, `info` | Die Farbrolle; ohne Angabe die Marke. |
 | `label` | string | Der zugängliche Name, wo die Ziffern ihn nicht sagen (ein Punkt, ein Badge allein an einem Icon). |
 
-Leser auch `TLKanbanBoard` (`board.contract.md`): der Zähler der Karten im Kopf einer Spalte.
+Leser auch `TLDataGrid` (`data-grid.contract.md`): der Zähler der Karten im Kopf einer Spalte.
 
 ## Aktionen
 

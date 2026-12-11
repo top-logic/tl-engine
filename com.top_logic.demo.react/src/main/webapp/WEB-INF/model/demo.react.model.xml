@@ -684,7 +684,8 @@
 			<!--
 				Catalog of the <type-fields/> demo: items of different types shown by one form. A book
 				names no form view, so the form shows a field for each of its attributes, the inherited
-				ones included. An article names its own view with a grouped layout as its form.
+				ones included. An article names its own view with a grouped layout as its form, which reads
+				the article through its self-channel.
 			-->
 			<class name="CatalogItem"
 				abstract="true"
@@ -725,7 +726,10 @@
 				</generalizations>
 				<annotations>
 					<instance-presentation icon="css:bi bi-newspaper"/>
-					<form-view view="demo/type-fields/article.view.xml"/>
+					<form-view
+						self-channel="article"
+						view="demo/type-fields/article.view.xml"
+					/>
 				</annotations>
 				<attributes>
 					<property name="journal"
@@ -733,6 +737,93 @@
 					/>
 					<property name="published"
 						type="tl.core:Date"
+					/>
+				</attributes>
+			</class>
+			<!--
+				Trip of the <attribute-view> demo: two of its attributes name a view displaying and editing
+				their value in a form. The stops, a composition, are shown by a composition table with
+				chosen columns. The travelers, a plain reference to accounts, are shown by a view that
+				explains the selection beside the input and reads the trip through its self-channel.
+			-->
+			<class name="Trip">
+				<annotations>
+					<instance-presentation icon="css:bi bi-signpost-split"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<reference name="stops"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="TripStop"
+					>
+						<annotations>
+							<attribute-view view="demo/attribute-view/trip-stops.view.xml"/>
+						</annotations>
+					</reference>
+					<reference name="travelers"
+						kind="forwards"
+						multiple="true"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<attribute-view
+								self-channel="trip"
+								view="demo/attribute-view/trip-travelers.view.xml"
+							/>
+						</annotations>
+					</reference>
+				</attributes>
+			</class>
+			<class name="TripStop">
+				<annotations>
+					<label>
+						<label-provider
+							get-label="stop -> $stop.get(`demo.react:TripStop#place`)"
+							without-security="true"
+						/>
+					</label>
+				</annotations>
+				<attributes>
+					<property name="place"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="arrival"
+						type="tl.core:Date"
+					/>
+					<property name="nights"
+						type="tl.core:Integer"
+					/>
+					<property name="note"
+						type="tl.core:String"
+					/>
+				</attributes>
+			</class>
+			<!--
+				Travel plan of the <attribute-view> demo: its trips are the rows of a composition table in a
+				form, whose cells of the stops and the travelers open the views of these attributes.
+			-->
+			<class name="TravelPlan">
+				<annotations>
+					<instance-presentation icon="css:bi bi-map"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<reference name="trips"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Trip"
 					/>
 				</attributes>
 			</class>

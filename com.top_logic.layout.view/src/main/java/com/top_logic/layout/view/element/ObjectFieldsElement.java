@@ -63,9 +63,12 @@ public class ObjectFieldsElement extends ContainerElement {
 	/**
 	 * Configuration for {@link ObjectFieldsElement}.
 	 */
-	@TagName("object-fields")
+	@TagName(Config.TAG_NAME)
 	@TypeIcon("css:bi bi-box-arrow-in-down-right")
 	public interface Config extends ContainerElement.Config {
+
+		/** Tag name of the element in a view configuration. */
+		String TAG_NAME = "object-fields";
 
 		/** Configuration name for {@link #getAttribute()}. */
 		String ATTRIBUTE = "attribute";

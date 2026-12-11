@@ -657,6 +657,11 @@ public class TestPresentTool extends BasicTestCase {
 	static class NoReadSecurity implements ModelSecurity {
 
 		@Override
+		public boolean canDiscover(TLObject obj) {
+			return canRead(obj);
+		}
+
+		@Override
 		public boolean canRead(TLObject obj) {
 			return false;
 		}

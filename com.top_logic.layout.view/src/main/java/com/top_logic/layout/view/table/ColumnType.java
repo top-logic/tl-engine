@@ -161,7 +161,20 @@ public record ColumnType(TLType type, boolean multiple, AnnotationLookup annotat
 		if (!resolved()) {
 			return this;
 		}
-		return new ColumnType(type, multiple, new LayeredAnnotations(overrides, annotations), part, owner);
+		return new ColumnType(type, multiple, layered(overrides, annotations), part, owner);
+	}
+
+	/**
+	 * The annotations looked up in the given overrides first and in the given base where the
+	 * overrides have none of the requested type.
+	 *
+	 * @param overrides
+	 *        The annotations taking precedence, e.g. the ones a column declaration states.
+	 * @param base
+	 *        The annotations answering where the overrides say nothing, e.g. the attribute's.
+	 */
+	static AnnotationLookup layered(AnnotationLookup overrides, AnnotationLookup base) {
+		return new LayeredAnnotations(overrides, base);
 	}
 
 	/**

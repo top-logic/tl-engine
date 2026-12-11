@@ -5,6 +5,11 @@
  */
 package test.com.top_logic.layout.view.channel;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.basic.config.script.ScriptImplementations;
+import com.top_logic.basic.config.PropertyDescriptor;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +42,6 @@ import com.top_logic.layout.view.channel.ChannelConfig;
 import com.top_logic.layout.view.channel.ChannelFactory;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.DerivedChannelConfig;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ValueChannelConfig;
@@ -45,7 +49,6 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
 import com.top_logic.util.model.ModelService;
 
@@ -100,6 +103,100 @@ public class TestChannelScripts extends BasicTestCase {
 
 		_b.set(5);
 		assertEquals(15, ((Number) derived.get()).intValue());
+	}
+
+	/**
+	 * Tests that the functions of a channel can be implemented by Java classes reading the inputs
+	 * by name.
+	 */
+	public void testFunctionsImplementedInJava() throws Exception {
+		_a.set(1);
+		_b.set(2);
+		ViewChannel derived = createChannel("<derived-channel name='sum' inputs='a, b as second' expr='"
+			+ WeightedSum.class.getName() + "' reverse='" + MinusSecond.class.getName() + "'/>");
+
+		assertEquals(12, ((Number) derived.get()).intValue());
+
+		_b.set(5);
+		assertEquals(15, ((Number) derived.get()).intValue());
+
+		derived.set(45);
+		assertEquals(4, ((Number) _a.get()).intValue());
+	}
+
+	/**
+	 * {@link InputFunction} computing the same as the script <code>$a * 10 + $second</code>.
+	 */
+	public static class WeightedSum implements InputFunction {
+
+		@Override
+		public Object compute(InputValues inputs) {
+			return ((Number) inputs.get("a")).intValue() * 10 + ((Number) inputs.get("second")).intValue();
+		}
+	}
+
+	/**
+	 * {@link ItemFunction} computing the same as the script <code>($value - $second) / 10</code>.
+	 */
+	public static class MinusSecond implements ItemFunction {
+
+		@Override
+		public Object apply(InputValues inputs, Object item) {
+			return (((Number) item).intValue() - ((Number) inputs.get("second")).intValue()) / 10;
+		}
+	}
+
+	/**
+	 * Tests that the functions of a channel can be implemented by static methods, which receive
+	 * the inputs as their first argument.
+	 */
+	public void testFunctionsImplementedByStaticMethods() throws Exception {
+		_a.set(1);
+		_b.set(2);
+		String functions = TestChannelScripts.class.getName();
+		ViewChannel derived = createChannel("<derived-channel name='sum' inputs='a, b as second' expr='"
+			+ functions + "#weightedSum' reverse='" + functions + "#minusSecond'/>");
+
+		assertEquals(12, ((Number) derived.get()).intValue());
+
+		_b.set(5);
+		assertEquals(15, ((Number) derived.get()).intValue());
+
+		derived.set(45);
+		assertEquals(4, ((Number) _a.get()).intValue());
+	}
+
+	/**
+	 * Tests that a reference to a static method that does not fit the function is reported when
+	 * the view is read.
+	 */
+	public void testStaticMethodWithWrongSignature() {
+		try {
+			createChannel("<derived-channel name='sum' inputs='a' expr='" + TestChannelScripts.class.getName()
+				+ "#minusSecond'/>");
+			fail("A method with the parameters of an item function is no input function.");
+		} catch (Exception | AssertionError ex) {
+			StringBuilder messages = new StringBuilder();
+			for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+				messages.append(cause.getMessage()).append('\n');
+			}
+			assertTrue(messages.toString(), messages.toString().contains("minusSecond"));
+			assertTrue(messages.toString(), messages.toString().contains("expected signature"));
+		}
+	}
+
+	/**
+	 * Static method computing the same as {@link WeightedSum}.
+	 */
+	public static Object weightedSum(InputValues inputs) {
+		return ((Number) inputs.get("a")).intValue() * 10 + ((Number) inputs.get("second")).intValue();
+	}
+
+	/**
+	 * Static method computing the same as {@link MinusSecond}.
+	 */
+	public static Object minusSecond(InputValues inputs, Object item) {
+		return (((Number) item).intValue() - ((Number) inputs.get("second")).intValue()) / 10;
 	}
 
 	/**
@@ -204,17 +301,27 @@ public class TestChannelScripts extends BasicTestCase {
 		Part part = TypedConfiguration.newConfigItem(Part.class);
 		holder.getParts().add(part);
 
+		PropertyDescriptor script = part.descriptor().getProperty(Part.SCRIPT);
+		part.update(script, ScriptImplementations.getProvider().parse(script, "$" + Part.ROW));
+
 		assertEquals(List.of(Part.ROW), editorVariables(part, Part.SCRIPT));
 
 		holder.setRowAs("ticket");
 		assertEquals(List.of("ticket"), editorVariables(part, Part.SCRIPT));
-		assertEquals(List.of("ticket"),
-			InputScript.variables(part, part.descriptor().getProperty(Part.SCRIPT)));
 	}
 
 	private static List<String> editorVariables(ConfigurationItem config, String property) {
-		return ScriptContextVariablesResolver
-			.resolve(new DefaultValueModel(config, config.descriptor().getProperty(property)));
+		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
+		if (config.value(descriptor) instanceof PolymorphicConfiguration<?> function) {
+			// A function implemented by a script: the editor edits the script of the implementation.
+			for (PropertyDescriptor script : function.descriptor().getProperties()) {
+				if (function.value(script) instanceof Expr) {
+					return ScriptContextVariablesResolver.resolve(new DefaultValueModel(function, script));
+				}
+			}
+			fail("No script in '" + property + "'.");
+		}
+		return ScriptContextVariablesResolver.resolve(new DefaultValueModel(config, descriptor));
 	}
 
 	private ViewChannel createChannel(String xml) throws ConfigurationException {
@@ -298,8 +405,7 @@ public class TestChannelScripts extends BasicTestCase {
 		 */
 		@Name(SCRIPT)
 		@Supplies(value = ROW, renamedBy = Holder.ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getScript();
+		PolymorphicConfiguration<? extends ItemFunction> getScript();
 	}
 
 	/**

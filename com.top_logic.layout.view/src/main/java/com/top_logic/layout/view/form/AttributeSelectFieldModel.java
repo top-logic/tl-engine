@@ -104,7 +104,9 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 	 * @param part
 	 *        See {@link AttributeFieldModel#AttributeFieldModel(TLObject, TLStructuredTypePart, FormControl)}.
 	 * @param formControl
-	 *        The enclosing form, providing the overlay lookup and field-change notifications.
+	 *        The enclosing form, providing the overlay lookup and field-change notifications;
+	 *        {@code null} for an object edited without form, whose options are computed from the
+	 *        object alone.
 	 * @param optionSource
 	 *        Computes the available options.
 	 */
@@ -132,7 +134,9 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 		_observedTypes = observedTypes;
 		_multiple = part.isMultiple();
 		recomputeOptions();
-		_formControl.addFieldChangeListener(_fieldChangeListener);
+		if (_formControl != null) {
+			_formControl.addFieldChangeListener(_fieldChangeListener);
+		}
 	}
 
 	@Override
@@ -257,7 +261,7 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 	private List<?> computeOptions() {
 		Set<TLStructuredTypePart> dependencies = new HashSet<>();
 		Sink<Pointer> sink = pointer -> dependencies.add(pointer.attribute());
-		OverlayLookup overlays = _formControl.getValidationModel();
+		OverlayLookup overlays = _formControl == null ? null : _formControl.getValidationModel();
 		List<?> options = _optionSource.compute(getObject(), overlays, sink);
 		_dependencies = dependencies;
 		return options;
@@ -268,7 +272,9 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 	 */
 	@Override
 	public void dispose() {
-		_formControl.removeFieldChangeListener(_fieldChangeListener);
+		if (_formControl != null) {
+			_formControl.removeFieldChangeListener(_fieldChangeListener);
+		}
 		if (_observer != null) {
 			_observer.detach();
 		}

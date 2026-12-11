@@ -196,7 +196,7 @@ public class TestSessionScriptFunctions extends BasicTestCase {
 		AgentExecution finished =
 			_store.beginExecution(session, "run-already-done", "test-agent", "test-model", null, null);
 		_store.finishExecution(finished, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, null,
-			"{\"turns\":[]}", "done");
+			null, "done");
 		advance();
 		assertFalse("Nothing asked it to stop yet.", _store.isCancelRequested(running));
 

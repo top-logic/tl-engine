@@ -21,6 +21,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.execution.AgentEnvironment;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -111,7 +112,7 @@ public final class HeadlessResearch {
 			throw new IllegalStateException("aiResearch needs the AgentExecutionStore service, which is not active.");
 		}
 		AgentSession session = AgentExecutionStore.getInstance()
-			.createSession(SessionKind.CHAT, account, titleOf(question, account));
+			.createSession(SessionKind.CHAT, account, titleOf(question, account), ApprovalMode.AUTO_APPROVE);
 		String text = prompt(question.trim(), level);
 		SchedulerService.getInstance().submit(
 			() -> TLContextManager.inPersonContext(account, () -> run(account, text, session)));
@@ -255,7 +256,7 @@ public final class HeadlessResearch {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentExecution execution = store.beginExecution(session, UUID.randomUUID().toString(), LEAD, null, null, null);
 		store.finishExecution(execution, ExecutionStatus.REJECTED, stopReason, reason, null,
-			ConversationLogSerializer.toJson(log), reason);
+			ConversationLogSerializer.toDtos(log.turns()), reason);
 	}
 
 	/** Records a run that failed before the agent loop could record it, so the handle reports it. */

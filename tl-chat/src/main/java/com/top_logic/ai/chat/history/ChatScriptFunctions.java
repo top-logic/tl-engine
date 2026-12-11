@@ -76,7 +76,7 @@ public class ChatScriptFunctions extends TLScriptFunctions {
 			return null;
 		}
 		Person user = TLContext.currentUser();
-		long lastSeen = ChatHistoryService.lastSeen(chat);
+		Date newsSeen = ChatHistoryService.newsSeen(chat);
 		TLClassifier running = TlAiExecutionFactory.getRUNNINGExecutionStatusClassifier();
 		boolean working = false;
 		boolean news = false;
@@ -87,7 +87,7 @@ public class ChatScriptFunctions extends TLScriptFunctions {
 					return WAITING;
 				}
 				working = true;
-			} else if (execution.getParentExecution() != null && endedAfter(execution, lastSeen)) {
+			} else if (execution.getParentExecution() != null && endedAfter(execution, newsSeen)) {
 				news = true;
 			}
 		}
@@ -133,8 +133,8 @@ public class ChatScriptFunctions extends TLScriptFunctions {
 		return false;
 	}
 
-	private static boolean endedAfter(AgentExecution execution, long time) {
+	private static boolean endedAfter(AgentExecution execution, Date time) {
 		Date ended = execution.getEndedAt();
-		return ended != null && ended.getTime() > time;
+		return ended != null && (time == null || ended.after(time));
 	}
 }

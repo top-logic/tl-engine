@@ -25,6 +25,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.RecordedTurns;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
@@ -38,16 +39,14 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * The configuration next to this class lets only a role that nobody holds read the attribute
- * {@code transcript} of a run. The owner keeps every other part of the run through the shipped
- * policy, which {@link TestRunHandleAccessPolicy} asserts without such a grant.
+ * {@code transcriptHtml} of a run, which shows its turns. The owner keeps every other part of the
+ * run through the shipped policy, which {@link TestRunHandleAccessPolicy} asserts without such a
+ * grant.
  * </p>
  */
 public class TestRunHandleAttributeRights extends BasicTestCase {
 
 	private static final String ANSWER = "The answer of the run.";
-
-	/** The text of a transcript is not checked; it is only the value that must not leak. */
-	private static final String LOG = "{\"turns\":[]}";
 
 	private static Person owner;
 
@@ -63,7 +62,8 @@ public class TestRunHandleAttributeRights extends BasicTestCase {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentSession session = store.createSession(SessionKind.BACKGROUND, owner, "run-handle-part");
 		run = store.beginExecution(session, "run-handle-part", "agent", null, null, null);
-		store.finishExecution(run, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, null, LOG, ANSWER);
+		store.finishExecution(run, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, null,
+			RecordedTurns.answering("The question of the run.", ANSWER), ANSWER);
 		HistoryUtils.updateSessionRevision();
 	}
 
@@ -79,7 +79,7 @@ public class TestRunHandleAttributeRights extends BasicTestCase {
 	/** The owner reads the transcript neither through the handle nor through the attribute. */
 	public void testOwnerReadsNoTranscript() {
 		assertNull("The attribute itself is hidden: the grant is in effect.",
-			evalAs("r -> $r.get(`tl.ai.execution:AgentExecution#transcript`)", run));
+			evalAs("r -> $r.get(`tl.ai.execution:AgentExecution#transcriptHtml`)", run));
 		assertNull(evalAs("h -> aiAgentRunTranscript($h)", run));
 		assertNull(evalAs("h -> aiAgentRunTranscript($h)", sessionId()));
 	}

@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.demo;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import junit.framework.Test;
@@ -17,6 +19,10 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 
 /**
@@ -35,8 +41,11 @@ public class SecDemoRunHandleTest extends SecDemoPersonaTest {
 
 	private static final String FAILURE = "The provider refused the key.";
 
-	/** The text of a transcript is not checked; it is only the value that must not leak. */
-	private static final String LOG = "{\"turns\":[]}";
+	/** The question the failed run was asked. */
+	private static final String QUESTION = "How many registrations are there?";
+
+	/** The transcript of a run that recorded {@link #turns()}: the value that must not leak. */
+	private static final String LOG = ConversationLogSerializer.dtosToJson(turns());
 
 	/** Ben reads nothing of a run of Anna: no status, no answer, no error, no transcript. */
 	public void testBenReadsNoRunOfAnna() {
@@ -87,7 +96,7 @@ public class SecDemoRunHandleTest extends SecDemoPersonaTest {
 	private static AgentExecution failedRunOf(String login) {
 		AgentExecution execution = runningRunOf(login);
 		AgentExecutionStore.getInstance().finishExecution(execution, ExecutionStatus.ERROR, StopReason.ERROR,
-			FAILURE, null, LOG);
+			FAILURE, null, turns());
 		HistoryUtils.updateSessionRevision();
 		return execution;
 	}
@@ -109,4 +118,12 @@ public class SecDemoRunHandleTest extends SecDemoPersonaTest {
 		return suite(SecDemoRunHandleTest.class, AgentExecutionStore.Module.INSTANCE);
 	}
 
+
+	/** The turns of a run that was asked {@link #QUESTION} and failed with {@link #FAILURE}. */
+	private static List<PersistedTurn> turns() {
+		Instant start = Instant.parse("2026-09-30T08:00:00Z");
+		ConversationLog log = new ConversationLog();
+		log.startTurn("turn-1", start).setUserParts(List.of(new Part.TextPart("question", start, QUESTION)));
+		return ConversationLogSerializer.toDtos(log.turns());
+	}
 }

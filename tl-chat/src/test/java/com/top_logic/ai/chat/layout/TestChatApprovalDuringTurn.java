@@ -40,6 +40,7 @@ import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
@@ -52,8 +53,6 @@ import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
-import com.top_logic.ai.core.message.ToolResultMessage;
-import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.ProviderException;
@@ -114,13 +113,64 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 		_chat.setApprovalMode(ApprovalMode.MANUAL);
 		AgentEventListener answersAtOnce = event -> {
 			if (event instanceof AgentEvent.ApprovalRequired required) {
-				_store.resolve(required.approvalRequestId(), "APPROVED");
+				_store.end(required.approvalRequestId(), answer("APPROVED"), null);
 			}
 		};
 
 		AgentResult result = runWrites(1, answersAtOnce);
 
 		assertEquals(StopReason.COMPLETE, result.stopReason());
+	}
+
+	/** Stopping the run while it waits for an approval ends the approval as a stop, not as a timeout. */
+	public void testAStopDuringTheApprovalEndsItAsCancelled() throws Exception {
+		_chat.setApprovalMode(ApprovalMode.MANUAL);
+		CancellationToken token = new CancellationToken();
+		List<AgentEvent> events = Collections.synchronizedList(new ArrayList<>());
+		AgentEventListener stopsAtTheCard = event -> {
+			events.add(event);
+			if (event instanceof AgentEvent.ApprovalRequired) {
+				token.cancel();
+			}
+		};
+
+		AgentResult result = runWrites(1, stopsAtTheCard, token);
+
+		assertEquals(StopReason.ABORTED, result.stopReason());
+		assertEquals(ApprovalOutcome.CANCELLED, resolved(events).outcome());
+		assertTrue("The write must not run.",
+			events.stream().noneMatch(AgentEvent.ToolCallStarted.class::isInstance));
+	}
+
+	/** The comment of a rejection and the way it came reach the run. */
+	public void testTheRejectionReachesTheRunWithCommentAndWay() throws Exception {
+		_chat.setApprovalMode(ApprovalMode.MANUAL);
+		List<AgentEvent> events = Collections.synchronizedList(new ArrayList<>());
+		AgentEventListener rejects = event -> {
+			events.add(event);
+			if (event instanceof AgentEvent.ApprovalRequired required) {
+				_store.end(required.approvalRequestId(),
+					InteractionAnswer.resolved("REJECTED", "Not now.", null, "messenger"), null);
+			}
+		};
+
+		AgentResult result = runWrites(1, rejects);
+
+		assertEquals(StopReason.COMPLETE, result.stopReason());
+		AgentEvent.ApprovalResolved resolved = resolved(events);
+		assertEquals(ApprovalOutcome.REJECTED, resolved.outcome());
+		assertEquals("Not now.", resolved.comment());
+		assertEquals("messenger", resolved.answeredVia());
+	}
+
+	private static AgentEvent.ApprovalResolved resolved(List<AgentEvent> events) {
+		synchronized (events) {
+			return events.stream()
+				.filter(AgentEvent.ApprovalResolved.class::isInstance)
+				.map(AgentEvent.ApprovalResolved.class::cast)
+				.findFirst()
+				.orElseThrow(() -> new AssertionError("The approval did not end: " + events));
+		}
 	}
 
 	/** Switching auto-approve on during the turn: the next writes of that turn are not asked (#943). */
@@ -136,7 +186,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 					// The person switches the chat to auto-approve at the first card; the browser
 					// then answers that card for them, and leaves.
 					_chat.setApprovalMode(ApprovalMode.AUTO_APPROVE);
-					_store.resolve(required.approvalRequestId(), "APPROVED");
+					_store.end(required.approvalRequestId(), answer("APPROVED"), null);
 				}
 			}
 		};
@@ -159,7 +209,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 				}
 				if (_store.isPending(required.approvalRequestId())) {
 					asked.add(required.toolCallId());
-					_store.resolve(required.approvalRequestId(), "APPROVED");
+					_store.end(required.approvalRequestId(), answer("APPROVED"), null);
 				}
 			}
 		};
@@ -168,33 +218,6 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 
 		assertEquals(StopReason.COMPLETE, result.stopReason());
 		assertEquals("Every write after the switch is asked.", List.of("call-1", "call-2"), asked);
-	}
-
-	/**
-	 * Stopping the run while a card is open ends the request as interrupted, not as timed out: the
-	 * card and what the model reads say that the run was stopped.
-	 */
-	public void testStoppingTheRunInterruptsTheOpenApproval() throws Exception {
-		_chat.setApprovalMode(ApprovalMode.MANUAL);
-		CancellationToken token = new CancellationToken();
-		List<ApprovalOutcome> outcomes = Collections.synchronizedList(new ArrayList<>());
-		AgentEventListener stopsAtTheCard = event -> {
-			if (event instanceof AgentEvent.ApprovalRequired) {
-				token.cancel();
-			} else if (event instanceof AgentEvent.ApprovalResolved resolved) {
-				outcomes.add(resolved.outcome());
-			}
-		};
-		Conversation conversation = new Conversation();
-
-		runWrites(1, stopsAtTheCard, token, conversation);
-
-		assertEquals(List.of(ApprovalOutcome.INTERRUPTED), outcomes);
-		ToolResultMessage answer = conversation.messages().stream()
-			.filter(ToolResultMessage.class::isInstance).map(ToolResultMessage.class::cast)
-			.findFirst().orElseThrow();
-		assertTrue(answer.state() instanceof ToolState.Failed);
-		assertContains("stopped the run", ((ToolState.Failed) answer.state()).error());
 	}
 
 	/**
@@ -207,15 +230,15 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 	 * </p>
 	 */
 	private AgentResult runWrites(int writes, AgentEventListener person) throws Exception {
-		return runWrites(writes, person, new CancellationToken(), new Conversation());
+		return runWrites(writes, person, new CancellationToken());
 	}
 
 	/**
-	 * {@link #runWrites(int, AgentEventListener)} as a run whose stop button cancels the given
-	 * token, recording into the given conversation.
+	 * {@link #runWrites(int, AgentEventListener)} for a run that the given token stops.
 	 */
-	private AgentResult runWrites(int writes, AgentEventListener person, CancellationToken token,
-			Conversation conversation) throws Exception {
+	private AgentResult runWrites(int writes, AgentEventListener person, CancellationToken token)
+			throws Exception {
+		Conversation conversation = new Conversation();
 		conversation.add(new UserMessage("u1", Instant.now(), List.of(new TextContent("Write."))));
 		ToolCatalog catalog = new ToolCatalog();
 		catalog.register(new WriteTool());
@@ -239,11 +262,15 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 			List<String> waiting = new ArrayList<>();
 			for (PendingApproval pending : _store.getPendingApprovals()) {
 				waiting.add(pending.request().toolCallId());
-				_store.resolve(pending.id(), "REJECTED");
+				_store.end(pending.id(), answer("REJECTED"), null);
 			}
 			fail("The run still waits for an approval nobody is going to give: " + waiting);
 			return null;
 		}
+	}
+
+	private static InteractionAnswer answer(String response) {
+		return InteractionAnswer.resolved(response, null, null, "test");
 	}
 
 	/** A model that makes one write per turn, the given number of times, and then answers. */

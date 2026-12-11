@@ -38,7 +38,7 @@ Before this change that was impossible:
 | Attribute right | An operation granted on a single attribute (`<part>` grant): `Read`, `Write`. |
 | Object source | Every place an object enters a computation: reference navigation, backward references (`referers`), `all`, database queries (`kbQuery`), resolving by ID (`objectResolve`), script functions, the callers handing objects to a script (model, channels, command arguments), option lists, table and tree models in the UI. |
 | Secured evaluation | A computation on behalf of a user (UI, script console, options, commands). |
-| Unsecured evaluation | A computation on behalf of the system (derived attributes, constraints, labels, access rules, BPE execution), see R12. |
+| Unsecured evaluation | A computation on behalf of the system (derived attributes, constraints, labels, icons, access rules, BPE execution), see R12. |
 
 ## Rules
 
@@ -337,6 +337,24 @@ An object link follows the rules for a masked element (R11):
   The classic UI checks the HTML that its display and its editor write again (`SafeHTML`), after
   the masking, the links of the images and the icons, and shows plain text when the check refuses
   it.
+- A link that a save brings into a text follows the rule of the mention list: the user who saves
+  must be allowed to discover its object. Each object link that the client sends as a link is such
+  a link, because an editor sends a link to an object that the user may not discover only as a
+  placeholder. The stored text gives no exemption: a link that the client sends as a link is
+  checked also where the stored text holds it, so that a save does not tell which link a
+  placeholder stands for. The editor checks the links of the client before it puts back the links
+  of the placeholders, and the link of a placeholder is not checked: it comes from the stored text
+  or from markup that a command of the application inserts at the cursor. The application makes
+  such markup on the server and is responsible for its links. A link to an object that the user
+  may not discover, or to no object, is removed together with the icon of the object's type in its
+  wrapper; its content, the label, and the other content of the wrapper stay in their place, and
+  the save is not refused. A link that stays gets the destination that the engine writes for its
+  object, as a link of the mention list has it, and no host or query of the client. Its label
+  stays the text of the user. A user who lost the right to discover the object after the editor
+  showed the text keeps the label of the link as text when the text is saved, and every reader of
+  the text then sees this label. The rule needs the HTML safety check of the editor (`SafeHTML`),
+  which allows only markup that the server and the browser read alike: an editor without this
+  check (`setCheckHtml(false)` of the React editor) takes any markup of its user.
 - The outputs derived from the text for the user are masked as well: the preview where the
   editor has no room, the text of an inherited value, the display of an HTML property of a
   configuration that cannot be edited, the text of a table cell of the React view layer (which the
@@ -359,8 +377,9 @@ call it; the plain text of a refused text calls `maskLinksInText`. The display o
 uses `TLObjectLinkUtil.maskLinksForDisplay` and `unlinkUnopenable` with the decision of the open
 command (`OpenTLObjectLink.opener`). Both UIs follow a link through
 `TLObjectLinkUtil.getDiscoverableObject`; the classic UI then asks the same decision of the open
-command as its display. The label masks by default, so that every display of it
-masks. Only a computation on behalf of the system gets the stored text: an unsecured
+command as its display. When the editors of both UIs save a text of the client, they check its
+links with `TLObjectLinkUtil.checkClientLinks`. The label masks by default, so that every display
+of it masks. Only a computation on behalf of the system gets the stored text: an unsecured
 TL-Script evaluation, which sets this mode for its duration (`DiscoverRight.computeForUser`).
 
 Not masked: text that names an object without the markup of a link, and markup that is the
@@ -384,11 +403,10 @@ formatted text (`StructuredTextJsonBinding`, `I18NStructuredTextJsonBinding`) gi
 source. When a view, for example with the view element `<html>`, or a REST service gives this
 source to a reader, its configuration is responsible for the links in it.
 
-Not yet covered: an object link that a save brings into a text, both a link that a client writes
-by hand into the text of an editor (#30518) and a link that a save without an editor brings in,
-for example through a tool of an agent run or a REST service that writes a formatted text. Also
-not covered: the display of the React UI offers a link to each object that the user may discover;
-only a click checks whether a view of the React UI can show the object.
+Not yet covered: an object link that a save without an editor brings into a text, for example
+through a tool of an agent run or a REST service that writes a formatted text. Also not covered:
+the display of the React UI offers a link to each object that the user may discover; only a click
+checks whether a view of the React UI can show the object.
 
 ### R12 - secured and unsecured script kinds
 
@@ -399,7 +417,7 @@ the script itself:
 |---|---|
 | derived attributes (`AttributeByExpression`, `AttributeValueLocatorByExpression`) | option lists (`OptionsByExpression`, `TreeOptionsByExpression`, `DefaultSelectionProviderByExpression`, `CreateTypeOptionsByExpression`) |
 | constraints, including uniqueness checks (a script implementing `ConstraintCheck`, `ConstraintCheckByExpression`, `DeleteConstraintByExpression`), object initializers (`<object-initializers>`, `InitializerByExpression`), change and lifecycle handlers (`ChangeHandlerByExpression`, `LifecycleHandlerByExpression`) | default values (`DefaultByExpression`) |
-| **labels** (`LabelProviderByExpression`, the label script of `LabelByExpression`), the header labels of dynamic table columns (`column-label` of `<dynamic-columns>`, `columnLabel` of `DynamicColumnProviderByExpression`, `dynamicColumnLabel` of `ComputedColumnProviderByExpression`) | executability (a script implementing `ExecutabilityRule`, `ExecutabilityByExpression`) |
+| **labels** (`LabelProviderByExpression`, the label script of `LabelByExpression`), the header labels of dynamic table columns (`column-label` of `<dynamic-columns>`, `columnLabel` of `DynamicColumnProviderByExpression`, `dynamicColumnLabel` of `ComputedColumnProviderByExpression`), **icons** (`IconProviderByExpression`) | executability (a script implementing `ExecutabilityRule`, `ExecutabilityByExpression`) |
 | role rules and access parents (`PathByExpression`, `ScriptAccessParent`, `SecurityObjectByExpression`, a script implementing `SecurityObjectProvider`) | process initialisation (`ProcessInitializerByExpression`) |
 | lock strategies (`LockStrategyByExpression`) | scripts in layouts and views, commands, the script console |
 | BPE execution, scheduled tasks (`ScriptTask`), migration scripts, message consumers | tooltips and titles (`TooltipProviderByExpression`, `TitleByExpression`, the tooltip script of `LabelByExpression`) |
@@ -429,9 +447,15 @@ Rules for the individual kinds:
   `DynamicColumnProviderByExpression` and the `dynamicColumnLabel` of
   `ComputedColumnProviderByExpression`. Which columns exist, their cell values and their tooltips
   are still computed secured, so a column exists only for an object the user may discover.
-- **Tooltips and titles are computed secured.** Only the label belongs to `Discover` (R1). A tooltip
-  or title script typically shows attribute values (a budget, a description) and would disclose them
-  to a user holding only `Discover`.
+- **Icons are computed unsecured.** An icon is shown together with the label of an object and,
+  like the label, belongs to its display for every user holding `Discover`: an icon script
+  (`IconProviderByExpression`) reading an attribute delivers the same icon to a user holding only
+  `Discover` as to a user who may read the attribute. Like a label script, an icon script can thus
+  show a user holding only `Discover` something about an attribute the user may not read; the model
+  decides what the icon shows.
+- **Tooltips and titles are computed secured.** Only the label and the icon belong to `Discover`.
+  A tooltip or title script typically shows attribute values (a budget, a description) and would
+  disclose them to a user holding only `Discover`.
 - **Default values are computed secured.** An unsecured default could set a reference to an object
   the user may not discover and thereby bypass R7. The default is user dependent (R6).
 - **Constraint messages name only discoverable objects.** A constraint is evaluated unsecured (a

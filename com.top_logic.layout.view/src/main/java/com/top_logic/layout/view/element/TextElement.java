@@ -11,6 +11,7 @@ import java.util.Set;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
@@ -29,17 +30,15 @@ import com.top_logic.layout.react.control.common.TextTone;
 import com.top_logic.layout.react.control.common.TextVariant;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.SingleInput;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.table.AbstractColumnDeclaration;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -205,8 +204,7 @@ public class TextElement implements UIElement {
 		 */
 		@Name(VALUE)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getValue();
+		PolymorphicConfiguration<? extends InputFunction> getValue();
 
 		/**
 		 * The tooltip of the text: a TL-Script expression computing what the user reads when
@@ -228,8 +226,7 @@ public class TextElement implements UIElement {
 		 */
 		@Name(TOOLTIP)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTooltip();
+		PolymorphicConfiguration<? extends InputFunction> getTooltip();
 	}
 
 	private final ResKey _label;
@@ -246,9 +243,15 @@ public class TextElement implements UIElement {
 
 	private final TextAppearance _appearance;
 
-	private final QueryExecutor _tooltip;
+	private final InputFunction _tooltip;
 
-	private final QueryExecutor _value;
+	private final InputFunction _value;
+
+	/**
+	 * The name of the input, as the {@link Config#getValue() value function} and the
+	 * {@link Config#getTooltip() tooltip function} see it.
+	 */
+	private final List<String> _inputNames;
 
 	/**
 	 * Creates a new {@link TextElement} from configuration.
@@ -262,8 +265,9 @@ public class TextElement implements UIElement {
 		_variant = config.getVariant();
 		_tone = config.getTone();
 		_appearance = config.getAppearance();
-		_tooltip = InputScript.compile(config, Config.TOOLTIP);
-		_value = InputScript.compile(config, Config.VALUE);
+		_tooltip = context.getInstance(config.getTooltip());
+		_value = context.getInstance(config.getValue());
+		_inputNames = _inputRef == null ? List.of() : List.of(_inputRef.getName());
 	}
 
 	@Override
@@ -295,14 +299,14 @@ public class TextElement implements UIElement {
 		}
 		ReactTextControl control;
 		if (_value != null) {
-			Object displayed = _value.execute();
+			Object displayed = _value.compute(InputValues.NONE);
 			control = text(context, label(displayed));
 			control.setColorRole(ReactValueColor.roleOf(displayed));
 		} else {
 			control = text(context, _label != null ? Resources.getInstance().getString(_label) : "");
 		}
 		if (_tooltip != null) {
-			setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(_tooltip.execute()));
+			setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(_tooltip.compute(InputValues.NONE)));
 		}
 		return control;
 	}
@@ -312,7 +316,7 @@ public class TextElement implements UIElement {
 	 * value expression}, or the input value itself without one.
 	 */
 	private Object displayed(Object value) {
-		return _value == null ? value : _value.execute(value);
+		return _value == null ? value : _value.compute(InputValues.of(_inputNames, value));
 	}
 
 	/**
@@ -323,7 +327,8 @@ public class TextElement implements UIElement {
 		if (_tooltip == null) {
 			return;
 		}
-		setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(_tooltip.execute(value)));
+		setTooltipHtml(control,
+			AbstractColumnDeclaration.tooltipHtml(_tooltip.compute(InputValues.of(_inputNames, value))));
 	}
 
 	private static void setTooltipHtml(ReactTextControl control, String html) {

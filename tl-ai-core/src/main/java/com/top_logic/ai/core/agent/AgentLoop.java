@@ -728,7 +728,8 @@ public class AgentLoop {
 	}
 
 	/**
-	 * The context this run executes with: the caller's, bound to this loop's model.
+	 * The context this run executes with: the caller's, bound to this loop's model and to the
+	 * {@link ToolContext#maxResultChars() character budget} this loop truncates tool results with.
 	 *
 	 * <p>
 	 * What the run may do is decided by the context the caller built, which names the acting
@@ -737,7 +738,7 @@ public class AgentLoop {
 	 * </p>
 	 */
 	private ToolContext securedContext(ToolContext context) {
-		return context.withModel(_config.model());
+		return context.withModel(_config.model()).withMaxResultChars(_maxResultChars);
 	}
 
 	/**
@@ -1989,7 +1990,7 @@ public class AgentLoop {
 				// user interaction happens.
 				emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
 					toolCall.id(), UUID.randomUUID().toString(),
-					ApprovalOutcome.APPROVED_FOR_SESSION));
+					ApprovalOutcome.APPROVED_FOR_SESSION, null, null));
 			} else {
 				PermissionDecision decision = security.checkApproval(tool, toolCall);
 				if (decision instanceof PermissionDecision.Denied denied) {
@@ -2029,31 +2030,34 @@ public class AgentLoop {
 							tool.name(), needsApproval.displayReason(), toolCall.arguments());
 						approvalResult = wait.await();
 					}
-					if (approvalResult instanceof ApprovalResult.Approved) {
+					if (approvalResult instanceof ApprovalResult.Approved approved) {
 						InteractionRecorder.resolve(interactionId,
 							AgentExecutionStore.InteractionState.RESOLVED, ApprovalOutcome.APPROVED.name());
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
-							toolCall.id(), approvalRequestId, ApprovalOutcome.APPROVED));
+							toolCall.id(), approvalRequestId, ApprovalOutcome.APPROVED, null,
+							approved.answeredVia()));
 						// proceed to execution
-					} else if (approvalResult instanceof ApprovalResult.ApprovedForSession) {
+					} else if (approvalResult instanceof ApprovalResult.ApprovedForSession approved) {
 						_sessionApprovedTools.add(tool.name());
 						InteractionRecorder.resolve(interactionId,
 							AgentExecutionStore.InteractionState.RESOLVED,
 							ApprovalOutcome.APPROVED_FOR_SESSION.name());
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
-							toolCall.id(), approvalRequestId, ApprovalOutcome.APPROVED_FOR_SESSION));
+							toolCall.id(), approvalRequestId, ApprovalOutcome.APPROVED_FOR_SESSION, null,
+							approved.answeredVia()));
 						// proceed to execution
 					} else if (approvalResult instanceof ApprovalResult.Rejected rejected) {
-						String feedback = rejected.userComment().isBlank()
+						String comment = rejected.userComment().isBlank() ? null : rejected.userComment();
+						String feedback = comment == null
 							? "User denied tool '" + toolCall.name() + "'."
-							: "User denied tool '" + toolCall.name() + "': "
-								+ rejected.userComment();
+							: "User denied tool '" + toolCall.name() + "': " + comment;
 						InteractionRecorder.resolve(interactionId,
 							AgentExecutionStore.InteractionState.RESOLVED,
-							rejected.userComment().isBlank() ? ApprovalOutcome.REJECTED.name()
-								: ApprovalOutcome.REJECTED.name() + ": " + rejected.userComment());
+							comment == null ? ApprovalOutcome.REJECTED.name()
+								: ApprovalOutcome.REJECTED.name() + ": " + comment);
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
-							toolCall.id(), approvalRequestId, ApprovalOutcome.REJECTED));
+							toolCall.id(), approvalRequestId, ApprovalOutcome.REJECTED, comment,
+							rejected.answeredVia()));
 						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));
 						markDenied(toolCall.id());
 						return errorResult(toolCall, feedback);
@@ -2062,17 +2066,17 @@ public class AgentLoop {
 						InteractionRecorder.resolve(interactionId,
 							AgentExecutionStore.InteractionState.TIMED_OUT, null);
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
-							toolCall.id(), approvalRequestId, ApprovalOutcome.TIMED_OUT));
+							toolCall.id(), approvalRequestId, ApprovalOutcome.TIMED_OUT, null, null));
 						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));
 						markDenied(toolCall.id());
 						return errorResult(toolCall, feedback);
-					} else if (approvalResult instanceof ApprovalResult.Interrupted) {
-						String feedback = "The user stopped the run while tool '" + toolCall.name()
-							+ "' waited for approval. It did not run.";
+					} else if (approvalResult instanceof ApprovalResult.Cancelled) {
+						String feedback = "The run was stopped while tool '" + toolCall.name()
+							+ "' waited for approval.";
 						InteractionRecorder.resolve(interactionId,
 							AgentExecutionStore.InteractionState.CANCELLED, null);
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
-							toolCall.id(), approvalRequestId, ApprovalOutcome.INTERRUPTED));
+							toolCall.id(), approvalRequestId, ApprovalOutcome.CANCELLED, null, null));
 						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));
 						markDenied(toolCall.id());
 						return errorResult(toolCall, feedback);

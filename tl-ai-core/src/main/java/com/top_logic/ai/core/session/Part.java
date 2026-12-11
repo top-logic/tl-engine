@@ -184,15 +184,18 @@ public sealed interface Part {
 		DENIED,
 		/** Approval request timed out without a response. */
 		TIMED_OUT,
+		/** The run was stopped while the request was open. */
+		CANCELLED,
 		/**
-		 * The run that asked ended while the request was open: the process ended (#598), the run was
-		 * stopped, or the run ended without the answer.
+		 * The run that asked ended while the request was open: the process ended (#598), or the run
+		 * ended without the answer.
 		 *
 		 * <p>
-		 * Written by the startup sweep and by a run that is stopped while it waits, and shown for an
-		 * open request of a transcript that is read while no run of its conversation is running -
-		 * never by a person: nobody can answer the request any more. Distinct from
-		 * {@link #TIMED_OUT}, which says the user had the chance and let it pass.
+		 * Written by the startup sweep, and shown for an open request of a transcript that is read
+		 * while no run of its conversation is running - never by a person: nobody can answer the
+		 * request any more. Distinct from {@link #TIMED_OUT}, which says the user had the chance and
+		 * let it pass, and from {@link #CANCELLED}, which a run writes when it is stopped while it
+		 * waits.
 		 * </p>
 		 */
 		INTERRUPTED
@@ -212,20 +215,22 @@ public sealed interface Part {
 	 *        {@code null} when the tool's commit message is the same for every call
 	 * @param decision user's decision, or {@code null} if pending
 	 * @param userComment optional user comment
+	 * @param answeredVia the way the decision came, for example a chat window; {@code null} when
+	 *        nobody answered, when the way is not known, and in entries recorded before it was
 	 * @param resolvedAt when the decision was made, or {@code null}
 	 */
 	record ApprovalPart(
 			String id, Instant timestamp, String toolCallId,
 			String toolName, String argsJson, String displayReason, ToolMode mode, String summary,
-			ApprovalDecision decision, String userComment, Instant resolvedAt
+			ApprovalDecision decision, String userComment, String answeredVia, Instant resolvedAt
 	) implements Part {
 
 		/** An approval without a {@link #summary()}. */
 		public ApprovalPart(String id, Instant timestamp, String toolCallId, String toolName, String argsJson,
 				String displayReason, ToolMode mode, ApprovalDecision decision, String userComment,
-				Instant resolvedAt) {
+				String answeredVia, Instant resolvedAt) {
 			this(id, timestamp, toolCallId, toolName, argsJson, displayReason, mode, null, decision, userComment,
-				resolvedAt);
+				answeredVia, resolvedAt);
 		}
 
 		/**
@@ -243,7 +248,7 @@ public sealed interface Part {
 				String toolCallId, String toolName, String argsJson,
 				String displayReason, ToolMode mode, String summary) {
 			return new ApprovalPart(id, timestamp, toolCallId, toolName,
-				argsJson, displayReason, mode, summary, null, null, null);
+				argsJson, displayReason, mode, summary, null, null, null, null);
 		}
 
 		/** A pending approval without a {@link #summary()}. */
@@ -255,9 +260,9 @@ public sealed interface Part {
 
 		/** Records the user's approval decision. */
 		public ApprovalPart resolve(ApprovalDecision choice,
-				String comment, Instant resolvedTime) {
+				String comment, String via, Instant resolvedTime) {
 			return new ApprovalPart(id, timestamp, toolCallId, toolName,
-				argsJson, displayReason, mode, summary, choice, comment, resolvedTime);
+				argsJson, displayReason, mode, summary, choice, comment, via, resolvedTime);
 		}
 	}
 

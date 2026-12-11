@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
@@ -20,16 +22,12 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.LinkKind;
 import com.top_logic.layout.react.control.common.ReactLinkControl;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputsOf;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.table.AbstractColumnDeclaration;
 import com.top_logic.layout.view.table.ValueAsConfig;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ObservedObjects;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * Display of a value holding an address - a web address, an e-mail address, a telephone number -
@@ -111,8 +109,7 @@ public class LinkDisplay implements ReactControlProvider, LabelProvider {
 		@Label("Address")
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
 		@InputsOf(Config.class)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getHref();
+		PolymorphicConfiguration<? extends ItemFunction> getHref();
 
 		/**
 		 * The text the link shows: an expression computing it from the displayed value.
@@ -126,8 +123,7 @@ public class LinkDisplay implements ReactControlProvider, LabelProvider {
 		@Name(LABEL)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
 		@InputsOf(Config.class)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getLabel();
+		PolymorphicConfiguration<? extends ItemFunction> getLabel();
 
 		/**
 		 * The tooltip of the link: an expression computing what the user reads when pointing at it.
@@ -140,8 +136,7 @@ public class LinkDisplay implements ReactControlProvider, LabelProvider {
 		@Name(TOOLTIP)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
 		@InputsOf(Config.class)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTooltip();
+		PolymorphicConfiguration<? extends ItemFunction> getTooltip();
 
 		/**
 		 * What the address is: a web address opened as it is, an e-mail address the link writes an
@@ -160,11 +155,11 @@ public class LinkDisplay implements ReactControlProvider, LabelProvider {
 
 	}
 
-	private final QueryExecutor _href;
+	private final ItemFunction _href;
 
-	private final QueryExecutor _label;
+	private final ItemFunction _label;
 
-	private final QueryExecutor _tooltip;
+	private final ItemFunction _tooltip;
 
 	private final LinkKind _kind;
 
@@ -180,9 +175,9 @@ public class LinkDisplay implements ReactControlProvider, LabelProvider {
 	 */
 	@CalledByReflection
 	public LinkDisplay(InstantiationContext context, Config config) {
-		_href = InputScript.compile(config, Config.HREF);
-		_label = InputScript.compile(config, Config.LABEL);
-		_tooltip = InputScript.compile(config, Config.TOOLTIP);
+		_href = context.getInstance(config.getHref());
+		_label = context.getInstance(config.getLabel());
+		_tooltip = context.getInstance(config.getTooltip());
 		_kind = config.getKind();
 		_newWindow = config.getNewWindow();
 	}
@@ -216,7 +211,7 @@ public class LinkDisplay implements ReactControlProvider, LabelProvider {
 	 *         itself where there is none; the empty text for a value without an address.
 	 */
 	public String getAddress(Object value) {
-		Object address = _href != null && value != null ? _href.execute(value) : value;
+		Object address = _href != null && value != null ? _href.apply(InputValues.NONE, value) : value;
 		return nonNull(AbstractColumnDeclaration.tooltipText(address));
 	}
 
@@ -231,7 +226,7 @@ public class LinkDisplay implements ReactControlProvider, LabelProvider {
 	@Override
 	public String getLabel(Object value) {
 		if (_label != null && value != null) {
-			String label = AbstractColumnDeclaration.tooltipText(_label.execute(value));
+			String label = AbstractColumnDeclaration.tooltipText(_label.apply(InputValues.NONE, value));
 			if (label != null && !label.isEmpty()) {
 				return label;
 			}
@@ -249,7 +244,7 @@ public class LinkDisplay implements ReactControlProvider, LabelProvider {
 		if (_tooltip == null || value == null) {
 			return null;
 		}
-		String text = AbstractColumnDeclaration.tooltipText(_tooltip.execute(value));
+		String text = AbstractColumnDeclaration.tooltipText(_tooltip.apply(InputValues.NONE, value));
 		return text == null || text.isEmpty() ? null : text;
 	}
 

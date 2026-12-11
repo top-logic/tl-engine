@@ -12,7 +12,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.TimeZone;
 
-import com.top_logic.ai.chat.api.messages.InteractionOptionDto;
 import com.top_logic.ai.chat.api.messages.PendingInteractionDto;
 import com.top_logic.ai.chat.api.messages.RunStateEvent;
 import com.top_logic.ai.chat.api.messages.RunWaitingEvent;
@@ -24,7 +23,9 @@ import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
+import com.top_logic.util.Resources;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
+import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.approval.PendingApproval;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
@@ -191,10 +192,13 @@ public final class RunStateFrame {
 			if (asker != null) {
 				dto.setAskedBySubagentId(asker.subagentId()).setAskedByAgent(asker.agentName());
 			}
+			if (question != null && question.getSignIn() != null) {
+				dto.setSignIn(DtoMapper.toSignInDto(question.getSignIn(), Resources.getCurrentLocale()));
+			}
 			if (question != null) {
 				dto.setMultiSelect(question.isMultiSelect());
-				for (InteractionOptionDto option : DtoMapper.parseInteractionOptions(question.getOptions())) {
-					dto.addOption(option);
+				for (InteractionOption option : question.getOptions()) {
+					dto.addOption(DtoMapper.toOptionDto(option));
 				}
 			}
 			Date createdAt = request.getCreatedAt();
@@ -277,7 +281,7 @@ public final class RunStateFrame {
 	 *        Lowercased interaction type as sent to the client.
 	 */
 	private static Duration responseDeadline(String type) {
-		return TYPE_APPROVAL.equals(type)
+		return TYPE_APPROVAL.equals(type) || UserInteractionRequest.TYPE_SIGN_IN.equals(type)
 			? InteractionTimeoutService.approvalTimeout()
 			: InteractionTimeoutService.questionTimeout();
 	}
@@ -338,7 +342,7 @@ public final class RunStateFrame {
 		return approval.request().summary();
 	}
 
-	/** Lowercased classifier name ("approval"/"question"/"choice") of an interaction type. */
+	/** Lowercased classifier name ("approval"/"question"/"choice"/"sign_in") of an interaction type. */
 	private static String interactionTypeName(TLClassifier type) {
 		return type == null ? null : type.getName().toLowerCase(Locale.ROOT);
 	}

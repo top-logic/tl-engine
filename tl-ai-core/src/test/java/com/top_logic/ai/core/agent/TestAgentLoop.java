@@ -44,6 +44,7 @@ import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
 import com.top_logic.ai.core.agent.event.AgentEvent;
@@ -1009,7 +1010,7 @@ public class TestAgentLoop extends TestCase {
 		registry.freeze();
 
 		ApprovalCallback rejectingCallback = request ->
-			new ApprovalResult.Rejected("I don't want to edit the model right now.");
+			new ApprovalResult.Rejected("I don't want to edit the model right now.", null);
 
 		ToolContext ctx = new ToolContext(developmentSecurity(), rejectingCallback);
 
@@ -1045,7 +1046,7 @@ public class TestAgentLoop extends TestCase {
 		registry.register(globalTool("edit_model", toolSpec));
 		registry.freeze();
 
-		ApprovalCallback rejectingCallback = request -> new ApprovalResult.Rejected("");
+		ApprovalCallback rejectingCallback = request -> new ApprovalResult.Rejected("", null);
 
 		ToolContext ctx = new ToolContext(developmentSecurity(), rejectingCallback);
 
@@ -1085,7 +1086,7 @@ public class TestAgentLoop extends TestCase {
 		AtomicInteger approvalCount = new AtomicInteger(0);
 		ApprovalCallback sessionApprover = request -> {
 			approvalCount.incrementAndGet();
-			return new ApprovalResult.ApprovedForSession();
+			return new ApprovalResult.ApprovedForSession(null);
 		};
 
 		ToolContext ctx = new ToolContext(developmentSecurity(), sessionApprover);
@@ -1128,7 +1129,7 @@ public class TestAgentLoop extends TestCase {
 					@Override
 					public ApprovalResult await() {
 						order.add("await");
-						return new ApprovalResult.Approved();
+						return new ApprovalResult.Approved(null);
 					}
 
 					@Override
@@ -1185,6 +1186,102 @@ public class TestAgentLoop extends TestCase {
 	}
 
 	/**
+	 * A stop while the run waits for an approval ends the approval as a stop, not as a timeout: in the
+	 * event and in the log. The tool does not run.
+	 */
+	public void testStopDuringApprovalIsCancelled() {
+		Conversation conv = new Conversation();
+		conv.add(new UserMessage("u1", T0, List.of(new TextContent("Edit"))));
+
+		LLMProvider provider = mockProvider(
+			List.of(new ToolCall("tc1", "edit", "{}")),
+			List.of(new TextContent("OK")));
+
+		ToolCatalog registry = new ToolCatalog();
+		registry.register(globalTool("edit", new ToolSchema("edit", "Edits", "{}")));
+		registry.freeze();
+
+		CancellationToken token = new CancellationToken();
+		ApprovalCallback stoppedWhileWaiting = request -> {
+			token.cancel();
+			return new ApprovalResult.Cancelled();
+		};
+
+		ConversationLog log = new ConversationLog();
+		log.startTurn();
+		ConversationLogListener logListener = new ConversationLogListener(log);
+		List<AgentEvent> events = new ArrayList<>();
+		AgentEventListener listener = e -> {
+			events.add(e);
+			logListener.onEvent(e);
+		};
+
+		AgentResult result = new AgentLoop(config(), provider, registry).run(conv,
+			new ToolContext(developmentSecurity(), stoppedWhileWaiting, TransactionScope.NOOP, token), listener);
+
+		assertEquals(StopReason.ABORTED, result.stopReason());
+		AgentEvent.ApprovalResolved resolved =
+			AgentEventAssertions.firstOfType(events, AgentEvent.ApprovalResolved.class);
+		assertEquals(ApprovalOutcome.CANCELLED, resolved.outcome());
+		assertNull(resolved.answeredVia());
+		assertTrue("The call is denied.", events.stream().anyMatch(AgentEvent.ToolCallDenied.class::isInstance));
+		assertTrue("The tool must not run.", events.stream().noneMatch(AgentEvent.ToolCallStarted.class::isInstance));
+
+		Part.ApprovalPart part = (Part.ApprovalPart) log.turns().get(log.turns().size() - 1)
+			.findPart(resolved.approvalRequestId());
+		assertEquals(Part.ApprovalDecision.CANCELLED, part.decision());
+	}
+
+	/** A timeout stays a timeout: only a stop is {@link ApprovalOutcome#CANCELLED}. */
+	public void testTimeoutIsNoStop() {
+		List<AgentEvent> events = runApprovalOf(request -> new ApprovalResult.TimedOut());
+
+		assertEquals(ApprovalOutcome.TIMED_OUT,
+			AgentEventAssertions.firstOfType(events, AgentEvent.ApprovalResolved.class).outcome());
+	}
+
+	/** The comment of a rejection and the way it came reach the event that records the decision. */
+	public void testRejectionCarriesCommentAndWay() {
+		List<AgentEvent> events = runApprovalOf(request -> new ApprovalResult.Rejected("Not now.", "messenger"));
+
+		AgentEvent.ApprovalResolved resolved =
+			AgentEventAssertions.firstOfType(events, AgentEvent.ApprovalResolved.class);
+		assertEquals(ApprovalOutcome.REJECTED, resolved.outcome());
+		assertEquals("Not now.", resolved.comment());
+		assertEquals("messenger", resolved.answeredVia());
+	}
+
+	/** An approval carries the way it came, and no comment. */
+	public void testApprovalCarriesWay() {
+		List<AgentEvent> events = runApprovalOf(request -> new ApprovalResult.Approved("messenger"));
+
+		AgentEvent.ApprovalResolved resolved =
+			AgentEventAssertions.firstOfType(events, AgentEvent.ApprovalResolved.class);
+		assertEquals(ApprovalOutcome.APPROVED, resolved.outcome());
+		assertNull(resolved.comment());
+		assertEquals("messenger", resolved.answeredVia());
+	}
+
+	private static List<AgentEvent> runApprovalOf(ApprovalCallback callback) {
+		Conversation conv = new Conversation();
+		conv.add(new UserMessage("u1", T0, List.of(new TextContent("Edit"))));
+
+		LLMProvider provider = mockProvider(
+			List.of(new ToolCall("tc1", "edit", "{}")),
+			List.of(new TextContent("OK")));
+
+		ToolCatalog registry = new ToolCatalog();
+		registry.register(globalTool("edit", new ToolSchema("edit", "Edits", "{}")));
+		registry.freeze();
+
+		List<AgentEvent> events = new ArrayList<>();
+		AgentResult result = new AgentLoop(config(), provider, registry)
+			.run(conv, new ToolContext(developmentSecurity(), callback), events::add);
+		assertEquals(StopReason.COMPLETE, result.stopReason());
+		return events;
+	}
+
+	/**
 	 * ApprovalRequest contains the actual tool arguments, not an empty map.
 	 */
 	public void testApprovalRequestContainsArguments() {
@@ -1206,7 +1303,7 @@ public class TestAgentLoop extends TestCase {
 		List<ApprovalRequest> capturedRequests = new ArrayList<>();
 		ApprovalCallback capturingCallback = request -> {
 			capturedRequests.add(request);
-			return new ApprovalResult.Approved();
+			return new ApprovalResult.Approved(null);
 		};
 
 		ToolContext ctx = new ToolContext(developmentSecurity(), capturingCallback);
@@ -1257,7 +1354,7 @@ public class TestAgentLoop extends TestCase {
 		new AgentLoop(config(), provider, registry).run(conv,
 			new ToolContext(developmentSecurity(), request -> {
 				approvals.add(request);
-				return new ApprovalResult.Approved();
+				return new ApprovalResult.Approved(null);
 			}),
 			event -> {
 				if (event instanceof AgentEvent.ToolCallStarted call) {
@@ -1291,7 +1388,7 @@ public class TestAgentLoop extends TestCase {
 		new AgentLoop(config(), provider, registry).run(conv,
 			new ToolContext(developmentSecurity(), request -> {
 				approvals.incrementAndGet();
-				return new ApprovalResult.Approved();
+				return new ApprovalResult.Approved(null);
 			}),
 			listener());
 

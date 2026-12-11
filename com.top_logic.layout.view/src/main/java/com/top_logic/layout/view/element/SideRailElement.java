@@ -448,7 +448,8 @@ public class SideRailElement implements UIElement {
 			List<UIElement> children = section.getChildren().stream()
 				.map(context::getInstance)
 				.collect(Collectors.toList());
-			_sections.add(new SectionEntry(section, UnitVisibility.create(section.getVisibility()), children));
+			_sections.add(
+				new SectionEntry(section, UnitVisibility.create(context, section.getVisibility()), children));
 		}
 	}
 

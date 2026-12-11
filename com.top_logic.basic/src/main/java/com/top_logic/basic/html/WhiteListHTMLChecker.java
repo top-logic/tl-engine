@@ -137,16 +137,36 @@ class WhiteListHTMLChecker implements HTMLChecker {
 			if (!isPageElement(document, element)) {
 				checkElementName(tag, element.attr(SafeHTML.TYPE_ATTR));
 			}
-			for (Attribute attribute : element.attributes()) {
-				String attributeName = attribute.getKey();
-				if (isNamespaceDeclaration(attributeName)) {
-					continue;
-				}
-				checkAttribute(tag, localName(attributeName), attribute.getValue());
-			}
+			checkAttributes(tag, element);
 		}
 		if (!endProbeBuilt) {
 			throw new UnsafeHTMLException(I18NConstants.OPEN_END);
+		}
+	}
+
+	/**
+	 * Checks the elements below the given element as {@link #check(String)} checks the elements of
+	 * a text.
+	 */
+	@Override
+	public void check(Element content) throws I18NException {
+		for (Element element : content.getAllElements()) {
+			if (element == content) {
+				continue;
+			}
+			String tag = localName(element.normalName());
+			checkElementName(tag, element.attr(SafeHTML.TYPE_ATTR));
+			checkAttributes(tag, element);
+		}
+	}
+
+	private void checkAttributes(String tag, Element element) throws I18NException {
+		for (Attribute attribute : element.attributes()) {
+			String attributeName = attribute.getKey();
+			if (isNamespaceDeclaration(attributeName)) {
+				continue;
+			}
+			checkAttribute(tag, localName(attributeName), attribute.getValue());
 		}
 	}
 

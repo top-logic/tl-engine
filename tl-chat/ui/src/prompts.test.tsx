@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createRoot } from 'react-dom/client'
 import { approvalOutcomeText, PromptStack } from './prompts'
 import { bundle, type Language } from './i18n'
-import type { InteractionAnswer } from './api'
+import type { InteractionAnswer, SignInOutcome, SignInStart } from './api'
+import type { ChatAction } from './reducer'
 import type { ApprovalRequest, InteractionRequest } from './types'
 import { eventually } from '../test/eventually'
 
@@ -33,6 +34,8 @@ function card(item: ApprovalRequest, language: Language = 'de'): string {
       approvals: [item],
       questions: [],
       onRespond: async () => undefined,
+      onSignIn: async () => 'signed_in' as const,
+      onStartSignIn: async () => ({ kind: 'gone' }) as const,
       labels: bundle(language),
       dispatch: () => undefined,
     }),
@@ -122,6 +125,8 @@ describe('the approval card', () => {
         approvals: [approval({ argsJson: JSON.stringify({ newText: 'weiterer Text. '.repeat(55) + tail }) })],
         questions: [],
         onRespond: async () => undefined,
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: async () => ({ kind: 'gone' }) as const,
         labels: bundle('de'),
         dispatch: () => undefined,
       }),
@@ -229,6 +234,8 @@ describe('answering a card', () => {
         approvals: [item],
         questions: [],
         onRespond,
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: async () => ({ kind: 'gone' }) as const,
         labels: bundle('de'),
         dispatch: (action: unknown) => dispatched.push(action),
       }),
@@ -278,6 +285,50 @@ describe('a recorded approval', () => {
       expect(approvalOutcomeText('INTERRUPTED', labels)).not.toBe(labels.waiting)
     }
   })
+
+  /** A stop ends an approval as stopped, not as timed out. */
+  it('names an approval the stop ended', () => {
+    for (const language of ['de', 'en'] as const) {
+      const labels = bundle(language)
+      expect(approvalOutcomeText('CANCELLED', labels)).toBe(labels.approvalOutcomeCancelled)
+      expect(approvalOutcomeText('CANCELLED', labels)).not.toBe(labels.approvalOutcomeTimedOut)
+    }
+  })
+})
+
+/** The answer of the approval card names the request and the decision, never the tool. */
+describe('answering the approval card', () => {
+  it('sends the decision without the tool', async () => {
+    const sent: InteractionAnswer[] = []
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals: [approval()],
+        questions: [],
+        onRespond: async (given: InteractionAnswer) => {
+          sent.push(given)
+        },
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        labels: bundle('de'),
+        dispatch: () => undefined,
+      }),
+    )
+    try {
+      await eventually(() => expect(container.querySelector('button')).not.toBeNull())
+      const forChat = [...container.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes(bundle('de').allowThisChat),
+      )
+      forChat!.click()
+      await eventually(() => expect(sent).toHaveLength(1))
+      expect(sent[0]).toEqual({ requestId: 'a1', response: 'APPROVED_FOR_SESSION' })
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+  })
 })
 
 /** A choice question as the store builds one. */
@@ -288,7 +339,6 @@ function question(over: Partial<InteractionRequest> = {}): InteractionRequest {
     requestId: 'interaction-1',
     question: 'How often should the report run?',
     header: 'Schedule',
-    answered: false,
     timestamp: 0,
     interactionType: 'choice',
     options: [{ label: 'Monthly' }, { label: 'Quarterly' }],
@@ -316,6 +366,8 @@ describe('the question card', () => {
         onRespond: async (given: InteractionAnswer) => {
           sent.push(given)
         },
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: async () => ({ kind: 'gone' }) as const,
         labels: bundle('de'),
         dispatch: () => undefined,
       }),
@@ -430,6 +482,8 @@ describe('a card a subagent raised', () => {
         approvals,
         questions,
         onRespond: async () => undefined,
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: async () => ({ kind: 'gone' }) as const,
         labels: bundle('en'),
         dispatch: () => undefined,
       }),
@@ -448,5 +502,489 @@ describe('a card a subagent raised', () => {
 
   it('says nothing about an asker when the main agent asks', () => {
     expect(html([approval()], [question()])).not.toContain('prompt-card-asker')
+  })
+})
+
+/** A sign-in card as the store builds one from the server's request. */
+function signInRequest(over: Partial<InteractionRequest> = {}): InteractionRequest {
+  return {
+    type: 'interaction_request',
+    id: 'interaction-7',
+    requestId: 'interaction-7',
+    question: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
+    header: 'Anmeldung',
+    timestamp: 0,
+    interactionType: 'sign_in',
+    signIn: {
+      server: 'gitea',
+      label: 'Gitea',
+      method: 'token',
+      hint: 'Create a token under Settings > Applications.',
+      agent: 'Recherche',
+    },
+    ...over,
+  }
+}
+
+/**
+ * The card that asks the user to sign in at a service an agent wants to use, and the dialog that
+ * takes the token. The token goes to the server in the sign-in command and nowhere else.
+ */
+describe('the sign-in card', () => {
+  const TOKEN = 'tok-0123456789-secret'
+
+  /** The card on the page, with every answer, sign-in, start and store action it gives recorded. */
+  function mount(
+    item: InteractionRequest,
+    outcomes: SignInOutcome[] = ['signed_in'],
+    start: () => Promise<SignInStart> = async () => ({ kind: 'gone' }),
+  ) {
+    const answers: InteractionAnswer[] = []
+    const signIns: { requestId: string; token: string }[] = []
+    const starts: string[] = []
+    const actions: ChatAction[] = []
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals: [],
+        questions: [item],
+        onRespond: async (given: InteractionAnswer) => {
+          answers.push(given)
+        },
+        onSignIn: async (requestId: string, token: string) => {
+          signIns.push({ requestId, token })
+          return outcomes.shift() ?? 'signed_in'
+        },
+        onStartSignIn: (requestId: string) => {
+          starts.push(requestId)
+          return start()
+        },
+        labels: bundle('de'),
+        dispatch: (action: ChatAction) => {
+          actions.push(action)
+        },
+      }),
+    )
+    return {
+      container,
+      answers,
+      signIns,
+      starts,
+      actions,
+      dialog: () => container.querySelector('dialog'),
+      field: () => container.querySelector<HTMLInputElement>('dialog input'),
+      button: (text: string, scope: ParentNode = container) => {
+        const found = [...scope.querySelectorAll('button')].find((b) => b.textContent === text)
+        if (!found) throw new Error(`No button "${text}".`)
+        return found
+      },
+      unmount: () => {
+        root.unmount()
+        container.remove()
+      },
+    }
+  }
+
+  async function enter(field: HTMLInputElement, text: string) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await eventually(() => expect(field.value).toBe(text))
+  }
+
+  it('names the agent and the service, and asks for the token only once the user signs in', async () => {
+    const page = mount(signInRequest())
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      const text = page.container.textContent ?? ''
+      expect(text).toContain('Recherche')
+      expect(text).toContain('Gitea')
+      expect(page.dialog()).toBeNull()
+
+      page.button('Anmelden').click()
+
+      await eventually(() => expect(page.field()).not.toBeNull())
+      expect(page.field()!.type).toBe('password')
+      expect(page.dialog()!.textContent).toContain('Create a token under Settings > Applications.')
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('signs in with the token and answers the card', async () => {
+    const page = mount(signInRequest())
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      await enter(page.field()!, `  ${TOKEN} `)
+      page.button('Anmelden', page.dialog()!).click()
+
+      await eventually(() =>
+        expect(page.actions).toEqual([{ type: 'RESOLVE_INTERACTION', requestId: 'interaction-7', end: 'RESOLVED' }]),
+      )
+      expect(page.signIns).toEqual([{ requestId: 'interaction-7', token: TOKEN }])
+      expect(page.answers).toEqual([])
+      await eventually(() => expect(page.dialog()).toBeNull())
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('writes the token into no attribute of the page while the dialog is open', async () => {
+    const page = mount(signInRequest())
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      await enter(page.field()!, TOKEN)
+      await eventually(() => expect(page.button('Anmelden', page.dialog()!).disabled).toBe(false))
+
+      expect(page.container.innerHTML).not.toContain(TOKEN)
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('keeps the dialog open and says so when the service refuses the token', async () => {
+    const page = mount(signInRequest(), ['rejected', 'signed_in'])
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      await enter(page.field()!, 'wrong-token')
+      page.button('Anmelden', page.dialog()!).click()
+
+      await eventually(() => expect(page.container.querySelector('[role="alert"]')).not.toBeNull())
+      expect(page.dialog()).not.toBeNull()
+      expect(page.field()!.getAttribute('aria-invalid')).toBe('true')
+      expect(page.actions).toEqual([])
+
+      await enter(page.field()!, TOKEN)
+      page.button('Anmelden', page.dialog()!).click()
+
+      await eventually(() => expect(page.actions).toHaveLength(1))
+      expect(page.signIns.map((call) => call.token)).toEqual(['wrong-token', TOKEN])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('keeps the dialog open when the request ended before the token arrived', async () => {
+    const page = mount(signInRequest(), ['gone'])
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      await enter(page.field()!, TOKEN)
+      page.button('Anmelden', page.dialog()!).click()
+
+      await eventually(() => expect(page.dialog()!.querySelector('[role="alert"]')).not.toBeNull())
+      expect(page.actions).toEqual([])
+      expect(page.field()!.value).toBe('')
+      expect(page.button('Anmelden', page.dialog()!).disabled).toBe(true)
+
+      // Nothing waits for the card any more: closing the dialog takes the card away too.
+      page.button('Schließen', page.dialog()!).click()
+
+      await eventually(() => expect(page.dialog()).toBeNull())
+      expect(page.actions).toEqual([{ type: 'RESOLVE_INTERACTION', requestId: 'interaction-7', end: 'CANCELLED' }])
+      expect(page.signIns).toHaveLength(1)
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('cancels the sign-in without a token', async () => {
+    const page = mount(signInRequest())
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Abbrechen').click()
+
+      await eventually(() => expect(page.actions).toHaveLength(1))
+      expect(page.answers).toEqual([{ requestId: 'interaction-7', response: 'cancelled' }])
+      expect(page.signIns).toEqual([])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('closing the dialog leaves the card waiting', async () => {
+    const page = mount(signInRequest())
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      page.button('Abbrechen', page.dialog()!).click()
+
+      await eventually(() => expect(page.dialog()).toBeNull())
+      expect(page.answers).toEqual([])
+      expect(page.actions).toEqual([])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('keeps the token out of the store and out of every answer', async () => {
+    const page = mount(signInRequest(), ['rejected', 'failed', 'signed_in'])
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await enter(page.field()!, TOKEN)
+        // The dialog takes the next try once it has the answer to the last one.
+        await eventually(() => expect(page.button('Anmelden', page.dialog()!).disabled).toBe(false))
+        page.button('Anmelden', page.dialog()!).click()
+        await eventually(() => expect(page.signIns).toHaveLength(attempt))
+      }
+
+      await eventually(() => expect(page.actions).toHaveLength(1))
+      await eventually(() => expect(page.dialog()).toBeNull())
+      expect(JSON.stringify(page.actions)).not.toContain(TOKEN)
+      expect(JSON.stringify(page.answers)).not.toContain(TOKEN)
+      expect(page.container.innerHTML).not.toContain(TOKEN)
+    } finally {
+      page.unmount()
+    }
+  })
+
+  /** A card for a way of signing in this page does not know offers no button it cannot serve. */
+  it('offers no sign-in for a method it does not know', async () => {
+    const page = mount(signInRequest({ signIn: { ...signInRequest().signIn!, method: 'unknown' } }))
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      expect(() => page.button('Anmelden')).toThrow()
+      expect(() => page.button('Abbrechen')).not.toThrow()
+    } finally {
+      page.unmount()
+    }
+  })
+})
+
+/**
+ * The card of a sign-in at the page of the service (OAuth). The page opens in a window of its own;
+ * its address holds the state of the login and goes into that window only. The server answers the
+ * card once the service sent the browser back, so the card waits until then.
+ */
+describe('the sign-in card for a sign-in at the page of the service', () => {
+  const PAGE = 'https://git.example.org/login/oauth/authorize?client_id=tl&state=state-0123456789-secret'
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  function oauthRequest(hint = ''): InteractionRequest {
+    return {
+      type: 'interaction_request',
+      id: 'interaction-8',
+      requestId: 'interaction-8',
+      question: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
+      header: 'Anmeldung',
+      timestamp: 0,
+      interactionType: 'sign_in',
+      signIn: { server: 'gitea', label: 'Gitea', method: 'oauth', hint, agent: 'Recherche' },
+    }
+  }
+
+  /** A window as `window.open` answers it, recording where it was sent and whether it was closed. */
+  function blankWindow() {
+    return {
+      opener: {} as unknown, location: { href: 'about:blank' }, closed: false, focused: false,
+      close() { this.closed = true },
+      focus() { this.focused = true },
+    }
+  }
+
+  function mount(start: () => Promise<SignInStart>, hint = '') {
+    const starts: string[] = []
+    const actions: ChatAction[] = []
+    const answers: InteractionAnswer[] = []
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals: [],
+        questions: [oauthRequest(hint)],
+        onRespond: async (given: InteractionAnswer) => {
+          answers.push(given)
+        },
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: (requestId: string) => {
+          starts.push(requestId)
+          return start()
+        },
+        labels: bundle('de'),
+        dispatch: (action: ChatAction) => {
+          actions.push(action)
+        },
+      }),
+    )
+    return {
+      container,
+      starts,
+      actions,
+      answers,
+      button: () => {
+        const found = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Anmelden')
+        if (!found) throw new Error('No sign-in button.')
+        return found
+      },
+      unmount: () => {
+        root.unmount()
+        container.remove()
+      },
+    }
+  }
+
+  it('shows the hint of the server, as for a sign-in with a token', async () => {
+    const page = mount(() => new Promise<SignInStart>(() => {}), 'Mit dem Konto der Firma anmelden.')
+    try {
+      await eventually(() => expect(page.container.textContent).toContain('Mit dem Konto der Firma anmelden.'))
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('opens the window inside the click and sends it to the page once the server answered', async () => {
+    const opened = blankWindow()
+    let answer: (start: SignInStart) => void = () => {}
+    const open = vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window)
+    const page = mount(() => new Promise<SignInStart>((resolve) => (answer = resolve)))
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button().click()
+
+      // Inside the click, before the server answered: a browser opens a window only then.
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(open.mock.calls[0][0]).toBe('')
+      await eventually(() => expect(page.starts).toEqual(['interaction-8']))
+      expect(page.button().disabled).toBe(true)
+
+      answer({ kind: 'started', url: PAGE })
+
+      await eventually(() => expect(opened.location.href).toBe(PAGE))
+      expect(opened.opener).toBeNull()
+      // The page of the service comes to the front, so the person need not look for it.
+      expect(opened.focused).toBe(true)
+      expect(opened.closed).toBe(false)
+      await eventually(() => expect(page.container.querySelector('[role="status"]')).not.toBeNull())
+      expect(page.container.textContent).toContain('Gitea')
+      // The server answers the card once the service sent the browser back, not the click.
+      expect(page.actions).toEqual([])
+      expect(page.answers).toEqual([])
+      expect(page.button().disabled).toBe(false)
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('keeps the address of the page out of this page', async () => {
+    const opened = blankWindow()
+    vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window)
+    const page = mount(async () => ({ kind: 'started', url: PAGE }))
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button().click()
+      await eventually(() => expect(opened.location.href).toBe(PAGE))
+
+      expect(page.container.innerHTML).not.toContain('state-0123456789-secret')
+      expect(JSON.stringify(page.actions)).not.toContain('state-0123456789-secret')
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('asks to allow the window and starts nothing when the browser refuses to open one', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    const page = mount(async () => ({ kind: 'started', url: PAGE }))
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button().click()
+
+      await eventually(() => expect(page.container.querySelector('[role="alert"]')).not.toBeNull())
+      expect(page.container.querySelector('[role="alert"]')!.textContent).toBe(bundle('de').signInPopupBlocked)
+      expect(page.starts).toEqual([])
+      expect(page.actions).toEqual([])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('closes the window and says why when the sign-in cannot start', async () => {
+    const opened = blankWindow()
+    vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window)
+    const page = mount(async () => ({ kind: 'failed', reason: 'Der Dienst ist nicht erreichbar.' }))
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button().click()
+
+      await eventually(() => expect(opened.closed).toBe(true))
+      await eventually(() =>
+        expect(page.container.querySelector('[role="alert"]')!.textContent).toBe('Der Dienst ist nicht erreichbar.'),
+      )
+      expect(opened.location.href).toBe('about:blank')
+      expect(page.actions).toEqual([])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('closes the window and says so when the command did not reach the server', async () => {
+    const opened = blankWindow()
+    vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window)
+    const page = mount(async () => {
+      throw new Error('offline')
+    })
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button().click()
+
+      await eventually(() => expect(opened.closed).toBe(true))
+      await eventually(() =>
+        expect(page.container.querySelector('[role="alert"]')!.textContent).toBe(bundle('de').signInStartFailed),
+      )
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('closes the window and the card when no run waits for the sign-in any more', async () => {
+    const opened = blankWindow()
+    vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window)
+    const page = mount(async () => ({ kind: 'gone' }))
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button().click()
+
+      await eventually(() =>
+        expect(page.actions).toEqual([{ type: 'RESOLVE_INTERACTION', requestId: 'interaction-8', end: 'CANCELLED' }]),
+      )
+      expect(opened.closed).toBe(true)
+      expect(page.answers).toEqual([])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  /** The window is blank and of this page until it navigates: a script address would run in this page's origin. */
+  it('opens no address that is not one of a web page', async () => {
+    const opened = blankWindow()
+    vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window)
+    const page = mount(async () => ({ kind: 'started', url: 'javascript:alert(document.cookie)' }))
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button().click()
+
+      await eventually(() => expect(opened.closed).toBe(true))
+      expect(opened.location.href).toBe('about:blank')
+      await eventually(() =>
+        expect(page.container.querySelector('[role="alert"]')!.textContent).toBe(bundle('de').signInStartFailed),
+      )
+    } finally {
+      page.unmount()
+    }
   })
 })

@@ -87,6 +87,48 @@ describe('the streamed answer', () => {
   })
 })
 
+describe('the end of a request', () => {
+  const ASKED: ChatAction[] = [
+    {
+      type: 'ADD_APPROVAL',
+      approvalRequestId: 'p1',
+      toolCallId: 't1',
+      toolName: 'writeInvoice',
+      argsJson: '{}',
+      displayReason: '',
+    },
+    { type: 'ADD_INTERACTION', requestId: 'q1', question: 'Welche Region?' },
+  ]
+
+  it('closes an open approval with the reported end', () => {
+    const messages = run([...ASKED, { type: 'RESOLVE_APPROVAL', approvalRequestId: 'p1', outcome: 'CANCELLED' }])
+
+    const card = messages.find((m) => m.type === 'approval_request')
+    expect(card && card.type === 'approval_request' ? card.outcome : 'missing').toBe('CANCELLED')
+  })
+
+  it('leaves a closed approval as it closed', () => {
+    const closed = run([...ASKED, { type: 'RESOLVE_APPROVAL', approvalRequestId: 'p1', outcome: 'REJECTED' }])
+
+    const again = chatReducer(closed, { type: 'RESOLVE_APPROVAL', approvalRequestId: 'p1', outcome: 'APPROVED' })
+
+    expect(again).toBe(closed)
+  })
+
+  it('closes an open question with the reported end', () => {
+    const messages = run([...ASKED, { type: 'RESOLVE_INTERACTION', requestId: 'q1', end: 'TIMED_OUT' }])
+
+    const question = messages.find((m) => m.type === 'interaction_request')
+    expect(question && question.type === 'interaction_request' ? question.end : 'missing').toBe('TIMED_OUT')
+  })
+
+  it('leaves a closed question as it closed', () => {
+    const stopped = run([...ASKED, { type: 'RESOLVE_INTERACTION', requestId: 'q1', end: 'CANCELLED' }])
+
+    expect(chatReducer(stopped, { type: 'RESOLVE_INTERACTION', requestId: 'q1', end: 'RESOLVED' })).toBe(stopped)
+  })
+})
+
 describe('removing turns', () => {
   it('drops a user message and everything after it', () => {
     const messages = run([
@@ -109,16 +151,29 @@ describe('removing turns', () => {
   })
 })
 
-describe('the cost of a run', () => {
-  it('is put on the line of the run it was reported for', () => {
+describe('the totals of a run', () => {
+  it('put the cost on the line of the run it was reported for', () => {
     const messages = run([
       { type: 'START_RUN', runId: 'r1' },
       { type: 'START_RUN', runId: 'r2' },
-      { type: 'SET_RUN_COST', runId: 'r2', cost: 0.0024, currency: 'USD' },
+      { type: 'SET_RUN_TOTALS', runId: 'r2', cost: 0.0024, currency: 'USD' },
     ])
     const metas = messages.filter((m) => m.type === 'run_meta')
     expect(metas.map((m) => ('cost' in m ? m.cost : undefined))).toEqual([undefined, 0.0024])
     expect(metas.map((m) => ('currency' in m ? m.currency : undefined))).toEqual([undefined, 'USD'])
+  })
+
+  /** A run without a price still reports its tokens at its end, and they land on its line. */
+  it('put the tokens on the line of the run, with or without a cost', () => {
+    const usage = { inputTokens: 109, outputTokens: 9, thinkingTokens: 3, cacheReadTokens: 200, cacheWriteTokens: 65 }
+    const messages = run([
+      { type: 'START_RUN', runId: 'r1' },
+      { type: 'START_RUN', runId: 'r2' },
+      { type: 'SET_RUN_TOTALS', runId: 'r2', usage },
+    ])
+    const metas = messages.filter((m) => m.type === 'run_meta')
+    expect(metas.map((m) => (m.type === 'run_meta' ? m.usage : 'missing'))).toEqual([undefined, usage])
+    expect(metas.map((m) => (m.type === 'run_meta' ? m.currency : 'missing'))).toEqual([undefined, undefined])
   })
 })
 
@@ -160,9 +215,9 @@ describe('closing cards nobody waits for', () => {
     { type: 'ADD_INTERACTION', requestId: 'q1', question: 'Welche?' },
   ]
 
-  /** How each card stands: an approval by its outcome, a question by why it ended. */
+  /** How each card stands: an approval by its outcome, a question by how it ended. */
   function states(messages: ChatMessage[]): (string | undefined)[] {
-    return messages.map((m) => (m.type === 'approval_request' ? m.outcome : m.type === 'interaction_request' ? m.ended : m.type))
+    return messages.map((m) => (m.type === 'approval_request' ? m.outcome : m.type === 'interaction_request' ? m.end : m.type))
   }
 
   it('closes the open ones it names, as it names them', () => {

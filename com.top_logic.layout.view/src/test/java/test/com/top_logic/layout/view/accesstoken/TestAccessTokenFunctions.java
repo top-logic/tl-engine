@@ -24,6 +24,9 @@ import com.meterware.httpunit.PostMethodWebRequest;
 import com.meterware.servletunit.InvocationContext;
 import com.meterware.servletunit.ServletRunner;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.base.security.util.Secret;
+import com.top_logic.basic.ConcealedValue;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.accesstoken.AccessToken;
@@ -39,6 +42,9 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.view.accesstoken.AccessTokenFunctions;
 import com.top_logic.layout.view.connection.ConnectionFunctions;
 import com.top_logic.layout.view.accesstoken.I18NConstants;
+import com.top_logic.model.search.expr.config.ExprFormat;
+import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
@@ -178,7 +184,7 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 
 		AccessToken token = track(AccessTokens.find(result[0]));
 		assertNotNull(token.getSessionKey());
-		assertSame(session, RecordingSessionBinding.SESSIONS.get(token.getSessionKey()));
+		assertSame(session, RecordingSessionBinding.SESSIONS.get(token.getSessionKey().getValue()));
 		assertTrue(result[1], result[1].endsWith(RecordingSessionBinding.ENDPOINT_PATH + " " + result[0]));
 	}
 
@@ -274,6 +280,32 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * TL-Script reads the hash and the session key of a token as concealed values, never as the
+	 * stored text.
+	 */
+	public void testSecretsAreConcealedInScript() throws Throwable {
+		actAs(TestPerson.createPerson("tokenOwnerScript"));
+		AccessToken token = track(AccessTokens.find(AccessTokenFunctions.create("script", null, List.of(PLAIN))));
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			token.setSessionKey(new Secret("script-session"));
+			tx.commit();
+		}
+
+		for (String attribute : List.of(AccessToken.SECRET_HASH_ATTR, AccessToken.SESSION_KEY_ATTR)) {
+			String access = "t -> $t.get(`" + AccessToken.MODULE + ":" + AccessToken.ACCESS_TOKEN_TYPE + "#"
+				+ attribute + "`)";
+			Object value = compile(access).execute(token);
+			assertTrue(attribute + " is no secret: " + value, value instanceof Secret);
+			assertEquals(ConcealedValue.CONCEALED_TEXT, compile(access + ".toString()").execute(token));
+			assertEquals("\"" + ConcealedValue.CONCEALED_TEXT + "\"", compile(access + ".toJson()").execute(token));
+		}
+	}
+
+	private static QueryExecutor compile(String script) throws ConfigurationException {
+		return QueryExecutor.compile(ExprFormat.INSTANCE.getValue("script", script));
+	}
+
 	private AccessToken track(AccessToken token) {
 		assertNotNull(token);
 		_tokens.add(token);
@@ -289,7 +321,7 @@ public class TestAccessTokenFunctions extends BasicTestCase {
 	 */
 	public static Test suite() {
 		Test innerTest = ServiceTestSetup.createSetup(new TestSuite(TestAccessTokenFunctions.class),
-			ModelService.Module.INSTANCE, AccessTokenPermissions.Module.INSTANCE);
+			ModelService.Module.INSTANCE, AccessTokenPermissions.Module.INSTANCE, SearchBuilder.Module.INSTANCE);
 		String customFile = CustomPropertiesDecorator.createFileName(TestAccessTokenFunctions.class);
 		innerTest = new CustomPropertiesSetup(innerTest, customFile, true);
 		return PersonManagerSetup.createPersonManagerSetup(innerTest);

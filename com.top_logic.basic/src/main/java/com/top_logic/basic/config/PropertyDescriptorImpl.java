@@ -65,6 +65,7 @@ import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.format.BuiltInFormats;
 import com.top_logic.basic.config.xml.AbstractListBinding;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.config.script.ScriptImplementationFormat;
 import com.top_logic.basic.config.script.ScriptImplementationProvider;
@@ -189,6 +190,11 @@ public abstract class PropertyDescriptorImpl
 	 * @see #acceptsScript()
 	 */
 	private boolean _acceptsScript;
+
+	/**
+	 * @see #acceptsMethodReference()
+	 */
+	private boolean _acceptsMethodReference;
 
 	private boolean _hasContainerAnnotation;
 
@@ -955,7 +961,8 @@ public abstract class PropertyDescriptorImpl
 	 * <p>
 	 * A {@link ScriptImplementationFormat} is bound to the property it was created for and is
 	 * therefore not inherited. An overriding property decides on its own, whether it
-	 * {@link #acceptsScript() accepts scripts}. The own format of a collection that accepts scripts
+	 * {@link #acceptsScript() accepts scripts} or {@link #acceptsMethodReference() method
+	 * references}. The own format of a collection that accepts scripts
 	 * as elements is inherited.
 	 * </p>
 	 */
@@ -974,6 +981,16 @@ public abstract class PropertyDescriptorImpl
 		return _acceptsScript;
 	}
 	
+	/**
+	 * Whether this property accepts a {@link MethodReference} as value.
+	 *
+	 * @see ScriptImplementations#acceptsMethodReference(PropertyDescriptor)
+	 */
+	@FrameworkInternal
+	public boolean acceptsMethodReference() {
+		return _acceptsMethodReference;
+	}
+
 	/*package protected*/ void setValueBinding(ConfigurationValueBinding<?> valueBinding) {
 		this.valueBinding = valueBinding;
 	}
@@ -1100,7 +1117,8 @@ public abstract class PropertyDescriptorImpl
 	}
 
 	/**
-	 * Decides whether this property {@link #acceptsScript() accepts scripts} and creates the
+	 * Decides whether this property {@link #acceptsScript() accepts scripts} and
+	 * {@link #acceptsMethodReference() method references}, and creates the
 	 * {@link ScriptImplementationFormat} of a property implementing a functional interface.
 	 *
 	 * <p>
@@ -1115,9 +1133,17 @@ public abstract class PropertyDescriptorImpl
 	 * annotated {@link NoScriptImplementation} (or of a sub interface of it) accepts no script, nor
 	 * does a property that is annotated itself.
 	 * </p>
+	 *
+	 * <p>
+	 * Under the same conditions, a property accepts a {@link MethodReference}, if its interface is
+	 * functional and its values are plain {@link PolymorphicConfiguration}s. This depends neither
+	 * on a {@link ScriptImplementationProvider}, nor on a {@link NoScriptImplementation}
+	 * annotation, since a method reference is a Java implementation.
+	 * </p>
 	 */
 	private void initScriptImplementation() {
 		_acceptsScript = false;
+		_acceptsMethodReference = false;
 		if (getValueBinding() != null) {
 			return;
 		}
@@ -1142,10 +1168,6 @@ public abstract class PropertyDescriptorImpl
 		if (instanceType == null || !instanceType.isInterface()) {
 			return;
 		}
-		if (getAnnotation(NoScriptImplementation.class) != null
-			|| !ScriptImplementations.isScriptImplementable(instanceType)) {
-			return;
-		}
 		if (isInstanceValued()) {
 			if (ConfiguredInstance.class.isAssignableFrom(instanceType)) {
 				// The instance is created from a specific configuration type.
@@ -1154,13 +1176,18 @@ public abstract class PropertyDescriptorImpl
 		} else if (!PolymorphicConfiguration.class.isAssignableFrom(getElementType())) {
 			return;
 		}
-		ScriptImplementationProvider provider = ScriptImplementations.getProvider();
-		if (provider == null || !provider.supports(this)) {
-			return;
+		boolean functional = JavaTypeUtil.getAbstractMethods(instanceType).size() == 1;
+		_acceptsMethodReference =
+			functional && ScriptImplementations.getValueConfigType(this) == PolymorphicConfiguration.class;
+
+		ScriptImplementationProvider provider = null;
+		if (getAnnotation(NoScriptImplementation.class) == null
+			&& ScriptImplementations.isScriptImplementable(instanceType)) {
+			provider = ScriptImplementations.getProvider();
+			_acceptsScript = provider != null && provider.supports(this);
 		}
-		_acceptsScript = true;
-		if (kind() == PropertyKind.ITEM && JavaTypeUtil.getAbstractMethods(instanceType).size() == 1) {
-			setValueProvider(new ScriptImplementationFormat(this, provider));
+		if (kind() == PropertyKind.ITEM && functional && (_acceptsScript || _acceptsMethodReference)) {
+			setValueProvider(new ScriptImplementationFormat(this, _acceptsScript ? provider : null));
 		}
 	}
 

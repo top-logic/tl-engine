@@ -1,5 +1,5 @@
 ---
-description: Read before running models or agents from TL-Script or on a schedule - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with its results and what an unattended run has and lacks, and HeadlessChatRun, the chat run without a window as an account (HeadlessChatRequest, SessionRecord, HeadlessChatOutcome).
+description: Read before running models or agents from TL-Script, on a schedule or from Java without a chat window, or before passing a run's approvals and questions to a person by the application's own way - aiChat with its responseFormat (text, json, a JSON schema) and how each provider sends it, how a failed run is reported (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with its results and what an unattended run has and lacks, HeadlessChatRun, the chat run without a window as an account (start with its CompletionStage, run for a caller that waits, HeadlessChatRequest, SessionRecord, HeadlessChatOutcome) and its cancellation token after the end, and an application's own way to the person (a messaging system, e-mail) - the listener component of HeadlessChatRequest, InteractionListener (approvalAsked, questionAsked, ended, InteractionAnswer), the answer through AccountRuns.respond with its result, the thread and context of the listener calls and of the end callbacks, subagents after the end, and the limit in a cluster.
 order: 69
 ---
 
@@ -110,21 +110,27 @@ The task goes through the chat, not through `AgentRunner`, because what it leave
 
 ### A chat run without a window
 
-The task runs its sitting with `com.top_logic.ai.chat.run.HeadlessChatRun` (module `tl-chat`), which any background work can call to send one chat message as an account and wait for its end:
+The task runs its sitting with `com.top_logic.ai.chat.run.HeadlessChatRun` (module `tl-chat`), which any background work can call to send one chat message as an account. `start` sends it and returns at once; the run reports its end itself:
 
 ```java
-HeadlessChatOutcome outcome = HeadlessChatRun.run(
+HeadlessChatRun.start(
 	new HeadlessChatRequest(account, "Summarise the invoices recorded today.",
 		new ChatRunOptions(agent, null, false, List.of(), null, subject),
 		ApprovalMode.AUTO_APPROVE,
-		new SessionRecord("Daily invoice summary", null)),
-	cancel);
+		new SessionRecord("Daily invoice summary", null),
+		null),
+	cancel)
+	.thenAccept(outcome -> report(outcome));
 ```
 
-- `account` is a `Person`; the run binds it to the calling thread itself, with security checks on. The run acts as this account from any thread - a thread without an interaction, a system context, or a job that works for a window, also the window of another user (a `JobRunner` job of `<start-job>`). It belongs to no window: it runs in a session of its own with the account's language and time zone, and its tools reach no window, not even the one its job works for.
+- `account` is a `Person`. The run acts as this account with security checks on, on a worker of the chat runs, from any calling thread - a thread without an interaction, a system context, or a job that works for a window, also the window of another user (a `JobRunner` job of `<start-job>`). It belongs to no window: it runs in a session of its own with the account's language and time zone, and its tools reach no window, not even the one its job works for.
 - `options` names the agent, model and the object the run is about (`ChatRunOptions#subject()`); `null` for the defaults.
 - `SessionRecord` asks for a chat session of the account with that title and, optionally, a subject of the session; `null` records none. A session that cannot be created or activated is a `TopLogicException`, and nothing is sent.
-- The call blocks until the run ends. Cancelling `cancel` - for example from a timer of the caller, there is no timeout parameter - stops the run through the run's own cancellation token, as the chat's stop button does, never by interrupting its thread; an interrupt of the calling thread and the cancellation of its `CancelScope` do the same.
+- The last argument is the application's listener of the run's approvals and questions, `null` for none. See [the application's own way to the person](#the-applications-own-way-to-the-person).
+- `start` returns a `CompletionStage<HeadlessChatOutcome>`. It completes once the run has ended and its chat state is released, never exceptionally: a failed run ends as `FAILED`. What the caller attaches to it runs on the run's queue (see "Thread and context of the calls" below), not on the run's worker; attached to a stage that is already complete, it runs at once on the attaching thread. A run the installation has no room for is complete at once, as `FAILED`.
+- Cancelling `cancel` - for example from a timer of the caller, there is no timeout parameter - stops the run through the run's own cancellation token, as the chat's stop button does, never by interrupting its thread, and completes the stage with `STOPPED` at once.
+- The token stays in effect after the run has ended: cancelling it then stops the background subagents the run started and that still work, and their open approvals and questions end as `CANCELLED`. This applies to every run without a window, with or without a listener. Only a run with a `SessionRecord` has background subagents. An application whose timer cancels the token stops the timer after the end if the subagents should go on. Pass `CancellationToken.UNCANCELLABLE` for a run nobody stops.
+- `HeadlessChatRun.run(request, cancel)` is the same for a caller that has to wait, such as the scheduled task: it blocks until the stage is complete and returns the outcome. An interrupt of the calling thread and the cancellation of its `CancelScope` stop the run as the token does and return `STOPPED`, without cancelling the token.
 
 A `TaskProgressTracker` stands in for the browser window (approval mode, session, conversation state), and `ChatProcessor.sendMessage` is the entry point, called without a window sub-session, so the conversation memory and the recording of a chat run apply to a headless one as well. Every chat run, in a window or not, acts as the account its tracker serves (`TaskProgressTracker#getAccount()`), never as the person of the sub-session it is derived from; in a window that account is the window's user. A tracker that serves no account refuses the send. The `HeadlessChatOutcome` says how the run ended:
 
@@ -136,6 +142,78 @@ A `TaskProgressTracker` stands in for the browser window (approval mode, session
 | `FAILED` | the run failed with an exception or in its model provider, or a limit of the installation refused it |
 
 Besides the status it carries the `stopReason`, the `answer`, the recorded `session`, and `problem()`, the message for the user of what went wrong.
+
+### The application's own way to the person
+
+An application can reach a person by a way of its own, for example a company messaging system or e-mail. The person starts a run there, and gets and answers its approvals and questions there. The engine does not know this way. It gives the application three things: a listener of the run's requests, the method that gives an answer to the run, and the run's cancellation token.
+
+```java
+InteractionListener toPerson = new InteractionListener() {
+	@Override
+	public void approvalAsked(PendingApproval approval) {
+		ApprovalRequest request = approval.request();
+		myMessenger.askApproval(person, approval.id(), request.toolName(), request.arguments(),
+			request.mode(), request.displayReason(), approval.askedBy());
+	}
+
+	@Override
+	public void questionAsked(UserInteractionRequest question) {
+		myMessenger.askQuestion(person, question.getId(), question.getQuestion(), question.getOptions(),
+			question.isMultiSelect(), question.getAskedBy());
+	}
+
+	@Override
+	public void ended(String requestId, InteractionAnswer answer) {
+		myMessenger.closeRequest(person, requestId, answer.state(), answer.answeredVia());
+	}
+};
+
+HeadlessChatRun.start(
+	new HeadlessChatRequest(person, text, null, ApprovalMode.MANUAL,
+		new SessionRecord("Request from my messenger", null), toPerson),
+	cancel)
+	.thenAccept(outcome -> myMessenger.tell(person, outcome.answer()));
+```
+
+And when a reply of the person comes in on that way:
+
+```java
+boolean taken = AccountRuns.respond(sender, requestId, AccountRuns.APPROVED, null, null, "my-messenger");
+if (!taken) {
+	myMessenger.tell(sender, "This request has already ended.");
+}
+```
+
+**The listener.** `HeadlessChatRequest` takes it as its component `listener` (`InteractionListener`, package `com.top_logic.ai.core.agent.approval`). A run with a listener always asks the person and is always recorded in a chat of the person. The constructor of `HeadlessChatRequest` therefore throws an `IllegalArgumentException` for a listener together with `ApprovalMode.AUTO_APPROVE` or without a `SessionRecord`, and the run does not start. The run acts as the person, with the person's rights, and asks before each change as in the chat window.
+
+| Method | Called when | What it gets |
+|--|--|--|
+| `approvalAsked(PendingApproval)` | the run waits for the decision on a tool call | `id()`, and in `request()` the tool (`toolName()`), its `arguments()`, the kind of change (`mode()`, a `ToolMode`), the reason (`displayReason()`) and the time limit (`timeout()`) |
+| `questionAsked(UserInteractionRequest)` | the run waits for the answer to an `askUser` question | `getId()`, the text (`getQuestion()`), a short label (`getHeader()`), the type (`text` or `choice`), the options (`getOptions()`, a list of `InteractionOption` with `label` and `description`) and whether several options are allowed (`isMultiSelect()`) |
+| `ended(requestId, InteractionAnswer)` | a request ended | the `state()` (`RESOLVED`, `TIMED_OUT` or `CANCELLED`), and for an answer the `response()`, the `comment()` of a rejection, the `ownWords()` of a choice and the way it came (`answeredVia()`) |
+
+`askedBy()` of a `PendingApproval` and `getAskedBy()` of a question name the background subagent that asks (`InteractionAsker`: `subagentId`, `agentName`), `null` when the run itself asks. The listener gets every request of the run and of its background subagents. It hears of a request when the request can already be answered, and of its end exactly once, after the request. `ended` comes for every way of the end: an answer from the application, an answer in a chat window, the timeout (`InteractionTimeoutService`, 30 minutes by default) and a stop. A chat window answers with the way `AccountRuns.ANSWERED_IN_CHAT` (`"chat"`).
+
+**Thread and context of the calls.** The engine never calls the listener on the thread of the run. Each run has its own queue: the calls of one run come one after the other, in the order in which the stores of the run and its subagents report them, on a daemon thread of a pool of `tl-chat`. A listener may therefore take its time to send a message; a slow call delays only the later calls of the same run, not the run. Calls of different runs can come at the same time on different threads, so a listener that several runs share must be thread-safe. An exception of the listener is logged; the run and the later calls go on. The calls run in a system context: not as the person, and not in the person's language. A text for the person is therefore written in the person's language by the application itself. What the application attached to the stage of `start` runs on the same queue, after every call the listener got before the run ended.
+
+**Subagents after the end.** A background subagent can work on, and ask, after the run has ended. The listener gets calls until the run and its last subagent have ended. A subagent that starts only after the end of the run has no chat window left to record `APPROVED_FOR_SESSION` in; for its approvals, this answer approves the one call only.
+
+**The answer.** The application gives the person's answer to the run with `AccountRuns.respond(responder, requestId, response, comment, ownWords, answeredVia)` (package `com.top_logic.ai.chat.api`), the same method the chat window uses.
+
+- `responder` is the person who answers. The engine takes an answer only from the person of the run. Which person wrote a message on the application's way is for the application to find out: it maps the sender to a `Person`.
+- `response` for an approval is `AccountRuns.APPROVED`, `AccountRuns.APPROVED_FOR_SESSION` or `AccountRuns.REJECTED`. `APPROVED_FOR_SESSION` approves the tool of the request for the rest of the chat. For a question it is any text, also an empty one when the person only wrote in their own words; `null` is refused.
+- For a choice, `response` is the text the run passes to the model as it is: the engine does not check it against the options. The chat window sends the labels of the picked options, joined by `", "`, and what the person typed beside them as `ownWords`. Use the same form, so that the model reads an answer of the application as it reads one from the chat.
+- `comment` is the reason of a rejection, `null` for none. `ownWords` is for a choice only; pass `null` otherwise.
+- `answeredVia` names the way of the answer, for example `"my-messenger"`; it must not be empty. The conversation log keeps it with every decision on an approval.
+- A response that does not fit the kind of request, and an empty `answeredVia`, throw an `IllegalArgumentException`. The request stays open.
+
+The result is `true` when this call ended the request. It is `false` when the request had already ended (answered, timed out, stopped), when the run has ended, and when another account answers. The result does not tell these cases apart, so that an answer says nothing about which requests exist. How a request ended comes from `ended`. The first answer counts, whatever way it comes: the person can answer each request in a chat window of the application too, and an answer on the other way afterwards returns `false`. Every chat window of the person closes its card when the request ends ([the chat UI](doc:ai/chat-ui)).
+
+The answer exists only in Java. There is no TL-Script function and no tool for it, so an agent cannot answer its own requests.
+
+**Stopping.** The person stops the run in the chat window as before. The application stops a run it started through its cancellation token, also after its end (see above); open requests then end as `CANCELLED`.
+
+**Cluster.** The waiting requests are known only on the node where the run works. The application gives the answer on that node; an answer on another node returns `false` (#30739).
 
 ### Nobody is there
 

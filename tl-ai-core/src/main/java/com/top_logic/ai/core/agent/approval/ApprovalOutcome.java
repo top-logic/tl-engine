@@ -22,6 +22,6 @@ public enum ApprovalOutcome {
 	/** No response arrived within the approval timeout. */
 	TIMED_OUT,
 
-	/** The asking run was stopped while the request waited. */
-	INTERRUPTED;
+	/** The run was stopped before anybody answered. */
+	CANCELLED;
 }

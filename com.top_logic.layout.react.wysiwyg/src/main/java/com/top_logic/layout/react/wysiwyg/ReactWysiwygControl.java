@@ -114,7 +114,9 @@ import de.haumacher.msgbuf.data.DataObject;
  * reaches the client as a placeholder without label, link and identity, see
  * {@link TLObjectLinkUtil#maskLinks(String, java.util.function.Function)}. The placeholder holds a
  * token of this editor. A text received from the client gets back the link of each token it holds,
- * so that saving keeps each hidden link that the user did not delete.
+ * so that saving keeps each hidden link that the user did not delete. Each object link that the
+ * client sends as a link is kept only if the current user may discover its object, see
+ * {@link TLObjectLinkUtil#checkClientLinks(String)}.
  * </p>
  *
  * <p>
@@ -933,17 +935,20 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	}
 
 	/**
-	 * The HTML to store for the given HTML received from the client: the masked object links taken
-	 * back, and image references for the download URLs.
+	 * The HTML to store for the given HTML received from the client: the object links of the client
+	 * checked, the masked object links taken back, and image references for the download URLs.
 	 *
 	 * <p>
-	 * The links are taken back first, so that the safety check and the image handling see the text
-	 * as it is stored.
+	 * The links of the client are checked before the masked links are taken back, so that the link
+	 * of a placeholder is not checked. It comes from the stored text, or from markup that a command
+	 * of the application inserted, see {@link #insertAtCursor(String)}; the application is
+	 * responsible for the links of its markup. The masked links are taken back before the safety
+	 * check and the image handling, so that these see the text as it is stored.
 	 * </p>
 	 */
 	private String toStoredHtml(String clientHtml) {
 		forgetTokensOfOtherObject();
-		return stripImageUrls(_maskedLinks.restore(clientHtml));
+		return stripImageUrls(_maskedLinks.restore(TLObjectLinkUtil.checkClientLinks(clientHtml)));
 	}
 
 	private String extractHtml(StructuredText text) {

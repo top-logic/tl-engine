@@ -436,6 +436,14 @@ public class ConversationLogListener implements AgentEventListener {
 		}
 	}
 
+	/**
+	 * Records how the approval ended, with the comment of a rejection and the way the decision came.
+	 *
+	 * <p>
+	 * The only place a decision is written into the log: whoever answers ends the request in the
+	 * store, and the run reports the end through this event.
+	 * </p>
+	 */
 	private void handleApprovalResolved(AgentEvent.ApprovalResolved e) {
 		Turn turn = _log.currentTurn();
 		if (turn != null) {
@@ -443,7 +451,7 @@ public class ConversationLogListener implements AgentEventListener {
 			if (existing instanceof Part.ApprovalPart ap) {
 				Part.ApprovalDecision decision = mapOutcome(e.outcome());
 				turn.updatePart(ap.id(),
-					ap.resolve(decision, null, Instant.now()));
+					ap.resolve(decision, e.comment(), e.answeredVia(), Instant.now()));
 			}
 		}
 	}
@@ -673,21 +681,6 @@ public class ConversationLogListener implements AgentEventListener {
 			Part existing = turn.findPart(partId);
 			if (existing instanceof Part.InteractionPart ip) {
 				turn.updatePart(partId, ip.resolve(userResponse, Instant.now()));
-			}
-		}
-	}
-
-	/**
-	 * Resolve an approval with a user comment.
-	 */
-	public void resolveApproval(String approvalRequestId,
-			Part.ApprovalDecision decision, String userComment) {
-		Turn turn = _log.currentTurn();
-		if (turn != null) {
-			Part existing = turn.findPart(approvalRequestId);
-			if (existing instanceof Part.ApprovalPart ap) {
-				turn.updatePart(ap.id(),
-					ap.resolve(decision, userComment, Instant.now()));
 			}
 		}
 	}
@@ -1305,8 +1298,8 @@ public class ConversationLogListener implements AgentEventListener {
 				return Part.ApprovalDecision.DENIED;
 			case TIMED_OUT:
 				return Part.ApprovalDecision.TIMED_OUT;
-			case INTERRUPTED:
-				return Part.ApprovalDecision.INTERRUPTED;
+			case CANCELLED:
+				return Part.ApprovalDecision.CANCELLED;
 			default:
 				throw new IllegalArgumentException("Unknown outcome: " + outcome);
 		}

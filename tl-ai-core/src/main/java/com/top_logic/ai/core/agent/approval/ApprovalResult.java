@@ -15,15 +15,21 @@ package com.top_logic.ai.core.agent.approval;
  *       are auto-approved for the remainder of this agent loop run</li>
  *   <li>{@link Rejected} — tool fails; optional comment forwarded to the LLM</li>
  *   <li>{@link TimedOut} — no response within the timeout; treated as rejection</li>
- *   <li>{@link Interrupted} - the asking run was stopped while it waited; treated as rejection</li>
+ *   <li>{@link Cancelled} — the run was stopped while it waited; the tool does not execute</li>
  * </ul>
  *
  * @see ApprovalCallback
  */
 public sealed interface ApprovalResult {
 
-	/** User approved the tool call. Execution proceeds. */
-	record Approved() implements ApprovalResult {
+	/**
+	 * User approved the tool call. Execution proceeds.
+	 *
+	 * @param answeredVia
+	 *        The way the decision came, for example a chat window; <code>null</code> when the
+	 *        callback knows no such way, e.g. when it approves by itself.
+	 */
+	record Approved(String answeredVia) implements ApprovalResult {
 	}
 
 	/**
@@ -31,8 +37,11 @@ public sealed interface ApprovalResult {
 	 *
 	 * <p>The agent loop caches this decision and skips approval for subsequent
 	 * calls to the same tool name within the current run.</p>
+	 *
+	 * @param answeredVia
+	 *        The way the decision came; <code>null</code> when the callback knows no such way.
 	 */
-	record ApprovedForSession() implements ApprovalResult {
+	record ApprovedForSession(String answeredVia) implements ApprovalResult {
 	}
 
 	/**
@@ -40,8 +49,10 @@ public sealed interface ApprovalResult {
 	 *
 	 * @param userComment optional comment from the user explaining the rejection;
 	 *                    may be empty but never {@code null}
+	 * @param answeredVia
+	 *        The way the decision came; <code>null</code> when the callback knows no such way.
 	 */
-	record Rejected(String userComment) implements ApprovalResult {
+	record Rejected(String userComment, String answeredVia) implements ApprovalResult {
 
 		/** */
 		public Rejected {
@@ -60,11 +71,10 @@ public sealed interface ApprovalResult {
 	}
 
 	/**
-	 * The asking run was stopped while the request waited: nobody can answer it any more.
+	 * The run was stopped while it waited for the approval.
 	 *
-	 * <p>Treated as a rejection by the agent loop. Distinct from {@link TimedOut}: the user did not
-	 * let the request pass, the run ended it.</p>
+	 * <p>The agent loop does not execute the tool; the stop itself ends the run.</p>
 	 */
-	record Interrupted() implements ApprovalResult {
+	record Cancelled() implements ApprovalResult {
 	}
 }

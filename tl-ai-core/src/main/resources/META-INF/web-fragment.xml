@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<web-fragment xmlns="http://xmlns.jcp.org/xml/ns/javaee"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/javaee http://xmlns.jcp.org/xml/ns/javaee/web-fragment_3_1.xsd"
+	version="3.1">
+	<name>tl-ai-core</name>
+
+	<!--
+		The return from the authorization server after a person signed in at an MCP server with OAuth
+		(redirect URI /mcp-sign-in/callback). Completes the sign-in only in the session of the person
+		who started it: see McpSignInServlet.
+	-->
+	<servlet>
+		<servlet-name>McpSignInServlet</servlet-name>
+		<servlet-class>com.top_logic.ai.core.mcp.McpSignInServlet</servlet-class>
+	</servlet>
+
+	<servlet-mapping>
+		<servlet-name>McpSignInServlet</servlet-name>
+		<url-pattern>/mcp-sign-in/*</url-pattern>
+	</servlet-mapping>
+</web-fragment>

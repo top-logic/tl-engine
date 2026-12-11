@@ -517,7 +517,7 @@ public class SidebarElement implements UIElement {
 			_hidden = config.getHidden();
 			_finalTitle = config.getFinalTitle();
 			_access = UnitAccess.create(context, config.getAccessControl());
-			_visibility = UnitVisibility.create(config.getVisibility());
+			_visibility = UnitVisibility.create(context, config.getVisibility());
 			_children = config.getChildren().stream()
 				.map(context::getInstance)
 				.collect(Collectors.toList());

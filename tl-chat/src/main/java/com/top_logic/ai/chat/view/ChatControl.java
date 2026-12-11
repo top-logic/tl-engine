@@ -32,6 +32,7 @@ import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
 import com.top_logic.ai.chat.api.messages.PromptImprovedEvent;
 import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
 import com.top_logic.ai.chat.api.messages.SessionOpenReply;
+import com.top_logic.ai.chat.api.messages.SignInStartReply;
 import com.top_logic.ai.chat.api.messages.StreamAttachReply;
 import com.top_logic.ai.chat.api.messages.SubagentMessageReply;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
@@ -57,12 +58,14 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.react.DataProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.citation.ArchivedPageView;
 import com.top_logic.ai.core.citation.PageArchive;
@@ -377,8 +380,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * the account's windows started the run (#393).
 	 *
 	 * <p>
-	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_RESPONSE}, and for an approval {@link
-	 * #ARG_TOOL_NAME} and {@link #ARG_COMMENT}, for a choice question {@link #ARG_OWN_WORDS}.
+	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_RESPONSE}, and for an approval {@link #ARG_COMMENT},
+	 * for a choice question {@link #ARG_OWN_WORDS}. The answer comes the way
+	 * {@link AccountRuns#ANSWERED_IN_CHAT}.
 	 * Answered with {@link ChatStatusReply#getStatus()}: {@link #STATUS_OK}, or {@link
 	 * #STATUS_IGNORED} when no run of the account waits for the request - which a request of
 	 * another account is answered with too.
@@ -387,6 +391,47 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * @see AccountRuns#respond(Person, String, String, String, String, String)
 	 */
 	public static final String CMD_RESPOND = "respond";
+
+	/**
+	 * Command that signs the account in at an MCP server with a token, for a sign-in a run of the
+	 * account waits for.
+	 *
+	 * <p>
+	 * Takes {@link #ARG_REQUEST_ID} and {@link #ARG_TOKEN}. The server is the one of the waiting
+	 * request, never one the browser names. Answered with {@link ChatStatusReply#getStatus()}:
+	 * {@link #STATUS_OK}, {@link #STATUS_REJECTED} (the server refused the token),
+	 * {@link #STATUS_ERROR} (no answer from the server) or {@link #STATUS_IGNORED} (no such waiting
+	 * request of the account). The sign-in is cancelled through {@link #CMD_RESPOND}.
+	 * </p>
+	 *
+	 * <p>
+	 * A technical command, so the token never reaches a recorded script. Only the browser of the
+	 * person may send it, so that nobody but the person chooses the account to sign in with.
+	 * </p>
+	 *
+	 * @see AccountRuns#signIn(Person, String, String)
+	 */
+	public static final String CMD_SIGN_IN = "signIn";
+
+	/**
+	 * Command that starts the sign-in of the account at the page of an MCP server's service
+	 * (OAuth), for a sign-in a run of the account waits for.
+	 *
+	 * <p>
+	 * Takes {@link #ARG_REQUEST_ID}. Answered with a {@link SignInStartReply}: {@link #STATUS_OK}
+	 * with the address of the page of the service, which the browser opens in a window of its own;
+	 * {@link #STATUS_ERROR} with the reason; {@link #STATUS_IGNORED} as for {@link #CMD_SIGN_IN}.
+	 * The sign-in is cancelled through {@link #CMD_RESPOND}.
+	 * </p>
+	 *
+	 * <p>
+	 * Technical and browser only like {@link #CMD_SIGN_IN}: the address holds the state of the
+	 * login, which no script and no agent gets.
+	 * </p>
+	 *
+	 * @see AccountRuns#startSignIn(Person, String)
+	 */
+	public static final String CMD_START_SIGN_IN = "startSignIn";
 
 	/**
 	 * Command that stops the run of a chat of the account, whichever of its windows started it
@@ -470,20 +515,23 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	public static final String CMD_CANCEL_SUBAGENT = "cancelSubagent";
 
-	/** Argument of {@link #CMD_RESPOND} and the prompt improvement: the id of the request. */
+	/**
+	 * Argument of {@link #CMD_RESPOND}, {@link #CMD_SIGN_IN}, {@link #CMD_START_SIGN_IN} and the
+	 * prompt improvement: the id of the request.
+	 */
 	public static final String ARG_REQUEST_ID = "requestId";
 
 	/** Argument of {@link #CMD_RESPOND}: the decision or the answer. */
 	public static final String ARG_RESPONSE = "response";
-
-	/** Argument of {@link #CMD_RESPOND}: the tool an approval is about. */
-	public static final String ARG_TOOL_NAME = "toolName";
 
 	/** Argument of {@link #CMD_RESPOND}: why a tool call was denied. */
 	public static final String ARG_COMMENT = "comment";
 
 	/** Argument of {@link #CMD_RESPOND}: what the user typed for a choice question. */
 	public static final String ARG_OWN_WORDS = "ownWords";
+
+	/** Argument of {@link #CMD_SIGN_IN}: the token the user entered. */
+	public static final String ARG_TOKEN = "token";
 
 	/** Argument of {@link #CMD_SET_APPROVAL_MODE}: an {@link ApprovalMode} name. */
 	public static final String ARG_MODE = "mode";
@@ -522,6 +570,13 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** {@link ChatStatusReply#getStatus()} of {@link #CMD_IMPROVE_PROMPT}: the improvement runs. */
 	public static final String STATUS_STARTED = "started";
+
+	/**
+	 * Why a sign-in command that does not come from the browser of the person is refused, see
+	 * {@link #refuseUnlessFromBrowser()}.
+	 */
+	private static final ExecutableState SIGN_IN_ONLY_IN_BROWSER =
+		ExecutableState.createDisabledState(I18NConstants.ERROR_SIGN_IN_ONLY_IN_BROWSER);
 
 	/** The title of a chat a send creates when the browser names none. */
 	private static final String DEFAULT_TITLE = "New Chat";
@@ -1067,7 +1122,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			description = "The id of the approval or question."),
 		@ReactParam(name = ARG_RESPONSE, type = "string", required = true,
 			description = "APPROVED, APPROVED_FOR_SESSION, REJECTED, or the answer to a question."),
-		@ReactParam(name = ARG_TOOL_NAME, type = "string", description = "The tool an approval is about."),
 		@ReactParam(name = ARG_COMMENT, type = "string", description = "Why a tool call was denied."),
 		@ReactParam(name = ARG_OWN_WORDS, type = "string",
 			description = "What the user typed for a choice question.")
@@ -1080,9 +1134,86 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return statusReply(refused);
 		}
 		boolean answered = person != null && AccountRuns.respond(person, requestId,
-			stringArg(args, ARG_RESPONSE), stringArg(args, ARG_TOOL_NAME), stringArg(args, ARG_COMMENT),
-			stringArg(args, ARG_OWN_WORDS));
+			stringArg(args, ARG_RESPONSE), stringArg(args, ARG_COMMENT), stringArg(args, ARG_OWN_WORDS),
+			AccountRuns.ANSWERED_IN_CHAT);
 		return statusReply(answered ? STATUS_OK : STATUS_IGNORED);
+	}
+
+	/**
+	 * Signs the account in at the MCP server of a waiting sign-in request, see {@link #CMD_SIGN_IN}.
+	 */
+	@ReactCommandHandler(value = CMD_SIGN_IN, technical = true, params = {
+		@ReactParam(name = ARG_REQUEST_ID, type = "string", required = true,
+			description = "The id of the sign-in request."),
+		@ReactParam(name = ARG_TOKEN, type = "string", required = true,
+			description = "The token the user entered.")
+	})
+	public ChatStatusReply signIn(Map<String, Object> args) {
+		refuseUnlessFromBrowser();
+		Person person = actingPerson();
+		String requestId = stringArg(args, ARG_REQUEST_ID);
+		String refused = writeRefusal(chatOfRequest(person, requestId), person);
+		if (refused != null) {
+			return statusReply(refused);
+		}
+		if (person == null) {
+			return statusReply(STATUS_IGNORED);
+		}
+		switch (AccountRuns.signIn(person, requestId, stringArg(args, ARG_TOKEN))) {
+			case SIGNED_IN:
+				return statusReply(STATUS_OK);
+			case REJECTED:
+				return statusReply(STATUS_REJECTED);
+			case FAILED:
+				return statusReply(STATUS_ERROR);
+			case IGNORED:
+				return statusReply(STATUS_IGNORED);
+		}
+		throw new IllegalStateException("Unknown sign-in status.");
+	}
+
+	/**
+	 * Starts the sign-in of the account at the page of the service of a waiting sign-in request,
+	 * see {@link #CMD_START_SIGN_IN}.
+	 */
+	@ReactCommandHandler(value = CMD_START_SIGN_IN, technical = true, params = {
+		@ReactParam(name = ARG_REQUEST_ID, type = "string", required = true,
+			description = "The id of the sign-in request.")
+	})
+	public SignInStartReply startSignIn(Map<String, Object> args) {
+		refuseUnlessFromBrowser();
+		Person person = actingPerson();
+		String requestId = stringArg(args, ARG_REQUEST_ID);
+		String refused = writeRefusal(chatOfRequest(person, requestId), person);
+		if (refused != null) {
+			return SignInStartReply.create().setStatus(refused);
+		}
+		if (person == null) {
+			return SignInStartReply.create().setStatus(STATUS_IGNORED);
+		}
+		AccountRuns.SignInStart start = AccountRuns.startSignIn(person, requestId);
+		if (start.page() != null) {
+			return SignInStartReply.create().setStatus(STATUS_OK).setUrl(start.page().toString());
+		}
+		if (start.failure() != null) {
+			return SignInStartReply.create().setStatus(STATUS_ERROR)
+				.setReason(Resources.getInstance().getString(start.failure()));
+		}
+		return SignInStartReply.create().setStatus(STATUS_IGNORED);
+	}
+
+	/**
+	 * Refuses a sign-in command that does not come from the browser of the person, but from a
+	 * script or from an agent that operates the page. Technical commands are not offered to such a
+	 * consumer; this refuses one that sends them anyway.
+	 *
+	 * @throws TopLogicException
+	 *         The refusal, unless the command comes from the browser.
+	 */
+	private void refuseUnlessFromBrowser() {
+		if (!isClientDispatch()) {
+			throw CommandErrors.notExecutable(SIGN_IN_ONLY_IN_BROWSER);
+		}
 	}
 
 	/**

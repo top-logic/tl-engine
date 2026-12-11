@@ -63,10 +63,12 @@ import com.top_logic.ai.core.tools.script.TLScriptExecutor;
  * <h2>What bounds it</h2>
  *
  * <ul>
- * <li><b>Rights.</b> A query's objects are reduced to the ones the acting user may read
- * ({@link ReadFilter}). Ids are resolved with the same rights
- * ({@link TidResolver}) and all or nothing: one unreadable or unknown id refuses the call, since a
- * page showing three of four objects the model named would quietly lie about what the user sees.</li>
+ * <li><b>Rights.</b> A query's objects are reduced to the ones the acting user may discover
+ * ({@link ReadFilter#discoverable(java.util.Collection)}), as a table of the application shows them.
+ * Ids are resolved with the same rights
+ * ({@link TidResolver#resolveDiscoverable}) and all or nothing: one undiscoverable or unknown id
+ * refuses the call, since a page showing three of four objects the model named would quietly lie
+ * about what the user sees.</li>
  * <li><b>No writes.</b> The query and the chart functions are refused when they would change anything
  * ({@link TLScriptExecutor#compileReadOnly}). That is why the tool is {@link ToolMode#READ} and needs no
  * approval - the approval dialog would sit in the very page this is trying to fill.</li>
@@ -168,9 +170,9 @@ public abstract class PresentTool {
 			objects = new ArrayList<>();
 			for (String id : named) {
 				try {
-					// A read check, with the acting user's rights: an object they may not see is
+					// A discover check, with the acting user's rights: an object they may not see is
 					// reported exactly like one that does not exist.
-					objects.add(TidResolver.resolve(id, readFilter.security()));
+					objects.add(TidResolver.resolveDiscoverable(id, readFilter.security()));
 				} catch (IllegalArgumentException ex) {
 					// The resolver's message is a whole sentence that says which kind of wrong
 					// identifier this was (TidDiagnostics); it is passed on as it stands.
@@ -193,7 +195,7 @@ public abstract class PresentTool {
 				return "Nothing was presented: the query returned " + notObjects + ". Return model objects, "
 					+ "data as {label: number} or a list of records, or a whole Chart.js configuration.";
 			}
-			objects = readFilter.readable(asObjects(result.getResult()));
+			objects = readFilter.discoverable(asObjects(result.getResult()));
 		}
 		// Duplicates drop out here: the same object can be named twice, or found twice, and a table
 		// showing it twice would be the page saying something the model did not.
@@ -295,7 +297,7 @@ public abstract class PresentTool {
 	 * Puts the presentation where the user sees it.
 	 *
 	 * @param presentation
-	 *        What to show; its objects are readable by the acting user.
+	 *        What to show; its objects are discoverable by the acting user.
 	 * @param channel
 	 *        The place the model named, or the empty string when it named none.
 	 * @param context

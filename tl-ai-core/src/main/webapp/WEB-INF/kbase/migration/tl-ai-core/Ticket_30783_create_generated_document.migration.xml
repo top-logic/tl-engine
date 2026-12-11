@@ -19,7 +19,7 @@
 		<dependency name="Ticket_29492_enlarge_layout_key"
 			module="tl"
 		/>
-		<dependency name="Ticket_30740_internationalize_role_description"
+		<dependency name="Ticket_30696_access_token_secrets"
 			module="tl-element"
 		/>
 		<dependency name="Ticket_30419_changelog_storage_algorithms"
@@ -40,7 +40,7 @@
 		<dependency name="Ticket_30513_full_text_annotations"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_30084_direct_script_annotations"
+		<dependency name="Ticket_30681_create_sign_in_interaction"
 			module="tl-ai-core"
 		/>
 	</dependencies>

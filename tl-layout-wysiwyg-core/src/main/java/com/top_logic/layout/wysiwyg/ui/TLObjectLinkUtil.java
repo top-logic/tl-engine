@@ -326,18 +326,65 @@ public class TLObjectLinkUtil {
 			if (target != null && shown.test(target)) {
 				continue;
 			}
-			Element hidden = link;
-			for (Element ancestor : link.parents()) {
-				// The outermost wrapper, also where the link stands in formatting within it.
-				if (ancestor.is(SPAN + "." + TL_OBJECT_WRAPPER)) {
-					hidden = ancestor;
-				}
-			}
+			Element hidden = withWrapper(link);
 			String token = tokens == null ? "" : tokens.apply(hidden.outerHtml());
 			hidden.replaceWith(new Element(SPAN).attr(DATA_MASKED, token).text(MaskedValues.placeholder()));
 			masked = true;
 		}
 		return masked;
+	}
+
+	/**
+	 * The given object link with its {@link #TL_OBJECT_WRAPPER wrapper}, which holds the icon of
+	 * the object's type: the outermost wrapper where there are several, also where the link stands
+	 * in formatting within it, and the link itself where it has no wrapper.
+	 */
+	private static Element withWrapper(Element link) {
+		Element result = link;
+		for (Element ancestor : link.parents()) {
+			if (isWrapper(ancestor)) {
+				result = ancestor;
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Whether the given element is a {@link #TL_OBJECT_WRAPPER wrapper} of an object link.
+	 */
+	private static boolean isWrapper(Element element) {
+		return element.is(SPAN + "." + TL_OBJECT_WRAPPER);
+	}
+
+	/**
+	 * Removes the given object link and its {@link #TL_OBJECT_WRAPPER wrappers}, but not their
+	 * content: the content of the link and the content of each wrapper stay in their place, except
+	 * the icon of the object's type, see {@link #removeIcons(Element)}.
+	 */
+	private static void unwrapLink(Element link) {
+		for (Element ancestor : link.parents()) {
+			if (isWrapper(ancestor)) {
+				removeIcons(ancestor);
+				ancestor.unwrap();
+			}
+		}
+		link.unwrap();
+	}
+
+	/**
+	 * Removes the icon of the object's type from the given wrapper: each child element without
+	 * text, link and placeholder, and a no-break space right after it.
+	 */
+	private static void removeIcons(Element wrapper) {
+		for (Element child : new ArrayList<>(wrapper.children())) {
+			if (child.hasText() || !child.select(ANCHOR + ", " + SPAN + "[" + DATA_MASKED + "]").isEmpty()) {
+				continue;
+			}
+			if (child.nextSibling() instanceof TextNode space && NBSP.equals(space.getWholeText())) {
+				space.remove();
+			}
+			child.remove();
+		}
 	}
 
 	/**
@@ -813,6 +860,79 @@ public class TLObjectLinkUtil {
 			placeholder.remove();
 		}
 		return !placeholders.isEmpty();
+	}
+
+	/**
+	 * The given HTML of a client with each object link checked as a link that a save brings into
+	 * a text.
+	 *
+	 * <p>
+	 * Applies the rule of the mention list to each object link that a client sends: the current
+	 * user must be allowed to discover its object, see {@link #getDiscoverableObject(String)}. A
+	 * link to an object that the user may not discover, or to no object, is removed together with
+	 * the icon of the object's type in its {@link #TL_OBJECT_WRAPPER wrapper}. The content of the
+	 * link, its label, and the other content of the wrapper stay in their place and are checked as
+	 * well: a link in it is checked, and a placeholder in it is taken back. A link that stays gets
+	 * the destination that {@link #getLinkDestination(TLObject, String)} writes for its object, so
+	 * that it holds no host or query of the client. Its label stays as the client wrote it.
+	 * </p>
+	 *
+	 * <p>
+	 * Serves the editors of the engine when they save a text of the client. An editor sends a link
+	 * to an object that the user may not discover only as a placeholder, see
+	 * {@link #maskLinks(String, Function)}. So the editor checks the text before it puts back the
+	 * links of the placeholders with {@link #restoreLinks(String, Function)}, and the link of a
+	 * placeholder is not checked. It comes from the stored text, or from markup that a command of
+	 * the application inserted at the cursor ({@link MaskedLinkTokens#maskInserted(String)}). Such
+	 * markup is made by the application on the server, which is responsible for its links. The
+	 * stored text gives no other exemption: a link that the client sends as a link is checked also
+	 * where the stored text holds it, so that a save does not tell which link a placeholder stands
+	 * for.
+	 * </p>
+	 *
+	 * @param html
+	 *        The HTML of a formatted text as the client sent it. May be <code>null</code>.
+	 * @return The checked HTML; the given HTML itself if no link changed.
+	 */
+	@FrameworkInternal
+	public static String checkClientLinks(String html) {
+		if (html == null || !mayContainLink(html)) {
+			return html;
+		}
+		Document document = parseFragment(html);
+		return checkClientLinks(document) ? document.body().html() : html;
+	}
+
+	/**
+	 * Checks each object link of the given parsed text of a client, see
+	 * {@link #checkClientLinks(String)}.
+	 *
+	 * <p>
+	 * For an editor that works on the parsed text anyway, so that the text is not written and
+	 * parsed again in another syntax.
+	 * </p>
+	 *
+	 * @param document
+	 *        The parsed text of the client, changed in place.
+	 * @return Whether a link changed.
+	 */
+	@FrameworkInternal
+	public static boolean checkClientLinks(Document document) {
+		boolean changed = false;
+		for (Element link : document.select(ANCHOR + "." + TL_OBJECT)) {
+			Wrapper target = getDiscoverableObject(link.attr(HREF_ATTR));
+			if (target == null) {
+				unwrapLink(link);
+				changed = true;
+				continue;
+			}
+			String destination = getLinkDestination(target, null);
+			if (!destination.equals(link.attr(HREF_ATTR))) {
+				link.attr(HREF_ATTR, destination);
+				changed = true;
+			}
+		}
+		return changed;
 	}
 
 	private static Document parseFragment(String html) {

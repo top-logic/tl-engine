@@ -14,7 +14,7 @@
 	"Editable column" edits a computed column through its update function. "Cell options" chooses
 	the value of computed reference columns from options computed per row. "Transfer values" sets
 	the value of a cell in the same column of the selected rows, skipping the rows that do not accept
-	it. "Edited in place" edits
+	it, and gives each of them a copy of its own of the tasks of a ticket. "Edited in place" edits
 	the due dates of the milestones right in the table, each entered date written at once. "Edited
 	row by row" edits the milestones in a table without a form, each row saved on its own.
 	"Default columns" shows what a table displays when it declares no columns: the main properties
@@ -645,6 +645,14 @@
 						not among its options, and the cell is skipped. The message after a transfer says how
 						many cells were set and how many skipped. The watchers column transfers several
 						accounts at once.
+						
+						The tasks column is a composition: its button opens a dialog in which the tasks of
+						the ticket, and the subtasks of a task, are created, edited and deleted. Transferred,
+						the tasks of the cell - as edited, also before the form is saved - replace the tasks
+						of the selected tickets: each ticket gets copies of its own, with copies of the
+						subtasks, which can be edited further in its dialog without touching the tasks they
+						were copied from. "Save" stores the copies and deletes the tasks they replaced,
+						"Cancel" discards them.
 					-->
 					<form input="editAnchor">
 						<table
@@ -673,6 +681,7 @@
 								<column attribute="milestone"/>
 								<column attribute="assignee"/>
 								<column attribute="watchers"/>
+								<column attribute="tasks"/>
 							</columns>
 							<rows><![CDATA[all(`tl.demo.projectManagement:Ticket`)]]></rows>
 						</table>

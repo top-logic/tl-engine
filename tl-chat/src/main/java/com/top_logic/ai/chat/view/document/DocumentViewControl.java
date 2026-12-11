@@ -20,8 +20,10 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
@@ -54,7 +56,7 @@ import com.top_logic.layout.view.element.ReactContentSwapControl;
 import com.top_logic.layout.view.element.VisibleIfElement;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.model.search.expr.config.ExprFormat;
-import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.script.ScriptImplementationType;
 
 /**
  * Shows the {@link GeneratedDocument} of a channel: rendered by its kind, with its exports and, in
@@ -231,8 +233,8 @@ public class DocumentViewControl extends ReactContentSwapControl {
 	private static GenericViewCommand.Config export(DocumentFormat format, ResKey label, ThemeImage image,
 			String clique) {
 		ExecuteScriptAction.Config script = TypedConfiguration.newConfigItem(ExecuteScriptAction.Config.class);
-		set(script, ExecuteScriptAction.Config.FUNCTION,
-			expr(ExecuteScriptAction.Config.FUNCTION, "aiDocumentExport($" + DOCUMENT + ", '" + format.name() + "')"));
+		setScript(script, ExecuteScriptAction.Config.FUNCTION,
+			"aiDocumentExport($" + DOCUMENT + ", '" + format.name() + "')");
 		WithResult withResult = TypedConfiguration.newConfigItem(WithResult.class);
 		List<PolymorphicConfiguration<?>> followUps = List.of(TypedConfiguration.newConfigItem(DownloadAction.Config.class));
 		set(withResult, WithResult.ACTIONS, followUps);
@@ -292,16 +294,21 @@ public class DocumentViewControl extends ReactContentSwapControl {
 	private static VisibleIfElement.Config visibleIf(String condition, UIElement.Config content) {
 		VisibleIfElement.Config config = TypedConfiguration.newConfigItem(VisibleIfElement.Config.class);
 		set(config, VisibleIfElement.Config.INPUT, new InputRef(new ChannelRef(EDIT)));
-		set(config, VisibleIfElement.Config.EXPR, expr(VisibleIfElement.Config.EXPR, condition));
+		setScript(config, VisibleIfElement.Config.EXPR, condition);
 		set(config, VisibleIfElement.Config.CONTENT, List.of(content));
 		return config;
 	}
 
-	private static Expr expr(String property, String source) {
+	/** Sets the given script as the implementation of the function property of the given name. */
+	private static void setScript(ConfigurationItem item, String property, String source) {
+		PropertyDescriptor function = item.descriptor().getProperty(property);
 		try {
-			return ExprFormat.INSTANCE.getValue(property, source);
+			PolymorphicConfiguration<?> script = ScriptImplementations.createScriptConfig(function);
+			ScriptImplementationType type = ScriptImplementationType.forDescriptor(script.descriptor());
+			script.update(type.getProperty(type.getFunctionalMethod()), ExprFormat.INSTANCE.getValue(property, source));
+			item.update(function, script);
 		} catch (ConfigurationException ex) {
-			throw new IllegalStateException("The document view's own expression does not parse: " + source, ex);
+			throw new IllegalStateException("The document view's own script does not parse: " + source, ex);
 		}
 	}
 

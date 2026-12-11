@@ -25,15 +25,14 @@ import com.top_logic.service.openapi.server.authentication.conf.EndpointCredenti
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
 
 /**
- * Authenticates a caller by a personal access token in the header {@code Authorization: Bearer}, followed by
- * the token.
+ * A person creates a token in the settings of the application and copies it into the client. A
+ * request with the token acts as that person. This kind needs no stored key.
  *
- * <p>
- * The tokens are not configured: each person creates their own in the application, and the request
- * acts as that person. So this scheme needs no secret - configuring it is the whole decision to
- * accept personal access tokens. See {@link AccessTokens} for the format and the storage, and
- * the developer article {@code ai/security/mcp-endpoint} for how to switch it on.
- * </p>
+ * @implNote Authenticates a caller by a personal access token in the header
+ *           {@code Authorization: Bearer}, followed by the token. The tokens are not configured, so
+ *           this scheme needs no secret - configuring it is the whole decision to accept personal
+ *           access tokens. See {@link AccessTokens} for the format and the storage, and the
+ *           developer article {@code ai/security/mcp-endpoint} for how to switch it on.
  */
 @Label("Personal access token")
 public class AccessTokenAuthentication extends AbstractConfiguredInstance<AccessTokenAuthentication.Config<?>>

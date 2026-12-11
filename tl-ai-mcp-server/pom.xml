@@ -71,6 +71,13 @@
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
+    <!-- TestMcpConfigPresentation extends TestConfigPresentation. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-ai-core</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
     <!-- TestMcpViewScripts. -->
     <dependency>
       <groupId>com.top-logic</groupId>

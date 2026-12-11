@@ -41,10 +41,16 @@ import com.top_logic.basic.html.SafeHTML;
  *
  * <p>
  * The first question this test asks is the one that has to hold for every text in the module, in
- * both languages: does the whitelist accept it? The security configuration and the configuration
- * of the web tools are then held to two further demands of their own - a length cap, and no
- * preformatted XML examples - because their editors put these texts in front of an administrator
- * who is deciding what an agent may do.
+ * both languages: does the whitelist accept it? The security configuration, the configuration of
+ * the web tools and the authentications and keys of the agent endpoints are then held to two
+ * further demands of their own - a length cap, and no preformatted XML examples - because their
+ * editors put these texts in front of an administrator who is deciding what an agent or an external
+ * client may do.
+ * </p>
+ *
+ * <p>
+ * A module with a configuration form of its own holds its texts to the same demands with a subclass
+ * that names its resources, see {@link #modulePrefix()} and {@link #administratorPrefixes()}.
  * </p>
  *
  * <p>
@@ -65,6 +71,12 @@ public class TestConfigPresentation extends BasicTestCase {
 
 	/** The resource keys of the web tools - their service and the websites the agents may open. */
 	private static final String WEB_TOOLS_PREFIX = MODULE_PREFIX + "tools.web.";
+
+	/**
+	 * The resource keys of the authentications and keys of the agent endpoints, which the forms of
+	 * the endpoint services display.
+	 */
+	private static final String ACCESS_PREFIX = MODULE_PREFIX + "access.";
 
 	/** The languages the module ships. */
 	private static final List<String> LANGUAGES = List.of("en", "de");
@@ -132,13 +144,13 @@ public class TestConfigPresentation extends BasicTestCase {
 
 			assertTrue("Only " + found + " resources found for '" + language + "'. Either the bundle moved"
 				+ " or the doclet did not run; this test would silently check almost nothing.",
-				found > 500);
+				found > minimumResourceCount());
 		}
 	}
 
 	/**
-	 * A tooltip of the security configuration or of the web tools is a sentence or three, not the
-	 * design document.
+	 * A text an administrator reads in a configuration form is a sentence or three, not the design
+	 * document.
 	 */
 	public void testTooltipsStayShort() throws IOException {
 		List<String> tooLong = new ArrayList<>();
@@ -157,7 +169,7 @@ public class TestConfigPresentation extends BasicTestCase {
 	}
 
 	/**
-	 * No tooltip of the security configuration or of the web tools carries a preformatted block.
+	 * No text an administrator reads in a configuration form carries a preformatted block.
 	 *
 	 * <p>
 	 * {@code <pre>} is on the whitelist, so the safe-HTML check cannot object to it - but in one of
@@ -187,7 +199,8 @@ public class TestConfigPresentation extends BasicTestCase {
 	 *        The language suffix of the resource bundle.
 	 * @return The resources whose key names this module, from every bundle on the classpath.
 	 */
-	private static Map<String, String> moduleResources(String language) throws IOException {
+	private Map<String, String> moduleResources(String language) throws IOException {
+		String modulePrefix = modulePrefix();
 		Map<String, String> result = new TreeMap<>();
 		Enumeration<URL> bundles =
 			TestConfigPresentation.class.getClassLoader().getResources(BUNDLE + language + ".properties");
@@ -198,7 +211,7 @@ public class TestConfigPresentation extends BasicTestCase {
 				properties.load(reader);
 			}
 			for (String key : properties.stringPropertyNames()) {
-				if (key.startsWith(MODULE_PREFIX)) {
+				if (key.startsWith(modulePrefix)) {
 					result.put(key, properties.getProperty(key));
 				}
 			}
@@ -207,20 +220,43 @@ public class TestConfigPresentation extends BasicTestCase {
 	}
 
 	/**
-	 * The labels and tooltips of the security configuration and of the web tools, as the application
+	 * The labels and tooltips an administrator reads in a configuration form, as the application
 	 * reads them.
 	 *
 	 * @param language
 	 *        The language suffix of the resource bundle.
-	 * @return The resources whose key names the security package or the package of the web tools.
+	 * @return The resources whose key starts with one of the {@link #administratorPrefixes()}.
 	 */
-	private static Map<String, String> administratorResources(String language) throws IOException {
+	private Map<String, String> administratorResources(String language) throws IOException {
+		List<String> prefixes = administratorPrefixes();
 		Map<String, String> result = new TreeMap<>();
 		for (Map.Entry<String, String> resource : moduleResources(language).entrySet()) {
-			if (resource.getKey().startsWith(SECURITY_PREFIX) || resource.getKey().startsWith(WEB_TOOLS_PREFIX)) {
+			if (prefixes.stream().anyMatch(resource.getKey()::startsWith)) {
 				result.put(resource.getKey(), resource.getValue());
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * The start of the resource keys the tested module owns.
+	 */
+	protected String modulePrefix() {
+		return MODULE_PREFIX;
+	}
+
+	/**
+	 * The starts of the resource keys whose texts are held to the length cap and to the rule that
+	 * a text carries no preformatted block.
+	 */
+	protected List<String> administratorPrefixes() {
+		return List.of(SECURITY_PREFIX, WEB_TOOLS_PREFIX, ACCESS_PREFIX);
+	}
+
+	/**
+	 * The number of resources the tested module has at least, in each language.
+	 */
+	protected int minimumResourceCount() {
+		return 500;
 	}
 }

@@ -7,30 +7,37 @@ package com.top_logic.ai.mcp.server.tools;
 
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.form.values.edit.annotation.TitleProperty;
 import com.top_logic.ai.core.security.AllToolGroups;
 import com.top_logic.ai.core.security.AllToolNames;
 import com.top_logic.ai.core.security.ToolGroupResources;
 import com.top_logic.ai.core.security.ToolNameResources;
 
 /**
- * One entry of the tools the MCP server publishes: a single tool, or every tool of a tool group.
+ * A tool that the MCP server publishes, or all tools of a tool group.
  *
- * <p>
- * An entry names either a {@link #getTool() tool} or a {@link #getGroup() group}, never both. Only a
- * tool entry may say how the tool is published - its {@link #getName() name}, {@link #getTitle()
- * title} and {@link #getDescription() description} - because these describe one tool and a group
- * has many. A tool that is named by its own entry and is also a member of a listed group is
- * published once, as its own entry says.
- * </p>
+ * @implNote An entry names either a {@link #getTool() tool} or a {@link #getGroup() group}, never
+ *           both. Only a tool entry may say how the tool is published - its {@link #getName() name},
+ *           {@link #getTitle() title} and {@link #getDescription() description} - because these
+ *           describe one tool and a group has many. A tool that is named by its own entry and is
+ *           also a member of a listed group is published once, as its own entry says.
+ *
+ *           <p>
+ *           The form titles an entry by its {@link #getTool() tool}, because a
+ *           {@link TitleProperty} names one property: an entry of a group has no title of its own.
+ *           </p>
  *
  * @see McpExposure
  */
+@Label("Published tool")
+@TitleProperty(name = ExposedTool.TOOL)
 @DisplayOrder({
 	ExposedTool.TOOL,
 	ExposedTool.GROUP,
@@ -76,11 +83,10 @@ public interface ExposedTool extends ConfigurationItem {
 	String DESCRIPTION = "description";
 
 	/**
-	 * The tool to publish, by its qualified name ({@code factory.tool}).
+	 * The tool to publish. Fill exactly one of the two fields: this field for a single tool, or
+	 * {@link #getGroup()} for all tools of a group.
 	 *
-	 * <p>
-	 * Leave this empty if the entry names a tool group instead.
-	 * </p>
+	 * @implNote The value is the qualified name of the tool ({@code factory.tool}).
 	 */
 	@Name(TOOL)
 	@Nullable
@@ -94,14 +100,11 @@ public interface ExposedTool extends ConfigurationItem {
 	void setTool(String value);
 
 	/**
-	 * The tool group whose tools to publish, all of them under their default name, title and
-	 * description.
+	 * The tool group whose tools are all published, each under its own name, title and description.
+	 * Fill exactly one of the two fields: this field, or {@link #getTool()} for a single tool.
 	 *
-	 * <p>
-	 * A tool belongs to the group the agent tool access policy assigns it to, or else to the group it
-	 * declares itself - the same group a role is granted. Leave this empty if the entry names a single
-	 * tool instead.
-	 * </p>
+	 * @implNote A tool belongs to the group the agent tool access policy assigns it to, or else to
+	 *           the group it declares itself - the same group a role is granted.
 	 *
 	 * @see ToolGroups
 	 */
@@ -117,14 +120,13 @@ public interface ExposedTool extends ConfigurationItem {
 	void setGroup(String value);
 
 	/**
-	 * The name an MCP client calls the tool by.
+	 * The name by which a client calls the tool: at most 64 characters of letters, digits,
+	 * <code>_</code> and <code>-</code>, for example <code>search_projects</code>. Empty uses the
+	 * technical name of the tool. Only for a single tool, not for a group.
 	 *
-	 * <p>
-	 * At most 64 characters out of letters, digits, {@code _} and {@code -}. Empty means the tool's
-	 * registry name, {@code factory__tool}. Prefer a short, verb-first name that is unique within the
-	 * application, for example {@code search_projects}: an MCP client puts its own server prefix in
-	 * front of it.
-	 * </p>
+	 * @implNote Empty means the registry name of the tool, {@code factory__tool}. Prefer a short,
+	 *           verb-first name that is unique within the application: an MCP client puts its own
+	 *           server prefix in front of it.
 	 */
 	@Name(NAME)
 	@Nullable
@@ -136,12 +138,10 @@ public interface ExposedTool extends ConfigurationItem {
 	void setName(String value);
 
 	/**
-	 * The name of the tool a person reads in the MCP client.
+	 * The title of the tool that a person reads in the client. Empty derives the title from the name
+	 * of the tool. Only for a single tool, not for a group.
 	 *
-	 * <p>
-	 * Empty means a title derived from the tool's own name ({@code listModules} becomes "List
-	 * modules").
-	 * </p>
+	 * @implNote The derived title of the tool {@code listModules} is "List modules".
 	 */
 	@Name(TITLE)
 	@Nullable
@@ -153,13 +153,12 @@ public interface ExposedTool extends ConfigurationItem {
 	void setTitle(String value);
 
 	/**
-	 * What the tool does, written for an external model.
+	 * What the tool does, written for the AI model of the client. Empty uses the own description of
+	 * the tool, which is written for the agents of the application. Only for a single tool, not for a
+	 * group.
 	 *
-	 * <p>
-	 * Empty means the tool's own description, which is written for the application's own agents and
-	 * may refer to things an external model does not have, such as the conversation's selection or
-	 * other tools by their internal names.
-	 * </p>
+	 * @implNote The own description of a tool may refer to things an external model does not have,
+	 *           such as the selection of the conversation or other tools by their internal names.
 	 */
 	@Name(DESCRIPTION)
 	@Nullable

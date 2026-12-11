@@ -19,10 +19,12 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.service.openapi.common.authentication.SecretConfiguration;
 import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
 import com.top_logic.service.openapi.common.authentication.oauth.CredentialSecret;
+import com.top_logic.service.openapi.server.authentication.apikey.APIKeyAuthentication;
 import com.top_logic.service.openapi.server.authentication.apikey.ServerAPIKeySecret;
 import com.top_logic.service.openapi.server.authentication.apikey.ServerAPIKeySecret.AllAPIKeyDomains;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentications;
 import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentialSecret;
+import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentials;
 import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentialSecret.AllServerCredentialsDomains;
 import com.top_logic.service.openapi.server.layout.AllUsers;
 import com.top_logic.service.openapi.server.layout.UserNameMapping;
@@ -63,11 +65,11 @@ public interface EndpointSecret extends SecretConfiguration, ConfigPart {
 	ServerAuthentications getOwner();
 
 	/**
-	 * An API key, and the account a request with it acts as.
+	 * A key that a client sends with each request, and the account that such a request acts as. The
+	 * entry belongs to the authentication of the kind {@link APIKeyAuthentication} that has the same
+	 * domain.
 	 *
-	 * <p>
-	 * An &lt;api-key-authentication&gt; of the same domain checks the key.
-	 * </p>
+	 * @implNote An {@code api-key-authentication} of the same domain checks the key.
 	 *
 	 * @see ServerAPIKeySecret
 	 */
@@ -86,20 +88,24 @@ public interface EndpointSecret extends SecretConfiguration, ConfigPart {
 		 */
 		String USER_ID = ServerAPIKeySecret.USER_ID;
 
+		/**
+		 * The authentication of the kind {@link APIKeyAuthentication} that checks this key.
+		 */
 		@Override
 		@Options(fun = AllAPIKeyDomains.class,
 			args = { @Ref({ EndpointSecret.OWNER, ServerAuthentications.AUTHENTICATIONS }) })
 		String getDomain();
 
 		/**
-		 * The login name of the account a request with this key acts as.
+		 * The account that a request with this key acts as. Without an account, every request with
+		 * the key is refused.
 		 *
-		 * <p>
-		 * Required in practice: for a key without an account, the framework processes the request
-		 * in system context, and an agent endpoint refuses such a request.
-		 * </p>
+		 * @implNote The value is the login name of the account. For a key without an account, the
+		 *           framework processes the request in system context, and an agent endpoint refuses
+		 *           such a request.
 		 */
 		@Name(USER_ID)
+		@Label("Account")
 		@Nullable
 		@Options(fun = AllUsers.class, mapping = UserNameMapping.class)
 		String getUserId();
@@ -107,11 +113,12 @@ public interface EndpointSecret extends SecretConfiguration, ConfigPart {
 	}
 
 	/**
-	 * The client credentials the endpoint service introspects OAuth bearer tokens with.
+	 * The client secret with which the application checks the tokens of an external sign-in service.
+	 * The entry belongs to the authentication of the kind {@link ServerCredentials} that has the same
+	 * domain.
 	 *
-	 * <p>
-	 * A &lt;client-credentials-authentication&gt; of the same domain uses them.
-	 * </p>
+	 * @implNote The client credentials the endpoint service introspects OAuth bearer tokens with. A
+	 *           {@code client-credentials-authentication} of the same domain uses them.
 	 *
 	 * @see ServerCredentialSecret
 	 */
@@ -123,6 +130,9 @@ public interface EndpointSecret extends SecretConfiguration, ConfigPart {
 	@Label("OpenID authentication")
 	interface ClientCredentials extends EndpointSecret, CredentialSecret {
 
+		/**
+		 * The authentication of the kind {@link ServerCredentials} that uses this client secret.
+		 */
 		@Override
 		@Options(fun = AllServerCredentialsDomains.class,
 			args = { @Ref({ EndpointSecret.OWNER, ServerAuthentications.AUTHENTICATIONS }) })

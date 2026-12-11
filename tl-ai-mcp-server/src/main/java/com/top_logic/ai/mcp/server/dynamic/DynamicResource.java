@@ -6,6 +6,7 @@
 package com.top_logic.ai.mcp.server.dynamic;
 
 import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 
 /**
  * Interface for dynamic MCP resources that can be registered with the MCP server.
@@ -22,8 +23,15 @@ import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
  * compute content.
  * </p>
  *
+ * <p>
+ * A dynamic resource is implemented in Java only: a script cannot create the
+ * {@link McpResourceTemplateDefinition} that {@link #createDefinition()} hands over. A resource
+ * whose content a TL-Script expression computes is a {@link ConfigurableResourceTemplate}.
+ * </p>
+ *
  * @author Bernhard Haumacher
  */
+@NoScriptImplementation
 public interface DynamicResource {
 
 	/**

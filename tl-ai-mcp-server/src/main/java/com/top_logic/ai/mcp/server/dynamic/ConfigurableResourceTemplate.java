@@ -22,6 +22,7 @@ import com.top_logic.ai.mcp.server.UriPattern;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.json.JSON;
@@ -33,18 +34,16 @@ import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 
 /**
- * Implementation of {@link DynamicResource} that uses TL-Script expressions to dynamically
- * generate resource content.
+ * A content that a client reads by an address and that a TL-Script expression computes.
  *
- * <p>
- * This class bridges the configuration-based resource template definition
- * ({@link ResourceTemplateConfig}) with the MCP server's resource handling mechanism.
- * It extracts parameters from the URI, passes them to the TL-Script expression,
- * and returns the computed content as an MCP resource.
- * </p>
+ * @implNote Implementation of {@link DynamicResource} that bridges the configuration-based resource
+ *           template definition ({@link ResourceTemplateConfig}) with the resource handling
+ *           mechanism of the MCP server. It extracts parameters from the URI, passes them to the
+ *           TL-Script expression, and returns the computed content as an MCP resource.
  *
  * @author Bernhard Haumacher
  */
+@Label("Resource")
 public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<ResourceTemplateConfig>
 		implements DynamicResource {
 

@@ -5,6 +5,10 @@
  */
 package com.top_logic.ai.mcp.server;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +51,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
@@ -61,12 +66,16 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.services.ServletContextService;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
+import com.top_logic.layout.form.values.edit.annotation.PropertyGroup;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
+import com.top_logic.service.openapi.server.authentication.apikey.APIKeyAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentications;
+import com.top_logic.service.openapi.server.authentication.oauth.ServerCredentials;
 import com.top_logic.ai.core.access.AccessTokenAuthentication;
 import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.access.EndpointAuthentication;
@@ -86,43 +95,41 @@ import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTrans
 import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 
 /**
- * TopLogic service that provides an MCP (Model Context Protocol) server for exposing
- * application-specific APIs to AI models via HTTP transport.
+ * Publishes tools, skills and resources of the application to external AI clients over the Model
+ * Context Protocol (MCP), at the address <code>/mcp</code> below the address of the application.
  *
- * <p>
- * This service initializes an MCP server during application startup using the MCP protocol
- * over HTTP and ensures proper cleanup during shutdown. The server can be configured through
- * the TopLogic application configuration.
- * </p>
+ * @implNote This service initializes an MCP server during application startup using the MCP protocol
+ *           over HTTP and ensures proper cleanup during shutdown.
  *
- * <p>
- * The service exposes HTTP endpoints (registered in web-fragment.xml under /mcp/*) that
- * implement the MCP protocol for bidirectional communication between AI clients and the
- * TopLogic application. Two MCP servers share the endpoint, both built from the same
- * {@link McpPublication}: a session-based one for the revisions up to 2025-11-25, which a client
- * opens with {@code initialize}, and a stateless one for the revision
- * {@value McpSchema#LATEST_PROTOCOL_VERSION}, which a client starts with {@code server/discover}.
- * {@link MCPTransportServlet} dispatches a request by the header
- * {@link MCPTransportServlet#isStatelessRequest(jakarta.servlet.http.HttpServletRequest) only the
- * stateless revision sends}. {@link McpAuthenticationFilter MCP authentication filter} guards that
- * path: it authenticates every request and opens the {@code TLContext} of the account it
- * resolved, which the protocol handlers then run in.
- * </p>
+ *           <p>
+ *           The service exposes HTTP endpoints (registered in web-fragment.xml under /mcp/*) that
+ *           implement the MCP protocol for bidirectional communication between AI clients and the
+ *           TopLogic application. Two MCP servers share the endpoint, both built from the same
+ *           {@link McpPublication}: a session-based one for the revisions up to 2025-11-25, which a
+ *           client opens with {@code initialize}, and a stateless one for the revision
+ *           {@value McpSchema#LATEST_PROTOCOL_VERSION}, which a client starts with
+ *           {@code server/discover}. {@link MCPTransportServlet} dispatches a request by the header
+ *           {@link MCPTransportServlet#isStatelessRequest(jakarta.servlet.http.HttpServletRequest)
+ *           only the stateless revision sends}. {@link McpAuthenticationFilter MCP authentication
+ *           filter} guards that path: it authenticates every request and opens the {@code TLContext}
+ *           of the account it resolved, which the protocol handlers then run in.
+ *           </p>
  *
- * <p>
- * <b>This service is switched off in the configuration this module ships</b>, and an application
- * that switches it on has to say who may reach it: {@code /mcp/*} serves no request it cannot
- * attribute to an account, and it accepts only the {@link Config#getAuthentications()
- * authentications} the application configures. Configure none and every request is refused. See
- * the developer article {@code ai/security/mcp-endpoint}. While the service is off,
- * {@code MCPTransportServlet} answers the whole {@code /mcp/*} path with 503.
- * </p>
+ *           <p>
+ *           <b>This service is switched off in the configuration this module ships</b>, and an
+ *           application that switches it on has to say who may reach it: {@code /mcp/*} serves no
+ *           request it cannot attribute to an account, and it accepts only the
+ *           {@link Config#getAuthentications() authentications} the application configures.
+ *           Configure none and every request is refused. See the developer article
+ *           {@code ai/security/mcp-endpoint}. While the service is off, {@code MCPTransportServlet}
+ *           answers the whole {@code /mcp/*} path with 503.
+ *           </p>
  *
- * <p>
- * The service uses {@link ServletContextService} to obtain the application's context path
- * at startup, ensuring that endpoint URLs sent to clients include the correct context path
- * regardless of the deployment configuration.
- * </p>
+ *           <p>
+ *           The service uses {@link ServletContextService} to obtain the application's context path
+ *           at startup, ensuring that endpoint URLs sent to clients include the correct context path
+ *           regardless of the deployment configuration.
+ *           </p>
  *
  * @author Bernhard Haumacher
  */
@@ -153,22 +160,35 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	public static final List<String> STATELESS_PROTOCOL_VERSIONS = List.of(McpSchema.LATEST_PROTOCOL_VERSION);
 
 	/**
+	 * What this server publishes to a connected client: tools, skills and resources. A tool or a
+	 * skill that is not listed here is not published.
+	 */
+	@PropertyGroup
+	@Label("Published content")
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface PublishedContentGroup {
+		// Pure marker.
+	}
+
+	/**
 	 * Configuration interface for {@link MCPServerService}.
 	 */
 	@DisplayOrder({
 		Config.SERVER_NAME,
-		Config.SERVER_VERSION,
-		Config.CARD_NAME,
 		Config.DESCRIPTION,
-		Config.KEEP_ALIVE_INTERVAL,
-		ServerAuthentications.AUTHENTICATIONS,
-		Config.SECRETS,
-		Config.ALLOWED_ORIGINS,
-		Config.ALLOWED_HOSTS,
 		Config.INSTRUCTIONS,
+		ServerAuthentications.AUTHENTICATIONS,
 		Config.EXPOSED_TOOLS,
 		Config.EXPOSED_SKILLS,
 		Config.DYNAMIC_RESOURCES,
+		Config.SECRETS,
+		Config.ALLOWED_ORIGINS,
+		Config.ALLOWED_HOSTS,
+		Config.KEEP_ALIVE_INTERVAL,
+		Config.SESSION_IDLE_TIMEOUT,
+		Config.SERVER_VERSION,
+		Config.CARD_NAME,
 	})
 	@DisplayInherited(DisplayStrategy.PREPEND)
 	public interface Config<I extends MCPServerService>
@@ -266,44 +286,47 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		String ALLOWED_HOSTS = "allowed-hosts";
 
 		/**
-		 * The name of the MCP server.
+		 * The name of this server, as a connected client displays it.
 		 */
 		@Name(SERVER_NAME)
+		@Label("Name")
 		@StringDefault("TopLogic MCP Server")
 		String getServerName();
 
 		/**
-		 * The version of the MCP server.
+		 * The version number that this server reports to a connected client. It has no effect on what
+		 * the server does.
 		 */
 		@Name(SERVER_VERSION)
+		@Advanced
 		@StringDefault("1.0.0")
 		String getServerVersion();
 
 		/**
-		 * The name of the server in its server card, in reverse-DNS form such as
-		 * {@code com.example/orders}.
+		 * The name under which a program finds this server, in the form
+		 * <code>com.example/orders</code>. Leave the field empty in the normal case: the name is then
+		 * derived from the address of the application.
 		 *
-		 * <p>
-		 * A namespace of letters, digits, dots and hyphens, a slash, and a name that may also contain
-		 * underscores. Other characters are replaced by a hyphen. Empty derives the name from the
-		 * URL of the application: its host name reversed, a slash and the last segment of its context
-		 * path ({@code mcp} for the root context), e.g. {@code de.haumacher.apps/ehome} for
-		 * {@code https://apps.haumacher.de/ehome}.
-		 * </p>
+		 * @implNote The name of the server in its server card, in reverse-DNS form: a namespace of
+		 *           letters, digits, dots and hyphens, a slash, and a name that may also contain
+		 *           underscores. Other characters are replaced by a hyphen. Empty derives the name from
+		 *           the URL of the application: its host name reversed, a slash and the last segment of
+		 *           its context path ({@code mcp} for the root context).
 		 *
 		 * @see McpServerCard
 		 */
 		@Name(CARD_NAME)
+		@Label("Technical name")
+		@Advanced
 		@Nullable
 		String getCardName();
 
 		/**
-		 * What the server offers, as its server card tells a client before it connects; at most 100
-		 * characters.
+		 * What this server offers, in one line. A client reads the text before it connects. At most
+		 * 100 characters, a longer text is cut off. Empty derives the text from the
+		 * {@link #getServerName() name}.
 		 *
-		 * <p>
-		 * Empty derives a description from the {@link #getServerName() server name}.
-		 * </p>
+		 * @implNote The description of the server in its server card.
 		 *
 		 * @see McpServerCard
 		 */
@@ -312,128 +335,122 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		String getDescription();
 
 		/**
-		 * Keep-alive interval in seconds: how often every MCP session is pinged.
+		 * How often, in seconds, the server checks whether the connected clients still answer. The
+		 * check also keeps a connection open through a proxy. The value 0 switches the check off;
+		 * {@link #getSessionIdleTimeout()} then has no effect.
 		 *
-		 * <p>
-		 * The ping keeps a client's event stream open through proxies, and finds the sessions that
-		 * no client answers for any more, see {@link #getSessionIdleTimeout()}. {@code 0} switches
-		 * both off.
-		 * </p>
-		 *
-		 * <p>Default: 30 seconds</p>
+		 * @implNote Every MCP session is pinged in this interval. The ping keeps the event stream of a
+		 *           client open through proxies, and finds the sessions that no client answers for
+		 *           any more.
 		 */
 		@Name(KEEP_ALIVE_INTERVAL)
+		@Advanced
 		@LongDefault(30)
 		long getKeepAliveInterval();
 
 		/**
-		 * How long, in seconds, a session that does not answer a ping stays after the last request
-		 * that named it.
+		 * After how many seconds without a request the server removes the session of a client that
+		 * does not answer the check. Such a client starts a new session with its next request.
 		 *
-		 * <p>
-		 * A client that sends its requests by {@code POST} and never opens the event stream cannot
-		 * answer a ping, and most such clients never delete their session. Such a session is removed
-		 * once it has not answered and no request named it for this long; its client is answered
-		 * {@code 404} next and starts a new session.
-		 * </p>
+		 * @implNote A client that sends its requests by {@code POST} and never opens the event stream
+		 *           cannot answer a ping, and most such clients never delete their session. Such a
+		 *           session is removed once it has not answered and no request named it for this
+		 *           long; its client is answered {@code 404} next and starts a new session.
 		 *
-		 * <p>Default: 1800 seconds (30 minutes)</p>
+		 * @see #getKeepAliveInterval()
 		 */
 		@Name(SESSION_IDLE_TIMEOUT)
+		@Advanced
 		@LongDefault(1800)
 		long getSessionIdleTimeout();
 
 		/**
-		 * List of configurable dynamic resources.
+		 * Contents that a client reads by an address, in addition to the resources that the server
+		 * always offers. An entry computes its content with a TL-Script expression, with the rights
+		 * of the signed-in person.
 		 *
-		 * <p>
-		 * Each resource is configured using the polymorphic configuration pattern, allowing
-		 * different implementations to provide MCP resources in different ways:
-		 * </p>
-		 * <ul>
-		 * <li>{@link ConfigurableResourceTemplate} - Uses TL-Script expressions to compute content</li>
-		 * <li>Future implementations can add other resource types (static, database-driven, etc.)</li>
-		 * </ul>
+		 * @implNote Each entry is the configuration of a {@link DynamicResource}. The only
+		 *           implementation is {@link ConfigurableResourceTemplate}.
 		 */
 		@Name(DYNAMIC_RESOURCES)
+		@Label("Resources")
+		@PublishedContentGroup
 		List<PolymorphicConfiguration<? extends DynamicResource>> getDynamicResources();
 
 		/**
-		 * How a caller of the MCP endpoint proves who it is.
+		 * Without an entry, every request is refused. An entry is one way to sign in at the address
+		 * <code>/mcp</code> below the address of the application. OAuth sign-in: the client opens the
+		 * login page in the browser, and the person chooses what to grant. Personal access token: a
+		 * person creates it in the settings and copies it into the client. The environment variable
+		 * <code>tl_mcp_server_enabled</code> switches the endpoint on.
 		 *
-		 * <p>
-		 * Configure at least one, or the endpoint refuses every request: it serves nothing it cannot
-		 * attribute to an account. A personal access token is one a person created for their own
-		 * account, an API key maps a key to a named account, and a bearer token is validated against
-		 * the authorization server the deployment runs. A caller may present any one of the
-		 * configured schemes.
-		 * </p>
-		 *
-		 * <p>
-		 * HTTP basic is not accepted: the service does not start with it, because it would put the
-		 * password of a person into a client configuration.
-		 * </p>
+		 * @implNote The endpoint serves nothing it cannot attribute to an account. A caller may
+		 *           present any one of the configured schemes. HTTP basic is not accepted: the
+		 *           service does not start with it, because it would put the password of a person
+		 *           into a client configuration. See the developer article
+		 *           {@code ai/security/mcp-endpoint}.
 		 */
 		@Override
-		@DisplayMinimized
 		Map<String, ServerAuthentication.Config<?>> getAuthentications();
 
 		/**
-		 * The secrets the configured authentications check a caller against.
+		 * Needed only for the authentications of the kinds {@link APIKeyAuthentication} and
+		 * {@link ServerCredentials}: the key that such an authentication checks a client against. The
+		 * other kinds need no entry here.
 		 *
-		 * <p>
-		 * Each secret names the domain of the authentication it belongs to. A secret must name the
-		 * account the request then acts as: this endpoint never processes a request in system
-		 * context, so a secret without an account is refused at request time.
-		 * </p>
+		 * @implNote Each secret names the domain of the authentication it belongs to. An API key must
+		 *           name the account the request then acts as: this endpoint never processes a
+		 *           request in system context, so a key without an account is refused at request
+		 *           time.
 		 */
 		@Name(SECRETS)
+		@Label("Stored keys")
+		@Advanced
 		@DisplayMinimized
 		List<EndpointSecret> getSecrets();
 
 		/**
-		 * The tools of the application an MCP client sees and may call.
+		 * The tools of the application that a connected client may call. A tool that is not listed
+		 * here is unknown to a client. A tool that changes data (for example a tool that runs a change
+		 * script) lets a client change data, within the rights of the signed-in person.
 		 *
-		 * <p>
-		 * Nothing is published that is not listed here, so an empty list publishes no tool. An entry
-		 * names a single tool - and may give it the name, title and description an external model
-		 * reads - or a whole tool group. A tool that is not listed is unknown to an MCP client. A
-		 * listed tool is still authorized per call against the caller's roles and the tool groups its
-		 * credential grants, and a caller sees in {@code tools/list} only the listed tools it may
-		 * call.
-		 * </p>
+		 * @implNote An entry names a single tool - and may give it the name, title and description an
+		 *           external model reads - or a whole tool group. A listed tool is still authorized
+		 *           per call against the roles of the caller and the tool groups its credential
+		 *           grants, and a caller sees in {@code tools/list} only the listed tools it may
+		 *           call.
 		 */
 		@Name(EXPOSED_TOOLS)
+		@Label("Tools")
+		@PublishedContentGroup
 		@EntryTag("exposed-tool")
 		List<ExposedTool> getExposedTools();
 
 		/**
-		 * The skills of the application an MCP client may read: instructions for working with the
-		 * published tools.
+		 * The skills that a connected client may read: instructions for working with the published
+		 * tools. A skill that is not listed here is not published. A skill that uses a tool that is
+		 * not published is not offered.
 		 *
-		 * <p>
-		 * Nothing is published that is not listed here. A listed skill is served as the file
-		 * {@code skill://<name>/SKILL.md}, listed by the Skills extension of the MCP protocol and named
-		 * in the instructions of the server. A skill is read anew for every request, so a change to it
-		 * reaches the clients without a restart. A skill that uses a tool not listed in the published
-		 * tools is not offered, because a client must not get instructions for a tool it does not have.
-		 * Naming a skill the application does not have stops the start of the service.
-		 * </p>
+		 * @implNote A listed skill is served as the file {@code skill://<name>/SKILL.md}, listed by
+		 *           the Skills extension of the MCP protocol and named in the instructions of the
+		 *           server. A skill is read anew for every request, so a change to it reaches the
+		 *           clients without a restart. Naming a skill the application does not have stops the
+		 *           start of the service.
 		 */
 		@Name(EXPOSED_SKILLS)
+		@Label("Skills")
+		@PublishedContentGroup
 		@EntryTag("exposed-skill")
 		List<ExposedSkill> getExposedSkills();
 
 		/**
-		 * What an MCP client is told about this server when it connects.
+		 * What a client learns about this server when it connects; the client hands the text to its AI
+		 * model. Describe what the application is and which tool serves which purpose. Empty sends no
+		 * instructions.
 		 *
-		 * <p>
-		 * Sent in the answer to {@code initialize} and to {@code server/discover}; clients put it in
-		 * front of their model. Say what
-		 * the application is, which published tool to use for what, and how its identifiers look.
-		 * Empty sends no instructions. If skills are published, a list of them is appended, naming the
-		 * file of each and asking to read it before using its tools.
-		 * </p>
+		 * @implNote Sent in the answer to {@code initialize} and to {@code server/discover}. If skills
+		 *           are published, a list of them is appended, naming the file of each and asking to
+		 *           read it before using its tools.
 		 */
 		@Name(INSTRUCTIONS)
 		@Nullable
@@ -441,30 +458,32 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		String getInstructions();
 
 		/**
-		 * The origins a browser may call this endpoint from, for example
-		 * {@code https://app.example.com} or {@code http://localhost:*}.
+		 * Empty: no web page may call this server. Programs such as command-line and desktop clients
+		 * are not affected. To admit web pages, enter their addresses separated by commas, for
+		 * example <code>https://app.example.com</code>. The ending <code>:*</code> stands for any
+		 * port.
 		 *
-		 * <p>
-		 * A request that carries an {@code Origin} header not in this list is refused with 403, which
-		 * is what stops a web page from reaching the endpoint through DNS rebinding. A request without
-		 * an {@code Origin} header - every command-line and desktop client - is not affected. Empty
-		 * refuses every request that carries an {@code Origin}. {@code :*} matches any port.
-		 * </p>
+		 * @implNote A request that carries an {@code Origin} header not in this list is refused with
+		 *           403, which is what stops a web page from reaching the endpoint through DNS
+		 *           rebinding. A request without an {@code Origin} header is not affected.
 		 */
 		@Name(ALLOWED_ORIGINS)
+		@Label("Allowed browser origins")
+		@Advanced
 		@Format(CommaSeparatedStrings.class)
 		List<String> getAllowedOrigins();
 
 		/**
-		 * The host names this endpoint answers to, for example {@code mcp.example.com} or
-		 * {@code localhost:*}.
+		 * Empty: the server answers under every host name. To restrict it, enter the host names
+		 * separated by commas, for example <code>mcp.example.com</code>. The ending <code>:*</code>
+		 * stands for any port. A request to another host name is refused.
 		 *
-		 * <p>
-		 * When set, a request whose {@code Host} header is not in this list is refused with 421.
-		 * Empty checks no {@code Host}. {@code :*} matches any port.
-		 * </p>
+		 * @implNote When set, a request whose {@code Host} header is not in this list is refused with
+		 *           421.
 		 */
 		@Name(ALLOWED_HOSTS)
+		@Label("Allowed host names")
+		@Advanced
 		@Format(CommaSeparatedStrings.class)
 		List<String> getAllowedHosts();
 	}

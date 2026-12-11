@@ -7,18 +7,22 @@ package com.top_logic.ai.mcp.server.skills;
 
 import com.top_logic.ai.core.agent.SkillRef;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.form.values.edit.annotation.TitleProperty;
 
 /**
- * One skill of the application the MCP server publishes.
+ * A skill of the application that the MCP server publishes.
  *
  * @see McpSkillExposure
  */
+@Label("Published skill")
+@TitleProperty(name = ExposedSkill.SKILL)
 @DisplayOrder({
 	ExposedSkill.SKILL,
 	ExposedSkill.NAME,
@@ -48,12 +52,10 @@ public interface ExposedSkill extends ConfigurationItem {
 	String DESCRIPTION = "description";
 
 	/**
-	 * The skill to publish, by its name in the application.
+	 * The skill to publish. A change to the skill reaches the clients without a restart.
 	 *
-	 * <p>
-	 * A configured skill or one stored in the application. The skill is read anew for every request,
-	 * so a change to it reaches the MCP clients without a restart.
-	 * </p>
+	 * @implNote A configured skill or one stored in the application, by its name in the application.
+	 *           The skill is read anew for every request.
 	 */
 	@Name(SKILL)
 	@Mandatory
@@ -66,13 +68,13 @@ public interface ExposedSkill extends ConfigurationItem {
 	void setSkill(String value);
 
 	/**
-	 * The name an MCP client knows the skill by.
+	 * The name by which a client knows the skill: at most 64 characters of lower-case letters, digits
+	 * and single hyphens, for example <code>my-report</code>. Empty derives the name from the name of
+	 * the skill in the application.
 	 *
-	 * <p>
-	 * At most 64 characters out of lower-case letters, digits and single hyphens, neither first nor
-	 * last, as the Agent Skills specification requires. Empty derives the name from the skill's name
-	 * in the application: {@code myReport} becomes {@code my-report}.
-	 * </p>
+	 * @implNote A hyphen is neither the first nor the last character, as the Agent Skills
+	 *           specification requires. The derived name of the skill {@code myReport} is
+	 *           {@code my-report}.
 	 */
 	@Name(NAME)
 	@Nullable
@@ -84,14 +86,12 @@ public interface ExposedSkill extends ConfigurationItem {
 	void setName(String value);
 
 	/**
-	 * What the skill does and when to use it, written for an external model; at most 1024
-	 * characters.
+	 * What the skill does and when to use it, written for the AI model of the client; at most 1024
+	 * characters. Empty uses the own description of the skill, which is written for the agents of the
+	 * application.
 	 *
-	 * <p>
-	 * Empty means the skill's own description, which is written for the application's own agents and
-	 * may refer to things an external model does not have, such as other skills or tools by their
-	 * internal names.
-	 * </p>
+	 * @implNote The own description of a skill may refer to things an external model does not have,
+	 *           such as other skills or tools by their internal names.
 	 */
 	@Name(DESCRIPTION)
 	@Nullable

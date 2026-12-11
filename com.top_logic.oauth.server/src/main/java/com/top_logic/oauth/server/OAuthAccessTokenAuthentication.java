@@ -19,6 +19,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.func.misc.AlwaysFalse;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.service.openapi.common.authentication.SecretConfiguration;
 import com.top_logic.service.openapi.common.document.SecuritySchemeObject;
 import com.top_logic.service.openapi.common.util.OpenAPIConfigs;
@@ -27,22 +28,23 @@ import com.top_logic.service.openapi.server.authentication.conf.EndpointCredenti
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
 
 /**
- * Authenticates a caller by an access token of the application's own
- * {@link OAuthAuthorizationServer}, sent in the header <code>Authorization: Bearer</code>.
+ * The client opens the login page of the application in the browser. The person signs in and
+ * chooses what the client may do; a request of the client then acts as that person. Nothing is
+ * copied into the client, and this kind needs no stored key.
  *
- * <p>
- * The request acts as the person who authorized the client. A token is accepted only at the
- * {@link Config#getResource() resource} it was issued for, so that a token a client obtained for
- * one endpoint cannot be replayed at another. See the developer article <code>oauth-server</code>.
- * </p>
+ * @implNote Authenticates a caller by an access token of the {@link OAuthAuthorizationServer} of
+ *           the application, sent in the header <code>Authorization: Bearer</code>. A token is
+ *           accepted only at the {@link Config#getResource() resource} it was issued for, so that a
+ *           token a client obtained for one endpoint cannot be replayed at another. See the
+ *           developer article <code>oauth-server</code>.
  *
- * <p>
- * A client needs no configured credential: a refusal names the protected resource metadata of the
- * endpoint ({@link ProtectedResources}), from which the client learns the authorization server and
- * signs the person in.
- * </p>
+ *           <p>
+ *           A client needs no configured credential: a refusal names the protected resource
+ *           metadata of the endpoint ({@link ProtectedResources}), from which the client learns the
+ *           authorization server and signs the person in.
+ *           </p>
  */
-@Label("OAuth access token of this application")
+@Label("OAuth sign-in")
 public class OAuthAccessTokenAuthentication
 		extends AbstractConfiguredInstance<OAuthAccessTokenAuthentication.Config<?>>
 		implements ServerAuthentication<OAuthAccessTokenAuthentication.Config<?>>, EndpointCredential.Provider {
@@ -59,16 +61,18 @@ public class OAuthAccessTokenAuthentication
 		String RESOURCE = "resource";
 
 		/**
-		 * The resource (RFC 8707) the guarded endpoint is, which a token must have been issued
-		 * for.
+		 * The path of the endpoint that this sign-in protects, below the address of the application
+		 * and with a leading slash, for example <code>/mcp</code>. A sign-in is valid for this path
+		 * only.
 		 *
-		 * <p>
-		 * Either an absolute URI, or a path relative to the application's context path starting
-		 * with a slash, e.g. <code>/mcp</code>, which is resolved against the application URL as
-		 * the request reaches it.
-		 * </p>
+		 * @implNote The resource (RFC 8707) the guarded endpoint is, which a token must have been
+		 *           issued for: either an absolute URI, or a path relative to the context path of
+		 *           the application, which is resolved against the application URL as the request
+		 *           reaches it. The form displays the property outside the group of the
+		 *           {@link Advanced} properties, because it is {@link Mandatory}.
 		 */
 		@Name(RESOURCE)
+		@Label("Protected path")
 		@Mandatory
 		String getResource();
 
@@ -78,17 +82,19 @@ public class OAuthAccessTokenAuthentication
 		String SCOPE_PREFIX = "scope-prefix";
 
 		/**
-		 * The scopes a client may be granted at the resource: the access token permissions whose
-		 * names start with this prefix.
+		 * Which permissions the person can grant to the client when signing in: the permissions
+		 * whose technical names start with this text. Empty: the person has no choice, and the
+		 * client gets none of these permissions.
 		 *
-		 * <p>
-		 * The person who signs a client in chooses on the consent page which of them the client may
-		 * use, among those available to their account, preselected as the permissions say. The
-		 * endpoint receives the chosen scopes with every request. Empty for a resource without
-		 * scopes: its consent page offers no choice, and its grants carry no scope.
-		 * </p>
+		 * @implNote The scopes a client may be granted at the resource are the access token
+		 *           permissions whose names start with this prefix. The person who signs a client
+		 *           in chooses on the consent page which of them the client may use, among those
+		 *           available to their account, preselected as the permissions say. The endpoint
+		 *           receives the chosen scopes with every request. A grant of a resource without
+		 *           scopes carries no scope.
 		 */
 		@Name(SCOPE_PREFIX)
+		@Advanced
 		@Nullable
 		String getScopePrefix();
 

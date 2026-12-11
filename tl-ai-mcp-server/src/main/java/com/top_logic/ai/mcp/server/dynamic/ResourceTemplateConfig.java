@@ -8,6 +8,7 @@ package com.top_logic.ai.mcp.server.dynamic;
 import java.util.Map;
 
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
@@ -32,7 +33,7 @@ import com.top_logic.model.search.expr.config.dom.Expr;
  * Example configuration:
  * </p>
  * <pre>
- * &lt;resource-template class="com.top_logic.ai.mcp.server.ConfigurableResourceTemplate"
+ * &lt;resource-template class="com.top_logic.ai.mcp.server.dynamic.ConfigurableResourceTemplate"
  *     uri-template="myapp://data/{itemId}"
  *     name="item-data-{itemId}"
  *     title="Item Data"
@@ -101,51 +102,36 @@ public interface ResourceTemplateConfig extends PolymorphicConfiguration<Configu
 	String CONTENT = "content";
 
 	/**
-	 * URI template with parameter placeholders.
+	 * The address by which a client reads the resource. A part in curly braces is a parameter that
+	 * the client fills in. Example: <code>myapp://data/{itemId}</code>
 	 *
-	 * <p>
-	 * The template uses the format {@code scheme://path/{param1}/{param2}} where parameters
-	 * are enclosed in curly braces. These parameters will be extracted from the URI and passed
-	 * to the TL-Script expression.
-	 * </p>
-	 *
-	 * <p>
-	 * Example: {@code "myapp://data/{itemId}"}
-	 * </p>
+	 * @implNote A URI template. The parameters are extracted from the URI of a request and passed
+	 *           to the {@link #getContent() content expression}.
 	 */
 	@Name(URI_TEMPLATE)
+	@Label("Address")
 	@Mandatory
 	String getUriTemplate();
 
 	/**
-	 * Resource name template.
-	 *
-	 * <p>
-	 * Can include parameter placeholders like {@code "item-data-{itemId}"} which will be
-	 * replaced with actual values from the URI.
-	 * </p>
+	 * The name of the resource that a client displays. It can contain the parameters of the
+	 * {@link #getUriTemplate() address}. Example: <code>item-{itemId}</code>
 	 */
 	@Name(NAME)
 	@Mandatory
 	String getName();
 
 	/**
-	 * Human-readable title for the resource.
-	 *
-	 * <p>
-	 * This is displayed to users/agents browsing available resources.
-	 * </p>
+	 * The title of the resource that a person reads in the client. Empty: the client displays the
+	 * {@link #getName() name}.
 	 */
 	@Name(TITLE)
 	@Nullable
 	String getTitle();
 
 	/**
-	 * Description of what this resource provides.
-	 *
-	 * <p>
-	 * Should explain what data the resource returns and what parameters it expects.
-	 * </p>
+	 * What the resource contains and which parameters it expects, written for the AI model of the
+	 * client.
 	 */
 	@Name(DESCRIPTION)
 	@Nullable
@@ -153,81 +139,57 @@ public interface ResourceTemplateConfig extends PolymorphicConfiguration<Configu
 	String getDescription();
 
 	/**
-	 * MIME type of the resource content.
-	 *
-	 * <p>
-	 * Common values:
-	 * </p>
-	 * <ul>
-	 * <li>{@code "application/json"} - JSON data</li>
-	 * <li>{@code "text/plain"} - Plain text</li>
-	 * <li>{@code "text/html"} - HTML content</li>
-	 * <li>{@code "text/markdown"} - Markdown content</li>
-	 * </ul>
+	 * The format of the content, for example <code>application/json</code>, <code>text/plain</code>
+	 * or <code>text/markdown</code>. Empty derives the format from the result of the
+	 * {@link #getContent() content expression}.
 	 */
 	@Name(MIME_TYPE)
 	@Nullable
 	String getMimeType();
 
 	/**
-	 * TL-Script expression to compute the resource content.
+	 * The TL-Script expression that computes the content, with the rights of the signed-in person.
+	 * The parameters of the {@link #getUriTemplate() address} are variables of the expression: the
+	 * expression reads the parameter <code>itemId</code> as <code>$itemId</code>.
 	 *
-	 * <p>
-	 * The expression has access to parameters extracted from the URI template as implicit
-	 * variables. The expression is automatically wrapped in a function that declares parameters
-	 * matching the URI template parameter names, making them available within the expression.
-	 * </p>
+	 * @implNote The expression is wrapped in a function that declares parameters matching the
+	 *           parameter names of the URI template. If the URI template is
+	 *           <code>myapp://item/{itemId}/version/{version}</code> and a request comes for
+	 *           <code>myapp://item/12345/version/v2</code>, the expression is executed as if wrapped
+	 *           in <code>itemId -&gt; version -&gt; expression</code>, where <code>$itemId</code> has
+	 *           the value <code>"12345"</code> and <code>$version</code> the value
+	 *           <code>"v2"</code>.
 	 *
-	 * <p>
-	 * For example, if the URI template is {@code "myapp://item/{itemId}/version/{version}"}
-	 * and a request comes for {@code "myapp://item/12345/version/v2"}, the expression is
-	 * executed as if wrapped in: {@code itemId -> version -> yourExpression}, where
-	 * {@code $itemId} has value {@code "12345"} and {@code $version} has value {@code "v2"}.
-	 * </p>
+	 *           <p>
+	 *           The expression can return different types, which are handled as follows:
+	 *           </p>
+	 *           <ul>
+	 *           <li>{@link java.util.Collection} - Each element is converted to a separate
+	 *           {@link com.top_logic.ai.mcp.server.publication.McpResourceContents resource contents}
+	 *           item in the result list, allowing a single resource template to return multiple
+	 *           resource contents</li>
+	 *           <li>{@link com.top_logic.basic.io.binary.BinaryDataSource} - Content type is checked:
+	 *           text-based types (e.g., {@code text/*}, {@code application/json},
+	 *           {@code application/xml}) are served as text, while binary types (e.g.,
+	 *           {@code application/pdf}, {@code image/*}) are base64-encoded and served as blob</li>
+	 *           <li>{@link Map} - Serialized as JSON with {@code application/json} content type</li>
+	 *           <li>{@link com.top_logic.base.services.simpleajax.HTMLFragment} - Rendered to HTML
+	 *           string with {@code text/html} content type</li>
+	 *           <li>Any other value - Converted to string using {@code toString()} with
+	 *           {@code text/plain} content type</li>
+	 *           </ul>
 	 *
-	 * <p>
-	 * The expression can return different types, which are handled as follows:
-	 * </p>
-	 * <ul>
-	 * <li>{@link java.util.Collection} - Each element is converted to a separate
-	 * {@link com.top_logic.ai.mcp.server.publication.McpResourceContents resource contents} item in the result list,
-	 * allowing a single resource template to return multiple resource contents</li>
-	 * <li>{@link com.top_logic.basic.io.binary.BinaryDataSource} - Content type is checked:
-	 * text-based types (e.g., {@code text/*}, {@code application/json}, {@code application/xml})
-	 * are served as text, while binary types (e.g., {@code application/pdf}, {@code image/*})
-	 * are base64-encoded and served as blob</li>
-	 * <li>{@link Map} - Serialized as JSON with {@code application/json} content type</li>
-	 * <li>{@link com.top_logic.base.services.simpleajax.HTMLFragment} - Rendered to HTML string
-	 * with {@code text/html} content type</li>
-	 * <li>Any other value - Converted to string using {@code toString()} with
-	 * {@code text/plain} content type</li>
-	 * </ul>
+	 *           <p>
+	 *           A MIME type that is configured with {@link #getMimeType()} overrides the default
+	 *           content type for the return type.
+	 *           </p>
 	 *
-	 * <p>
-	 * If a MIME type is explicitly configured via {@link #getMimeType()}, it overrides the
-	 * default content type for the return type.
-	 * </p>
+	 *           <p>
+	 *           Example that returns a map, which is serialized as JSON:
+	 *           </p>
 	 *
-	 * <p>
-	 * Example for single parameter (URI template: {@code "myapp://item/{itemId}"}):
-	 * </p>
-	 * <pre>
-	 * $myService.getItem($itemId).toJson()
-	 * </pre>
-	 *
-	 * <p>
-	 * Example for multiple parameters (URI template:
-	 * {@code "myapp://item/{itemId}/version/{version}"}):
-	 * </p>
-	 * <pre>
-	 * $myService.getItem($itemId, $version).toJson()
-	 * </pre>
-	 *
-	 * <p>
-	 * Example returning a Map (will be serialized as JSON):
-	 * </p>
-	 * <pre>
-	 * map("id" -> $itemId, "data" -> $myService.getItem($itemId))
+	 *           <pre>
+	 * map("id" -&gt; $itemId, "data" -&gt; $myService.getItem($itemId))
 	 * </pre>
 	 */
 	@Name(CONTENT)

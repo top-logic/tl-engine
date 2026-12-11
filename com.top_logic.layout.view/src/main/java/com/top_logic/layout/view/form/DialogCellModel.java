@@ -5,7 +5,15 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+import com.top_logic.element.model.copy.CopyOperation;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 
 /**
@@ -82,6 +90,64 @@ public class DialogCellModel extends AttributeFieldModel {
 	@Override
 	protected Object readValue() {
 		return _level.current(super.readValue());
+	}
+
+	/**
+	 * Whether the attribute of this field is a composition, whose values are the parts of the row.
+	 */
+	public boolean isComposition() {
+		return AttributeOptions.isComposition(getPart());
+	}
+
+	/**
+	 * A copy of the given parts for the row of this field, as a value of the field: each part is
+	 * copied with the parts nested in it, see {@link CopyOperation}.
+	 *
+	 * <p>
+	 * Only for the field of a {@link #isComposition() composition}. The copies are new (transient)
+	 * objects, created in the buffer of the row for the composition of this field. Set as value of
+	 * the field, they replace the parts of the row as the parts a user creates in the dialog of the
+	 * composition do: they are stored as parts of the row when the form is saved, and the former
+	 * parts of the row are deleted; they are dropped when the edit is cancelled. A reference within
+	 * the copied parts to another copied part refers to its copy.
+	 * </p>
+	 *
+	 * <p>
+	 * The parts are copied as they are edited on the {@link #getLevel() level} of the row: a part
+	 * that is edited in a buffer of the level - a part changed in the dialog of the composition, a
+	 * part that is a row of the same table - is copied with the values of the buffer, also where it
+	 * is nested in another part, see {@link CopyOperation#setValueSource(java.util.function.Function)}.
+	 * Like a read in TL-Script, an attribute of a stored part the current user may not read is
+	 * copied as empty value.
+	 * </p>
+	 *
+	 * @param parts
+	 *        The parts to copy: a collection of parts, a single part, or {@code null}.
+	 * @return The copies, in the form of the given value: a list or a set of copies, a single copy,
+	 *         or {@code null}.
+	 */
+	public Object copyParts(Object parts) {
+		CopyOperation operation = CopyOperation.initial()
+			.setTransient(Boolean.TRUE)
+			.withSecurity(Boolean.TRUE)
+			.setValueSource(_level::current);
+		operation.setContext((TLObject) getObject(), (TLReference) getPart());
+		Object result;
+		if (parts instanceof Collection<?> collection) {
+			List<Object> copies = new ArrayList<>(collection.size());
+			for (Object part : collection) {
+				copies.add(copyPart(operation, part));
+			}
+			result = collection instanceof Set<?> ? new LinkedHashSet<>(copies) : copies;
+		} else {
+			result = copyPart(operation, parts);
+		}
+		operation.finish();
+		return result;
+	}
+
+	private static Object copyPart(CopyOperation operation, Object part) {
+		return part instanceof TLObject object ? operation.copyReference(object) : part;
 	}
 
 }

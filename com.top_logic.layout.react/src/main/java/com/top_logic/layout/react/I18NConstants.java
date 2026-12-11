@@ -1211,6 +1211,18 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_CANCEL_SAVE;
 
 	/**
+	 * @en Transfer the value to the selected rows ({0})
+	 */
+	@CustomKey("js.table.transferValue")
+	public static ResKey JS_TABLE_TRANSFER_VALUE;
+
+	/**
+	 * @en Select the rows to transfer the value to
+	 */
+	@CustomKey("js.table.transferNoTargets")
+	public static ResKey JS_TABLE_TRANSFER_NO_TARGETS;
+
+	/**
 	 * @en {0,choice,0#No rows|1#1 row|2#{0} rows}
 	 */
 	public static ResKey1 TABLE_ROW_COUNT__COUNT;

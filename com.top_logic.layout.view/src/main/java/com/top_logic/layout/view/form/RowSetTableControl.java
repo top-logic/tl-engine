@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,6 +27,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.LabelDescription;
 import com.top_logic.layout.react.ReactContext;
@@ -56,6 +58,7 @@ import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ObservingChannels;
@@ -175,6 +178,12 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	/** Name of the {@link #getRemoveSelectedRowsCommand() command removing the selected rows}. */
 	public static final String COMMAND_REMOVE_SELECTED_ROWS = "tableRemoveSelectedRows";
+
+	/**
+	 * Name of the {@link #getTransferValuesCommand() command switching the transfer of values} on
+	 * and off.
+	 */
+	public static final String COMMAND_TRANSFER_VALUES = "tableTransferValues";
 
 	/** Panel state: the validation error of the bound attribute, or {@code null}. */
 	private static final String ERROR_MESSAGE = "errorMessage";
@@ -348,6 +357,35 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	/** The command removing the selected rows, see {@link #getRemoveSelectedRowsCommand()}. */
 	private SimpleCommandModel _removeSelectedRowsCommand;
 
+	/** The command switching the transfer of values on and off, see {@link #getTransferValuesCommand()}. */
+	private SimpleCommandModel _transferValuesCommand;
+
+	/** Whether values are transferred, see {@link #getTransferValuesCommand()}. */
+	private boolean _valueTransfer;
+
+	/**
+	 * Offers the transfer of values in the cells of the table and transfers them, while values
+	 * are transferred.
+	 */
+	private final TableViewControl.ValueTransferHandler<TLObject> _valueTransferHandler =
+		new TableViewControl.ValueTransferHandler<>() {
+			@Override
+			public boolean offersTransfer(TLObject row, String column) {
+				return transferableModel(row, column) != null;
+			}
+
+			@Override
+			public void transferValue(TLObject row, String column) {
+				RowSetTableControl.this.transferValue(row, column);
+			}
+		};
+
+	/**
+	 * The keys of the rows selected when the {@link #getTransferValuesCommand() transfer of values}
+	 * was switched on, selected again when it is switched off.
+	 */
+	private final Set<Object> _selectionBeforeTransfer = new LinkedHashSet<>();
+
 	/** The panel toolbar holding the row commands, or {@code null} if it shows none. */
 	private ReactToolbarControl _toolbar;
 
@@ -492,6 +530,15 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			.setPlacement(CommandPlacement.TOOLBAR)
 			.setVisible(this::offersSelectedRowsRemoval)
 			.setExecutable(() -> offersSelectedRowsRemoval() && !_selectedKeys.isEmpty() && selectionRemovable());
+		_transferValuesCommand = SimpleCommandModel.create(COMMAND_TRANSFER_VALUES,
+			Resources.getInstance().getString(I18NConstants.TABLE_TRANSFER_VALUES),
+			context -> setValueTransfer(!_valueTransfer))
+			.setTooltip(Resources.getInstance().getString(I18NConstants.TABLE_TRANSFER_VALUES.tooltip()))
+			.setImage(Icons.TABLE_TRANSFER_VALUES)
+			.setPlacement(CommandPlacement.TOOLBAR)
+			.setToggle(true)
+			.setActive(() -> _valueTransfer)
+			.setVisible(this::offersValueTransfer);
 
 		// Row-set tables should span the full form row.
 		putState("fullLine", Boolean.TRUE);
@@ -1182,6 +1229,227 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		return true;
 	}
 
+	/**
+	 * The command switching the transfer of values on and off.
+	 *
+	 * <p>
+	 * The command is offered while all rows of the table are edited at the same time: in a table
+	 * edited in a form under the {@link RowEditPolicy#ALL} policy, while the rows may be changed. A
+	 * table editing its rows one by one does not offer it. Like the {@link #getAddRowCommand()
+	 * add-row command}, a {@link #setFramed framed} table shows it in its own toolbar, the creator
+	 * of a frameless table offers it through the enclosing command scope.
+	 * </p>
+	 *
+	 * <p>
+	 * While the transfer is switched on, the selected rows are the rows a value is transferred to:
+	 * </p>
+	 * <ul>
+	 * <li>The table lets the user select any number of rows, whatever its configured
+	 * {@link #setSelectionMode(SelectionMode) selection mode}, and focusing an input of a row does
+	 * not select the row.</li>
+	 * <li>The selection of the table is decoupled from its {@link #setSelectionChannel(ViewChannel)
+	 * selection channel}: the channel keeps the value it had when the transfer was switched on, so
+	 * that what displays the selected object stays with it. When the transfer is switched off, the
+	 * table returns to its configured selection mode, selects the rows selected before the
+	 * transfer was switched on, and is bound to the channel again.</li>
+	 * <li>The table transfers the value of a cell on request of the user, see
+	 * {@link TableViewControl#CMD_TRANSFER_VALUE}: the value of the cell is set into the same column
+	 * of the selected rows the filter lets pass, except the row of the cell itself, as if the user
+	 * entered it there. A cell of a selected row that cannot be edited in its row, or whose options
+	 * do not contain the value, keeps its value; the user is told how many cells were set and how
+	 * many were skipped. A row checks the transferred value as an entered one, its errors are shown
+	 * at its cell.</li>
+	 * <li>A cell of a composition transfers its parts as they are edited: each row the value is
+	 * transferred to gets a copy of its own of the parts, with the parts nested in them, which
+	 * replaces the parts of the row, see {@link DialogCellModel#copyParts(Object)}.</li>
+	 * </ul>
+	 *
+	 * <p>
+	 * The transfer changes the edited values only: they are saved with the form, and discarded
+	 * with it. The transfer ends when the form leaves edit mode.
+	 * </p>
+	 */
+	public CommandModel getTransferValuesCommand() {
+		return _transferValuesCommand;
+	}
+
+	/**
+	 * Whether the table offers the {@link #getTransferValuesCommand() transfer of values}: all rows
+	 * of the table are edited at the same time.
+	 */
+	public boolean offersValueTransfer() {
+		return _rowEdit == null && _policy == RowEditPolicy.ALL && isEditable();
+	}
+
+	/**
+	 * Switches the {@link #getTransferValuesCommand() transfer of values} on or off.
+	 */
+	private void setValueTransfer(boolean on) {
+		if (on == _valueTransfer || (on && !offersValueTransfer())) {
+			return;
+		}
+		TableViewControl<TLObject> table = _tableControl;
+		if (on) {
+			_selectionBeforeTransfer.addAll(_selectedKeys);
+			_valueTransfer = true;
+			if (table != null) {
+				_arrangement.unbindSelection();
+				table.setSelectOnEditorFocus(false);
+				table.setSelectionMode(SelectionMode.MULTI);
+				table.setValueTransferHandler(_valueTransferHandler);
+			}
+		} else {
+			List<Object> before = new ArrayList<>(_selectionBeforeTransfer);
+			endValueTransfer();
+			if (table != null) {
+				table.setValueTransferHandler(null);
+				table.selectRows(before);
+				table.setSelectionMode(_selectionMode);
+				table.setSelectOnEditorFocus(_policy == RowEditPolicy.ALL);
+				_arrangement.bindSelection(table, _selectionChannel);
+			}
+		}
+		_transferValuesCommand.fireStateChanged();
+	}
+
+	/**
+	 * Switches the {@link #getTransferValuesCommand() transfer of values} off without touching
+	 * the table: the rows selected before it was switched on become the selected rows of this
+	 * control.
+	 */
+	private void endValueTransfer() {
+		_valueTransfer = false;
+		_selectedKeys.clear();
+		_selectedKeys.addAll(_selectionBeforeTransfer);
+		_selectionBeforeTransfer.clear();
+	}
+
+	/**
+	 * Sets the value of the given cell into the same column of the selected rows, see
+	 * {@link #getTransferValuesCommand()}.
+	 *
+	 * @param source
+	 *        The row of the cell.
+	 * @param column
+	 *        The name of the column of the cell.
+	 */
+	private void transferValue(TLObject source, String column) {
+		BoundFieldModel sourceModel = transferableModel(source, column);
+		if (sourceModel == null) {
+			return;
+		}
+		RowSetEditSession session = session();
+		ColumnSetup setup = dataSetup(column);
+		Object value = sourceModel.getValue();
+		int set = 0;
+		int skipped = 0;
+		for (TLObject target : transferTargets(source)) {
+			BoundFieldModel targetModel = session.cellModel(target, setup);
+			if (accepts(targetModel, value)) {
+				targetModel.setValue(copy(targetModel, value));
+				set++;
+			} else {
+				skipped++;
+			}
+		}
+		if (set + skipped > 0) {
+			ViewMessages.info(_context, I18NConstants.TABLE_VALUES_TRANSFERRED__SET_SKIPPED.fill(set, skipped));
+		}
+	}
+
+	/**
+	 * The field model of the given cell while values are transferred and the cell can transfer
+	 * its value, see {@link #isTransferable(BoundFieldModel)}; {@code null} otherwise.
+	 */
+	private BoundFieldModel transferableModel(TLObject row, String column) {
+		RowSetEditSession session = session();
+		ColumnSetup setup = dataSetup(column);
+		if (!_valueTransfer || session == null || setup == null) {
+			return null;
+		}
+		BoundFieldModel model = session.cellModel(row, setup);
+		return isTransferable(model) ? model : null;
+	}
+
+	/**
+	 * Whether the value of a cell with the given field model can be transferred to other rows, or a
+	 * value transferred to it: the column offers the edit of the cell in its row, and the value is
+	 * changed as the user enters it.
+	 *
+	 * @param model
+	 *        The field model of the cell, see {@link RowSetEditSession#cellModel(TLObject, ColumnSetup)};
+	 *        {@code null} where the cell cannot be edited.
+	 */
+	private static boolean isTransferable(BoundFieldModel model) {
+		return model != null && model.isEditable() && !model.isDisabled() && model.isVisible();
+	}
+
+	/**
+	 * Whether the given value can be transferred to a cell with the given field model: the cell
+	 * {@link #isTransferable(BoundFieldModel) can take a value}, and a value chosen from options is
+	 * among the options of the cell.
+	 */
+	private static boolean accepts(BoundFieldModel model, Object value) {
+		if (!isTransferable(model)) {
+			return false;
+		}
+		return !(model instanceof SelectFieldModel select)
+			|| select.getOptions().containsAll(SelectionValues.selection(value));
+	}
+
+	/**
+	 * A value of its own for each cell a value is transferred to, so that a collection is not
+	 * shared between the cells, and the parts of a composition are not shared between the rows,
+	 * see {@link DialogCellModel#copyParts(Object)}.
+	 *
+	 * @param target
+	 *        The field model of the cell the value is transferred to.
+	 * @param value
+	 *        The transferred value.
+	 */
+	private static Object copy(BoundFieldModel target, Object value) {
+		if (target instanceof DialogCellModel dialog && dialog.isComposition()) {
+			return dialog.copyParts(value);
+		}
+		if (value instanceof Set<?> set) {
+			return new LinkedHashSet<>(set);
+		}
+		if (value instanceof Collection<?> collection) {
+			return new ArrayList<>(collection);
+		}
+		return value;
+	}
+
+	/**
+	 * The rows a value of the given row is transferred to: the selected rows the filter lets pass,
+	 * without the given row.
+	 */
+	private List<TLObject> transferTargets(TLObject source) {
+		List<TLObject> result = new ArrayList<>();
+		if (_tableControl == null) {
+			return result;
+		}
+		for (Object key : _tableControl.getView().matchingKeys(_selectedKeys)) {
+			TLObject row = _arrangement.row(key);
+			if (row != null && row != source) {
+				result.add(row);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The setup of the displayed data column with the given name, {@code null} if there is none.
+	 */
+	private ColumnSetup dataSetup(String column) {
+		for (ColumnSetup setup : _dataSetups) {
+			if (setup.name().equals(column)) {
+				return setup;
+			}
+		}
+		return null;
+	}
+
 	private void addRowOfChosenType(ReactContext context) {
 		List<TLClass> types = createTypes();
 		if (types.size() <= 1) {
@@ -1266,9 +1534,11 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	@Override
 	public void onFormStateChanged(FormModel source) {
 		super.onFormStateChanged(source);
-		// The types offered for new rows and the removal of rows follow the edit session.
+		// The types offered for new rows, the removal of rows and the transfer of values follow the
+		// edit session.
 		_addRowCommand.fireStateChanged();
 		_removeSelectedRowsCommand.fireStateChanged();
+		_transferValuesCommand.fireStateChanged();
 	}
 
 	/**
@@ -1310,6 +1580,10 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	@Override
 	protected void buildContent(List<? extends TLObject> rowObjects, boolean editMode) {
 		updateTitle(editMode);
+		if (_valueTransfer && !(editMode && offersValueTransfer())) {
+			// The rows are no longer edited all at once, e.g. the form left edit mode.
+			endValueTransfer();
+		}
 
 		List<Column<TLObject, ?>> columns = new ArrayList<>();
 
@@ -1362,7 +1636,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		TableViewState initialState =
 			DefaultTableView.initialState(columns, _defaultSort, _hiddenByDefault);
 		initialState.setGrouping(_grouping.apply(columns));
-		initialState.setSelection(Selection.none(_selectionMode));
+		initialState.setSelection(Selection.none(_valueTransfer ? SelectionMode.MULTI : _selectionMode));
 		if (_fixedColumns > 0) {
 			// The configured number counts data columns; a leading action column has to be added on
 			// top of it, or freezing "the first two columns" would freeze the detail button and one
@@ -1413,7 +1687,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		_tableControl.setFilterBar(_filterBar);
 		_tableControl.setFilterFieldFactory(ColumnFilterFieldFactory.of(setups));
 		// Where all rows are edited, the row of the focused editor is the row the commands act on.
-		_tableControl.setSelectOnEditorFocus(_policy == RowEditPolicy.ALL && editMode);
+		// While values are transferred, the selected rows are the rows they are transferred to.
+		_tableControl.setSelectOnEditorFocus(_policy == RowEditPolicy.ALL && editMode && !_valueTransfer);
 		if (_rowEdit != null && editMode) {
 			// Enter saves the row edited, Escape discards its changes.
 			_tableControl.setRowEditHandler(new TableViewControl.RowEditHandler<>() {
@@ -1444,7 +1719,12 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		// the SELECTED policy are the ones displayed as selected. The selection channel bound next
 		// has the last word.
 		_tableControl.selectRows(new ArrayList<>(_selectedKeys));
-		_arrangement.bindSelection(_tableControl, _selectionChannel);
+		if (_valueTransfer) {
+			// The selection is decoupled from the channel while values are transferred.
+			_tableControl.setValueTransferHandler(_valueTransferHandler);
+		} else {
+			_arrangement.bindSelection(_tableControl, _selectionChannel);
+		}
 		if (_activePresetChannel != null || _searchTermChannel != null) {
 			_filterBinding =
 				new TableFilterBinding(_tableControl, _activePresetChannel, _searchTermChannel);
@@ -1517,6 +1797,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		updateToolbar(_framed && editMode);
 		_addRowCommand.fireStateChanged();
 		_removeSelectedRowsCommand.fireStateChanged();
+		_transferValuesCommand.fireStateChanged();
 	}
 
 	/**
@@ -1751,9 +2032,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	/**
 	 * Shows the commands changing the rows of a framed table in its toolbar: the
-	 * {@link #getAddRowCommand() add-row command} and the
-	 * {@link #getRemoveSelectedRowsCommand() removal of the selected rows}, as far as the table
-	 * offers them.
+	 * {@link #getAddRowCommand() add-row command}, the
+	 * {@link #getRemoveSelectedRowsCommand() removal of the selected rows} and the
+	 * {@link #getTransferValuesCommand() transfer of values}, as far as the table offers them.
 	 */
 	private void updateToolbar(boolean showRowCommands) {
 		if (_toolbar != null) {
@@ -1768,6 +2049,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			}
 			if (offersSelectedRowsRemoval()) {
 				buttons.add(_removeSelectedRowsCommand.createButton(_context));
+			}
+			if (offersValueTransfer()) {
+				buttons.add(_transferValuesCommand.createButton(_context));
 			}
 			if (_rowEdit != null) {
 				buttons.add(_rowEdit.getSaveCommand().createButton(_context));

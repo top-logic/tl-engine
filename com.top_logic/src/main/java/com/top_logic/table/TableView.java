@@ -210,8 +210,9 @@ public interface TableView<R> {
 	 *
 	 * @param keys
 	 *        The {@link Row#key() row keys} to check.
-	 * @return The keys among the given ones this table has a data row for, in the order they are
-	 *         given.
+	 * @return The keys of the data rows of this table equal to one of the given keys, in the order
+	 *         the given keys have; a returned key is the key of the row itself, see
+	 *         {@link RowSource#containedKeys(Collection)}.
 	 *
 	 * @see RowSource#containedKeys(Collection)
 	 */

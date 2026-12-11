@@ -704,6 +704,20 @@
 							roles="demo.react.ProjectAdmin"
 						/>
 					</part>
+					<!--
+						A task is decided by the ticket or the task holding it, see the tasks of a ticket
+						in the "Transfer values" demo of the table columns.
+					-->
+					<class name="tl.demo.projectManagement:Task">
+						<access-parent>
+							<container/>
+						</access-parent>
+						<!-- The container decides alone: the grants of the module do not apply. -->
+						<revoke operation="Read"/>
+						<revoke operation="Write"/>
+						<revoke operation="Create"/>
+						<revoke operation="Delete"/>
+					</class>
 					<class name="tl.demo.projectManagement:Note">
 						<access-parent>
 							<container reference="tl.demo.projectManagement:ProjectScope#notes"/>

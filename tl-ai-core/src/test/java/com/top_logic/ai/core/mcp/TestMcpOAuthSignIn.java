@@ -960,6 +960,9 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 							case "setHeader":
 								_headers.put((String) args[0], (String) args[1]);
 								return null;
+							case "getHeaders":
+								String value = _headers.get(args[0]);
+								return value == null ? List.of() : List.of(value);
 							case "getWriter":
 								return new PrintWriter(_body, true);
 							default:

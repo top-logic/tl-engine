@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import junit.framework.Test;
 
@@ -28,6 +29,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
@@ -37,6 +39,7 @@ import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.CommandModel;
+import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSession;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.table.TransferValueArguments;
@@ -49,6 +52,8 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.BoundFieldModel;
+import com.top_logic.layout.view.form.CompositionCellModel;
+import com.top_logic.layout.view.form.CompositionEditing;
 import com.top_logic.layout.view.form.CompositionRowModel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
@@ -84,6 +89,8 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 
 	private static final String TAG = TRANSFER_MODULE + ":Tag";
 
+	private static final String PART = TRANSFER_MODULE + ":Part";
+
 	private static final String TABLE = "table";
 
 	/** The channel holding the rows of the table. */
@@ -107,6 +114,29 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 	private static final String TAGS = "tags";
 
 	private static final String NOTE = "note";
+
+	/**
+	 * The composition of {@link #PART}s of an entry, which the entries of group {@link #GROUP_B} do
+	 * not edit.
+	 */
+	private static final String PARTS = "parts";
+
+	/** The single-valued composition of a {@link #PART} of an entry. */
+	private static final String MAIN_PART = "mainPart";
+
+	/** The composition of {@link #PART}s of a part. */
+	private static final String SUBPARTS = "subparts";
+
+	/** The name of the part of the first entry. */
+	private static final String PART_NAME = "p1";
+
+	/** The name of the part nested in the part of the first entry. */
+	private static final String SUBPART_NAME = "s1";
+
+	/** The name of the part the second entry holds before a transfer. */
+	private static final String FORMER_PART_NAME = "former";
+
+	private static final String EDITED_NAME = "edited";
 
 	/** An attribute that is read-only on an entry that is {@link #DONE}. */
 	private static final String REMARK = "remark";
@@ -158,6 +188,18 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 
 	private TLObject _fixed;
 
+	/** The part of the {@link #_first} entry. */
+	private TLObject _part;
+
+	/** The part nested in {@link #_part}. */
+	private TLObject _subpart;
+
+	/** The part of the {@link #_second} entry. */
+	private TLObject _formerPart;
+
+	/** The single-valued part of the {@link #_first} entry. */
+	private TLObject _mainPart;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -174,6 +216,13 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 			_third = newEntry("third", GROUP_A);
 			_other = newEntry("other", GROUP_B);
 			_fixed = newEntry(FIXED, GROUP_A);
+			_subpart = newPart(SUBPART_NAME);
+			_part = newPart(PART_NAME, _subpart);
+			_first.tUpdateByName(PARTS, List.of(_part));
+			_mainPart = newPart("main", newPart("main sub"));
+			_first.tUpdateByName(MAIN_PART, _mainPart);
+			_formerPart = newPart(FORMER_PART_NAME);
+			_second.tUpdateByName(PARTS, List.of(_formerPart));
 			tx.commit();
 		}
 		DefaultViewChannel entries = new DefaultViewChannel(ENTRIES_CHANNEL);
@@ -190,6 +239,7 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 		_selection = null;
 		_tagA1 = _tagA2 = null;
 		_first = _second = _third = _other = _fixed = null;
+		_part = _subpart = _formerPart = _mainPart = null;
 		super.tearDown();
 	}
 
@@ -494,10 +544,12 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 		select(table, _second, _third);
 		assertEquals(2, ((Number) clientState(table).get(TRANSFER_TARGETS)).intValue());
 		List<?> first = (List<?>) clientRow(table, _first).get(ROW_TRANSFER_CELLS);
-		assertTrue(first.containsAll(List.of(NAME, TEXT, COUNT, DUE, DONE, PHASE, TAGS, NOTE)));
+		assertTrue(first.containsAll(List.of(NAME, TEXT, COUNT, DUE, DONE, PHASE, TAGS, NOTE, PARTS, MAIN_PART)));
 		List<?> other = (List<?>) clientRow(table, _other).get(ROW_TRANSFER_CELLS);
 		assertTrue(other.contains(TEXT));
+		assertTrue(other.contains(MAIN_PART));
 		assertFalse("The column refuses the row.", other.contains(NOTE));
+		assertFalse("The column refuses the row.", other.contains(PARTS));
 		assertNull("The row condition refuses the row.", clientRow(table, _fixed).get(ROW_TRANSFER_CELLS));
 
 		interaction(() -> table.getTransferValuesCommand().executeCommand(_reactContext));
@@ -593,6 +645,295 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 		assertEquals(List.of(info(2, 0)), _messages.shown());
 		assertEquals("new", edited(table, _second).tValueByName(TEXT));
 		assertEquals("new", edited(table, _third).tValueByName(TEXT));
+	}
+
+	/**
+	 * (n) The parts of a composition reach the selected rows as copies: each row gets copies of
+	 * its own, which are new objects with the values of the parts and replace the parts of the
+	 * row; the row of the cell keeps its parts. The cell and the form show the change.
+	 */
+	public void testTransferComposition() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE");
+		assertTrue(form.enterEditMode());
+		switchOn(table);
+		select(table, _second, _third);
+
+		transfer(table, _first, PARTS);
+		assertEquals(List.of(info(2, 0)), _messages.shown());
+
+		TLObject secondCopy = single(edited(table, _second).tValueByName(PARTS));
+		TLObject thirdCopy = single(edited(table, _third).tValueByName(PARTS));
+		assertCopy(_part, secondCopy);
+		assertCopy(_part, thirdCopy);
+		assertNotSame("Each row gets copies of its own.", secondCopy, thirdCopy);
+		assertNotSame("The former part is replaced.", _formerPart, secondCopy);
+		assertEquals(List.of(_part), resolved(edited(table, _first).tValueByName(PARTS)));
+		assertEquals(List.of(_formerPart), _second.tValueByName(PARTS));
+
+		BoundFieldModel cell = cellModel(table, _second, PARTS);
+		assertEquals("The cell shows the copies.", List.of(secondCopy), cell.getValue());
+		assertTrue(cell.isDirty());
+		assertTrue(form.isDirty());
+	}
+
+	/**
+	 * (o) The parts nested in a transferred part are copied as well.
+	 */
+	public void testTransferNestedParts() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE");
+		assertTrue(form.enterEditMode());
+		switchOn(table);
+		select(table, _second, _third);
+
+		transfer(table, _first, PARTS);
+
+		TLObject secondSub = single(single(edited(table, _second).tValueByName(PARTS)).tValueByName(SUBPARTS));
+		TLObject thirdSub = single(single(edited(table, _third).tValueByName(PARTS)).tValueByName(SUBPARTS));
+		assertCopy(_subpart, secondSub);
+		assertCopy(_subpart, thirdSub);
+		assertNotSame(secondSub, thirdSub);
+		assertEquals(List.of(_subpart), _part.tValueByName(SUBPARTS));
+	}
+
+	/**
+	 * (p) A part changed in the dialog of the cell, but not saved yet, is copied as it is edited.
+	 */
+	public void testTransferEditedParts() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE");
+		assertTrue(form.enterEditMode());
+		switchOn(table);
+		editInDialog(cellModel(table, _first, PARTS), parts -> single(parts).tUpdateByName(NAME, EDITED_NAME));
+		select(table, _second);
+
+		transfer(table, _first, PARTS);
+
+		TLObject copy = single(edited(table, _second).tValueByName(PARTS));
+		assertEquals(EDITED_NAME, copy.tValueByName(NAME));
+		assertEquals("Not saved.", PART_NAME, _part.tValueByName(NAME));
+	}
+
+	/**
+	 * (q) A copied part edited in the dialog of the row it was transferred to changes the copy
+	 * only, not the part it was copied from.
+	 */
+	public void testEditCopiedPart() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE");
+		assertTrue(form.enterEditMode());
+		switchOn(table);
+		select(table, _second);
+		transfer(table, _first, PARTS);
+
+		editInDialog(cellModel(table, _second, PARTS), parts -> single(parts).tUpdateByName(NAME, EDITED_NAME));
+
+		TLObject copy = single(edited(table, _second).tValueByName(PARTS));
+		assertEquals(EDITED_NAME, copy.tValueByName(NAME));
+		TLObject source = single(edited(table, _first).tValueByName(PARTS));
+		assertEquals(PART_NAME, source.tValueByName(NAME));
+		assertEquals(PART_NAME, _part.tValueByName(NAME));
+
+		interaction(form::executeSave);
+		TLObject stored = single(_second.tValueByName(PARTS));
+		assertEquals(EDITED_NAME, stored.tValueByName(NAME));
+		assertEquals(PART_NAME, _part.tValueByName(NAME));
+	}
+
+	/**
+	 * (r) Saving the form stores the copies as parts of the rows they were transferred to, with
+	 * their nested parts, and deletes the former parts of these rows; the parts copied stay with
+	 * their row.
+	 */
+	public void testSaveTransferredParts() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE");
+		assertTrue(form.enterEditMode());
+		switchOn(table);
+		select(table, _second);
+		transfer(table, _first, PARTS);
+
+		interaction(form::executeSave);
+
+		TLObject stored = single(_second.tValueByName(PARTS));
+		assertFalse(stored.tTransient());
+		assertCopy(_part, stored);
+		TLObject storedSub = single(stored.tValueByName(SUBPARTS));
+		assertFalse(storedSub.tTransient());
+		assertCopy(_subpart, storedSub);
+		assertFalse("The former part is deleted.", _formerPart.tValid());
+		assertEquals(List.of(_part), _first.tValueByName(PARTS));
+		assertEquals(List.of(_subpart), _part.tValueByName(SUBPARTS));
+		assertEquals(PART_NAME, _part.tValueByName(NAME));
+	}
+
+	/**
+	 * (s) Cancelling the form discards the copies: nothing is stored, the rows keep their parts.
+	 */
+	public void testCancelTransferredParts() throws Exception {
+		int partsBefore = MetaElementUtil.getAllDirectInstancesOf(partType(), TLObject.class).size();
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE");
+		assertTrue(form.enterEditMode());
+		switchOn(table);
+		select(table, _second, _third);
+		transfer(table, _first, PARTS);
+
+		interaction(form::executeCancel);
+
+		assertEquals(List.of(_formerPart), _second.tValueByName(PARTS));
+		assertTrue(_formerPart.tValid());
+		assertEquals(List.of(), _third.tValueByName(PARTS));
+		assertEquals(partsBefore, MetaElementUtil.getAllDirectInstancesOf(partType(), TLObject.class).size());
+
+		// Saved after the cancel, the form stores nothing of the transfer.
+		assertTrue(form.enterEditMode());
+		interaction(form::executeSave);
+		assertEquals(List.of(_formerPart), _second.tValueByName(PARTS));
+		assertEquals(partsBefore, MetaElementUtil.getAllDirectInstancesOf(partType(), TLObject.class).size());
+	}
+
+	/**
+	 * (t) A composition without parts empties the composition of the rows it is transferred to.
+	 */
+	public void testTransferEmptyComposition() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE");
+		assertTrue(form.enterEditMode());
+		switchOn(table);
+		select(table, _second);
+
+		transfer(table, _third, PARTS);
+		assertEquals(List.of(info(1, 0)), _messages.shown());
+		assertEquals(List.of(), new ArrayList<>((Collection<?>) edited(table, _second).tValueByName(PARTS)));
+
+		interaction(form::executeSave);
+		assertEquals(List.of(), _second.tValueByName(PARTS));
+		assertFalse(_formerPart.tValid());
+	}
+
+	/**
+	 * (u) The part of a single-valued composition reaches the selected rows as a copy, nested
+	 * parts included, and is stored with the form.
+	 */
+	public void testTransferSingleComposition() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE");
+		assertTrue(form.enterEditMode());
+		switchOn(table);
+		select(table, _second, _third);
+
+		transfer(table, _first, MAIN_PART);
+		assertEquals(List.of(info(2, 0)), _messages.shown());
+		TLObject secondCopy = (TLObject) edited(table, _second).tValueByName(MAIN_PART);
+		TLObject thirdCopy = (TLObject) edited(table, _third).tValueByName(MAIN_PART);
+		assertCopy(_mainPart, secondCopy);
+		assertCopy(_mainPart, thirdCopy);
+		assertNotSame(secondCopy, thirdCopy);
+		TLObject mainSub = single(_mainPart.tValueByName(SUBPARTS));
+		assertCopy(mainSub, single(secondCopy.tValueByName(SUBPARTS)));
+
+		interaction(form::executeSave);
+		TLObject stored = (TLObject) _second.tValueByName(MAIN_PART);
+		assertFalse(stored.tTransient());
+		assertCopy(_mainPart, stored);
+		assertSame(_mainPart, _first.tValueByName(MAIN_PART));
+	}
+
+	/**
+	 * (v) The composition cell of a row that the row condition or the condition of the column
+	 * refuses keeps its parts and is counted as skipped.
+	 */
+	public void testRefusedCompositionSkipped() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE");
+		assertTrue(form.enterEditMode());
+		switchOn(table);
+		select(table, _second, _fixed, _other);
+
+		transfer(table, _first, PARTS);
+		assertEquals(List.of(info(1, 2)), _messages.shown());
+		assertCopy(_part, single(edited(table, _second).tValueByName(PARTS)));
+		assertEquals(List.of(), edited(table, _fixed).tValueByName(PARTS));
+		assertEquals(List.of(), edited(table, _other).tValueByName(PARTS));
+	}
+
+	/**
+	 * (w) In a table whose rows are parts of each other, a part edited in its own row is copied
+	 * as it is edited, also where it is nested in the transferred part.
+	 */
+	public void testTransferPartsEditedAsRows() throws Exception {
+		TLObject container;
+		TLObject child;
+		TLObject grandchild;
+		TLObject target;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			grandchild = newPart("grandchild");
+			child = newPart("child", grandchild);
+			container = newPart("container", child);
+			target = newPart("target");
+			tx.commit();
+		}
+		List<TLObject> rows = List.of(container, child, grandchild, target);
+		FormControl form = newForm();
+		RowSetTableControl table = new RowSetTableControl(_context, form,
+			new QueryRowSetBinding(() -> rows, partType(), List.of(), RemoveMode.NONE),
+			List.of(column("<column attribute='" + NAME + "'/>"), column("<column attribute='" + SUBPARTS + "'/>")),
+			RowEditPolicy.ALL);
+		table.init();
+		assertTrue(form.enterEditMode());
+		switchOn(table);
+		interaction(() -> cellModel(table, child, NAME).setValue("child edited"));
+		interaction(() -> cellModel(table, grandchild, NAME).setValue("grandchild edited"));
+		select(table, target);
+
+		transfer(table, container, SUBPARTS);
+
+		TLObject childCopy = single(edited(table, target).tValueByName(SUBPARTS));
+		assertEquals("child edited", childCopy.tValueByName(NAME));
+		TLObject grandchildCopy = single(childCopy.tValueByName(SUBPARTS));
+		assertNotSame(grandchild, grandchildCopy);
+		assertEquals("grandchild edited", grandchildCopy.tValueByName(NAME));
+	}
+
+	/**
+	 * Edits the parts of the given composition cell in its dialog and confirms the dialog.
+	 */
+	private void editInDialog(BoundFieldModel cell, Consumer<List<TLObject>> edit) {
+		CompositionCellModel composition = (CompositionCellModel) cell;
+		EditorSession dialog = new CompositionEditing(composition).open(composition, true);
+		RowSetTableControl dialogTable = (RowSetTableControl) dialog.createEditor(_reactContext, () -> {
+			// No dialog to close.
+		});
+		interaction(() -> edit.accept(dialogTable.session().currentRows()));
+		interaction(() -> assertTrue(dialog.apply()));
+	}
+
+	/**
+	 * Checks that the given object is a copy of the given part: another object with the same name.
+	 */
+	private static void assertCopy(TLObject part, TLObject copy) {
+		assertNotNull(copy);
+		assertNotSame(part, copy);
+		assertFalse("Not the part itself.", copy.equals(part));
+		assertEquals(part.tValueByName(NAME), copy.tValueByName(NAME));
+	}
+
+	/** The single object in the given value, a collection. */
+	private static TLObject single(Object value) {
+		Collection<?> collection = (Collection<?>) value;
+		assertEquals(1, collection.size());
+		return (TLObject) collection.iterator().next();
+	}
+
+	/** The given objects with each overlay replaced by the object it edits. */
+	private static List<Object> resolved(Object value) {
+		List<Object> result = new ArrayList<>();
+		for (Object element : (Collection<?>) value) {
+			result.add(element instanceof TLObjectOverlay overlay ? overlay.getBase() : element);
+		}
+		return result;
 	}
 
 	/** The state the table pushed to the client for the row of the given entry. */
@@ -719,6 +1060,10 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 			+ "<can-update>$row.get(" + entry + GROUP + "`) != '" + GROUP_B + "'</can-update>"
 			+ "</column>"
 			+ "<column attribute='" + REMARK + "'/>"
+			+ "<column attribute='" + PARTS + "'>"
+			+ "<can-update>$row.get(" + entry + GROUP + "`) != '" + GROUP_B + "'</can-update>"
+			+ "</column>"
+			+ "<column attribute='" + MAIN_PART + "'/>"
 			+ "<computed-column name='" + COMPUTED + "' type='tl.core:String'"
 			+ " value=\"$row.get(" + entry + NOTE + "`)\" update=\"$row.set(" + entry + NOTE + "`, $value)\"/>"
 			+ "</columns></table>");
@@ -765,6 +1110,17 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 		result.tUpdateByName(TEXT, OLD_TEXT);
 		result.tUpdateByName(GROUP, group);
 		return result;
+	}
+
+	private static TLObject newPart(String name, TLObject... subparts) {
+		TLObject result = DynamicModelService.getFactoryFor(TRANSFER_MODULE).createObject(partType());
+		result.tUpdateByName(NAME, name);
+		result.tUpdateByName(SUBPARTS, List.of(subparts));
+		return result;
+	}
+
+	private static TLClass partType() {
+		return (TLClass) TLModelUtil.findType(PART);
 	}
 
 	private static TLObject newTag(String name, String group) {

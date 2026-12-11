@@ -25,6 +25,25 @@
 						/>
 					</attributes>
 				</class>
+				<class name="Part">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="subparts"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						/>
+					</attributes>
+				</class>
 				<class name="Entry">
 					<annotations>
 						<table name="GenericObject"/>
@@ -65,6 +84,16 @@
 								</options>
 							</annotations>
 						</reference>
+						<reference name="parts"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						/>
+						<reference name="mainPart"
+							composite="true"
+							type="Part"
+						/>
 						<property name="note"
 							type="tl.core:String"
 						/>

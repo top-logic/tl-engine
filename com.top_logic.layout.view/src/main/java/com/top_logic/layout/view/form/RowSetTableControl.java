@@ -1241,6 +1241,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * do not contain the value, keeps its value; the user is told how many cells were set and how
 	 * many were skipped. A row checks the transferred value as an entered one, its errors are shown
 	 * at its cell.</li>
+	 * <li>A cell of a composition transfers its parts as they are edited: each row the value is
+	 * transferred to gets a copy of its own of the parts, with the parts nested in them, which
+	 * replaces the parts of the row, see {@link CompositionCellModel#copyParts(Object)}.</li>
 	 * </ul>
 	 *
 	 * <p>
@@ -1325,7 +1328,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		for (TLObject target : transferTargets(source)) {
 			BoundFieldModel targetModel = session.cellModel(target, setup);
 			if (accepts(targetModel, value)) {
-				targetModel.setValue(copy(value));
+				targetModel.setValue(copy(targetModel, value));
 				set++;
 			} else {
 				skipped++;
@@ -1355,18 +1358,12 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * value transferred to it: the column offers the edit of the cell in its row, and the value is
 	 * changed as the user enters it.
 	 *
-	 * <p>
-	 * The parts of a composition are edited in a dialog of their own and belong to their row: they
-	 * are not transferred.
-	 * </p>
-	 *
 	 * @param model
 	 *        The field model of the cell, see {@link RowSetEditSession#cellModel(TLObject, ColumnSetup)};
 	 *        {@code null} where the cell cannot be edited.
 	 */
 	private static boolean isTransferable(BoundFieldModel model) {
-		return model != null && !(model instanceof CompositionCellModel) && model.isEditable() && !model.isDisabled()
-			&& model.isVisible();
+		return model != null && model.isEditable() && !model.isDisabled() && model.isVisible();
 	}
 
 	/**
@@ -1384,9 +1381,18 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	/**
 	 * A value of its own for each cell a value is transferred to, so that a collection is not
-	 * shared between the cells.
+	 * shared between the cells, and the parts of a composition are not shared between the rows,
+	 * see {@link CompositionCellModel#copyParts(Object)}.
+	 *
+	 * @param target
+	 *        The field model of the cell the value is transferred to.
+	 * @param value
+	 *        The transferred value.
 	 */
-	private static Object copy(Object value) {
+	private static Object copy(BoundFieldModel target, Object value) {
+		if (target instanceof CompositionCellModel composition) {
+			return composition.copyParts(value);
+		}
 		if (value instanceof Set<?> set) {
 			return new LinkedHashSet<>(set);
 		}

@@ -250,6 +250,15 @@
 							<de>Spaltenausrichtung im Baum</de>
 						</label>
 					</nav-item>
+					<nav-item id="flow-tree-direction-demo"
+						icon="css:bi bi-diagram-2"
+					>
+						<view-ref view="demo/flow-tree-direction-demo.view.xml"/>
+						<label>
+							<en>Tree directions</en>
+							<de>Richtungen im Baum</de>
+						</label>
+					</nav-item>
 					<nav-item id="flow-clip-demo"
 						icon="css:bi bi-crop"
 					>

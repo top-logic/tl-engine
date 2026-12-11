@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The direction of a tree (direction of reactFlowTree).
+	
+	All four tiles draw the same tree: a company with its divisions and teams. Each connection has a
+	label and a symbol at both ends (a diamond at the parent, an arrow at the child); the six teams of
+	the engineering division exceed childSplitThreshold and are placed in a sub-grid. The tiles differ
+	only in the direction: from left to right (the default), from right to left, from top to bottom and
+	from bottom to top. The contents of the nodes and the labels are placed, never rotated or
+	mirrored. The trees from top to bottom and from bottom to top are wider than high and get the
+	full width.
+-->
+<view>
+	<dashboard id="flow-tree-direction">
+		<tile id="direction-ltr"
+			row-span="2"
+			width="half"
+		>
+			<panel fill="true">
+				<title>
+					<en>From left to right</en>
+					<de>Von links nach rechts</de>
+				</title>
+				<flow-diagram>
+					<inputs/>
+					<createChart><![CDATA[{
+direction = "ltr";
+node = name -> reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
+label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: reactFlowText($text, fontSize: 10)));
+link = parent -> child -> text -> reactFlowConnection(
+  parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
+  child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
+  decorations: list($label($text)));
+company = $node("Company");
+sales = $node("Sales");
+engineering = $node("Engineering");
+operations = $node("Operations");
+inside = $node("Inside sales");
+field = $node("Field sales");
+platform = $node("Platform");
+mobile = $node("Mobile apps");
+web = $node("Web");
+data = $node("Data and analytics");
+security = $node("Security");
+quality = $node("Quality assurance");
+logistics = $node("Logistics");
+reactFlowChart(
+  root: reactFlowPadding(all: 16, content: reactFlowTree(
+    direction: $direction,
+    childSplitThreshold: 3,
+    nodes: list($company, $sales, $engineering, $operations, $inside, $field, $platform, $mobile, $web,
+      $data, $security, $quality, $logistics),
+    connections: list(
+      $link($company, $sales, "revenue"),
+      $link($company, $engineering, "product"),
+      $link($company, $operations, "delivery"),
+      $link($sales, $inside, "phone"),
+      $link($sales, $field, "visits"),
+      $link($engineering, $platform, "core"),
+      $link($engineering, $mobile, "iOS, Android"),
+      $link($engineering, $web, "browser"),
+      $link($engineering, $data, "reports"),
+      $link($engineering, $security, "audits"),
+      $link($engineering, $quality, "tests"),
+      $link($operations, $logistics, "shipping")))))
+}]]></createChart>
+				</flow-diagram>
+			</panel>
+		</tile>
+		<tile id="direction-rtl"
+			row-span="2"
+			width="half"
+		>
+			<panel fill="true">
+				<title>
+					<en>From right to left</en>
+					<de>Von rechts nach links</de>
+				</title>
+				<flow-diagram>
+					<inputs/>
+					<createChart><![CDATA[{
+direction = "rtl";
+node = name -> reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
+label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: reactFlowText($text, fontSize: 10)));
+link = parent -> child -> text -> reactFlowConnection(
+  parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
+  child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
+  decorations: list($label($text)));
+company = $node("Company");
+sales = $node("Sales");
+engineering = $node("Engineering");
+operations = $node("Operations");
+inside = $node("Inside sales");
+field = $node("Field sales");
+platform = $node("Platform");
+mobile = $node("Mobile apps");
+web = $node("Web");
+data = $node("Data and analytics");
+security = $node("Security");
+quality = $node("Quality assurance");
+logistics = $node("Logistics");
+reactFlowChart(
+  root: reactFlowPadding(all: 16, content: reactFlowTree(
+    direction: $direction,
+    childSplitThreshold: 3,
+    nodes: list($company, $sales, $engineering, $operations, $inside, $field, $platform, $mobile, $web,
+      $data, $security, $quality, $logistics),
+    connections: list(
+      $link($company, $sales, "revenue"),
+      $link($company, $engineering, "product"),
+      $link($company, $operations, "delivery"),
+      $link($sales, $inside, "phone"),
+      $link($sales, $field, "visits"),
+      $link($engineering, $platform, "core"),
+      $link($engineering, $mobile, "iOS, Android"),
+      $link($engineering, $web, "browser"),
+      $link($engineering, $data, "reports"),
+      $link($engineering, $security, "audits"),
+      $link($engineering, $quality, "tests"),
+      $link($operations, $logistics, "shipping")))))
+}]]></createChart>
+				</flow-diagram>
+			</panel>
+		</tile>
+		<tile id="direction-topdown"
+			row-span="2"
+			width="full"
+		>
+			<panel fill="true">
+				<title>
+					<en>From top to bottom</en>
+					<de>Von oben nach unten</de>
+				</title>
+				<flow-diagram>
+					<inputs/>
+					<createChart><![CDATA[{
+direction = "topdown";
+node = name -> reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
+label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: reactFlowText($text, fontSize: 10)));
+link = parent -> child -> text -> reactFlowConnection(
+  parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
+  child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
+  decorations: list($label($text)));
+company = $node("Company");
+sales = $node("Sales");
+engineering = $node("Engineering");
+operations = $node("Operations");
+inside = $node("Inside sales");
+field = $node("Field sales");
+platform = $node("Platform");
+mobile = $node("Mobile apps");
+web = $node("Web");
+data = $node("Data and analytics");
+security = $node("Security");
+quality = $node("Quality assurance");
+logistics = $node("Logistics");
+reactFlowChart(
+  root: reactFlowPadding(all: 16, content: reactFlowTree(
+    direction: $direction,
+    childSplitThreshold: 3,
+    nodes: list($company, $sales, $engineering, $operations, $inside, $field, $platform, $mobile, $web,
+      $data, $security, $quality, $logistics),
+    connections: list(
+      $link($company, $sales, "revenue"),
+      $link($company, $engineering, "product"),
+      $link($company, $operations, "delivery"),
+      $link($sales, $inside, "phone"),
+      $link($sales, $field, "visits"),
+      $link($engineering, $platform, "core"),
+      $link($engineering, $mobile, "iOS, Android"),
+      $link($engineering, $web, "browser"),
+      $link($engineering, $data, "reports"),
+      $link($engineering, $security, "audits"),
+      $link($engineering, $quality, "tests"),
+      $link($operations, $logistics, "shipping")))))
+}]]></createChart>
+				</flow-diagram>
+			</panel>
+		</tile>
+		<tile id="direction-bottomup"
+			row-span="2"
+			width="full"
+		>
+			<panel fill="true">
+				<title>
+					<en>From bottom to top</en>
+					<de>Von unten nach oben</de>
+				</title>
+				<flow-diagram>
+					<inputs/>
+					<createChart><![CDATA[{
+direction = "bottomup";
+node = name -> reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
+label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: reactFlowText($text, fontSize: 10)));
+link = parent -> child -> text -> reactFlowConnection(
+  parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
+  child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
+  decorations: list($label($text)));
+company = $node("Company");
+sales = $node("Sales");
+engineering = $node("Engineering");
+operations = $node("Operations");
+inside = $node("Inside sales");
+field = $node("Field sales");
+platform = $node("Platform");
+mobile = $node("Mobile apps");
+web = $node("Web");
+data = $node("Data and analytics");
+security = $node("Security");
+quality = $node("Quality assurance");
+logistics = $node("Logistics");
+reactFlowChart(
+  root: reactFlowPadding(all: 16, content: reactFlowTree(
+    direction: $direction,
+    childSplitThreshold: 3,
+    nodes: list($company, $sales, $engineering, $operations, $inside, $field, $platform, $mobile, $web,
+      $data, $security, $quality, $logistics),
+    connections: list(
+      $link($company, $sales, "revenue"),
+      $link($company, $engineering, "product"),
+      $link($company, $operations, "delivery"),
+      $link($sales, $inside, "phone"),
+      $link($sales, $field, "visits"),
+      $link($engineering, $platform, "core"),
+      $link($engineering, $mobile, "iOS, Android"),
+      $link($engineering, $web, "browser"),
+      $link($engineering, $data, "reports"),
+      $link($engineering, $security, "audits"),
+      $link($engineering, $quality, "tests"),
+      $link($operations, $logistics, "shipping")))))
+}]]></createChart>
+				</flow-diagram>
+			</panel>
+		</tile>
+	</dashboard>
+</view>

@@ -6,6 +6,7 @@
 package com.top_logic.layout.react.field;
 
 import java.text.Format;
+import java.util.Collection;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,6 +22,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactBinaryFieldControl;
 import com.top_logic.layout.react.control.form.ListElementFieldModel;
+import com.top_logic.layout.react.control.form.MappedFieldModel;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
@@ -85,6 +87,39 @@ public class FieldControlRegistry {
 				control.setPreformatted(field.isPreformatted());
 			}
 			return control;
+		}
+
+		@Override
+		public boolean isLarge(FieldSpec field) {
+			return isMultiline(field);
+		}
+	};
+
+	/**
+	 * Displays a value no control is registered for by its label, without offering it for editing.
+	 *
+	 * <p>
+	 * The fallback for a value that is no text, see
+	 * {@link #createControl(ReactContext, FieldSpec, FieldModel)}. A text input would show such a
+	 * value by its technical string representation and would hand a typed text back as the value,
+	 * which is no value of the field's type. The value is therefore shown read-only, by its label
+	 * (see {@link MetaLabelProvider}), the labels of several values separated by
+	 * {@value #PREVIEW_SEPARATOR}.
+	 * </p>
+	 *
+	 * @implNote Declared before {@link #getInstance() the shared registry}, as the other providers
+	 *           are.
+	 */
+	public static final ReactFieldControlProvider LABEL = new ReactFieldControlProvider() {
+		@Override
+		public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
+			return TEXT.createControl(context, field, new LabelFieldModel(model));
+		}
+
+		@Override
+		public boolean editsCollections() {
+			// All values are displayed in a single text, there is no element to add or remove.
+			return true;
 		}
 
 		@Override
@@ -287,15 +322,31 @@ public class FieldControlRegistry {
 	 * Creates the control editing the given value.
 	 *
 	 * <p>
-	 * Falls back to editing the value as {@link #TEXT text} when no provider is registered for its
-	 * type, or the one registered does not {@link ReactFieldControlProvider#appliesTo(FieldSpec)
-	 * apply} to the field, so an unforeseen type is still displayed.
+	 * Falls back to a {@link #fallback(Class) control} that still displays the value when no
+	 * provider is registered for its type, or the one registered does not
+	 * {@link ReactFieldControlProvider#appliesTo(FieldSpec) apply} to the field.
 	 * </p>
 	 */
 	public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
 		ReactFieldControlProvider provider = lookup(field.getValueType());
 		boolean applies = provider != null && provider.appliesTo(field);
-		return createControl(context, field, model, applies ? provider : TEXT);
+		return createControl(context, field, model, applies ? provider : fallback(field.getValueType()));
+	}
+
+	/**
+	 * The provider displaying a value of the given type that no registered provider edits.
+	 *
+	 * <p>
+	 * A text, or a value of unknown type, is edited as {@link #TEXT text}. Any other value is
+	 * displayed read-only by its {@link #LABEL label}: a text input can neither show it other than
+	 * by its technical string representation nor turn a typed text into a value of its type.
+	 * </p>
+	 */
+	private static ReactFieldControlProvider fallback(Class<?> valueType) {
+		if (valueType == null || wrapperType(valueType).isAssignableFrom(String.class)) {
+			return TEXT;
+		}
+		return LABEL;
 	}
 
 	/**
@@ -599,5 +650,51 @@ public class FieldControlRegistry {
 			return Character.class;
 		}
 		return type;
+	}
+
+	/**
+	 * Presents the value of another {@link FieldModel} as its label, which cannot be edited, see
+	 * {@link FieldControlRegistry#LABEL}.
+	 */
+	private static final class LabelFieldModel extends MappedFieldModel {
+
+		LabelFieldModel(FieldModel delegate) {
+			super(delegate, LabelFieldModel::label, text -> {
+				throw new UnsupportedOperationException("A value displayed by its label is not edited.");
+			});
+		}
+
+		@Override
+		public boolean isEditable() {
+			return false;
+		}
+
+		@Override
+		public void onEditabilityChanged(FieldModel source, boolean editable) {
+			// Never editable, whatever the underlying model says.
+		}
+
+		private static Object label(Object value) {
+			if (value == null) {
+				return null;
+			}
+			if (value instanceof Collection<?> values) {
+				if (values.isEmpty()) {
+					return null;
+				}
+				StringBuilder result = new StringBuilder();
+				for (Object element : values) {
+					if (element == null) {
+						continue;
+					}
+					if (result.length() > 0) {
+						result.append(PREVIEW_SEPARATOR);
+					}
+					result.append(MetaLabelProvider.INSTANCE.getLabel(element));
+				}
+				return result.toString();
+			}
+			return MetaLabelProvider.INSTANCE.getLabel(value);
+		}
 	}
 }

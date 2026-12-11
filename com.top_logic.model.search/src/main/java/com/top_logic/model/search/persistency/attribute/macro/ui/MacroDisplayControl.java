@@ -18,8 +18,10 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.control.AbstractFormFieldControlBase;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -77,13 +79,24 @@ public class MacroDisplayControl extends AbstractFormFieldControlBase {
 
 	/**
 	 * Evaluates the given {@link SearchExpression function} together with the given context object.
+	 *
+	 * <p>
+	 * If the function reads a value the user must not read ({@link ReadDenied}), the
+	 * {@link MaskedValues#placeholder()} is written as text.
+	 * </p>
 	 */
 	public static void writeEvaluatedMacro(DisplayContext context, TagWriter out, Object self, SearchExpression fun)
 			throws IOException {
 		KnowledgeBase defaultKnowledgeBase = PersistencyLayer.getKnowledgeBase();
 		TLModel defaultTLModel = ModelService.getApplicationModel();
 		QueryExecutor executor = interpret(defaultKnowledgeBase, defaultTLModel, fun);
-		Object result = executor.executeWith(context, out, Args.some(self));
+		Object result;
+		try {
+			result = executor.executeWith(context, out, Args.some(self));
+		} catch (ReadDenied ex) {
+			out.writeText(MaskedValues.placeholder());
+			return;
+		}
 		if (result instanceof HTMLFragment fragment) {
 			// Macro could not be written directly, but a fragment was returned. Write it now.
 			fragment.write(context, out);

@@ -14,6 +14,7 @@ import com.top_logic.layout.form.FormMember;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.tiles.document.AbstractDisplayDocumentBuilder;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * {@link AbstractDisplayDocumentBuilder} computing the document to display from the given business
@@ -87,11 +88,19 @@ public class DisplayDocumentBuilder extends AbstractDisplayDocumentBuilder<Displ
 		return createDisplayPDFField(fieldName, document);
 	}
 
+	/**
+	 * The document the configured expression finds for the given model.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), there is no
+	 * document.
+	 * </p>
+	 */
 	private BinaryDataSource searchDocument(Object businessModel) {
 		if (!(businessModel instanceof TLObject model)) {
 			return null;
 		}
-		return _document.getDocument(model);
+		return ReadDenied.orElse(() -> _document.getDocument(model), null);
 	}
 
 }

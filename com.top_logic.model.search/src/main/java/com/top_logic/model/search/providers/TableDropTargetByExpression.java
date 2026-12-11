@@ -24,6 +24,7 @@ import com.top_logic.layout.table.dnd.BusinessObjectTableDrop;
 import com.top_logic.layout.table.dnd.TableDropTarget;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.Args;
@@ -205,12 +206,20 @@ public class TableDropTargetByExpression extends BusinessObjectTableDrop {
 		_postCreateActions.forEach(action -> action.handleNew(_contextComponent, createdObject));
 	}
 
+	/**
+	 * Checks the drop permission and evaluates the configured drop condition.
+	 *
+	 * <p>
+	 * If the condition reads a value the user must not read ({@link ReadDenied}), the drop is not
+	 * possible.
+	 * </p>
+	 */
 	@Override
 	public boolean canDrop(Collection<?> draggedObjects, Object referenceRow) {
 		if (!_security.isAllowed(_contextComponent, Args.some(draggedObjects, referenceRow), referenceRow)) {
 			return false;
 		}
-		return SearchExpression.isTrue(_canDrop.execute(draggedObjects, referenceRow));
+		return SearchExpression.isTrue(_canDrop.executeOr(draggedObjects, referenceRow, false));
 	}
 
 }

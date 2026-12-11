@@ -15,6 +15,7 @@ import com.top_logic.layout.Flavor;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.provider.icon.IconProvider;
 import com.top_logic.layout.provider.icon.ToIcon;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -90,9 +91,20 @@ public class IconProviderByExpression extends AbstractConfiguredInstance<IconPro
 		_iconFunction.disableSecurity();
 	}
 
+	/**
+	 * Evaluates the configured icon function.
+	 *
+	 * <p>
+	 * If the function reads a value the user must not read ({@link ReadDenied}), there is no icon.
+	 * </p>
+	 */
 	@Override
 	public ThemeImage getIcon(Object object, Flavor flavor) {
-		return ToIcon.INSTANCE.fromScript(_iconFunction.execute(object));
+		try {
+			return ToIcon.INSTANCE.fromScript(_iconFunction.execute(object));
+		} catch (ReadDenied ex) {
+			return null;
+		}
 	}
 
 }

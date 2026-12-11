@@ -24,6 +24,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.basic.util.InAppClassifierConstants;
 import com.top_logic.model.annotate.ui.CssClassProvider;
 import com.top_logic.model.annotate.ui.ToCssClass;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -140,15 +141,25 @@ public class CellClassProviderByExpression extends AbstractConfiguredInstance<Ce
 		// object of the node.
 		Object row = TLTreeModelUtil.getInnerBusinessObject(cell.getRowObject());
 		Object componentModel = _component == null ? null : _component.getModel();
-		Object result = _cssClasses.execute(value, row, componentModel);
-		return ToCssClass.toCssClass(result);
+		return cssClass(value, row, componentModel);
 	}
 
 	@Override
 	public String getCssClass(TLObject model, TLStructuredTypePart attribute, Object value) {
 		Object componentModel = _component == null ? null : _component.getModel();
-		Object result = _cssClasses.execute(value, model, componentModel);
-		return ToCssClass.toCssClass(result);
+		return cssClass(value, model, componentModel);
+	}
+
+	/**
+	 * Evaluates the configured CSS class function.
+	 *
+	 * <p>
+	 * If the function reads a value the user must not read ({@link ReadDenied}), there is no CSS
+	 * class.
+	 * </p>
+	 */
+	private String cssClass(Object value, Object row, Object componentModel) {
+		return ReadDenied.orElse(() -> ToCssClass.toCssClass(_cssClasses.execute(value, row, componentModel)), null);
 	}
 
 }

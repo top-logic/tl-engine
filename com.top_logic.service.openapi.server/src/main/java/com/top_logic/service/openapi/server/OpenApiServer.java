@@ -620,7 +620,14 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 			String message = "API request to '" + handler.getPath() + "' failed: " + ex.getMessage();
 			Logger.info(message, OpenApiServer.class);
 
-			responsePlainText(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, message);
+			int status = ex.getStatus();
+			if (status == HttpServletResponse.SC_INTERNAL_SERVER_ERROR) {
+				responsePlainText(resp, status, message);
+			} else {
+				// A failure the client is responsible for, e.g. a script reading a value the calling
+				// user must not read (403): its message is meant for the client.
+				responsePlainText(resp, status, ex.getMessage());
+			}
 		} catch (AuthenticationFailure ex) {
 			ex.enhanceResponse(resp, handler.getPath());
 		} catch (Throwable ex) {

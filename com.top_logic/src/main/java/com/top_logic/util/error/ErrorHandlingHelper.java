@@ -243,6 +243,38 @@ public class ErrorHandlingHelper extends ManagedClass {
 	}
 
 	/**
+	 * The given problem, which nobody handled, as {@link I18NRuntimeException} to report to the
+	 * user.
+	 *
+	 * <p>
+	 * Every {@link I18NFailure} that is no {@link #isInternalError(Throwable) internal error} and no
+	 * {@link I18NRuntimeException} - e.g. the signal of a script that reads a value the user must
+	 * not read, or a tool argument that cannot be converted - is reported with its own
+	 * {@link I18NFailure#getErrorKey() message} at severity {@link ErrorSeverity#ERROR}, as the
+	 * React UI reports it. Any other problem is reported as internal error.
+	 * </p>
+	 *
+	 * @param problem
+	 *        The problem that terminated an operation.
+	 * @return The given problem, if it is an {@link I18NRuntimeException}, otherwise a new
+	 *         {@link TopLogicException} wrapping it.
+	 */
+	public static I18NRuntimeException toReportable(Throwable problem) {
+		if (problem instanceof I18NRuntimeException i18nProblem) {
+			return i18nProblem;
+		}
+		if (problem instanceof I18NFailure failure && !isInternalError(problem)) {
+			TopLogicException userError = new TopLogicException(failure.getErrorKey(), problem);
+			// The cause is no I18NException, which would make the default severity a system failure.
+			userError.initSeverity(ErrorSeverity.ERROR);
+			return userError;
+		}
+		TopLogicException internal = new TopLogicException(com.top_logic.util.I18NConstants.INTERNAL_ERROR, problem);
+		internal.initSeverity(ErrorSeverity.SYSTEM_FAILURE);
+		return internal;
+	}
+
+	/**
 	 * {@link TypedRuntimeModule} that creates the application wide {@link ErrorHandlingHelper}.
 	 * 
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>

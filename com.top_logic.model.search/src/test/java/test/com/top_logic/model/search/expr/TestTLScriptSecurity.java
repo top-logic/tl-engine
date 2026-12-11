@@ -30,6 +30,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.config.script.ScriptIntermediateResult;
+import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.thread.ThreadContext;
@@ -64,9 +65,11 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.BoundRole;
+import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.util.error.ErrorHandlingHelper;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -1106,6 +1109,38 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 			tx.commit();
 		}
 		assertEquals(999, ((Number) _p1.tValueByName("budget")).intValue());
+	}
+
+	/**
+	 * An operation that reads a denied value after it has already written is aborted by the
+	 * {@link ReadDenied} signal; rolling back the transaction discards the writes done so far.
+	 * The central error handling reports the signal as user error "no read permission", not as
+	 * internal error.
+	 */
+	public void testOperationRollsBackOnDenied() throws Exception {
+		setConfidential(_p1, "s1");
+		setConfidential(_p2, "s2");
+		becomeUser(_user);
+		SearchExpression operation = search("all(`TestTLScriptSecurity:Project`).foreach(p -> {"
+			+ "$p.set(`TestTLScriptSecurity:Project#budget`, 1); "
+			+ "$p.get(`TestTLScriptSecurity:Project#confidential`);})");
+		try (Transaction tx = beginTx()) {
+			assertReadDenied(() -> execute(operation));
+			// The project iterated first was written before the denied read aborted the operation.
+			assertTrue(((Number) _p1.tValueByName("budget")).intValue() == 1
+				|| ((Number) _p2.tValueByName("budget")).intValue() == 1);
+			tx.rollback();
+		}
+		assertEquals(100, ((Number) _p1.tValueByName("budget")).intValue());
+		assertEquals(200, ((Number) _p2.tValueByName("budget")).intValue());
+
+		assertFalse(ErrorHandlingHelper.isInternalError(ReadDenied.INSTANCE));
+		I18NRuntimeException reported = ErrorHandlingHelper.toReportable(ReadDenied.INSTANCE);
+		assertFalse(ErrorHandlingHelper.isInternalError(reported));
+		HandlerResult result = new HandlerResult();
+		result.setException(reported);
+		assertFalse(result.isSuccess());
+		assertEquals(com.top_logic.model.search.expr.I18NConstants.ERROR_READ_DENIED, result.getErrorTitle());
 	}
 
 	/**

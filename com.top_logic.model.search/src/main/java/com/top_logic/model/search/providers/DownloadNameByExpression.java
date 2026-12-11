@@ -9,8 +9,11 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.table.export.ComponentDownloadName;
 import com.top_logic.layout.table.export.DownloadNameProvider;
 import com.top_logic.layout.table.export.ModelDownloadName;
+import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -56,10 +59,27 @@ public class DownloadNameByExpression<C extends DownloadNameByExpression.Config<
 		_expr = QueryExecutor.compile(config.getExpr());
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), the name is the
+	 * default download name of an export without configured provider, see
+	 * {@link ComponentDownloadName}. A placeholder would not be a valid file name.
+	 * </p>
+	 */
+	@Override
+	public ResKey createDownloadName(LayoutComponent component, Object model) {
+		return ReadDenied.orElseGet(() -> super.createDownloadName(component, model),
+			() -> ComponentDownloadName.INSTANCE.createDownloadName(component, model));
+	}
+
+	/**
+	 * Fills the configured template with the result of the expression.
+	 */
 	@Override
 	protected ResKey createDownloadName(Object model) {
-		Object result = _expr.execute(model);
-		return getConfig().getDownloadNameTemplate().fill(result);
+		return getConfig().getDownloadNameTemplate().fill(_expr.execute(model));
 	}
 
 }

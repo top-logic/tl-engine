@@ -25,6 +25,7 @@ import com.top_logic.layout.scripting.recorder.ref.ui.BreadcrumbStrings;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.action.ApplicationAssertions;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -75,6 +76,14 @@ public class TokenNaming extends AbstractGlobalModelNamingScheme<Token, TokenNam
 		name.setTokenPath(tokenPath);
 	}
 
+	/**
+	 * The token ID computed by the participant's dynamic name script.
+	 *
+	 * <p>
+	 * The ID identifies the token. If the script reads a value the user must not read
+	 * ({@link ReadDenied}), there is no ID, as if no dynamic name was configured.
+	 * </p>
+	 */
 	private String getTokenId(Token token) {
 		Process process = token.getNode().getProcess();
 		Participant participant = process.getParticipant();
@@ -83,7 +92,19 @@ public class TokenNaming extends AbstractGlobalModelNamingScheme<Token, TokenNam
 			return null;
 		}
 		QueryExecutor function = QueryExecutor.compile(dynamicName);
-		return (String) function.execute(token);
+		return (String) function.executeOr(token, null);
+	}
+
+	/**
+	 * Whether the given token has the given token ID.
+	 *
+	 * <p>
+	 * If the dynamic name script reads a value the user must not read ({@link ReadDenied}), the
+	 * token does not match.
+	 * </p>
+	 */
+	private static boolean hasTokenId(QueryExecutor function, Token token, String tokenId) {
+		return ReadDenied.orElse(() -> tokenId.equals(function.execute(token.getProcessExecution())), false);
 	}
 
 	@Override
@@ -100,7 +121,7 @@ public class TokenNaming extends AbstractGlobalModelNamingScheme<Token, TokenNam
 			matcher = t -> t.getNode() == node;
 		} else {
 			QueryExecutor function = QueryExecutor.compile(dynamicName);
-			matcher = t -> t.getNode() == node && tokenId.equals(function.execute(t.getProcessExecution()));
+			matcher = t -> t.getNode() == node && hasTokenId(function, t, tokenId);
 		}
 
 		TLClass modelType = (TLClass) node.getProcess().getParticipant().getModelType();

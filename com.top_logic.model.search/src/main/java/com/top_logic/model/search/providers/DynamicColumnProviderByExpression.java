@@ -56,6 +56,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AnnotatedConfig;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -542,12 +543,19 @@ public class DynamicColumnProviderByExpression
 		}
 	}
 
+	/**
+	 * Evaluates the configured update check.
+	 *
+	 * <p>
+	 * If the check reads a value the user must not read ({@link ReadDenied}), the cell cannot be
+	 * updated.
+	 * </p>
+	 */
 	private boolean canUpdate(Object row, Object columnModel) {
 		if (_canUpdate == null) {
 			return true;
 		}
-		Object result = _canUpdate.execute(row, columnModel, _component.getModel());
-		return SearchExpression.asBoolean(result);
+		return SearchExpression.asBoolean(_canUpdate.executeOr(row, columnModel, _component.getModel(), false));
 	}
 
 	private boolean withColumnGroup() {
@@ -609,9 +617,18 @@ public class DynamicColumnProviderByExpression
 			_updater = updater;
 		}
 	
+		/**
+		 * Evaluates the configured accessor.
+		 *
+		 * <p>
+		 * If the accessor reads a value the user must not read ({@link ReadDenied}), the cell has no
+		 * value: the value is typed by the column and also feeds sorting, filtering, export and edit
+		 * fields, so it cannot be replaced by a placeholder text.
+		 * </p>
+		 */
 		@Override
 		public Object getValue(Object object, String property) {
-			return _accessor.execute(object, _column, _component.getModel());
+			return _accessor.executeOr(object, _column, _component.getModel(), null);
 		}
 	
 		@Override

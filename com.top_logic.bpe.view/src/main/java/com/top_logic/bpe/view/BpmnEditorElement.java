@@ -30,6 +30,7 @@ import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputRefFormat;
 import com.top_logic.layout.view.channel.SingleInput;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * {@link UIElement} showing the BPMN diagram of a workflow definition (a {@link Collaboration}),
@@ -185,9 +186,22 @@ public class BpmnEditorElement implements UIElement {
 
 		List<String> names = List.of(_config.getInput().getName());
 		BpmnEditorControl control = new BpmnEditorControl(context, input, selection, diagram,
-			collaboration -> Boolean.TRUE.equals(_editable.compute(InputValues.of(names, collaboration))));
+			collaboration -> isEditable(names, collaboration));
 		control.setCssClass(_config.getCssClass());
 		return control;
+	}
+
+	/**
+	 * Whether the given collaboration is editable.
+	 *
+	 * <p>
+	 * If the editable script reads a value the user must not read ({@link ReadDenied}), the
+	 * collaboration is not editable.
+	 * </p>
+	 */
+	private boolean isEditable(List<String> names, Collaboration collaboration) {
+		return ReadDenied.orElse(() -> Boolean.TRUE.equals(_editable.compute(InputValues.of(names, collaboration))),
+			false);
 	}
 
 	private static ViewChannel resolveOptional(ViewContext context, ChannelRef ref) {

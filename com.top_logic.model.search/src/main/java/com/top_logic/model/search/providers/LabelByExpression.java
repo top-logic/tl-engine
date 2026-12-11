@@ -12,11 +12,14 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.knowledge.gui.WrapperResourceProvider;
 import com.top_logic.layout.Flavor;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.ProxyResourceProvider;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -118,6 +121,11 @@ public class LabelByExpression extends ProxyResourceProvider
 	/**
 	 * Evaluates the configured {@link Expr tooltip expression} with the given object and routes the
 	 * result through the inner {@link ResourceProvider}.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), the tooltip is
+	 * the {@link MaskedValues#placeholder()}.
+	 * </p>
 	 */
 	@Override
 	public String getTooltip(Object object) {
@@ -127,7 +135,13 @@ public class LabelByExpression extends ProxyResourceProvider
 		if (object == null) {
 			return null;
 		}
-		return super.getTooltip(_tooltipExpr.execute(object));
+		Object tooltip;
+		try {
+			tooltip = _tooltipExpr.execute(object);
+		} catch (ReadDenied ex) {
+			return TagUtil.encodeXML(MaskedValues.placeholder());
+		}
+		return super.getTooltip(tooltip);
 	}
 
 	@Override

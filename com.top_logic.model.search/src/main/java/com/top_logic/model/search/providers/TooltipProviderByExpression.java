@@ -10,8 +10,11 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.layout.ToTooltipHtml;
 import com.top_logic.layout.TooltipProvider;
+import com.top_logic.layout.form.model.utility.MaskedValues;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -67,13 +70,19 @@ public class TooltipProviderByExpression<C extends TooltipProviderByExpression.C
 	 * Evaluates the configured {@link Config#getTooltip() tooltip expression} with the given object
 	 * and converts its result with {@link ToTooltipHtml}. For <code>null</code>, there is no
 	 * tooltip.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), the tooltip is
+	 * the {@link MaskedValues#placeholder()}.
+	 * </p>
 	 */
 	@Override
 	public String getTooltip(Object object) {
 		if (object == null) {
 			return null;
 		}
-		return ToTooltipHtml.INSTANCE.fromScript(_tooltipExpr.execute(object));
+		return ReadDenied.orElseGet(() -> ToTooltipHtml.INSTANCE.fromScript(_tooltipExpr.execute(object)),
+			() -> TagUtil.encodeXML(MaskedValues.placeholder()));
 	}
 
 }

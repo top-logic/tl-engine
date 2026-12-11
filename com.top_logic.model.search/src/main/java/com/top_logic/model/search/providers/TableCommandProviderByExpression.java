@@ -21,7 +21,9 @@ import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.command.AbstractTableCommandProvider;
 import com.top_logic.layout.table.command.TableCommand;
 import com.top_logic.layout.table.command.TableCommandProvider;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.providers.TableCommandProviderByExpression.Config.ExecutabilityExpression;
 import com.top_logic.tool.boundsec.conditional.CommandStep;
@@ -171,8 +173,17 @@ public class TableCommandProviderByExpression<C extends TableCommandProviderByEx
 			_showDisabled = executability.getShowDisabled();
 		}
 
+		/**
+		 * Evaluates the decision with the given arguments.
+		 *
+		 * <p>
+		 * If the decision reads a value the user must not read ({@link ReadDenied}), the command is
+		 * not executable, with the reason {@link ReadDenied#getErrorKey()} when it is shown
+		 * disabled.
+		 * </p>
+		 */
 		public ExecutableState eval(Object... args) {
-			Object result = _query.execute(args);
+			Object result = _query.executeWithOr(Args.some(args), ReadDenied.INSTANCE.getErrorKey());
 			return ExecutabilityByExpression.toExecutabilityState(_showDisabled, result);
 		}
 

@@ -20,6 +20,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -121,9 +122,17 @@ public class ModelStateHandler extends AbstractConfiguredInstance<ModelStateHand
 		_stateLookup = QueryExecutor.compile(config.getStateLookup());
 	}
 
+	/**
+	 * Evaluates the configured state lookup.
+	 *
+	 * <p>
+	 * If the lookup reads a value the user must not read ({@link ReadDenied}), the state is
+	 * <code>false</code>.
+	 * </p>
+	 */
 	@Override
 	public boolean getState(LayoutComponent component, Object model) {
-		return SearchExpression.isTrue(_stateLookup.execute(model));
+		return SearchExpression.isTrue(_stateLookup.executeOr(model, false));
 	}
 
 	@Override

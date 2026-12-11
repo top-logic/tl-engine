@@ -19,8 +19,10 @@ import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.channel.linking.impl.ChannelLinking;
 import com.top_logic.layout.channel.linking.impl.DirectLinking;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.mig.html.layout.tiles.component.ComponentTile;
 import com.top_logic.mig.html.layout.tiles.component.LabelBasedPreview;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -159,18 +161,33 @@ public class ExprBasedTilePreview extends LabelBasedPreview<ExprBasedTilePreview
 		_description = context.getInstance(config.getDescription());
 	}
 
+	/**
+	 * Evaluates the configured label expression.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), the label is the
+	 * {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
 	@Override
 	protected HTMLFragment labelContent(ComponentTile tile) {
 		return text(_label, tile);
 	}
 
+	/**
+	 * Evaluates the configured image expression.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), there is no icon.
+	 * </p>
+	 */
 	@Override
 	protected ThemeImage icon(ComponentTile tile) {
 		if (_image == null) {
 			return null;
 		}
 		try {
-			return _image.getImage(model(tile));
+			return ReadDenied.orElse(() -> _image.getImage(model(tile)), null);
 		} catch (TopLogicException ex) {
 			InfoService.showError(ex.getErrorKey());
 			markPreviewWithError();
@@ -178,6 +195,14 @@ public class ExprBasedTilePreview extends LabelBasedPreview<ExprBasedTilePreview
 		}
 	}
 
+	/**
+	 * Evaluates the configured description expression.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), the description
+	 * is the {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
 	@Override
 	protected HTMLFragment descriptionContent(ComponentTile tile) {
 		return text(_description, tile);
@@ -185,7 +210,7 @@ public class ExprBasedTilePreview extends LabelBasedPreview<ExprBasedTilePreview
 
 	private HTMLFragment text(Config.PreviewText text, ComponentTile tile) {
 		if (text != null) {
-			String content = text.getText(model(tile));
+			String content = ReadDenied.orElseGet(() -> text.getText(model(tile)), MaskedValues::placeholder);
 			if (content != null) {
 				return Fragments.text(content);
 			}

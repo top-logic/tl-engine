@@ -12,8 +12,10 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.form.implementation.FormEditorContext;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * {@link VariableDefinition} that computes the variable's value through a <i>TL-Script</i>
@@ -81,8 +83,16 @@ public class ValueComputation extends AbstractVariableDefinition<ValueComputatio
 		_function = context.getInstance(config.getFunction());
 	}
 
+	/**
+	 * Computes the variable's value.
+	 *
+	 * <p>
+	 * If the function reads a value the user must not read ({@link ReadDenied}), the value is the
+	 * {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
 	@Override
 	public Object eval(LayoutComponent component, FormEditorContext editorContext, Object model) {
-		return _function.compute(model);
+		return ReadDenied.orElseGet(() -> _function.compute(model), MaskedValues::placeholder);
 	}
 }

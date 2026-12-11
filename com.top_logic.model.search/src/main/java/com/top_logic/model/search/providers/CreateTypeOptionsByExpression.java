@@ -22,6 +22,7 @@ import com.top_logic.element.layout.create.CreateTypeOptions;
 import com.top_logic.layout.basic.LabelSorter;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -96,10 +97,19 @@ public class CreateTypeOptionsByExpression<C extends CreateTypeOptionsByExpressi
 	}
 
 
+	/**
+	 * Where the script reads a value the user must not read, no type is offered: the create
+	 * command is not executable.
+	 */
 	@Override
 	public List<TLClass> getPossibleTypes(Object contextModel) {
-		List<TLClass> possibleTypes = CollectionUtil.dynamicCastView(TLClass.class,
-			SearchExpression.asList(_possibleTypes.execute(contextModel)));
+		Object types;
+		try {
+			types = _possibleTypes.execute(contextModel);
+		} catch (ReadDenied ex) {
+			return List.of();
+		}
+		List<TLClass> possibleTypes = CollectionUtil.dynamicCastView(TLClass.class, SearchExpression.asList(types));
 
 		if (getConfig().getIncludeSubtypes()) {
 			Set<TLClass> result = new LinkedHashSet<>();

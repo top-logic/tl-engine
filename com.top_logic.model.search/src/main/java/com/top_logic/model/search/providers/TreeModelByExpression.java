@@ -34,6 +34,7 @@ import com.top_logic.model.TLModel;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.export.NoPreload;
 import com.top_logic.model.export.PreloadOperation;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -360,14 +361,30 @@ public class TreeModelByExpression<C extends TreeModelByExpression.Config<?>> ex
 		}
 	}
 
+	/**
+	 * Evaluates the configured node check.
+	 *
+	 * <p>
+	 * If the check reads a value the user must not read ({@link ReadDenied}), the node is not
+	 * supported.
+	 * </p>
+	 */
 	@Override
 	public boolean supportsNode(LayoutComponent contextComponent, Object node) {
-		return asBoolean(_supportsNode.execute(node, contextComponent.getModel()));
+		return asBoolean(_supportsNode.executeOr(node, contextComponent.getModel(), false));
 	}
 
+	/**
+	 * Evaluates the configured leaf check.
+	 *
+	 * <p>
+	 * If the check reads a value the user must not read ({@link ReadDenied}), the node is a leaf, so
+	 * that no children are requested for it.
+	 * </p>
+	 */
 	@Override
 	public boolean isLeaf(LayoutComponent contextComponent, Object node) {
-		return asBoolean(_isLeaf.execute(node, contextComponent.getModel()));
+		return asBoolean(_isLeaf.executeOr(node, contextComponent.getModel(), true));
 	}
 
 	@Override
@@ -383,9 +400,17 @@ public class TreeModelByExpression<C extends TreeModelByExpression.Config<?>> ex
 		return _getModel.execute(businessModel);
 	}
 
+	/**
+	 * Evaluates the configured model check.
+	 *
+	 * <p>
+	 * If the check reads a value the user must not read ({@link ReadDenied}), the model is not
+	 * supported.
+	 * </p>
+	 */
 	@Override
 	public boolean supportsModel(Object aModel, LayoutComponent aComponent) {
-		return asBoolean(_supportsModel.execute(aModel));
+		return asBoolean(_supportsModel.executeOr(aModel, false));
 	}
 
 	@Override

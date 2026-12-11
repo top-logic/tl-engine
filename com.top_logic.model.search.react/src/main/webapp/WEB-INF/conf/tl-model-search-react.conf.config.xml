@@ -29,24 +29,6 @@
 				</value-type-providers>
 			</instance>
 		</config>
-		<config service-class="com.top_logic.layout.view.command.CommandCliqueService">
-			<instance>
-				<cliques>
-					<!-- The menu of the document view offering a document in several formats. -->
-					<clique name="download"
-						config:position="after"
-						config:reference="export"
-						display="menu"
-						icon="css:bi bi-download"
-					>
-						<label>
-							<en>Download</en>
-							<de>Herunterladen</de>
-						</label>
-					</clique>
-				</cliques>
-			</instance>
-		</config>
 		<config service-class="com.top_logic.layout.configedit.ConfigControlService">
 			<instance class="com.top_logic.layout.configedit.ConfigControlService">
 				<providers>

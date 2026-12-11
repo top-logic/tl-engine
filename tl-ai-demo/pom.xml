@@ -30,7 +30,7 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-browser</artifactId>
     </dependency>
-    <!-- pptDeck() for document scripts: Albert writes presentations as PowerPoint files, shown as slide pictures. -->
+    <!-- pptDeck() for document scripts: Albert writes presentations as PowerPoint files. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-presentation</artifactId>

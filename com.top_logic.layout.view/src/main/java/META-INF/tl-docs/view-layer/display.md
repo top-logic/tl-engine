@@ -1,5 +1,5 @@
 ---
-description: Read before showing text, pictures or values in a .view.xml - <text> variant/tone/appearance, <image>, <overlay>, <avatar>, <html>, the PDF viewer <pdf> and its annotation tools (editable), a document of a type annotated <document> with <document-view> (exports, edit mode, documentExport), colored values, tooltips on a touch screen, progress display, and where a multi-line value whose indentation matters (a stack trace) goes instead of a <text>.
+description: Read before showing text, pictures or values in a .view.xml - <text> variant/tone/appearance, <image>, <overlay>, <avatar>, <html>, the PDF viewer <pdf> and its annotation tools (editable), colored values, tooltips on a touch screen, progress display, and where a multi-line value whose indentation matters (a stack trace) goes instead of a <text>.
 order: 30
 ---
 
@@ -200,37 +200,6 @@ The viewer only **displays** the document: paging, zoom, search, the sidebar, pr
 ```
 
 The client switches the tools off through PDF.js's public start hook: the viewer dispatches `webviewerloaded` on the embedding page before it reads its options, and `TLPdfViewer` sets the option `annotationEditorMode` of the viewer in its own frame to `-1` (disabled). The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/pdf-demo.view.xml`.
-
-## Documents: `<document-view>`
-
-A document is a text source on an application object: Markdown, HTML or a TL-Script, written in an attribute of type `tl.core:Text` (or `tl.model.wysiwyg:Html`). For a text, files are exports of it, made when they are asked for. The type says where the parts are with the annotation `<document>`, which its subtypes inherit:
-
-```xml
-<class name="Briefing">
-	<annotations>
-		<document name="name" source="text" kind="markdown"/>
-	</annotations>
-	...
-</class>
-```
-
-`name` is the attribute with the title, `source` the attribute with the text. `kind` names the kind for every object of the type; `kind-attribute` instead names a string attribute that holds the kind per object. The kinds are pluggable (`DocumentKinds` service of `tl-model-search`): `markdown` (exports `md`, `html`, `pdf`) and `html` (`html`, `pdf`) are shipped there.
-
-The kind `script` (`ScriptKind`) has a TL-Script as its source whose result is a file (`BinaryData`), for example a deck of `pptDeck()` or a workbook of `excelFile()`. The file is stored with the source in the attribute that `file` names (type `tl.core:Binary`):
-
-```xml
-<document name="name" source="recipe" file="file" kind="script"/>
-```
-
-Every write of the source goes through `DocumentType#writeSource`: it runs the script read-only (a function that changes data is refused) with the rights of the current user and stores source and file in the same transaction. A script that fails, or whose result is no file, stores nothing. The agent's tools write through the rule, and so does application code that calls `writeSource`. A raw write of the source attribute (`set` in TL-Script, `changeData`, `tUpdate` in Java) bypasses it and leaves the stored file as it was; the model layer has no hook that catches it. Showing, downloading and exporting read the stored file and never run the script. The only format is the extension of the file name (`file` without one), and the export is the stored file. The view shows a file by its format: a `FileView` of the `DocumentKinds` service (`tl-presentation` adds one for `pptx`, the pictures of its slides), a `pdf` in the PDF viewer, any other file as a card with name, format and size, downloaded through the download command.
-
-`<document-view input="ch"/>` (`DocumentViewElement`, module `tl-model-search-react`) shows the document on the channel:
-
-- a title bar with the name (`show-name="false"` leaves it out where the surrounding names the document already), only for an account that may write the source attribute an edit switch, the download: for a sole format one button with the download icon that names the format ("Download PPTX"), for several formats the menu of the clique `download` (download icon, "Download") with one entry per format, and a full-size option. In a narrow title bar the download collapses first, to its icon with the label as tooltip, so the edit commands stay buttons;
-- the rendering in a sandboxed frame, as [`<html display="document">`](#ready-made-html-html) shows it;
-- in edit mode, the source in a Markdown or HTML code editor (a rich-text editor for `tl.model.wysiwyg:Html`) with save and cancel. A `script` document has no edit mode, because the save of the form cannot run the script; its source is changed through `writeSource`.
-
-The view follows the object: a change made by another transaction (an agent editing the text) is shown at once. Without an object, or with an object whose type has no `<document>`, it shows nothing. In TL-Script, `documentExport(doc, format)` returns the export as `BinaryData` (without a format, the kind's first one), and `documentFormats(doc)` the formats.
 
 ## Colored values
 

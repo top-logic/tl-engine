@@ -13,7 +13,9 @@ import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.BoundFieldModel;
-import com.top_logic.layout.view.form.CompositionCellModel;
+import com.top_logic.layout.view.form.DialogCellModel;
+import com.top_logic.layout.view.form.TLAttributeView;
+import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.form.CompositionEditing;
 import com.top_logic.layout.view.form.EditLevel;
 import com.top_logic.layout.view.form.FieldControlService;
@@ -22,6 +24,8 @@ import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.AnnotationContainer;
+import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
@@ -55,12 +59,35 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
  * {@link CompositionEditing}. Its parts are displayed in that dialog wherever the user may read
  * the composition, and changed only where it can be edited.
  * </p>
+ *
+ * <p>
+ * An attribute with a {@link TLAttributeView} is edited in a dialog showing its view, which edits the
+ * row, see {@link AttributeViewEditing}: the cell shows a preview of the value and a button opening
+ * the dialog. As for a composition, the view is displayed wherever the user may read the
+ * attribute, and edits the row only where the attribute can be changed. A {@link TLAttributeView}
+ * among the annotations the column declares takes precedence over the one of the attribute, see
+ * {@link #AttributeCellEditing(String, boolean, AnnotationLookup)}.
+ * </p>
  */
 public class AttributeCellEditing implements CellEditing {
 
 	private final String _attribute;
 
 	private final boolean _required;
+
+	private final AnnotationLookup _annotations;
+
+	/**
+	 * Creates an {@link AttributeCellEditing} of a column declaring no annotations of its own.
+	 *
+	 * @param attribute
+	 *        The name of the attribute holding the cell values.
+	 * @param required
+	 *        Whether every row type holding the attribute requires a value for it.
+	 */
+	public AttributeCellEditing(String attribute, boolean required) {
+		this(attribute, required, AnnotationContainer.EMPTY);
+	}
 
 	/**
 	 * Creates an {@link AttributeCellEditing}.
@@ -69,10 +96,14 @@ public class AttributeCellEditing implements CellEditing {
 	 *        The name of the attribute holding the cell values.
 	 * @param required
 	 *        Whether every row type holding the attribute requires a value for it.
+	 * @param annotations
+	 *        The annotations the column declares. They take precedence over the ones of the
+	 *        attribute, which is resolved at each row.
 	 */
-	public AttributeCellEditing(String attribute, boolean required) {
+	public AttributeCellEditing(String attribute, boolean required, AnnotationLookup annotations) {
 		_attribute = attribute;
 		_required = required;
+		_annotations = annotations;
 	}
 
 	@Override
@@ -94,8 +125,8 @@ public class AttributeCellEditing implements CellEditing {
 	 * </p>
 	 *
 	 * <p>
-	 * A composition the user may read always offers its dialog, which displays the parts read-only
-	 * where the composition cannot be changed.
+	 * A composition and an attribute with a {@link TLAttributeView} the user may read always offer
+	 * their dialog, which displays the value read-only where the attribute cannot be changed.
 	 * </p>
 	 *
 	 * <p>
@@ -115,16 +146,32 @@ public class AttributeCellEditing implements CellEditing {
 		if (!AttributeModeTracker.isReadable(object, part)) {
 			return false;
 		}
-		// The parts of a composition that cannot be changed are displayed in the dialog.
-		return AttributeOptions.isComposition(part) || canChange(object, part);
+		// A value that cannot be changed is displayed in the dialog.
+		return editsInDialog(part) || canChange(object, part);
+	}
+
+	/**
+	 * Whether the value of the given attribute is edited in a dialog: the parts of a composition,
+	 * and the value of an attribute with a {@link TLAttributeView}.
+	 */
+	private boolean editsInDialog(TLStructuredTypePart part) {
+		return AttributeOptions.isComposition(part) || attributeView(part) != null;
+	}
+
+	/**
+	 * The {@link TLAttributeView} of the cell of the given attribute: the one the column declares, the
+	 * one of the attribute otherwise; {@code null} for none.
+	 */
+	private TLAttributeView attributeView(TLStructuredTypePart part) {
+		return part == null ? null : AttributeViewEditing.attributeView(ColumnType.layered(_annotations, part));
 	}
 
 	@Override
 	public BoundFieldModel createModel(Object row, RowSetOwner owner, EditLevel level) {
 		TLObject object = (TLObject) row;
 		TLStructuredTypePart part = part(row);
-		if (AttributeOptions.isComposition(part)) {
-			return new CompositionCellModel(object, part, owner, level, canChange(object, part));
+		if (editsInDialog(part)) {
+			return new DialogCellModel(object, part, owner, level, canChange(object, part));
 		}
 		return FieldControlService.getInstance().createModel(object, part, owner == null ? null : owner.form());
 	}
@@ -151,7 +198,10 @@ public class AttributeCellEditing implements CellEditing {
 	public ReactControl createControl(ReactContext context, Object row, BoundFieldModel model) {
 		TLStructuredTypePart part = part(row);
 		ReactControl control;
-		if (model instanceof CompositionCellModel composition) {
+		TLAttributeView attributeView = attributeView(part);
+		if (model instanceof DialogCellModel dialogModel && attributeView != null) {
+			control = AttributeViewEditing.createControl(context, dialogModel, attributeView);
+		} else if (model instanceof DialogCellModel composition) {
 			control = CompositionEditing.createControl(context, composition, MetaLabelProvider.INSTANCE.getLabel(part));
 		} else {
 			control = FieldControlService.getInstance().createCellControl(context, part, model);

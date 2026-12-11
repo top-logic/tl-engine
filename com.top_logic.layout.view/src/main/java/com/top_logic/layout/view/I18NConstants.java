@@ -135,6 +135,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_VIEW_NOT_LOADED;
 
 	/**
+	 * @en The channel "{0}" is bound, but the view "{1}" declares no channel of that name. Declare
+	 *     the channel in the view or remove the binding.
+	 */
+	public static ResKey2 ERROR_UNDECLARED_CHANNEL__CHANNEL_VIEW;
+
+	/**
 	 * @en This view could not be displayed.
 	 */
 	public static ResKey ERROR_VIEW_NOT_DISPLAYED;
@@ -292,6 +298,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     to a channel, at {1}.
 	 */
 	public static ResKey2 ERROR_RESERVED_QUERY_PARAM__NAME_LOCATION;
+
+	/**
+	 * @en A value input has no object the view of a "{0}" annotation could edit. Remove the
+	 *     annotation from the input at {1}.
+	 */
+	public static ResKey2 ERROR_ATTRIBUTE_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION;
 
 	static {
 		initConstants(I18NConstants.class);

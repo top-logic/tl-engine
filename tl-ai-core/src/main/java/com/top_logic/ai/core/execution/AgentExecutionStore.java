@@ -25,13 +25,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
-
-import de.haumacher.msgbuf.io.StringR;
-import de.haumacher.msgbuf.io.StringW;
-import de.haumacher.msgbuf.json.JsonReader;
-import de.haumacher.msgbuf.json.JsonWriter;
 
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.Logger;
@@ -44,6 +39,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -52,6 +48,7 @@ import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
@@ -60,6 +57,7 @@ import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.execution.model.Turn;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.screenshots.ScreenshotService;
@@ -67,15 +65,14 @@ import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.InterruptedTranscript;
-import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.model.ModelService;
 
 /**
  * Service that persists and retrieves the <code>tl.ai.execution</code> model:
- * {@link AgentSession}, {@link AgentExecution}, {@link InteractionRequest}, {@link AgentTask} and
- * {@link UserMemory}.
+ * {@link AgentSession}, {@link AgentExecution}, {@link Turn}, {@link InteractionRequest},
+ * {@link AgentTask} and {@link UserMemory}.
  *
  * <p>
  * This is the single write path for agent-run persistence. Any entry point that runs an agent
@@ -216,6 +213,17 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		TIMED_OUT,
 		/** Withdrawn, e.g. because the run was aborted. */
 		CANCELLED;
+	}
+
+	/**
+	 * What the user thought of the answer of a {@link Turn}. Mirrors the
+	 * <code>tl.ai.execution:TurnRating</code> enumeration.
+	 */
+	public enum TurnRating {
+		/** The answer helped. */
+		UP,
+		/** The answer did not help. */
+		DOWN;
 	}
 
 	/**
@@ -417,7 +425,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 						execution.setStopReason(StopReason.ERROR.name());
 						execution.setErrorMessage(ORPHANED_RUN_ERROR);
 						execution.setEndedAt(now);
-						closeInterruptedTranscript(execution);
+						closeInterruptedTurns(execution);
 						count++;
 					}
 					tx.commit();
@@ -438,35 +446,43 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * Rewrites the checkpointed transcript of a swept run as a turn that ended (#598).
+	 * Rewrites the checkpointed turns of a swept run as turns that ended (#598).
 	 *
 	 * <p>
 	 * The checkpoint is what the chat shows of the run - the user's message and everything the
 	 * agent did before the process ended - but it was written while the run was still waiting or
-	 * working. See {@link InterruptedTranscript}. A transcript that cannot be read is left as it is:
-	 * the row is still failed, and a damaged transcript is no reason to lose the rest of the sweep.
+	 * working. See {@link InterruptedTranscript}. Turns of which one cannot be read are left as they
+	 * are: the row is still failed, and a damaged turn is no reason to lose the rest of the sweep.
+	 * Runs inside the caller's transaction.
 	 * </p>
 	 */
-	private static void closeInterruptedTranscript(AgentExecution execution) {
-		String transcript = execution.getTranscript();
-		if (transcript == null || transcript.isEmpty()) {
+	private void closeInterruptedTurns(AgentExecution execution) {
+		List<Turn> rows = turnsOf(execution);
+		if (rows.isEmpty()) {
 			return;
 		}
 		try {
-			execution.setTranscript(InterruptedTranscript.close(transcript));
+			List<PersistedTurn> turns = new ArrayList<>(rows.size());
+			for (Turn row : rows) {
+				turns.add(TurnRecords.read(row));
+			}
+			InterruptedTranscript.close(turns);
+			for (int i = 0; i < rows.size(); i++) {
+				TurnRecords.apply(rows.get(i), turns.get(i));
+			}
 		} catch (IOException | RuntimeException ex) {
-			Logger.warn("Could not close the transcript of interrupted run " + execution.getRunId()
+			Logger.warn("Could not close the turns of interrupted run " + execution.getRunId()
 				+ ": " + ex.getMessage(), ex, AgentExecutionStore.class);
 		}
 	}
 
 	/**
-	 * Writes what a running run has recorded so far, so that a process ending in the middle of it
-	 * does not take the turn with it (#598).
+	 * Writes the turns a running run has recorded so far, so that a process ending in the middle of
+	 * it does not take the turn with it (#598).
 	 *
 	 * <p>
-	 * The final transcript is written by
-	 * {@link #finishExecution(AgentExecution, ExecutionStatus, StopReason, String, TokenUsage, String, String)
+	 * The final turns are written by
+	 * {@link #finishExecution(AgentExecution, ExecutionStatus, StopReason, String, TokenUsage, List, String)
 	 * finishExecution}, which a run cut off by a restart never reaches - and the one moment a run is
 	 * most likely to be cut off is while it waits for a person, which can take the rest of the
 	 * day. Without a checkpoint the conversation came back from a restart without the user's own
@@ -477,22 +493,22 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * Does not wait: the agent thread calls this at every message boundary and must not be slowed
 	 * by a commit. The write is queued on the writer thread, behind whatever the run wrote before
 	 * and ahead of its {@code finishExecution}, so a checkpoint can never overwrite the final
-	 * transcript; a row that has ended anyway (the sweep, a second finish) is left alone. The
-	 * {@code transcript} supplier is asked on the writer thread, when the write is carried out, so
-	 * that a caller can coalesce: while one checkpoint is queued, a further boundary need not queue
+	 * turns; a row that has ended anyway (the sweep, a second finish) is left alone. The
+	 * {@code turns} supplier is asked on the writer thread, when the write is carried out, so that a
+	 * caller can coalesce: while one checkpoint is queued, a further boundary need not queue
 	 * another, the queued one will write the later state. Best-effort: a failure is logged and the
 	 * run goes on.
 	 * </p>
 	 *
 	 * @param execution
 	 *        The running execution.
-	 * @param transcript
-	 *        The run's transcript at the moment the write is carried out; returning
+	 * @param turns
+	 *        All turns of the run at the moment the write is carried out; returning
 	 *        <code>null</code> writes nothing.
 	 * @return Whether the write was queued; {@code false} when the store is not running, in which
-	 *         case {@code transcript} is never asked.
+	 *         case {@code turns} is never asked.
 	 */
-	public boolean checkpointTranscript(AgentExecution execution, Supplier<String> transcript) {
+	public boolean checkpointTurns(AgentExecution execution, Supplier<List<PersistedTurn>> turns) {
 		ThreadPoolExecutor writer = _writer;
 		if (writer == null) {
 			return false;
@@ -500,16 +516,17 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		try {
 			writer.execute(() -> ThreadContext.inSystemContext(AgentExecutionStore.class, () -> {
 				try {
-					String json = transcript.get();
-					if (json == null || execution.getEndedAt() != null) {
+					List<PersistedTurn> current = turns.get();
+					if (current == null || execution.getEndedAt() != null) {
 						return;
 					}
 					try (Transaction tx = beginTx("Checkpoint agent execution " + execution.getRunId())) {
-						execution.setTranscript(json);
-						tx.commit();
+						if (syncTurns(execution, current)) {
+							tx.commit();
+						}
 					}
 				} catch (RuntimeException ex) {
-					Logger.warn("Failed to checkpoint the transcript of agent run " + execution.getRunId()
+					Logger.warn("Failed to checkpoint the turns of agent run " + execution.getRunId()
 						+ ": " + ex.getMessage(), ex, AgentExecutionStore.class);
 				}
 			}));
@@ -521,59 +538,62 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * Writes a part of a run's transcript anew, after that run has written it.
+	 * Writes a part of a run's turns anew, after that run has written them.
 	 *
 	 * <p>
 	 * A background subagent ends long after the lead's turn that started it, and the lead's run
-	 * writes its transcript when it ends, holding the subagent's part as it was then: running. The
-	 * part's end has to reach the database as well, or every window that reads the conversation from
-	 * there - another window of the account, the same window once it has dropped the chat from its
-	 * cache - shows the subagent at work for ever. Waits for the commit, so that whoever is told
-	 * about the end next reads it from the database.
+	 * writes its turns when it ends, holding the subagent's part as it was then: running. The part's
+	 * end has to reach the database as well, or every window that reads the conversation from there -
+	 * another window of the account, the same window once it has dropped the chat from its cache -
+	 * shows the subagent at work for ever. Waits for the commit, so that whoever is told about the
+	 * end next reads it from the database.
 	 * </p>
 	 *
 	 * <p>
-	 * A run that has not ended yet is left alone, without reading its transcript: its final
-	 * transcript is taken from the conversation when it is written, behind this on the writer thread,
-	 * so it carries the part's current form anyway. Rewriting its checkpoint would parse and store
-	 * the lead's whole transcript once per status change of every subagent it waits for - the lead of
-	 * a research run waits for all of them. Should the process end before the run does, the startup
-	 * sweep closes the checkpoint as interrupted, and a subagent part still at work in it with it
-	 * ({@link InterruptedTranscript}). A transcript that does not hold the part is left alone too.
+	 * A run that has not ended yet is left alone, without reading its turns: its final turns are
+	 * taken from the conversation when they are written, behind this on the writer thread, so they
+	 * carry the part's current form anyway. Rewriting its checkpoint would parse and store the
+	 * lead's turns once per status change of every subagent it waits for - the lead of a research run
+	 * waits for all of them. Should the process end before the run does, the startup sweep closes the
+	 * checkpoint as interrupted, and a subagent part still at work in it with it
+	 * ({@link InterruptedTranscript}). Turns that do not hold the part are left alone too.
 	 * Best-effort: a failure is logged.
 	 * </p>
 	 *
 	 * @param execution
-	 *        The run whose transcript holds the part.
+	 *        The run whose turns hold the part.
 	 * @param part
 	 *        The part's new form; matched by its id.
 	 */
-	public void replaceTranscriptPart(AgentExecution execution, Part part) {
+	public void replaceTurnPart(AgentExecution execution, Part part) {
 		try {
 			write(() -> {
 				if (execution.getEndedAt() == null) {
 					return null;
 				}
-				String transcript = execution.getTranscript();
-				String rewritten;
-				try {
-					rewritten = ConversationLogSerializer.replacePart(transcript, part);
-				} catch (IOException ex) {
-					Logger.warn("Cannot update part " + part.id() + " in the unreadable transcript of run "
-						+ execution.getRunId() + ": " + ex.getMessage(), AgentExecutionStore.class);
-					return null;
-				}
-				if (rewritten == null) {
-					return null;
-				}
-				try (Transaction tx = beginTx("Update transcript of agent execution " + execution.getRunId())) {
-					execution.setTranscript(rewritten);
-					tx.commit();
+				for (Turn row : turnsOf(execution)) {
+					PersistedTurn turn;
+					try {
+						turn = TurnRecords.read(row);
+					} catch (IOException ex) {
+						Logger.warn("Cannot look for part " + part.id() + " in the unreadable turn "
+							+ row.getTurnId() + " of run " + execution.getRunId() + ": " + ex.getMessage(),
+							AgentExecutionStore.class);
+						continue;
+					}
+					if (!ConversationLogSerializer.replacePart(turn, part)) {
+						continue;
+					}
+					try (Transaction tx = beginTx("Update turn of agent execution " + execution.getRunId())) {
+						TurnRecords.apply(row, turn);
+						tx.commit();
+					}
+					break;
 				}
 				return null;
 			});
 		} catch (RuntimeException ex) {
-			Logger.warn("Failed to update part " + part.id() + " in the transcript of run "
+			Logger.warn("Failed to update part " + part.id() + " in the turns of run "
 				+ execution.getRunId() + ": " + ex.getMessage(), ex, AgentExecutionStore.class);
 		}
 	}
@@ -719,7 +739,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	// ---- AgentSession ----
 
 	/**
-	 * Creates a new {@link AgentSession}.
+	 * Creates a new {@link AgentSession} that runs with {@link ApprovalMode#MANUAL}.
 	 *
 	 * @param kind
 	 *        How the session was started; must not be <code>null</code>.
@@ -727,12 +747,38 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *        The owning person; may be <code>null</code> for system-initiated sessions.
 	 * @param title
 	 *        Display title; may be <code>null</code>.
+	 *
+	 * @see #createSession(SessionKind, Person, String, ApprovalMode)
 	 */
 	public AgentSession createSession(SessionKind kind, Person owner, String title) {
+		return createSession(kind, owner, title, ApprovalMode.MANUAL);
+	}
+
+	/**
+	 * Creates a new {@link AgentSession} that runs with the given approval mode.
+	 *
+	 * <p>
+	 * The mode is stored in the transaction that creates the session, so that the session states
+	 * from the start whether its tool calls ask for approval.
+	 * </p>
+	 *
+	 * @param kind
+	 *        How the session was started; must not be <code>null</code>.
+	 * @param owner
+	 *        The owning person; may be <code>null</code> for system-initiated sessions.
+	 * @param title
+	 *        Display title; may be <code>null</code>.
+	 * @param mode
+	 *        Whether the tool calls of the session ask for approval; <code>null</code> for
+	 *        {@link ApprovalMode#MANUAL}.
+	 */
+	public AgentSession createSession(SessionKind kind, Person owner, String title, ApprovalMode mode) {
+		ApprovalMode initialMode = mode == null ? ApprovalMode.MANUAL : mode;
 		AgentSession created = write(() -> {
 		try (Transaction tx = beginTx("Create agent session")) {
 			AgentSession session = TlAiExecutionFactory.getInstance().createAgentSession();
 			session.setKind(kindClassifier(kind));
+			session.setApprovalMode(approvalModeClassifier(initialMode));
 			if (owner != null) {
 				session.setOwner(owner);
 			}
@@ -751,49 +797,208 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * Stores the session metadata bag (approved tools, approval mode, loaded skills, ...).
+	 * Changes data that another module keeps about a session, in one transaction on the writer
+	 * thread, and tells the listeners about a change of data of the session's owner.
 	 *
 	 * <p>
-	 * Leaves {@link AgentSession#getLastUpdated()} alone: the chat saves this bag whenever a
-	 * conversation is opened or switched to, and opening a conversation is not activity in it. A
-	 * list grouped by that date would otherwise move every conversation somebody looked at under
-	 * "today" (Issue #557).
-	 * </p>
-	 */
-	public void saveMetadata(AgentSession session, String metadataJson) {
-		updateMetadata(session, stored -> metadataJson);
-	}
-
-	/**
-	 * Changes the session metadata bag in one step: reads the stored bag and stores what
-	 * {@code change} makes of it, in one transaction on the writer thread.
-	 *
-	 * <p>
-	 * For a caller that keeps part of the stored bag - a value that only one action may change, while
-	 * every window writes the rest of the bag whole. A read on the caller's thread and a later
-	 * {@link #saveMetadata(AgentSession, String) save} could lose a change committed in between; this
-	 * cannot, because the writer thread commits one write after the other.
+	 * For a module with objects of its own that hang off a session, e.g. the contexts of an A2A
+	 * conversation: their changes commit in the same order as the session's own, and they commit
+	 * also from a thread whose context could not commit. Leaves {@link AgentSession#getLastUpdated()}
+	 * alone.
 	 * </p>
 	 *
 	 * <p>
-	 * Leaves {@link AgentSession#getLastUpdated()} alone, as {@link #saveMetadata(AgentSession, String)}
-	 * does.
+	 * The calling thread sees the change after {@link HistoryUtils#updateSessionRevision()}.
 	 * </p>
 	 *
 	 * @param session
-	 *        The session whose bag changes.
+	 *        The session the changed data belongs to.
+	 * @param message
+	 *        What the change does, for the commit message.
 	 * @param change
-	 *        Receives the stored bag ({@code null} when none was stored yet) and returns the bag to
-	 *        store. Runs on the writer thread and must not wait for anything.
+	 *        Changes the data and returns a result. Runs on the writer thread inside the
+	 *        transaction and must not wait for anything.
+	 * @return The result of the change.
 	 */
-	public void updateMetadata(AgentSession session, UnaryOperator<String> change) {
-		notifyChanged(write(() -> {
-			try (Transaction tx = beginTx("Save agent session metadata")) {
-				session.setMetadata(change.apply(session.getMetadata()));
+	public <T> T changeSessionData(AgentSession session, String message, Supplier<T> change) {
+		Object[] owner = new Object[1];
+		T result = write(() -> {
+			try (Transaction tx = beginTx(message)) {
+				T changed = change.get();
 				tx.commit();
+				owner[0] = session.getOwner();
+				return changed;
 			}
-			return session.getOwner();
-		}));
+		});
+		notifyChanged((Person) owner[0]);
+		return result;
+	}
+
+	// ---- Session settings ----
+
+	/**
+	 * Whether the tool calls of a conversation ask for the user's approval.
+	 *
+	 * <p>
+	 * Every session stores its mode from its creation on; a session without one, e.g. one whose
+	 * value was cleared by hand, runs {@link ApprovalMode#MANUAL}.
+	 * </p>
+	 */
+	public static ApprovalMode approvalModeOf(AgentSession session) {
+		TLClassifier mode = session.getApprovalMode();
+		return mode == null ? ApprovalMode.MANUAL : ApprovalMode.valueOf(mode.getName());
+	}
+
+	/**
+	 * Stores whether the tool calls of a conversation ask for the user's approval.
+	 *
+	 * <p>
+	 * Writes nothing when the session already stores this mode.
+	 * </p>
+	 *
+	 * @return Whether anything was written.
+	 */
+	public boolean setApprovalMode(AgentSession session, ApprovalMode mode) {
+		return updateSession(session, "Set agent session approval mode", s -> {
+			TLClassifier newMode = approvalModeClassifier(mode);
+			if (newMode.equals(s.getApprovalMode())) {
+				return false;
+			}
+			s.setApprovalMode(newMode);
+			return true;
+		});
+	}
+
+	/**
+	 * The settings of a conversation a window writes back: the effort chosen last, the tools approved
+	 * for the rest of the conversation, and the skills loaded into it.
+	 *
+	 * <p>
+	 * The approval mode is not among them: only the switch changes it, see
+	 * {@link AgentExecutionStore#setApprovalMode(AgentSession, ApprovalMode)}.
+	 * </p>
+	 *
+	 * @param effort
+	 *        The effort chosen last, <code>null</code> for the agent's default.
+	 * @param approvedTools
+	 *        The tools approved for the rest of the conversation; their order carries no meaning.
+	 * @param loadedSkills
+	 *        The skills loaded into the conversation, in load order.
+	 */
+	public record SessionSettings(String effort, Set<String> approvedTools, List<String> loadedSkills) {
+		// A transport record; see the type comment.
+	}
+
+	/**
+	 * The settings the given session stores.
+	 */
+	public static SessionSettings settingsOf(AgentSession session) {
+		return new SessionSettings(session.getLastEffort(), new LinkedHashSet<>(session.getApprovedTools()),
+			List.copyOf(session.getLoadedSkills()));
+	}
+
+	/**
+	 * Stores the settings of a conversation, each one only when it differs from the stored value.
+	 *
+	 * <p>
+	 * Nothing is written when nothing changed. Leaves {@link AgentSession#getLastUpdated()} alone:
+	 * a window saves the settings whenever it leaves a conversation, and that is not activity in it
+	 * (Issue #557).
+	 * </p>
+	 *
+	 * @return Whether anything was written.
+	 */
+	public boolean saveSettings(AgentSession session, SessionSettings settings) {
+		return updateSession(session, "Save agent session settings", s -> {
+			boolean changed = false;
+			String effort = settings.effort();
+			if (!Objects.equals(s.getLastEffort(), effort)) {
+				s.setLastEffort(effort);
+				changed = true;
+			}
+			Set<String> tools = settings.approvedTools();
+			if (!new LinkedHashSet<>(s.getApprovedTools()).equals(tools)) {
+				s.setApprovedTools(tools.stream().sorted().toList());
+				changed = true;
+			}
+			List<String> skills = settings.loadedSkills();
+			if (!s.getLoadedSkills().equals(skills)) {
+				s.setLoadedSkills(List.copyOf(skills));
+				changed = true;
+			}
+			return changed;
+		});
+	}
+
+	/**
+	 * Notes that the owner has seen what the background subagents of a conversation finished.
+	 *
+	 * <p>
+	 * Writes {@link AgentSession#getNewsSeen()} only when a subagent run of the conversation ended
+	 * after the stored value: showing a conversation without news writes nothing.
+	 * </p>
+	 *
+	 * @return Whether anything was written.
+	 */
+	public boolean markNewsSeen(AgentSession session) {
+		return updateSession(session, "Mark agent session news seen", s -> {
+			Date seen = s.getNewsSeen();
+			for (TLObject referer : s.tReferers(TlAiExecutionFactory.getSessionAgentExecutionAttr())) {
+				AgentExecution execution = (AgentExecution) referer;
+				Date ended = execution.getEndedAt();
+				if (execution.getParentExecution() != null && ended != null
+					&& (seen == null || ended.after(seen))) {
+					Date now = new Date();
+					s.setNewsSeen(now.after(ended) ? now : ended);
+					return true;
+				}
+			}
+			return false;
+		});
+	}
+
+	/**
+	 * What the recorded runs of a conversation consumed together.
+	 *
+	 * <p>
+	 * Counts the runs the conversation consists of, not the runs of the subagents they started.
+	 * </p>
+	 */
+	public TokenUsage conversationUsage(AgentSession session) {
+		TokenUsage total = TokenUsage.EMPTY;
+		for (TLObject referer : session.tReferers(TlAiExecutionFactory.getSessionAgentExecutionAttr())) {
+			AgentExecution execution = (AgentExecution) referer;
+			if (execution.getParentExecution() == null) {
+				total = total.add(usageOf(execution));
+			}
+		}
+		return total;
+	}
+
+	/**
+	 * Changes a session in a transaction of its own, which is committed only when
+	 * {@code change} answers that it changed something.
+	 */
+	private boolean updateSession(AgentSession session, String message, Predicate<AgentSession> change) {
+		if (session == null) {
+			return false;
+		}
+		Person[] owner = { null };
+		boolean changed = write(() -> {
+			try (Transaction tx = beginTx(message)) {
+				if (!change.test(session)) {
+					// Nothing to say: committing an empty transaction would only burn a revision.
+					return Boolean.FALSE;
+				}
+				owner[0] = session.getOwner();
+				tx.commit();
+				return Boolean.TRUE;
+			}
+		}).booleanValue();
+		if (changed) {
+			notifyChanged(owner[0]);
+		}
+		return changed;
 	}
 
 	/**
@@ -982,7 +1187,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * <p>
 	 * Written when a run fails over to another model (Gitea #344), so that the model column of the
 	 * run monitor names what produced the answer rather than what was configured. Which models the
-	 * run passed over, and why, is in its transcript.
+	 * run passed over, and why, is in its turns.
 	 * </p>
 	 *
 	 * @param model
@@ -1005,11 +1210,11 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * Records the terminal state of an agent-loop invocation without a final answer.
 	 *
 	 * @see #finishExecution(AgentExecution, ExecutionStatus, StopReason, String, TokenUsage,
-	 *      String, String)
+	 *      List, String)
 	 */
 	public void finishExecution(AgentExecution execution, ExecutionStatus status,
-			StopReason stopReason, String errorMessage, TokenUsage usage, String transcript) {
-		finishExecution(execution, status, stopReason, errorMessage, usage, transcript, null);
+			StopReason stopReason, String errorMessage, TokenUsage usage, List<PersistedTurn> turns) {
+		finishExecution(execution, status, stopReason, errorMessage, usage, turns, null);
 	}
 
 	/**
@@ -1024,8 +1229,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @param usage
 	 *        Total token usage of this run (excluding child executions); may be
 	 *        <code>null</code>.
-	 * @param transcript
-	 *        The serialized per-run conversation-log transcript; may be <code>null</code>.
+	 * @param turns
+	 *        All turns of this run, written as its {@link Turn} objects; <code>null</code> leaves the
+	 *        recorded turns as they are.
 	 * @param response
 	 *        The agent's final answer text (the same value the synchronous entry points return);
 	 *        may be <code>null</code> when the run produced no answer (e.g. it failed).
@@ -1036,37 +1242,38 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * </p>
 	 */
 	public void finishExecution(AgentExecution execution, ExecutionStatus status,
-			StopReason stopReason, String errorMessage, TokenUsage usage, String transcript,
+			StopReason stopReason, String errorMessage, TokenUsage usage, List<PersistedTurn> turns,
 			String response) {
-		finishExecutionWithLatestTranscript(execution, status, stopReason, errorMessage, usage, null,
-			() -> transcript, response);
+		finishExecutionWithLatestTurns(execution, status, stopReason, errorMessage, usage, null,
+			() -> turns, response);
 	}
 
 	/**
-	 * Records the terminal state of an agent-loop invocation, with the transcript taken when it is
+	 * Records the terminal state of an agent-loop invocation, with the turns taken when they are
 	 * written.
 	 *
 	 * <p>
 	 * A part of the run can change after the loop returned - a background subagent the run started
-	 * ends - and {@link #replaceTranscriptPart(AgentExecution, Part)}
-	 * writes that change into the transcript this has written. Taking the transcript only on the
-	 * writer thread closes the gap in between: a change made before this write is in the transcript,
-	 * a change made after it is written on top of it.
+	 * ends - and {@link #replaceTurnPart(AgentExecution, Part)} writes that change into the turns
+	 * this has written. Taking the turns only on the writer thread closes the gap in between: a
+	 * change made before this write is in the turns, a change made after it is written on top of
+	 * them.
 	 * </p>
 	 *
 	 * @param cost
 	 *        What this run cost (excluding child executions), in the currency it was recorded in;
 	 *        may be <code>null</code> when nobody computed a cost, which leaves the row's cost
 	 *        empty.
-	 * @param transcript
-	 *        The run's transcript, asked on the writer thread; may answer <code>null</code>.
+	 * @param turns
+	 *        All turns of the run, asked on the writer thread; may answer <code>null</code>, which
+	 *        leaves the recorded turns as they are.
 	 *
-	 * @see #finishExecution(AgentExecution, ExecutionStatus, StopReason, String, TokenUsage, String,
+	 * @see #finishExecution(AgentExecution, ExecutionStatus, StopReason, String, TokenUsage, List,
 	 *      String)
 	 */
-	public void finishExecutionWithLatestTranscript(AgentExecution execution, ExecutionStatus status,
+	public void finishExecutionWithLatestTurns(AgentExecution execution, ExecutionStatus status,
 			StopReason stopReason, String errorMessage, TokenUsage usage, Money cost,
-			Supplier<String> transcript, String response) {
+			Supplier<List<PersistedTurn>> turns, String response) {
 		write(() -> {
 		try (Transaction tx = beginTx("Finish agent execution " + execution.getRunId())) {
 			cancelPendingInteractions(execution);
@@ -1083,7 +1290,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			if (cost != null) {
 				execution.setCost(Double.valueOf(usd(cost, execution.getRunId())));
 			}
-			execution.setTranscript(transcript.get());
+			List<PersistedTurn> finalTurns = turns.get();
+			if (finalTurns != null) {
+				syncTurns(execution, finalTurns);
+			}
 			execution.setResponse(response);
 			execution.setEndedAt(new Date());
 			AgentSession session = execution.getSession();
@@ -1390,9 +1600,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * <p>
 	 * Used when the user regenerates an answer or edits an earlier message: what followed was said
 	 * in reply to a turn that is going away, so it cannot stay. Runs are walked in start order and
-	 * their transcripts rewritten to the turns that still fit within {@code keepTurns}; a run left
-	 * with nothing is deleted outright, together with the interaction requests recorded under it,
-	 * so nothing dangles.
+	 * their {@link Turn turns} beyond {@code keepTurns} are deleted, with their ratings; a run left
+	 * without a turn is deleted outright, together with everything recorded under it, so nothing
+	 * dangles.
 	 * </p>
 	 *
 	 * @param session
@@ -1415,31 +1625,24 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 					// A sub-agent run is not part of the chat stream; it goes with its parent.
 					continue;
 				}
-				String transcript = execution.getTranscript();
-				if (transcript == null || transcript.isEmpty()) {
+				List<Turn> rows = turnsOf(execution);
+				int count = rows.size();
+				if (count == 0) {
 					continue;
 				}
-				PersistedConversationV2 conversation;
-				try {
-					conversation = PersistedConversationV2
-						.readPersistedConversationV2(new JsonReader(new StringR(transcript)));
-				} catch (IOException | RuntimeException ex) {
-					Logger.warn("Skipping unreadable transcript of run " + execution.getRunId()
-						+ " while truncating: " + ex.getMessage(), AgentExecutionStore.class);
+				int keepHere = Math.max(0, Math.min(count, keepTurns - seen));
+				seen += count;
+				if (keepHere == count) {
 					continue;
 				}
-				List<PersistedTurn> turns = conversation.getTurns();
-				int keepHere = Math.max(0, Math.min(turns.size(), keepTurns - seen));
-				seen += turns.size();
-				if (keepHere == turns.size()) {
-					continue;
-				}
-				removed += turns.size() - keepHere;
+				removed += count - keepHere;
 				if (keepHere == 0) {
 					doomed.add(execution);
 					continue;
 				}
-				execution.setTranscript(writeTurns(turns.subList(0, keepHere)));
+				for (Turn row : rows.subList(keepHere, count)) {
+					row.tDelete();
+				}
 			}
 			if (!doomed.isEmpty()) {
 				deleteExecutions(doomed);
@@ -1471,20 +1674,6 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		for (AgentExecution execution : family) {
 			execution.tDelete();
 		}
-	}
-
-	private static String writeTurns(List<PersistedTurn> turns) {
-		PersistedConversationV2 kept = PersistedConversationV2.create();
-		for (PersistedTurn turn : turns) {
-			kept.addTurn(turn);
-		}
-		StringW buffer = new StringW();
-		try (JsonWriter json = new JsonWriter(buffer)) {
-			kept.writeTo(json);
-		} catch (IOException ex) {
-			throw new RuntimeException("Cannot serialize the kept turns.", ex);
-		}
-		return buffer.toString();
 	}
 
 	/**
@@ -1582,6 +1771,157 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			Logger.info("Cancelled " + cancelled + " subagent(s) of deleted conversation " + ids[0] + ".",
 				AgentExecutionStore.class);
 		}
+	}
+
+	// ---- Turn ----
+
+	/**
+	 * Makes the recorded {@link Turn turns} of a run say exactly what {@code turns} says, in one
+	 * transaction.
+	 *
+	 * <p>
+	 * A turn is matched by its ID: a missing one is created, a differing one updated, and a recorded
+	 * turn that {@code turns} no longer holds is deleted. The rating of a turn that stays is kept:
+	 * it is the user's, not the run's. Writing the same turns again writes nothing.
+	 * </p>
+	 *
+	 * @param execution
+	 *        The run whose turns these are; must not be <code>null</code>.
+	 * @param turns
+	 *        All turns of the run, in their order.
+	 */
+	public void writeTurns(AgentExecution execution, List<PersistedTurn> turns) {
+		write(() -> {
+			try (Transaction tx = beginTx("Write turns of agent execution " + execution.getRunId())) {
+				if (syncTurns(execution, turns)) {
+					tx.commit();
+				}
+			}
+			return null;
+		});
+	}
+
+	/**
+	 * Writes the difference between the run's recorded turns and {@code turns} inside the caller's
+	 * transaction; answers whether anything changed.
+	 */
+	private boolean syncTurns(AgentExecution execution, List<PersistedTurn> turns) {
+		Map<String, Turn> existing = new LinkedHashMap<>();
+		List<Turn> obsolete = new ArrayList<>();
+		for (Turn row : turnsOf(execution)) {
+			if (existing.putIfAbsent(row.getTurnId(), row) != null) {
+				obsolete.add(row);
+			}
+		}
+		boolean changed = false;
+		for (PersistedTurn turn : turns) {
+			Turn row = existing.remove(turn.getId());
+			if (row == null) {
+				row = TlAiExecutionFactory.getInstance().createTurn();
+				row.setExecution(execution);
+				changed = true;
+			}
+			changed |= TurnRecords.apply(row, turn);
+		}
+		obsolete.addAll(existing.values());
+		for (Turn row : obsolete) {
+			row.tDelete();
+			changed = true;
+		}
+		return changed;
+	}
+
+	/**
+	 * The recorded turns of a run, in their order.
+	 */
+	public List<Turn> turnsOf(AgentExecution execution) {
+		List<Turn> result = new ArrayList<>();
+		for (TLObject obj : execution.tReferers(TlAiExecutionFactory.getExecutionTurnAttr())) {
+			result.add((Turn) obj);
+		}
+		result.sort(Comparator.comparing(Turn::getTurnNumber, Comparator.nullsLast(Comparator.naturalOrder()))
+			.thenComparing(Turn::getStartedAt, Comparator.nullsLast(Comparator.naturalOrder())));
+		return result;
+	}
+
+	/**
+	 * The turns of a session's conversation, in the order the user saw them: the turns of its
+	 * top-level runs, in the order the runs started.
+	 *
+	 * <p>
+	 * A sub-agent's run is not part of the conversation, and its turns are not among these.
+	 * </p>
+	 */
+	public List<Turn> conversationTurns(AgentSession session) {
+		List<Turn> result = new ArrayList<>();
+		for (AgentExecution execution : executionsOf(session)) {
+			if (execution.getParentExecution() == null) {
+				result.addAll(turnsOf(execution));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The recorded turns of a run as the conversation reads them, in their order.
+	 *
+	 * <p>
+	 * A turn whose content cannot be read is skipped and logged.
+	 * </p>
+	 */
+	public List<PersistedTurn> readTurns(AgentExecution execution) {
+		List<PersistedTurn> result = new ArrayList<>();
+		for (Turn row : turnsOf(execution)) {
+			try {
+				result.add(TurnRecords.read(row));
+			} catch (IOException | RuntimeException ex) {
+				Logger.warn("Skipping unreadable turn " + row.getTurnId() + " of run " + execution.getRunId()
+					+ ": " + ex.getMessage(), AgentExecutionStore.class);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Records what the user thought of the answer of a turn.
+	 *
+	 * <p>
+	 * Sets the {@link Turn#getRating() rating}, the {@link Turn#getRatingNote() note} and the
+	 * {@link Turn#getRatedAt() time} of the rating together; withdrawing a rating clears all three.
+	 * Nothing else of the turn changes.
+	 * </p>
+	 *
+	 * @param turn
+	 *        The rated turn; must not be <code>null</code>.
+	 * @param rating
+	 *        The rating; <code>null</code> withdraws it.
+	 * @param note
+	 *        What the user wrote with the rating; <code>null</code> or empty for nothing.
+	 */
+	public void rateTurn(Turn turn, TurnRating rating, String note) {
+		notifyChanged(write(() -> {
+			try (Transaction tx = beginTx("Rate turn " + turn.getTurnId())) {
+				if (rating == null) {
+					turn.setRating(null);
+					turn.setRatingNote(null);
+					turn.setRatedAt(null);
+				} else {
+					turn.setRating(turnRatingClassifier(rating));
+					turn.setRatingNote(note == null || note.isEmpty() ? null : note);
+					turn.setRatedAt(new Date());
+				}
+				tx.commit();
+			}
+			return turn.getExecution().getSession().getOwner();
+		}));
+	}
+
+	/**
+	 * The rating of a turn; <code>null</code> when the user did not rate it.
+	 */
+	public static TurnRating ratingOf(Turn turn) {
+		TLClassifier rating = turn.getRating();
+		return rating == null ? null : TurnRating.valueOf(rating.getName());
 	}
 
 	// ---- InteractionRequest ----
@@ -1721,7 +2061,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	/**
 	 * The wanted state of one task of a session's todo plan - what a
-	 * {@link #syncTasks(AgentSession, List, AgentExecution) sync} makes the model say.
+	 * {@link #syncTasks(AgentSession, List, int, AgentExecution) sync} makes the model say.
 	 *
 	 * <p>
 	 * Plain data, so the caller can build it on an agent thread without touching the
@@ -1735,12 +2075,20 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *        Brief title, or <code>null</code>.
 	 * @param content
 	 *        The detailed description, or <code>null</code>.
+	 * @param activeForm
+	 *        The task as the agent words it while working on it, or <code>null</code>.
 	 * @param status
 	 *        The task's status word, or <code>null</code>.
+	 * @param owner
+	 *        The agent that works on the task, <code>null</code> for the agent of the conversation.
+	 * @param blockedBy
+	 *        The IDs of the tasks of the same plan that must be completed before this one can start;
+	 *        an ID that names no task of the plan is ignored.
 	 * @param ordinal
 	 *        The task's one-based position in the plan.
 	 */
-	public record TaskState(String taskId, String subject, String content, String status, int ordinal) {
+	public record TaskState(String taskId, String subject, String content, String activeForm, String status,
+			String owner, List<String> blockedBy, int ordinal) {
 		// A transport record; see the type comment.
 	}
 
@@ -1754,18 +2102,23 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * up, compared and written on the writer thread, so no wrapper is ever dereferenced on the
 	 * (revision-pinned) agent thread that asked for the sync. Matching is by
 	 * {@link TaskState#taskId()} within the session, which makes the call idempotent - repeating it
-	 * writes nothing.
+	 * writes nothing. The dependencies are set after every task exists, so a task may depend on one
+	 * created by the same call.
 	 * </p>
 	 *
 	 * @param session
 	 *        The session whose plan is synchronized; <code>null</code> is a no-op.
 	 * @param desired
 	 *        The tasks the plan should consist of, in plan order; empty clears it.
+	 * @param lastTaskId
+	 *        The highest ID a task of the plan was given, deleted tasks included; stored in
+	 *        {@link AgentSession#getLastTaskId()} when it is higher than the stored value.
 	 * @param touchedBy
 	 *        The execution to attribute created and changed rows to; may be <code>null</code>.
 	 * @return Whether anything was actually written.
 	 */
-	public boolean syncTasks(AgentSession session, List<TaskState> desired, AgentExecution touchedBy) {
+	public boolean syncTasks(AgentSession session, List<TaskState> desired, int lastTaskId,
+			AgentExecution touchedBy) {
 		if (session == null) {
 			return false;
 		}
@@ -1775,7 +2128,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		Person[] owner = { null };
 		boolean changed = write(() -> {
 			try (Transaction tx = beginTx("Sync agent tasks")) {
-				if (!reconcileTasks(session, wanted, touchedBy)) {
+				boolean grown = raiseLastTaskId(session, lastTaskId);
+				if (!reconcileTasks(session, wanted, touchedBy) && !grown) {
 					// Nothing to say: committing an empty transaction would only burn a revision.
 					return Boolean.FALSE;
 				}
@@ -1788,6 +2142,19 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			notifyChanged(owner[0]);
 		}
 		return changed;
+	}
+
+	/** Stores the given task ID as the session's last one if it is higher; answers whether it was. */
+	private static boolean raiseLastTaskId(AgentSession session, int lastTaskId) {
+		Integer stored = session.getLastTaskId();
+		if (stored != null && stored.intValue() >= lastTaskId) {
+			return false;
+		}
+		if (stored == null && lastTaskId <= 0) {
+			return false;
+		}
+		session.setLastTaskId(Integer.valueOf(lastTaskId));
+		return true;
 	}
 
 	/**
@@ -1806,6 +2173,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		}
 
 		boolean changed = false;
+		Map<String, AgentTask> rows = new LinkedHashMap<>();
 		for (TaskState state : desired) {
 			AgentTask row = existing.remove(state.taskId());
 			if (row == null) {
@@ -1814,13 +2182,32 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				row.setTaskId(state.taskId());
 				row.setSubject(state.subject());
 				row.setContent(state.content());
+				row.setActiveForm(state.activeForm());
 				row.setStatus(state.status());
+				row.setOwner(state.owner());
 				row.setOrdinal(Integer.valueOf(state.ordinal()));
 				row.setLastTouchedByExecution(touchedBy);
 				changed = true;
-				continue;
+			} else {
+				changed |= applyTaskState(row, state, touchedBy);
 			}
-			changed |= applyTaskState(row, state, touchedBy);
+			rows.put(state.taskId(), row);
+		}
+
+		// Only now that every wanted task has its row can a dependency name one created above.
+		for (TaskState state : desired) {
+			AgentTask row = rows.get(state.taskId());
+			List<AgentTask> blockedBy = new ArrayList<>();
+			for (String blockerId : state.blockedBy()) {
+				AgentTask blocker = rows.get(blockerId);
+				if (blocker != null && blocker != row && !blockedBy.contains(blocker)) {
+					blockedBy.add(blocker);
+				}
+			}
+			if (!blockedBy.equals(row.getBlockedBy())) {
+				row.setBlockedBy(blockedBy);
+				changed = true;
+			}
 		}
 
 		obsolete.addAll(existing.values());
@@ -1842,8 +2229,16 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			row.setContent(state.content());
 			changed = true;
 		}
+		if (!Objects.equals(row.getActiveForm(), state.activeForm())) {
+			row.setActiveForm(state.activeForm());
+			changed = true;
+		}
 		if (!Objects.equals(row.getStatus(), state.status())) {
 			row.setStatus(state.status());
+			changed = true;
+		}
+		if (!Objects.equals(row.getOwner(), state.owner())) {
+			row.setOwner(state.owner());
 			changed = true;
 		}
 		Integer ordinal = Integer.valueOf(state.ordinal());
@@ -2101,6 +2496,16 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		throw new IllegalArgumentException("Unknown session kind: " + kind);
 	}
 
+	private static TLClassifier approvalModeClassifier(ApprovalMode mode) {
+		switch (mode) {
+			case MANUAL:
+				return TlAiExecutionFactory.getMANUALApprovalModeClassifier();
+			case AUTO_APPROVE:
+				return TlAiExecutionFactory.getAUTOAPPROVEApprovalModeClassifier();
+		}
+		throw new IllegalArgumentException("Unknown approval mode: " + mode);
+	}
+
 	private static TLClassifier statusClassifier(ExecutionStatus status) {
 		switch (status) {
 			case RUNNING:
@@ -2129,6 +2534,16 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				return TlAiExecutionFactory.getSIGNINInteractionTypeClassifier();
 		}
 		throw new IllegalArgumentException("Unknown interaction type: " + type);
+	}
+
+	private static TLClassifier turnRatingClassifier(TurnRating rating) {
+		switch (rating) {
+			case UP:
+				return TlAiExecutionFactory.getUPTurnRatingClassifier();
+			case DOWN:
+				return TlAiExecutionFactory.getDOWNTurnRatingClassifier();
+		}
+		throw new IllegalArgumentException("Unknown turn rating: " + rating);
 	}
 
 	private static TLClassifier interactionStateClassifier(InteractionState state) {

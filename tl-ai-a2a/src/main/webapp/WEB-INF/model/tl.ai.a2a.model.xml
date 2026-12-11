@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="tl.ai.a2a">
+		<annotations>
+			<package-binding
+				implementation-package="com.top_logic.ai.a2a.model.impl"
+				interface-package="com.top_logic.ai.a2a.model"
+			/>
+		</annotations>
+		<types>
+
+			<!--
+				An A2A context this application serves: the conversation a calling application holds
+				with one of its exposed agents, recorded in an AgentSession of kind BACKGROUND owned
+				by the calling account. Deleting the session deletes the context with its tasks.
+
+				The context has no rights of its own: reading it is reading its session.
+			-->
+			<class name="ServedContext">
+				<annotations>
+					<table name="A2AServedContext"/>
+					<id-column value="contextId"/>
+					<main-properties properties="contextId,agent,peer,caller"/>
+				</annotations>
+				<attributes>
+					<reference name="session"
+						deletion-policy="delete-referer"
+						mandatory="true"
+						type="tl.ai.execution:AgentSession"
+					/>
+					<!-- The identifier the calling application gave the context. -->
+					<property name="contextId"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- The path of the exposed agent that serves the context. -->
+					<property name="agent"
+						type="tl.core:String"
+					/>
+					<!-- The account the calling application acts as. -->
+					<property name="caller"
+						type="tl.core:String"
+					/>
+					<!-- The calling application, as its credential names it. -->
+					<property name="peer"
+						type="tl.core:String"
+					/>
+					<!--
+						The subject a run of the context last stated and the calling account may read.
+						A run takes it up again after a restart and checks it anew for the calling
+						account. Deleting the object leaves the context without a subject.
+					-->
+					<reference name="subject"
+						type="tl.model:TLObject"
+					/>
+				</attributes>
+			</class>
+
+			<!--
+				A task of a served context, kept so that GetTask and the artifacts of the task outlive a
+				restart. A context keeps its most recently changed tasks only. Deleting the context
+				deletes its tasks.
+
+				The task has no rights of its own: reading it is reading its context.
+			-->
+			<class name="ServedTask">
+				<annotations>
+					<table name="A2AServedTask"/>
+					<id-column value="taskId"/>
+					<main-properties properties="taskId,owner"/>
+				</annotations>
+				<attributes>
+					<reference name="context"
+						deletion-policy="delete-referer"
+						mandatory="true"
+						type="tl.ai.a2a:ServedContext"
+					/>
+					<!-- The identifier of the task in the A2A protocol. -->
+					<property name="taskId"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- The account that may read the task. -->
+					<property name="owner"
+						type="tl.core:String"
+					/>
+					<!-- The A2A task object as JSON, with its status, history and artifacts. -->
+					<property name="task"
+						type="tl.core:Text"
+					/>
+				</attributes>
+			</class>
+		</types>
+	</module>
+</model>

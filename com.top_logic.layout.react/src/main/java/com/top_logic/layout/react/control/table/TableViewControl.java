@@ -227,6 +227,42 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		void rowActivated(T row);
 	}
 
+	/**
+	 * Decides which cells offer to transfer their value to other rows, and transfers it when the
+	 * user asks for it, see {@link TableViewControl#setValueTransferHandler(ValueTransferHandler)}.
+	 *
+	 * @param <T>
+	 *        The row business object type.
+	 */
+	public interface ValueTransferHandler<T> {
+
+		/**
+		 * Whether the given cell offers to transfer its value.
+		 *
+		 * <p>
+		 * Asked for the cells of the rows sent to the client, with every push of the rows.
+		 * </p>
+		 *
+		 * @param row
+		 *        The business object of the row of the cell.
+		 * @param column
+		 *        The name of the column of the cell.
+		 */
+		boolean offersTransfer(T row, String column);
+
+		/**
+		 * The user asked to transfer the value of the given cell.
+		 *
+		 * @param row
+		 *        The business object of the row of the cell.
+		 * @param column
+		 *        The name of the column of the cell.
+		 * @throws TopLogicException
+		 *         If the value cannot be transferred; reported to the client.
+		 */
+		void transferValue(T row, String column);
+	}
+
 	private static final String COLUMNS = "columns";
 
 	private static final String TOTAL_ROW_COUNT = "totalRowCount";
@@ -432,6 +468,29 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	private static final String ROW_CELL_ROLES = "cellRoles";
+
+	/**
+	 * Per-row state key holding the names of the columns whose cells offer to transfer their value,
+	 * see {@link ValueTransferHandler#offersTransfer(Object, String)}.
+	 *
+	 * <p>
+	 * Sent only while the table has a {@link #setValueTransferHandler(ValueTransferHandler) value
+	 * transfer handler}, and only for a row with such a cell. Evaluated with every push of the rows,
+	 * like the {@link #ROW_CSS_CLASS row class}.
+	 * </p>
+	 */
+	private static final String ROW_TRANSFER_CELLS = "transferCells";
+
+	/**
+	 * State key of the number of selected rows the filter lets pass - the rows a value is
+	 * transferred to, besides the row of the cell itself.
+	 *
+	 * <p>
+	 * Present only while the table has a {@link #setValueTransferHandler(ValueTransferHandler) value
+	 * transfer handler}; pushed whenever the selection or the filter changes.
+	 * </p>
+	 */
+	private static final String TRANSFER_TARGETS = "transferTargets";
 
 	private static final String TREE_DEPTH = "treeDepth";
 
@@ -659,6 +718,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	public static final String CMD_DISCARD_ROW = "discardRow";
 
 	/**
+	 * The command the client sends when the user asks to transfer the value of a cell of a table
+	 * with a {@link #setValueTransferHandler(ValueTransferHandler) value transfer handler}.
+	 *
+	 * @see TransferValueArguments
+	 */
+	public static final String CMD_TRANSFER_VALUE = "transferValue";
+
+	/**
 	 * State key telling the client that {@code Enter} and {@code Escape} in an editor of a row
 	 * send {@link #CMD_COMMIT_ROW} and {@link #CMD_DISCARD_ROW}.
 	 *
@@ -765,7 +832,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/** The {@link Row#key() keys} of the {@link #ROWS rows sent}, starting at {@link #_bufferedStart}. */
 	private List<Object> _bufferedKeys = List.of();
 
-	private final SelectionMode _selectionMode;
+	/** @see #setSelectionMode(SelectionMode) */
+	private SelectionMode _selectionMode;
 
 	private final Set<Object> _selectedKeys = new LinkedHashSet<>();
 
@@ -799,6 +867,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/** @see #setRowEditHandler(RowEditHandler) */
 	private RowEditHandler<R> _rowEditHandler;
+
+	/** @see #setValueTransferHandler(ValueTransferHandler) */
+	private ValueTransferHandler<R> _valueTransferHandler;
 
 	/** The number of the last {@link #focusRow(Object, boolean, String) focus request}. */
 	private int _focusRequests;
@@ -943,6 +1014,28 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	public void setRowEditHandler(RowEditHandler<R> handler) {
 		_rowEditHandler = handler;
 		putState(ROW_EDIT_KEYS, Boolean.valueOf(handler != null));
+	}
+
+	/**
+	 * Sets which cells offer to transfer their value to other rows, and what a request of the user
+	 * to transfer it does, see {@link #CMD_TRANSFER_VALUE}.
+	 *
+	 * <p>
+	 * While a handler is set, the client learns which cells of a row offer the transfer
+	 * ({@link #ROW_TRANSFER_CELLS}) and how many selected rows the filter lets pass
+	 * ({@link #TRANSFER_TARGETS}). The rows are pushed again, their cell controls stay as they are.
+	 * </p>
+	 *
+	 * @param handler
+	 *        The handler to call, {@code null} for a table that transfers no values.
+	 */
+	public void setValueTransferHandler(ValueTransferHandler<R> handler) {
+		if (handler == _valueTransferHandler) {
+			return;
+		}
+		_valueTransferHandler = handler;
+		refreshSelectionCounts();
+		repaintRows();
 	}
 
 	/**
@@ -1166,11 +1259,39 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * <p>
 	 * The mode is what the {@link TableView#state() view state} was seeded with when this control
-	 * was created; it does not change over the life of the control.
+	 * was created, until {@link #setSelectionMode(SelectionMode)} changes it.
 	 * </p>
 	 */
 	public SelectionMode getSelectionMode() {
 		return _selectionMode;
+	}
+
+	/**
+	 * Changes whether the user may select one row at a time, or any number of them.
+	 *
+	 * <p>
+	 * The rows, their filter, sorting, grouping and expansion stay as they are. A table going over
+	 * to {@link SelectionMode#SINGLE} while several rows are selected keeps the first of them
+	 * selected only, as {@link #selectRows(Collection)} does it: the
+	 * {@link #addSelectionListener(SelectionListener) selection listeners} learn about the change.
+	 * </p>
+	 *
+	 * @param selectionMode
+	 *        The new mode.
+	 */
+	public void setSelectionMode(SelectionMode selectionMode) {
+		if (selectionMode == _selectionMode) {
+			return;
+		}
+		_selectionMode = selectionMode;
+		putState(SELECTION_MODE, selectionMode.getExternalName());
+		if (selectionMode == SelectionMode.SINGLE && _selectedKeys.size() > 1) {
+			selectRows(List.of(_selectedKeys.iterator().next()));
+		} else {
+			selectInView(_selectedKeys);
+			// The count of the selected rows is shown for a multiple selection only.
+			commitSelection();
+		}
 	}
 
 	/**
@@ -1625,6 +1746,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			if (rowColor != null) {
 				rowState.put(ReactValueColor.ROLE, rowColor.getExternalName());
 			}
+			List<String> transferCells = transferCells(row);
+			if (!transferCells.isEmpty()) {
+				rowState.put(ROW_TRANSFER_CELLS, transferCells);
+			}
 			rowStates.add(rowState);
 			index++;
 		}
@@ -1723,6 +1848,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		}
 		putChangedState(ROW_COUNT, rows);
 		putChangedState(ROW_COUNT_SELECTED, selected);
+		putChangedState(TRANSFER_TARGETS,
+			_valueTransferHandler == null ? null : Integer.valueOf(selectedMatching));
 	}
 
 	/**
@@ -1945,6 +2072,24 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The names of the columns whose cells of the given row offer to transfer their value, see
+	 * {@link #ROW_TRANSFER_CELLS}; empty while the table has no value transfer handler.
+	 */
+	private List<String> transferCells(Row<R> row) {
+		ValueTransferHandler<R> handler = _valueTransferHandler;
+		if (handler == null || row.kind() != RowKind.DATA) {
+			return List.of();
+		}
+		List<String> result = new ArrayList<>();
+		for (ColumnView column : _view.columns()) {
+			if (handler.offersTransfer(row.data(), column.name())) {
+				result.add(column.name());
+			}
+		}
+		return result;
 	}
 
 	private RowCells createCells(Row<R> row) {
@@ -2622,6 +2767,21 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			return;
 		}
 		handler.discardRow(row.data(), args.getColumn());
+	}
+
+	/**
+	 * Transfers the value of a cell the user asked for, see
+	 * {@link #setValueTransferHandler(ValueTransferHandler)}. An id of no displayed data row
+	 * transfers nothing.
+	 */
+	@ReactCommandHandler(CMD_TRANSFER_VALUE)
+	void handleTransferValue(TransferValueArguments args) {
+		ValueTransferHandler<R> handler = _valueTransferHandler;
+		Row<R> row = rowAt(rowIndexOfId(args.getRowId()));
+		if (handler == null || row == null || row.kind() != RowKind.DATA) {
+			return;
+		}
+		handler.transferValue(row.data(), args.getColumn());
 	}
 
 	/**

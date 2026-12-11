@@ -464,7 +464,9 @@ save, the message of the mandatory check under them. In a table cell the chips r
 the list presentation shows the file names and opens its file fields in a dialog. A multi-valued
 binary attribute is persistent: its files are stored one row per file in the generic table
 `BinaryAttributeValue` by `BinaryCollectionStorage`, the storage chosen automatically for a
-multi-valued `tl.core:Binary` property.
+multi-valued `tl.core:Binary` property. Whether the content of a file is kept in the database or in
+a blob store is decided by the annotation `<binary-storage>` of the property, as for a single-valued
+binary property.
 
 ```xml
 <property name="attachments"

@@ -19,16 +19,16 @@ import com.top_logic.ai.core.tools.task.TaskStore;
  *
  * <p>
  * The store is the truth of the running turn - the agent's {@code createTask} / {@code updateTask}
- * tools write it, and its serialized form is what the chat streams to the browser. Its plan,
- * however, lives only in memory and in the session's metadata blob, which is written when the run
- * ends. This mirror makes the same plan exist as model objects while the run is going on, so a view
- * can bind to it, a reload finds it, and any other part of the application can query it.
+ * tools write it, and its serialized form is what the chat streams to the browser. The store lives
+ * in memory only; this mirror makes the same plan exist as model objects while the run is going on,
+ * so a view can bind to it, any other part of the application can query it, and a chat loaded anew
+ * {@link #restore(AgentSession) restores} its plan from them.
  * </p>
  *
  * <p>
  * Mirroring is best-effort and never disturbs the run: a persistence failure is logged and the
  * store keeps going. The mirror hands the store's state to
- * {@link AgentExecutionStore#syncTasks(AgentSession, List, com.top_logic.ai.core.execution.model.AgentExecution)}
+ * {@link AgentExecutionStore#syncTasks(AgentSession, List, int, com.top_logic.ai.core.execution.model.AgentExecution)}
  * as plain data, so all reading and writing of persistent objects happens on the store's writer
  * thread - the agent thread, whose view of the database is pinned to an older revision, never
  * dereferences a row.
@@ -49,6 +49,9 @@ public final class AgentTaskMirror implements TaskStore.Mirror, AutoCloseable {
 	 * <code>null</code> until the first sync.
 	 */
 	private volatile List<TaskState> _written;
+
+	/** The highest task ID the last successful sync wrote. */
+	private volatile int _writtenLastId = -1;
 
 	private AgentTaskMirror(TaskStore store, AgentSession session, ExecutionHandle handle) {
 		_store = store;
@@ -80,17 +83,47 @@ public final class AgentTaskMirror implements TaskStore.Mirror, AutoCloseable {
 		return mirror;
 	}
 
+	/**
+	 * The plan of a session, as its {@link AgentTask} objects say: the tasks in plan order, with
+	 * their dependencies, and an ID counter that hands out no ID a task of the session ever had.
+	 *
+	 * <p>
+	 * Reads on the calling thread.
+	 * </p>
+	 *
+	 * @param session
+	 *        The session whose plan is restored; <code>null</code> yields an empty plan.
+	 */
+	public static TaskStore restore(AgentSession session) {
+		if (session == null) {
+			return new TaskStore();
+		}
+		List<TaskStore.AgentTask> tasks = new ArrayList<>();
+		for (AgentTask row : AgentExecutionStore.getInstance().tasksOf(session)) {
+			List<String> blockedBy = new ArrayList<>();
+			for (AgentTask blocker : row.getBlockedBy()) {
+				blockedBy.add(blocker.getTaskId());
+			}
+			tasks.add(new TaskStore.AgentTask(row.getTaskId(), row.getSubject(), row.getContent(),
+				row.getActiveForm(), row.getStatus(), row.getOwner(), blockedBy));
+		}
+		Integer lastId = session.getLastTaskId();
+		return TaskStore.restore(tasks, lastId == null ? 0 : lastId.intValue());
+	}
+
 	@Override
-	public void tasksChanged(List<TaskStore.AgentTask> tasks) {
+	public void tasksChanged(List<TaskStore.AgentTask> tasks, int lastId) {
 		List<TaskState> wanted = statesOf(tasks);
-		if (wanted.equals(_written)) {
-			// The mutation did not touch anything the model carries (e.g. only the active form
-			// changed): nothing to write, and nothing to wake a view for.
+		if (wanted.equals(_written) && lastId == _writtenLastId) {
+			// The mutation did not change anything the model carries: nothing to write, and nothing
+			// to wake a view for.
 			return;
 		}
 		try {
-			AgentExecutionStore.getInstance().syncTasks(_session, wanted, _handle == null ? null : _handle.get());
+			AgentExecutionStore.getInstance().syncTasks(_session, wanted, lastId,
+				_handle == null ? null : _handle.get());
 			_written = wanted;
+			_writtenLastId = lastId;
 		} catch (RuntimeException ex) {
 			Logger.warn("Failed to mirror the agent's tasks into the model: " + ex.getMessage(), ex,
 				AgentTaskMirror.class);
@@ -110,7 +143,8 @@ public final class AgentTaskMirror implements TaskStore.Mirror, AutoCloseable {
 		int ordinal = 1;
 		for (TaskStore.AgentTask task : tasks) {
 			states.add(new TaskState(task.getId(), task.getSubject(), task.getDescription(),
-				task.getStatus(), ordinal++));
+				task.getActiveForm(), task.getStatus(), task.getOwner(), List.copyOf(task.getBlockedBy()),
+				ordinal++));
 		}
 		return states;
 	}

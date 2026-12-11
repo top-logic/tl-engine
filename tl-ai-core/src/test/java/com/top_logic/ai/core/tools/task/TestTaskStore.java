@@ -380,4 +380,29 @@ public class TestTaskStore extends TestCase {
 		assertTrue(task.getBlocks().contains("2"));
 		assertTrue(task.getBlockedBy().contains("3"));
 	}
+
+	/** A deleted task leaves no dependency behind in the tasks that waited for it or it blocked. */
+	public void testDeletingATaskDropsItsDependencies() {
+		TaskStore store = new TaskStore();
+		store.createTask("First", "", "");
+		store.createTask("Second", "", "");
+		store.updateTask("1", null, null, null, null, null, Arrays.asList("2"), null);
+		store.updateTask("2", null, null, null, null, null, null, Arrays.asList("1"));
+
+		store.updateTask("1", TaskStore.STATUS_DELETED, null, null, null, null, null, null);
+
+		assertTrue(store.getTask("2").getBlockedBy().isEmpty());
+	}
+
+	/** A restored store derives what a task blocks and hands out no ID a task ever had. */
+	public void testRestore() {
+		TaskStore store = TaskStore.restore(List.of(
+			new AgentTask("2", "Second", "", "", TaskStore.STATUS_PENDING, null, List.of()),
+			new AgentTask("3", "Third", "", "", TaskStore.STATUS_PENDING, "Counter", List.of("2", "9"))), 5);
+
+		assertEquals(List.of("3"), List.copyOf(store.getTask("2").getBlocks()));
+		assertEquals(List.of("2"), List.copyOf(store.getTask("3").getBlockedBy()));
+		assertEquals("Counter", store.getTask("3").getOwner());
+		assertEquals("6", store.createTask("New", "", "").getId());
+	}
 }

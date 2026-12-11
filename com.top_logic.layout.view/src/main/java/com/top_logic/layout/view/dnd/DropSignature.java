@@ -8,6 +8,7 @@ package com.top_logic.layout.view.dnd;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.layout.react.control.dnd.DropCell;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
 
@@ -46,6 +47,17 @@ public record DropSignature(DropMode mode, List<DropReference> references) {
 	 */
 	public static final DropSignature ONTO = new DropSignature(DropMode.ONTO,
 		List.of(DropReference.TARGET, DropReference.X, DropReference.Y));
+
+	/**
+	 * A drop onto a cell of a grid: it refers to the {@link DropReference#COLUMN column value} and
+	 * the {@link DropReference#ROW row value} of the cell, the latter {@code null} in a grid without
+	 * rows, and to the coordinates {@link DropReference#X} and {@link DropReference#Y} of the point it
+	 * is made at, {@code null} where the control reports none. The location of such a drop is an
+	 * {@link DropMode#ONTO} location whose target is a {@link DropCell}; it has no
+	 * {@link DropReference#TARGET target}.
+	 */
+	public static final DropSignature CELL = new DropSignature(DropMode.ONTO,
+		List.of(DropReference.COLUMN, DropReference.ROW, DropReference.X, DropReference.Y));
 
 	/**
 	 * An insertion into a flat list of items: it refers to the item the dropped objects are inserted

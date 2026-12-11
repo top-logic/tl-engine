@@ -992,6 +992,20 @@
   min-width: 0;
 }
 
+/* Werte übertragen (#30790): der Knopf steht hinter dem Inhalt der Zelle und gibt nie nach; der Inhalt davor nimmt
+   den übrigen Platz. Eine Zelle ohne Knopf bleibt, wie sie ist. */
+.tl-table__transfer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.tl-table__cell:has(> .tl-table__transfer) > :first-child:not(.tl-table__transfer),
+.tl-table__tree:has(> .tl-table__transfer) > .tl-table__value {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* Die Anzahl der Gruppenzeile ist eine kleine Kapsel (U31), so hoch wie ein Badge. Text in text-primary: text-secondary
    hielte auf surface-interactive-strong dunkel nur 4,27 (Paar text-primary / surface-interactive-strong, pairs.mjs). */
 .tl-table__count {

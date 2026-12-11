@@ -24,7 +24,8 @@
 	Below, the deliverables are edited in place in a composition table of the project. Its Add button
 	stands for the concrete kinds of the abstract Deliverable the user may create in the project: with
 	several of them it opens a menu to choose the kind from, with a single one it adds a row of that
-	kind directly.
+	kind directly. Its toggle "Transfer values" sets the value of a cell - the readers of an estimate,
+	say - in the same column of the selected deliverables.
 -->
 <view>
 	<channels>
@@ -173,6 +174,8 @@
 									</label>
 									<value>$row.type().label()</value>
 								</computed-column>
+								<column attribute="estimate"/>
+								<column attribute="estimateReaders"/>
 							</columns>
 						</composition-table>
 					</form>

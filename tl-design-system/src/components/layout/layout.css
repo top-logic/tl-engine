@@ -111,7 +111,7 @@
 }
 
 /* Ausgewählt heißt auch hier Markenton: die Hülle trägt surface-selected (eine Karte, die selbst die Hülle ist, wie
-   tl-board__card, übermalt ihre Fläche; die Regel ist spezifischer). Eine Karte in der Hülle (tl-card) deckt sie
+   tl-data-grid__card, übermalt ihre Fläche; die Regel ist spezifischer). Eine Karte in der Hülle (tl-card) deckt sie
    ganz, darum erbt die Karte die Fläche der gewählten Hülle, statt hinter ihr zu liegen. */
 .tl-item[aria-selected="true"],
 .tl-columns__column[aria-selected="true"] {

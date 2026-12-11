@@ -6,10 +6,8 @@
 package com.top_logic.basic.config.constraint.impl;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 
-import com.top_logic.basic.config.constraint.algorithm.GenericPropertyConstraint;
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
 import com.top_logic.basic.config.constraint.algorithm.ValueDependency;
 import com.top_logic.basic.util.ResKey;
@@ -19,13 +17,13 @@ import com.top_logic.basic.util.ResKey;
  * properties is set.
  *
  * <p>
- * A referenced property whose value is an empty {@link Collection} counts as unset, so a list
- * property given without entries demands nothing.
+ * A property with an empty value counts as unset, see {@link ValueGivenConstraint}: a list property
+ * given without entries demands nothing.
  * </p>
  *
  * @see MandatoryIfUnset
  */
-public class MandatoryIfSet extends GenericPropertyConstraint {
+public class MandatoryIfSet extends ValueGivenConstraint {
 
 	/**
 	 * Singleton {@link MandatoryIfSet} instance.
@@ -43,7 +41,7 @@ public class MandatoryIfSet extends GenericPropertyConstraint {
 		}
 
 		PropertyModel<?> self = models[0];
-		if (self.isValueSet()) {
+		if (isGiven(self)) {
 			return;
 		}
 
@@ -59,23 +57,6 @@ public class MandatoryIfSet extends GenericPropertyConstraint {
 		}
 
 		self.setProblemDescription(I18NConstants.MUST_BE_SET_IF_OTHERS_ARE_SET__OTHERS.fill(others));
-	}
-
-	private static boolean isGiven(PropertyModel<?> model) {
-		if (!model.isValueSet()) {
-			return false;
-		}
-		return !(model.getValue() instanceof Collection<?> collection) || !collection.isEmpty();
-	}
-
-	@Override
-	public boolean isChecked(int index) {
-		return index == 0;
-	}
-
-	@Override
-	public Class<?>[] signature() {
-		return null;
 	}
 
 }

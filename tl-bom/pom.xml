@@ -93,6 +93,8 @@
 		<!-- Proof-of-work captcha library (ALTCHA, MIT), see tl-security-captcha. -->
 		<altcha.version>2.1.1</altcha.version>
 		<batik.version>1.20</batik.version>
+		<awssdk.version>2.55.9</awssdk.version>
+		<testcontainers.version>2.0.5</testcontainers.version>
 		<commonmark.version>0.33.0</commonmark.version>
 		<!-- Runtime class generation, see TypedObjectClasses in tl-core. -->
 		<bytebuddy.version>1.18.17</bytebuddy.version>
@@ -879,6 +881,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-storage-s3</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-template</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -1156,11 +1163,6 @@
 				<version>${tl.version}</version>
 			</dependency>
 			<dependency>
-			    <groupId>com.microsoft.azure</groupId>
-			    <artifactId>azure-storage</artifactId>
-			    <version>8.6.6</version>
-			</dependency>
-			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>ext-io-bpmn-bpmn-js</artifactId>
 				<version>${tl.version}</version>
@@ -1428,10 +1430,25 @@
 				<scope>import</scope>
 			</dependency>
 			<dependency>
-				<!-- Azure SDK, used by tl-credential-azure. -->
+				<!-- Azure SDK, used by tl-credential-azure and tl-storage-azure. -->
 				<groupId>com.azure</groupId>
 				<artifactId>azure-sdk-bom</artifactId>
 				<version>1.3.10</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<!-- AWS SDK, used by tl-storage-s3. -->
+				<groupId>software.amazon.awssdk</groupId>
+				<artifactId>bom</artifactId>
+				<version>${awssdk.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<groupId>org.testcontainers</groupId>
+				<artifactId>testcontainers-bom</artifactId>
+				<version>${testcontainers.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>

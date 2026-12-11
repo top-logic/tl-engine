@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!-- Tickets of the swimlane board (views/demo/swimlane-demo.view.xml): three categories, each with tickets in several statuses. -->
+	<object id="swimlane-ticket-1"
+		type="demo.tickets:Ticket"
+	>
+		<attribute name="name"
+			value="Login fails after password change"
+		/>
+		<attribute name="category"
+			value="Bug"
+		/>
+		<attribute name="status">
+			<model-ref name="demo.tickets:TicketStatus#open"/>
+		</attribute>
+	</object>
+	<object id="swimlane-ticket-2"
+		type="demo.tickets:Ticket"
+	>
+		<attribute name="name"
+			value="Export drops the last row"
+		/>
+		<attribute name="category"
+			value="Bug"
+		/>
+		<attribute name="status">
+			<model-ref name="demo.tickets:TicketStatus#inProgress"/>
+		</attribute>
+	</object>
+	<object id="swimlane-ticket-3"
+		type="demo.tickets:Ticket"
+	>
+		<attribute name="name"
+			value="Layout breaks on narrow screens"
+		/>
+		<attribute name="category"
+			value="Bug"
+		/>
+		<attribute name="status">
+			<model-ref name="demo.tickets:TicketStatus#open"/>
+		</attribute>
+	</object>
+	<object id="swimlane-ticket-4"
+		type="demo.tickets:Ticket"
+	>
+		<attribute name="name"
+			value="Import ignores the encoding"
+		/>
+		<attribute name="category"
+			value="Bug"
+		/>
+		<attribute name="status">
+			<model-ref name="demo.tickets:TicketStatus#closed"/>
+		</attribute>
+	</object>
+	<object id="swimlane-ticket-5"
+		type="demo.tickets:Ticket"
+	>
+		<attribute name="name"
+			value="Dark mode"
+		/>
+		<attribute name="category"
+			value="Feature"
+		/>
+		<attribute name="status">
+			<model-ref name="demo.tickets:TicketStatus#open"/>
+		</attribute>
+	</object>
+	<object id="swimlane-ticket-6"
+		type="demo.tickets:Ticket"
+	>
+		<attribute name="name"
+			value="PDF export of the board"
+		/>
+		<attribute name="category"
+			value="Feature"
+		/>
+		<attribute name="status">
+			<model-ref name="demo.tickets:TicketStatus#inProgress"/>
+		</attribute>
+	</object>
+	<object id="swimlane-ticket-7"
+		type="demo.tickets:Ticket"
+	>
+		<attribute name="name"
+			value="Search in comments"
+		/>
+		<attribute name="category"
+			value="Feature"
+		/>
+		<attribute name="status">
+			<model-ref name="demo.tickets:TicketStatus#inProgress"/>
+		</attribute>
+	</object>
+	<object id="swimlane-ticket-8"
+		type="demo.tickets:Ticket"
+	>
+		<attribute name="name"
+			value="Keyboard shortcuts"
+		/>
+		<attribute name="category"
+			value="Feature"
+		/>
+		<attribute name="status">
+			<model-ref name="demo.tickets:TicketStatus#closed"/>
+		</attribute>
+	</object>
+	<object id="swimlane-ticket-9"
+		type="demo.tickets:Ticket"
+	>
+		<attribute name="name"
+			value="How are tickets archived?"
+		/>
+		<attribute name="category"
+			value="Question"
+		/>
+		<attribute name="status">
+			<model-ref name="demo.tickets:TicketStatus#open"/>
+		</attribute>
+	</object>
+	<object id="swimlane-ticket-10"
+		type="demo.tickets:Ticket"
+	>
+		<attribute name="name"
+			value="Who may close a ticket?"
+		/>
+		<attribute name="category"
+			value="Question"
+		/>
+		<attribute name="status">
+			<model-ref name="demo.tickets:TicketStatus#closed"/>
+		</attribute>
+	</object>
+	<object id="swimlane-ticket-11"
+		type="demo.tickets:Ticket"
+	>
+		<attribute name="name"
+			value="Limits of attachments"
+		/>
+		<attribute name="category"
+			value="Question"
+		/>
+		<attribute name="status">
+			<model-ref name="demo.tickets:TicketStatus#inProgress"/>
+		</attribute>
+	</object>
+</objects>

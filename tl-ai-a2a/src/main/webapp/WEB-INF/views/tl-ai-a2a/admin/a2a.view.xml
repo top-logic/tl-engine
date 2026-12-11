@@ -3,17 +3,19 @@
 <!--
 	The A2A conversations of this application, for an administrator, read from what is persisted:
 	
-	- incoming: one row per served context, the AgentSession (kind BACKGROUND) whose metadata holds
-	the "a2a" object AgentRunBackend writes - its tasks with their history and the runId of each;
-	- outgoing: the calls of askAgent, replyAgent and getAgentTask in the recorded transcripts of
+	- incoming: one row per served context, the tl.ai.a2a:ServedContext AgentRunBackend records for
+	the AgentSession (kind BACKGROUND) of the context - its ServedTasks with their history and the
+	runId of each;
+	- outgoing: the calls of askAgent, replyAgent and getAgentTask in the recorded turns of
 	the local runs, one row per remote context id their answers name. The client's own book of
 	remote conversations (ContextBook) lives in memory only.
 	
 	A task's tool calls are those of its local run: the run that served it, or the run whose agent
 	asked. A table rather than the run's transcriptHtml, which the agent activity monitor shows: a
-	macro attribute renders in a classic form only. Rows are dictionaries; every commit of a session
-	or a run computes them again. The row-key of the tables (the session or the remote context id of
-	a conversation, the id of a task) keeps the selection on the recomputed row, so that the detail
+	macro attribute renders in a classic form only. Rows are dictionaries; every commit of a session,
+	a run, a served context or a served task computes them again. The row-key of the tables (the
+	served context or the remote context id of a conversation, the id of a task) keeps the selection
+	on the recomputed row, so that the detail
 	of a running conversation follows its progress; the tasks are reset only when another
 	conversation is selected (conversationKey).
 	
@@ -50,7 +52,7 @@
 					<de>A2A-Unterhaltungen</de>
 				</title>
 				<table
-					observed-types="tl.ai.execution:AgentSession, tl.ai.execution:AgentExecution"
+					observed-types="tl.ai.execution:AgentSession, tl.ai.execution:AgentExecution, tl.ai.a2a:ServedContext, tl.ai.a2a:ServedTask"
 					row-key="$row['key']"
 					selection="conversation"
 				>
@@ -149,16 +151,18 @@
 	// A model's answer often starts with blank lines, and a cell shows its first line.
 	text = parts -> $parts.map(p -> $p["text"]).filter(t -> !isEmpty($t)).join(separator: "\n").trim();
 
-	incoming = all(`tl.ai.execution:AgentSession`)
-		.filter(s -> $s.get(`tl.ai.execution:AgentSession#kind`) == `tl.ai.execution:SessionKind#BACKGROUND`
-			&& !isEmpty($s.get(`tl.ai.execution:AgentSession#metadata`))
-			&& $s.get(`tl.ai.execution:AgentSession#metadata`).stringContains('"a2a"'))
-		.map(s -> {
-			a2a = parseJson($s.get(`tl.ai.execution:AgentSession#metadata`))["a2a"];
+	incoming = all(`tl.ai.a2a:ServedContext`)
+		.map(c -> {
+			s = $c.get(`tl.ai.a2a:ServedContext#session`);
+			agent = $c.get(`tl.ai.a2a:ServedContext#agent`);
+			peer = $c.get(`tl.ai.a2a:ServedContext#peer`);
+			caller = $c.get(`tl.ai.a2a:ServedContext#caller`);
 			runs = $s.referers(`tl.ai.execution:AgentExecution#session`)
 			.indexBy(e -> $e.get(`tl.ai.execution:AgentExecution#runId`));
-			tasks = $a2a["tasks"].values().map(r -> {
-			t = $r["task"];
+			tasks = $c.referers(`tl.ai.a2a:ServedTask#context`)
+			.filter(r -> !isEmpty($r.get(`tl.ai.a2a:ServedTask#task`)))
+			.map(r -> {
+			t = parseJson($r.get(`tl.ai.a2a:ServedTask#task`));
 			run = $runs[$t["metadata"]["runId"]];
 			{
 				"id": $t["id"],
@@ -167,17 +171,15 @@
 				"ended": isEmpty($run) ? null : $run.get(`tl.ai.execution:AgentExecution#endedAt`),
 				"run": $run,
 				"messages": $t["history"].map(m -> {
-					"from": $m["role"] == "ROLE_USER" ? $a2a["peer"] : $a2a["agent"],
+					"from": $m["role"] == "ROLE_USER" ? $peer : $agent,
 					"text": $text($m["parts"])
 				})
 			};
 			}).sort($byTime);
-			peer = $a2a["peer"];
-			caller = $a2a["caller"];
 			{
-			"key": $s,
+			"key": $c,
 			"direction": #('Incoming'@en, 'Eingehend'@de).localize(),
-			"agent": $a2a["agent"],
+			"agent": $agent,
 			"remote": $peer == $caller ? $peer : $peer + " (" + $caller + ")",
 			"topic": $tasks.firstElement()["messages"].firstElement()["text"],
 			"state": $tasks.lastElement()["state"],
@@ -204,20 +206,19 @@
 		text = $saidBlock.regexSearch($answer).regexGroup(1).firstElement();
 		(isEmpty($text) ? $answer : $text).trim();
 	};
-	calls = all(`tl.ai.execution:AgentExecution`)
-		.filter(e -> {
-			raw = $e.get(`tl.ai.execution:AgentExecution#transcript`);
+	calls = all(`tl.ai.execution:Turn`)
+		.filter(t -> {
+			raw = $t.get(`tl.ai.execution:Turn#content`);
 			!isEmpty($raw) && $tools.regexSearch($raw).size() > 0;
 		})
-		.flatMap(e -> parseJson($e.get(`tl.ai.execution:AgentExecution#transcript`))["turns"]
-			.flatMap(t -> $t["assistantParts"])
+		.flatMap(t -> parseJson($t.get(`tl.ai.execution:Turn#content`))["assistantParts"]
 			.filter(p -> $p["type"] == "tool_call" && $tools.regexSearch(toString($p["toolCallData"]["toolName"])).size() > 0)
 			.map(p -> {
 			answer = toString($p["toolCallData"]["result"]);
 			args = $p["toolCallData"]["argsJson"];
 			millis = $p["timestamp"];
 			{
-				"run": $e,
+				"run": $t.get(`tl.ai.execution:Turn#execution`),
 				"time": toDate($millis),
 				"end": toDate($millis + (isEmpty($p["toolCallData"]["durationMs"]) ? 0 : $p["toolCallData"]["durationMs"])),
 				"message": isEmpty($args) ? null : parseJson($args)["message"],
@@ -446,10 +447,12 @@
 										</computed-column>
 									</columns>
 									<rows><![CDATA[{
-	raw = isEmpty($task["run"]) ? null : $task["run"].get(`tl.ai.execution:AgentExecution#transcript`);
+	turns = isEmpty($task["run"]) ? list() : $task["run"].referers(`tl.ai.execution:Turn#execution`)
+		.sort(comparator(t -> $t.get(`tl.ai.execution:Turn#turnNumber`)));
 	cut = s -> isEmpty($s) ? $s : (length($s) > 1000 ? subString($s, 0, 1000) + "…" : $s);
-	isEmpty($raw) ? list() : parseJson($raw)["turns"]
-		.flatMap(turn -> $turn["assistantParts"])
+	$turns
+		.filter(turn -> !isEmpty($turn.get(`tl.ai.execution:Turn#content`)))
+		.flatMap(turn -> parseJson($turn.get(`tl.ai.execution:Turn#content`))["assistantParts"])
 		.filter(p -> $p["type"] == "tool_call")
 		.map(p -> {
 			call = $p["toolCallData"];

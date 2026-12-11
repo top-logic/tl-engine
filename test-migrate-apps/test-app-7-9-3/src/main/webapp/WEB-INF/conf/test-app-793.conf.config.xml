@@ -25,7 +25,7 @@
 		-->
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
 			<instance
-				minimum-modules="tl, tl-element, tl-contact, tl-model-search, tl-model-wysiwyg, tl-layout-formeditor, tl-search-lucene, tl-doc, tl-monitoring, tl-bpe, tl-bpe-app, tl-security-auth-pac4j, tl-security-selfservice, tl-security-passkey, tl-layout-view, tl-ai-core, tl-ai-mcp-server, tl-ai-views, tl-layout-view-agent, test-app-793"
+				minimum-modules="tl, tl-element, tl-contact, tl-model-search, tl-model-wysiwyg, tl-layout-formeditor, tl-search-lucene, tl-doc, tl-monitoring, tl-bpe, tl-bpe-app, tl-security-auth-pac4j, tl-security-selfservice, tl-security-passkey, tl-layout-view, tl-ai-core, tl-ai-a2a, tl-ai-mcp-server, tl-ai-views, tl-layout-view-agent, test-app-793"
 			>
 				<modules>
 					<module name="test-app-793" />

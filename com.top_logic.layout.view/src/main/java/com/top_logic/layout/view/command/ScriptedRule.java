@@ -8,6 +8,7 @@ package com.top_logic.layout.view.command;
 import java.util.List;
 
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
@@ -55,9 +56,34 @@ public abstract class ScriptedRule implements ViewExecutabilityRule {
 		return isExecutableFor(_scope.arguments(input));
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Where the script reads a value the user must not read ({@link ReadDenied}), the state is the
+	 * {@link #deniedState() restrictive one}.
+	 * </p>
+	 */
 	@Override
 	public final ExecutableState isExecutableFor(ActionArguments arguments) {
-		return stateFor(_script.execute(null, arguments));
+		Object result;
+		try {
+			result = _script.execute(null, arguments);
+		} catch (ReadDenied ex) {
+			return deniedState();
+		}
+		return stateFor(result);
+	}
+
+	/**
+	 * The state where the script reads a value the user must not read ({@link ReadDenied}).
+	 *
+	 * <p>
+	 * By default, what the rule guards is disabled, explained by {@link ReadDenied#getErrorKey()}.
+	 * </p>
+	 */
+	protected ExecutableState deniedState() {
+		return ExecutableState.createDisabledState(ReadDenied.INSTANCE.getErrorKey());
 	}
 
 	/**

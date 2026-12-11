@@ -20,6 +20,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.common.ReactProgressControl;
 import com.top_logic.layout.view.UIElement;
@@ -32,6 +33,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.model.ObservedTypes;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -288,16 +290,25 @@ public class ProgressElement implements UIElement {
 	 *
 	 * @param input
 	 *        The value of the input channel, ignored for an element without one.
-	 * @return The fraction and the label of the bar.
+	 * @return The fraction and the label of the bar. Where the label expression reads a value
+	 *         the user must not read ({@link ReadDenied}), the label is the
+	 *         {@link MaskedValues#placeholder()}; where the expressions computing the fill do, the
+	 *         share is unknown ({@code null} fraction, a bar the client sweeps), labeled with the
+	 *         label if that is readable, with the placeholder otherwise.
 	 */
 	public Progress progressOf(Object input) {
 		InputValues arguments =
 			_inputRef == null ? InputValues.NONE : InputValues.of(_inputNames, new Object[] { input });
-		String label = _label == null ? null : ValueLabel.label(_label.compute(arguments));
-		if (_fraction != null) {
-			return new Progress(fraction(_fraction.compute(arguments)), label);
-		}
-		return counted(number(_done.compute(arguments)), number(_total.compute(arguments)), label);
+		String label = ReadDenied.orElseGet(
+			() -> _label == null ? null : ValueLabel.label(_label.compute(arguments)), MaskedValues::placeholder);
+		return ReadDenied.orElseGet(() -> {
+			if (_fraction != null) {
+				return new Progress(fraction(_fraction.compute(arguments)), label);
+			}
+			return counted(number(_done.compute(arguments)), number(_total.compute(arguments)), label);
+		},
+			// No value: a bar whose share is unknown.
+			() -> new Progress(null, label != null ? label : MaskedValues.placeholder()));
 	}
 
 	/**

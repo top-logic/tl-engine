@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.element;
 
 import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.InputFunction;
@@ -36,6 +37,7 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -63,6 +65,7 @@ import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -392,7 +395,9 @@ public class TileListElement implements TileDeclaration {
 		 * The distinct objects the items script yields for the given input values.
 		 */
 		private List<Object> computeItems(Object[] inputValues) {
-			Object result = _itemsExecutor.compute(InputValues.of(_inputNames, AliveValues.alive(inputValues)));
+			// A denied read shows no tiles, see InputScript.valueOrNone(...).
+			Object result = InputScript.valueOrNone(_itemsExecutor,
+				InputValues.of(_inputNames, AliveValues.alive(inputValues)));
 			if (result instanceof Collection<?> collection) {
 				return new ArrayList<>(new LinkedHashSet<>(collection));
 			}
@@ -413,8 +418,17 @@ public class TileListElement implements TileDeclaration {
 			return result;
 		}
 
+		/**
+		 * The width of the tile; the narrowest one where the width script reads a value the user
+		 * must not read ({@link ReadDenied}).
+		 */
 		private TileWidth width(InputValues inputs, Object item) {
-			Object value = _widthExecutor.apply(inputs, item);
+			Object value;
+			try {
+				value = _widthExecutor.apply(inputs, item);
+			} catch (ReadDenied ex) {
+				return TileWidth.QUARTER;
+			}
 			String name = value instanceof TLClassifier classifier ? classifier.getName()
 				: value instanceof TileWidth width ? width.getExternalName()
 				: value == null ? null : value.toString();
@@ -427,16 +441,26 @@ public class TileListElement implements TileDeclaration {
 			}
 		}
 
+		/**
+		 * The number of rows the tile spans; one where the row span script reads a value the user
+		 * must not read ({@link ReadDenied}).
+		 */
 		private int rowSpan(InputValues inputs, Object item) {
 			if (_rowSpanExecutor == null) {
 				return 1;
 			}
-			Object value = _rowSpanExecutor.apply(inputs, item);
+			Object value = ReadDenied.orElse(() -> _rowSpanExecutor.apply(inputs, item), 1);
 			return value instanceof Number number ? Math.max(1, number.intValue()) : 1;
 		}
 
+		/**
+		 * The name of the tile; the {@link MaskedValues#placeholder()} where the label script reads
+		 * a value the user must not read ({@link ReadDenied}).
+		 */
 		private String label(Object item, InputValues inputs, Object alive) {
-			Object value = _labelExecutor == null ? item : _labelExecutor.apply(inputs, alive);
+			Object value = ReadDenied.orElseGet(
+				() -> _labelExecutor == null ? item : _labelExecutor.apply(inputs, alive),
+				MaskedValues::placeholder);
 			if (value instanceof String text) {
 				return text;
 			}

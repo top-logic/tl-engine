@@ -504,6 +504,15 @@
 							<de>Icons aus Bildern</de>
 						</label>
 					</nav-item>
+					<nav-item id="read-denied"
+						icon="css:bi bi-eye-slash"
+					>
+						<view-ref view="demo/read-denied-demo.view.xml"/>
+						<label>
+							<en>Read permission in scripts</en>
+							<de>Leserecht in Skripten</de>
+						</label>
+					</nav-item>
 					<nav-item id="long-job"
 						icon="css:bi bi-hourglass-split"
 					>

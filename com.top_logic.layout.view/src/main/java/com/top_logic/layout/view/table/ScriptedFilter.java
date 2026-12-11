@@ -29,6 +29,7 @@ import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.Column;
@@ -287,6 +288,14 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 		return new FilterInput.Form();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A cell the user may not read matches no criterion, and neither does a cell on which the
+	 * match script reads a value the user must not read ({@link ReadDenied}).
+	 * </p>
+	 */
 	@Override
 	public Predicate<ScriptedCell> predicate(FilterState state) {
 		ScriptedFilterState scripted = (ScriptedFilterState) state;
@@ -294,8 +303,14 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 		Object params = scripted.params();
 		Config.Match match = _match;
 		// A cell the user may not read is not given to the filter script: it matches no criterion.
-		return cell -> !ColumnProviderService.isUnreadable(cell.value())
-			&& Boolean.TRUE.equals(match.matches(inputValues, params, cell.value(), cell.row()));
+		return cell -> {
+			if (ColumnProviderService.isUnreadable(cell.value())) {
+				return false;
+			}
+			return ReadDenied.orElse(
+				() -> Boolean.TRUE.equals(match.matches(inputValues, params, cell.value(), cell.row())),
+				false);
+		};
 	}
 
 }

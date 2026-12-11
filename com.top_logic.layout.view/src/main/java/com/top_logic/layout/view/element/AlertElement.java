@@ -18,6 +18,7 @@ import com.top_logic.layout.view.channel.InputRef;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
@@ -34,6 +35,7 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.ReactContext;
@@ -58,6 +60,7 @@ import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.model.ObservedTypes;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.Resources;
 
@@ -498,8 +501,17 @@ public class AlertElement implements UIElement {
 			_onDismiss.execute(context, input);
 		}
 
+		/**
+		 * The content the configured functions compute.
+		 *
+		 * <p>
+		 * Where the visibility condition reads a value the user must not read
+		 * ({@link ReadDenied}), the alert is hidden; where the title or the message function does,
+		 * that text is the {@link MaskedValues#placeholder()}.
+		 * </p>
+		 */
 		private Content evaluate() {
-			if (_visibleIf != null && !Boolean.TRUE.equals(apply(_visibleIf))) {
+			if (_visibleIf != null && !Boolean.TRUE.equals(apply(_visibleIf, () -> Boolean.FALSE))) {
 				return Content.HIDDEN;
 			}
 			String title = text(_config.getTitle(), _titleExpr);
@@ -509,7 +521,7 @@ public class AlertElement implements UIElement {
 
 		private String text(ResKey fixed, InputFunction function) {
 			if (function != null) {
-				return ValueLabel.label(apply(function));
+				return ValueLabel.label(apply(function, MaskedValues::placeholder));
 			}
 			if (fixed != null) {
 				return Resources.getInstance().getString(fixed);
@@ -517,8 +529,12 @@ public class AlertElement implements UIElement {
 			return null;
 		}
 
-		private Object apply(InputFunction function) {
-			return function.compute(_values);
+		/**
+		 * The result of the given function, the given fallback where it reads a value the user must
+		 * not read ({@link ReadDenied}).
+		 */
+		private Object apply(InputFunction function, Supplier<?> denied) {
+			return ReadDenied.orElseGet(() -> function.compute(_values), denied);
 		}
 	}
 

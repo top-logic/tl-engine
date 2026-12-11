@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.layout.LabelProvider;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.LinkKind;
@@ -28,6 +29,7 @@ import com.top_logic.layout.view.table.AbstractColumnDeclaration;
 import com.top_logic.layout.view.table.ValueAsConfig;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ObservedObjects;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * Display of a value holding an address - a web address, an e-mail address, a telephone number -
@@ -208,9 +210,18 @@ public class LinkDisplay implements ReactControlProvider, LabelProvider {
 	 * it.
 	 *
 	 * @return The address the {@link Config#getHref() address expression} computes, the value
-	 *         itself where there is none; the empty text for a value without an address.
+	 *         itself where there is none; the empty text for a value without an address and where
+	 *         the expression reads a value the user must not read ({@link ReadDenied}).
 	 */
 	public String getAddress(Object value) {
+		return ReadDenied.orElse(() -> address(value), "");
+	}
+
+	/**
+	 * The address of {@link #getAddress(Object)}, throwing {@link ReadDenied} where the
+	 * {@link Config#getHref() address expression} reads a value the user must not read.
+	 */
+	private String address(Object value) {
 		Object address = _href != null && value != null ? _href.apply(InputValues.NONE, value) : value;
 		return nonNull(AbstractColumnDeclaration.tooltipText(address));
 	}
@@ -220,32 +231,38 @@ public class LinkDisplay implements ReactControlProvider, LabelProvider {
 	 *
 	 * <p>
 	 * The text the {@link Config#getLabel() label expression} computes, the {@link #getAddress(Object)
-	 * address} where it computes nothing.
+	 * address} where it computes nothing. The {@link MaskedValues#placeholder()} where the text
+	 * shown depends on a value the user must not read ({@link ReadDenied}).
 	 * </p>
 	 */
 	@Override
 	public String getLabel(Object value) {
-		if (_label != null && value != null) {
-			String label = AbstractColumnDeclaration.tooltipText(_label.apply(InputValues.NONE, value));
-			if (label != null && !label.isEmpty()) {
-				return label;
+		return ReadDenied.orElseGet(() -> {
+			if (_label != null && value != null) {
+				String label = AbstractColumnDeclaration.tooltipText(_label.apply(InputValues.NONE, value));
+				if (label != null && !label.isEmpty()) {
+					return label;
+				}
 			}
-		}
-		return getAddress(value);
+			return address(value);
+		}, MaskedValues::placeholder);
 	}
 
 	/**
 	 * The tooltip of the link to the given value, plain text.
 	 *
 	 * @return The text the {@link Config#getTooltip() tooltip expression} computes, {@code null}
-	 *         for none.
+	 *         for none, the {@link MaskedValues#placeholder()} where it reads a value the user must
+	 *         not read ({@link ReadDenied}).
 	 */
 	public String getTooltip(Object value) {
 		if (_tooltip == null || value == null) {
 			return null;
 		}
-		String text = AbstractColumnDeclaration.tooltipText(_tooltip.apply(InputValues.NONE, value));
-		return text == null || text.isEmpty() ? null : text;
+		return ReadDenied.orElseGet(() -> {
+			String text = AbstractColumnDeclaration.tooltipText(_tooltip.apply(InputValues.NONE, value));
+			return text == null || text.isEmpty() ? null : text;
+		}, MaskedValues::placeholder);
 	}
 
 	private static String nonNull(String text) {

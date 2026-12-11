@@ -66,6 +66,7 @@ import com.top_logic.layout.view.element.JobStatusElement;
 import com.top_logic.layout.view.job.JobMonitor;
 import com.top_logic.layout.view.job.JobRunner;
 import com.top_logic.layout.view.job.JobStatus;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.table.TableView;
 import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.tool.export.tableview.ExportMonitor;
@@ -457,12 +458,30 @@ public class TableExportCommand implements ViewCommand {
 
 	/**
 	 * The name the file is saved under: what the configured function computes, or the date, the
-	 * default title and the application name - the name the export of a classic table gets.
+	 * default title and the application name - the name the export of a classic table gets. A
+	 * function reading a value the user must not read ({@link ReadDenied}) is treated as if there
+	 * was none: the file gets the default name.
 	 */
 	private String downloadName(InputValues inputs) {
+		return downloadName(_downloadName, inputs);
+	}
+
+	/**
+	 * The name the file is saved under, computed by the given function.
+	 *
+	 * @param nameFunction
+	 *        The function computing the name, {@code null} for the default name.
+	 * @param inputs
+	 *        The values the function is applied to.
+	 *
+	 * @see #downloadName(InputValues)
+	 */
+	static String downloadName(InputFunction nameFunction, InputValues inputs) {
 		String name = null;
-		if (_downloadName != null) {
-			Object computed = _downloadName.compute(inputs);
+		if (nameFunction != null) {
+			// Where the function reads a value the user must not read: the default name, as if no function
+			// was configured.
+			Object computed = ReadDenied.orElse(() -> nameFunction.compute(inputs), null);
 			if (computed instanceof ResKey key) {
 				name = Resources.getInstance().getString(key);
 			} else if (computed != null) {

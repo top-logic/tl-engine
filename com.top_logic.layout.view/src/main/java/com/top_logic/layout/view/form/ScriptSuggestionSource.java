@@ -16,6 +16,7 @@ import com.top_logic.layout.react.control.suggest.Suggestion;
 import com.top_logic.layout.react.control.suggest.SuggestionSource;
 import com.top_logic.layout.view.form.TextInputControlProvider.Config.SuggestionFunction;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * {@link SuggestionSource} computing the suggestions for a text field by a configured
@@ -71,7 +72,8 @@ public class ScriptSuggestionSource implements SuggestionSource {
 	@Override
 	public List<Suggestion> suggest(String text, int caret) {
 		TLObject self = _model instanceof AttributeFieldModel attributeModel ? attributeModel.getObject() : null;
-		List<?> entries = _function.getSuggestions(self, text, caret);
+		// A denied read offers no suggestions.
+		List<?> entries = ReadDenied.orElse(() -> _function.getSuggestions(self, text, caret), null);
 		if (entries == null) {
 			return List.of();
 		}

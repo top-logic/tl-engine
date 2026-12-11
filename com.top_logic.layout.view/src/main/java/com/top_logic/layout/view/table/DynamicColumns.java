@@ -26,6 +26,7 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.script.ScriptWithoutSecurity;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.view.channel.ChannelCondition;
@@ -39,6 +40,7 @@ import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
@@ -1001,7 +1003,8 @@ public class DynamicColumns implements ColumnDeclaration {
 			 */
 			Resolved(ColumnResolution scope) {
 				_cells = _functions.resolve(scope);
-				_objects = SearchExpression.asList(_columns.compute(_cells.values()));
+				// A denied read yields no dynamic columns, see InputScript.valueOrNone(...).
+				_objects = SearchExpression.asList(InputScript.valueOrNone(_columns, _cells.values()));
 				_declaredType = _typeRef == null ? ColumnType.UNRESOLVED
 					: ColumnType.of(_typeRef.resolveType(scope.model()), _multiple);
 			}
@@ -1011,12 +1014,25 @@ public class DynamicColumns implements ColumnDeclaration {
 				return _objects;
 			}
 
+			/**
+			 * {@inheritDoc}
+			 *
+			 * <p>
+			 * Where the name script reads a value the user must not read ({@link ReadDenied}), the
+			 * column is named as without a name script: a name identifies the column and must not be
+			 * a placeholder that several columns share.
+			 * </p>
+			 */
 			@Override
 			public String name(Object column) {
-				if (_columnName == null) {
-					return MetaLabelProvider.INSTANCE.getLabel(column);
+				if (_columnName != null) {
+					try {
+						return SearchExpression.asString(_columnName.apply(_cells.values(), column));
+					} catch (ReadDenied ex) {
+						// Named as without a name script, see above.
+					}
 				}
-				return SearchExpression.asString(_columnName.apply(_cells.values(), column));
+				return MetaLabelProvider.INSTANCE.getLabel(column);
 			}
 
 			@Override
@@ -1028,12 +1044,20 @@ public class DynamicColumns implements ColumnDeclaration {
 				return ResKey.text(MetaLabelProvider.INSTANCE.getLabel(label));
 			}
 
+			/**
+			 * {@inheritDoc}
+			 *
+			 * <p>
+			 * Where the type script reads a value the user must not read ({@link ReadDenied}), the
+			 * type is unresolved, as for a script computing none.
+			 * </p>
+			 */
 			@Override
 			public ColumnType type(Object column) {
 				if (_columnType == null) {
 					return _declaredType;
 				}
-				Object type = _columnType.apply(_cells.values(), column);
+				Object type = ReadDenied.orElse(() -> _columnType.apply(_cells.values(), column), null);
 				if (type == null) {
 					return ColumnType.UNRESOLVED;
 				}
@@ -1044,12 +1068,20 @@ public class DynamicColumns implements ColumnDeclaration {
 				return ColumnType.of((TLType) type, _multiple);
 			}
 
+			/**
+			 * {@inheritDoc}
+			 *
+			 * <p>
+			 * Where the width script reads a value the user must not read ({@link ReadDenied}), the
+			 * column has no declared width, as for a script computing none.
+			 * </p>
+			 */
 			@Override
 			public int width(Object column) {
 				if (_width == null) {
 					return 0;
 				}
-				Object width = _width.apply(_cells.values(), column);
+				Object width = ReadDenied.orElse(() -> _width.apply(_cells.values(), column), null);
 				if (width == null) {
 					return 0;
 				}
@@ -1060,12 +1092,20 @@ public class DynamicColumns implements ColumnDeclaration {
 				return number.intValue();
 			}
 
+			/**
+			 * {@inheritDoc}
+			 *
+			 * <p>
+			 * Where the visibility script reads a value the user must not read ({@link ReadDenied}),
+			 * the column is hidden.
+			 * </p>
+			 */
 			@Override
 			public boolean visible(Object column) {
 				if (_columnVisible == null) {
 					return true;
 				}
-				Object visible = _columnVisible.apply(_cells.values(), column);
+				Object visible = ReadDenied.orElse(() -> _columnVisible.apply(_cells.values(), column), Boolean.FALSE);
 				return visible == null || SearchExpression.isTrue(visible);
 			}
 
@@ -1105,7 +1145,8 @@ public class DynamicColumns implements ColumnDeclaration {
 					return null;
 				}
 				Config.ColumnAggregate aggregate = _aggregate;
-				return members -> aggregate.aggregate(_cells.values(), members, column);
+				return members -> ReadDenied.orElse(() -> aggregate.aggregate(_cells.values(), members, column),
+					ColumnProviderService.UNREADABLE);
 			}
 
 			@Override
@@ -1124,8 +1165,9 @@ public class DynamicColumns implements ColumnDeclaration {
 					return null;
 				}
 				ColumnCellValueFunction tooltip = _tooltip;
-				return (row, value) -> AbstractColumnDeclaration
-					.tooltipText(tooltip.apply(_cells.values(), row, column, value));
+				return (row, value) -> ReadDenied.orElse(
+					() -> AbstractColumnDeclaration.tooltipText(tooltip.apply(_cells.values(), row, column, value)),
+					MaskedValues.placeholder());
 			}
 
 			@Override
@@ -1134,8 +1176,9 @@ public class DynamicColumns implements ColumnDeclaration {
 					return null;
 				}
 				ColumnCellValueFunction cellClass = _cellClass;
-				return (row, value) -> AbstractColumnDeclaration
-					.cssClass(cellClass.apply(_cells.values(), row, column, value));
+				return (row, value) -> ReadDenied.orElse(
+					() -> AbstractColumnDeclaration.cssClass(cellClass.apply(_cells.values(), row, column, value)),
+					null);
 			}
 
 			@Override
@@ -1144,8 +1187,9 @@ public class DynamicColumns implements ColumnDeclaration {
 					return null;
 				}
 				ColumnCellValueFunction cellRole = _cellRole;
-				return (row, value) -> AbstractColumnDeclaration
-					.valueColor(cellRole.apply(_cells.values(), row, column, value));
+				return (row, value) -> ReadDenied.orElse(
+					() -> AbstractColumnDeclaration.valueColor(cellRole.apply(_cells.values(), row, column, value)),
+					null);
 			}
 
 			@Override

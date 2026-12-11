@@ -26,7 +26,9 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.LiveExecutability;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewExecutabilityRules;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.execution.ExecutableState;
 
@@ -159,6 +161,11 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 	/**
 	 * This drop resolved for the session of the given context.
 	 *
+	 * <p>
+	 * Where the refusal function reads a value the user must not read ({@link ReadDenied}), the
+	 * drop is refused, explained by {@link ReadDenied#getErrorKey()}.
+	 * </p>
+	 *
 	 * @see #bind(ViewContext, ReactControl, Runnable, List)
 	 */
 	private DropBinding.Drop resolve(ViewContext context, ReactControl control, Runnable refresh) {
@@ -194,7 +201,10 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 			executability,
 			ViewExecutabilityRules.build(config, DropConfig.TARGET_EXECUTABILITY, context),
 			compiledRefuseIf == null ? null
-				: (objects, references) -> compiledRefuseIf.execute(arguments(objects, references)),
+				: (objects, references) -> {
+					return compiledRefuseIf.executeWithOr(Args.some(arguments(objects, references)),
+							ReadDenied.INSTANCE.getErrorKey());
+				},
 			names(),
 			input);
 	}

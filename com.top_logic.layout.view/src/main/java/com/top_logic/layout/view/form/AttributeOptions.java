@@ -28,6 +28,7 @@ import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.react.control.select.OptionOrder;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.view.channel.DeletedObjects;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLObject;
@@ -166,7 +167,8 @@ public class AttributeOptions {
 			Expr function = ((OptionsByExpression) generator).getConfig().getFunction();
 			ScriptTracer tracer = TRACERS.computeIfAbsent(part, x -> ScriptTracer.compile(function));
 			OverlayLookup lookup = overlays != null ? overlays : NO_OVERLAYS;
-			return SearchExpression.asList(tracer.execute(dependencies, lookup, self));
+			// A denied read offers no options, see InputScript.valueOrNone(...).
+			return SearchExpression.asList(InputScript.valueOrNone(() -> tracer.execute(dependencies, lookup, self)));
 		}
 		if (generator != null) {
 			// A non-expression generator (e.g. supported locales) - no form-state dependency.
@@ -213,7 +215,8 @@ public class AttributeOptions {
 	 *
 	 * <p>
 	 * The options the function computes are offered in its order, without the objects deleted in
-	 * the meantime. Without a function, the options are those of {@link #optionsFor(TLType)}.
+	 * the meantime; a function reading a value the user must not read offers no options. Without
+	 * a function, the options are those of {@link #optionsFor(TLType)}.
 	 * </p>
 	 *
 	 * @param type
@@ -227,7 +230,9 @@ public class AttributeOptions {
 		if (options == null) {
 			return optionsFor(type);
 		}
-		return SearchExpression.asList(DeletedObjects.withoutDeleted(SearchExpression.asList(options.get())));
+		// A denied read offers no options, see InputScript.valueOrNone(...).
+		return SearchExpression.asList(
+			DeletedObjects.withoutDeleted(SearchExpression.asList(InputScript.valueOrNone(options))));
 	}
 
 	/**

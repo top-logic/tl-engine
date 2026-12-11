@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.layout.view.channel.InputEnvironment;
 import com.top_logic.layout.view.channel.InputValues;
@@ -65,6 +66,7 @@ import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
 import com.top_logic.layout.view.security.UnitHiding;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.TLContext;
 
 /**
@@ -640,13 +642,20 @@ public class DashboardElement implements UIElement {
 
 		/**
 		 * Reads the stored arrangement for the current values of the inputs.
+		 *
+		 * <p>
+		 * Where the arrangement function reads a value the user must not read ({@link ReadDenied}),
+		 * the dashboard is arranged as without a stored arrangement.
+		 * </p>
 		 */
 		private void loadArrangement() {
 			_inputValues = inputValues();
 			_order = List.of();
 			_visibility = new HashMap<>();
 			if (_arrangement != null) {
-				if (_arrangement.compute(InputValues.of(_inputNames, _inputValues)) instanceof Map<?, ?> stored) {
+				Object arrangement = ReadDenied.orElse(
+					() -> _arrangement.compute(InputValues.of(_inputNames, _inputValues)), null);
+				if (arrangement instanceof Map<?, ?> stored) {
 					_order = ids(stored.get(Config.ORDER));
 					for (String id : _order) {
 						_visibility.put(id, Boolean.TRUE);
@@ -669,7 +678,9 @@ public class DashboardElement implements UIElement {
 			if (_personalizeBy == null) {
 				return null;
 			}
-			Object value = _personalizeBy.compute(InputValues.of(_inputNames, _inputValues));
+			// A denied read gives no personal key, as without a personalization script, see
+			// InputScript.valueOrNone(...).
+			Object value = InputScript.valueOrNone(_personalizeBy, InputValues.of(_inputNames, _inputValues));
 			return value == null ? null : TileListElement.objectKey(value);
 		}
 

@@ -18,6 +18,7 @@ import java.util.Set;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.ReactCommandHandler;
@@ -50,6 +51,8 @@ import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.expr.ReadDenied;
+import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.Resources;
 
@@ -436,10 +439,12 @@ public class DataListControl extends ReactControl {
 			entry.put(DataListState.Row.ID__PROP, id);
 			entry.put(DataListState.Row.LINES__PROP, lines(object));
 			if (_groupBy != null) {
-				entry.put(DataListState.Row.GROUP__PROP, label(_groupBy.getValue(object)));
+				entry.put(DataListState.Row.GROUP__PROP,
+					label(ReadDenied.orElseGet(() -> _groupBy.getValue(object), MaskedValues::placeholder)));
 			}
 			if (_cssClass != null) {
-				entry.put(DataListState.Row.CSS_CLASS__PROP, text(_cssClass.getCssClass(object)));
+				entry.put(DataListState.Row.CSS_CLASS__PROP,
+					text(ReadDenied.orElse(() -> _cssClass.getCssClass(object), null)));
 			}
 			Map<String, Object> leading = leading(object);
 			if (leading != null) {
@@ -540,8 +545,10 @@ public class DataListControl extends ReactControl {
 	 * </p>
 	 */
 	private Map<String, Object> leading(TLObject object) {
-		String name = _leadingName == null ? "" : label(_leadingName.getValue(object));
-		ThemeImage image = _leadingImage == null ? null : _leadingImage.getImage(object);
+		String name = _leadingName == null ? ""
+			: label(ReadDenied.orElseGet(() -> _leadingName.getValue(object), MaskedValues::placeholder));
+		ThemeImage image = _leadingImage == null ? null
+			: ReadDenied.orElse(() -> _leadingImage.getImage(object), null);
 		String encoded = image == null ? null : ReactImages.encode(getReactContext(), image);
 		if (NO_IMAGE.equals(encoded)) {
 			encoded = null;
@@ -605,7 +612,7 @@ public class DataListControl extends ReactControl {
 	/** The text the given line or trailing value shows for the given row. */
 	private static String text(LineSpec spec, TLObject object) {
 		if (spec.value() != null) {
-			return label(spec.value().getValue(object));
+			return label(ReadDenied.orElseGet(() -> spec.value().getValue(object), MaskedValues::placeholder));
 		}
 		TLStructuredTypePart part = attribute(object, spec.attribute());
 		return attributeLabel(part, part == null ? null : object.tValue(part));
@@ -683,7 +690,8 @@ public class DataListControl extends ReactControl {
 	}
 
 	private static Collection<?> executeRowsQuery(QueryExecutor rowsExecutor, Object[] channelValues) {
-		Object result = rowsExecutor.execute(channelValues);
+		// A denied read shows no rows, see InputScript.valueOrNone(...).
+		Object result = rowsExecutor.executeWithOr(Args.some(channelValues), null);
 		if (result instanceof Collection<?> collection) {
 			return collection;
 		}

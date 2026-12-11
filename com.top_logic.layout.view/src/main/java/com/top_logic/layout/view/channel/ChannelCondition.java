@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 
 /**
@@ -99,7 +100,8 @@ public interface ChannelCondition {
 	 *
 	 * <p>
 	 * The condition holds where the function yields a value TL-Script takes as true, see
-	 * {@link SearchExpression#isTrue(Object)}; nothing at all does not hold.
+	 * {@link SearchExpression#isTrue(Object)}; nothing at all does not hold, and neither does a
+	 * function reading a value the user must not read ({@link ReadDenied}).
 	 * </p>
 	 *
 	 * @param function
@@ -113,7 +115,7 @@ public interface ChannelCondition {
 		return new ChannelCondition() {
 			@Override
 			public boolean holds() {
-				return SearchExpression.isTrue(function.get());
+				return SearchExpression.isTrue(ReadDenied.orElse(function, false));
 			}
 
 			@Override

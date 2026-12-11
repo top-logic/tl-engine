@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.tiles;
 
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ItemFunction;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -418,12 +419,16 @@ public final class FrameRoute {
 			ItemFunction expr = context.getInstance(param.getExpr());
 			if (expr != null) {
 				toUrl.put(param.getName(),
-					(channels, value) -> asText(expr.apply(ChannelInputs.values(paramInputs, channels), value)));
+					// A denied read leaves the frame without address, see InputScript.valueOrNone(...).
+					(channels, value) -> asText(InputScript.valueOrNone(
+						() -> expr.apply(ChannelInputs.values(paramInputs, channels), value))));
 			}
 			ItemFunction reverse = context.getInstance(param.getReverse());
 			if (reverse != null) {
 				fromUrl.put(param.getName(),
-					(channels, text) -> reverse.apply(ChannelInputs.values(paramInputs, channels), text));
+					// A denied read does not restore the frame, see InputScript.valueOrNone(...).
+					(channels, text) -> InputScript.valueOrNone(
+						() -> reverse.apply(ChannelInputs.values(paramInputs, channels), text)));
 			}
 			if (!param.getInputs().isEmpty()) {
 				inputs.put(param.getName(), param.getInputs());
@@ -641,7 +646,8 @@ public final class FrameRoute {
 	 *        The channels the conversions read, as {@link #resolveInputs(ViewContext)} resolves them
 	 *        for the stack displaying the frame.
 	 * @return The segments, or {@code null} if the declaration has no route or a parameter of the
-	 *         route has no value that a URL can carry - a frame that cannot be addressed.
+	 *         route has no value that a URL can carry (also where its conversion reads a value the
+	 *         user must not read) - a frame that cannot be addressed.
 	 */
 	public String segment(Map<String, Object> params, Map<String, List<ViewChannel>> inputs) {
 		if (_pattern == null) {
@@ -672,8 +678,8 @@ public final class FrameRoute {
 	 *        The channels the conversions read, as {@link #resolveInputs(ViewContext)} resolves them
 	 *        for the stack restoring the frame.
 	 * @return The parameter values, or {@code null} if the URL names something the display cannot
-	 *         show, or no frame below holds the value of a path parameter - a frame that must not be
-	 *         restored.
+	 *         show (also where a conversion reads a value the user must not read), or no frame below
+	 *         holds the value of a path parameter - a frame that must not be restored.
 	 */
 	public Map<String, Object> resolveParams(RouteMatch match, List<TileFrame> below,
 			Map<String, List<ViewChannel>> inputs) {

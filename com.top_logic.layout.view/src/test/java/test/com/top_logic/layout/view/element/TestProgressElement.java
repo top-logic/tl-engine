@@ -26,6 +26,7 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.common.ReactProgressControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -38,6 +39,7 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ProgressElement;
 import com.top_logic.layout.view.element.ProgressElement.Progress;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * Tests what a {@link ProgressElement} states: the fraction its two counts are the ratio of, the
@@ -139,6 +141,44 @@ public class TestProgressElement extends TestCase {
 		assertEquals("Working", element.progressOf(null).label());
 	}
 
+	/**
+	 * A fill the user may not read ({@link ReadDenied}) has no value - a bar whose share is
+	 * unknown - but keeps a readable label.
+	 */
+	public void testDeniedFillKeepsTheReadableLabel() {
+		ProgressElement element = new ProgressElement(null, denied(), null, null, constant("Working"), List.of());
+
+		Progress progress = element.progressOf(null);
+		assertNull("A denied fill has no value.", progress.fraction());
+		assertEquals("Working", progress.label());
+	}
+
+	/**
+	 * Counts the user may not read ({@link ReadDenied}) and no label of its own: a bar whose share
+	 * is unknown, labeled with the {@link MaskedValues#placeholder()} instead of the counts.
+	 */
+	public void testDeniedCountsWithoutLabelShowThePlaceholder() {
+		ProgressElement element =
+			new ProgressElement(null, null, denied(), constant(Integer.valueOf(7)), null, List.of());
+
+		Progress progress = element.progressOf(null);
+		assertNull("A denied fill has no value.", progress.fraction());
+		assertEquals(MaskedValues.placeholder(), progress.label());
+	}
+
+	/**
+	 * A label the user may not read ({@link ReadDenied}) is the {@link MaskedValues#placeholder()},
+	 * the readable fill is shown.
+	 */
+	public void testDeniedLabelIsThePlaceholder() {
+		ProgressElement element =
+			new ProgressElement(null, constant(Double.valueOf(0.5)), null, null, denied(), List.of());
+
+		Progress progress = element.progressOf(null);
+		assertEquals(Double.valueOf(0.5), progress.fraction());
+		assertEquals(MaskedValues.placeholder(), progress.label());
+	}
+
 	/** A label that is a text already is displayed as it is written. */
 	public void testATextLabelIsDisplayedAsItIs() {
 		ProgressElement element = new ProgressElement(null, constant(Double.valueOf(0.5)), null, null,
@@ -220,6 +260,13 @@ public class TestProgressElement extends TestCase {
 	/** A function answering the given value, whatever it is called with. */
 	private static InputFunction constant(Object value) {
 		return inputs -> value;
+	}
+
+	/** A function reading a value the user must not read, whatever it is called with. */
+	private static InputFunction denied() {
+		return inputs -> {
+			throw ReadDenied.INSTANCE;
+		};
 	}
 
 	/** A function answering the value of the input it is called with. */

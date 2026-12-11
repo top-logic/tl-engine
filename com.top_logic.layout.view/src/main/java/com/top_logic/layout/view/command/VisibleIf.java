@@ -86,4 +86,16 @@ public class VisibleIf extends ScriptedRule {
 			? ExecutableState.EXECUTABLE
 			: ExecutableState.NOT_EXEC_HIDDEN;
 	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * What the rule guards is hidden, as where the script does not yield {@code true}.
+	 * </p>
+	 */
+	@Override
+	protected ExecutableState deniedState() {
+		return ExecutableState.NOT_EXEC_HIDDEN;
+	}
 }

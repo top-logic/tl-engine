@@ -12,8 +12,10 @@ import java.util.Set;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.layout.react.control.ReactCompositeControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.util.error.ErrorHandlingHelper;
 
 /**
  * The boundary of a unit of the view: a {@link ReactCompositeControl} that builds its single child
@@ -23,8 +25,12 @@ import com.top_logic.layout.react.control.ReactControl;
  * Units are the parts of a view that fail on their own: a referenced view file, the content of a
  * navigation item, of a tab, of a window or dialog. A {@link RuntimeException} thrown while the
  * content is built is logged and replaces only this unit with a placeholder (see
- * {@link ViewLoadError#createBuildErrorControl}), so the enclosing application keeps rendering. The
- * placeholder offers to build the unit again ({@link #rebuild()}). {@link Error}s are not caught.
+ * {@link ViewLoadError#createBuildErrorControl}), so the enclosing application keeps rendering. A
+ * problem the user can be told about - an {@link I18NFailure} that is no
+ * {@link ErrorHandlingHelper#isInternalError(Throwable) internal error}, e.g. a script reading a
+ * value the user must not read - is logged at info level only, and the placeholder shows its
+ * message ({@link ViewLoadError#createBuildProblemControl}). The placeholder offers to build the
+ * unit again ({@link #rebuild()}). {@link Error}s are not caught.
  * </p>
  *
  * <p>
@@ -256,6 +262,15 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 			Logger.error("Rendering a placeholder for the view that could not be loaded: " + _viewPath, failure,
 				ViewUnitControl.class);
 			return ViewLoadError.createControl(_viewContext, _viewPath, failure);
+		}
+		if (failure instanceof I18NFailure problem && !ErrorHandlingHelper.isInternalError(failure)) {
+			// A problem the user is told about, e.g. a script reading a value the user must not
+			// read: no malfunction worth an error log entry.
+			Logger.info("Rendering the message of a problem for the view unit that could not be built"
+				+ (_viewPath == null ? "" : " (" + _viewPath + ")") + ": " + problem.getErrorKey(),
+				ViewUnitControl.class);
+			return ViewLoadError.createBuildProblemControl(_viewContext, problem.getErrorKey(),
+				context -> rebuild());
 		}
 		Logger.error("Rendering a placeholder for the view unit that could not be built"
 			+ (_viewPath == null ? "." : ": " + _viewPath), failure, ViewUnitControl.class);

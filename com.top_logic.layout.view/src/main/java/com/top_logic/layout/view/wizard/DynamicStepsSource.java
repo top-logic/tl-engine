@@ -29,6 +29,7 @@ import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -46,6 +47,7 @@ import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ContentControls;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * One step of a {@link WizardElement &lt;wizard&gt;} per element of a list a channel holds.
@@ -315,10 +317,17 @@ public class DynamicStepsSource implements WizardStepSource {
 	/**
 	 * The name of the given element's step: the internationalized text the label function answers,
 	 * e.g. <code>#('Role'@en, 'Rolle'@de)</code>, or how its answer, or without one the element
-	 * itself, is named everywhere else in the application.
+	 * itself, is named everywhere else in the application. The
+	 * {@link MaskedValues#placeholder()} where the label function reads a value the user must not
+	 * read ({@link ReadDenied}).
 	 */
 	private ResKey label(InputValues inputs, Object element) {
-		Object value = _label != null ? _label.apply(inputs, element) : element;
+		Object value;
+		try {
+			value = _label != null ? _label.apply(inputs, element) : element;
+		} catch (ReadDenied ex) {
+			return ResKey.text(MaskedValues.placeholder());
+		}
 		if (value instanceof ResKey key) {
 			return key;
 		}
@@ -327,25 +336,27 @@ public class DynamicStepsSource implements WizardStepSource {
 	}
 
 	/**
-	 * The encoded icon of the given element's step, {@code null} for a step without one.
+	 * The encoded icon of the given element's step, {@code null} for a step without one and where
+	 * the icon function reads a value the user must not read ({@link ReadDenied}).
 	 */
 	private String icon(InputValues inputs, Object element) {
 		if (_icon == null) {
 			return null;
 		}
-		String encoded = asText(_icon.apply(inputs, element));
+		String encoded = ReadDenied.orElse(() -> asText(_icon.apply(inputs, element)), null);
 		return StringServices.isEmpty(encoded) ? null : encoded;
 	}
 
 	/**
 	 * How long the given element's step is displayed before the wizard moves on by itself,
-	 * {@code null} for a step the user leaves.
+	 * {@code null} for a step the user leaves, also where the function reads a value the user must
+	 * not read ({@link ReadDenied}).
 	 */
 	private Long autoAdvance(InputValues inputs, Object element) {
 		if (_autoAdvance == null) {
 			return null;
 		}
-		Object millis = _autoAdvance.apply(inputs, element);
+		Object millis = ReadDenied.orElse(() -> _autoAdvance.apply(inputs, element), null);
 		return millis instanceof Number number ? Long.valueOf(number.longValue()) : null;
 	}
 

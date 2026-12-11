@@ -60,6 +60,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ReactAdaptiveDetailControl;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.Resources;
 
 /**
@@ -106,6 +107,12 @@ public class TestViewUnitControl extends BasicTestCase {
 	/** Names of the {@link UnitProbe}s failing when built. */
 	static final Set<String> FAILING = new HashSet<>();
 
+	/**
+	 * Names of the {@link UnitProbe}s failing when built because they read a value the user must
+	 * not read.
+	 */
+	static final Set<String> DENIED = new HashSet<>();
+
 	/** Names of the {@link UnitProbe}s built successfully, in build order. */
 	static final List<String> BUILT = new ArrayList<>();
 
@@ -123,6 +130,7 @@ public class TestViewUnitControl extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		FAILING.clear();
+		DENIED.clear();
 		BUILT.clear();
 
 		_webapp = Files.createTempDirectory("tl-view-unit").toFile();
@@ -206,6 +214,30 @@ public class TestViewUnitControl extends BasicTestCase {
 		assertFalse("A user who is no administrator does not see the view: " + alert.getMessage(),
 			alert.getMessage().contains(BROKEN_VIEW));
 		assertEquals("The placeholder offers to try again.", 1, alert.actions().size());
+	}
+
+	/**
+	 * Tests that a view failing because a script reads a value the user must not read is replaced
+	 * by a placeholder showing the message of that problem, also to a user who is no
+	 * administrator, instead of an internal error.
+	 */
+	public void testReadDeniedShowsItsMessage() {
+		DENIED.add(BROKEN);
+
+		_root = buildAsUser(OUTER_VIEW);
+		render();
+
+		assertEquals("The enclosing view is built.", List.of(SIBLING), BUILT);
+		ReactAlertControl alert = find(_root, ReactAlertControl.class);
+		assertNotNull("The failing view is replaced by a placeholder.", alert);
+		assertEquals(Resources.getInstance().getString(I18NConstants.ERROR_VIEW_NOT_DISPLAYED), alert.getTitle());
+		assertEquals("The placeholder shows the message of the problem.",
+			Resources.getInstance().getString(ReadDenied.INSTANCE.getErrorKey()), alert.getMessage());
+		assertEquals("The placeholder offers to try again.", 1, alert.actions().size());
+
+		DENIED.clear();
+		retry(alert);
+		assertEquals("Trying again builds the view.", List.of(SIBLING, BROKEN), BUILT);
 	}
 
 	/**
@@ -524,6 +556,9 @@ public class TestViewUnitControl extends BasicTestCase {
 		public IReactControl createControl(ViewContext context) {
 			if (FAILING.contains(_name)) {
 				throw new IllegalStateException(FAILURE_MESSAGE);
+			}
+			if (DENIED.contains(_name)) {
+				throw ReadDenied.INSTANCE;
 			}
 			BUILT.add(_name);
 			return new ReactStackControl(context, List.of());

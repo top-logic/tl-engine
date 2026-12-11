@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.list;
 
 import java.util.function.Function;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.InputFunction;
 import java.lang.invoke.MethodHandles;
@@ -713,7 +714,8 @@ public class ObjectListElement implements UIElement {
 	 *        passed on as nothing.
 	 */
 	private static List<Object> computeElements(Function<Object[], Object> itemsExecutor, Object[] inputValues) {
-		Object result = itemsExecutor.apply(AliveValues.alive(inputValues));
+		// A denied read shows no elements, see InputScript.valueOrNone(...).
+		Object result = InputScript.valueOrNone(() -> itemsExecutor.apply(AliveValues.alive(inputValues)));
 		if (result instanceof Collection<?> collection) {
 			return new ArrayList<>(collection);
 		}

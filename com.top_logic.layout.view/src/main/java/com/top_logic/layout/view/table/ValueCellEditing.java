@@ -167,9 +167,17 @@ public class ValueCellEditing implements CellEditing {
 		return new Options(row -> AttributeOptions.optionsFor(valueType, () -> options.apply(row)), true);
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A cell whose value the user may not read, the {@link ColumnProviderService#UNREADABLE}
+	 * marker, is not edited, like the cell of an attribute the user may not read.
+	 * </p>
+	 */
 	@Override
 	public boolean canEdit(Object row) {
-		return _canUpdate.test(row);
+		return !ColumnProviderService.hasUnreadable(value(row)) && _canUpdate.test(row);
 	}
 
 	/**

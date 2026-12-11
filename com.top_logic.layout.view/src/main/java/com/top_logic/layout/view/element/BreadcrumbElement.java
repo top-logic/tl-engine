@@ -24,6 +24,7 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.nav.ReactBreadcrumbControl;
@@ -35,6 +36,7 @@ import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.InputsOf;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.util.Resources;
 
@@ -138,9 +140,18 @@ public class BreadcrumbElement implements UIElement {
 		return result;
 	}
 
+	/**
+	 * The label of the given entry of the trail.
+	 *
+	 * <p>
+	 * If the label script reads a value the user must not read ({@link ReadDenied}), the label is
+	 * the {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
 	private String label(Object place) {
 		if (_label != null && place != null) {
-			Object result = _label.apply(InputValues.NONE, place);
+			Object result = ReadDenied.orElseGet(() -> _label.apply(InputValues.NONE, place),
+				MaskedValues::placeholder);
 			if (result != null) {
 				return result instanceof ResKey key ? Resources.getInstance().getString(key)
 					: SearchExpression.asString(result);

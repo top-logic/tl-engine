@@ -20,6 +20,7 @@ import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.annotate.ui.ToCssClass;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * A compiled function of a table element computing something of a row from the row's object, such
@@ -131,6 +132,12 @@ public final class RowFunction<T> {
 	/**
 	 * The function computing the value for a row object in a table reading the given inputs.
 	 *
+	 * <p>
+	 * Where the expression reads a value the user must not read ({@link ReadDenied}), the function
+	 * computes what it computes for an expression result of {@code null}: no row class, no row
+	 * role, a row that is not editable, a row without a key.
+	 * </p>
+	 *
 	 * @param inputs
 	 *        The table's input channels, whose current values are the values of the input variables
 	 *        of every evaluation.
@@ -144,7 +151,7 @@ public final class RowFunction<T> {
 		}
 		Function<Object, T> conversion = _conversion;
 		InputValues values = ChannelInputs.values(_inputs, inputs);
-		return row -> conversion.apply(function.apply(values, row));
+		return row -> conversion.apply(ReadDenied.orElse(() -> function.apply(values, row), null));
 	}
 
 }

@@ -24,6 +24,13 @@ import com.top_logic.model.util.TLModelPartRef;
  * observed types, so that the channel recomputes on input changes and, while displayed, on changes
  * of the observed objects.
  * </p>
+ *
+ * <p>
+ * An expression that reads a value the user must not read leaves the channel empty. The reverse
+ * function writes the value back and is an operation: a denied read there aborts it.
+ * </p>
+ *
+ * @see InputScript#valueOrNone(InputFunction, InputValues)
  */
 public class DerivedChannelFactory implements ChannelFactory {
 
@@ -65,8 +72,12 @@ public class DerivedChannelFactory implements ChannelFactory {
 	public void bindChannel(ViewContext context, ViewChannel channel) {
 		List<ViewChannel> inputs = ChannelInputs.resolve(context, _inputRefs);
 		InputValues values = ChannelInputs.values(_inputRefs, inputs);
+		// Writing the value back is an operation: a denied read in the reverse function aborts it.
 		Function<Object, Object> reverse = _reverse != null ? value -> _reverse.apply(values, value) : null;
-		((DerivedViewChannel) channel).bind(inputs, ChannelInputs.evaluator(_inputRefs, _function), reverse,
+		// A denied read leaves the channel empty, see InputScript.valueOrNone(...).
+		Function<Object[], Object> function = ChannelInputs.evaluator(_inputRefs, _function);
+		((DerivedViewChannel) channel).bind(inputs,
+			arguments -> InputScript.valueOrNone(() -> function.apply(arguments)), reverse,
 			ObservedTypes.resolve(_observedTypeRefs));
 	}
 }

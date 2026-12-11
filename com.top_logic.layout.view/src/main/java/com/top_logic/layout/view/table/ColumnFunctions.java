@@ -20,6 +20,7 @@ import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.AttributeOptions;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelPartRef;
@@ -229,12 +230,19 @@ public class ColumnFunctions {
 		/**
 		 * Reads the cell value from a row.
 		 *
+		 * <p>
+		 * Where the value script reads a value the user must not read ({@link ReadDenied}), the
+		 * cell value is the {@link ColumnProviderService#UNREADABLE} marker, so that the cell
+		 * behaves like the cell of an attribute the user must not read: it shows the placeholder,
+		 * is not edited, and is sorted, filtered and exported as such.
+		 * </p>
+		 *
 		 * @param bound
 		 *        The arguments the column binds behind the row.
 		 */
 		public Function<Object, Object> value(Object... bound) {
 			Cell value = _value;
-			return row -> value.apply(_values, row, bound);
+			return row -> ReadDenied.orElse(() -> value.apply(_values, row, bound), ColumnProviderService.UNREADABLE);
 		}
 
 		/**
@@ -253,7 +261,8 @@ public class ColumnFunctions {
 		}
 
 		/**
-		 * Which rows offer the edit, or {@code null} where every row does.
+		 * Which rows offer the edit, or {@code null} where every row does. A row on which the
+		 * condition reads a value the user must not read ({@link ReadDenied}) does not offer it.
 		 *
 		 * @param bound
 		 *        The arguments the column binds behind the row.
@@ -263,7 +272,7 @@ public class ColumnFunctions {
 			if (canUpdate == null) {
 				return null;
 			}
-			return row -> SearchExpression.isTrue(canUpdate.apply(_values, row, bound));
+			return row -> SearchExpression.isTrue(ReadDenied.orElse(() -> canUpdate.apply(_values, row, bound), false));
 		}
 
 		/**

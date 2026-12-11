@@ -7,6 +7,8 @@ package test.com.top_logic.mig.html;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import junit.framework.TestCase;
 
@@ -19,6 +21,7 @@ import com.top_logic.layout.tree.model.DefaultMutableTLTreeNode;
 import com.top_logic.layout.tree.model.TreeUIModelUpgrade;
 import com.top_logic.mig.html.DefaultTreeMultiSelectionModel;
 import com.top_logic.mig.html.SelectionModel;
+import com.top_logic.mig.html.TreeSelectionModel.DescendantState;
 import com.top_logic.mig.html.TreeSelectionModel.NodeSelectionState;
 
 /**
@@ -46,6 +49,28 @@ public class TestDefaultTreeMultiSelectionModel extends TestCase {
 	private DefaultMutableTLTreeNode _b1;
 
 	private DefaultMutableTLTreeNode _root;
+
+	private DefaultMutableTLTreeNode _x;
+
+	private DefaultMutableTLTreeNode _x1;
+
+	private DefaultMutableTLTreeNode _x2;
+
+	private DefaultMutableTLTreeNode _p;
+
+	private DefaultMutableTLTreeNode _p1;
+
+	private DefaultMutableTLTreeNode _p1a;
+
+	private DefaultMutableTLTreeNode _p1b;
+
+	private DefaultMutableTLTreeNode _p2;
+
+	private DefaultMutableTLTreeNode _q;
+
+	private DefaultMutableTLTreeNode _y;
+
+	private DefaultMutableTLTreeNode _y1;
 
 	private SelectionListener _listener;
 
@@ -257,6 +282,325 @@ public class TestDefaultTreeMultiSelectionModel extends TestCase {
 		assertEquals(1, _events);
 		BasicTestCase.assertEquals(new HashSet<>(Arrays.asList(_root, _b, _b1, _c)),
 			_selectedEvent.getUpdatedObjects());
+	}
+
+
+	/**
+	 * Creates a selection model over a tree with nodes rejected by the subtree filter and stop
+	 * nodes.
+	 * 
+	 * <pre>
+	 * root
+	 *   x (rejected)
+	 *     x1
+	 *     x2
+	 *   p (stop)
+	 *     p1
+	 *       p1a
+	 *       p1b
+	 *     p2
+	 *   q
+	 *   y (rejected)
+	 *     y1 (rejected)
+	 * </pre>
+	 */
+	private void setUpRestricted() {
+		_tree = new DefaultMutableTLTreeModel("root");
+		_root = _tree.getRoot();
+		_x = _root.createChild("x");
+		_x1 = _x.createChild("x1");
+		_x2 = _x.createChild("x2");
+		_p = _root.createChild("p");
+		_p1 = _p.createChild("p1");
+		_p1a = _p1.createChild("p1a");
+		_p1b = _p1.createChild("p1b");
+		_p2 = _p.createChild("p2");
+		_q = _root.createChild("q");
+		_y = _root.createChild("y");
+		_y1 = _y.createChild("y1");
+
+		_selection = restrictedSelection(_tree, Set.of("x", "y", "y1"), Set.of("p"));
+	}
+
+	private static DefaultTreeMultiSelectionModel<DefaultMutableTLTreeNode> restrictedSelection(
+			DefaultMutableTLTreeModel tree, Set<String> rejected, Set<String> stops) {
+		TreeUIModelUpgrade<DefaultMutableTLTreeNode> uiTree = new TreeUIModelUpgrade<>(tree);
+		DefaultTreeMultiSelectionModel<DefaultMutableTLTreeNode> result =
+			new DefaultTreeMultiSelectionModel<>(null, () -> uiTree);
+		result.setSubtreeSelectionFilter(node -> !rejected.contains(node.getBusinessObject()));
+		result.setSubtreeSelectionStop(node -> stops.contains(node.getBusinessObject()));
+		return result;
+	}
+
+	/**
+	 * Cases (a) and (b): A subtree selection skips rejected nodes and does not descend into stop
+	 * nodes, the root counts as completely selected.
+	 */
+	public void testRestrictedSubtreeSelection() {
+		setUpRestricted();
+
+		_selection.setSelectedSubtree(_root, true);
+
+		assertEquals(set(_root, _x1, _x2, _p, _q), _selection.getSelection());
+
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_root));
+		assertEquals(NodeSelectionState.ALL_DESCENDANTS, _selection.getNodeSelectionState(_x));
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_x1));
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_p));
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_p1));
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_p1a));
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_p2));
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_q));
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_y));
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_y1));
+	}
+
+	/**
+	 * Case (c): Nodes outside the subtree can be selected individually without changing the state
+	 * of their ancestors.
+	 */
+	public void testIndividualSelectionOutsideSubtree() {
+		setUpRestricted();
+		_selection.setSelectedSubtree(_root, true);
+
+		_selection.setSelected(_x, true);
+		_selection.setSelected(_p1, true);
+		_selection.setSelected(_y1, true);
+
+		assertTrue(_selection.isSelected(_x));
+		assertTrue(_selection.isSelected(_p1));
+		assertTrue(_selection.isSelected(_y1));
+		assertEquals(set(_root, _x, _x1, _x2, _p, _p1, _q, _y1), _selection.getSelection());
+
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_root));
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_x));
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_p));
+		assertEquals(NodeSelectionState.SELECTED_NO_DESCENDANTS, _selection.getNodeSelectionState(_p1));
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_y));
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_y1));
+
+		_selection.setSelected(_x, false);
+		assertEquals(NodeSelectionState.ALL_DESCENDANTS, _selection.getNodeSelectionState(_x));
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_x1));
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_root));
+	}
+
+	/**
+	 * Case (d): A subtree below a stop node can be selected.
+	 */
+	public void testSubtreeSelectionBelowStop() {
+		setUpRestricted();
+
+		_selection.setSelectedSubtree(_p1, true);
+
+		assertEquals(set(_p1, _p1a, _p1b), _selection.getSelection());
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_p1));
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_p1a));
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_p));
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_root));
+
+		_selection.setSelected(_p1a, false);
+		assertEquals(NodeSelectionState.SELECTED_SOME_DESCENDANTS, _selection.getNodeSelectionState(_p1));
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_p));
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_root));
+	}
+
+	/**
+	 * Case (e): The subtree selection at a stop node selects only the stop node.
+	 */
+	public void testSubtreeSelectionAtStop() {
+		setUpRestricted();
+
+		_selection.setSelectedSubtree(_p, true);
+
+		assertEquals(set(_p), _selection.getSelection());
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(_p));
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_p1));
+		assertEquals(NodeSelectionState.SOME_DESCENDANTS, _selection.getNodeSelectionState(_root));
+	}
+
+	/**
+	 * Case (f): Deselecting a subtree deselects all nodes below, also nodes outside the subtree.
+	 */
+	public void testDeselectRestrictedSubtree() {
+		setUpRestricted();
+		_selection.setSelectedSubtree(_root, true);
+		_selection.setSelected(_x, true);
+		_selection.setSelected(_y1, true);
+		_selection.setSelectedSubtree(_p1, true);
+		_selection.setSelected(_p2, true);
+
+		listen();
+		_selection.setSelectedSubtree(_root, false);
+		assertEquals(1, _events);
+		BasicTestCase.assertEquals(set(_root, _x, _x1, _x2, _p, _p1, _p1a, _p1b, _p2, _q, _y1),
+			_selectedEvent.getUpdatedObjects());
+
+		assertEquals(set(), _selection.getSelection());
+		for (DefaultMutableTLTreeNode node : allNodes()) {
+			assertEquals(node.toString(), NodeSelectionState.NONE, _selection.getNodeSelectionState(node));
+		}
+	}
+
+	/**
+	 * Case (f): Deselecting a subtree whose counted nodes are not selected still deselects the nodes
+	 * outside the counted subtree.
+	 */
+	public void testDeselectSubtreeWithSelectionBelowStopOnly() {
+		setUpRestricted();
+		_selection.setSelectedSubtree(_p1, true);
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_root));
+
+		_selection.setSelectedSubtree(_root, false);
+
+		assertEquals(set(), _selection.getSelection());
+		assertEquals(NodeSelectionState.NONE, _selection.getNodeSelectionState(_p1));
+	}
+
+	/**
+	 * Case (g): The click cycle of the row checkbox.
+	 */
+	public void testClickCycle() {
+		setUpRestricted();
+
+		assertEquals(List.of(
+			NodeSelectionState.SELECTED_NO_DESCENDANTS,
+			NodeSelectionState.FULL,
+			NodeSelectionState.ALL_DESCENDANTS,
+			NodeSelectionState.NONE), clickCycle(_root));
+		assertEquals(set(), _selection.getSelection());
+
+		assertEquals(List.of(
+			NodeSelectionState.FULL,
+			NodeSelectionState.NONE,
+			NodeSelectionState.FULL,
+			NodeSelectionState.NONE), clickCycle(_p));
+		assertEquals(set(), _selection.getSelection());
+
+		assertEquals(List.of(
+			NodeSelectionState.FULL,
+			NodeSelectionState.NONE,
+			NodeSelectionState.FULL,
+			NodeSelectionState.NONE), clickCycle(_y));
+		assertEquals(set(), _selection.getSelection());
+
+		// The rejected node with counting children.
+		assertEquals(List.of(
+			NodeSelectionState.SELECTED_NO_DESCENDANTS,
+			NodeSelectionState.FULL,
+			NodeSelectionState.ALL_DESCENDANTS,
+			NodeSelectionState.NONE), clickCycle(_x));
+		assertEquals(set(), _selection.getSelection());
+	}
+
+	/**
+	 * Case (g): The click cycle at the root with nodes below a stop node selected.
+	 */
+	public void testClickCycleWithSelectionBelowStop() {
+		setUpRestricted();
+		_selection.setSelected(_p1, true);
+
+		assertEquals(List.of(
+			NodeSelectionState.SELECTED_NO_DESCENDANTS,
+			NodeSelectionState.FULL,
+			NodeSelectionState.ALL_DESCENDANTS,
+			NodeSelectionState.NONE), clickCycle(_root));
+		assertEquals(set(), _selection.getSelection());
+	}
+
+	/**
+	 * Four clicks to the row checkbox of the given node.
+	 * 
+	 * @see com.top_logic.layout.form.control.TreeSelectionPartControl
+	 */
+	private List<NodeSelectionState> clickCycle(DefaultMutableTLTreeNode node) {
+		return List.of(click(node), click(node), click(node), click(node));
+	}
+
+	/**
+	 * Performs the update of the row checkbox control.
+	 * 
+	 * @see com.top_logic.layout.form.control.TreeSelectionPartControl
+	 */
+	private NodeSelectionState click(DefaultMutableTLTreeNode node) {
+		NodeSelectionState state = _selection.getNodeSelectionState(node);
+		if (state.descendants().isHomogeneous()) {
+			if (state == NodeSelectionState.ALL_DESCENDANTS) {
+				_selection.setSelectedSubtree(node, false);
+			} else if (state == NodeSelectionState.NONE) {
+				_selection.setSelected(node, true);
+			} else if (state == NodeSelectionState.FULL) {
+				_selection.setSelected(node, false);
+			} else {
+				_selection.setSelectedSubtree(node, true);
+			}
+		} else {
+			_selection.setSelected(node, !state.isSelected());
+		}
+		return _selection.getNodeSelectionState(node);
+	}
+
+	/**
+	 * Case (i): A large tree is selected in a single bulk update.
+	 */
+	public void testLargeRestrictedBulkSelection() {
+		DefaultMutableTLTreeModel tree = new DefaultMutableTLTreeModel("root");
+		DefaultMutableTLTreeNode root = tree.getRoot();
+		Set<String> rejected = new HashSet<>();
+		Set<String> stops = new HashSet<>();
+		int expected = 1;
+		for (int n = 0; n < 50; n++) {
+			String name = "n" + n;
+			DefaultMutableTLTreeNode node = root.createChild(name);
+			boolean stop = n % 10 == 0;
+			if (stop) {
+				stops.add(name);
+			}
+			if (n % 7 == 0) {
+				rejected.add(name);
+			} else {
+				expected++;
+			}
+			for (int m = 0; m < 99; m++) {
+				String childName = name + "." + m;
+				node.createChild(childName);
+				if (m % 5 == 0) {
+					rejected.add(childName);
+				} else if (!stop) {
+					expected++;
+				}
+			}
+		}
+
+		_selection = restrictedSelection(tree, rejected, stops);
+
+		listen();
+		Object update = _selection.startBulkUpdate();
+		_selection.setSelectedSubtree(root, true);
+		_selection.completeBulkUpdate(update);
+
+		assertEquals(1, _events);
+		assertEquals(expected, _selection.getSelection().size());
+		assertEquals(expected, _selectedEvent.getNewSelection().size());
+		assertEquals(NodeSelectionState.FULL, _selection.getNodeSelectionState(root));
+
+		listen();
+		update = _selection.startBulkUpdate();
+		_selection.setSelectedSubtree(root, false);
+		_selection.completeBulkUpdate(update);
+
+		assertEquals(1, _events);
+		assertEquals(0, _selection.getSelection().size());
+		assertEquals(DescendantState.NONE, _selection.getNodeSelectionState(root).descendants());
+	}
+
+	private List<DefaultMutableTLTreeNode> allNodes() {
+		return List.of(_root, _x, _x1, _x2, _p, _p1, _p1a, _p1b, _p2, _q, _y, _y1);
+	}
+
+	@SafeVarargs
+	private static <T> Set<T> set(T... elements) {
+		return new HashSet<>(Arrays.asList(elements));
 	}
 
 }

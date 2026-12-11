@@ -35,16 +35,14 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-chat-classic</artifactId>
     </dependency>
-    <!-- React UI (tl-layout-view) with the people page for an application with contacts
-         (tl-contact): first and last name of an account live on its contact. -->
+    <!-- React UI (tl-layout-view, entry point /view/) with the people page for an application
+         with contacts (tl-contact): first and last name of an account live on its contact. Its
+         administration brings the model editor with its diagram, the monitoring views, the HTML
+         editor and the TL-Script console (Administration > Development > Script console). -->
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-layout-view-contact</artifactId>
-    </dependency>
-    <!-- The TL-Script console of the React UI: Administration > Development > Script console. -->
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-model-search-react</artifactId>
+      <artifactId>tl-starter-react</artifactId>
+      <type>pom</type>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>

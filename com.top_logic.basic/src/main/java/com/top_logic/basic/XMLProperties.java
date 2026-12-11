@@ -345,6 +345,13 @@ public class XMLProperties extends ManagedClass {
 	/** The aliases in the application. Including all aliases in underlying {@link XMLProperties}. */
 	protected Properties _aliases;
 
+	/**
+	 * The configuration content each of the {@link #_aliases} was read from.
+	 *
+	 * @see #getAliasSource(String)
+	 */
+	private Map<String, BinaryContent> _aliasSources;
+
 	/** {@link XMLProperties} to inherit from. May be <code>null</code>. */
 	private final XMLProperties _fallback;
 
@@ -414,15 +421,19 @@ public class XMLProperties extends ManagedClass {
 	private void initVariables() {
 		Map<String, Properties> properties;
 		Properties aliases;
+		Map<String, BinaryContent> aliasSources;
 		if (_fallback != null) {
 			properties = new LinkedHashMap<>(_fallback._sections);
 			aliases = _fallback._aliases;
+			aliasSources = _fallback._aliasSources;
 		} else {
 			properties = new LinkedHashMap<>();
 			aliases = new Properties();
+			aliasSources = Collections.emptyMap();
 		}
 		_sections = properties;
 		_aliases = aliases;
+		_aliasSources = aliasSources;
 	}
 
 	private void readAliases(XMLStreamReader reader, Log log) throws XMLStreamException {
@@ -440,6 +451,12 @@ public class XMLProperties extends ManagedClass {
 			newAliases.putAll(config);
 		}
 		_aliases = newAliases;
+
+		Map<String, BinaryContent> newSources = new HashMap<>(_aliasSources);
+		for (Object name : config.keySet()) {
+			newSources.put((String) name, underlyingData);
+		}
+		_aliasSources = newSources;
 	}
 
 	private void readSections(XMLStreamReader reader, Log log) throws XMLStreamException {
@@ -558,6 +575,22 @@ public class XMLProperties extends ManagedClass {
 	 */
 	public Properties getAliases() {
 		return _aliases;
+	}
+
+	/**
+	 * The configuration content the effective definition of the given alias was read from.
+	 *
+	 * <p>
+	 * When several configurations define the same alias, the definition of the configuration loaded
+	 * last is effective, see {@link #getAliases()}.
+	 * </p>
+	 *
+	 * @param name
+	 *        The name of the alias as given in the configuration, e.g. <code>%STORAGE_PATH%</code>.
+	 * @return The configuration content, <code>null</code> if the alias is not defined.
+	 */
+	public BinaryContent getAliasSource(String name) {
+		return _aliasSources.get(name);
 	}
 
     /**

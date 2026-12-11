@@ -1,5 +1,5 @@
 ---
-description: Read before defining or setting a configuration variable (alias such as %STORAGE_PATH%) - the alias section of the XML configuration, ${env:NAME:default} references, the implicit environment name tl_<name> of an alias without such a reference, values stored in the application (variables.properties in the autoconf folder), the order of precedence, and the AliasManager API (getDefinition, AliasDefinition, AliasSource, storeValue).
+description: Read before defining or setting a configuration variable (alias such as %STORAGE_PATH%) - the alias section of the XML configuration, ${env:NAME:default} references, the implicit environment name tl_<name> of an alias without such a reference, values stored in the application (variables.properties in the autoconf folder), the order of precedence, and the AliasManager API (getDefinition, AliasDefinition with its defining configuration file, AliasSource, storeValue).
 order: 35
 ---
 
@@ -45,7 +45,7 @@ The view *Administration → System → Configuration variables* (`admin/system/
 
 `AliasManager` is the only place that interprets `${env:...}` references; consumers never parse definitions themselves.
 
-- `getDefinition(name)` / `getDefinitions()` describe each configured alias as an `AliasDefinition`: the raw definition, the environment names and whether the name is implicit, the default value, the `AliasSource` of the running value (`JNDI`, `SYSTEM_PROPERTY`, `ENVIRONMENT`, `STORED`, `DEFINITION`) with the environment name that delivered it, the value before and after expanding other aliases, and the stored value as currently in the file. `isChangePending()` tells that the stored value was changed after startup in a way that changes the value after a restart. A programmatic alias has no description.
+- `getDefinition(name)` / `getDefinitions()` describe each configured alias as an `AliasDefinition`: the raw definition and the configuration file it was read from (`getDefinitionSource()`, `getDefinitionFileName()` for its name without path; when several files define the alias, the file loaded last, whose definition is effective), the environment names and whether the name is implicit, the default value, the `AliasSource` of the running value (`JNDI`, `SYSTEM_PROPERTY`, `ENVIRONMENT`, `STORED`, `DEFINITION`) with the environment name that delivered it, the value before and after expanding other aliases, and the stored value as currently in the file. `isChangePending()` tells that the stored value was changed after startup in a way that changes the value after a restart. A programmatic alias has no description.
 - `canStoreValues()` tells whether the file can be written: its folder is a writable directory, or does not exist and can be created in a writable parent directory.
 - `storeValue(name, value)` and `removeValue(name)` replace the file atomically. Storing for a name that is no configured alias (or a programmatic one) is refused with an `I18NRuntimeException`.
 - `implicitEnvironmentName(name)` computes the implicit environment name.

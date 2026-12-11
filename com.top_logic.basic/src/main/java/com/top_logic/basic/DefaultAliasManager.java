@@ -30,7 +30,7 @@ public class DefaultAliasManager extends AliasManager {
 		XMLProperties xProp = XMLProperties.getInstance();
 		@SuppressWarnings({ "unchecked", "rawtypes" })
 		Map<String, String> definitions = (Map) xProp.getAliases();
-		return resolveDefinitions(definitions);
+		return resolveDefinitions(definitions, xProp::getAliasSource);
 	}
 
 	/**

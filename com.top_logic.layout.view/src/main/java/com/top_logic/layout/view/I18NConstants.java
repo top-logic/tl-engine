@@ -135,6 +135,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_VIEW_NOT_LOADED;
 
 	/**
+	 * @en The channel "{0}" is bound, but the view "{1}" declares no channel of that name. Declare
+	 *     the channel in the view or remove the binding.
+	 */
+	public static ResKey2 ERROR_UNDECLARED_CHANNEL__CHANNEL_VIEW;
+
+	/**
 	 * @en This view could not be displayed.
 	 */
 	public static ResKey ERROR_VIEW_NOT_DISPLAYED;

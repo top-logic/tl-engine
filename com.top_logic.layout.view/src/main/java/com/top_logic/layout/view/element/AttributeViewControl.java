@@ -38,9 +38,10 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * The attribute is resolved by its name on the type of the form's current object. If it has a
- * {@link TLAttributeView}, the named view is embedded (see {@link ReferenceElement#of(ViewRef)}, which
- * shows a placeholder for a view file that cannot be loaded), optionally framed by a group titled
- * with the label of the attribute. A composition without {@link TLAttributeView} is shown in the same
+ * {@link TLAttributeView}, the named view is embedded (see
+ * {@link ReferenceElement#of(com.top_logic.layout.view.form.EmbeddedViewAnnotation)}, which shows a
+ * placeholder for a view file that cannot be loaded and binds the self channel of the annotation),
+ * optionally framed by a group titled with the label of the attribute. A composition without {@link TLAttributeView} is shown in the same
  * way by the table of its parts, see {@link CompositionTableElement#forAttribute(String)}, unless an
  * input control is chosen for it - by the place of use or by a {@link TLInputControl} annotation.
  * Otherwise - and while the form shows no object - the default content is shown, e.g. the input of
@@ -217,13 +218,13 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	 * @param context
 	 *        The context to build the view in, {@link #markInsideAttributeView(ViewContext, FormModel,
 	 *        String) marked} as the inside of the view.
-	 * @param view
-	 *        The view file.
+	 * @param attributeView
+	 *        The annotation naming the view file.
 	 * @param fullLine
 	 *        Whether the view spans all columns of the form grid it stands in.
 	 */
-	public static ReactControl createView(ViewContext context, ViewRef view, boolean fullLine) {
-		return viewControl(context, ReferenceElement.of(view), fullLine);
+	public static ReactControl createView(ViewContext context, TLAttributeView attributeView, boolean fullLine) {
+		return viewControl(context, ReferenceElement.of(attributeView), fullLine);
 	}
 
 	private void dispose() {
@@ -281,7 +282,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 				contentModel, _attribute);
 			viewContext.setFormModel(contentModel);
 			_shownViewOnly = viewOnly;
-			UIElement content = parts ? partsElement(part) : viewElement(view, part);
+			UIElement content = parts ? partsElement(part) : viewElement(attributeView, part);
 			show(kind, part, viewPath, List.of(content), viewContext);
 		}
 		setHidden(!mode.visible());
@@ -311,8 +312,8 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	 * The element showing the given view of the given attribute: the view itself, or the view in a
 	 * group titled with the label of the attribute.
 	 */
-	private UIElement viewElement(ViewRef view, TLStructuredTypePart part) {
-		ReferenceElement reference = ReferenceElement.of(view);
+	private UIElement viewElement(TLAttributeView attributeView, TLStructuredTypePart part) {
+		ReferenceElement reference = ReferenceElement.of(attributeView);
 		return framed(part, (context, fullLine) -> viewControl(context, reference, fullLine.booleanValue()));
 	}
 

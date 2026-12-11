@@ -184,7 +184,7 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 		ViewContext formContext =
 			AttributeViewControl.markInsideAttributeView(dialogContext.childContext(DIALOG_SEGMENT), form, part.getName());
 		formContext.setFormModel(form);
-		form.setChildren(List.of(AttributeViewControl.createView(formContext, attributeView.getView(), true)));
+		form.setChildren(List.of(AttributeViewControl.createView(formContext, attributeView, true)));
 		return form;
 	}
 

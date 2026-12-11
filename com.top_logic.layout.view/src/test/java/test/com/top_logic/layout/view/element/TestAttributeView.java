@@ -37,7 +37,11 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.element.FormElement;
@@ -57,6 +61,7 @@ import com.top_logic.table.Row;
 import com.top_logic.table.TableView;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
 
 /**
  * Tests the attribute annotation {@link TLAttributeView <code>&lt;attribute-view&gt;</code>} shown by a
@@ -74,6 +79,12 @@ import com.top_logic.model.util.TLModelUtil;
  * annotated.</li>
  * <li><code>Broken</code> with the attribute <code>note</code> naming a view file that does not
  * exist.</li>
+ * <li><code>Owner#tracked</code> names the view <code>test/attribute-view/self.view.xml</code>
+ * (declaring the channel <code>self</code>, a field for <code>name</code>) with the self channel
+ * <code>self</code>. <code>Tracker</code> names the same view without self channel for its attribute
+ * <code>unbound</code>, and the view <code>test/attribute-view/undeclared.view.xml</code>, which
+ * declares no channel, with the self channel <code>self</code> for its attribute
+ * <code>undeclared</code>.</li>
  * </ul>
  */
 public class TestAttributeView extends AbstractModelAccessTest {
@@ -97,6 +108,20 @@ public class TestAttributeView extends AbstractModelAccessTest {
 	private static final String PARTS = "parts";
 
 	private static final String TITLE = "title";
+
+	private static final String TRACKER = "Tracker";
+
+	private static final String TRACKED = "tracked";
+
+	private static final String UNBOUND = "unbound";
+
+	private static final String UNDECLARED = "undeclared";
+
+	/** The channel the view {@code test/attribute-view/self.view.xml} declares. */
+	private static final String SELF = "self";
+
+	/** The view of {@link #UNDECLARED}, declaring no channel. */
+	private static final String UNDECLARED_VIEW = "test/attribute-view/undeclared.view.xml";
 
 	private static final String PARTS_TABLE =
 		"<composition-table attribute='" + PARTS + "'><columns><column attribute='" + NAME
@@ -254,6 +279,74 @@ public class TestAttributeView extends AbstractModelAccessTest {
 
 		assertNotNull("A missing view renders the error placeholder.", find(form, ReactAlertControl.class));
 		assertTrue(fields(form).isEmpty());
+	}
+
+	/**
+	 * With a self channel, the channel of the view holds the object of the form: the stored object
+	 * also while the form is edited, and the other object when the form shows another one.
+	 */
+	public void testSelfChannel() throws Exception {
+		TLObject owner = newObject(attributeViewType(OWNER), "owner");
+		TLObject other = newObject(attributeViewType(OWNER), "other");
+		_input.set(owner);
+		FormControl form = display(field(TRACKED, ""));
+
+		ViewChannel self = embeddedChannel(form, SELF);
+		assertSame("The channel holds the object of the form.", owner, self.get());
+		assertFalse("The view cannot write the object of the form.", self.isWritable());
+
+		List<Object> seen = new ArrayList<>();
+		self.addListener((sender, oldValue, newValue) -> seen.add(newValue));
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		assertTrue(form.isEditMode());
+		assertSame("The view is kept in edit mode.", self, embeddedChannel(form, SELF));
+		assertSame("The stored object, not the buffer of the edit.", owner, self.get());
+		setValue(fields(form).get(NAME), "typed");
+		assertSame(owner, self.get());
+		assertEquals("Neither editing nor typing changes the channel.", List.of(), seen);
+		form.executeCommand(FormControl.CMD_CANCEL, Map.of());
+
+		_input.set(other);
+		assertSame("The channel follows the object of the form.", other, self.get());
+		assertEquals(List.of(other), seen);
+	}
+
+	/**
+	 * Without self channel, no channel of the view is bound: a channel of the name declared by the
+	 * view is its own.
+	 */
+	public void testWithoutSelfChannel() throws Exception {
+		_input.set(newObject(attributeViewType(TRACKER), "tracker"));
+		FormControl form = display(field(UNBOUND, ""));
+
+		ViewChannel self = embeddedChannel(form, SELF);
+		assertNull("The channel of the view holds nothing.", self.get());
+		assertTrue("The channel is the view's own.", self.isWritable());
+	}
+
+	/**
+	 * A self channel the view does not declare shows the placeholder of a view that cannot be
+	 * loaded.
+	 */
+	public void testUndeclaredSelfChannel() throws Exception {
+		_input.set(newObject(attributeViewType(TRACKER), "tracker"));
+		FormControl form = display(field(UNDECLARED, ""));
+
+		ReactAlertControl alert = find(form, ReactAlertControl.class);
+		assertNotNull("The view not declaring its self channel renders the error placeholder.", alert);
+		String reason = Resources.getInstance().getString(com.top_logic.layout.view.I18NConstants
+			.ERROR_UNDECLARED_CHANNEL__CHANNEL_VIEW.fill(SELF, ViewLoader.fullPath(UNDECLARED_VIEW)));
+		assertTrue("The placeholder names the channel and the view.", alert.getMessage().contains(reason));
+		assertTrue("Nothing of the view is built.", fields(form).isEmpty());
+	}
+
+	/**
+	 * The channel of the given name in the context of the view embedded in the given control.
+	 */
+	static ViewChannel embeddedChannel(ReactControl control, String name) {
+		ViewUnitControl unit = find(control, ViewUnitControl.class);
+		assertNotNull("A view is embedded.", unit);
+		return ((ViewContext) unit.getReactContext()).resolveChannel(new ChannelRef(name));
 	}
 
 	/**

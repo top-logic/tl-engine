@@ -1,5 +1,5 @@
 ---
-description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, the view file an attribute names for displaying and editing its value with the model annotation <attribute-view view="..."/> (TLAttributeView, in a form framed by a group or bare with frame="false" on the <field>, in a table cell opened in a dialog, also named by a table column among its own <annotations>), the table of the parts as the field of a composition without attribute view (the default columns of a <composition-table>, also single-valued with at most one row, also inside <object-fields>), resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it, also its compositions (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
+description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, the view file an attribute names for displaying and editing its value with the model annotation <attribute-view view="..."/> (TLAttributeView, in a form framed by a group or bare with frame="false" on the <field>, in a table cell opened in a dialog, also named by a table column among its own <annotations>), the object of the form in a channel of such a view with self-channel="..." on <attribute-view> or <form-view>, the table of the parts as the field of a composition without attribute view (the default columns of a <composition-table>, also single-valued with at most one row, also inside <object-fields>), resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it, also its compositions (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
 order: 40
 ---
 
@@ -1009,7 +1009,9 @@ shows the fields matching the type of the form's object:
 ```
 
 When the form shows an object of another type, the content is built anew; for another object of the
-same type it stays and its fields show the new object. Without an object, nothing is shown. As the
+same type it stays and its fields show the new object. Without an object, nothing is shown. The
+fields of the view reach the object through the form; elements reading channels get it through
+`self-channel`, see [the object in a channel of the view](#the-object-in-a-channel-of-the-view-self-channel). As the
 example shows, `<type-fields/>` can be combined with other content of the form, e.g. a fixed head
 above it. A `<form-view>` naming a view file that cannot be loaded shows the placeholder of a view
 that cannot be loaded, as `<view-ref>` does. Outside a `<form>`, `<type-fields/>` is a configuration
@@ -1128,6 +1130,49 @@ tables* (`views/demo/attribute-view-tables.view.xml`) - the same attributes in t
 edited row by row and of a composition table of a form. *Field of a composition*
 (`views/demo/composition-field-demo.view.xml`) - travel plans shown through `<type-fields/>`, whose
 trips, a composition without attribute view, are the table of their parts.
+
+### The object in a channel of the view: `self-channel`
+
+A view named by `<attribute-view>` or `<form-view>` is embedded by the model, not by a `<view-ref>`
+with `<bind>`. Its `<field>`, `<composition-table attribute="...">` and `<object-fields>` need no
+declaration: they bind to the surrounding form and edit its object. An element reading a channel -
+a `<derived-channel>`, a `<switch>`, a table with `rows`, anything with `inputs` - gets the object
+through `self-channel="..."` on the annotation: the object holding the attribute (for a
+`<form-view>`, the object of the form) is bound to that channel of the view. The view declares the
+channel among its `<channels>`, as for every bound channel; a view that does not is shown as the
+placeholder of a view that cannot be loaded.
+
+```xml
+<reference name="stops" composite="true" multiple="true" ordered="true" type="TripStop">
+	<annotations>
+		<attribute-view
+			self-channel="trip"
+			view="my-app/trip-stops.view.xml"
+		/>
+	</annotations>
+</reference>
+```
+
+```xml
+<view>
+	<channels>
+		<channel name="trip"/>
+		<derived-channel name="stopCount"
+			expr="$trip.get(`demo.react:Trip#stops`).size()"
+			inputs="trip"
+		/>
+	</channels>
+	<composition-table attribute="stops"/>
+	<text input="stopCount"/>
+</view>
+```
+
+The channel holds the stored object, not the values entered while the form is edited: its value
+changes when the form shows another object, not when the form enters edit mode or the user types.
+For an object that is not stored yet - the draft of a create dialog, a new row of a table - it holds
+that new object. In the dialog of a table cell, it holds the object of the row; the
+`<attribute-view>` of a column names a `self-channel` of its own. The view reads the channel, it
+cannot write it. Without `self-channel`, no channel of the view is bound.
 
 ## Reacting to a field change: `<value-listeners>`
 

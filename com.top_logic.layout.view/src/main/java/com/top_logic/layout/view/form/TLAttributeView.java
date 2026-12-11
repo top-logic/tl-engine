@@ -6,12 +6,8 @@
 package com.top_logic.layout.view.form;
 
 import com.top_logic.basic.annotation.InApp;
-import com.top_logic.basic.config.annotation.Format;
-import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.layout.view.ViewRef;
-import com.top_logic.layout.view.ViewRefFormat;
 import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.model.annotate.DefaultStrategy;
 import com.top_logic.model.annotate.DefaultStrategy.Strategy;
@@ -33,7 +29,8 @@ import com.top_logic.model.annotate.TLAttributeAnnotation;
  * edits the object that owns the attribute: in a form, the object of the form, in the edit session
  * of that form - the view has no form and no save of its own. Inside the view, a
  * <code>&lt;field&gt;</code> for the annotated attribute itself shows the input the attribute would
- * get without this annotation.
+ * get without this annotation. Elements of the view reading channels get the object holding the
+ * attribute through the {@link #getSelfChannel() self channel}.
  * </p>
  *
  * <p>
@@ -72,31 +69,16 @@ import com.top_logic.model.annotate.TLAttributeAnnotation;
 @TagName(TLAttributeView.TAG_NAME)
 @DefaultStrategy(Strategy.NONE)
 @InApp
-public interface TLAttributeView extends TLAttributeAnnotation {
+public interface TLAttributeView extends TLAttributeAnnotation, EmbeddedViewAnnotation {
 
 	/** The name of the annotation in a model file. */
 	String TAG_NAME = "attribute-view";
-
-	/** Configuration name for {@link #getView()}. */
-	String VIEW = "view";
 
 	/** Configuration name for {@link #getWidth()}. */
 	String WIDTH = "width";
 
 	/** Configuration name for {@link #getHeight()}. */
 	String HEIGHT = "height";
-
-	/**
-	 * Path of the view file displaying the value of the annotated attribute, relative to
-	 * <code>/WEB-INF/views/</code>, as in <code>&lt;view-ref view="..."/&gt;</code>.
-	 */
-	@Name(VIEW)
-	@Mandatory
-	@Format(ViewRefFormat.class)
-	ViewRef getView();
-
-	/** @see #getView() */
-	void setView(ViewRef value);
 
 	/**
 	 * The width in pixels of the dialog a table cell of the attribute opens to show the view,

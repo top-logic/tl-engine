@@ -52,6 +52,7 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.element.LockHandlerOptions;
@@ -64,10 +65,12 @@ import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetBinding;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLAttributeView;
+import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
@@ -90,7 +93,9 @@ import com.top_logic.util.error.TopLogicException;
  * without annotation, and the reference <code>contact</code> to an <code>Other</code>, whose view
  * <code>test/attribute-view/contact.view.xml</code> shows the field <code>note</code> of the referenced
  * object. The view <code>test/attribute-view/column.view.xml</code> (a field for <code>name</code> and
- * one for <code>plain</code>) is named by table columns over their own annotations.
+ * one for <code>plain</code>) is named by table columns over their own annotations. The attribute
+ * <code>tracked</code> names the view <code>test/attribute-view/self.view.xml</code>, binding the
+ * owner to its channel <code>self</code>.
  * </p>
  */
 public class TestAttributeViewCell extends AbstractModelAccessTest {
@@ -146,6 +151,24 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 	private static final String COLUMN_VIEW_TABLE = "<form input='" + INPUT + "'><composition-table attribute='"
 		+ OWNERS + "'><columns>" + columnWithView(PLAIN) + columnWithView(NOTE) + "<column attribute='" + REMARK
 		+ "'/></columns></composition-table></form>";
+
+	private static final String TRACKED = "tracked";
+
+	/** The channel the view {@link #SELF_VIEW} declares. */
+	private static final String SELF = "self";
+
+	/** A view declaring the channel {@link #SELF}. */
+	private static final String SELF_VIEW = "test/attribute-view/self.view.xml";
+
+	/**
+	 * A table of the owners with the column <code>tracked</code>, whose attribute view binds the
+	 * owner to the channel {@link #SELF}, and the column <code>plain</code> naming a view with a self
+	 * channel of its own among its annotations.
+	 */
+	private static final String SELF_TABLE = "<form input='" + INPUT + "'><composition-table attribute='" + OWNERS
+		+ "'><columns><column attribute='" + NAME + "'/><column attribute='" + TRACKED + "'/><column attribute='"
+		+ PLAIN + "'><annotations><attribute-view view='" + SELF_VIEW + "' self-channel='" + SELF
+		+ "'/></annotations></column></columns></composition-table></form>";
 
 	private RecordingDialogManager _dialogs;
 
@@ -602,6 +625,51 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 	 */
 	private static void renameSingleRow(RowSetTableControl table, String name) {
 		single(table.session().currentRows()).tUpdateByName(NAME, name);
+	}
+
+	/**
+	 * The self channel of the view in the dialog of a cell holds the object of the row, not its
+	 * buffer.
+	 */
+	public void testSelfChannelOfStoredRow() throws Exception {
+		RowSetTableControl table = editTable(SELF_TABLE);
+		TLObject row = single(table.session().currentRows());
+
+		open(cell(table, row, TRACKED));
+		ViewChannel self = TestAttributeView.embeddedChannel(dialogForm(), SELF);
+		assertSame("The channel holds the object of the row.", _owner, self.get());
+		assertFalse("The view cannot write the object of the row.", self.isWritable());
+		press(dialogActions().get(0));
+	}
+
+	/**
+	 * For a new row, the self channel of the view in the dialog of a cell holds the new object
+	 * that is not stored yet.
+	 */
+	public void testSelfChannelOfNewRow() throws Exception {
+		RowSetTableControl table = editTable(SELF_TABLE);
+		TLObject row = table.addRow();
+
+		open(cell(table, row, TRACKED));
+		Object draft = TestAttributeView.embeddedChannel(dialogForm(), SELF).get();
+		assertTrue("The channel holds the new object.", draft instanceof TLObject);
+		assertFalse("Not the buffer of the row.", draft instanceof TLObjectOverlay);
+		assertTrue("The new object is not stored yet.", ((TLObject) draft).tTransient());
+		assertSame(TLFormObjectBase.editedObject(row), draft);
+		press(dialogActions().get(0));
+	}
+
+	/**
+	 * The attribute view among the annotations of a column binds the self channel it names.
+	 */
+	public void testSelfChannelOfColumnAttributeView() throws Exception {
+		RowSetTableControl table = editTable(SELF_TABLE);
+		TLObject row = single(table.session().currentRows());
+
+		open(cell(table, row, PLAIN));
+		assertSame("The channel of the column's view holds the object of the row.", _owner,
+			TestAttributeView.embeddedChannel(dialogForm(), SELF).get());
+		press(dialogActions().get(0));
 	}
 
 	/**

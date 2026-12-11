@@ -74,6 +74,47 @@
 								<attribute-view view="test/attribute-view/contact.view.xml"/>
 							</annotations>
 						</reference>
+						<property name="tracked"
+							type="tl.core:String"
+						>
+							<annotations>
+								<attribute-view
+									self-channel="self"
+									view="test/attribute-view/self.view.xml"
+								/>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+
+				<class name="Tracker">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="unbound"
+							type="tl.core:String"
+						>
+							<annotations>
+								<attribute-view view="test/attribute-view/self.view.xml"/>
+							</annotations>
+						</property>
+						<property name="undeclared"
+							type="tl.core:String"
+						>
+							<annotations>
+								<attribute-view
+									self-channel="self"
+									view="test/attribute-view/undeclared.view.xml"
+								/>
+							</annotations>
+						</property>
 					</attributes>
 				</class>
 

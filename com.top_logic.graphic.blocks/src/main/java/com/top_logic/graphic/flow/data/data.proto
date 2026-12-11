@@ -322,7 +322,22 @@ message TreeConnection extends Widget {
 	
 	/** Decorations to place on the connection. */
 	repeated EdgeDecoration decorations;
-	
+
+	/**
+	 * Number of columns by which the subtree of the child starts further out than without the offset.
+	 *
+	 * <p>
+	 * The child and its descendants move this many columns outwards in the column raster of the
+	 * tree, the connection line from the parent is extended accordingly. In a {@link TreeLayout#compact}
+	 * tree, the following sibling subtrees move up into the columns that become free next to the
+	 * moved subtree. If the parent arranges its children in a row-wise sub-grid (see
+	 * {@link TreeLayout#rowWise}), the child keeps its cell in the sub-grid, and its descendants start
+	 * this many columns further out to the right of the sub-grid. A value of <code>0</code> keeps the
+	 * child in the column directly next to its parent.
+	 * </p>
+	 */
+	int columnOffset;
+
 	/**
 	 * The placement of the connection bar that represents the fan-out from the one parent to its many children. 
 	 * The bar is rendered perpendicular to the line connecting the nodes with the bar. 

@@ -162,6 +162,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 CONFIG_VARIABLE_SOURCE_NAME__SOURCE_NAME;
 
 	/**
+	 * @en {0} in {1}
+	 */
+	public static ResKey2 CONFIG_VARIABLE_SOURCE_FILE__SOURCE_FILE;
+
+	/**
 	 * @en No configuration variable is selected.
 	 */
 	public static ResKey ERROR_NO_CONFIG_VARIABLE;
@@ -191,6 +196,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en The file {0} for the values of configuration variables cannot be written.
 	 */
 	public static ResKey1 ERROR_CONFIG_VARIABLES_NOT_WRITABLE__FILE;
+
+	/**
+	 * @en Only values of configuration variables are stored in the application. {0} is an entry of
+	 *     the section {1}.
+	 */
+	public static ResKey2 ERROR_NO_CONFIG_VARIABLE_ENTRY__NAME_SECTION;
 
 	/**
 	 * @en The system is operating normally.

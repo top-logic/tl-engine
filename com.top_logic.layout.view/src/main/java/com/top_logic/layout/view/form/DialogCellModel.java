@@ -81,7 +81,10 @@ public class DialogCellModel extends AttributeFieldModel {
 	 */
 	@Override
 	protected Object readValue() {
-		return _level.current(super.readValue());
+		Object value = super.readValue();
+		// The value of a computed attribute is read while the model is created, before the level is
+		// known; it holds the row's own value then, as the value of any other attribute does.
+		return _level == null ? value : _level.current(value);
 	}
 
 }

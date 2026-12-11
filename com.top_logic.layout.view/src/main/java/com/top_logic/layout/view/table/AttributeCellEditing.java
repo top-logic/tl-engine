@@ -200,7 +200,8 @@ public class AttributeCellEditing implements CellEditing {
 		ReactControl control;
 		TLAttributeView attributeView = attributeView(part);
 		if (model instanceof DialogCellModel dialogModel && attributeView != null) {
-			control = AttributeViewEditing.createControl(context, dialogModel, attributeView);
+			control = AttributeViewEditing.createControl(context, dialogModel, ColumnType.layered(_annotations, part),
+				attributeView);
 		} else if (model instanceof DialogCellModel composition) {
 			control = CompositionEditing.createControl(context, composition, MetaLabelProvider.INSTANCE.getLabel(part));
 		} else {

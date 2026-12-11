@@ -26,9 +26,9 @@ import com.top_logic.layout.view.form.CompositionEditing;
 import com.top_logic.layout.view.form.DialogCellModel;
 import com.top_logic.layout.view.form.DialogCellSession;
 import com.top_logic.layout.view.form.EditLevel;
+import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.TLAttributeView;
-import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.AnnotationLookup;
@@ -53,14 +53,15 @@ import com.top_logic.model.annotate.AnnotationLookup;
  * <p>
  * Where the attribute cannot be changed on the row, and in a cell that only displays the value
  * (see
- * {@link #createDisplayControl(ReactContext, TLStructuredTypePart, TLAttributeView, TLObject, Object)}),
+ * {@link #createDisplayControl(ReactContext, TLStructuredTypePart, AnnotationLookup, boolean, TLAttributeView, TLObject, Object)}),
  * the dialog shows the view in a form in view mode, which displays the row only.
  * </p>
  *
  * <p>
  * The preview shows the labels of the parts of a composition (see
- * {@link CompositionEditing#previewText(Object)}), the label of any other value as a read-only cell
- * shows it.
+ * {@link CompositionEditing#previewText(Object)}), any other value as a read-only cell of the
+ * attribute previews it for the object of the row, see
+ * {@link FieldControlService#previewText(TLStructuredTypePart, AnnotationLookup, boolean, Object, Object)}.
  * </p>
  */
 public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
@@ -105,13 +106,18 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 	 *        The context to create the control in.
 	 * @param model
 	 *        The field of the cell.
+	 * @param annotations
+	 *        The display annotations of the cell: the ones of its column layered over those of the
+	 *        attribute.
 	 * @param attributeView
 	 *        The annotation naming the view: the one of the column of the cell, or the one of the
 	 *        attribute.
 	 */
-	public static ReactControl createControl(ReactContext context, DialogCellModel model, TLAttributeView attributeView) {
+	public static ReactControl createControl(ReactContext context, DialogCellModel model, AnnotationLookup annotations,
+			TLAttributeView attributeView) {
 		TLStructuredTypePart part = model.getPart();
-		return compactControl(context, model, part, attributeView, new AttributeViewEditing(model, attributeView));
+		return compactControl(context, model, part, annotations, part.isMultiple(), model.getObject(), attributeView,
+			new AttributeViewEditing(model, attributeView));
 	}
 
 	/**
@@ -123,6 +129,11 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 	 *        The context to create the control in.
 	 * @param part
 	 *        The attribute.
+	 * @param annotations
+	 *        The display annotations of the cell: the ones of its column layered over those of the
+	 *        attribute.
+	 * @param multiple
+	 *        Whether the cell holds a collection of the attribute's values.
 	 * @param attributeView
 	 *        The annotation naming the view: the one of the column of the cell, or the one of the
 	 *        attribute.
@@ -132,17 +143,19 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 	 *        The value of the attribute on the object.
 	 */
 	public static ReactControl createDisplayControl(ReactContext context, TLStructuredTypePart part,
-			TLAttributeView attributeView, TLObject object, Object value) {
+			AnnotationLookup annotations, boolean multiple, TLAttributeView attributeView, TLObject object,
+			Object value) {
 		AbstractFieldModel model = new AbstractFieldModel(value);
 		model.setEditable(false);
-		return compactControl(context, model, part, attributeView,
+		return compactControl(context, model, part, annotations, multiple, object, attributeView,
 			(field, editable) -> new DisplaySession(object, part, attributeView));
 	}
 
 	private static ReactControl compactControl(ReactContext context, FieldModel model, TLStructuredTypePart part,
-			TLAttributeView attributeView, ReactCompactFieldControl.Editing editing) {
-		Function<Object, String> preview =
-			AttributeOptions.isComposition(part) ? CompositionEditing::previewText : ColumnProviderService::label;
+			AnnotationLookup annotations, boolean multiple, Object owner, TLAttributeView attributeView,
+			ReactCompactFieldControl.Editing editing) {
+		Function<Object, String> preview = AttributeOptions.isComposition(part) ? CompositionEditing::previewText
+			: value -> FieldControlService.getInstance().previewText(part, annotations, multiple, owner, value);
 		// The view may show more than the value, so it is offered also for an empty value.
 		ReactCompactFieldControl result = new ReactCompactFieldControl(context, model,
 			MetaLabelProvider.INSTANCE.getLabel(part), preview, value -> false, editing);

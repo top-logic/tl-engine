@@ -293,9 +293,19 @@ public class FieldControlRegistry {
 	 * </p>
 	 */
 	public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
+		return createControl(context, field, model, providerFor(field));
+	}
+
+	/**
+	 * The provider {@link #createControl(ReactContext, FieldSpec, FieldModel)} edits the given
+	 * field with: the one registered for the type of its values, {@link #TEXT} where none is
+	 * registered or the registered one does not {@link ReactFieldControlProvider#appliesTo(FieldSpec)
+	 * apply} to the field.
+	 */
+	public ReactFieldControlProvider providerFor(FieldSpec field) {
 		ReactFieldControlProvider provider = lookup(field.getValueType());
 		boolean applies = provider != null && provider.appliesTo(field);
-		return createControl(context, field, model, applies ? provider : TEXT);
+		return applies ? provider : TEXT;
 	}
 
 	/**

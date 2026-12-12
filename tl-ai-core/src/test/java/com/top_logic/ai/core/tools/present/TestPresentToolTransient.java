@@ -122,7 +122,7 @@ public class TestPresentToolTransient extends BasicTestCase {
 	private static String presentAs(Person account, Recorder tool, String query) {
 		ToolContext context = DiscoverScenario.context(new ModelAccessRightsSecurity(account));
 		return TLContextManager.<String, RuntimeException, RuntimeException> inPersonContext(account,
-			() -> tool.present(query, null, null, null, null, null, context));
+			() -> tool.present(query, null, null, null, null, null, null, null, context));
 	}
 
 	private static long itemCount() {

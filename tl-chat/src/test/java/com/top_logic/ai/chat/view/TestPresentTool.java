@@ -60,6 +60,7 @@ import com.top_logic.ai.core.tools.present.ChartKind;
 import com.top_logic.ai.core.tools.present.ChartSpec;
 import com.top_logic.ai.core.tools.present.PresentAs;
 import com.top_logic.ai.core.tools.present.Presentation;
+import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -85,6 +86,10 @@ public class TestPresentTool extends BasicTestCase {
 
 	/** A children function a model would write: the account a chat belongs to. */
 	private static final String OWNER = "s -> $s.get(`tl.ai.execution:AgentSession#owner`)";
+
+	/** A children function creating two transient accounts below a chat, and nothing below them. */
+	private static final String TRANSIENT_CHILDREN = "s -> ifElse($s.instanceOf(`tl.ai.execution:AgentSession`), "
+		+ "list(1, 2).map(i -> new(`tl.accounts:Person`, transient: true)), list())";
 
 	/** The type of the fixture's top-level objects. */
 	private static final String SESSION_TYPE = "tl.ai.execution:AgentSession";
@@ -675,6 +680,41 @@ public class TestPresentTool extends BasicTestCase {
 		assertSays("a TREE_TABLE shows objects and their children", _tool.present("{\"a\": 1}", null,
 			PresentAs.TREE_TABLE, null, OWNER, null, null, "", run));
 		assertEquals(List.of(), _written);
+	}
+
+	/**
+	 * Like the query, the children function may create transient objects: the rows below an object
+	 * are then computed anew whenever the row is opened.
+	 */
+	public void testATreeTableShowsTransientChildren() throws Exception {
+		withWindow();
+		allow();
+
+		assertSays("a tree table of 1 top-level object",
+			tree(PresentAs.TREE_TABLE, TRANSIENT_CHILDREN, context(ModelSecurity.UNCHECKED)));
+
+		Presentation shown = (Presentation) _channel.get();
+		List<TLObject> children = shown.children(first);
+		assertEquals(2, children.size());
+		assertTrue(children.stream().allMatch(TLObject::tTransient));
+		assertEquals("A transient row has no children of its own here.", List.of(), shown.children(children.get(0)));
+		assertFalse("Every opening creates the children anew.", shown.children(first).contains(children.get(0)));
+	}
+
+	/**
+	 * A children function that writes stored data, or acts outside the database, is refused before
+	 * anything is shown.
+	 */
+	public void testATreeTableRefusesChildrenThatChangeData() throws Exception {
+		withWindow();
+		allow();
+		ToolContext run = context(ModelSecurity.UNCHECKED);
+
+		assertSays(TLScriptExecutor.CHANGES_STORED_DATA, tree(PresentAs.TREE_TABLE,
+			"s -> {$s.set(`tl.ai.execution:AgentSession#title`, \"changed\"); list();}", run));
+		assertSays("'log'", tree(PresentAs.TREE_TABLE, "s -> {log(\"from children\"); list();}", run));
+		assertEquals(List.of(), _written);
+		assertEquals("First", first.tValueByName("title"));
 	}
 
 	/**

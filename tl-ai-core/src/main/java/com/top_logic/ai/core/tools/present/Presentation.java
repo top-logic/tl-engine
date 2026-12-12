@@ -35,7 +35,9 @@ import com.top_logic.ai.core.tools.script.TLScriptExecutor;
  * <p>
  * A tree table carries its top-level objects and the function computing the children of an object
  * ({@link #children(TLObject)}), with the rights of the user it was presented for: a child list is
- * computed when the page opens a row, and holds only the children that user may discover.
+ * computed when the page opens a row, and holds only the children that user may discover. Like the
+ * query, the function may create transient children (see {@link TLScriptExecutor#compileTransient(String)});
+ * they are created anew whenever a row is opened.
  * </p>
  *
  * <p>
@@ -162,7 +164,8 @@ public final class Presentation {
 	 * @param objects
 	 *        The top-level objects, readable by the user the page belongs to.
 	 * @param children
-	 *        TL-Script function of one object computing its children.
+	 *        TL-Script function of one object computing its children. It may create transient
+	 *        objects, but change no stored data.
 	 * @param types
 	 *        Qualified names of the types of the objects on every level of the tree, whose attributes
 	 *        the page offers as columns; empty to let the page decide from the objects it shows first.
@@ -173,8 +176,8 @@ public final class Presentation {
 	 * @param query
 	 *        The expression that found the objects, or {@code null} when they were named by id.
 	 * @throws IllegalArgumentException
-	 *         If the children function does not compile or would change something, or a type is no
-	 *         class of the model; the message says why, for the model.
+	 *         If the children function does not compile or has an effect outside the knowledge base,
+	 *         or a type is no class of the model; the message says why, for the model.
 	 */
 	public static Presentation tree(List<TLObject> objects, String children, List<String> types,
 			ReadFilter readFilter, String title, String query) {
@@ -184,8 +187,8 @@ public final class Presentation {
 		}
 		QueryExecutor function;
 		try {
-			function = TLScriptExecutor.compileReadOnly(children);
-		} catch (TLScriptExecutor.NotReadOnly ex) {
+			function = TLScriptExecutor.compileTransient(children);
+		} catch (TLScriptExecutor.OutsideKnowledgeBase ex) {
 			throw new IllegalArgumentException("the children function: " + ex.getMessage(), ex);
 		} catch (IllegalArgumentException ex) {
 			throw new IllegalArgumentException("the children function does not compile: "
@@ -351,17 +354,29 @@ public final class Presentation {
 		}
 		Object result;
 		try {
-			result = TLScriptExecutor.evaluate(_childrenFunction, object);
+			result = TLScriptExecutor.evaluateTransient(_childrenFunction, object);
+		} catch (TLScriptExecutor.StoredDataChange ex) {
+			throw new IllegalArgumentException("The children function, on " + nameOf(object) + ": " + ex.getMessage(),
+				ex);
 		} catch (RuntimeException ex) {
-			throw new IllegalArgumentException("The children function failed on " + ReadFilter.idOf(object) + ": "
+			throw new IllegalArgumentException("The children function failed on " + nameOf(object) + ": "
 				+ TLScriptExecutor.messageOf(ex), ex);
 		}
 		String notObjects = notObjects(result);
 		if (notObjects != null) {
 			throw new IllegalArgumentException("The children function returned " + notObjects + " for "
-				+ ReadFilter.idOf(object) + ". Return the child objects.");
+				+ nameOf(object) + ". Return the child objects.");
 		}
 		return List.copyOf(new LinkedHashSet<>(_readFilter.discoverable(asObjects(result))));
+	}
+
+	/**
+	 * How a message to the model names a row: by its id, or a transient object, which has none, by
+	 * its type.
+	 */
+	private static String nameOf(TLObject object) {
+		String id = ReadFilter.idOf(object);
+		return id != null ? id : "a transient object of " + TLModelUtil.qualifiedName(object.tType());
 	}
 
 	/**

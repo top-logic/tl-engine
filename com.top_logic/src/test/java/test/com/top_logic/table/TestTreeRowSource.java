@@ -240,6 +240,29 @@ public class TestTreeRowSource extends TestCase {
 	}
 
 	/**
+	 * Tests that {@link TreeRowSource#matchingKeys()} lists the nodes
+	 * {@link TreeRowSource#matchCount(FilterSpec)} counts for the current filter, in display order,
+	 * the descendants of a collapsed node included.
+	 */
+	public void testMatchingKeysIncludeCollapsedDescendants() {
+		TreeRowSource<Node, Node> source = new TreeRowSource<>(_structure, columns());
+		assertEquals("Nothing is expanded.", List.of("a", "b"), names(source));
+
+		assertEquals(List.of("a", "a2", "a1", "a1x", "b"), keyNames(source.matchingKeys()));
+		assertEquals(source.matchCount(FilterSpec.NONE), source.matchingKeys().size());
+
+		FilterSpec filter = new FilterSpec(Map.of("name", new Contains("a1")));
+		source.withFilter(filter);
+		assertEquals("An ancestor displayed only for its descendants does not match.",
+			List.of("a1", "a1x"), keyNames(source.matchingKeys()));
+		assertEquals(source.matchCount(filter), source.matchingKeys().size());
+	}
+
+	private static List<String> keyNames(List<Object> keys) {
+		return keys.stream().map(key -> ((Node) key)._name).toList();
+	}
+
+	/**
 	 * Tests that a tree that is not {@link TreeStructure#isFinite() finite} cannot be counted under
 	 * a given filter.
 	 */

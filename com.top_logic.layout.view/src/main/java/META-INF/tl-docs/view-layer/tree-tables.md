@@ -1,5 +1,5 @@
 ---
-description: Read before configuring a <tree-table> in a .view.xml - a table whose rows form a tree (root and children functions, columns, selection, expansion and initial-expansion-depth, row-role and row-class, showing a node in the tree column with a display), editing its rows in a <form> (row-edit="ALL|SELECTED", rows joining the edit when displayed, the tree showing the edited state, adding a child of the selected row with <add-child create-type="..." insert="..."> and parent-as / child-as, deleting rows with on-remove="DELETE") - or drag and drop on it (<drag>, <drop target="ordered"> with the arguments objects / parent / before and as / parent-as / before-as), and before touching TreeTableElement, AbstractTableElement, TreeFunctions, RowTree, TreeRowArrangement, ChildRowCreation, RowCreation, RowHierarchy or TreeDropPlace.
+description: Read before configuring a <tree-table> in a .view.xml - a table whose rows form a tree (root and children functions, columns, selection, selecting a node with its subtree in selection-mode="multi" (the checkbox cycle, the header checkbox, <subtree-selection-filter> and <subtree-selection-stop>), expansion and initial-expansion-depth, row-role and row-class, showing a node in the tree column with a display), editing its rows in a <form> (row-edit="ALL|SELECTED", rows joining the edit when displayed, the tree showing the edited state, adding a child of the selected row with <add-child create-type="..." insert="..."> and parent-as / child-as, deleting rows with on-remove="DELETE") - or drag and drop on it (<drag>, <drop target="ordered"> with the arguments objects / parent / before and as / parent-as / before-as), and before touching TreeTableElement, AbstractTableElement, TreeFunctions, RowTree, TreeRowArrangement, ChildRowCreation, RowCreation, RowHierarchy, SubtreeSelection or TreeDropPlace.
 order: 65
 ---
 
@@ -43,6 +43,40 @@ A `<tree-table>` is a table whose rows form a tree: each object is a row with th
   The display leaves the click to the row (`link` is off by default), and the search of the tree table finds the row by the computed label.
 - **Selection** works as in a `<tree>` (`TreeSelectionBinding`, shown on the rows through `TreeSelectionDisplay.of(TableViewControl, …)`): the channel holds the selected object, a set of them, or nothing, and an object written to it is revealed - the rows above it are opened (`TableViewControl#expandRows`), it is selected and its row scrolled into view; its row is found through `parents` where the tree table declares it, and by searching otherwise. When the selected object loses its row - deleted, or taken out of the child list it hung in, also while the tree table was off screen - the nearest remaining row above it becomes the selection and is written to the channel; where no row above it is left, the channel is cleared (see [selecting rows and nodes](doc:view-layer/tables#selecting-rows-and-nodes)).
 - The control is the `TableViewControl` in tree mode, fed by a `TreeRowSource`; the source is the table's `RowHierarchy` (`TableView.hierarchy()`): which row holds a row, and the children of a row in display order, whether it is open or not.
+
+## Selecting subtrees
+
+A `<tree-table selection-mode="multi">` selects a node together with the nodes below it, as the tree table of the classic UI does. There is no switch for it: every multi-selecting tree table offers it.
+
+- **The checkbox of a row cycles through four steps**: the first click selects the row, the second its subtree, the third deselects the row, the fourth everything below it. A row whose subtree has no node besides itself - a leaf, a stop row, see below - is selected completely with the first click and deselected with the second. Where only some of the nodes below a row are selected, a click toggles the row itself. A click into the row, `Ctrl`/`Shift` clicks and the keyboard select single rows as in every table.
+- **The checkbox shows two facts.** Its mark tells about the row: a tick while the row is selected, a dash while it is not but some node below it is, nothing while neither is. Its fill tells about the nodes below the row: the box is filled while all of them are selected, and only outlined - border and mark in the colour of a ticked box - while not all are. So a row selected alone shows an outlined tick, a row selected with its whole subtree a filled tick, a row whose subtree below it is selected without the row a filled dash. A row without nodes below it shows an ordinary checkbox. The part `Checkbox` draws the outline (`outlined`, see [parts](doc:view-layer/parts)).
+- **The checkbox of the header** selects the subtrees of all top-level rows and deselects every row of the tree, in both cases also the rows below closed rows; it is checked while the subtrees of all top-level rows are selected completely. `Ctrl+A` selects as the header does.
+- **The channel** holds the set of the selected objects as for any selection, the objects below closed rows included.
+
+What the subtree of a row is, two optional scripts decide. Both see the row as `$row` (renamed by `row-as`) beside the inputs of the tree table:
+
+```xml
+<tree-table selection="selected" selection-mode="multi" types="demo.assembly:Assembly"
+    root="`demo.assembly:Assembly`"
+    children="if($node == `demo.assembly:Assembly`, all(`demo.assembly:Assembly`).filter(a -> $a.container() == null), $node.get(`demo.assembly:Assembly#parts`))"
+>
+    <!-- An excluded assembly is skipped when the assembly above it is selected with its parts. -->
+    <subtree-selection-filter>$row.get(`demo.assembly:Assembly#excluded`) != true</subtree-selection-filter>
+    <!-- The selection of an assembly with its parts does not descend into a packaged unit. -->
+    <subtree-selection-stop>$row.get(`demo.assembly:Assembly#packaged`) == true</subtree-selection-stop>
+    <columns>…</columns>
+</tree-table>
+```
+
+- **`<subtree-selection-filter>`**: a row for which it does not yield `true` is skipped by a subtree selection - it is not selected -, the rows below it are reached nevertheless.
+- **`<subtree-selection-stop>`**: a row for which it yields `true` is a stop row. A subtree selection reaching it treats the row itself as the filter says, but does not descend into its children.
+- **The subtree of a row X** consists of X and of all rows below X reachable from X without passing a stop row, as far as the filter accepts them. Without the scripts, every row counts. The stop is relative to the row the selection starts at: the subtree of a stop row is the stop row alone, and below a stop row a subtree is selected as anywhere else.
+- **A single row is always selectable**: the first click on its checkbox, a click into the row and the keyboard select any row on its own, also one the filter rejects and one below a stop row.
+- **Deselecting a subtree** deselects the row and every row below it, also rows the filter rejects and rows below stop rows that were selected on their own.
+- **"Completely selected"** refers to the subtree in this sense: a row whose subtree is selected completely is checked, so that the next click deselects. A row without counting rows below it is completely selected as soon as it is selected itself, and a row selected outside the subtree of a row - one the filter rejects, one below a stop row - does not change what the checkbox of that row shows.
+- **A tree whose nodes cannot all be enumerated** (`canExpandAll="false"`) is selected as far as it is loaded and opened: in it, a closed row counts as a leaf for a subtree selection, for the checkbox of a row and for the header, since the rows below it may be unbounded. Opening the row makes its children part of the subtree.
+- **Underneath**: the rules are `SubtreeSelection` (`com.top_logic.table`) over the `RowHierarchy` of the table; `TableViewControl` sends the state of each row as `subtreeSelection` and receives a subtree selection as `CMD_SELECT_SUBTREE`. A row-editing tree table selects subtrees in view and in edit mode.
+- Demo in `com.top_logic.demo.react`: *Demos → Subtree selection* (`demo/subtree-selection-demo.view.xml`) selects bicycle assemblies, with an excluded assembly and a packaged unit, and lists the selected objects beside the tree table.
 
 ## Editing rows
 

@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!--
+		The assemblies of the subtree selection demo: two top-level assemblies with their parts. "Accessories"
+		and "Cable ties" are excluded from the selection of an assembly with its parts, "Wheelset" is a packaged
+		unit whose wheels and their parts are not selected with the bike.
+	-->
+	<object id="assembly-1"
+		type="demo.assembly:Assembly"
+	>
+		<attribute name="name"
+			value="Bike"
+		/>
+		<attribute name="parts">
+			<object id="assembly-2"
+				type="demo.assembly:Assembly"
+			>
+				<attribute name="name"
+					value="Frame"
+				/>
+				<attribute name="parts">
+					<object id="assembly-3"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Main tube"
+						/>
+					</object>
+					<object id="assembly-4"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Rear triangle"
+						/>
+					</object>
+				</attribute>
+			</object>
+			<object id="assembly-5"
+				type="demo.assembly:Assembly"
+			>
+				<attribute name="name"
+					value="Wheelset"
+				/>
+				<attribute name="packaged"
+					value="true"
+				/>
+				<attribute name="parts">
+					<object id="assembly-6"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Front wheel"
+						/>
+						<attribute name="parts">
+							<object id="assembly-7"
+								type="demo.assembly:Assembly"
+							>
+								<attribute name="name"
+									value="Front rim"
+								/>
+							</object>
+							<object id="assembly-8"
+								type="demo.assembly:Assembly"
+							>
+								<attribute name="name"
+									value="Front spokes"
+								/>
+							</object>
+							<object id="assembly-9"
+								type="demo.assembly:Assembly"
+							>
+								<attribute name="name"
+									value="Front hub"
+								/>
+							</object>
+						</attribute>
+					</object>
+					<object id="assembly-10"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Rear wheel"
+						/>
+						<attribute name="parts">
+							<object id="assembly-11"
+								type="demo.assembly:Assembly"
+							>
+								<attribute name="name"
+									value="Rear rim"
+								/>
+							</object>
+							<object id="assembly-12"
+								type="demo.assembly:Assembly"
+							>
+								<attribute name="name"
+									value="Rear spokes"
+								/>
+							</object>
+							<object id="assembly-13"
+								type="demo.assembly:Assembly"
+							>
+								<attribute name="name"
+									value="Rear hub"
+								/>
+							</object>
+							<object id="assembly-14"
+								type="demo.assembly:Assembly"
+							>
+								<attribute name="name"
+									value="Cassette"
+								/>
+							</object>
+						</attribute>
+					</object>
+				</attribute>
+			</object>
+			<object id="assembly-15"
+				type="demo.assembly:Assembly"
+			>
+				<attribute name="name"
+					value="Accessories"
+				/>
+				<attribute name="excluded"
+					value="true"
+				/>
+				<attribute name="parts">
+					<object id="assembly-16"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Bell"
+						/>
+					</object>
+					<object id="assembly-17"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Lights"
+						/>
+						<attribute name="parts">
+							<object id="assembly-18"
+								type="demo.assembly:Assembly"
+							>
+								<attribute name="name"
+									value="Front light"
+								/>
+							</object>
+							<object id="assembly-19"
+								type="demo.assembly:Assembly"
+							>
+								<attribute name="name"
+									value="Rear light"
+								/>
+							</object>
+						</attribute>
+					</object>
+				</attribute>
+			</object>
+			<object id="assembly-20"
+				type="demo.assembly:Assembly"
+			>
+				<attribute name="name"
+					value="Drivetrain"
+				/>
+				<attribute name="parts">
+					<object id="assembly-21"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Chain"
+						/>
+					</object>
+					<object id="assembly-22"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Crankset"
+						/>
+						<attribute name="parts">
+							<object id="assembly-23"
+								type="demo.assembly:Assembly"
+							>
+								<attribute name="name"
+									value="Crank arm"
+								/>
+							</object>
+							<object id="assembly-24"
+								type="demo.assembly:Assembly"
+							>
+								<attribute name="name"
+									value="Chainring"
+								/>
+							</object>
+						</attribute>
+					</object>
+				</attribute>
+			</object>
+		</attribute>
+	</object>
+	<object id="assembly-25"
+		type="demo.assembly:Assembly"
+	>
+		<attribute name="name"
+			value="Workshop kit"
+		/>
+		<attribute name="parts">
+			<object id="assembly-26"
+				type="demo.assembly:Assembly"
+			>
+				<attribute name="name"
+					value="Tool case"
+				/>
+				<attribute name="parts">
+					<object id="assembly-27"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Multi-tool"
+						/>
+					</object>
+					<object id="assembly-28"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Pump"
+						/>
+					</object>
+				</attribute>
+			</object>
+			<object id="assembly-29"
+				type="demo.assembly:Assembly"
+			>
+				<attribute name="name"
+					value="Spare parts"
+				/>
+				<attribute name="parts">
+					<object id="assembly-30"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Inner tube"
+						/>
+					</object>
+					<object id="assembly-31"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Brake pads"
+						/>
+					</object>
+					<object id="assembly-32"
+						type="demo.assembly:Assembly"
+					>
+						<attribute name="name"
+							value="Cable ties"
+						/>
+						<attribute name="excluded"
+							value="true"
+						/>
+					</object>
+				</attribute>
+			</object>
+		</attribute>
+	</object>
+</objects>

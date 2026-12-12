@@ -1733,14 +1733,80 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     expect(sentOf(sent, CMD_SELECT_EVENT)).toEqual([[CMD_SELECT_EVENT, { eventId: 'planning' }]]);
   });
 
+  it('keeps the title of an event narrower than a twentieth of the grid on one line', async () => {
+    const overlapping = [
+      event('a', at(0, 9), at(0, 10), { title: 'Erster' }),
+      event('b', at(0, 9, 30), at(0, 11), { title: 'Zweiter' }),
+      event('c', at(0, 9, 45), at(0, 11), { title: 'Dritter' }),
+      event('d', at(1, 9), at(1, 10), { title: 'Paar eins' }),
+      event('e', at(1, 9, 30), at(1, 10), { title: 'Paar zwei' }),
+    ];
+    mountAdapter(TLCalendar, calendar('WEEK', overlapping));
+    await settle();
+
+    // Three side by side in a week of seven days: each a twenty-first of the grid.
+    for (const title of ['Erster', 'Zweiter', 'Dritter']) {
+      expect(optionOf(title).getAttribute('data-tl-state')).toBe('narrow');
+    }
+    // Two side by side: each a fourteenth, wide enough to wrap the title between its words.
+    expect(optionOf('Paar eins').getAttribute('data-tl-state')).toBeNull();
+    expect(optionOf('Paar zwei').getAttribute('data-tl-state')).toBeNull();
+    cleanup();
+
+    // In a day, three side by side are each a third of the grid.
+    mountAdapter(TLCalendar, calendar('DAY', overlapping.slice(0, 3)));
+    await settle();
+    expect(optionOf('Erster').getAttribute('data-tl-state')).toBeNull();
+  });
+
+  it('selects a timed event by a press and release on it, though the browser aims the click at the grid', async () => {
+    // As in the browser: the press captures the pointer to the grid, so the release - and the click
+    // the browser makes of it - goes to the grid, not to the event pressed.
+    const proto = HTMLElement.prototype as HTMLElement & Record<string, unknown>;
+    const { setPointerCapture, releasePointerCapture, hasPointerCapture } = proto;
+    let captured: Element | null = null;
+    Object.assign(proto, {
+      setPointerCapture(this: Element) { captured = this; },
+      releasePointerCapture() { captured = null; },
+      hasPointerCapture(this: Element) { return captured === this; },
+    });
+    const pointer = (type: string, target: Element) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 5, clientY: 5 });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      target.dispatchEvent(event);
+    };
+    try {
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      pointer('pointerdown', optionOf('Daily'));
+      expect(captured).toBe(root().querySelector('.tl-calendar__columns'));
+      pointer('pointerup', captured!);
+      await settle();
+
+      expect(sentOf(sent, CMD_SELECT_EVENT)).toEqual([[CMD_SELECT_EVENT, { eventId: 'daily' }]]);
+
+      // A browser that still aims the click at the event - right after the release, as it does -
+      // selects it no second time.
+      pointer('pointerdown', optionOf('Daily'));
+      pointer('pointerup', captured!);
+      fireEvent.click(optionOf('Daily'));
+      await settle();
+      expect(sentOf(sent, CMD_SELECT_EVENT)).toHaveLength(2);
+    } finally {
+      Object.assign(proto, { setPointerCapture, releasePointerCapture, hasPointerCapture });
+    }
+  });
+
   it('lists the events of the whole day in a list box of their own, named by their title and all day', async () => {
     mountAdapter(TLCalendar, calendar('WEEK', WEEK));
     await settle();
 
-    const list = root().querySelector<HTMLElement>('.tl-calendar__all-day > .tl-calendar__events')!;
+    const list = root().querySelector<HTMLElement>('.tl-calendar__all-day-days > .tl-calendar__events')!;
     expect(list.getAttribute('role')).toBe('listbox');
     expect(list.getAttribute('aria-label')).toBe('js.calendar.events, js.calendar.allDay');
-    const options = Array.from(list.querySelectorAll<HTMLElement>(':scope > .tl-calendar__all-day-cell > [role="option"]'));
+    expect(list.querySelectorAll(':scope > :not([role="option"])')).toHaveLength(0);
+    const options = Array.from(list.querySelectorAll<HTMLElement>(':scope > [role="option"]'));
     expect(options).toHaveLength(1);
     expect(options[0].getAttribute('aria-label')).toBe('Urlaub, js.calendar.allDay');
     expect(options[0].classList).toContain('tl-calendar__event');
@@ -1748,6 +1814,15 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     const label = root().querySelector('.tl-calendar__all-day > .tl-calendar__all-day-label')!;
     expect(label.classList).toContain('tl-calendar__gutter');
     expect(label.classList).toContain('tl-type-label');
+  });
+
+  it('places an event over several whole days in the column of each of its days', async () => {
+    mountAdapter(TLCalendar, calendar('WEEK', [event('trip', at(1), at(3), { title: 'Reise', allDay: true })]));
+    await settle();
+
+    const options = Array.from(document.querySelectorAll<HTMLElement>('.tl-calendar__all-day-days [role="option"]'));
+    expect(options.map(option => option.style.gridColumn)).toEqual(['2', '3']);
+    expect(options.map(option => option.style.gridRow)).toEqual(['1', '1']);
   });
 
   it('marks the selected event and makes it the tab stop of its list', async () => {
@@ -1844,10 +1919,9 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       const sent = mountAdapter(TLCalendar, month());
       await settle();
 
-      const list = root().querySelector<HTMLElement>('.tl-calendar__month-body > .tl-calendar__events')!;
-      expect(list.getAttribute('role')).toBe('listbox');
+      const list = root().querySelector<HTMLElement>('.tl-calendar__month-body > .tl-calendar__layer[role="listbox"]')!;
       expect(list.getAttribute('aria-label')).toBe('js.calendar.events');
-      expect(list.querySelectorAll(':scope > .tl-calendar__week')).toHaveLength(6);
+      expect(list.querySelectorAll(':scope > .tl-calendar__overlay')).toHaveLength(6);
 
       const first = screen.getByRole('button', { name: 'Donnerstag, 1. Oktober 2026' });
       expect(first.classList).toContain('tl-calendar__day-number');
@@ -1855,8 +1929,8 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(cellOf('Montag, 28. September 2026').getAttribute('data-tl-state')).toBe('other');
       expect(cellOf('Samstag, 3. Oktober 2026').getAttribute('data-tl-state')).toBe('nonworking');
       expect(cellOf('Donnerstag, 1. Oktober 2026').hasAttribute('data-tl-state')).toBe(false);
-      expect(cellOf('Mittwoch, 21. Oktober 2026').getAttribute('aria-current')).toBe('date');
-      expect(cellOf('Donnerstag, 22. Oktober 2026').hasAttribute('aria-current')).toBe(false);
+      expect(screen.getByRole('button', { name: 'Mittwoch, 21. Oktober 2026' }).getAttribute('aria-current')).toBe('date');
+      expect(screen.getByRole('button', { name: 'Donnerstag, 22. Oktober 2026' }).hasAttribute('aria-current')).toBe(false);
 
       const fair = optionOf('Messe');
       expect(fair.classList).toContain('tl-calendar__event');
@@ -1889,6 +1963,38 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(legacy()).toEqual([]);
     });
 
+    it('keeps the list box to the events: the days are a group with one tab stop, "+n more" stands outside', async () => {
+      const busy = [9, 10, 11, 12].map(hour => event('busy' + hour, oct(14, hour), oct(14, hour, 30), { title: 'Termin ' + hour }));
+      const sent = mountAdapter(TLCalendar, calendar('MONTH', [...MONTH, ...busy], {
+        rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
+      }));
+      await settle();
+
+      const list = screen.getByRole('listbox', { name: 'js.calendar.events' });
+      expect(list.querySelectorAll('button, input')).toHaveLength(0);
+      list.querySelectorAll(':scope > .tl-calendar__overlay > *').forEach(entry => expect(entry.getAttribute('role')).toBe('option'));
+
+      const group = screen.getByRole('group', { name: 'Oktober 2026' });
+      expect(group.classList).toContain('tl-calendar__days');
+      const days = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tl-calendar__day > .tl-calendar__day-number'));
+      expect(days).toHaveLength(42);
+      expect(days.filter(day => day.tabIndex === 0).map(day => day.getAttribute('aria-label')))
+        .toEqual(['Mittwoch, 21. Oktober 2026']);
+
+      days.find(day => day.getAttribute('aria-label') === 'Mittwoch, 21. Oktober 2026')!.focus();
+      await userEvent.keyboard('{ArrowRight}');
+      const next = days.find(day => day.getAttribute('aria-label') === 'Donnerstag, 22. Oktober 2026')!;
+      expect(document.activeElement).toBe(next);
+      expect(next.tabIndex).toBe(0);
+
+      const more = screen.getByRole('button', { name: '+1 js.calendar.more, Mittwoch, 14. Oktober 2026' });
+      expect(list.contains(more)).toBe(false);
+      expect(group.contains(more)).toBe(false);
+      fireEvent.click(more);
+      await settle();
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: oct(14), granularity: 'DAY' }]]);
+    });
+
     it('marks the day an event is dragged over and moves the event there on the drop', async () => {
       const sent = mountAdapter(TLCalendar, month());
       await settle();
@@ -1911,6 +2017,56 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(sentOf(sent, CMD_MOVE_EVENT)).toEqual([[CMD_MOVE_EVENT, { eventId: 'daily', start: oct(8, 9), end: oct(8, 10) }]]);
       expect(target.hasAttribute('data-tl-state')).toBe(false);
       expect(optionOf('Daily').hasAttribute('data-tl-state')).toBe(false);
+    });
+
+    describe('after an event was moved', () => {
+      function drop(title: string, day: string) {
+        const data = transfer();
+        fireEvent.dragStart(optionOf(title), { dataTransfer: data });
+        fireEvent.dragOver(cellOf(day), { dataTransfer: data });
+        fireEvent.drop(cellOf(day), { dataTransfer: data });
+        fireEvent.dragEnd(optionOf(title));
+      }
+
+      it('shows the event at its new day until the events of the server arrive', async () => {
+        const state = month();
+        mountAdapter(TLCalendar, state);
+        await settle();
+        expect(optionOf('Daily').style.gridColumn).toBe('2');
+
+        drop('Daily', 'Donnerstag, 8. Oktober 2026');
+        await settle();
+        // No jump back to the old day while the server's answer is on its way.
+        expect(optionOf('Daily').style.gridColumn).toBe('4');
+
+        // The events of the server decide: here they keep the event where it was.
+        patchState({ events: [...(state.events as unknown[])] });
+        await settle();
+        expect(optionOf('Daily').style.gridColumn).toBe('2');
+      });
+
+      it('puts the event back at once when the server does not carry out the move', async () => {
+        mountAdapter(TLCalendar, month());
+        await settle();
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        drop('Daily', 'Donnerstag, 8. Oktober 2026');
+        await settle();
+
+        expect(optionOf('Daily').style.gridColumn).toBe('2');
+        error.mockRestore();
+      });
+
+      it('sends nothing for a drop on the day the event is on', async () => {
+        const sent = mountAdapter(TLCalendar, month());
+        await settle();
+
+        drop('Daily', 'Dienstag, 6. Oktober 2026');
+        await settle();
+
+        expect(sentOf(sent, CMD_MOVE_EVENT)).toEqual([]);
+      });
     });
   });
 
@@ -1996,20 +2152,59 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await userEvent.click(allDayCell(0));
       await settle();
 
-      const field = document.activeElement as HTMLInputElement;
-      expect(field.tagName).toBe('INPUT');
+      const field = document.activeElement as HTMLTextAreaElement;
+      expect(field.tagName).toBe('TEXTAREA');
       expect(field.classList).toContain('tl-field');
       expect(field.classList).toContain('tl-calendar__create');
       expect(field.getAttribute('aria-label')).toBe('js.calendar.newEventTitle');
       const stub = field.parentElement!;
       expect(stub.classList).toContain('tl-calendar__event');
       expect(stub.getAttribute('data-tl-state')).toBe('preview');
+      // The field is no event: it stands in the row of its day, outside the list box of the events.
+      expect(field.closest('[role="listbox"]')).toBeNull();
+      expect(stub.style.gridColumn).toBe('1');
+      expect(stub.style.gridRow).toBe('1');
 
       await userEvent.keyboard('Neu{Enter}');
       await settle();
 
       expect(sentOf(sent, CMD_CREATE_SLOT))
         .toEqual([[CMD_CREATE_SLOT, { start: at(0), end: at(0) + MS_DAY, allDay: true, title: 'Neu' }]]);
+    });
+
+    it('offers the field of a slot drawn in the time grid outside the list box of the events', async () => {
+      // jsdom implements no pointer capture.
+      const proto = HTMLElement.prototype;
+      const { setPointerCapture, releasePointerCapture, hasPointerCapture } = proto;
+      const captured = new Set<number>();
+      proto.setPointerCapture = (id: number) => { captured.add(id); };
+      proto.releasePointerCapture = (id: number) => { captured.delete(id); };
+      proto.hasPointerCapture = (id: number) => captured.has(id);
+      try {
+        mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+        await settle();
+
+        const columns = document.querySelector<HTMLElement>('.tl-calendar__columns')!;
+        const column = columns.querySelector<HTMLElement>('.tl-calendar__column')!;
+        // jsdom's pointer events carry no coordinates: a mouse event with the pointer's id stands in.
+        const pointer = (target: HTMLElement, type: string, clientY: number) => {
+          const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 1, clientY });
+          Object.defineProperty(ev, 'pointerId', { value: 1 });
+          fireEvent(target, ev);
+        };
+        pointer(column, 'pointerdown', 0);
+        pointer(columns, 'pointermove', 44);
+        pointer(columns, 'pointerup', 44);
+        await settle();
+
+        const field = document.querySelector<HTMLInputElement>('.tl-calendar__create')!;
+        expect(field).not.toBeNull();
+        expect(field.closest('[role="listbox"]')).toBeNull();
+        expect(field.parentElement!.parentElement!.classList).toContain('tl-calendar__lane');
+        expect(field.closest('.tl-calendar__layer')!.parentElement).toBe(columns);
+      } finally {
+        Object.assign(proto, { setPointerCapture, releasePointerCapture, hasPointerCapture });
+      }
     });
 
     it('keeps the new event and the focus in its field on a press on the event beside the field', async () => {
@@ -2019,7 +2214,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await userEvent.click(allDayCell(0));
       await settle();
       await userEvent.keyboard('Neu');
-      const field = document.activeElement as HTMLInputElement;
+      const field = document.activeElement as HTMLTextAreaElement;
 
       await userEvent.click(field.parentElement!);
       await settle();

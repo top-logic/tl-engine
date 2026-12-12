@@ -178,6 +178,15 @@
 							<de>Baum-Raster</de>
 						</label>
 					</nav-item>
+					<nav-item id="subtree-selection-demo"
+						icon="css:bi bi-check2-square"
+					>
+						<view-ref view="demo/subtree-selection-demo.view.xml"/>
+						<label>
+							<en>Subtree selection</en>
+							<de>Teilbaum-Auswahl</de>
+						</label>
+					</nav-item>
 					<nav-item id="tree-table-display-demo"
 						icon="css:bi bi-list-nested"
 					>
@@ -248,6 +257,15 @@
 						<label>
 							<en>Tree column alignment</en>
 							<de>Spaltenausrichtung im Baum</de>
+						</label>
+					</nav-item>
+					<nav-item id="flow-tree-direction-demo"
+						icon="css:bi bi-diagram-2"
+					>
+						<view-ref view="demo/flow-tree-direction-demo.view.xml"/>
+						<label>
+							<en>Tree directions</en>
+							<de>Richtungen im Baum</de>
 						</label>
 					</nav-item>
 					<nav-item id="flow-clip-demo"

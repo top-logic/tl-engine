@@ -19,7 +19,7 @@
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance>
 				<security-config>
-					<part name="tl.ai.execution:AgentExecution#transcript">
+					<part name="tl.ai.execution:AgentExecution#transcriptHtml">
 						<grant
 							operation="Read"
 							roles="TestRunHandle.TranscriptReader"

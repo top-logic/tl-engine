@@ -32,8 +32,11 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.RecordedTurns;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContextManager;
@@ -66,8 +69,10 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 
 	private static final String ANSWER = "The answer of the run.";
 
-	/** The text of a transcript is not checked; it is only the value that must not leak. */
-	private static final String LOG = "{\"turns\":[]}";
+	private static final String QUESTION = "The question of the run.";
+
+	/** The transcript of a run that recorded {@link #turns()}: the value that must not leak. */
+	private static final String LOG = ConversationLogSerializer.dtosToJson(turns());
 
 	private static final String FAILURE = "The provider refused the key.";
 
@@ -107,10 +112,10 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		completeRun = startRun(owner);
 		store.finishExecution(completeRun.execution(), ExecutionStatus.COMPLETE, StopReason.COMPLETE, null,
-			null, LOG, ANSWER);
+			null, turns(), ANSWER);
 		failedRun = startRun(owner);
 		store.finishExecution(failedRun.execution(), ExecutionStatus.ERROR, StopReason.ERROR, FAILURE, null,
-			LOG);
+			turns());
 		queuedSession = store.createSession(SessionKind.BACKGROUND, owner, "queued");
 		HistoryUtils.updateSessionRevision();
 	}
@@ -334,5 +339,10 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE));
+	}
+
+	/** The turns of a run of one turn that answered {@link #QUESTION} with {@link #ANSWER}. */
+	private static List<PersistedTurn> turns() {
+		return RecordedTurns.answering(QUESTION, ANSWER);
 	}
 }

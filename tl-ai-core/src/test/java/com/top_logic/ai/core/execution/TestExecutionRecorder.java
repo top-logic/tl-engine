@@ -61,7 +61,7 @@ public class TestExecutionRecorder extends TestCase {
 		// the handle stays empty, and completing is a no-op instead of a failure.
 		assertNull(recorder.execution());
 		assertNull(handle.get());
-		recorder.complete("{}", null);
+		recorder.complete(List.of(), null);
 	}
 
 	public void testNoConversationIdWithoutSession() {

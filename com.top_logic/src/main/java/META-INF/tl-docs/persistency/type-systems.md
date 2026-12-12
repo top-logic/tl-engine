@@ -193,7 +193,7 @@ A link table normally holds the values of many attributes and tells them apart b
 
 A filter column must be a string column whose value does not change after the link is created, and a `<column>` without `value` stands for a column without value.
 
-`PrimitiveStorage` decides column versus `FLEX_DATA` when the attribute is initialized, by asking the knowledge base whether the table has an attribute of that name. `FLEX_DATA` holds one row per object and attribute (`BRANCH`, `TYPE`, `IDENTIFIER`, `ATTR`, the revision range, `DATA_TYPE` and one value column per kind: `LONG_DATA`, `DOUBLE_DATA`, `VARCHAR_DATA`, `CLOB_DATA`, `BLOB_DATA`). A column is faster to load, to sort and to query and can be indexed; `FLEX_DATA` needs no schema change. A reference is put into a column of the object's table with an explicit `foreign-key-storage`:
+`PrimitiveStorage` decides column versus `FLEX_DATA` when the attribute is initialized, by asking the knowledge base whether the table has an attribute of that name. `FLEX_DATA` holds one row per object and attribute (`BRANCH`, `TYPE`, `IDENTIFIER`, `ATTR`, the revision range, `DATA_TYPE` and one value column per kind: `LONG_DATA`, `DOUBLE_DATA`, `VARCHAR_DATA`, `CLOB_DATA`). A column is faster to load, to sort and to query and can be indexed; `FLEX_DATA` needs no schema change. A reference is put into a column of the object's table with an explicit `foreign-key-storage`:
 
 ```xml
 <reference name="inlineReference" type="DemoTypes.All" ...>
@@ -212,15 +212,15 @@ A storage set on a datatype applies to every attribute of that type; the article
 
 ### Binary attributes
 
-A `tl.core:Binary` attribute follows the same rule: without a column of its own, its value is a row of `FLEX_DATA` (`DATA_TYPE` `BLOB_TYPE`) holding the size in `LONG_DATA`, the content type in `VARCHAR_DATA`, the name in `CLOB_DATA` and the content in `BLOB_DATA`. Loading the object reads size, content type and name; content of 4 KB or more (`BinaryDataFactory.MAX_MEMORY_SIZE`) is fetched only when its stream is read.
+A `tl.core:Binary` attribute follows the same rule, but its values without a column of their own are rows of the table `FLEX_BINARY` instead of `FLEX_DATA`: the flex key columns (`BRANCH`, `TYPE`, `IDENTIFIER`, `ATTR`, the revision range) plus the columns of one `binary-hybrid` attribute. Content below the threshold (default 64 KB) is stored in the BLOB column of the row, larger content in a blob store (`BlobStoreService`), the row keeping its key and SHA-256 hash; size, content type and name are always stored in the row. The defaults are set on `FlexDataManagerFactory` (`binary-kind`, `binary-store`, `binary-threshold`); the annotation `<binary-storage kind="..." store="..." threshold="..."/>` of the model attribute overrides them.
 
-Declaring a `Blob` column for a binary attribute in the object's table (`<mo_attribute att_type="Blob" .../>`) is suitable for small values only (a few KB, e.g. icons):
+A binary column of the object's table is declared with one of the binary attribute kinds; a plain `Blob` attribute is refused when the knowledge base starts:
 
-- In a versioned table, every change of any other attribute of the object writes a new row version, which carries a copy of the content.
-- The content is read with the row (into a temporary file from 4 KB on), whenever the object is loaded, even if only another attribute is accessed.
-- Only the bytes are stored: the value read back has no name and the content type `application/octet-stream`.
+- `<binary-inline>` stores the content in a BLOB column of the row,
+- `<binary-ref store="...">` stores it in a blob store,
+- `<binary-hybrid store="..." threshold="64KB">` decides per row by the size of the content.
 
-Large content, such as uploaded files, belongs in a binary attribute without a column of its own.
+Each kind also stores size, content type and name of the content. Inline content in a column suits small values only (a few KB, e.g. icons): in a versioned table, every change of any other attribute of the object writes a new row version, which carries a copy of the content, and the content is read with the row whenever the object is loaded. Large content, such as uploaded files, belongs in a blob store.
 
 The consequence: a change in `*.model.xml` alone - a new class, a new attribute, a removed attribute - never changes the database schema. Its values go to the link tables or to `FLEX_DATA`. Giving an attribute a column of its own, or taking its column away, is a schema change of the table declaration plus a data move.
 

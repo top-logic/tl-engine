@@ -32,8 +32,11 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.CancelSignalObserver;
 import com.top_logic.ai.core.execution.ExecutionHandle;
+import com.top_logic.ai.core.execution.RecordedTurns;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
@@ -66,9 +69,12 @@ import com.top_logic.util.model.ModelService;
  */
 public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 
-	private static final String TRANSCRIPT = "{\"turns\":[]}";
-
 	private static final String RESPONSE = "The final answer.";
+
+	private static final String QUESTION = "The question.";
+
+	/** What the run handle functions return as the transcript of a run that recorded {@link #turns()}. */
+	private static final String TRANSCRIPT = ConversationLogSerializer.dtosToJson(turns());
 
 	private AgentExecutionStore _store;
 
@@ -104,7 +110,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 		assertNull("result not available while running", AIScriptFunctions.agentRunResult(session, false));
 
 		_store.finishExecution(execution, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, null,
-			TRANSCRIPT, RESPONSE);
+			turns(), RESPONSE);
 		advance();
 
 		assertEquals(ExecutionStatus.COMPLETE.name(), AIScriptFunctions.agentRunStatus(session, false));
@@ -124,7 +130,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 		AgentExecution execution =
 			_store.beginExecution(session, "run-error", "test-agent", "test-model", null, null);
 		_store.finishExecution(execution, ExecutionStatus.ERROR, StopReason.ERROR, "boom", null,
-			TRANSCRIPT);
+			turns());
 		advance();
 
 		assertEquals(ExecutionStatus.ERROR.name(), AIScriptFunctions.agentRunStatus(session, false));
@@ -161,7 +167,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 		AgentExecution execution =
 			_store.beginExecution(session, "run-42", "test-agent", "test-model", null, null);
 		_store.finishExecution(execution, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, null,
-			TRANSCRIPT, RESPONSE);
+			turns(), RESPONSE);
 		advance();
 
 		assertEquals(ExecutionStatus.COMPLETE.name(), AIScriptFunctions.agentRunStatus("run-42", false));
@@ -193,7 +199,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 		AgentExecution execution =
 			_store.beginExecution(session, "run-by-session-id", "test-agent", "test-model", null, null);
 		_store.finishExecution(execution, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, null,
-			TRANSCRIPT, RESPONSE);
+			turns(), RESPONSE);
 		advance();
 
 		assertEquals(ExecutionStatus.COMPLETE.name(), AIScriptFunctions.agentRunStatus(sessionId, false));
@@ -213,14 +219,14 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 		AgentExecution topLevel =
 			_store.beginExecution(session, "run-top", "top-agent", "test-model", null, null);
 		_store.finishExecution(topLevel, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, null,
-			TRANSCRIPT, RESPONSE);
+			turns(), RESPONSE);
 		// A sub-agent execution recorded later under the same session, with the top-level run as
 		// its parent. It started after the top-level, so a "latest execution" resolution would pick
 		// it - the top-level resolution must not.
 		AgentExecution child =
 			_store.beginExecution(session, "run-child", "sub-agent", "test-model", null, topLevel);
 		_store.finishExecution(child, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, null,
-			"{\"turns\":[{}]}", "child answer");
+			RecordedTurns.answering("The task of the child.", "child answer"), "child answer");
 		advance();
 
 		assertEquals("handle must resolve to the top-level run's answer", RESPONSE,
@@ -251,7 +257,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 			AIScriptFunctions.agentRunCancel(sessionId, false));
 
 		_store.finishExecution(execution, ExecutionStatus.CANCELLED, StopReason.ABORTED, null, null,
-			TRANSCRIPT, null);
+			turns(), null);
 		advance();
 		assertFalse("cancelling a terminal run is a no-op",
 			AIScriptFunctions.agentRunCancel(sessionId, false));
@@ -337,7 +343,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 		CountDownLatch writerBusy = new CountDownLatch(1);
 		CountDownLatch releaseWriter = new CountDownLatch(1);
 		// The supplier of a checkpoint is asked on the writer thread: it holds the writer.
-		assertTrue(_store.checkpointTranscript(execution, () -> {
+		assertTrue(_store.checkpointTurns(execution, () -> {
 			writerBusy.countDown();
 			try {
 				releaseWriter.await(60, TimeUnit.SECONDS);
@@ -473,5 +479,10 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				com.top_logic.basic.sched.SchedulerService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE));
+	}
+
+	/** The turns of a run of one turn that answered {@link #QUESTION} with {@link #RESPONSE}. */
+	private static List<PersistedTurn> turns() {
+		return RecordedTurns.answering(QUESTION, RESPONSE);
 	}
 }

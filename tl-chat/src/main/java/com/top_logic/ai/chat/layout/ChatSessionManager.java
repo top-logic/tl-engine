@@ -9,6 +9,7 @@ import java.lang.management.ManagementFactory;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,7 +20,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.InterruptedTranscript;
-import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.listener.Registration;
@@ -42,6 +42,10 @@ import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.task.TaskStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.SessionSettings;
+import com.top_logic.ai.core.execution.AgentTaskMirror;
+import com.top_logic.ai.core.execution.model.AgentSession;
 
 /**
  * Manages per-session in-memory state ({@link Chat} + {@link ConversationMemory}) with LRU caching.
@@ -704,7 +708,7 @@ public class ChatSessionManager {
 				_activeOwner = owner;
 				_activeWritable = writable;
 				if (_changedElsewhere.remove(sessionId)) {
-					// What the session's metadata says is read afresh with it.
+					// What the session stores is read afresh with it.
 					disposeSessionState(_sessions.remove(sessionId));
 					SessionState reloaded = loadFromDatabase(sessionId, owner);
 					_sessions.put(sessionId, reloaded);
@@ -713,7 +717,7 @@ public class ChatSessionManager {
 				return true;
 			}
 
-			// Snapshot the outgoing session's metadata under the lock; the actual KB write
+			// Snapshot the outgoing session's settings under the lock; the actual KB write
 			// happens after the lock is released (see persistOutsideLock).
 			outgoing = preparePersist();
 
@@ -820,28 +824,61 @@ public class ChatSessionManager {
 	private SessionState loadFromDatabase(String sessionId, Person owner) {
 		ConversationMemory memory = createDefaultMemory();
 		ConversationLog convLog = new ConversationLog();
-		String metadataJson = null;
+		AgentSession stored = null;
 
 		try {
 			TLObject session = ChatHistoryService.findAccessibleSession(sessionId, owner, SimpleBoundCommandGroup.READ);
-			if (session != null) {
-				String json = ChatHistoryService.loadConversationJson(session);
+			if (session instanceof AgentSession chat) {
+				String json = ChatHistoryService.loadConversationJson(chat);
 				if (json != null && !json.isEmpty()) {
 					convLog = ConversationLogSerializer.fromJson(json);
 					InterruptedTranscript.endInterruptedSubagents(convLog, PROCESS_START);
 					ConversationLogReplay.rebuildMemory(convLog, memory.conversation());
 				}
-				metadataJson = ChatHistoryService.getMetadataJson(session);
+				stored = chat;
 			}
 		} catch (Exception ex) {
 			Logger.error("Failed to load session " + sessionId + ": " + ex.getMessage(), ex,
 				ChatSessionManager.class);
 		}
 
-		SessionState newState =
-			new SessionState(sessionId, owner, memory, convLog, DtoMapper.loadTaskStore(metadataJson));
-		DtoMapper.loadMetadata(metadataJson, newState);
+		SessionState newState = new SessionState(sessionId, owner, memory, convLog, restoreTasks(stored));
+		if (stored != null) {
+			loadSettings(stored, newState);
+		}
 		return newState;
+	}
+
+	/** The plan of the given chat, as its tasks say; an empty one when it cannot be read. */
+	private static TaskStore restoreTasks(AgentSession session) {
+		try {
+			return AgentTaskMirror.restore(session);
+		} catch (RuntimeException ex) {
+			Logger.error("Failed to restore the plan of a chat: " + ex.getMessage(), ex, ChatSessionManager.class);
+			return new TaskStore();
+		}
+	}
+
+	/**
+	 * Loads what the given chat stores into its state: approval mode, approved tools, loaded skills,
+	 * effort, and the tokens its recorded runs spent.
+	 */
+	private static void loadSettings(AgentSession session, ChatState chat) {
+		try {
+			chat.setApprovalMode(AgentExecutionStore.approvalModeOf(session));
+			SessionSettings settings = AgentExecutionStore.settingsOf(session);
+			chat.loadApprovedTools(settings.approvedTools());
+			chat.loadLoadedSkills(new LinkedHashSet<>(settings.loadedSkills()));
+			chat.setEffort(settings.effort());
+			chat.setTokenUsage(ChatHistoryService.tokenUsage(session));
+		} catch (RuntimeException ex) {
+			Logger.error("Failed to load the settings of a chat: " + ex.getMessage(), ex, ChatSessionManager.class);
+		}
+	}
+
+	/** The settings of the given chat a window writes back. */
+	private static SessionSettings settingsOf(ChatState chat) {
+		return new SessionSettings(chat.effort(), chat.approvedTools(), List.copyOf(chat.loadedSkills()));
 	}
 
 	/**
@@ -883,12 +920,12 @@ public class ChatSessionManager {
 	}
 
 	/**
-	 * Persists the active session's metadata to the database.
+	 * Persists the settings of the active chat to the database.
 	 *
 	 * <p>
-	 * The conversation itself is persisted per run by the agent runner (one transcript per
-	 * execution); only the session-level metadata bag (approved tools, approval mode, tasks,
-	 * loaded skills) is written here.
+	 * The conversation itself is persisted per run by the agent runner, the plan by the run's
+	 * {@link AgentTaskMirror}, and the approval mode by the switch alone; only the settings a window
+	 * changes - approved tools, loaded skills, effort - are written here, each only when it changed.
 	 * </p>
 	 */
 	public void persistActiveSession() {
@@ -900,7 +937,7 @@ public class ChatSessionManager {
 	}
 
 	/**
-	 * Persists the metadata of the given chat, whether or not this window still shows it.
+	 * Persists the settings of the given chat, whether or not this window still shows it.
 	 *
 	 * <p>
 	 * What a run writes when it ends: the state of its own chat, never the one the window has
@@ -914,7 +951,7 @@ public class ChatSessionManager {
 		if (chat == null || chat.sessionId() == null) {
 			return;
 		}
-		persistOutsideLock(new PersistJob(chat.sessionId(), DtoMapper.serializeMetadata(chat), chat.owner()));
+		persistOutsideLock(new PersistJob(chat.sessionId(), settingsOf(chat), chat.owner()));
 	}
 
 	/**
@@ -926,10 +963,10 @@ public class ChatSessionManager {
 	 * session.
 	 * </p>
 	 */
-	private record PersistJob(String sessionId, String metadataJson, Person owner) {}
+	private record PersistJob(String sessionId, SessionSettings settings, Person owner) {}
 
 	/**
-	 * Computes the active session's persistable metadata. Must be called under {@link #_lock}.
+	 * Computes the active session's persistable settings. Must be called under {@link #_lock}.
 	 */
 	private PersistJob preparePersist() {
 		String sessionId = _activeSessionId;
@@ -940,7 +977,7 @@ public class ChatSessionManager {
 		if (state == null) {
 			return null;
 		}
-		return new PersistJob(sessionId, DtoMapper.serializeMetadata(state), _activeOwner);
+		return new PersistJob(sessionId, settingsOf(state), _activeOwner);
 	}
 
 	/**
@@ -957,10 +994,8 @@ public class ChatSessionManager {
 			// A window of an account that may only read the chat stores nothing on it.
 			TLObject session =
 				ChatHistoryService.findAccessibleSession(job.sessionId(), job.owner(), SimpleBoundCommandGroup.WRITE);
-			if (session != null && job.metadataJson() != null) {
-				// The approval mode is the one value the switch alone writes (#658).
-				ChatHistoryService.updateMetadata(session,
-					stored -> DtoMapper.keepStoredApprovalMode(stored, job.metadataJson()));
+			if (session != null) {
+				ChatHistoryService.saveSettings(session, job.settings());
 			}
 		} catch (Exception ex) {
 			Logger.error("Failed to persist session " + job.sessionId() + ": " + ex.getMessage(), ex,

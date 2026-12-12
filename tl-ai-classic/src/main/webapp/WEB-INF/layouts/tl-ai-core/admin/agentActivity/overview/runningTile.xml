@@ -68,9 +68,6 @@
 					<column name="cancelRequested"
 						columnWidth="180px"
 					/>
-					<column name="transcript"
-						visibility="excluded"
-					/>
 					<column name="transcriptHtml"
 						visibility="excluded"
 					/>

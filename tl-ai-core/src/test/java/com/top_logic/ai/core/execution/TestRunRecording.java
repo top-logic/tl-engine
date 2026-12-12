@@ -30,7 +30,6 @@ import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
-import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -272,14 +271,12 @@ public class TestRunRecording extends BasicTestCase {
 		return AgentExecutionStore.getInstance().findExecutionByRunId(runId);
 	}
 
-	/** The only turn of the session, read back from its recorded transcripts. */
+	/** The only turn of the session, read back from the recorded turns of its run. */
 	private static Turn onlyTurnOf(AgentSession session) {
 		HistoryUtils.updateSessionRevision();
 		List<AgentExecution> executions = AgentExecutionStore.getInstance().executionsOf(session);
 		assertEquals(1, executions.size());
-		String transcript = executions.get(0).getTranscript();
-		assertNotNull("The row must hold a transcript.", transcript);
-		List<Turn> turns = ConversationLogSerializer.fromJson(transcript).turns();
+		List<Turn> turns = RecordedTurns.of(executions.get(0));
 		assertEquals(1, turns.size());
 		return turns.get(0);
 	}

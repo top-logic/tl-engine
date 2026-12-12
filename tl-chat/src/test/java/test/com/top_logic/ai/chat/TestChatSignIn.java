@@ -89,6 +89,7 @@ import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.InteractionState;
 import com.top_logic.ai.core.execution.model.InteractionType;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.execution.model.Turn;
 import com.top_logic.ai.core.mcp.HttpMcpTransport;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.mcp.McpSignInServlet;
@@ -659,9 +660,10 @@ public class TestChatSignIn extends BasicTestCase {
 		assertNotNull("The run was recorded.", runId);
 		AgentExecution execution = AgentExecutionStore.getInstance().findExecutionByRunId(runId);
 		assertNotNull("The run was recorded.", execution);
-		assertNotNull("The run has a transcript.", execution.getTranscript());
-		assertTrue("The transcript holds the call of the sign-in.",
-			execution.getTranscript().contains(signInTool.name()));
+		List<Turn> turns = AgentExecutionStore.getInstance().turnsOf(execution);
+		assertFalse("The run has recorded turns.", turns.isEmpty());
+		assertTrue("A turn holds the call of the sign-in.",
+			turns.stream().anyMatch(turn -> turn.getContent() != null && turn.getContent().contains(signInTool.name())));
 		List<InteractionRequest> requests = interactionsOf(execution);
 		assertEquals("The sign-in is recorded as one request.", 1, requests.size());
 		InteractionRequest request = requests.get(0);

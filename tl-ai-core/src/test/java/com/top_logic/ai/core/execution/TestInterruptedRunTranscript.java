@@ -49,6 +49,7 @@ import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.util.model.ModelService;
@@ -97,17 +98,17 @@ public class TestInterruptedRunTranscript extends BasicTestCase {
 		tools.register(tool("create", ToolMode.DATA_WRITE));
 		tools.freeze();
 
-		List<String> checkpoints = new ArrayList<>();
-		List<String> swept = new ArrayList<>();
+		List<List<Turn>> checkpoints = new ArrayList<>();
+		List<List<Turn>> swept = new ArrayList<>();
 		List<String> status = new ArrayList<>();
 		ApprovalCallback restartWhileWaiting = request -> {
 			String runId = runIdOf(session);
-			checkpoints.add(reread(runId).getTranscript());
+			checkpoints.add(RecordedTurns.of(reread(runId)));
 
 			// What the next boot does. A cut-off in the future: every run of "this process" is old.
 			store.failOrphanedRunningExecutions(new Date(System.currentTimeMillis() + 60_000));
 			AgentExecution row = reread(runId);
-			swept.add(row.getTranscript());
+			swept.add(RecordedTurns.of(row));
 			status.add(row.getStatus().getName());
 			return new ApprovalResult.Rejected("", null);
 		};
@@ -148,11 +149,11 @@ public class TestInterruptedRunTranscript extends BasicTestCase {
 	}
 
 	/**
-	 * A subagent's part changes in the transcript of a run still going only through that run's own
-	 * final transcript: its checkpoint is not parsed and rewritten per change. Once the run has ended,
-	 * the change is written into its transcript.
+	 * A subagent's part changes in the turns of a run still going only through that run's own final
+	 * turns: its checkpoint is not parsed and rewritten per change. Once the run has ended, the
+	 * change is written into its turns.
 	 */
-	public void testTheSubagentPartOfAnOpenRunIsLeftToItsFinalTranscript() {
+	public void testTheSubagentPartOfAnOpenRunIsLeftToItsFinalTurns() {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentSession session = store.createSession(SessionKind.CHAT, null, "subagent-part-open-lead");
 		AgentExecution lead = store.beginExecution(session, "lead-open-" + System.nanoTime(), "lead", MODEL,
@@ -161,22 +162,22 @@ public class TestInterruptedRunTranscript extends BasicTestCase {
 		ConversationLogListener listener = new ConversationLogListener(log);
 		log.startTurn();
 		listener.recordSubagentStarted("sa-1", "researcher", "find X", "call-1", true, lead);
-		String queued = ConversationLogSerializer.toJson(log.turns());
-		store.checkpointTranscript(lead, () -> queued);
+		List<PersistedTurn> queued = ConversationLogSerializer.toDtos(log.turns());
+		store.checkpointTurns(lead, () -> queued);
 
 		listener.recordSubagentRunning("sa-1");
 		assertEquals("The checkpoint of the open run is not rewritten.", Part.SubagentStatus.QUEUED,
-			subagentIn(reread(lead.getRunId()).getTranscript()).status());
+			subagentIn(RecordedTurns.of(reread(lead.getRunId()))).status());
 
-		store.finishExecutionWithLatestTranscript(lead, ExecutionStatus.COMPLETE, null, null, TokenUsage.EMPTY,
-			null, () -> ConversationLogSerializer.toJson(log.turns()), null);
-		assertEquals("The run's final transcript carries the part as it is now.", Part.SubagentStatus.RUNNING,
-			subagentIn(reread(lead.getRunId()).getTranscript()).status());
+		store.finishExecutionWithLatestTurns(lead, ExecutionStatus.COMPLETE, null, null, TokenUsage.EMPTY,
+			null, () -> ConversationLogSerializer.toDtos(log.turns()), null);
+		assertEquals("The run's final turns carry the part as it is now.", Part.SubagentStatus.RUNNING,
+			subagentIn(RecordedTurns.of(reread(lead.getRunId()))).status());
 
 		listener.recordSubagentCompleted("sa-1",
 			new SubagentResult("X is 42.", TokenUsage.EMPTY, 10L, 1, StopReason.COMPLETE), "run-1");
-		Part.SubagentPart ended = subagentIn(reread(lead.getRunId()).getTranscript());
-		assertEquals("A subagent that outlives the run is written into its transcript.", Part.SubagentStatus.DONE, ended.status());
+		Part.SubagentPart ended = subagentIn(RecordedTurns.of(reread(lead.getRunId())));
+		assertEquals("A subagent that outlives the run is written into its turns.", Part.SubagentStatus.DONE, ended.status());
 		assertEquals("run-1", ended.childRunId());
 	}
 
@@ -194,19 +195,19 @@ public class TestInterruptedRunTranscript extends BasicTestCase {
 		ConversationLogListener listener = new ConversationLogListener(log);
 		log.startTurn();
 		listener.recordSubagentStarted("sa-1", "researcher", "find X", "call-1", true, lead);
-		String queued = ConversationLogSerializer.toJson(log.turns());
-		store.checkpointTranscript(lead, () -> queued);
+		List<PersistedTurn> queued = ConversationLogSerializer.toDtos(log.turns());
+		store.checkpointTurns(lead, () -> queued);
 		listener.recordSubagentRunning("sa-1");
 
 		// What the next boot does. A cut-off in the future: every run of "this process" is old.
 		store.failOrphanedRunningExecutions(new Date(System.currentTimeMillis() + 60_000));
 
-		Part.SubagentPart closed = subagentIn(reread(lead.getRunId()).getTranscript());
+		Part.SubagentPart closed = subagentIn(RecordedTurns.of(reread(lead.getRunId())));
 		assertEquals(Part.SubagentStatus.FAILED, closed.status());
 	}
 
-	private static Part.SubagentPart subagentIn(String transcript) {
-		return only(onlyTurn(transcript), Part.SubagentPart.class);
+	private static Part.SubagentPart subagentIn(List<Turn> turns) {
+		return only(onlyTurn(turns), Part.SubagentPart.class);
 	}
 
 	private static String runIdOf(AgentSession session) {
@@ -225,10 +226,8 @@ public class TestInterruptedRunTranscript extends BasicTestCase {
 		return AgentExecutionStore.getInstance().findExecutionByRunId(runId);
 	}
 
-	private static Turn onlyTurn(String transcript) {
-		assertNotNull("The row must hold a transcript", transcript);
-		List<Turn> turns = ConversationLogSerializer.fromJson(transcript).turns();
-		assertEquals(1, turns.size());
+	private static Turn onlyTurn(List<Turn> turns) {
+		assertEquals("The run must hold one turn", 1, turns.size());
 		return turns.get(0);
 	}
 

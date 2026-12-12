@@ -76,6 +76,18 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey TABLE_REMOVE_SELECTED_ROWS;
 
 	/**
+	 * @en Transfer values
+	 * @tooltip Shows a button in each editable cell that sets the value of the cell in the same
+	 *          column of the selected rows. Several rows can be selected while the mode is on.
+	 */
+	public static ResKey TABLE_TRANSFER_VALUES;
+
+	/**
+	 * @en {0} cells set, {1} skipped.
+	 */
+	public static ResKey2 TABLE_VALUES_TRANSFERRED__SET_SKIPPED;
+
+	/**
 	 * @en Save row
 	 * @tooltip Saves the changes of the edited row.
 	 */

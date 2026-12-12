@@ -92,7 +92,7 @@ const MODIFIERS = {
   'tl-field': new Set(['multiline', 'preformatted']), // Fehler, Warnung, Schreibschutz sind Attribute bzw. ein anderes Element.
   'tl-field-group': new Set([]),
   'tl-field-value': new Set(['multiline', 'preformatted']),
-  'tl-checkbox': new Set(['switch']),
+  'tl-checkbox': new Set(['switch', 'outlined']), // Umrandet: angekreuzt und gemischt ohne Fläche (#30811).
   'tl-radio': new Set([]),
   'tl-choice': new Set([]),
   'tl-choice-group': new Set(['vertical']), // Untereinander (TLChoiceGroup, #29654).

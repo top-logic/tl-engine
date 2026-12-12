@@ -35,4 +35,7 @@ public class Icons extends IconsBase {
 	@DefaultValue("css:fas fa-plus")
 	public static ThemeImage COMPOSITION_TABLE_ADD;
 
+	@DefaultValue("css:fas fa-copy")
+	public static ThemeImage TABLE_TRANSFER_VALUES;
+
 }

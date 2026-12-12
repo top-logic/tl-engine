@@ -758,6 +758,9 @@
 										<field attribute="contactEmail"/>
 										<field attribute="json"/>
 										<field attribute="image"/>
+										<field attribute="binaryInline"/>
+										<field attribute="binaryRef"/>
+										<field attribute="binaryHybrid"/>
 										<field attribute="pictures"/>
 										<field attribute="gallery"/>
 										<field attribute="attachments"/>

@@ -109,6 +109,31 @@
 				<attribute name="assignee">
 					<ref id="10"/>
 				</attribute>
+				<attribute name="tasks">
+					<object id="41"
+						type="tl.demo.projectManagement:Task"
+					>
+						<attribute name="name"
+							value="Feldzuordnung abstimmen"
+						/>
+						<attribute name="subtasks">
+							<object id="42"
+								type="tl.demo.projectManagement:Task"
+							>
+								<attribute name="name"
+									value="Zuordnungstabelle der Lagerorte pflegen"
+								/>
+							</object>
+						</attribute>
+					</object>
+					<object id="43"
+						type="tl.demo.projectManagement:Task"
+					>
+						<attribute name="name"
+							value="Fehlerprotokoll einrichten"
+						/>
+					</object>
+				</attribute>
 			</object>
 			<object id="8"
 				type="tl.demo.projectManagement:Ticket"

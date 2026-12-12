@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.execution;
 
 import java.util.Date;
+import java.util.List;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -20,6 +21,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.Turn;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.util.model.ModelService;
 
@@ -128,24 +130,30 @@ public class TestOrphanedRunReaper extends BasicTestCase {
 	}
 
 	/**
-	 * A checkpoint that reaches the writer after the run ended does not replace the final
-	 * transcript (#598): the checkpoint is what a running run leaves behind, the final transcript
-	 * what it said.
+	 * A checkpoint that reaches the writer after the run ended does not replace the final turns
+	 * (#598): the checkpoint is what a running run leaves behind, the final turns what it said.
 	 */
-	public void testCheckpointNeverOverwritesTheFinalTranscript() {
+	public void testCheckpointNeverOverwritesTheFinalTurns() {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentSession session = store.createSession(SessionKind.CHAT, null, "reaper-checkpoint");
 		store.beginExecution(session, "run-checkpoint", "orchestrator", "test-model", null, null);
 
 		AgentExecution row = reread("run-checkpoint");
-		assertTrue(store.checkpointTranscript(row, () -> "{\"turns\":[]}"));
-		store.finishExecution(row, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, null, "final");
-		assertEquals("final", reread("run-checkpoint").getTranscript());
+		assertTrue(store.checkpointTurns(row, () -> RecordedTurns.answering("Q", "checkpoint")));
+		store.finishExecution(row, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, null, RecordedTurns.answering("Q", "final"));
+		assertEquals("final", answerOf(reread("run-checkpoint")));
 
-		assertTrue(store.checkpointTranscript(row, () -> "late"));
+		assertTrue(store.checkpointTurns(row, () -> RecordedTurns.answering("Q", "late")));
 		// Any write waits for the writer, which carries out the queued checkpoint first.
 		store.failOrphanedRunningExecutions(new Date(0));
-		assertEquals("final", reread("run-checkpoint").getTranscript());
+		assertEquals("final", answerOf(reread("run-checkpoint")));
+	}
+
+	/** The answer the one recorded turn of the given run holds. */
+	private static String answerOf(AgentExecution execution) {
+		List<Turn> turns = AgentExecutionStore.getInstance().turnsOf(execution);
+		assertEquals(1, turns.size());
+		return turns.get(0).getAnswer();
 	}
 
 	/**

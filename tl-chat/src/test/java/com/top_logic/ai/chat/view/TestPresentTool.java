@@ -83,6 +83,12 @@ public class TestPresentTool extends BasicTestCase {
 	/** A children function a model would write: the account a chat belongs to. */
 	private static final String OWNER = "s -> $s.get(`tl.ai.execution:AgentSession#owner`)";
 
+	/** The type of the fixture's top-level objects. */
+	private static final String SESSION_TYPE = "tl.ai.execution:AgentSession";
+
+	/** The type of the fixture's children. */
+	private static final String PERSON_TYPE = "tl.accounts:Person";
+
 	/** The channel the fixture's page offers. */
 	private static final String PANE = "paneObject";
 
@@ -283,7 +289,7 @@ public class TestPresentTool extends BasicTestCase {
 		withWindow();
 		allow();
 
-		String result = _tool.present(null, List.of(tid(first)), null, null, null, null, PANE, context(new NoReadSecurity()));
+		String result = _tool.present(null, List.of(tid(first)), null, null, null, null, null, PANE, context(new NoReadSecurity()));
 
 		assertSays("Nothing was presented", result);
 		assertSays("not found", result);
@@ -372,7 +378,7 @@ public class TestPresentTool extends BasicTestCase {
 
 		assertSays("the query failed", present("all(`no.such:Type`)"));
 		assertSays("the query returned a number", present(PERSONS + ".size()"));
-		assertSays("either 'query' or 'ids'", _tool.present(PERSONS, List.of(tid(first)), null, null, null, null, "",
+		assertSays("either 'query' or 'ids'", _tool.present(PERSONS, List.of(tid(first)), null, null, null, null, null, "",
 			context(ModelSecurity.UNCHECKED)));
 		assertEquals(List.of(), _written);
 	}
@@ -383,7 +389,7 @@ public class TestPresentTool extends BasicTestCase {
 		allow();
 
 		assertSays("a FORM shows exactly one object", _tool.present(null, List.of(tid(first), tid(second)),
-			PresentAs.FORM, null, null, null, "", context(ModelSecurity.UNCHECKED)));
+			PresentAs.FORM, null, null, null, null, "", context(ModelSecurity.UNCHECKED)));
 		assertEquals(List.of(), _written);
 	}
 
@@ -454,7 +460,7 @@ public class TestPresentTool extends BasicTestCase {
 		allow();
 
 		String result = _tool.present("list({\"label\": \"Jan\", \"planned\": 5, \"actual\": 3}, "
-			+ "{\"label\": \"Feb\", \"planned\": 4, \"actual\": 6})", null, PresentAs.TABLE, null, null,
+			+ "{\"label\": \"Feb\", \"planned\": 4, \"actual\": 6})", null, PresentAs.TABLE, null, null, null,
 			"Plan und Ist", "", context(ModelSecurity.UNCHECKED));
 
 		assertSays("The user now sees a table of 2 labels in 2 series:", result);
@@ -490,13 +496,13 @@ public class TestPresentTool extends BasicTestCase {
 		allow();
 		ToolContext run = context(ModelSecurity.UNCHECKED);
 
-		assertSays("a FORM shows one object", _tool.present("{\"a\": 1}", null, PresentAs.FORM, null, null, null, "", run));
+		assertSays("a FORM shows one object", _tool.present("{\"a\": 1}", null, PresentAs.FORM, null, null, null, null, "", run));
 		assertSays("'label' and 'value' are functions of one object", _tool.present("{\"a\": 1}", null,
-			PresentAs.CHART, new ChartSpec(ChartKind.BAR, "x -> $x", "x -> 1"), null, null, "", run));
+			PresentAs.CHART, new ChartSpec(ChartKind.BAR, "x -> $x", "x -> 1"), null, null, null, "", run));
 		assertSays("The value for 'a' is the text 'x', not a number", present("{\"a\": \"x\"}"));
 		assertSays("the query returned a list containing a number", present("list(1, {\"a\": 1})"));
 		assertSays("a TABLE shows a label and numbers per row", _tool.present("{'type': 'scatter', 'data':"
-			+ " {'datasets': list({'data': list({'x': 1, 'y': 2})})}}", null, PresentAs.TABLE, null, null, null, "", run));
+			+ " {'datasets': list({'data': list({'x': 1, 'y': 2})})}}", null, PresentAs.TABLE, null, null, null, null, "", run));
 		assertEquals(List.of(), _written);
 	}
 
@@ -518,7 +524,7 @@ public class TestPresentTool extends BasicTestCase {
 		try {
 			present("{\"Open\": 3, \"Closed\": 5}");
 			input.set(_channel.get());
-			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, null, "",
+			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, null, null, "",
 				context(ModelSecurity.UNCHECKED));
 			input.set(_channel.get());
 
@@ -548,7 +554,7 @@ public class TestPresentTool extends BasicTestCase {
 			present("{\"Open\": 3, \"Closed\": 5}");
 			Object chart = _channel.get();
 			input.set(chart);
-			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, null, "",
+			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, null, null, "",
 				context(ModelSecurity.UNCHECKED));
 			input.set(_channel.get());
 			assertEquals(2, steps(control).size());
@@ -612,7 +618,30 @@ public class TestPresentTool extends BasicTestCase {
 		assertSays("The children function returned a number", tree(PresentAs.TREE_TABLE, "s -> 1", run));
 		assertSays("the children function does not compile", tree(PresentAs.TREE_TABLE, "s -> $s.(", run));
 		assertSays("a TREE_TABLE shows objects and their children", _tool.present("{\"a\": 1}", null,
-			PresentAs.TREE_TABLE, null, OWNER, null, "", run));
+			PresentAs.TREE_TABLE, null, OWNER, null, null, "", run));
+		assertEquals(List.of(), _written);
+	}
+
+	/**
+	 * The types the agent names for the levels of a tree table reach the page, whose column selection
+	 * offers their attributes; a name that is no class, and types for anything but a tree table, are
+	 * refused.
+	 */
+	public void testATreeTableNamesTheTypesOfItsLevels() throws Exception {
+		withWindow();
+		allow();
+		ToolContext run = context(ModelSecurity.UNCHECKED);
+
+		assertSays("a tree table of 1 top-level object",
+			treeOf(PresentAs.TREE_TABLE, List.of(SESSION_TYPE, PERSON_TYPE, SESSION_TYPE), run));
+		Presentation shown = (Presentation) _channel.get();
+		assertEquals(List.of(first.tType(), user.tType()), shown.types());
+
+		_written.clear();
+		assertSays("there is no type 'my.module:Nothing'", treeOf(PresentAs.TREE_TABLE, List.of("my.module:Nothing"), run));
+		assertSays("'tl.core:String' in 'types' is no class", treeOf(PresentAs.TREE_TABLE, List.of("tl.core:String"), run));
+		assertSays("'types' is for as=TREE_TABLE only", _tool.present(null, List.of(tid(first)), PresentAs.TABLE, null,
+			null, List.of(SESSION_TYPE), null, "", run));
 		assertEquals(List.of(), _written);
 	}
 
@@ -647,6 +676,12 @@ public class TestPresentTool extends BasicTestCase {
 			List<Map<String, Object>> steps = pane.state();
 			assertEquals(1, steps.size());
 			assertEquals("tree_table", steps.get(0).get("kind"));
+
+			// With the types of its levels named, the tree table offers their attributes.
+			treeOf(PresentAs.TREE_TABLE, List.of(SESSION_TYPE, PERSON_TYPE), context(ModelSecurity.UNCHECKED));
+			input.set(_channel.get());
+			assertEquals("tree_table", pane.state().get(pane.state().size() - 1).get("kind"));
+			assertEquals(2, pane.state().size());
 
 			PaneTreeChildren children = new PaneTreeChildren();
 			InputValues inputs = InputValues.of(List.of(PaneTreeChildren.PRESENTATION), new Object[] { presented });
@@ -687,20 +722,24 @@ public class TestPresentTool extends BasicTestCase {
 	}
 
 	private String present(List<String> ids, String channel) {
-		return _tool.present(null, ids, null, null, null, null, channel, context(ModelSecurity.UNCHECKED));
+		return _tool.present(null, ids, null, null, null, null, null, channel, context(ModelSecurity.UNCHECKED));
 	}
 
 	private String present(String query) {
-		return _tool.present(query, null, null, null, null, null, "", context(ModelSecurity.UNCHECKED));
+		return _tool.present(query, null, null, null, null, null, null, "", context(ModelSecurity.UNCHECKED));
 	}
 
 	private String chart(ChartSpec spec) {
-		return _tool.present(null, List.of(tid(first), tid(second)), PresentAs.CHART, spec, null, null, "",
+		return _tool.present(null, List.of(tid(first), tid(second)), PresentAs.CHART, spec, null, null, null, "",
 			context(ModelSecurity.UNCHECKED));
 	}
 
+	private String treeOf(PresentAs as, List<String> types, ToolContext run) {
+		return _tool.present(null, List.of(tid(first)), as, null, OWNER, types, null, "", run);
+	}
+
 	private String tree(PresentAs as, String children, ToolContext run) {
-		return _tool.present(null, List.of(tid(first)), as, null, children, null, "", run);
+		return _tool.present(null, List.of(tid(first)), as, null, children, null, null, "", run);
 	}
 
 	private static ToolContext context(ModelSecurity security) {

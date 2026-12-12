@@ -10,7 +10,11 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLType;
+import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.script.QueryLanguage;
@@ -82,14 +86,16 @@ public final class Presentation {
 
 	private final ReadFilter _readFilter;
 
+	private final List<TLClass> _types;
+
 	private Presentation(PresentAs as, List<TLObject> objects, String title, String query, ChartSpec chart,
 			QueryExecutor labelFunction, QueryExecutor valueFunction, ChartData data) {
-		this(as, objects, title, query, chart, labelFunction, valueFunction, data, null, null, null);
+		this(as, objects, title, query, chart, labelFunction, valueFunction, data, null, null, null, List.of());
 	}
 
 	private Presentation(PresentAs as, List<TLObject> objects, String title, String query, ChartSpec chart,
 			QueryExecutor labelFunction, QueryExecutor valueFunction, ChartData data, String childrenSource,
-			QueryExecutor childrenFunction, ReadFilter readFilter) {
+			QueryExecutor childrenFunction, ReadFilter readFilter, List<TLClass> types) {
 		_as = as;
 		_objects = List.copyOf(objects);
 		_title = title;
@@ -101,6 +107,7 @@ public final class Presentation {
 		_childrenSource = childrenSource;
 		_childrenFunction = childrenFunction;
 		_readFilter = readFilter;
+		_types = List.copyOf(types);
 	}
 
 	/**
@@ -156,6 +163,9 @@ public final class Presentation {
 	 *        The top-level objects, readable by the user the page belongs to.
 	 * @param children
 	 *        TL-Script function of one object computing its children.
+	 * @param types
+	 *        Qualified names of the types of the objects on every level of the tree, whose attributes
+	 *        the page offers as columns; empty to let the page decide from the objects it shows first.
 	 * @param readFilter
 	 *        The rights of the user the page belongs to, which every child list is reduced to.
 	 * @param title
@@ -163,11 +173,11 @@ public final class Presentation {
 	 * @param query
 	 *        The expression that found the objects, or {@code null} when they were named by id.
 	 * @throws IllegalArgumentException
-	 *         If the children function does not compile or would change something; the message says
-	 *         why, for the model.
+	 *         If the children function does not compile or would change something, or a type is no
+	 *         class of the model; the message says why, for the model.
 	 */
-	public static Presentation tree(List<TLObject> objects, String children, ReadFilter readFilter, String title,
-			String query) {
+	public static Presentation tree(List<TLObject> objects, String children, List<String> types,
+			ReadFilter readFilter, String title, String query) {
 		if (children == null || children.isBlank()) {
 			throw new IllegalArgumentException("a TREE_TABLE needs 'children', a TL-Script function of one object"
 				+ " computing its children, e.g. n -> $n.get(`module:Type#children`).");
@@ -182,7 +192,30 @@ public final class Presentation {
 				+ QueryLanguage.withReadingHelp(ex.getMessage()), ex);
 		}
 		return new Presentation(PresentAs.TREE_TABLE, objects, title, query, null, null, null, null,
-			children.trim(), function, readFilter);
+			children.trim(), function, readFilter, classes(types));
+	}
+
+	/** The classes of the given qualified names, each once, in the order they were named. */
+	private static List<TLClass> classes(List<String> names) {
+		LinkedHashSet<TLClass> result = new LinkedHashSet<>();
+		for (String name : names) {
+			if (name == null || name.isBlank()) {
+				continue;
+			}
+			TLType type;
+			try {
+				type = TLModelUtil.findType(name.trim());
+			} catch (TopLogicException ex) {
+				throw new IllegalArgumentException("there is no type '" + name.trim() + "' for 'types'. Pass the"
+					+ " qualified names 'module:Type' as outlineModel or searchModel list them.", ex);
+			}
+			if (!(type instanceof TLClass tlClass)) {
+				throw new IllegalArgumentException("'" + name.trim() + "' in 'types' is no class of objects but a "
+					+ type.getModelKind().name().toLowerCase() + ".");
+			}
+			result.add(tlClass);
+		}
+		return List.copyOf(result);
 	}
 
 	/**
@@ -285,6 +318,14 @@ public final class Presentation {
 	 */
 	public String childrenFunction() {
 		return _childrenSource;
+	}
+
+	/**
+	 * The types of the objects on the levels of a {@link PresentAs#TREE_TABLE tree table}, as the
+	 * agent named them; empty when it named none, and for every other presentation.
+	 */
+	public List<TLClass> types() {
+		return _types;
 	}
 
 	/**

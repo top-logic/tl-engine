@@ -48,7 +48,7 @@ public class TestPresentToolDiscover extends BasicTestCase {
 		DiscoverScenario s = new DiscoverScenario();
 		Recorder tool = new Recorder();
 
-		String answer = tool.present(parts(s), null, PresentAs.TABLE, null, null, null, null, s.context());
+		String answer = tool.present(parts(s), null, PresentAs.TABLE, null, null, null, null, null, s.context());
 
 		assertEquals(answer, List.of(s._readable, s._discovered), tool.shown().objects());
 		assertNoSignOfHidden(s, answer);
@@ -62,7 +62,7 @@ public class TestPresentToolDiscover extends BasicTestCase {
 			"p -> $p.get(" + DiscoverScenario.attribute(DiscoverScenario.PART, DiscoverScenario.NAME) + ")",
 			"p -> 1");
 
-		String answer = tool.present(parts(s), null, PresentAs.CHART, chart, null, null, null, s.context());
+		String answer = tool.present(parts(s), null, PresentAs.CHART, chart, null, null, null, null, s.context());
 
 		List<Presentation.Point> points = tool.shown().points();
 		assertEquals(answer, List.of(s._readable, s._discovered),
@@ -82,7 +82,7 @@ public class TestPresentToolDiscover extends BasicTestCase {
 		Recorder tool = new Recorder();
 
 		String answer = tool.present(parts(s) + ".groupBy(p -> $p, g -> $g.size())", null, PresentAs.CHART,
-			null, null, null, null, s.context());
+			null, null, null, null, null, s.context());
 
 		ChartData data = tool.shown().chartData();
 		assertEquals(answer, 2, data.labels().size());
@@ -95,7 +95,7 @@ public class TestPresentToolDiscover extends BasicTestCase {
 		DiscoverScenario s = new DiscoverScenario();
 		Recorder tool = new Recorder();
 
-		String answer = tool.present(null, List.of(ReadFilter.idOf(s._discovered)), null, null, null, null, null,
+		String answer = tool.present(null, List.of(ReadFilter.idOf(s._discovered)), null, null, null, null, null, null,
 			s.context());
 
 		assertEquals(answer, PresentAs.FORM, tool.shown().as());
@@ -110,8 +110,8 @@ public class TestPresentToolDiscover extends BasicTestCase {
 		assertFalse(unknownId, hiddenId.equals(unknownId));
 
 		Recorder tool = new Recorder();
-		String hidden = tool.present(null, List.of(hiddenId), null, null, null, null, null, s.context());
-		String unknown = new Recorder().present(null, List.of(unknownId), null, null, null, null, null, s.context());
+		String hidden = tool.present(null, List.of(hiddenId), null, null, null, null, null, null, s.context());
+		String unknown = new Recorder().present(null, List.of(unknownId), null, null, null, null, null, null, s.context());
 
 		assertTrue(tool._delivered.isEmpty());
 		assertEquals(unknown.replace(unknownId, "<id>"), hidden.replace(hiddenId, "<id>"));

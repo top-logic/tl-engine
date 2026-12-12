@@ -110,6 +110,9 @@ public abstract class PresentTool {
 	 * @param children
 	 *        TL-Script function of one object computing its children, required for a
 	 *        {@link PresentAs#TREE_TABLE tree table} and refused for everything else.
+	 * @param types
+	 *        Qualified names of the types on the levels of a {@link PresentAs#TREE_TABLE tree table},
+	 *        whose attributes it offers as columns; refused for everything else.
 	 * @param title
 	 *        What to call the view, or {@code null}.
 	 * @param channel
@@ -161,6 +164,10 @@ public abstract class PresentTool {
 				+ "of different types tell them apart, e.g. n -> ifElse($n.instanceOf(`module:Order`), "
 				+ "$n.get(`module:Order#lines`), list()), list() being no children. The tree shows each row "
 				+ "by its label, plus the attributes the top levels share.", required = false) String children,
+			@P(value = "For as=TREE_TABLE: the qualified names of the types on all levels of the tree, e.g. "
+				+ "[\"module:Order\", \"module:OrderLine\"]. The user can then show any of their attributes "
+				+ "as a column, also of levels shown only when a row is opened. Omitted, the types of the "
+				+ "first two levels are taken.", required = false) List<String> types,
 			@P(value = "Short title of the view in the user's language, e.g. \"Umsatz pro Kunde\".",
 				required = false) String title,
 			@P(value = "Page channel to write. Omit it: only needed when the page offers several.",
@@ -179,6 +186,11 @@ public abstract class PresentTool {
 			return "Nothing was presented: 'children' is for as=TREE_TABLE only. Omit it for " + as + ".";
 		}
 		PresentAs requested = as == null && !childFunction.isEmpty() ? PresentAs.TREE_TABLE : as;
+		List<String> typeNames = cleaned(types);
+		if (!typeNames.isEmpty() && requested != PresentAs.TREE_TABLE) {
+			return "Nothing was presented: 'types' is for as=TREE_TABLE only. Omit it"
+				+ (requested == null ? "." : " for " + requested + ".");
+		}
 
 		ReadFilter readFilter = ReadFilter.of(context);
 		List<TLObject> objects;
@@ -245,7 +257,7 @@ public abstract class PresentTool {
 					points = presentation.points();
 					break;
 				case TREE_TABLE:
-					presentation = Presentation.tree(objects, childFunction, readFilter, heading, source);
+					presentation = Presentation.tree(objects, childFunction, typeNames, readFilter, heading, source);
 					// Tried on every top-level object before anything is shown, as a chart's functions
 					// are: the page opens these rows at once, and a function failing there is the
 					// model's error to correct, not an empty tree.
@@ -430,15 +442,15 @@ public abstract class PresentTool {
 		return value == null ? "" : value.trim();
 	}
 
-	/** The given ids without the blank ones, in the order they were named. */
-	private static List<String> cleaned(List<String> ids) {
-		if (ids == null) {
+	/** The given values without the blank ones, each once, in the order they were named. */
+	private static List<String> cleaned(List<String> values) {
+		if (values == null) {
 			return List.of();
 		}
 		Set<String> result = new LinkedHashSet<>();
-		for (String id : ids) {
-			if (id != null && !id.isBlank()) {
-				result.add(id.trim());
+		for (String value : values) {
+			if (value != null && !value.isBlank()) {
+				result.add(value.trim());
 			}
 		}
 		return new ArrayList<>(result);

@@ -98,6 +98,9 @@ const TLCodeEditor: React.FC<TLCellProps> = ({ controlId, state }) => {
   const [value, setValue] = useTLFieldValue();
   const language = (state.language as string) ?? 'plain';
   const readOnly = state.editable === false;
+  // At least the lines the field asks for; without them, the editor's default height.
+  const rows = typeof state.rows === 'number' ? state.rows : 0;
+  const style = rows > 0 ? { minHeight: `calc(${rows}lh + 2px)` } : undefined;
 
   const binding = useMemo(() => bindingFor(language), [language]);
 
@@ -116,6 +119,7 @@ const TLCodeEditor: React.FC<TLCellProps> = ({ controlId, state }) => {
       extraExtensions={binding.extras}
       onChange={setValue}
       className={rootClassName(state, cls)}
+      style={style}
       invalid={state.hasError === true}
       placeholder={readOnly ? undefined : (state.placeholder as string | undefined)}
       contentAttributes={{ id: inputId, ...labelProps }}

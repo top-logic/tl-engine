@@ -131,6 +131,11 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 	}
 
 	@Override
+	public boolean groupable() {
+		return _inner.groupable();
+	}
+
+	@Override
 	public boolean pinnedEnd() {
 		return _inner.pinnedEnd();
 	}

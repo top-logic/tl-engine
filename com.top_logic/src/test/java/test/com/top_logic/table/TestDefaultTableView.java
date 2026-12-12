@@ -509,7 +509,7 @@ public class TestDefaultTableView extends TestCase {
 
 	/** A table whose last column is an action column the user cannot decide about. */
 	private TableView<Person> newViewWithActionColumn() {
-		List<Column<Person, ?>> columns = new java.util.ArrayList<>(personColumns());
+		List<Column<Person, ?>> columns = new ArrayList<>(personColumns());
 		columns.add(DefaultColumn.<Person, Person> builder("_delete", row -> row)
 			.label(ResKey.text(""))
 			.selectable(false)
@@ -538,7 +538,7 @@ public class TestDefaultTableView extends TestCase {
 	}
 
 	public void testTrailingActionColumnStaysLast() {
-		List<Column<Person, ?>> columns = new java.util.ArrayList<>(personColumns());
+		List<Column<Person, ?>> columns = new ArrayList<>(personColumns());
 		columns.add(DefaultColumn.<Person, Person> builder("extra", row -> row).selectable(true).build());
 		columns.add(DefaultColumn.<Person, Person> builder("_delete", row -> row)
 			.label(ResKey.text(""))
@@ -830,6 +830,71 @@ public class TestDefaultTableView extends TestCase {
 		assertEquals(List.of(new SortColumn("age", false)), view.state().getSort());
 		assertEquals(List.of(), groupValues(view));
 		assertEquals(List.of("Bob", "Charlie", "alice"), names(view));
+	}
+
+	/**
+	 * The person columns and a column "code" the rows can be grouped by only where it is given as
+	 * groupable.
+	 */
+	private List<Column<Person, ?>> columnsWithCode(boolean codeGroupable) {
+		List<Column<Person, ?>> columns = new ArrayList<>(personColumns());
+		columns.add(DefaultColumn.<Person, String> builder("code", person -> "shared")
+			.groupable(codeGroupable)
+			.build());
+		return columns;
+	}
+
+	/**
+	 * Tests that a column that is not groupable is offered as such and that a grouping naming it
+	 * leaves the table as it is, while an ordinary column still groups.
+	 */
+	public void testNotGroupableColumn() {
+		List<Column<Person, ?>> columns = columnsWithCode(false);
+		TableView<Person> view = DefaultTableView.create(columns, new ListRowSource<>(people(), columns));
+
+		Map<String, Boolean> groupable = new java.util.HashMap<>();
+		for (ColumnOption option : view.columnOptions()) {
+			groupable.put(option.name(), Boolean.valueOf(option.groupable()));
+		}
+		assertEquals(Map.of("name", Boolean.TRUE, "age", Boolean.TRUE, "code", Boolean.FALSE), groupable);
+
+		view.group(new GroupSpec(List.of("code")));
+		assertEquals(GroupSpec.NONE, view.state().getGrouping());
+		assertEquals(List.of(), groupValues(view));
+
+		view.group(new GroupSpec(List.of("age")));
+		assertEquals(List.of(25, 30, 40), groupValues(view));
+
+		view.group(new GroupSpec(List.of("age", "code")));
+		assertEquals("The grouping naming the column is ignored as a whole.", new GroupSpec(List.of("age")),
+			view.state().getGrouping());
+		assertEquals(List.of(25, 30, 40), groupValues(view));
+	}
+
+	/**
+	 * Tests that a grouping by a column that is not groupable takes no effect where it comes from
+	 * the configuration or from the user's stored settings.
+	 */
+	public void testInitialAndStoredGroupingByNotGroupableColumnIgnored() {
+		List<Column<Person, ?>> columns = columnsWithCode(false);
+		TableViewState initial = DefaultTableView.initialState(columns, SortSpec.NONE, List.of());
+		initial.setGrouping(new GroupSpec(List.of("code")));
+		TableView<Person> configured =
+			new DefaultTableView<>(columns, new ListRowSource<>(people(), columns), initial);
+		assertEquals(GroupSpec.NONE, configured.state().getGrouping());
+		assertEquals(List.of(), groupValues(configured));
+
+		ViewStateStore store = new MapViewStateStore();
+		TableId id = new TableId("t-not-groupable");
+		List<Column<Person, ?>> groupableColumns = columnsWithCode(true);
+		TableView<Person> before =
+			DefaultTableView.create(groupableColumns, new ListRowSource<>(people(), groupableColumns), store, id);
+		before.group(new GroupSpec(List.of("code")));
+		assertEquals(List.of("shared"), groupValues(before));
+
+		TableView<Person> restored = DefaultTableView.create(columns, new ListRowSource<>(people(), columns), store, id);
+		assertEquals(GroupSpec.NONE, restored.state().getGrouping());
+		assertEquals(List.of(), groupValues(restored));
 	}
 
 	/**

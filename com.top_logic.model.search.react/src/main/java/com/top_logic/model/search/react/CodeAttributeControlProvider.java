@@ -6,7 +6,6 @@
 package com.top_logic.model.search.react;
 
 import java.text.Format;
-import java.text.ParsePosition;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -17,13 +16,14 @@ import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.TypeSpec;
+import com.top_logic.element.meta.form.fieldprovider.format.ConfigurationFormatProvider;
 import com.top_logic.element.meta.form.fieldprovider.format.FormatProvider;
+import com.top_logic.layout.form.model.DescriptiveParsePosition;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.codeedit.CodeEditorControlProvider;
@@ -53,10 +53,15 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
- * An attribute whose value is no text - a JSON structure, say - is edited as the text its
- * {@link Config#getFormat() format} writes. The entered text is read back by the same format; a
- * text that cannot be read is reported on the field as an input error and leaves the stored value
- * untouched.
+ * An attribute whose value is no text - a JSON structure, a compiled template, say - is edited as
+ * the text its {@link Config#getFormat() format} writes. The entered text is read back by the same
+ * format; a text that cannot be read is reported on the field as an input error, with the
+ * description the format gives of the problem, and leaves the stored value untouched.
+ * </p>
+ *
+ * <p>
+ * The editor shows at least as many lines as the {@link FieldSpec#getMultilineRows() multi-line
+ * annotation} of the attribute asks for.
  * </p>
  *
  * @implNote The editor is {@link #isLarge(FieldSpec) large}: where it has no room, the first line
@@ -65,7 +70,8 @@ import com.top_logic.util.error.TopLogicException;
 @Label("Source code editor for the annotated language")
 @InApp
 @TargetType(value = TLTypeKind.CUSTOM, name = { CodeAttributeControlProvider.CODE_TYPE,
-	CodeAttributeControlProvider.JSON_TYPE })
+	CodeAttributeControlProvider.JSON_TYPE, CodeAttributeControlProvider.TEMPLATE_TYPE,
+	EvaluatedHtmlControlProvider.REPORT_TYPE })
 public class CodeAttributeControlProvider
 		extends AbstractConfiguredInstance<CodeAttributeControlProvider.Config<?>>
 		implements ReactFieldControlProvider {
@@ -75,6 +81,9 @@ public class CodeAttributeControlProvider
 
 	/** Qualified name of the model type of JSON attributes. */
 	public static final String JSON_TYPE = TypeSpec.JSON_TYPE;
+
+	/** Qualified name of the model type of HTML template attributes. */
+	public static final String TEMPLATE_TYPE = "tl.model.search:Template";
 
 	/**
 	 * The editor language for each value of the
@@ -89,6 +98,8 @@ public class CodeAttributeControlProvider
 		com.top_logic.model.search.annotate.CodeEditorLanguage.MODE_JAVASCRIPT, CodeEditorLanguage.JAVASCRIPT,
 		com.top_logic.model.search.annotate.CodeEditorLanguage.MODE_JSON, CodeEditorLanguage.JSON,
 		com.top_logic.model.search.annotate.CodeEditorLanguage.MODE_MARKDOWN, CodeEditorLanguage.MARKDOWN);
+
+	private final FormatProvider _format;
 
 	/**
 	 * Configuration options for {@link CodeAttributeControlProvider}.
@@ -114,12 +125,12 @@ public class CodeAttributeControlProvider
 		 * text back.
 		 *
 		 * <p>
-		 * Without a format, the value is the text itself.
+		 * Without a format, the value is the text itself. The storage mapping of a type is used as
+		 * a format through a {@link ConfigurationFormatProvider}.
 		 * </p>
 		 */
 		@Name(FORMAT)
-		@InstanceFormat
-		FormatProvider getFormat();
+		PolymorphicConfiguration<? extends FormatProvider> getFormat();
 
 	}
 
@@ -129,13 +140,16 @@ public class CodeAttributeControlProvider
 	@CalledByReflection
 	public CodeAttributeControlProvider(InstantiationContext context, Config<?> config) {
 		super(context, config);
+		_format = context.getInstance(config.getFormat());
 	}
 
 	@Override
 	public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
 		Format format = createFormat();
 		FieldModel text = format == null ? model : new TextFieldModel(model, format);
-		return new ReactCodeEditorControl(context, text, language(field.getAnnotations()));
+		ReactCodeEditorControl editor = new ReactCodeEditorControl(context, text, language(field.getAnnotations()));
+		editor.setRows(field.getMultilineRows());
+		return editor;
 	}
 
 	/**
@@ -172,12 +186,11 @@ public class CodeAttributeControlProvider
 	 * A new instance of the configured format, {@code null} if the value is the text itself.
 	 */
 	private Format createFormat() {
-		FormatProvider provider = getConfig().getFormat();
-		if (provider == null) {
+		if (_format == null) {
 			return null;
 		}
 		try {
-			return provider.createFormat();
+			return _format.createFormat();
 		} catch (ConfigurationException ex) {
 			throw new TopLogicException(ex.getErrorKey(), ex);
 		}
@@ -272,13 +285,17 @@ public class CodeAttributeControlProvider
 				remember(source, null);
 				return null;
 			}
-			ParsePosition position = new ParsePosition(0);
+			DescriptiveParsePosition position = new DescriptiveParsePosition(0);
 			Object parsed = _format.parseObject(source, position);
 			int errorIndex = position.getErrorIndex();
 			if (errorIndex < 0 && !source.substring(position.getIndex()).isBlank()) {
 				errorIndex = position.getIndex();
 			}
 			if (errorIndex >= 0) {
+				String description = position.getErrorMessage();
+				if (description != null) {
+					return I18NConstants.ERROR_UNREADABLE_TEXT__MESSAGE.fill(description);
+				}
 				return I18NConstants.ERROR_UNREADABLE_TEXT__POSITION.fill(errorIndex + 1);
 			}
 			remember(source, parsed);

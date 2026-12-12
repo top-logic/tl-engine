@@ -29,9 +29,11 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.MoveElementArguments;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactRenderedHtmlControl;
 import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.form.RemoveElementArguments;
 import com.top_logic.layout.react.control.form.ValueCountLimit;
+import com.top_logic.layout.react.control.html.ReactHtmlControl;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
@@ -58,6 +60,28 @@ public class TestReactValueListControl extends TestCase {
 		assertEquals("T1", list.valueOf(0));
 		assertEquals("T2", list.valueOf(1));
 		assertEquals(ReactValueListControl.LAYOUT_INLINE, list.layout());
+	}
+
+	/**
+	 * The object the values belong to reaches the control of each value, also of a value added
+	 * after it changed.
+	 */
+	public void testOwnerReachesEachValue() {
+		ReactFieldControlProvider ownerHtml = (context, field, model) -> new ReactRenderedHtmlControl(context,
+			model, field.getOwner(), (owner, value) -> "<p>" + owner + ": " + value + "</p>");
+		AbstractFieldModel model = new AbstractFieldModel(Arrays.asList("T1"));
+		ValueList list = list(model, FieldSpec.of(String.class, "Texts").setOwner("first"), ownerHtml);
+		assertEquals("<p>first: T1</p>", html(list, 0));
+
+		list.ownerChanged("second");
+		assertEquals("<p>second: T1</p>", html(list, 0));
+
+		model.setValue(Arrays.asList("T1", "T2"));
+		assertEquals("<p>second: T2</p>", html(list, 1));
+	}
+
+	private static Object html(ValueList list, int index) {
+		return list.elements().get(index).scriptingScalarState().get(ReactHtmlControl.HTML);
 	}
 
 	/**

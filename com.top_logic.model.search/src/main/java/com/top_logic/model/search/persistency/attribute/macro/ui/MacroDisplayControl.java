@@ -5,27 +5,17 @@
  */
 package com.top_logic.model.search.persistency.attribute.macro.ui;
 
-import static com.top_logic.model.search.expr.query.QueryExecutor.*;
-
 import java.io.IOException;
 
-import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.knowledge.service.KnowledgeBase;
-import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.control.AbstractFormFieldControlBase;
-import com.top_logic.layout.form.model.utility.MaskedValues;
-import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.util.model.ModelService;
+import com.top_logic.model.search.persistency.attribute.macro.MacroEvaluation;
 
 /**
  * {@link Control} writing the evaluation of a {@link SearchExpression macro expression}.
@@ -71,36 +61,10 @@ public class MacroDisplayControl extends AbstractFormFieldControlBase {
 		{
 			SearchExpression fun = (SearchExpression) getFieldModel().getValue();
 			if (fun != null) {
-				writeEvaluatedMacro(context, out, _self, fun);
+				MacroEvaluation.write(context, out, _self, fun);
 			}
 		}
 		out.endTag(DIV);
-	}
-
-	/**
-	 * Evaluates the given {@link SearchExpression function} together with the given context object.
-	 *
-	 * <p>
-	 * If the function reads a value the user must not read ({@link ReadDenied}), the
-	 * {@link MaskedValues#placeholder()} is written as text.
-	 * </p>
-	 */
-	public static void writeEvaluatedMacro(DisplayContext context, TagWriter out, Object self, SearchExpression fun)
-			throws IOException {
-		KnowledgeBase defaultKnowledgeBase = PersistencyLayer.getKnowledgeBase();
-		TLModel defaultTLModel = ModelService.getApplicationModel();
-		QueryExecutor executor = interpret(defaultKnowledgeBase, defaultTLModel, fun);
-		Object result;
-		try {
-			result = executor.executeWith(context, out, Args.some(self));
-		} catch (ReadDenied ex) {
-			out.writeText(MaskedValues.placeholder());
-			return;
-		}
-		if (result instanceof HTMLFragment fragment) {
-			// Macro could not be written directly, but a fragment was returned. Write it now.
-			fragment.write(context, out);
-		}
 	}
 
 }

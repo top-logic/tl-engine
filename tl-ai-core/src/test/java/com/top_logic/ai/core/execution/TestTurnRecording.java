@@ -6,7 +6,6 @@
 package com.top_logic.ai.core.execution;
 
 import java.io.IOException;
-import java.io.StringWriter;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -43,13 +42,11 @@ import com.top_logic.ai.core.session.persist.messages.ToolCallPartDto;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.ai.tool.api.ToolMode;
-import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.service.HistoryUtils;
-import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.persistency.attribute.macro.ui.MacroDisplayControl;
+import com.top_logic.model.search.persistency.attribute.macro.MacroEvaluation;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -159,13 +156,9 @@ public class TestTurnRecording extends BasicTestCase {
 	}
 
 	/** The derived attribute {@code transcriptHtml} of the given run, as the agent activity monitor shows it. */
-	private static String transcriptHtml(AgentExecution run) throws IOException {
+	private static String transcriptHtml(AgentExecution run) {
 		SearchExpression macro = (SearchExpression) run.tValueByName(AgentExecution.TRANSCRIPT_HTML_ATTR);
-		StringWriter buffer = new StringWriter();
-		try (TagWriter out = new TagWriter(buffer)) {
-			MacroDisplayControl.writeEvaluatedMacro(DummyDisplayContext.newInstance(), out, run, macro);
-		}
-		return buffer.toString();
+		return MacroEvaluation.toHtml(run, macro);
 	}
 
 	/**

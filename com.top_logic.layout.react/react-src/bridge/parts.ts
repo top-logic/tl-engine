@@ -358,6 +358,14 @@ export interface CheckboxPartProps extends PartAttributes {
    */
   indeterminate?: boolean;
 
+  /**
+   * Whether a ticked or {@link indeterminate} box is drawn outlined: its mark (tick or dash) and its
+   * border in the colour of a ticked box, without the fill. A box so carries two facts at once, one
+   * by its mark and one by its fill, e.g. whether a row of a tree is selected itself and whether
+   * every row below it is. A clear box looks the same either way. Ignored for a switch.
+   */
+  outlined?: boolean;
+
   /** The shape; absent: `checkbox`. */
   display?: CheckboxDisplay;
 

@@ -106,6 +106,21 @@ test('Kästchen und Kreis zeichnen sich selbst, ohne Bild und ohne accent-color'
   assert.ok(declarationsOf(css, '.tl-radio:checked::after'), 'Punkt des Radio fehlt');
 });
 
+test('umrandet: angekreuzt und gemischt ohne Fläche, Marke in der Markenfarbe, schreibgeschützt ausgenommen', () => {
+  const W = ':where(:not([aria-readonly="true"]))';
+  for (const z of [':checked', ':indeterminate'])
+    assert.match(declarationsOf(css, `.tl-checkbox--outlined${W}${z}`) ?? '', /background:\s*var\(--tl-surface-field\)/, z);
+  assert.match(declarationsOf(css, `.tl-checkbox--outlined${W}:checked::after`) ?? '', /border-color:\s*var\(--tl-surface-brand\)/);
+  assert.match(declarationsOf(css, `.tl-checkbox--outlined${W}:indeterminate::after`) ?? '', /background:\s*var\(--tl-surface-brand\)/);
+  // Gleiche Spezifität wie die gefüllte Marke: später, damit die Fläche weicht; Deaktiviert steht danach.
+  const regeln = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const umrandet = regeln.indexOf(`.tl-checkbox--outlined${W}:checked,`);
+  assert.ok(umrandet > regeln.indexOf('.tl-checkbox:checked,'), 'umrandet steht vor angekreuzt');
+  assert.ok(umrandet < regeln.indexOf('.tl-checkbox:disabled,'), 'umrandet steht nach deaktiviert');
+  for (const z of [':checked', ':indeterminate'])
+    assert.match(declarationsOf(css, `.tl-checkbox--outlined:disabled${z}`) ?? '', /background:\s*var\(--tl-surface-disabled\)/, z);
+});
+
 test('gewählt ist ein Attribut: aria-checked am Segment, aria-pressed am Chip', () => {
   assert.match(declarationsOf(css, '.tl-segmented__segment[aria-checked="true"]') ?? '', /surface-brand-subtle/);
   assert.match(declarationsOf(css, '.tl-segmented__segment[aria-pressed="true"]') ?? '', /surface-brand-subtle/);
@@ -259,7 +274,7 @@ test('das Auswahl-Specimen zeigt jede Form in jedem Zustand', () => {
 
 test('der Auswahl-Vertrag nennt jede Klasse und jedes Attribut', () => {
   const md = readComponent('choice', 'choice.contract.md');
-  const names = ['tl-checkbox', 'tl-checkbox--switch', 'tl-radio', 'tl-choice', 'tl-choice-group',
+  const names = ['tl-checkbox', 'tl-checkbox--switch', 'tl-checkbox--outlined', 'tl-radio', 'tl-choice', 'tl-choice-group',
     'tl-segmented', 'tl-segmented__label', 'tl-chip', 'tl-chip__label', 'tl-chip__toggle', 'tl-chip__remove', 'data-tl-role', 'tl-choice-group--vertical', 'aria-checked', 'aria-pressed', 'aria-invalid', 'data-tl-state', 'role="switch"', 'role="radiogroup"'];
   assert.deepEqual(missingInContract(md, names), []);
 });

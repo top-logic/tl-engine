@@ -26,6 +26,7 @@
 					<bundle name="model.demo.dnd.messages"/>
 					<bundle name="model.demo.temperature.messages"/>
 					<bundle name="model.demo.process.messages"/>
+					<bundle name="model.demo.assembly.messages"/>
 				</bundles>
 			</instance>
 		</config>
@@ -384,6 +385,7 @@
 					<declaration file="/WEB-INF/model/demo.dnd.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.temperature.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.process.model.xml"/>
+					<declaration file="/WEB-INF/model/demo.assembly.model.xml"/>
 				</declarations>
 			</instance>
 		</config>
@@ -1057,6 +1059,14 @@
 							roles="demo.react.User"
 						/>
 					</module>
+					<!-- A user reads the assemblies of the subtree selection demo. -->
+					<module name="demo.assembly">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+					</module>
 					<!--
 						A user - every member of the "user" group, by the role rules below - reads, edits,
 						creates and deletes the sites and the sensors of the temperature demo. A site is
@@ -1583,6 +1593,13 @@
 						<rule id="ChartTransactionsOfUsers"
 							inherit="true"
 							meta-element="demo.charts:Transaktion"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="AssembliesOfUsers"
+							inherit="true"
+							meta-element="demo.assembly:Assembly"
 							role="demo.react.User"
 						>
 							<group-with-name name="user"/>

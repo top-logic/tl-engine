@@ -100,6 +100,7 @@ import com.top_logic.table.NamedFilter;
 import com.top_logic.table.NamedFilterStore;
 import com.top_logic.table.RowSource;
 import com.top_logic.table.SortSpec;
+import com.top_logic.table.SubtreeSelection;
 import com.top_logic.table.TableId;
 import com.top_logic.table.TableViewState;
 import com.top_logic.table.ViewStateStore;
@@ -293,6 +294,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	/** @see #setRowEditable(Predicate) */
 	private Predicate<Object> _rowEditable;
+
+	/** @see #setSubtreeSelection(SubtreeSelection) */
+	private SubtreeSelection<TLObject> _subtreeSelection;
 
 	/**
 	 * The observation of the conditions deciding which of the data columns of the current
@@ -955,6 +959,23 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 */
 	public void setRowEditable(Predicate<Object> rowEditable) {
 		_rowEditable = rowEditable;
+	}
+
+	/**
+	 * Sets the rules by which the checkbox of a row selects the rows below it in a table whose rows
+	 * form a tree, see {@link TableViewControl#setSubtreeSelection(SubtreeSelection)}.
+	 *
+	 * <p>
+	 * The rules are taken to read the inputs of the table: a change of an input the rows stay
+	 * unchanged for computes the state of the checkboxes again. Takes effect when the table is
+	 * built next.
+	 * </p>
+	 *
+	 * @param subtreeSelection
+	 *        The rules, {@code null} for every row below a row counting for its subtree.
+	 */
+	public void setSubtreeSelection(SubtreeSelection<TLObject> subtreeSelection) {
+		_subtreeSelection = subtreeSelection;
 	}
 
 	/**
@@ -1709,6 +1730,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		}
 		_tableControl.setRowCount(_rowCount);
 		_tableControl.setActivationHandler(_activationHandler);
+		if (_subtreeSelection != null) {
+			_tableControl.setSubtreeSelection(_subtreeSelection);
+		}
 
 		// Set panel child to the table.
 		putState("child", _tableControl);
@@ -1761,7 +1785,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 				if (refreshColumnsAndDeclaredFilters(existence, view, columns)) {
 					// Pushes the rows again as well, for their row class and role.
 					table.refreshFilters();
-				} else if (_rowCssClass != null || _rowColor != null) {
+				} else if (_rowCssClass != null || _rowColor != null || _subtreeSelection != null) {
 					table.repaintRows();
 				}
 			}

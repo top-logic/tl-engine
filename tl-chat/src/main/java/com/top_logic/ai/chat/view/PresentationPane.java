@@ -67,6 +67,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.ai.core.display.CollapsedDisplay;
 import com.top_logic.ai.core.tools.present.ChartData;
 import com.top_logic.ai.core.tools.present.PresentAs;
@@ -170,6 +171,12 @@ final class PresentationPane {
 
 	/** The prefix of the keys a data row holds its cells under, and of its table's column names. */
 	private static final String CELL = "c";
+
+	/** The name of the column of a tree table showing the label of each row. */
+	private static final String TREE_LABEL = "label";
+
+	/** The qualified name of the type the label column of a tree table is declared with. */
+	private static final String TEXT = "tl.core:String";
 
 	/** The qualified name of the type a column of whole numbers is declared with. */
 	private static final String WHOLE_NUMBERS = "tl.core:Long";
@@ -611,19 +618,17 @@ final class PresentationPane {
 		ViewContext context = stepContext(id).withLocalChannel(TREE, tree).withLocalChannel(OPEN, open);
 
 		List<TLObject> rows = presentation.objects();
-		TLStructuredType type = commonType(firstLevels(presentation));
+		List<TLObject> sample = firstLevels(presentation);
+		TLStructuredType type = commonType(sample);
 		TreeTableElement.Config table = TypedConfiguration.newConfigItem(TreeTableElement.Config.class);
 		set(table, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(TREE), PaneTreeChildren.PRESENTATION)));
 		set(table, TreeStructureConfig.ROOT,
 			function(table, TreeStructureConfig.ROOT, "$" + PaneTreeChildren.PRESENTATION));
 		set(table, TreeStructureConfig.CHILDREN, childrenFunction());
 		set(table, TreeTableElement.Config.SELECTION, new ChannelRef(OPEN));
+		set(table, TreeTableElement.Config.COLUMNS, treeColumns(type, sample));
 		if (type != null) {
 			set(table, TreeTableElement.Config.TYPES, List.of(TLModelPartRef.ref(type)));
-			List<String> chosen = PaneLayouts.chosenColumns(type);
-			if (!chosen.isEmpty()) {
-				set(table, TreeTableElement.Config.COLUMNS, columnsConfig(chosen));
-			}
 			// A personalization of its own: the first column of a tree table carries the tree, so
 			// the columns a user arranged for a flat table of the type do not fit it.
 			set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane-tree:" + TLModelUtil.qualifiedName(type));
@@ -632,6 +637,59 @@ final class PresentationPane {
 		ReactControl control = control(table, context);
 		return new Step(id, value, PresentAs.TREE_TABLE, title(presentation.title(), type, rows.size()), control,
 			open);
+	}
+
+	/**
+	 * The columns of a tree table: first the label of each row, then the attributes of the given
+	 * type.
+	 *
+	 * <p>
+	 * The levels of a tree are often of different types - an event, its sessions, their speakers -
+	 * and the type the columns come from is that of the levels displayed at first. A row of a deeper
+	 * level that is no instance of it would show nothing but empty cells, so the column carrying the
+	 * tree shows what the application calls each row. An attribute that only repeats that label on
+	 * every row - a name, as a rule - is left out.
+	 * </p>
+	 */
+	static ColumnsConfig treeColumns(TLStructuredType type, List<TLObject> sample) {
+		ComputedColumn.Config label = TypedConfiguration.newConfigItem(ComputedColumn.Config.class);
+		set(label, ComputedColumn.Config.NAME, TREE_LABEL);
+		set(label, ComputedColumn.Config.LABEL, I18NConstants.PANE_COLUMN_LABEL);
+		set(label, ComputedColumn.Config.TYPE, TLModelPartRef.ref(TEXT));
+		set(label, ComputedColumn.Config.VALUE,
+			function(label, ComputedColumn.Config.VALUE, "$" + RowAsConfig.DEFAULT_ROW_AS + ".label()"));
+		List<PolymorphicConfiguration<? extends ColumnDeclaration>> declared = new ArrayList<>();
+		declared.add(label);
+		if (type != null) {
+			List<String> mainProperties = DisplayAnnotations.getMainProperties(type);
+			List<String> attributes = mainProperties.isEmpty() ? PaneLayouts.chosenColumns(type) : mainProperties;
+			for (String attribute : attributes) {
+				TLStructuredTypePart part = type.getPart(attribute);
+				if (part != null && repeatsLabel(part, sample)) {
+					continue;
+				}
+				AttributeColumn.Config column = TypedConfiguration.newConfigItem(AttributeColumn.Config.class);
+				set(column, AttributeColumn.Config.ATTRIBUTE, attribute);
+				declared.add(column);
+			}
+		}
+		ColumnsConfig columns = TypedConfiguration.newConfigItem(ColumnsConfig.class);
+		set(columns, ColumnsConfig.COLUMNS, declared);
+		return columns;
+	}
+
+	/** Whether the given attribute holds the label of every given row that has it. */
+	private static boolean repeatsLabel(TLStructuredTypePart part, List<TLObject> rows) {
+		for (TLObject row : rows) {
+			if (!TLModelUtil.isCompatibleInstance(part.getOwner(), row)) {
+				continue;
+			}
+			Object value = row.tValue(part);
+			if (value == null || !MetaLabelProvider.INSTANCE.getLabel(row).equals(MetaLabelProvider.INSTANCE.getLabel(value))) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static PolymorphicConfiguration<PaneTreeChildren> childrenFunction() {

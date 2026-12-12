@@ -76,6 +76,19 @@ describe('the presentation pane', () => {
     expect(top.hasAttribute('inert')).toBe(false)
   })
 
+  it('shows the commands of the shown step in the header, and none of a step without them', () => {
+    const table = {
+      ...step(1, 'table', 'Customers (12)'),
+      toolbar: { controlId: 'tools-1', module: 'TLToolbar', state: {} },
+    }
+    render([table])
+    const tools = host.querySelector('header .tl-chat-presentation__tools tl-child')
+    expect(tools!.getAttribute('data-control-id')).toBe('tools-1')
+
+    render([table, step(2, 'form', 'Anna')])
+    expect(host.querySelector('.tl-chat-presentation__tools')).toBeNull()
+  })
+
   it('is hidden while the history is empty', () => {
     render([])
     expect(host.querySelector<HTMLElement>('.tl-chat-presentation')!.hidden).toBe(true)

@@ -35,6 +35,8 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactToolbarControl;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
@@ -532,6 +534,14 @@ public class TestPresentTool extends BasicTestCase {
 			assertEquals(2, steps.size());
 			assertEquals("chart", steps.get(0).get("kind"));
 			assertEquals("table", steps.get(1).get("kind"));
+
+			// A table offers its export in the header of its step, once it is displayed; a chart has
+			// no commands.
+			assertNull(steps.get(0).get("toolbar"));
+			ReactToolbarControl toolbar = (ReactToolbarControl) steps.get(1).get("toolbar");
+			assertTrue(toolbar.isEmpty());
+			((ReactControl) steps.get(1).get("control")).attach();
+			assertFalse("The export is offered.", toolbar.isEmpty());
 		} finally {
 			pane.dispose();
 		}
@@ -570,6 +580,15 @@ public class TestPresentTool extends BasicTestCase {
 		} finally {
 			control.cleanupTree();
 		}
+	}
+
+	/**
+	 * The title of a table names its export: as a TL-Script string, whatever it contains, and as a
+	 * file name without the characters a file system forbids.
+	 */
+	public void testTheExportIsNamedByTheTitle() {
+		assertEquals("'It\\'s a \\\\ test\\n'", PresentationPane.literal("It's a \\ test\n"));
+		assertEquals("Orders_ 2026_Q1", PresentationPane.fileName("Orders: 2026/Q1"));
 	}
 
 	private static List<?> steps(ReactControl control) throws Exception {
@@ -676,6 +695,7 @@ public class TestPresentTool extends BasicTestCase {
 			List<Map<String, Object>> steps = pane.state();
 			assertEquals(1, steps.size());
 			assertEquals("tree_table", steps.get(0).get("kind"));
+			assertNotNull("A tree table is exported as well.", steps.get(0).get("toolbar"));
 
 			// With the types of its levels named, the tree table offers their attributes.
 			treeOf(PresentAs.TREE_TABLE, List.of(SESSION_TYPE, PERSON_TYPE), context(ModelSecurity.UNCHECKED));
@@ -875,6 +895,7 @@ public class TestPresentTool extends BasicTestCase {
 				AgentExecutionStore.Module.INSTANCE,
 				ChatWindowService.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
+				CommandCliqueService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE));
 	}

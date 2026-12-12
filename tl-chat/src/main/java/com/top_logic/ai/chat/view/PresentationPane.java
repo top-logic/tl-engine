@@ -33,9 +33,11 @@ import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.chartjs.ChartElement;
-import com.top_logic.layout.react.controlprovider.MetaResourceControlProvider;
 import com.top_logic.layout.react.chartjs.ClickHandlerConfig;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.ButtonDisplayMode;
+import com.top_logic.layout.react.control.button.CommandPlacement;
+import com.top_logic.layout.react.controlprovider.MetaResourceControlProvider;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
@@ -43,8 +45,12 @@ import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
+import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.GenericViewCommand;
+import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.WriteChannelAction;
+import com.top_logic.layout.view.element.AbstractTableElement;
 import com.top_logic.layout.view.element.CompositionTableElement;
 import com.top_logic.layout.view.element.ContentControls;
 import com.top_logic.layout.view.element.FieldElement;
@@ -61,6 +67,7 @@ import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnsConfig;
 import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.layout.view.table.RowAsConfig;
+import com.top_logic.layout.view.table.TableExportCommand;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -203,6 +210,8 @@ final class PresentationPane {
 
 		private final ReactControl _control;
 
+		private final ReactControl _toolbar;
+
 		private final ViewChannel _open;
 
 		private final ViewChannel.ChannelListener _openListener;
@@ -212,11 +221,17 @@ final class PresentationPane {
 		};
 
 		Step(int id, Object value, PresentAs kind, String title, ReactControl control, ViewChannel open) {
+			this(id, value, kind, title, control, null, open);
+		}
+
+		Step(int id, Object value, PresentAs kind, String title, ReactControl control, ReactControl toolbar,
+				ViewChannel open) {
 			_id = id;
 			_value = value;
 			_kind = kind;
 			_title = title;
 			_control = control;
+			_toolbar = toolbar;
 			_open = open;
 			if (open == null) {
 				_openListener = null;
@@ -243,6 +258,16 @@ final class PresentationPane {
 				_open.removeListener(_openListener);
 			}
 			ContentControls.retire(_control);
+			if (_toolbar != null) {
+				ContentControls.retire(_toolbar);
+			}
+		}
+
+		void attach() {
+			_control.attach();
+			if (_toolbar != null) {
+				_toolbar.attach();
+			}
 		}
 
 		Map<String, Object> state() {
@@ -251,6 +276,9 @@ final class PresentationPane {
 			state.put("kind", _kind.name().toLowerCase());
 			state.put("title", _title);
 			state.put("control", _control);
+			if (_toolbar != null) {
+				state.put("toolbar", _toolbar);
+			}
 			return state;
 		}
 	}
@@ -382,7 +410,7 @@ final class PresentationPane {
 			_history.remove(0).retire();
 		}
 		if (_owner.isAttached()) {
-			step._control.attach();
+			step.attach();
 		}
 		_changed.run();
 	}
@@ -599,8 +627,11 @@ final class PresentationPane {
 			set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane:" + TLModelUtil.qualifiedName(type));
 		}
 
+		String heading = title(title, type, rows.size());
+		CommandScope commands = new CommandScope(List.of());
+		context = exported(table, heading, context, commands);
 		ReactControl control = control(table, context);
-		return new Step(id, value, PresentAs.TABLE, title(title, type, rows.size()), control, open);
+		return new Step(id, value, PresentAs.TABLE, heading, control, toolbar(context, commands), open);
 	}
 
 	/**
@@ -642,9 +673,11 @@ final class PresentationPane {
 			set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane-tree:" + String.join(",", names));
 		}
 
+		String heading = title(presentation.title(), type, rows.size());
+		CommandScope commands = new CommandScope(List.of());
+		context = exported(table, heading, context, commands);
 		ReactControl control = control(table, context);
-		return new Step(id, value, PresentAs.TREE_TABLE, title(presentation.title(), type, rows.size()), control,
-			open);
+		return new Step(id, value, PresentAs.TREE_TABLE, heading, control, toolbar(context, commands), open);
 	}
 
 	/**
@@ -814,8 +847,11 @@ final class PresentationPane {
 		set(table, TableElement.Config.ROWS, function(table, TableElement.Config.ROWS, "$" + ROWS_VARIABLE));
 		set(table, TableElement.Config.COLUMNS, columnsConfig);
 
+		String heading = dataTitle(presentation.title());
+		CommandScope commands = new CommandScope(List.of());
+		context = exported(table, heading, context, commands);
 		ReactControl control = control(table, context);
-		return new Step(id, value, PresentAs.TABLE, dataTitle(presentation.title()), control, null);
+		return new Step(id, value, PresentAs.TABLE, heading, control, toolbar(context, commands), null);
 	}
 
 	/** The column showing a data row's cell of the given index. */
@@ -869,6 +905,52 @@ final class PresentationPane {
 
 	private ViewContext stepContext(int id) {
 		return _context.childContext("pane").withChildSlotPath("pane-" + id);
+	}
+
+	/**
+	 * Lets the given table offer its export to Excel - what the user sees of it, a tree as an outline -
+	 * in the given command scope, the toolbar of its step in the pane's header.
+	 *
+	 * @return The context to build the table in.
+	 */
+	private static ViewContext exported(AbstractTableElement.Config table, String heading, ViewContext context,
+			CommandScope commands) {
+		TableExportCommand.Config export = TypedConfiguration.newConfigItem(TableExportCommand.Config.class);
+		set(export, TableExportCommand.Config.DOWNLOAD_NAME,
+			function(export, TableExportCommand.Config.DOWNLOAD_NAME, literal(fileName(heading))));
+		set(export, TableExportCommand.Config.SHEET_NAME, ResKey.text(heading));
+		set(table, AbstractTableElement.Config.EXPORT, export);
+		return context.withScope(CommandScope.class, commands);
+	}
+
+	/**
+	 * The buttons of the given command scope, as compact icons in the pane's header; they follow the
+	 * scope, so the export the table adds once it is attached shows up.
+	 */
+	private static ReactControl toolbar(ViewContext context, CommandScope commands) {
+		return ToolbarBuilder.buildLive(context, commands, CommandPlacement.TOOLBAR,
+			CommandCliqueService.getInstance(), ButtonDisplayMode.ICON_ONLY);
+	}
+
+	/** The given title as the name of a file: without the characters a file system forbids. */
+	static String fileName(String title) {
+		return title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", "_").strip();
+	}
+
+	/** A TL-Script string literal of the given text. */
+	static String literal(String text) {
+		StringBuilder result = new StringBuilder("'");
+		for (char c : text.toCharArray()) {
+			switch (c) {
+				case '\\' -> result.append("\\\\");
+				case '\'' -> result.append("\\'");
+				case '\n' -> result.append("\\n");
+				case '\r' -> result.append("\\r");
+				case '\t' -> result.append("\\t");
+				default -> result.append(c);
+			}
+		}
+		return result.append('\'').toString();
 	}
 
 	private static ReactControl control(PolymorphicConfiguration<? extends UIElement> config, ViewContext context) {

@@ -646,7 +646,7 @@ it rewrites a draft and never answers as a persona.
 |--|--|
 | `chat-conversation.tsx` | `<chat-conversation/>` as `TLChatConversation`: transcript plus prompt field over the chat's store, and the toolbar of its `<commands>` in the head of the transcript |
 | `chat-dock.tsx` | `<chat-dock/>` as `TLChatDock`: the floating launcher and the panel it opens over the page |
-| `presentation-pane.tsx` | `<presentation-pane/>` as `TLPresentationPane`: the history of what stands on its channel, the top step shown, with back and close |
+| `presentation-pane.tsx` | `<presentation-pane/>` as `TLPresentationPane`: the history of what stands on its channel, the top step shown, with back, the step's commands (the export of a table) and close |
 | `chat-sources.tsx` | `<chat-sources/>` as `TLChatSources`: the session-wide list of cited sources, for a section of a `<side-rail>` |
 | `chat-store.ts` | The chat's state, one store per `chat-id`: bootstrap, capabilities, sessions, turn settings, transcript, run and the attach to the window's event stream |
 | `composer.tsx` | Input, plus menu, model picker, attachments, drag and drop, improve-prompt |
@@ -1575,6 +1575,17 @@ row clicked in a table or a tree table or a bar in a chart, which opens that obj
 else reads it - a scoped chat list, a context fact - sees what the user sees. A value equal to the
 top step's is not a new step. At most 20 steps; the oldest goes first. The close button (command
 `close`) empties the channel, and with it the history, and the rail's other sections come back.
+
+**Export to Excel (#30840).** A table and a tree table offer "Export to Excel" in the pane's header,
+between the title and the close button - the engine's table export (`<export>`, `TableExportCommand`,
+see the article `view-layer/tables`), so the file holds what the user sees: the displayed columns,
+rows filtered and sorted as shown, a tree as an outline of the sheet with every row, opened or not.
+Each table step builds its table with an `<export>` named after the step's title (download name a
+TL-Script literal of it, `PresentationPane.literal` / `fileName`; sheet name the title) in a
+`CommandScope` of its own, and a live toolbar of that scope (`ToolbarBuilder.buildLive`, icons only)
+is the step's `toolbar` in the state `steps`; the client renders the top step's toolbar in the header.
+A form and a chart have none. The export is added to the scope when the table is attached, so the
+toolbar is empty before.
 
 **Every step stays mounted.** The control state `steps` lists the history, bottom first; the browser
 keeps all steps in the DOM, the top one shown and the ones below hidden and `inert`, each its own

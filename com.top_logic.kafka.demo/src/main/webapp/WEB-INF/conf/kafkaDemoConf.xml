@@ -3,7 +3,6 @@
 <!-- Main configuration file -->
 <root>
 	<alias>
-	    <entry name="%STORAGE_PATH%" value="${env:storage_path:./tmp/app-data}" />
 	    <entry name="%MESSAGE_CONSUMER_GROUP%" value="${env:message_consumer:demo-message-consumer}" />
 	    
 	    <entry name="%KAFKA_POLLING_INTERVAL%" value="1000" />

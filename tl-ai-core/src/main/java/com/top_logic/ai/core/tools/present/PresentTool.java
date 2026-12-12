@@ -6,7 +6,6 @@
 package com.top_logic.ai.core.tools.present;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,7 +26,8 @@ import com.top_logic.ai.core.tools.script.QueryLanguage;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 
 /**
- * Shows model objects to the user - as a table, a chart or a form - or data computed from them, in
+ * Shows model objects to the user - as a table, a tree table, a chart or a form - or data computed
+ * from them, in
  * whatever the user is looking at beside the conversation.
  *
  * <p>
@@ -107,6 +107,9 @@ public abstract class PresentTool {
 	 * @param chart
 	 *        What a chart computes from each object, required for a {@link PresentAs#CHART chart} of
 	 *        objects; for data only its kind, and nothing for a whole Chart.js configuration.
+	 * @param children
+	 *        TL-Script function of one object computing its children, required for a
+	 *        {@link PresentAs#TREE_TABLE tree table} and refused for everything else.
 	 * @param title
 	 *        What to call the view, or {@code null}.
 	 * @param channel
@@ -118,12 +121,14 @@ public abstract class PresentTool {
 	 */
 	@ToolMethod(
 		description = "Show model objects, or data computed from them, to the user beside this conversation, "
-			+ "as a table, a chart or a form. Use it whenever the user asks to see, show, list, open, "
+			+ "as a table, a tree table, a chart or a form. Use it whenever the user asks to see, show, list, open, "
 			+ "display or chart something, and for any answer that is a set of objects - never write such "
 			+ "a set as a Markdown table. Pass a TL-Script 'query'; the server evaluates it with the "
 			+ "user's rights, so do not list or fetch anything yourself first. The query returns either "
 			+ "(1) objects, e.g. all(`module:Type`).filter(x -> ...): 'as' TABLE (columns come from the "
-			+ "type), FORM (exactly one object) or CHART with chart={kind, label, value}; or (2) data: "
+			+ "type), TREE_TABLE with 'children' (the query returns the top-level objects, the rows below "
+			+ "each are its children - for objects in a hierarchy, such as parts of parts or folders of "
+			+ "folders), FORM (exactly one object) or CHART with chart={kind, label, value}; or (2) data: "
 			+ "{label: number}, e.g. a count per group all(`module:Type`).groupBy(x -> "
 			+ "$x.get(`module:Type#status`), g -> $g.size()), or {label: {series: number}} or a list of "
 			+ "records [{\"label\": ..., \"a\": 1, \"b\": 2}] for several series - as CHART with "
@@ -131,8 +136,8 @@ public abstract class PresentTool {
 			+ "a whole Chart.js configuration {'type': 'bar', 'data': {'labels': [...], 'datasets': "
 			+ "[{'label': ..., 'data': [...], 'type': 'line', 'stack': ...}]}, 'options': {...}}, exactly as a "
 			+ "chart component's script returns it - then omit 'chart'. Pass 'ids' instead of a query only "
-			+ "for objects you already hold. Omitted, 'as' is FORM for one object, TABLE for several and "
-			+ "CHART for data. This changes no data. After it, answer in one or two sentences what the user "
+			+ "for objects you already hold. Omitted, 'as' is TREE_TABLE with 'children', otherwise FORM "
+			+ "for one object, TABLE for several and CHART for data. This changes no data. After it, answer in one or two sentences what the user "
 			+ "now sees, and call no further tool.",
 		mode = ToolMode.READ, group = ToolGroups.INTERACTION,
 		marking = AnswerMarking.TOOL, unavailable = "noPlaceToShow")
@@ -144,13 +149,16 @@ public abstract class PresentTool {
 				required = false) String query,
 			@P(value = "Ids of objects you already hold: the " + ReadFilter.TID + " of each, as tool results "
 				+ "wrote it. Instead of 'query'.", required = false) List<String> ids,
-			@P(value = "TABLE, CHART or FORM. Omit to get a form for one object, a table for several and a "
-				+ "chart of data.",
+			@P(value = "TABLE, TREE_TABLE, CHART or FORM. Omit to get a tree table with 'children', otherwise "
+				+ "a form for one object, a table for several and a chart of data.",
 				required = false) PresentAs as,
 			@P(value = "For as=CHART: kind (BAR, LINE or PIE); for objects also label and value - each a "
 				+ "TL-Script function of one object, e.g. label: c -> $c.get(`crm:Customer#name`), value: "
 				+ "c -> $c.get(`crm:Customer#revenue`). For data only kind. Omit it for a whole Chart.js "
 				+ "configuration.", required = false) ChartSpec chart,
+			@P(value = "For as=TREE_TABLE: TL-Script function of one object computing its children, e.g. "
+				+ "n -> $n.get(`module:Part#parts`). A child's own children are computed by the same "
+				+ "function when the user opens its row.", required = false) String children,
 			@P(value = "Short title of the view in the user's language, e.g. \"Umsatz pro Kunde\".",
 				required = false) String title,
 			@P(value = "Page channel to write. Omit it: only needed when the page offers several.",
@@ -164,6 +172,11 @@ public abstract class PresentTool {
 		if (!expression.isEmpty() && !named.isEmpty()) {
 			return "Error: pass either 'query' or 'ids', not both.";
 		}
+		String childFunction = trimmed(children);
+		if (!childFunction.isEmpty() && as != null && as != PresentAs.TREE_TABLE) {
+			return "Nothing was presented: 'children' is for as=TREE_TABLE only. Omit it for " + as + ".";
+		}
+		PresentAs requested = as == null && !childFunction.isEmpty() ? PresentAs.TREE_TABLE : as;
 
 		ReadFilter readFilter = ReadFilter.of(context);
 		List<TLObject> objects;
@@ -188,15 +201,15 @@ public abstract class PresentTool {
 					: QueryLanguage.withReadingHelp(result.getErrorMessage()));
 			}
 			if (ChartData.isData(result.getResult())) {
-				return presentData(result.getResult(), expression, as, chart, trimmed(title), trimmed(channel),
+				return presentData(result.getResult(), expression, requested, chart, trimmed(title), trimmed(channel),
 					readFilter, context);
 			}
-			String notObjects = notObjects(result.getResult());
+			String notObjects = Presentation.notObjects(result.getResult());
 			if (notObjects != null) {
 				return "Nothing was presented: the query returned " + notObjects + ". Return model objects, "
 					+ "data as {label: number} or a list of records, or a whole Chart.js configuration.";
 			}
-			objects = readFilter.discoverable(asObjects(result.getResult()));
+			objects = readFilter.discoverable(Presentation.asObjects(result.getResult()));
 		}
 		// Duplicates drop out here: the same object can be named twice, or found twice, and a table
 		// showing it twice would be the page saying something the model did not.
@@ -207,7 +220,7 @@ public abstract class PresentTool {
 				: "Nothing was presented: the query found no object the user may see. Tell the user.";
 		}
 
-		PresentAs shownAs = as != null ? as : (objects.size() == 1 ? PresentAs.FORM : PresentAs.TABLE);
+		PresentAs shownAs = requested != null ? requested : (objects.size() == 1 ? PresentAs.FORM : PresentAs.TABLE);
 		String name = trimmed(title);
 		String heading = name.isEmpty() ? null : name;
 		String source = expression.isEmpty() ? null : expression;
@@ -228,6 +241,15 @@ public abstract class PresentTool {
 					}
 					presentation = Presentation.chart(objects, chart, heading, source);
 					points = presentation.points();
+					break;
+				case TREE_TABLE:
+					presentation = Presentation.tree(objects, childFunction, readFilter, heading, source);
+					// Tried on every top-level object before anything is shown, as a chart's functions
+					// are: the page opens these rows at once, and a function failing there is the
+					// model's error to correct, not an empty tree.
+					for (TLObject object : objects) {
+						presentation.children(object);
+					}
 					break;
 				default:
 					presentation = Presentation.of(PresentAs.TABLE, objects, heading, source);
@@ -338,6 +360,11 @@ public abstract class PresentTool {
 				what = "The user now sees a " + presentation.chart().kind().name().toLowerCase() + " chart of "
 					+ objects.size() + (objects.size() == 1 ? " object" : " objects") + " (label: value):";
 				break;
+			case TREE_TABLE:
+				what = "The user now sees a tree table of " + objects.size()
+					+ (objects.size() == 1 ? " top-level object" : " top-level objects")
+					+ ", each opened to its children:";
+				break;
 			default:
 				what = "The user now sees a table of " + objects.size()
 					+ (objects.size() == 1 ? " object:" : " objects:");
@@ -395,51 +422,6 @@ public abstract class PresentTool {
 		return what + "\n" + ReadFilter.marked("present", rows.toString())
 			+ (cut == null ? "" : "\n" + cut)
 			+ "\nDo not repeat these as a table. Say in one or two sentences what the user sees.";
-	}
-
-	/** What a query result is instead of model objects, or {@code null} if it is model objects. */
-	private static String notObjects(Object result) {
-		if (result == null || result instanceof TLObject) {
-			return null;
-		}
-		if (result instanceof Collection<?> many) {
-			for (Object element : many) {
-				if (element != null && !(element instanceof TLObject)) {
-					return "a list containing " + kindOf(element);
-				}
-			}
-			return null;
-		}
-		return kindOf(result);
-	}
-
-	private static String kindOf(Object value) {
-		if (value instanceof Number) {
-			return "a number";
-		}
-		if (value instanceof CharSequence) {
-			return "a text";
-		}
-		if (value instanceof java.util.Map) {
-			return "a dictionary";
-		}
-		return "a value of type " + value.getClass().getSimpleName();
-	}
-
-	private static List<TLObject> asObjects(Object result) {
-		if (result == null) {
-			return List.of();
-		}
-		if (result instanceof TLObject object) {
-			return List.of(object);
-		}
-		List<TLObject> objects = new ArrayList<>();
-		for (Object element : (Collection<?>) result) {
-			if (element != null) {
-				objects.add((TLObject) element);
-			}
-		}
-		return objects;
 	}
 
 	private static String trimmed(String value) {

@@ -87,10 +87,15 @@ public final class ChatSelection {
 		int named = Math.min(objects.size(), MAX_NAMED);
 		StringBuilder out = new StringBuilder();
 		if (selection instanceof Presentation shown && shown.as() != PresentAs.FORM) {
-			// What the agent presented, still on screen: which objects, and that they are a table or
-			// a chart rather than one object the user opened.
-			out.append("a ").append(shown.as().name().toLowerCase()).append(" of ")
-				.append(objects.size()).append(objects.size() == 1 ? " object: " : " objects: ");
+			// What the agent presented, still on screen: which objects, and that they are a table, a
+			// tree table or a chart rather than one object the user opened.
+			if (shown.as() == PresentAs.TREE_TABLE) {
+				out.append("a tree table of ").append(objects.size())
+					.append(objects.size() == 1 ? " top-level object: " : " top-level objects: ");
+			} else {
+				out.append("a ").append(shown.as().name().toLowerCase()).append(" of ")
+					.append(objects.size()).append(objects.size() == 1 ? " object: " : " objects: ");
+			}
 		}
 		for (int n = 0; n < named; n++) {
 			if (n > 0) {

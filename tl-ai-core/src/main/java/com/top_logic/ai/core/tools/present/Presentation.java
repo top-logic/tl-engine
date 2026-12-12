@@ -6,16 +6,19 @@
 package com.top_logic.ai.core.tools.present;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.script.QueryLanguage;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 
 /**
- * What the agent asked a page to show: a set of objects, and whether as a table, a chart or a form -
- * or data a query computed, as a chart or a table.
+ * What the agent asked a page to show: a set of objects, and whether as a table, a tree table, a
+ * chart or a form - or data a query computed, as a chart or a table.
  *
  * <p>
  * The value the {@code present} tool hands to a page. It carries the objects themselves, already
@@ -23,6 +26,12 @@ import com.top_logic.ai.core.tools.script.TLScriptExecutor;
  * expression that found them - a page re-evaluating the query would ask a second time, at another
  * moment and possibly with other rights, and could show something the agent never saw. The
  * {@link #query() query} is kept as text only to say where the objects or the data came from.
+ * </p>
+ *
+ * <p>
+ * A tree table carries its top-level objects and the function computing the children of an object
+ * ({@link #children(TLObject)}), with the rights of the user it was presented for: a child list is
+ * computed when the page opens a row, and holds only the children that user may discover.
  * </p>
  *
  * <p>
@@ -67,8 +76,20 @@ public final class Presentation {
 
 	private final ChartData _data;
 
+	private final String _childrenSource;
+
+	private final QueryExecutor _childrenFunction;
+
+	private final ReadFilter _readFilter;
+
 	private Presentation(PresentAs as, List<TLObject> objects, String title, String query, ChartSpec chart,
 			QueryExecutor labelFunction, QueryExecutor valueFunction, ChartData data) {
+		this(as, objects, title, query, chart, labelFunction, valueFunction, data, null, null, null);
+	}
+
+	private Presentation(PresentAs as, List<TLObject> objects, String title, String query, ChartSpec chart,
+			QueryExecutor labelFunction, QueryExecutor valueFunction, ChartData data, String childrenSource,
+			QueryExecutor childrenFunction, ReadFilter readFilter) {
 		_as = as;
 		_objects = List.copyOf(objects);
 		_title = title;
@@ -77,6 +98,9 @@ public final class Presentation {
 		_labelFunction = labelFunction;
 		_valueFunction = valueFunction;
 		_data = data;
+		_childrenSource = childrenSource;
+		_childrenFunction = childrenFunction;
+		_readFilter = readFilter;
 	}
 
 	/**
@@ -94,6 +118,9 @@ public final class Presentation {
 	public static Presentation of(PresentAs as, List<TLObject> objects, String title, String query) {
 		if (as == PresentAs.CHART) {
 			throw new IllegalArgumentException("A chart needs a ChartSpec, see chart(...).");
+		}
+		if (as == PresentAs.TREE_TABLE) {
+			throw new IllegalArgumentException("A tree table needs a children function, see tree(...).");
 		}
 		if (as == PresentAs.FORM && objects.size() != 1) {
 			throw new IllegalArgumentException("A form shows exactly one object, not " + objects.size() + ".");
@@ -122,6 +149,43 @@ public final class Presentation {
 	}
 
 	/**
+	 * A tree table of the given objects: they are its top-level rows, and the given function
+	 * computes the children of a row.
+	 *
+	 * @param objects
+	 *        The top-level objects, readable by the user the page belongs to.
+	 * @param children
+	 *        TL-Script function of one object computing its children.
+	 * @param readFilter
+	 *        The rights of the user the page belongs to, which every child list is reduced to.
+	 * @param title
+	 *        What the page calls this view, or {@code null} to let the page decide.
+	 * @param query
+	 *        The expression that found the objects, or {@code null} when they were named by id.
+	 * @throws IllegalArgumentException
+	 *         If the children function does not compile or would change something; the message says
+	 *         why, for the model.
+	 */
+	public static Presentation tree(List<TLObject> objects, String children, ReadFilter readFilter, String title,
+			String query) {
+		if (children == null || children.isBlank()) {
+			throw new IllegalArgumentException("a TREE_TABLE needs 'children', a TL-Script function of one object"
+				+ " computing its children, e.g. n -> $n.get(`module:Type#children`).");
+		}
+		QueryExecutor function;
+		try {
+			function = TLScriptExecutor.compileReadOnly(children);
+		} catch (TLScriptExecutor.NotReadOnly ex) {
+			throw new IllegalArgumentException("the children function: " + ex.getMessage(), ex);
+		} catch (IllegalArgumentException ex) {
+			throw new IllegalArgumentException("the children function does not compile: "
+				+ QueryLanguage.withReadingHelp(ex.getMessage()), ex);
+		}
+		return new Presentation(PresentAs.TREE_TABLE, objects, title, query, null, null, null, null,
+			children.trim(), function, readFilter);
+	}
+
+	/**
 	 * A chart or a table of data a query computed.
 	 *
 	 * @param as
@@ -141,6 +205,9 @@ public final class Presentation {
 			case FORM:
 				throw new IllegalArgumentException("a FORM shows one object, and the query computed data. Use CHART"
 					+ " or TABLE.");
+			case TREE_TABLE:
+				throw new IllegalArgumentException("a TREE_TABLE shows objects and their children, and the query"
+					+ " computed data. Use CHART or TABLE.");
 			case TABLE:
 				if (!data.isTabular()) {
 					throw new IllegalArgumentException("a TABLE shows a label and numbers per row, and this chart's"
@@ -204,11 +271,107 @@ public final class Presentation {
 	}
 
 	/**
-	 * What a chart of objects computes from each of them, or {@code null} for a table, a form, or
+	 * What a chart of objects computes from each of them, or {@code null} for a table, a tree table, a
+	 * form, or
 	 * {@link #isData() data}.
 	 */
 	public ChartSpec chart() {
 		return _chart;
+	}
+
+	/**
+	 * The TL-Script function computing the children of an object in a {@link PresentAs#TREE_TABLE
+	 * tree table}, as the agent wrote it; {@code null} for every other presentation.
+	 */
+	public String childrenFunction() {
+		return _childrenSource;
+	}
+
+	/**
+	 * Computes the children of the given object of a {@link PresentAs#TREE_TABLE tree table}, as they
+	 * are now.
+	 *
+	 * <p>
+	 * Evaluated on every call, when the page opens a row, so a row shows the children its object has
+	 * now. Only the children the user the tree table was presented for may discover are returned, each
+	 * once, in the order the function returned them.
+	 * </p>
+	 *
+	 * @param object
+	 *        A row of the tree table.
+	 * @return The object's children; empty for every presentation other than a tree table.
+	 * @throws IllegalArgumentException
+	 *         If the function fails on the object or returns something other than objects; the
+	 *         message says what went wrong.
+	 */
+	public List<TLObject> children(TLObject object) {
+		if (_childrenFunction == null) {
+			return List.of();
+		}
+		Object result;
+		try {
+			result = TLScriptExecutor.evaluate(_childrenFunction, object);
+		} catch (RuntimeException ex) {
+			throw new IllegalArgumentException("The children function failed on " + ReadFilter.idOf(object) + ": "
+				+ TLScriptExecutor.messageOf(ex), ex);
+		}
+		String notObjects = notObjects(result);
+		if (notObjects != null) {
+			throw new IllegalArgumentException("The children function returned " + notObjects + " for "
+				+ ReadFilter.idOf(object) + ". Return the child objects.");
+		}
+		return List.copyOf(new LinkedHashSet<>(_readFilter.discoverable(asObjects(result))));
+	}
+
+	/**
+	 * What a script result is instead of model objects, or {@code null} if it is model objects: one,
+	 * a collection of them, or nothing.
+	 */
+	static String notObjects(Object result) {
+		if (result == null || result instanceof TLObject) {
+			return null;
+		}
+		if (result instanceof Collection<?> many) {
+			for (Object element : many) {
+				if (element != null && !(element instanceof TLObject)) {
+					return "a list containing " + kindOf(element);
+				}
+			}
+			return null;
+		}
+		return kindOf(result);
+	}
+
+	private static String kindOf(Object value) {
+		if (value instanceof Number) {
+			return "a number";
+		}
+		if (value instanceof CharSequence) {
+			return "a text";
+		}
+		if (value instanceof java.util.Map) {
+			return "a dictionary";
+		}
+		return "a value of type " + value.getClass().getSimpleName();
+	}
+
+	/**
+	 * The model objects of a script result {@link #notObjects(Object) that is model objects}.
+	 */
+	static List<TLObject> asObjects(Object result) {
+		if (result == null) {
+			return List.of();
+		}
+		if (result instanceof TLObject object) {
+			return List.of(object);
+		}
+		List<TLObject> objects = new ArrayList<>();
+		for (Object element : (Collection<?>) result) {
+			if (element != null) {
+				objects.add((TLObject) element);
+			}
+		}
+		return objects;
 	}
 
 	/**

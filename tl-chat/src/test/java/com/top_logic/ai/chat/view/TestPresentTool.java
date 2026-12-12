@@ -38,6 +38,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -77,6 +78,9 @@ import com.top_logic.util.model.ModelService;
  * </p>
  */
 public class TestPresentTool extends BasicTestCase {
+
+	/** A children function a model would write: the account a chat belongs to. */
+	private static final String OWNER = "s -> $s.get(`tl.ai.execution:AgentSession#owner`)";
 
 	/** The channel the fixture's page offers. */
 	private static final String PANE = "paneObject";
@@ -278,7 +282,7 @@ public class TestPresentTool extends BasicTestCase {
 		withWindow();
 		allow();
 
-		String result = _tool.present(null, List.of(tid(first)), null, null, null, PANE, context(new NoReadSecurity()));
+		String result = _tool.present(null, List.of(tid(first)), null, null, null, null, PANE, context(new NoReadSecurity()));
 
 		assertSays("Nothing was presented", result);
 		assertSays("not found", result);
@@ -367,7 +371,7 @@ public class TestPresentTool extends BasicTestCase {
 
 		assertSays("the query failed", present("all(`no.such:Type`)"));
 		assertSays("the query returned a number", present(PERSONS + ".size()"));
-		assertSays("either 'query' or 'ids'", _tool.present(PERSONS, List.of(tid(first)), null, null, null, "",
+		assertSays("either 'query' or 'ids'", _tool.present(PERSONS, List.of(tid(first)), null, null, null, null, "",
 			context(ModelSecurity.UNCHECKED)));
 		assertEquals(List.of(), _written);
 	}
@@ -378,7 +382,7 @@ public class TestPresentTool extends BasicTestCase {
 		allow();
 
 		assertSays("a FORM shows exactly one object", _tool.present(null, List.of(tid(first), tid(second)),
-			PresentAs.FORM, null, null, "", context(ModelSecurity.UNCHECKED)));
+			PresentAs.FORM, null, null, null, "", context(ModelSecurity.UNCHECKED)));
 		assertEquals(List.of(), _written);
 	}
 
@@ -449,7 +453,7 @@ public class TestPresentTool extends BasicTestCase {
 		allow();
 
 		String result = _tool.present("list({\"label\": \"Jan\", \"planned\": 5, \"actual\": 3}, "
-			+ "{\"label\": \"Feb\", \"planned\": 4, \"actual\": 6})", null, PresentAs.TABLE, null,
+			+ "{\"label\": \"Feb\", \"planned\": 4, \"actual\": 6})", null, PresentAs.TABLE, null, null,
 			"Plan und Ist", "", context(ModelSecurity.UNCHECKED));
 
 		assertSays("The user now sees a table of 2 labels in 2 series:", result);
@@ -485,13 +489,13 @@ public class TestPresentTool extends BasicTestCase {
 		allow();
 		ToolContext run = context(ModelSecurity.UNCHECKED);
 
-		assertSays("a FORM shows one object", _tool.present("{\"a\": 1}", null, PresentAs.FORM, null, null, "", run));
+		assertSays("a FORM shows one object", _tool.present("{\"a\": 1}", null, PresentAs.FORM, null, null, null, "", run));
 		assertSays("'label' and 'value' are functions of one object", _tool.present("{\"a\": 1}", null,
-			PresentAs.CHART, new ChartSpec(ChartKind.BAR, "x -> $x", "x -> 1"), null, "", run));
+			PresentAs.CHART, new ChartSpec(ChartKind.BAR, "x -> $x", "x -> 1"), null, null, "", run));
 		assertSays("The value for 'a' is the text 'x', not a number", present("{\"a\": \"x\"}"));
 		assertSays("the query returned a list containing a number", present("list(1, {\"a\": 1})"));
 		assertSays("a TABLE shows a label and numbers per row", _tool.present("{'type': 'scatter', 'data':"
-			+ " {'datasets': list({'data': list({'x': 1, 'y': 2})})}}", null, PresentAs.TABLE, null, null, "", run));
+			+ " {'datasets': list({'data': list({'x': 1, 'y': 2})})}}", null, PresentAs.TABLE, null, null, null, "", run));
 		assertEquals(List.of(), _written);
 	}
 
@@ -513,7 +517,7 @@ public class TestPresentTool extends BasicTestCase {
 		try {
 			present("{\"Open\": 3, \"Closed\": 5}");
 			input.set(_channel.get());
-			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, "",
+			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, null, "",
 				context(ModelSecurity.UNCHECKED));
 			input.set(_channel.get());
 
@@ -543,7 +547,7 @@ public class TestPresentTool extends BasicTestCase {
 			present("{\"Open\": 3, \"Closed\": 5}");
 			Object chart = _channel.get();
 			input.set(chart);
-			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, "",
+			_tool.present("{\"Open\": {\"count\": 3, \"sum\": 2.5}}", null, PresentAs.TABLE, null, null, null, "",
 				context(ModelSecurity.UNCHECKED));
 			input.set(_channel.get());
 			assertEquals(2, steps(control).size());
@@ -564,6 +568,93 @@ public class TestPresentTool extends BasicTestCase {
 	private static List<?> steps(ReactControl control) throws Exception {
 		Map<?, ?> state = (Map<?, ?>) JSON.fromString(control.stateAsJSON());
 		return (List<?>) state.get(PresentationPaneControl.STEPS);
+	}
+
+	/**
+	 * A tree table shows the named objects as its top level; the rows below each are what the
+	 * children function computes, when the row is opened.
+	 */
+	public void testATreeTableShowsChildren() throws Exception {
+		withWindow();
+		allow();
+
+		String result = tree(PresentAs.TREE_TABLE, OWNER, context(ModelSecurity.UNCHECKED));
+
+		assertSays("a tree table of 1 top-level object", result);
+		Presentation shown = (Presentation) _channel.get();
+		assertEquals(PresentAs.TREE_TABLE, shown.as());
+		assertEquals(List.of(first), shown.objects());
+		assertEquals(OWNER, shown.childrenFunction());
+		assertEquals(List.of(user), shown.children(first));
+	}
+
+	/** A children function without 'as' asks for a tree table. */
+	public void testChildrenAloneAskForATreeTable() throws Exception {
+		withWindow();
+		allow();
+
+		assertSays("a tree table of 1 top-level object", tree(null, OWNER, context(ModelSecurity.UNCHECKED)));
+		assertEquals(PresentAs.TREE_TABLE, ((Presentation) _channel.get()).as());
+	}
+
+	/**
+	 * A tree table without a children function, a children function for something else and a
+	 * children function that fails or computes no objects are refused, and nothing is shown.
+	 */
+	public void testATreeTableIsCheckedBeforeItIsShown() throws Exception {
+		withWindow();
+		allow();
+		ToolContext run = context(ModelSecurity.UNCHECKED);
+
+		assertSays("a TREE_TABLE needs 'children'", tree(PresentAs.TREE_TABLE, null, run));
+		assertSays("'children' is for as=TREE_TABLE only", tree(PresentAs.TABLE, OWNER, run));
+		assertSays("The children function returned a number", tree(PresentAs.TREE_TABLE, "s -> 1", run));
+		assertSays("the children function does not compile", tree(PresentAs.TREE_TABLE, "s -> $s.(", run));
+		assertSays("a TREE_TABLE shows objects and their children", _tool.present("{\"a\": 1}", null,
+			PresentAs.TREE_TABLE, null, OWNER, null, "", run));
+		assertEquals(List.of(), _written);
+	}
+
+	/** A child the user may not discover is no row of the tree table. */
+	public void testChildrenAreReducedToWhatTheUserMayDiscover() throws Exception {
+		withWindow();
+		allow();
+
+		assertSays("a tree table of 1 top-level object",
+			tree(PresentAs.TREE_TABLE, OWNER, context(new NoPersonSecurity())));
+
+		assertEquals(List.of(), ((Presentation) _channel.get()).children(first));
+	}
+
+	/** The pane shows a tree table, its rows computed by the presentation. */
+	public void testThePaneShowsATreeTable() throws Exception {
+		withWindow();
+		allow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "paneTreeWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPane pane = new PresentationPane(new DefaultViewContext(react), input,
+			new ReactControl(react, null, "TLTest"), () -> {
+				// Nothing to tell a browser.
+			});
+		try {
+			tree(PresentAs.TREE_TABLE, OWNER, context(ModelSecurity.UNCHECKED));
+			Presentation presented = (Presentation) _channel.get();
+			input.set(presented);
+
+			List<Map<String, Object>> steps = pane.state();
+			assertEquals(1, steps.size());
+			assertEquals("tree_table", steps.get(0).get("kind"));
+
+			PaneTreeChildren children = new PaneTreeChildren();
+			InputValues inputs = InputValues.of(List.of(PaneTreeChildren.PRESENTATION), new Object[] { presented });
+			assertEquals(List.of(first), children.apply(inputs, presented));
+			assertEquals(List.of(user), children.apply(inputs, first));
+			assertEquals("A row that is no chat has no children.", List.of(), children.apply(inputs, user));
+		} finally {
+			pane.dispose();
+		}
 	}
 
 	/** The same object named twice is one object: the page shows what the model meant. */
@@ -589,16 +680,20 @@ public class TestPresentTool extends BasicTestCase {
 	}
 
 	private String present(List<String> ids, String channel) {
-		return _tool.present(null, ids, null, null, null, channel, context(ModelSecurity.UNCHECKED));
+		return _tool.present(null, ids, null, null, null, null, channel, context(ModelSecurity.UNCHECKED));
 	}
 
 	private String present(String query) {
-		return _tool.present(query, null, null, null, null, "", context(ModelSecurity.UNCHECKED));
+		return _tool.present(query, null, null, null, null, null, "", context(ModelSecurity.UNCHECKED));
 	}
 
 	private String chart(ChartSpec spec) {
-		return _tool.present(null, List.of(tid(first), tid(second)), PresentAs.CHART, spec, null, "",
+		return _tool.present(null, List.of(tid(first), tid(second)), PresentAs.CHART, spec, null, null, "",
 			context(ModelSecurity.UNCHECKED));
+	}
+
+	private String tree(PresentAs as, String children, ToolContext run) {
+		return _tool.present(null, List.of(tid(first)), as, null, children, null, "", run);
 	}
 
 	private static ToolContext context(ModelSecurity security) {
@@ -714,6 +809,15 @@ public class TestPresentTool extends BasicTestCase {
 		@Override
 		public Set<TLClass> accessibleTypes(BoundCommandGroup operation) {
 			return Set.of();
+		}
+	}
+
+	/** Rights that discover everything but accounts. */
+	static class NoPersonSecurity extends NoReadSecurity {
+
+		@Override
+		public boolean canDiscover(TLObject obj) {
+			return !(obj instanceof Person);
 		}
 	}
 

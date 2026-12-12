@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.tools.present;
 
+import com.top_logic.model.TLObject;
+
 /**
  * How a {@link Presentation} shows its objects.
  *
@@ -16,6 +18,12 @@ public enum PresentAs {
 
 	/** One row per object, with the columns of the objects' type - or one per label of data. */
 	TABLE,
+
+	/**
+	 * One row per object, with the columns of the objects' type, and below each row the rows of its
+	 * children, as a {@link Presentation#children(TLObject) children function} computes them.
+	 */
+	TREE_TABLE,
 
 	/** One bar, point or slice per object, its label and value computed from the object - or data. */
 	CHART,

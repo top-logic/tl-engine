@@ -72,7 +72,8 @@ import de.haumacher.msgbuf.json.JsonWriter;
  *
  * <ul>
  * <li>An object the principal may discover is disclosed with its identity - {@link #TID},
- * {@link #TYPE} and {@link #DISPLAY} - also when the principal may not read it.</li>
+ * {@link #TYPE} and {@link #DISPLAY} - also when the principal may not read it. A transient object
+ * has no identifier: it is marked with {@link #TRANSIENT} instead of {@link #TID}.</li>
  * <li>An object the principal may not discover contributes <b>nothing</b>: no identifier, no type, no
  * label, no attribute value. In a collection, and as the value of an attribute or of a map entry, it
  * is replaced by the placeholder <code>{"_hidden": true}</code> (key {@link #HIDDEN}), so that the
@@ -124,6 +125,12 @@ public final class ReadFilter {
 
 	/** The key an object's identifier is disclosed under. */
 	public static final String TID = "_tid";
+
+	/**
+	 * The key that marks a transient object, in place of {@link #TID}: it exists only in the
+	 * evaluation that created it and has no identifier a later tool call could resolve.
+	 */
+	public static final String TRANSIENT = "_transient";
 
 	/** The key an object's qualified type name is disclosed under. */
 	public static final String TYPE = "_type";
@@ -674,7 +681,12 @@ public final class ReadFilter {
 	private static Map<String, Object> identity(TLObject obj, String display) {
 		Map<String, Object> result = new LinkedHashMap<>();
 		String id = idOf(obj);
-		result.put(TID, id);
+		if (id == null && obj.tTransient()) {
+			// No identifier a later call could resolve; the model is told why it gets none.
+			result.put(TRANSIENT, Boolean.TRUE);
+		} else {
+			result.put(TID, id);
+		}
 		TLStructuredType type = obj.tType();
 		result.put(TYPE, type == null ? null : TLModelUtil.qualifiedName(type));
 		String label = display != null ? display : MetaLabelProvider.INSTANCE.getLabel(obj);

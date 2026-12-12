@@ -117,17 +117,9 @@
 				</label>
 				<access-control operation="Administration"/>
 				<tab-bar id="monitoring-views"
-					active-tab="system-environment"
+					active-tab="application-monitor"
 				>
 					<tabs>
-						<tab id="system-environment">
-							<label>
-								<en>System environment</en>
-								<de>Systemumgebung</de>
-							</label>
-							<access-control operation="Administration"/>
-							<view-ref view="admin/monitoring/system-environment.view.xml"/>
-						</tab>
 						<tab id="application-monitor">
 							<label>
 								<en>Application</en>
@@ -221,13 +213,13 @@
 							<access-control operation="Administration"/>
 							<view-ref view="admin/system/secrets.view.xml"/>
 						</tab>
-						<tab id="config-variables">
+						<tab id="environment">
 							<label>
-								<en>Configuration variables</en>
-								<de>Konfigurationsvariablen</de>
+								<en>Configuration and environment</en>
+								<de>Konfiguration und Umgebung</de>
 							</label>
 							<access-control operation="Administration"/>
-							<view-ref view="admin/system/config-variables.view.xml"/>
+							<view-ref view="admin/system/environment.view.xml"/>
 						</tab>
 						<tab id="locks">
 							<label>

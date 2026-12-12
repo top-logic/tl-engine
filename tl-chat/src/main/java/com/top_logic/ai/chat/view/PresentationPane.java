@@ -53,6 +53,8 @@ import com.top_logic.layout.view.element.GroupElement;
 import com.top_logic.layout.view.element.HtmlDisplay;
 import com.top_logic.layout.view.element.HtmlElement;
 import com.top_logic.layout.view.element.TableElement;
+import com.top_logic.layout.view.element.TreeStructureConfig;
+import com.top_logic.layout.view.element.TreeTableElement;
 import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnsConfig;
@@ -77,8 +79,8 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * <b>What it shows.</b> One object as its form, several as a table with the columns of their type,
- * and a {@link Presentation} - what the agent's {@code present} tool writes - as the table, chart or
- * form it names. Nothing here knows a type: the form shows the attributes of the object's type, the
+ * and a {@link Presentation} - what the agent's {@code present} tool writes - as the table, tree
+ * table, chart or form it names. Nothing here knows a type: the form shows the attributes of the object's type, the
  * table the main properties of the rows' common type with the rest offered in its column selection
  * (see {@link TableElement}), and the chart the Chart.js configuration the presentation draws (see
  * {@link PaneCharts}). Data a query computed - a count per group, several series - is a chart over
@@ -114,7 +116,7 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * Every step is built from the engine's own elements - {@code <form>}, {@code <table>},
- * {@code <chart>} - with channels of its own, so two steps never share a selection.
+ * {@code <tree-table>}, {@code <chart>} - with channels of its own, so two steps never share a selection.
  * </p>
  */
 final class PresentationPane {
@@ -127,6 +129,12 @@ final class PresentationPane {
 
 	/** The variable under which the rows script of a step's table reads its {@link #ROWS} channel. */
 	private static final String ROWS_VARIABLE = "rows";
+
+	/**
+	 * The step's own channel holding the {@link Presentation} a tree table is built from, read by
+	 * {@link PaneTreeChildren}.
+	 */
+	private static final String TREE = "chatPaneTree";
 
 	/** The step's own channel holding the Chart.js configuration a chart draws. */
 	private static final String CHART = "chatPaneChart";
@@ -412,6 +420,8 @@ final class PresentationPane {
 					return form(value, presentation.objects().get(0));
 				case CHART:
 					return chart(value, presentation);
+				case TREE_TABLE:
+					return treeTable(value, presentation);
 				default:
 					return presentation.isData()
 						? dataTable(value, presentation)
@@ -586,6 +596,66 @@ final class PresentationPane {
 
 		ReactControl control = control(table, context);
 		return new Step(id, value, PresentAs.TABLE, title(title, type, rows.size()), control, open);
+	}
+
+	/**
+	 * A tree table: the presented objects are its top-level rows, opened to their children, and a
+	 * row's children are computed by the presentation when the row is opened (see
+	 * {@link PaneTreeChildren}).
+	 */
+	private Step treeTable(Object value, Presentation presentation) {
+		int id = _nextId++;
+		ViewChannel tree = new DefaultViewChannel(TREE);
+		tree.set(presentation);
+		ViewChannel open = new DefaultViewChannel(OPEN);
+		ViewContext context = stepContext(id).withLocalChannel(TREE, tree).withLocalChannel(OPEN, open);
+
+		List<TLObject> rows = presentation.objects();
+		TLStructuredType type = commonType(firstLevels(presentation));
+		TreeTableElement.Config table = TypedConfiguration.newConfigItem(TreeTableElement.Config.class);
+		set(table, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(TREE), PaneTreeChildren.PRESENTATION)));
+		set(table, TreeStructureConfig.ROOT,
+			function(table, TreeStructureConfig.ROOT, "$" + PaneTreeChildren.PRESENTATION));
+		set(table, TreeStructureConfig.CHILDREN, childrenFunction());
+		set(table, TreeTableElement.Config.SELECTION, new ChannelRef(OPEN));
+		if (type != null) {
+			set(table, TreeTableElement.Config.TYPES, List.of(TLModelPartRef.ref(type)));
+			List<String> chosen = PaneLayouts.chosenColumns(type);
+			if (!chosen.isEmpty()) {
+				set(table, TreeTableElement.Config.COLUMNS, columnsConfig(chosen));
+			}
+			// A personalization of its own: the first column of a tree table carries the tree, so
+			// the columns a user arranged for a flat table of the type do not fit it.
+			set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane-tree:" + TLModelUtil.qualifiedName(type));
+		}
+
+		ReactControl control = control(table, context);
+		return new Step(id, value, PresentAs.TREE_TABLE, title(presentation.title(), type, rows.size()), control,
+			open);
+	}
+
+	private static PolymorphicConfiguration<PaneTreeChildren> childrenFunction() {
+		try {
+			return TypedConfiguration.createConfigItemForImplementationClass(PaneTreeChildren.class);
+		} catch (ConfigurationException ex) {
+			throw new IllegalStateException("The pane's own children function cannot be configured.", ex);
+		}
+	}
+
+	/**
+	 * The top-level objects of a tree table and their children - the rows it shows when it is
+	 * displayed, whose common type gives its columns.
+	 */
+	private static List<TLObject> firstLevels(Presentation presentation) {
+		List<TLObject> result = new ArrayList<>(presentation.objects());
+		for (TLObject object : presentation.objects()) {
+			try {
+				result.addAll(presentation.children(object));
+			} catch (IllegalArgumentException ex) {
+				// The tree shows the row without children; its type is decided by the rows there are.
+			}
+		}
+		return result;
 	}
 
 	private Step chart(Object value, Presentation presentation) {

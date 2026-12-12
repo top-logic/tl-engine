@@ -74,8 +74,10 @@ public interface TreeLayout extends com.top_logic.graphic.flow.data.FloatingLayo
 	com.top_logic.graphic.flow.data.TreeLayout setCompact(boolean value);
 
 	/**
-	 * Factor to determine the placement of the parent node relative to it's children. 
+	 * Factor to determine the placement of the parent node relative to it's children across the
+	 * {@link #getDirection()} of the tree. 
 	 * With a value of zero the center of the parent node is placed at the same Y coordinate 
+	 * (X coordinate for {@link DiagramDirection#TOPDOWN} and {@link DiagramDirection#BOTTOMUP})
 	 * as the first of it's children. With a value of 1.0, the parent is aligned to its last child. 
 	 * A value in between, places the parent corresponding to the ratio between the first 
 	 * and the last child.
@@ -88,7 +90,9 @@ public interface TreeLayout extends com.top_logic.graphic.flow.data.FloatingLayo
 	com.top_logic.graphic.flow.data.TreeLayout setParentAlign(double value);
 
 	/**
-	 * Offset to add to the parent Y coordinate after the alignment operation based on {@link #getParentAlign()}.
+	 * Offset to add to the parent Y coordinate (X coordinate for {@link DiagramDirection#TOPDOWN}
+		 * and {@link DiagramDirection#BOTTOMUP}) after the alignment operation based on
+	 * {@link #getParentAlign()}.
 	 */
 	double getParentOffset();
 
@@ -98,7 +102,22 @@ public interface TreeLayout extends com.top_logic.graphic.flow.data.FloatingLayo
 	com.top_logic.graphic.flow.data.TreeLayout setParentOffset(double value);
 
 	/**
-	 * The layout direction of nodes (from top/parent to bottom/children)
+	 * The direction in which the tree grows from a parent to its children.
+	 *
+	 * <p>
+	 * The children are placed in this direction from their parent, the siblings across it. The
+	 * layout in a direction is the layout from left to right ({@link DiagramDirection#LTR}, the
+	 * default), mirrored ({@link DiagramDirection#RTL}), mirrored at the diagonal
+	 * ({@link DiagramDirection#TOPDOWN}) or both ({@link DiagramDirection#BOTTOMUP}). The contents
+	 * of the nodes and the decorations of the connections are placed, never rotated or mirrored.
+	 * </p>
+	 *
+	 * <p>
+	 * The other options of the layout are formulated for the direction from left to right:
+	 * {@link #getGapX()} is the gap between the levels of the tree, {@link #getSibblingGapY()} and
+	 * {@link #getSubtreeGapY()} are the gaps across the direction, and "column" means a level of the
+	 * tree.
+	 * </p>
 	 */
 	com.top_logic.graphic.flow.data.DiagramDirection getDirection();
 
@@ -108,7 +127,9 @@ public interface TreeLayout extends com.top_logic.graphic.flow.data.FloatingLayo
 	com.top_logic.graphic.flow.data.TreeLayout setDirection(com.top_logic.graphic.flow.data.DiagramDirection value);
 
 	/**
-	 * Horizontal gap between columns of tree nodes.
+	 * Gap between the columns (levels) of the tree nodes in the {@link #getDirection()} of the tree:
+	 * horizontal for {@link DiagramDirection#LTR} and {@link DiagramDirection#RTL}, vertical for
+	 * {@link DiagramDirection#TOPDOWN} and {@link DiagramDirection#BOTTOMUP}.
 	 */
 	double getGapX();
 
@@ -118,7 +139,10 @@ public interface TreeLayout extends com.top_logic.graphic.flow.data.FloatingLayo
 	com.top_logic.graphic.flow.data.TreeLayout setGapX(double value);
 
 	/**
-	 * Vertical gap between nodes in a tree column if they belong to the same parent.
+	 * Gap between nodes in a tree column if they belong to the same parent, across the
+	 * {@link #getDirection()} of the tree: vertical for {@link DiagramDirection#LTR} and
+	 * {@link DiagramDirection#RTL}, horizontal for {@link DiagramDirection#TOPDOWN} and
+	 * {@link DiagramDirection#BOTTOMUP}.
 	 */
 	double getSibblingGapY();
 
@@ -128,7 +152,8 @@ public interface TreeLayout extends com.top_logic.graphic.flow.data.FloatingLayo
 	com.top_logic.graphic.flow.data.TreeLayout setSibblingGapY(double value);
 
 	/**
-	 * Vertical gap between nodes in a tree column if they belong to different subtrees.
+	 * Gap between nodes in a tree column if they belong to different subtrees, across the
+	 * {@link #getDirection()} of the tree, see {@link #getSibblingGapY()}.
 	 */
 	double getSubtreeGapY();
 

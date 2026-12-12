@@ -48,6 +48,7 @@ import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
@@ -589,6 +590,41 @@ public class TestPresentTool extends BasicTestCase {
 	public void testTheExportIsNamedByTheTitle() {
 		assertEquals("'It\\'s a \\\\ test\\n'", PresentationPane.literal("It's a \\ test\n"));
 		assertEquals("Orders_ 2026_Q1", PresentationPane.fileName("Orders: 2026/Q1"));
+	}
+
+	/**
+	 * Transient objects a query creates - the rows of an evaluation that is not stored - are shown by
+	 * the pane as a table, and one of them as a form.
+	 */
+	public void testThePaneShowsTransientObjects() throws Exception {
+		withWindow();
+		allow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "transientWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPaneControl control = new PresentationPaneControl(new DefaultViewContext(react), input);
+		String type = "`" + TLModelUtil.qualifiedName(first.tType()) + "`";
+		try {
+			String table = present("list(1, 2).map(n -> new(" + type + ", transient: true))");
+			assertSays("a table of 2 objects", table);
+			Presentation rows = (Presentation) _channel.get();
+			assertTrue(rows.objects().stream().allMatch(TLObject::tTransient));
+			input.set(rows);
+
+			String form = present("new(" + type + ", transient: true)");
+			assertSays("the form of this object", form);
+			Object object = _channel.get();
+			assertTrue(((TLObject) object).tTransient());
+			input.set(object);
+
+			List<?> steps = steps(control);
+			assertEquals(2, steps.size());
+			assertEquals("table", ((Map<?, ?>) steps.get(0)).get("kind"));
+			assertEquals("form", ((Map<?, ?>) steps.get(1)).get("kind"));
+		} finally {
+			control.cleanupTree();
+		}
 	}
 
 	private static List<?> steps(ReactControl control) throws Exception {

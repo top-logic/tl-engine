@@ -54,11 +54,13 @@ import com.top_logic.mig.html.layout.AssociationEndRelevance;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.mig.html.layout.MapBasedAssociationEndRelevance;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.annotate.ui.TLColor;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
@@ -325,6 +327,20 @@ public class TestDataListElement extends BasicTestCase {
 
 		list.executeCommand(DataListControl.CMD_SELECT, Map.of(DataListControl.ARG_ID, ""));
 		assertNull(_selection.get());
+		assertEquals("", state(list).get(DataListState.SELECTED_ID__PROP));
+	}
+
+	/**
+	 * Tests that a transient object written to the selection channel - which no row of the list can
+	 * be - selects nothing instead of failing.
+	 */
+	public void testTransientObjectSelectsNothing() {
+		DataListControl list = list();
+		list.executeCommand(DataListControl.CMD_SELECT,
+			Map.of(DataListControl.ARG_ID, idOf(list, PREFIX + "bravo")));
+
+		_selection.set(TransientObjectFactory.INSTANCE.createObject((TLClass) _modules.get(0).tType(), null));
+
 		assertEquals("", state(list).get(DataListState.SELECTED_ID__PROP));
 	}
 

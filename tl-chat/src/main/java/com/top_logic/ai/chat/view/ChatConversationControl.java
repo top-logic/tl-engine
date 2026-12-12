@@ -1442,10 +1442,11 @@ public class ChatConversationControl extends ChatControl {
 
 	/**
 	 * The id a mention carries: the {@code TypeName:id} every tool reads back
-	 * ({@link ReadFilter#idOf(TLObject)}), so a referenced object is one {@code getInstance} away.
+	 * ({@link ReadFilter#idOf(TLObject)}), so a referenced object is one {@code getInstance} away;
+	 * empty for a transient object, which has none.
 	 */
 	private static String idOf(TLObject object) {
-		if (object == null || object.tHandle() == null) {
+		if (object == null || object.tTransient()) {
 			return "";
 		}
 		String id = ReadFilter.idOf(object);

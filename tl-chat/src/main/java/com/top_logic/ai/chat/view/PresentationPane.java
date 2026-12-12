@@ -33,6 +33,7 @@ import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.chartjs.ChartElement;
+import com.top_logic.layout.react.controlprovider.MetaResourceControlProvider;
 import com.top_logic.layout.react.chartjs.ClickHandlerConfig;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.UIElement;
@@ -172,11 +173,8 @@ final class PresentationPane {
 	/** The prefix of the keys a data row holds its cells under, and of its table's column names. */
 	private static final String CELL = "c";
 
-	/** The name of the column of a tree table showing the label of each row. */
+	/** The name of the column of a tree table showing the object of each row. */
 	private static final String TREE_LABEL = "label";
-
-	/** The qualified name of the type the label column of a tree table is declared with. */
-	private static final String TEXT = "tl.core:String";
 
 	/** The qualified name of the type a column of whole numbers is declared with. */
 	private static final String WHOLE_NUMBERS = "tl.core:Long";
@@ -619,7 +617,10 @@ final class PresentationPane {
 
 		List<TLObject> rows = presentation.objects();
 		List<TLObject> sample = firstLevels(presentation);
-		TLStructuredType type = commonType(sample);
+		// The types of every level, as the agent named them - or the types of the levels shown at
+		// first: the column selection offers the attributes of all of them.
+		Set<TLClass> types = presentation.types().isEmpty() ? classesOf(sample) : new LinkedHashSet<>(presentation.types());
+		TLStructuredType type = commonType(types);
 		TreeTableElement.Config table = TypedConfiguration.newConfigItem(TreeTableElement.Config.class);
 		set(table, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(TREE), PaneTreeChildren.PRESENTATION)));
 		set(table, TreeStructureConfig.ROOT,
@@ -627,11 +628,18 @@ final class PresentationPane {
 		set(table, TreeStructureConfig.CHILDREN, childrenFunction());
 		set(table, TreeTableElement.Config.SELECTION, new ChannelRef(OPEN));
 		set(table, TreeTableElement.Config.COLUMNS, treeColumns(type, sample));
-		if (type != null) {
-			set(table, TreeTableElement.Config.TYPES, List.of(TLModelPartRef.ref(type)));
-			// A personalization of its own: the first column of a tree table carries the tree, so
-			// the columns a user arranged for a flat table of the type do not fit it.
-			set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane-tree:" + TLModelUtil.qualifiedName(type));
+		if (!types.isEmpty()) {
+			List<TLModelPartRef> refs = new ArrayList<>();
+			List<String> names = new ArrayList<>();
+			for (TLClass levelType : types) {
+				refs.add(TLModelPartRef.ref(levelType));
+				names.add(TLModelUtil.qualifiedName(levelType));
+			}
+			set(table, TreeTableElement.Config.TYPES, refs);
+			// A personalization of its own, per set of types: the first column of a tree table carries
+			// the tree, so the columns a user arranged for a flat table of a type do not fit it.
+			names.sort(null);
+			set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane-tree:" + String.join(",", names));
 		}
 
 		ReactControl control = control(table, context);
@@ -640,24 +648,30 @@ final class PresentationPane {
 	}
 
 	/**
-	 * The columns of a tree table: first the label of each row, then the attributes of the given
-	 * type.
+	 * The columns of a tree table: first the object of each row, by its icon and label, then the
+	 * attributes of the given type.
 	 *
 	 * <p>
 	 * The levels of a tree are often of different types - an event, its sessions, their speakers -
-	 * and the type the columns come from is that of the levels displayed at first. A row of a deeper
-	 * level that is no instance of it would show nothing but empty cells, so the column carrying the
-	 * tree shows what the application calls each row. An attribute that only repeats that label on
+	 * and the columns shown at first are the attributes these types share: the type given here. A row
+	 * that is no instance of it would show nothing but empty cells, so the column carrying the tree
+	 * shows the row's object itself, as a tree shows its nodes. The other attributes of the types are offered in the
+	 * column selection. An attribute that only repeats that label on
 	 * every row - a name, as a rule - is left out.
 	 * </p>
 	 */
 	static ColumnsConfig treeColumns(TLStructuredType type, List<TLObject> sample) {
+		// The row's object itself, by its icon and label as a tree shows a node - not as a link, so
+		// that a click selects the row rather than leaving the pane.
+		MetaResourceControlProvider.Config display =
+			TypedConfiguration.newConfigItem(MetaResourceControlProvider.Config.class);
+		set(display, MetaResourceControlProvider.Config.LINK, Boolean.FALSE);
 		ComputedColumn.Config label = TypedConfiguration.newConfigItem(ComputedColumn.Config.class);
 		set(label, ComputedColumn.Config.NAME, TREE_LABEL);
 		set(label, ComputedColumn.Config.LABEL, I18NConstants.PANE_COLUMN_LABEL);
-		set(label, ComputedColumn.Config.TYPE, TLModelPartRef.ref(TEXT));
 		set(label, ComputedColumn.Config.VALUE,
-			function(label, ComputedColumn.Config.VALUE, "$" + RowAsConfig.DEFAULT_ROW_AS + ".label()"));
+			function(label, ComputedColumn.Config.VALUE, "$" + RowAsConfig.DEFAULT_ROW_AS));
+		set(label, ComputedColumn.Config.DISPLAY, display);
 		List<PolymorphicConfiguration<? extends ColumnDeclaration>> declared = new ArrayList<>();
 		declared.add(label);
 		if (type != null) {
@@ -888,12 +902,25 @@ final class PresentationPane {
 	 * beyond the model's root.
 	 */
 	static TLStructuredType commonType(List<TLObject> rows) {
+		return commonType(classesOf(rows));
+	}
+
+	/** The classes of the given objects, each once, in the order of the objects. */
+	private static Set<TLClass> classesOf(List<TLObject> objects) {
 		Set<TLClass> types = new LinkedHashSet<>();
-		for (TLObject row : rows) {
-			if (row.tType() instanceof TLClass type) {
+		for (TLObject object : objects) {
+			if (object.tType() instanceof TLClass type) {
 				types.add(type);
 			}
 		}
+		return types;
+	}
+
+	/**
+	 * The most specific type every given type specializes, or {@code null} when they share none
+	 * beyond the model's root.
+	 */
+	static TLStructuredType commonType(Set<TLClass> types) {
 		if (types.isEmpty()) {
 			return null;
 		}

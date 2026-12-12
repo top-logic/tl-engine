@@ -112,7 +112,7 @@ public class TestToolResultsJson extends BasicTestCase {
 		};
 
 		String answer = present.present(null, List.of(ReadFilter.idOf(first), ReadFilter.idOf(second)),
-			PresentAs.TABLE, null, null, null, null, context());
+			PresentAs.TABLE, null, null, null, null, null, context());
 
 		assertEquals(List.of(ReadFilter.idOf(first), ReadFilter.idOf(second)), tids(payload(answer)));
 	}

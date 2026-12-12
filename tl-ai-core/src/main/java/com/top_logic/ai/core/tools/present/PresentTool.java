@@ -157,8 +157,10 @@ public abstract class PresentTool {
 				+ "c -> $c.get(`crm:Customer#revenue`). For data only kind. Omit it for a whole Chart.js "
 				+ "configuration.", required = false) ChartSpec chart,
 			@P(value = "For as=TREE_TABLE: TL-Script function of one object computing its children, e.g. "
-				+ "n -> $n.get(`module:Part#parts`). A child's own children are computed by the same "
-				+ "function when the user opens its row.", required = false) String children,
+				+ "n -> $n.get(`module:Part#parts`). It is applied to the objects of every level: for levels "
+				+ "of different types tell them apart, e.g. n -> ifElse($n.instanceOf(`module:Order`), "
+				+ "$n.get(`module:Order#lines`), list()), list() being no children. The tree shows each row "
+				+ "by its label, plus the attributes the top levels share.", required = false) String children,
 			@P(value = "Short title of the view in the user's language, e.g. \"Umsatz pro Kunde\".",
 				required = false) String title,
 			@P(value = "Page channel to write. Omit it: only needed when the page offers several.",

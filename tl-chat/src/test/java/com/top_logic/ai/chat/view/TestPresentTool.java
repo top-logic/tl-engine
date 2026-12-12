@@ -42,6 +42,7 @@ import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -652,6 +653,12 @@ public class TestPresentTool extends BasicTestCase {
 			assertEquals(List.of(first), children.apply(inputs, presented));
 			assertEquals(List.of(user), children.apply(inputs, first));
 			assertEquals("A row that is no chat has no children.", List.of(), children.apply(inputs, user));
+
+			// The levels differ in type - a chat, its owner -, so the column carrying the tree shows
+			// what the application calls each row, whatever its type.
+			List<?> columns = PresentationPane.treeColumns(null, List.of(first, user)).getColumns();
+			assertEquals(1, columns.size());
+			assertEquals("label", ((ComputedColumn.Config) columns.get(0)).getName());
 		} finally {
 			pane.dispose();
 		}

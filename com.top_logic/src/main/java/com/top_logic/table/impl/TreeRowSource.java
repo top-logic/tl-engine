@@ -176,34 +176,40 @@ public class TreeRowSource<N, R> implements RowSource<R>, RowHierarchy<R> {
 			return result;
 		}
 		Set<Object> missing = new HashSet<>(keys);
+		Map<Object, Object> found = new HashMap<>();
 		boolean complete = _structure.isFinite();
 		for (N root : _structure.roots()) {
-			collectContained(root, missing, complete);
+			collectContained(root, missing, found, complete);
 			if (missing.isEmpty()) {
 				break;
 			}
 		}
 		for (Object key : keys) {
-			if (!missing.contains(key)) {
-				result.add(key);
+			Object own = found.get(key);
+			if (own != null) {
+				result.add(own);
 			}
 		}
 		return result;
 	}
 
 	/**
-	 * Removes the given node and its searched descendants from the given missing keys.
+	 * Moves the keys of the given node and its searched descendants from the given missing keys to
+	 * the found ones, each found key mapped to the key of its node.
 	 *
 	 * @param complete
 	 *        Whether the descendants of collapsed nodes are searched, too.
 	 */
-	private void collectContained(N node, Set<Object> missing, boolean complete) {
-		missing.remove(_structure.key(node));
-		if (missing.isEmpty() || _structure.isLeaf(node) || !(complete || _expanded.contains(_structure.key(node)))) {
+	private void collectContained(N node, Set<Object> missing, Map<Object, Object> found, boolean complete) {
+		Object key = _structure.key(node);
+		if (missing.remove(key)) {
+			found.put(key, key);
+		}
+		if (missing.isEmpty() || _structure.isLeaf(node) || !(complete || _expanded.contains(key))) {
 			return;
 		}
 		for (N child : _structure.children(node)) {
-			collectContained(child, missing, complete);
+			collectContained(child, missing, found, complete);
 			if (missing.isEmpty()) {
 				return;
 			}
@@ -339,6 +345,33 @@ public class TreeRowSource<N, R> implements RowSource<R>, RowHierarchy<R> {
 	@Override
 	public RowHierarchy<R> hierarchy() {
 		return this;
+	}
+
+	@Override
+	public boolean isFinite() {
+		return _structure.isFinite();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The keys are those of the nodes whose own business object the current filter lets pass - the
+	 * nodes {@link #matchCount(FilterSpec)} counts for it -, in display order, the descendants of a
+	 * collapsed node included. An ancestor the filter displays only to lead to a matching
+	 * descendant is no matching row. Of a tree that is not {@link TreeStructure#isFinite() finite}
+	 * only the displayed nodes are searched, since its complete node set cannot be enumerated.
+	 * </p>
+	 */
+	@Override
+	public List<Object> matchingKeys() {
+		List<Object> result = new ArrayList<>();
+		for (Row<R> row : allRows()) {
+			if (_predicate == null || _predicate.test(row.data())) {
+				result.add(row.key());
+			}
+		}
+		return result;
 	}
 
 	@Override

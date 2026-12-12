@@ -45,9 +45,11 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `rows[].cellClasses` | Objekt | Klasse der Anwendung je Spaltenname an einzelnen Zellen der Zeile, zusätzlich zur Klasse der Spalte. |
 | `rows[].colorRole` | string | Farbrolle der Zeile (`TableView#rowColor`): `data-tl-role` an `tl-table__row`; fehlt: keine Tönung. |
 | `rows[].cellRoles` | Objekt | Farbrolle je Spaltenname an einzelnen Zellen der Zeile (`TableView#cellColor`): `data-tl-role` an `tl-table__cell`. |
+| `rows[].transferCells` | Liste | Nur im Modus „Werte übertragen“ (#30790): die Spaltennamen der Zellen der Zeile, die ihren Wert übertragen. Eine solche Zelle trägt hinter ihrem Inhalt den Knopf `tl-table__transfer`; eine Zelle, die hier fehlt, hält keinen Platz dafür. |
 | `selectionMode` | `single` \| `multi` | Bei `multi` die Auswahlspalte mit `tl-checkbox` und `aria-multiselectable="true"`. |
 | `selectAllState` | `none` \| `some` \| `all` | Was das Kopf-Kästchen zeigt (leer, teilweise, gesetzt); der Server zählt die Zeilen, auf die „alle auswählen“ wirkt — die der Filter durchlässt, eingeklappte Gruppen eingeschlossen (#29757). |
 | `rowCount` | string | Zeilenzahl unter der Tabelle (`tl-table__row-count`), „von …“ solange gefiltert; leer: keine Zeilenzahl. |
+| `transferTargets` | number | Nur im Modus „Werte übertragen“: wie viele ausgewählte Zeilen der Filter durchlässt. Ziel eines Knopfs `tl-table__transfer` sind sie ohne die Zeile des Knopfs; ohne Ziel ist der Knopf deaktiviert. |
 | `rowCountSelected` | string | Ausgewählte Zeilen (`tl-table__selection-count`); leer, solange keine oder nur Einzelauswahl. |
 | `cursorIndex` | number | Zeile des Tastatur-Cursors; −1: kein Cursor. |
 | `frozenColumnCount` | number | Wie viele Spalten links fixiert sind (`frozen`, die letzte `frozen-last`). |
@@ -92,6 +94,7 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `drop` | Ablegen auf, vor oder hinter einer Zeile oder auf der Tabelle |
 | `dropProbe` | Ziehen über ein Ziel: fragt einmal je Ziel, ob dort abgelegt werden darf |
 | `scroll` | Rollen des Körpers: das neue sichtbare Fenster |
+| `transferValue` | Knopf `tl-table__transfer` einer Zelle: Zeile (`rowId`) und Spalte (`column`) der Zelle |
 
 `TLTableView` sendet heute zusätzlich `group` aus dem Kontextmenü der Kopfzelle („Nach dieser Spalte
 gruppieren“, „Gruppierung aufheben“); die Spaltenwahl sendet dafür `groupBy` (`reorder-list.contract.md`).
@@ -323,6 +326,7 @@ Klassen:
 | `tl-table__spacer` | Platzhalter eines Blatts an der Stelle des Toggles |
 | `tl-table__value` | der Wert neben dem Toggle; endet mit Ellipse |
 | `tl-table__count` | Anzahl der Gruppenzeile, eine Kapsel |
+| `tl-table__transfer` | Hülle des Knopfs „Übertragen“ (ghost, klein, nur Symbol) hinter dem Inhalt einer Zelle aus `rows[].transferCells`; gibt nie nach, der Inhalt davor nimmt den übrigen Platz |
 | `tl-table__no-value` | Text an Stelle eines fehlenden Werts, z. B. der Wert der Gruppe der Zeilen ohne Wert in der Gruppierungsspalte („(leer)“ oder die Bezeichnung der Spalte, `empty-group-label`): `--tl-text-secondary` in `tl-type-body`, nicht halbfett wie die übrige Gruppenzeile |
 | `tl-table__placeholder` | Zeile im Fenster, die der Server noch nicht geschickt hat: `aria-hidden`, trägt ein `tl-skeleton`; keine Ladezeile mit `tl-progress` |
 | `tl-table__footer` | die Zeilenzahl unter dem Rahmen, `tl-type-label`; steht nur, solange `rowCount` nicht leer ist |

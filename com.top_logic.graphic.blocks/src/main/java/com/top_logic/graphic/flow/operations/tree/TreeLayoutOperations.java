@@ -9,7 +9,6 @@ import java.util.List;
 
 import com.top_logic.graphic.blocks.svg.RenderContext;
 import com.top_logic.graphic.blocks.svg.SvgWriter;
-import com.top_logic.graphic.flow.data.Box;
 import com.top_logic.graphic.flow.data.DiagramDirection;
 import com.top_logic.graphic.flow.data.TreeConnection;
 import com.top_logic.graphic.flow.data.TreeLayout;
@@ -39,6 +38,13 @@ import com.top_logic.graphic.flow.operations.tree.TreeRenderInfo.GridInfo;
  *                +-----+
  * </code>
  * </pre>
+ *
+ * <p>
+ * In the other directions of {@link TreeLayout#getDirection()}, the layout is the same picture
+ * mirrored ({@link DiagramDirection#RTL}), mirrored at the diagonal
+ * ({@link DiagramDirection#TOPDOWN}) or both ({@link DiagramDirection#BOTTOMUP}), see
+ * {@link TreeOrientation}. The contents of the nodes are placed, not rotated or mirrored.
+ * </p>
  */
 public interface TreeLayoutOperations extends FloatingLayoutOperations {
 
@@ -58,14 +64,15 @@ public interface TreeLayoutOperations extends FloatingLayoutOperations {
 				self().isCompact(), self().getGapX(), self().getSibblingGapY(), self().getSubtreeGapY(),
 				self().getParentAlign(), self().getParentOffset(), self().getChildSplitThreshold(),
 				self().isRowWise(), self().getSubGridCols(), self().getSubGridStartCol(),
-				self().getBridgeGapY(), self().getColumnAlign(),
+				self().getBridgeGapY(), self().getColumnAlign(), self().getDirection(),
 				self().getNodes(), self().getConnections());
 		self().setRenderInfo(renderInfo);
 
 		renderInfo.computeLayout(context);
 
-		self().setWidth(renderInfo.getWidth());
-		self().setHeight(renderInfo.getHeight());
+		TreeOrientation orientation = renderInfo.getOrientation();
+		self().setWidth(orientation.getPhysicalWidth());
+		self().setHeight(orientation.getPhysicalHeight());
 	}
 
 	@Override
@@ -78,7 +85,8 @@ public interface TreeLayoutOperations extends FloatingLayoutOperations {
 		TreeRenderInfo info = treeInfo();
 
 		// Note: The tree nodes have already their size assigned during the layout computation.
-		// Bar position resolution (priority order):
+		// The bar position is resolved in the logical frame of the layout and stored as physical
+		// coordinate along the main axis. Resolution (priority order):
 		// 1. If the parent has a sub-grid GridInfo, use the bar X for the specific child (per
 		// sub-column for column-wise, single shared main bus for row-wise).
 		// 2. Else if the parent has a bus-X override (set when it is a sub-grid child of a row-wise
@@ -98,20 +106,21 @@ public interface TreeLayoutOperations extends FloatingLayoutOperations {
 			} else if (parentNode.hasBusXOverride()) {
 				barX = parentNode.getBusXOverride();
 			} else {
-				barX = parentNode.getX() + parentNode.getBox().getWidth() + self().getGapX() / 2;
+				barX = parentNode.getX() + parentNode.getWidth() + self().getGapX() / 2;
 			}
 
-			connection.setBarPosition(barX);
+			connection.setBarPosition(info.getOrientation().main(barX));
 		}
 	}
 
 	@Override
 	default void drawContents(SvgWriter out) {
 		TreeRenderInfo info = treeInfo();
+		TreeOrientation orientation = info.getOrientation();
 
 		for (TreeNode node : info.getNodes()) {
 			out.beginGroup();
-			out.translate(node.getX(), node.getY());
+			out.translate(orientation.nodeX(node), orientation.nodeY(node));
 
 			out.write(node.getBox());
 
@@ -153,9 +162,9 @@ public interface TreeLayoutOperations extends FloatingLayoutOperations {
 	 * sub-column buses, and each follow-up sub-column's vertical bus.
 	 */
 	default void drawGridBusesColumnWise(SvgWriter out, TreeNode parent, GridInfo gi) {
-		Box parentAnchor = parent.getAnchor();
-		double parentRight = parent.getX() + parentAnchor.getX() + parentAnchor.getWidth();
-		double parentMidY = parent.getY() + parentAnchor.getY() + 0.5 * parentAnchor.getHeight();
+		TreeOrientation orientation = treeInfo().getOrientation();
+		double parentRight = parent.getX() + parent.getAnchorX() + parent.getAnchorWidth();
+		double parentMidY = anchorMidY(parent);
 
 		double[] busX = gi.getBusX();
 		double bridgeY = gi.getBridgeY();
@@ -174,22 +183,22 @@ public interface TreeLayoutOperations extends FloatingLayoutOperations {
 		out.setFill("none");
 		out.beginData();
 		// Parent → primary bus.
-		out.moveToAbs(parentRight, parentMidY);
-		out.lineToHorizontalAbs(busX[0]);
+		orientation.moveTo(out, parentRight, parentMidY);
+		orientation.lineToX(out, busX[0]);
 		// Primary bus vertical down to bridge.
-		out.moveToAbs(busX[0], primaryTopY);
-		out.lineToVerticalAbs(bridgeY);
+		orientation.moveTo(out, busX[0], primaryTopY);
+		orientation.lineToY(out, bridgeY);
 		// Bottom bridge.
 		if (colCount > 1) {
-			out.moveToAbs(busX[0], bridgeY);
-			out.lineToHorizontalAbs(busX[colCount - 1]);
+			orientation.moveTo(out, busX[0], bridgeY);
+			orientation.lineToX(out, busX[colCount - 1]);
 		}
 		// Follow-up column buses (from each column's first child connection up... drawn from
 		// bridge upwards via a single vertical segment).
 		for (int c = 1; c < colCount; c++) {
 			double firstMidY = anchorMidY(cols.get(c).get(0));
-			out.moveToAbs(busX[c], firstMidY);
-			out.lineToVerticalAbs(bridgeY);
+			orientation.moveTo(out, busX[c], firstMidY);
+			orientation.lineToY(out, bridgeY);
 		}
 		out.endData();
 		out.endPath();
@@ -202,9 +211,9 @@ public interface TreeLayoutOperations extends FloatingLayoutOperations {
 	 * ({@code TreeConnection}) adds the entry stubs from the bus into each child.
 	 */
 	default void drawGridBusesRowWise(SvgWriter out, TreeNode parent, GridInfo gi) {
-		Box parentAnchor = parent.getAnchor();
-		double parentRight = parent.getX() + parentAnchor.getX() + parentAnchor.getWidth();
-		double parentMidY = parent.getY() + parentAnchor.getY() + 0.5 * parentAnchor.getHeight();
+		TreeOrientation orientation = treeInfo().getOrientation();
+		double parentRight = parent.getX() + parent.getAnchorX() + parent.getAnchorWidth();
+		double parentMidY = anchorMidY(parent);
 
 		double mainBusX = gi.getBusX()[0];
 
@@ -227,21 +236,20 @@ public interface TreeLayoutOperations extends FloatingLayoutOperations {
 		out.setFill("none");
 		out.beginData();
 		// Parent → main bus.
-		out.moveToAbs(parentRight, parentMidY);
-		out.lineToHorizontalAbs(mainBusX);
+		orientation.moveTo(out, parentRight, parentMidY);
+		orientation.lineToX(out, mainBusX);
 		// Main bus vertical.
-		out.moveToAbs(mainBusX, busTop);
-		out.lineToVerticalAbs(busBot);
+		orientation.moveTo(out, mainBusX, busTop);
+		orientation.lineToY(out, busBot);
 		out.endData();
 		out.endPath();
 	}
 
 	/**
-	 * Y coordinate of the anchor's vertical mid-point in the global frame.
+	 * Logical Y coordinate of the anchor's mid-point across the siblings in the global frame.
 	 */
 	default double anchorMidY(TreeNode node) {
-		Box anchor = node.getAnchor();
-		return node.getY() + anchor.getY() + 0.5 * anchor.getHeight();
+		return node.getY() + node.getAnchorY() + 0.5 * node.getAnchorHeight();
 	}
 
 	/**
@@ -249,17 +257,5 @@ public interface TreeLayoutOperations extends FloatingLayoutOperations {
 	 */
 	default TreeRenderInfo treeInfo() {
 		return (TreeRenderInfo) self().getRenderInfo();
-	}
-
-	/** The X coordinate to place a parent connector. */
-	default double fromX(Box box) {
-		// TODO: Depends on self().getDirection() - formulated for LTR:
-		return box.getRightX();
-	}
-
-	/** The X coordinate to place a child connector. */
-	default double toX(Box box) {
-		// TODO: Depends on self().getDirection() - formulated for LTR:
-		return box.getX();
 	}
 }

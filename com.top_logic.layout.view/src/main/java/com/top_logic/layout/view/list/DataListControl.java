@@ -510,9 +510,12 @@ public class DataListControl extends ReactControl {
 		return value == null ? "" : value.trim();
 	}
 
-	/** The browser id of a row object: its stable knowledge-object name. */
+	/**
+	 * The browser id of a row object: its stable knowledge-object name; the empty string for an
+	 * object that has none - a transient one, which no row of the list can be.
+	 */
 	private static String idOf(TLObject object) {
-		if (object == null || object.tHandle() == null) {
+		if (object == null || object.tTransient()) {
 			return "";
 		}
 		return object.tHandle().getObjectName().toExternalForm();

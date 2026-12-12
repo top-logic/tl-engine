@@ -323,7 +323,7 @@ The configurations shipped with the engine reference their secrets by name and c
 | `tl-mail-smtp.config.xml` | `password` of `MailSenderService` | `smtp_pass` | `%SMTP_PASS%` |
 | `MailConf.config.xml` | `password` of `MailReceiverService` | `imap_pass` | `%IMAP_PASS%` |
 | `pac4j-azure`, `pac4j-generic`, `pac4j-google`, `pac4j-keycloak` (`.config.xml`) | `secret` of the OIDC client | `tl_pac_secret` | `%PAC_SECRET%` |
-| `azureStorageConf.config.xml` | `connect-string` of `CloudBasedRepository` | `blob_connect` | `%BLOB_CONNECT%`, `%BLOB_USER%`, `%BLOB_PASS%` |
+| configuration of the application | `connection-string` of the `AzureRepositoryContentReader` reading a former Azure document repository | `blob_connect` | `%BLOB_CONNECT%`, `%BLOB_USER%`, `%BLOB_PASS%` |
 
 A missing `tl_pac_secret` does not prevent the start of the application: the OIDC client reads its secret when a login with it starts, and the login page does not offer the client while its secret is missing.
 

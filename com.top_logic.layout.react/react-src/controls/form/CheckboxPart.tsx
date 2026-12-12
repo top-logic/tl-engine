@@ -10,6 +10,9 @@ const BOX_CLASS = 'tl-checkbox';
 /** The class of the box drawn as switch. */
 const SWITCH_CLASS = 'tl-checkbox--switch';
 
+/** The class of a box drawn outlined ({@link CheckboxPartProps.outlined}). */
+const OUTLINED_CLASS = 'tl-checkbox--outlined';
+
 /** The classes of the label around a box with a label of its own. */
 const LABEL_CLASS = 'tl-choice tl-type-body';
 
@@ -20,9 +23,10 @@ function classes(...names: (string | false | undefined)[]): string {
 
 /**
  * The TopLogic drawing of the part `Checkbox` ({@link CheckboxPartProps}): the native checkbox of
- * the design system (tl-checkbox), a switch with `tl-checkbox--switch` and the role `switch`. A box
- * with a label stands in the label of the design system (tl-choice), the label after it: a text in a
- * `span` of its own, other content as it is given. The design system has a single size of the box,
+ * the design system (tl-checkbox), a switch with `tl-checkbox--switch` and the role `switch`, an
+ * outlined box with `tl-checkbox--outlined`. A box with a label stands in the label of the design
+ * system (tl-choice), the label after it: a text in a `span` of its own, other content as it is
+ * given. The design system has a single size of the box,
  * which a small box keeps. The native box has no padded touch area, so it starts at the start edge
  * of its space whether it is aligned there or not.
  *
@@ -35,7 +39,7 @@ function classes(...names: (string | false | undefined)[]): string {
  * keeps the state it is given.</p>
  */
 const CheckboxPart: React.FC<CheckboxPartProps> = ({
-  id, ref, checked, indeterminate, display, label, small: _small, alignStart: _alignStart, disabled, readOnly, required, validation, name,
+  id, ref, checked, indeterminate, outlined, display, label, small: _small, alignStart: _alignStart, disabled, readOnly, required, validation, name,
   tabIndex, className, onChange, ...attributes
 }) => {
   const asSwitch = display === 'switch';
@@ -73,7 +77,8 @@ const CheckboxPart: React.FC<CheckboxPartProps> = ({
       ref={setBox}
       name={name}
       role={asSwitch ? 'switch' : undefined}
-      className={classes(BOX_CLASS, asSwitch && SWITCH_CLASS, label === undefined && className)}
+      className={classes(BOX_CLASS, asSwitch && SWITCH_CLASS, outlined === true && !asSwitch && OUTLINED_CLASS,
+        label === undefined && className)}
       checked={checked}
       onChange={handleChange}
       onClick={handleClick}

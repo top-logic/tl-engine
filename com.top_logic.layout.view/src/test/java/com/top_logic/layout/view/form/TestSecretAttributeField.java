@@ -18,6 +18,9 @@ import com.top_logic.basic.ConcealedValue;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.element.meta.kbbased.storage.mappings.PasswordMapping;
 import com.top_logic.element.meta.kbbased.storage.mappings.SecretMapping;
+import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.react.control.form.MappedFieldModel;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLPrimitive.Kind;
@@ -58,8 +61,9 @@ public class TestSecretAttributeField extends AbstractTicketFormTest {
 	}
 
 	/**
-	 * A secret is displayed but not edited while the object is edited, a string and a password
-	 * are edited.
+	 * A secret is displayed but not edited while the object is edited, a string is edited. A
+	 * password is editable by its mode; without an input control of its own it is displayed by its
+	 * label, not edited as plain text that is no password.
 	 */
 	public void testSecretNotEditable() {
 		AttributeFieldControl secret = field(SECRET);
@@ -67,9 +71,25 @@ public class TestSecretAttributeField extends AbstractTicketFormTest {
 
 		assertTrue(_form.enterEditMode());
 
-		assertFalse("A secret is never edited.", model(secret).isEditable());
+		assertFalse("A secret is never edited.", inputModel(secret).isEditable());
+		assertFalse("A secret is never edited.", attributeModel(secret).isEditable());
 		assertTrue("A string is edited.", model(_title).isEditable());
-		assertTrue("A password is edited.", model(password).isEditable());
+		assertTrue("A password is edited.", attributeModel(password).isEditable());
+		assertFalse("A password is not edited as plain text.", inputModel(password).isEditable());
+	}
+
+	/**
+	 * The model of the field's input, the text a value no input edits is displayed by.
+	 */
+	private static FieldModel inputModel(AttributeFieldControl field) {
+		return ((ReactFormFieldControl) field.getInnerControl()).getFieldModel();
+	}
+
+	/**
+	 * The model of the attribute behind the displayed text of the given field.
+	 */
+	private static FieldModel attributeModel(AttributeFieldControl field) {
+		return ((MappedFieldModel) inputModel(field)).getDelegate();
 	}
 
 	/**

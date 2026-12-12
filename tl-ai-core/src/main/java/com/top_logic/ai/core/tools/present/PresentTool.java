@@ -112,7 +112,8 @@ public abstract class PresentTool {
 	 *        objects; for data only its kind, and nothing for a whole Chart.js configuration.
 	 * @param children
 	 *        TL-Script function of one object computing its children, required for a
-	 *        {@link PresentAs#TREE_TABLE tree table} and refused for everything else.
+	 *        {@link PresentAs#TREE_TABLE tree table} and refused for everything else. Like the query, it
+	 *        may create transient children.
 	 * @param types
 	 *        Qualified names of the types on the levels of a {@link PresentAs#TREE_TABLE tree table},
 	 *        whose attributes it offers as columns; refused for everything else.
@@ -169,8 +170,10 @@ public abstract class PresentTool {
 			@P(value = "For as=TREE_TABLE: TL-Script function of one object computing its children, e.g. "
 				+ "n -> $n.get(`module:Part#parts`). It is applied to the objects of every level: for levels "
 				+ "of different types tell them apart, e.g. n -> ifElse($n.instanceOf(`module:Order`), "
-				+ "$n.get(`module:Order#lines`), list()), list() being no children. The tree shows each row "
-				+ "by its label, plus the attributes the top levels share.", required = false) String children,
+				+ "$n.get(`module:Order#lines`), list()), list() being no children. Like the query, it may "
+				+ "create transient children, n -> list(1, 2).map(i -> {c = new(`module:Type`, transient: "
+				+ "true); ...; $c;}). The tree shows each row by its label, plus the attributes the top "
+				+ "levels share.", required = false) String children,
 			@P(value = "For as=TREE_TABLE: the qualified names of the types on all levels of the tree, e.g. "
 				+ "[\"module:Order\", \"module:OrderLine\"]. The user can then show any of their attributes "
 				+ "as a column, also of levels shown only when a row is opened. Omitted, the types of the "

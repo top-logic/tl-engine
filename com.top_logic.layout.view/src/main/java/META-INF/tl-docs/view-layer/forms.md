@@ -441,7 +441,11 @@ The project demo offers the members of a ticket's project under `@`:
    `display` says nothing; `<classification-display>` and `<reference-display>` reach
    `SelectControlProvider` the same way.
 3. The type map of `FieldControlService` and, failing that, the `FieldControlRegistry` entry for the
-   kind of value the type holds.
+   kind of value the type holds. Where neither knows the value, a text is edited in a text input
+   (`FieldControlRegistry.TEXT`), and any other value is displayed read-only by its label
+   (`FieldControlRegistry.LABEL`, see `MetaLabelProvider`): a value of `tl.model.wysiwyg:Html` in an
+   application without `tl-layout-react-wysiwyg`, for instance, shows its text, not its string
+   representation, and is not edited.
 
 **Files** — a value of `tl.core:Binary` is a file. A single file is one file field
 (`FieldControlRegistry.BINARY`, `ReactBinaryFieldControl`): an upload area while the field is

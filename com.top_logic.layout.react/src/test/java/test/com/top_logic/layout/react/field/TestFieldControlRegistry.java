@@ -36,6 +36,7 @@ import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 
 /**
@@ -208,6 +209,71 @@ public class TestFieldControlRegistry extends TestCase {
 	}
 
 	/**
+	 * A value no control is registered for, that is no text, is displayed read-only by its label,
+	 * not by a text input over its string representation that would write a text back.
+	 */
+	public void testUnknownValueIsDisplayedByItsLabel() {
+		FieldSpec field = FieldSpec.of(Formatted.class, "Description");
+		AbstractFieldModel model = new AbstractFieldModel(new Formatted("<p>Hello</p>"));
+
+		ReactControl control = _registry.createControl(context(), field, model);
+
+		assertInstanceof(ReactTextInputControl.class, control);
+		FieldModel displayed = ((ReactTextInputControl) control).getFieldModel();
+		assertEquals("The value is shown by its label", "<p>Hello</p>", displayed.getValue());
+		assertTrue("The underlying value stays editable", model.isEditable());
+		assertFalse("A text cannot be turned into the value, the value is not edited", displayed.isEditable());
+
+		model.setValue(new Formatted("<p>Bye</p>"));
+		assertEquals("The display follows the value", "<p>Bye</p>", displayed.getValue());
+	}
+
+	/**
+	 * A form switching to edit mode makes the field's model editable; a value displayed by its
+	 * label stays read-only, so no typed text reaches the model.
+	 */
+	public void testLabelStaysReadOnlyInEditMode() {
+		AbstractFieldModel model = new AbstractFieldModel(new Formatted("Hello"));
+		model.setEditable(false);
+		ReactControl control =
+			_registry.createControl(context(), FieldSpec.of(Formatted.class, "Description"), model);
+		assertEquals(Boolean.FALSE, control.scriptingScalarState().get(FieldState.EDITABLE__PROP));
+
+		model.setEditable(true);
+
+		assertEquals("Edit mode does not offer the value for editing", Boolean.FALSE,
+			control.scriptingScalarState().get(FieldState.EDITABLE__PROP));
+		assertEquals("Hello", ((ReactTextInputControl) control).getFieldModel().getValue());
+		assertTrue("The value is untouched", model.getValue() instanceof Formatted);
+	}
+
+	/**
+	 * The values of a multi-valued field no control is registered for are displayed as one text,
+	 * their labels separated by commas.
+	 */
+	public void testUnknownValuesAreDisplayedAsOneText() {
+		FieldSpec field = FieldSpec.of(Formatted.class, "Descriptions").setMultiple(true);
+		AbstractFieldModel model = new AbstractFieldModel(List.of(new Formatted("a"), new Formatted("b")));
+
+		ReactControl control = _registry.createControl(context(), field, model);
+
+		assertInstanceof(ReactTextInputControl.class, control);
+		assertEquals("a, b", ((ReactTextInputControl) control).getFieldModel().getValue());
+	}
+
+	/**
+	 * A text and a value of unknown type are still edited as text.
+	 */
+	public void testTextFallback() {
+		AbstractFieldModel model = new AbstractFieldModel("Hello");
+		ReactControl control = _registry.createControl(context(), FieldSpec.of(Object.class, "Value"), model);
+
+		assertInstanceof(ReactTextInputControl.class, control);
+		assertSame("A value of unknown type is edited as it is", model,
+			((ReactTextInputControl) control).getFieldModel());
+	}
+
+	/**
 	 * A registration replaces the control for its type.
 	 */
 	public void testRegistrationWins() {
@@ -357,6 +423,24 @@ public class TestFieldControlRegistry extends TestCase {
 
 		ReactControl getLastControl() {
 			return _lastControl;
+		}
+	}
+
+	/**
+	 * A value of a type no control is registered for, labeled by its text.
+	 */
+	private static final class Formatted {
+
+		private final String _text;
+
+		Formatted(String text) {
+			_text = text;
+		}
+
+		@Override
+		public String toString() {
+			// Without a label provider service, a value is labeled by its string representation.
+			return _text;
 		}
 	}
 

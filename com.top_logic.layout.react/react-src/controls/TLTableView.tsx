@@ -325,6 +325,111 @@ const ARG_CTRL_KEY = 'ctrlKey';
 /** Argument of a {@link CMD_SELECT} telling whether the selection is extended up to the row. */
 const ARG_SHIFT_KEY = 'shiftKey';
 
+/**
+ * Command of the header checkbox and of Ctrl+A (TableViewControl.CMD_SELECT_ALL), selecting or
+ * deselecting as {@link ARG_SELECTED} says.
+ */
+const CMD_SELECT_ALL = 'selectAll';
+
+/**
+ * Command selecting the subtree of a row, or deselecting the row and every row below it
+ * (TableViewControl.CMD_SELECT_SUBTREE), naming the row by {@link ARG_ROW_ID}.
+ */
+const CMD_SELECT_SUBTREE = 'selectSubtree';
+
+/** Argument of {@link CMD_SELECT_ALL} and {@link CMD_SELECT_SUBTREE}: select (`true`) or deselect. */
+const ARG_SELECTED = 'selected';
+
+/**
+ * State key (TableViewControl.SUBTREE_SELECTION) of how completely the subtrees of the rows sent are
+ * selected, in a table selecting several rows of a tree: an entry per row, naming it by
+ * {@link SUBTREE_INDEX}. Absent in every other table.
+ */
+const STATE_SUBTREE_SELECTION = 'subtreeSelection';
+
+/** Key of an entry of {@link STATE_SUBTREE_SELECTION}: the index of its row. */
+const SUBTREE_INDEX = 'index';
+
+/**
+ * Key of an entry of {@link STATE_SUBTREE_SELECTION}: how completely the rows of the subtree below
+ * the row are selected, which decides what its checkbox shows (see checkboxDrawing) and what a click
+ * on it sends (see checkboxCommand).
+ */
+const SUBTREE_DESCENDANTS = 'descendants';
+
+/** Value of a selection state ({@link SUBTREE_DESCENDANTS}, selectAllState): nothing selected. */
+const SELECTION_NONE = 'none';
+
+/** Value of a selection state: some, but not all selected. */
+const SELECTION_SOME = 'some';
+
+/** Value of a selection state: all selected. */
+const SELECTION_ALL = 'all';
+
+/** An entry of {@link STATE_SUBTREE_SELECTION}. */
+type SubtreeState = Record<string, unknown>;
+
+/** The subtree states of a table without them, shared so that it keeps its identity. */
+const NO_SUBTREES: SubtreeState[] = [];
+
+/** What the checkbox of a row shows: the props of the part `Checkbox` drawing it. */
+export interface CheckboxDrawing {
+  checked: boolean;
+  indeterminate: boolean;
+  outlined: boolean;
+}
+
+/**
+ * What the checkbox of a row shows.
+ *
+ * In a table selecting subtrees the box shows two facts. Its mark tells about the row: a tick where
+ * the row is selected, a dash where it is not but some row below it is. Its fill tells about the
+ * rows below it: the box is filled where all of them are selected, else outlined. A row with no
+ * rows below it counts all of them as selected exactly while it is selected itself, so its box is
+ * an ordinary filled or empty one. Everywhere else the box shows whether the row is selected.
+ *
+ * @param selected Whether the row is selected itself.
+ * @param subtree The entry of {@link STATE_SUBTREE_SELECTION} of the row, absent outside a table
+ *   selecting subtrees.
+ */
+export function checkboxDrawing(selected: boolean, subtree: SubtreeState | undefined): CheckboxDrawing {
+  if (subtree === undefined) {
+    return { checked: selected, indeterminate: false, outlined: false };
+  }
+  const descendants = subtree[SUBTREE_DESCENDANTS];
+  const below = descendants === SELECTION_SOME || descendants === SELECTION_ALL;
+  return {
+    checked: selected,
+    indeterminate: !selected && below,
+    outlined: (selected || below) && descendants !== SELECTION_ALL,
+  };
+}
+
+/**
+ * The command a click on the checkbox of a row sends, and its arguments besides the row.
+ *
+ * In a table selecting subtrees the click cycles through selecting the row, its subtree,
+ * deselecting the row and its subtree: with some of the rows below it selected, it toggles the row;
+ * with none, it selects the row - or its subtree where the row is selected already; with all, it
+ * deselects the row - or its subtree where the row is not selected. Everywhere else it toggles the
+ * row.
+ *
+ * @param selected Whether the row is selected itself.
+ * @param subtree The entry of {@link STATE_SUBTREE_SELECTION} of the row, absent outside a table
+ *   selecting subtrees.
+ */
+export function checkboxCommand(selected: boolean, subtree: SubtreeState | undefined):
+    { command: string; args: Record<string, unknown> } {
+  const descendants = subtree?.[SUBTREE_DESCENDANTS];
+  if (descendants === SELECTION_NONE && selected) {
+    return { command: CMD_SELECT_SUBTREE, args: { [ARG_SELECTED]: true } };
+  }
+  if (descendants === SELECTION_ALL && !selected) {
+    return { command: CMD_SELECT_SUBTREE, args: { [ARG_SELECTED]: false } };
+  }
+  return { command: CMD_SELECT, args: { [ARG_CTRL_KEY]: true, [ARG_SHIFT_KEY]: false } };
+}
+
 /** Command grouping the rows (TableViewControl.CMD_GROUP) by the columns {@link ARG_COLUMNS} names. */
 const CMD_GROUP = 'group';
 
@@ -544,7 +649,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
    * select-all acts on - the rows the filter lets pass, collapsed group members included - are
    * selected: `none`, `some` or `all`.
    */
-  const selectAllState = (state.selectAllState as string) ?? 'none';
+  const selectAllState = (state.selectAllState as string) ?? SELECTION_NONE;
   const cursorIndex = (state.cursorIndex as number) ?? -1;
   /** The id of the row at the cursor, empty when no row has keyboard focus. */
   const cursorId = (state.cursorId as string) ?? '';
@@ -555,6 +660,14 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const selectedRows = (state.selectedRows as number[] | undefined) ?? NO_ROWS;
   const selectedIndexes = React.useMemo(() => new Set(selectedRows), [selectedRows]);
   const isSelected = (row: RowState) => selectedIndexes.has(row.index);
+  /**
+   * How completely the subtrees of the rows sent are selected, by row index; empty unless the table
+   * selects several rows of a tree.
+   */
+  const subtreeStates = (state[STATE_SUBTREE_SELECTION] as SubtreeState[] | undefined) ?? NO_SUBTREES;
+  const subtreeByIndex = React.useMemo(
+    () => new Map(subtreeStates.map(entry => [entry[SUBTREE_INDEX] as number, entry])),
+    [subtreeStates]);
 
   // The button behind the content of a cell transferring its value to the selected rows other than
   // the row of the cell; a cell that does not transfer its value keeps no room for it.
@@ -1438,7 +1551,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   }, [sendCommand, cursorId, isMulti]);
 
   const handleSelectAllRows = React.useCallback(() => {
-    sendCommand('selectAll', { selected: true });
+    sendCommand(CMD_SELECT_ALL, { [ARG_SELECTED]: true });
   }, [sendCommand]);
 
   // Enter opens the row carrying the keyboard cursor. Declined (false) when no row does, or when
@@ -1618,11 +1731,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     // The box is no stop of its own (tabindex -1): the keyboard stays with the grid, whose cursor
     // follows the selection.
     gridRef.current?.focus({ preventScroll: true });
-    sendCommand('select', { [ARG_ROW_ID]: row.id, ctrlKey: true, shiftKey: false });
-  }, [sendCommand]);
+    const { command, args } = checkboxCommand(selectedIndexes.has(row.index), subtreeByIndex.get(row.index));
+    sendCommand(command, { [ARG_ROW_ID]: row.id, ...args });
+  }, [sendCommand, selectedIndexes, subtreeByIndex]);
 
   const handleSelectAll = React.useCallback(() => {
-    sendCommand('selectAll', { selected: selectAllState !== 'all' });
+    sendCommand(CMD_SELECT_ALL, { [ARG_SELECTED]: selectAllState !== SELECTION_ALL });
   }, [sendCommand, selectAllState]);
 
   // -- Expand handler --
@@ -2015,8 +2129,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     return () => observer.disconnect();
   }, []);
 
-  const allSelected = selectAllState === 'all';
-  const someSelected = selectAllState === 'some';
+  const allSelected = selectAllState === SELECTION_ALL;
+  const someSelected = selectAllState === SELECTION_SOME;
 
   // The cursor row as the grid's active descendant: only while it is rendered - the body renders
   // exactly the rows the server sent - and within the visible part of the body; otherwise the grid
@@ -2550,7 +2664,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                     <Checkbox
                       small
                       aria-label={i18n['js.table.selectRow']}
-                      checked={isSelected(row)}
+                      {...checkboxDrawing(isSelected(row), subtreeByIndex.get(row.index))}
                       onChange={() => handleCheckboxClick(row)}
                       tabIndex={-1}
                     />

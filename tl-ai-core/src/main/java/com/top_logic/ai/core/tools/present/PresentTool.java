@@ -70,9 +70,12 @@ import com.top_logic.ai.core.tools.script.TLScriptExecutor;
  * ({@link TidResolver#resolveDiscoverable}) and all or nothing: one undiscoverable or unknown id
  * refuses the call, since a page showing three of four objects the model named would quietly lie
  * about what the user sees.</li>
- * <li><b>No writes.</b> The query and the chart functions are refused when they would change anything
- * ({@link TLScriptExecutor#compileReadOnly}). That is why the tool is {@link ToolMode#READ} and needs no
- * approval - the approval dialog would sit in the very page this is trying to fill.</li>
+ * <li><b>No writes.</b> The query changes no stored data: it may create and set transient objects -
+ * the rows of an evaluation that is not to be stored - but a write to the knowledge base or an
+ * effect outside it refuses the call ({@link TLScriptExecutor#executeTransient}). The chart functions
+ * are refused when they would change anything ({@link TLScriptExecutor#compileReadOnly}). That is why
+ * the tool is {@link ToolMode#READ} and needs no approval - the approval dialog would sit in the very
+ * page this is trying to fill.</li>
  * <li><b>Checked before shown.</b> A chart's functions are tried on every object first, so a function
  * that fails or a value that is not a number is answered as an error the model can correct, rather
  * than as an empty chart. Data is checked the same way, and bounded: what lies beyond
@@ -132,8 +135,12 @@ public abstract class PresentTool {
 			+ "[{'label': ..., 'data': [...], 'type': 'line', 'stack': ...}]}, 'options': {...}}, exactly as a "
 			+ "chart component's script returns it - then omit 'chart'. Pass 'ids' instead of a query only "
 			+ "for objects you already hold. Omitted, 'as' is FORM for one object, TABLE for several and "
-			+ "CHART for data. This changes no data. After it, answer in one or two sentences what the user "
-			+ "now sees, and call no further tool.",
+			+ "CHART for data. To show rows that are not stored - an evaluation, a comparison - the query may "
+			+ "create transient objects of a model type and set their attributes, e.g. list(1, 2, 3).map(n -> "
+			+ "{o = new(`module:Type`, transient: true); $o.set(`module:Type#name`, ...); $o;}); creating or "
+			+ "changing stored objects is refused. Transient objects have no id: they are shown, but cannot "
+			+ "be passed as 'ids' later. This changes no stored data. After it, answer in one or two "
+			+ "sentences what the user now sees, and call no further tool.",
 		mode = ToolMode.READ, group = ToolGroups.INTERACTION,
 		marking = AnswerMarking.TOOL, unavailable = "noPlaceToShow")
 	public String present(
@@ -181,7 +188,7 @@ public abstract class PresentTool {
 				}
 			}
 		} else {
-			TLScriptExecutor.ExecutionResult result = TLScriptExecutor.executeReadOnly(expression);
+			TLScriptExecutor.ExecutionResult result = TLScriptExecutor.executeTransient(expression);
 			if (!result.isSuccess()) {
 				return "Nothing was presented: the query failed: " + (result.isRefusal()
 					? result.getErrorMessage()

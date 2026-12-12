@@ -81,6 +81,33 @@ describe('the part Checkbox as MUI Checkbox', () => {
     expect(box().indeterminate).toBe(false);
   });
 
+  it('draws a ticked and an indeterminate box outlined, without the fill', () => {
+    const icon = () => box().closest('.MuiCheckbox-root')!.querySelector('svg')!.getAttribute('data-testid');
+    const { redraw } = draw({ checked: true });
+    expect(icon()).toBe('CheckBoxIcon');
+
+    redraw({ checked: true, outlined: true });
+    expect(icon()).toBe('CheckBoxOutlinedIcon');
+    expect(box().checked).toBe(true);
+    expect(box().closest('.MuiCheckbox-root')!.classList).toContain('MuiCheckbox-colorPrimary');
+
+    redraw({ checked: false, indeterminate: true, outlined: true });
+    expect(icon()).toBe('IndeterminateCheckBoxOutlinedIcon');
+    expect(box().getAttribute('aria-checked')).toBe('mixed');
+
+    redraw({ checked: false, indeterminate: true, outlined: false });
+    expect(icon()).toBe('IndeterminateCheckBoxIcon');
+
+    // A clear box looks the same either way.
+    redraw({ checked: false, indeterminate: false, outlined: true });
+    expect(icon()).toBe('CheckBoxOutlineBlankIcon');
+  });
+
+  it('ignores outlined for a switch', () => {
+    draw({ display: 'switch', checked: true, outlined: true });
+    expect(screen.getByRole('switch').closest('.MuiSwitch-root')!.querySelector('svg')).toBeNull();
+  });
+
   it('calls nothing while read-only and keeps its state', async () => {
     const onChange = vi.fn();
     draw({ checked: true, readOnly: true, onChange });

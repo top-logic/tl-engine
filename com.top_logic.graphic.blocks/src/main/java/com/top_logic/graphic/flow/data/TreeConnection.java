@@ -175,8 +175,9 @@ public interface TreeConnection extends com.top_logic.graphic.flow.data.Widget, 
 	/**
 	 * The placement of the connection bar that represents the fan-out from the one parent to its many children. 
 	 * The bar is rendered perpendicular to the line connecting the nodes with the bar. 
-	 * The position of the bar is given as absolute coordinate (X or Y depending on the layout direction) within 
-	 * the coordinate system of the {@link TreeLayout}.
+	 * The position of the bar is given as absolute coordinate along the {@link TreeLayout#getDirection()} (X for 
+		 * {@link DiagramDirection#LTR} and {@link DiagramDirection#RTL}, Y for {@link DiagramDirection#TOPDOWN}
+		 * and {@link DiagramDirection#BOTTOMUP}) within the coordinate system of the {@link TreeLayout}.
 	 */
 	double getBarPosition();
 

@@ -37,6 +37,7 @@ import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.DropRegion;
 import com.top_logic.react.flow.data.MouseButton;
 import com.top_logic.react.flow.data.Widget;
+import com.top_logic.react.flow.operations.DiagramChanges;
 import com.top_logic.react.flow.operations.SelectableBoxOperations;
 import com.top_logic.react.flow.operations.SelectionUtil;
 import com.top_logic.react.flow.operations.layout.GanttLayoutOperations;
@@ -210,6 +211,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 			super.afterChanged(obj, property);
 			if (_processServerUpdate) {
 				_dirtyNodes.add((SharedGraphNode) obj);
+				_layoutOutdated |= DiagramChanges.needsLayout(obj, property);
 			} else {
 				if (_changeTimeout == 0) {
 					_changeTimeout =
@@ -242,10 +244,11 @@ public class FlowDiagramClientControl implements DiagramContext {
 	private boolean _fontRelayoutScheduled;
 
 	/**
-	 * Whether fonts were loaded while a gesture of the {@link DragHandler} was active, so that the
-	 * diagram still has to be measured and laid out again.
+	 * Whether fonts were loaded or the server changed the diagram while a gesture of the
+	 * {@link DragHandler} was active, so that the diagram still has to be measured and laid out
+	 * again.
 	 */
-	private boolean _fontRelayoutPending;
+	private boolean _relayoutPending;
 
 	private Scope _scope;
 
@@ -304,6 +307,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * @see #_processServerUpdate
 	 */
 	final Set<SharedGraphNode> _dirtyNodes = new HashSet<>();
+
+	/**
+	 * Whether a server side triggered diagram update changed something that requires a new layout.
+	 *
+	 * @see DiagramChanges#needsLayout(Object, String)
+	 */
+	boolean _layoutOutdated;
 
 	private StateListener _stateListener;
 
@@ -513,7 +523,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * </p>
 	 */
 	private void layoutDiagram(Diagram diagram) {
-		_fontRelayoutPending = false;
+		_relayoutPending = false;
 		_renderContext.updateDefaultFont();
 		diagram.layout(_renderContext, availableSpace(_controlW), availableSpace(_controlH));
 	}
@@ -1059,7 +1069,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 			if (_dragHandler != null && _dragHandler.isActive()) {
 				// The drag works on the current drawing, it is laid out again when the gesture
 				// ends.
-				_fontRelayoutPending = true;
+				_relayoutPending = true;
 				return;
 			}
 			relayout();
@@ -1105,13 +1115,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 	}
 
 	/**
-	 * Lays the diagram out for a size change of the control or for fonts loaded while a gesture of
-	 * the {@link DragHandler} was in progress.
+	 * Lays the diagram out for a size change of the control, for fonts loaded, or for a change made
+	 * by the server while a gesture of the {@link DragHandler} was in progress.
 	 */
 	private void applyPendingResize() {
 		if (_resizePending) {
 			onResize();
-		} else if (_fontRelayoutPending) {
+		} else if (_relayoutPending) {
 			relayout();
 		}
 	}
@@ -1219,16 +1229,34 @@ public class FlowDiagramClientControl implements DiagramContext {
 			_processServerUpdate = true;
 			try {
 				_scope.applyChanges(json);
-				if (!_dirtyNodes.isEmpty()) {
-					applyScopeChanges(_dirtyNodes);
-					_dirtyNodes.clear();
-				}
+				showServerChanges();
 				_scope.dropChanges();
 			} finally {
+				// Layout and drawing change the model, too.
+				_dirtyNodes.clear();
+				_layoutOutdated = false;
 				_processServerUpdate = false;
 			}
 		} catch (IOException ex) {
 			DomGlobal.console.error("Unable to apply diagram patch: " + ex.getMessage());
+		}
+	}
+
+	/**
+	 * Displays the changes made to the diagram by an update from the server: lays the diagram out
+	 * again, if {@link #_layoutOutdated required}, otherwise draws only the {@link #_dirtyNodes
+	 * changed elements}.
+	 */
+	private void showServerChanges() {
+		if (_layoutOutdated) {
+			if (_dragHandler != null && _dragHandler.isActive()) {
+				// The drag works on the current drawing, it is laid out again when the gesture ends.
+				_relayoutPending = true;
+			} else {
+				relayout();
+			}
+		} else if (!_dirtyNodes.isEmpty()) {
+			applyScopeChanges(_dirtyNodes);
 		}
 	}
 

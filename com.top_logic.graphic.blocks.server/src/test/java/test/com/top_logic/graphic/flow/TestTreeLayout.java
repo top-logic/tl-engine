@@ -46,6 +46,12 @@ import com.top_logic.graphic.flow.data.TreeLayout;
 import com.top_logic.graphic.flow.data.VerticalLayout;
 import com.top_logic.graphic.flow.operations.tree.TreeLayoutOperations;
 
+import de.haumacher.msgbuf.graph.DefaultScope;
+import de.haumacher.msgbuf.io.StringR;
+import de.haumacher.msgbuf.io.StringW;
+import de.haumacher.msgbuf.json.JsonReader;
+import de.haumacher.msgbuf.json.JsonWriter;
+
 /**
  * Test case for {@link TreeLayoutOperations}.
  */
@@ -2332,6 +2338,25 @@ public class TestTreeLayout extends TestCase {
 			lines++;
 		}
 		assertEquals(4, lines);
+	}
+
+	/**
+	 * A connection without a look of its own takes the one of the tree, also after the diagram was
+	 * transmitted.
+	 */
+	public void testLookOfTree() throws IOException {
+		DirectionTree tree = DirectionTree.create(t -> {
+			t._tree.setStrokeStyle("red").setThickness(3);
+			t.add("R", null);
+			t.add("A", "R");
+		}, DiagramDirection.LTR, null);
+		StringW json = new StringW();
+		diagram(tree._tree).writeTo(new DefaultScope(2, 0), new JsonWriter(json));
+		Diagram copy = Diagram.readDiagram(new DefaultScope(2, 1), new JsonReader(new StringR(json.toString())));
+		TreeConnection connection =
+			((TreeLayout) ((Padding) copy.getRoot()).getContent()).getConnections().get(0);
+		assertEquals("red", connection.strokeStyle());
+		assertEquals(3.0, connection.actualThickness(), 0.0);
 	}
 
 	private static int symbolCount(String svg) {

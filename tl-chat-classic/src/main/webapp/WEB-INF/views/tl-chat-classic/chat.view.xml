@@ -183,8 +183,7 @@
 										</execute-script>
 									</generic-command>
 								</row-commands>
-								<rows><![CDATA[all(`tl.ai.execution:AgentSession`)
-									.filter(s -> $s.get(`tl.ai.execution:AgentSession#owner`) == currentUser())
+								<rows><![CDATA[currentUser().referers(`tl.ai.execution:AgentSession#owner`)
 									.filter(s -> $s.get(`tl.ai.execution:AgentSession#kind`) == `tl.ai.execution:SessionKind#CHAT`)
 									.sort((s -> $s.get(`tl.ai.execution:AgentSession#lastUpdated`)).comparator().desc())]]></rows>
 								<title>

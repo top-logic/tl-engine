@@ -120,8 +120,8 @@ public class EnterEditModeAction implements ViewAction {
 		}
 
 		/**
-		 * Follows the state of the form: the displayed object and the edit mode decide the
-		 * permission.
+		 * Follows the state of the form: the displayed object, the edit mode and the rights of the
+		 * user decide the permission.
 		 */
 		@Override
 		public Runnable observe(Runnable revalidate) {
@@ -130,7 +130,17 @@ public class EnterEditModeAction implements ViewAction {
 					// Nothing observed.
 				};
 			}
-			FormModelListener listener = source -> revalidate.run();
+			FormModelListener listener = new FormModelListener() {
+				@Override
+				public void onFormStateChanged(FormModel source) {
+					revalidate.run();
+				}
+
+				@Override
+				public void onEditPermissionChanged(FormModel source) {
+					revalidate.run();
+				}
+			};
 			_form.addFormModelListener(listener);
 			return () -> _form.removeFormModelListener(listener);
 		}

@@ -7,14 +7,15 @@ package com.top_logic.layout.view.form;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
-import java.util.function.Supplier;
 
 import com.top_logic.base.security.util.Secret;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.DisplayAnnotations;
@@ -22,7 +23,6 @@ import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.definition.FormVisibility;
-import com.top_logic.model.listen.ModelScope;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
@@ -54,8 +54,14 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * </p>
  *
  * <p>
- * A tracker that {@link #followCommits(ReactControl, Supplier) follows the commits} also calls back
- * its owner when a stored change of any object the dynamic mode was computed from changes the mode.
+ * A tracker that {@link #followCommits(ReactControl, FormControl) follows the commits} also calls
+ * back its owner when a stored change of any object the dynamic mode was computed from changes the
+ * mode, and when a commit gives or takes a right the display depends on: the right to read the value
+ * the owner asked for last (see {@link #checkDisplayable(TLObject, TLStructuredTypePart)}), and the
+ * right to write it, once it has limited or allowed an edit of the displayed object. An input in the
+ * edited object that the user may not write any longer is dropped then: the user could neither save
+ * nor take back an input of a value displayed read-only or not at all.
+ * An input the user may still write stays and is saved, also while its value is not displayed.
  * </p>
  */
 public class AttributeModeTracker {
@@ -118,6 +124,26 @@ public class AttributeModeTracker {
 	private boolean _computing;
 
 	/**
+	 * The object the rights of the user were last asked for, {@code null} for none.
+	 */
+	private TLObject _rightsObject;
+
+	/** The attribute of {@link #_rightsObject} the rights of the user were last asked for. */
+	private TLStructuredTypePart _rightsPart;
+
+	/**
+	 * Whether the user may read the {@link #_rightsPart}, {@code null} if it is not displayed
+	 * whatever the user may read.
+	 */
+	private Boolean _readable;
+
+	/**
+	 * Whether the user may write the {@link #_rightsPart}, {@code null} while nothing depends on
+	 * it.
+	 */
+	private Boolean _writable;
+
+	/**
 	 * Creates an {@link AttributeModeTracker} for an attribute of the object of a form.
 	 *
 	 * @param formControl
@@ -144,21 +170,117 @@ public class AttributeModeTracker {
 
 	/**
 	 * Makes this tracker call back its owner also when a commit changes the dynamic mode of the
-	 * attribute, while the given control is displayed.
+	 * attribute or the rights of the user its display depends on.
 	 *
 	 * <p>
-	 * The objects the {@link ModeSelector} reads are observed. An attribute without a
-	 * {@link ModeSelector} causes no observation.
+	 * The objects the {@link ModeSelector} reads are observed while the given control is displayed.
+	 * An attribute without a {@link ModeSelector} causes no such observation. The rights are checked
+	 * by the single observation the form has for all its attributes, see
+	 * {@link FormControl#followRights(AttributeModeTracker)}.
 	 * </p>
 	 *
 	 * @param control
 	 *        The control displaying the attribute. This tracker must not outlive it.
-	 * @param modelScope
-	 *        Delivers the scope reporting the stored changes, {@code null} to observe nothing.
+	 * @param form
+	 *        The form displaying the attribute, whose {@link FormControl#getModelScope() model scope}
+	 *        reports the stored changes.
 	 */
-	public void followCommits(ReactControl control, Supplier<ModelScope> modelScope) {
-		_observation = new ObservedComputation<>(control, modelScope, () -> _modeSelector != null && _object != null,
-			this::selectMode, () -> true, this::onDynamicMode);
+	public void followCommits(ReactControl control, FormControl form) {
+		_observation =
+			new ObservedComputation<>(control, form::getModelScope, () -> _modeSelector != null && _object != null,
+				this::selectMode, () -> true, this::onDynamicMode);
+		form.followRights(this);
+		control.addCleanupAction(() -> form.unfollowRights(this));
+	}
+
+	/**
+	 * Whether the given attribute {@link #isDisplayable(TLObject, TLStructuredTypePart) can be
+	 * displayed} on the given object. A tracker that {@link #followCommits(ReactControl,
+	 * FormControl) follows the commits} calls back its owner when a commit changes the answer, also
+	 * while it is {@link #detach() detached}: an owner displaying nothing waits for the right to
+	 * display the value.
+	 */
+	public boolean checkDisplayable(TLObject object, TLStructuredTypePart part) {
+		if (object != _rightsObject || part != _rightsPart) {
+			_rightsObject = object;
+			_rightsPart = part;
+			_writable = null;
+		}
+		_readable = isStaticallyHidden(object, part) ? null : Boolean.valueOf(isReadable(object, part));
+		return Boolean.TRUE.equals(_readable);
+	}
+
+	/**
+	 * Forgets the object the rights of the user were last asked for, as its owner displays none.
+	 */
+	public void forgetRights() {
+		_rightsObject = null;
+		_rightsPart = null;
+		_readable = null;
+		_writable = null;
+	}
+
+	/**
+	 * Compares the rights of the user with those the display was decided by, after a commit that may
+	 * have changed them. If they differ, the owner is called back and an input the user may not write
+	 * any longer is dropped.
+	 *
+	 * @return Whether the rights changed.
+	 */
+	boolean recheckRights() {
+		TLObject object = _rightsObject;
+		TLStructuredTypePart part = _rightsPart;
+		if (object == null || !object.tValid()) {
+			return false;
+		}
+		Boolean readable = _readable == null ? null : Boolean.valueOf(isReadable(object, part));
+		Boolean writable = _writable == null ? null : Boolean.valueOf(isWritable(object, part));
+		if (Objects.equals(readable, _readable) && Objects.equals(writable, _writable)) {
+			return false;
+		}
+		_readable = readable;
+		_writable = writable;
+		TLObjectOverlay forbidden =
+			Boolean.FALSE.equals(writable) && object instanceof TLObjectOverlay overlay ? overlay : null;
+		boolean displayed = Boolean.TRUE.equals(readable);
+		if (forbidden != null && displayed) {
+			// The owner displays the stored value.
+			dropInput(forbidden, part);
+		}
+		_onModeDependencyChanged.run();
+		if (forbidden != null && !displayed) {
+			// Only now that the owner displays no value any longer, the stored value may take the place
+			// of the input.
+			dropInput(forbidden, part);
+		}
+		return true;
+	}
+
+	/**
+	 * Drops the input the given overlay holds for the given attribute, unless the user may write it.
+	 */
+	static void dropForbiddenInput(TLObjectOverlay overlay, TLStructuredTypePart part) {
+		if (!isWritable(overlay, part)) {
+			dropInput(overlay, part);
+		}
+	}
+
+	/**
+	 * Drops the input the given overlay holds for the given attribute.
+	 */
+	static void dropInput(TLObjectOverlay overlay, TLStructuredTypePart part) {
+		if (holdsInput(overlay, part)) {
+			overlay.revert(part);
+		}
+	}
+
+	/**
+	 * Whether the given overlay holds an input for the given attribute.
+	 */
+	static boolean holdsInput(TLObjectOverlay overlay, TLStructuredTypePart part) {
+		// The buffers of rows edited in a table stand in for the referenced objects without being an
+		// input.
+		return part instanceof TLReference ? overlay.isModified(part) : overlay.isChanged(part);
 	}
 
 	/**
@@ -267,7 +389,11 @@ public class AttributeModeTracker {
 		if (editing && editable) {
 			// The access rights cap the mode of the model: a value the user may not write on this
 			// object is read-only.
-			if (!isWritable(object, part)) {
+			boolean writable = isWritable(object, part);
+			if (object == _rightsObject && part == _rightsPart) {
+				_writable = Boolean.valueOf(writable);
+			}
+			if (!writable) {
 				editable = false;
 				mandatory = false;
 			}

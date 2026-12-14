@@ -15,6 +15,7 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -28,7 +29,9 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.form.FormCommandModel;
 import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.ObjectFieldsControl;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
@@ -231,6 +234,224 @@ public class TestAttributeFieldAccessRights extends AbstractModelAccessTest {
 		assertEquals(changed, _project.tValueByName(BUDGET));
 		_form.cleanupTree();
 		chrome().cleanupTree();
+	}
+
+	/**
+	 * A commit taking the right to read a value, but not the right to write it: the field is hidden,
+	 * and the input is saved.
+	 */
+	public void testReadLostWriteKept() {
+		setRoles(_responsible, _responsible);
+		GlobalModelEventForwarder scope = displayField(_responsible, _project, ESTIMATE);
+		assertTrue(_form.enterEditMode());
+		assertEditable();
+		String entered = "entered-estimate";
+		enter(entered);
+
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+
+		assertHiddenWithout(entered);
+		assertTrue("The input is kept.", _form.isDirty());
+
+		setRoles(_responsible, _responsible);
+		scope.synthesizeModelEvents();
+		assertEditable();
+		assertEquals("The input is displayed again.", entered, inputState(FieldState.VALUE__PROP));
+		assertTrue(chrome().isVisible());
+		assertEquals(Boolean.TRUE, chrome().scriptingScalarState().get(FormFieldState.DIRTY__PROP));
+
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+		assertHiddenWithout(entered);
+
+		_form.executeSave();
+		assertEquals(entered, _project.tValueByName(ESTIMATE));
+		hideForm();
+	}
+
+	/**
+	 * An input kept while its field is hidden is dropped, when the user loses the right to write it
+	 * as well.
+	 */
+	public void testWriteLostAfterRead() {
+		setRoles(_responsible, _responsible);
+		GlobalModelEventForwarder scope = displayField(_responsible, _project, ESTIMATE);
+		assertTrue(_form.enterEditMode());
+		enter("entered-estimate");
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+		assertTrue(_form.isDirty());
+
+		setRoles(_outsider, _outsider);
+		scope.synthesizeModelEvents();
+
+		assertFalse("Nothing is left to save.", _form.isDirty());
+		_form.executeSave();
+		assertNull(_project.tValueByName(ESTIMATE));
+		hideForm();
+	}
+
+	/**
+	 * A commit taking the right to write a value makes its field read-only while the form is edited
+	 * and drops the input. With the right given back, the field is editable again.
+	 */
+	public void testWriteLostWhileEditing() {
+		GlobalModelEventForwarder scope = displayField(_responsible, _project, NAME);
+		Object stored = _project.tValueByName(NAME);
+		assertTrue(_form.enterEditMode());
+		enter("entered-name");
+
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+
+		assertTrue(chrome().isVisible());
+		assertReadOnly(part(PROJECT, NAME));
+		assertEquals(stored, inputState(FieldState.VALUE__PROP));
+		assertFalse("Nothing is left to save.", _form.isDirty());
+
+		setRoles(_responsible, null);
+		scope.synthesizeModelEvents();
+		assertEditable();
+		enter("renamed");
+		_form.executeSave();
+		assertEquals("renamed", _project.tValueByName(NAME));
+		hideForm();
+	}
+
+	/**
+	 * The field follows the rights given and taken by a commit that does not touch the displayed
+	 * object, but the one it gets its roles from.
+	 */
+	public void testRightsOfOtherObject() {
+		TLObject step = newPart(_project, STEPS, STEP);
+		GlobalModelEventForwarder scope = displayField(_responsible, step, NOTE);
+		checkRightsOfOtherObject(scope);
+
+		assertTrue(_form.enterEditMode());
+		assertEditable();
+		checkRightsOfOtherObject(scope);
+		assertEditable();
+
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+		assertTrue(chrome().isVisible());
+		assertReadOnly(part(STEP, NOTE));
+		hideForm();
+	}
+
+	private void checkRightsOfOtherObject(GlobalModelEventForwarder scope) {
+		assertTrue(chrome().isVisible());
+
+		setRoles(_outsider, null);
+		scope.synthesizeModelEvents();
+		assertFalse(chrome().isVisible());
+
+		setRoles(_responsible, null);
+		scope.synthesizeModelEvents();
+		assertTrue(chrome().isVisible());
+	}
+
+	/**
+	 * The field follows the rights that changed while the form was not displayed.
+	 */
+	public void testRightsChangedWhileHidden() {
+		TLObject step = newPart(_project, STEPS, STEP);
+		GlobalModelEventForwarder scope = displayField(_responsible, step, NOTE);
+		assertTrue(chrome().isVisible());
+
+		_form.detach();
+		setRoles(_outsider, null);
+		scope.synthesizeModelEvents();
+		_form.attach();
+		assertFalse(chrome().isVisible());
+
+		_form.detach();
+		setRoles(_responsible, null);
+		scope.synthesizeModelEvents();
+		_form.attach();
+		assertTrue(chrome().isVisible());
+		hideForm();
+	}
+
+	/**
+	 * The command entering the edit mode follows the rights given and taken by a commit that does
+	 * not touch the displayed object.
+	 */
+	public void testEditCommandFollowsRights() {
+		TLObject step = newPart(_project, STEPS, STEP);
+		GlobalModelEventForwarder scope = displayField(_responsible, step, NOTE);
+		FormCommandModel edit = FormCommandModel.editCommand(_form);
+		edit.attach();
+		assertTrue(edit.isExecutable());
+
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+		assertFalse(edit.isExecutable());
+
+		setRoles(_responsible, null);
+		scope.synthesizeModelEvents();
+		assertTrue(edit.isExecutable());
+		edit.detach();
+		hideForm();
+	}
+
+	/**
+	 * The fields of a referenced object follow the right to read the reference.
+	 */
+	public void testReferenceOfObjectFields() {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(SPONSOR, _category);
+			tx.commit();
+		}
+		setRoles(_outsider, _responsible);
+		GlobalModelEventForwarder scope = displayField(_responsible, _project, NAME);
+		ObjectFieldsControl sponsor = new ObjectFieldsControl(_form.getReactContext(), _form, SPONSOR, false, scope);
+		sponsor.attach();
+		assertTrue(sponsor.isHidden());
+		assertNull(sponsor.getReferencedObject());
+
+		setRoles(_responsible, null);
+		scope.synthesizeModelEvents();
+		assertFalse(sponsor.isHidden());
+		assertEquals(_category, sponsor.getReferencedObject());
+
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+		assertTrue(sponsor.isHidden());
+		assertNull(sponsor.getReferencedObject());
+		sponsor.cleanupTree();
+		hideForm();
+	}
+
+	private GlobalModelEventForwarder displayField(Person user, TLObject object, String attribute) {
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		becomeUser(user);
+		createField(object, attribute);
+		_form.setModelScope(scope);
+		chrome().attach();
+		return scope;
+	}
+
+	private void hideForm() {
+		if (_form.isEditMode()) {
+			_form.executeCancel();
+		}
+		_form.cleanupTree();
+		chrome().cleanupTree();
+	}
+
+	private void enter(Object value) {
+		((AbstractFieldModel) fieldModel()).setValue(value);
+		assertTrue(_form.isDirty());
+	}
+
+	private void setRoles(Person responsible, Person viewer) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(RESPONSIBLE, responsible);
+			_project.tUpdateByName(VIEWER, viewer);
+			tx.commit();
+		}
 	}
 
 	/**

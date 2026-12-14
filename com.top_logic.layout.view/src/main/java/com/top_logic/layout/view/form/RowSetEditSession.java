@@ -772,15 +772,23 @@ public class RowSetEditSession implements FormParticipant {
 	 * </p>
 	 */
 	private void registerRow(TLObjectOverlay rowOverlay) {
-		_rowModels.add(CompositionRowModel.forExisting(rowOverlay));
+		_rowModels.add(observeRow(rowOverlay));
+		if (!isNested()) {
+			_originalPersistentObjects.add(rowOverlay.getBase());
+		}
+	}
+
+	/**
+	 * Makes the session follow the changes of the buffer of a stored row, the counterpart of
+	 * {@link #dropRowModel(CompositionRowModel)}.
+	 */
+	private CompositionRowModel observeRow(TLObjectOverlay rowOverlay) {
 		rowOverlay.addValueChangeListener(_rowListener);
 		_fieldModel.addRowOverlay(rowOverlay);
 		if (_validationModel != null) {
 			_validationModel.addOverlay(rowOverlay, rowOverlay.getBase());
 		}
-		if (!isNested()) {
-			_originalPersistentObjects.add(rowOverlay.getBase());
-		}
+		return CompositionRowModel.forExisting(rowOverlay);
 	}
 
 	/**
@@ -1839,6 +1847,59 @@ public class RowSetEditSession implements FormParticipant {
 			dropFromBuffers(removedNew);
 		}
 		membershipChanged(currentList);
+	}
+
+	/**
+	 * Drops the input the user may not write, after the right to change the set of rows was lost:
+	 * the rows are again those the session started with, and the change of an attribute of a row is
+	 * discarded where the user may not write that attribute. The changes the user may write stay in
+	 * the session and are saved.
+	 */
+	void dropForbiddenInput() {
+		if (_fieldModel == null) {
+			return;
+		}
+		revertMembership();
+		for (TLObject buffer : storedBuffers()) {
+			if (buffer instanceof TLObjectOverlay overlay) {
+				for (TLStructuredTypePart part : overlay.getChangedParts()) {
+					AttributeModeTracker.dropForbiddenInput(overlay, part);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Takes back every row added and every row removed since the session started.
+	 */
+	private void revertMembership() {
+		List<TLObject> originalRows = _fieldModel.getOriginalList();
+		if (originalRows.equals(_fieldModel.getCurrentList())) {
+			return;
+		}
+		Map<TLObject, CompositionRowModel> models = new IdentityHashMap<>();
+		for (CompositionRowModel rowModel : _rowModels) {
+			models.put(rowModel.getRowObject(), rowModel);
+		}
+		_rowModels.clear();
+		for (TLObject row : originalRows) {
+			CompositionRowModel rowModel = models.remove(row);
+			_rowModels.add(rowModel != null ? rowModel : observeRow((TLObjectOverlay) row));
+		}
+		_removedObjects.clear();
+		_fieldModel.setValue(originalRows);
+		Set<TLObject> added = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (CompositionRowModel addedRow : models.values()) {
+			dropRowModel(addedRow);
+			TLObject newObject = baseObject(addedRow.getRowObject());
+			_removedNewObjects.add(newObject);
+			added.add(newObject);
+			added.add(addedRow.getRowObject());
+		}
+		if (!added.isEmpty()) {
+			dropFromBuffers(added);
+		}
+		membershipChanged(originalRows);
 	}
 
 	/**

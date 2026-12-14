@@ -94,10 +94,9 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * When the user loses the right to read the value by a commit, the field is hidden. An input in it
- * that the user may not write any longer is dropped with it: the user could neither save nor take
- * back an input that is not displayed. An input the user may still write stays in the form and is
- * saved.
+ * The field follows the rights of the user as well, whatever commit gives or takes them: it is
+ * hidden while the user may not read the value, and read-only while the user may not write it. What
+ * happens to an input already made is decided by the {@link AttributeModeTracker}.
  * </p>
  *
  * <p>
@@ -280,7 +279,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		}
 
 		TLStructuredTypePart part = resolvePart(current);
-		if (part == null || !AttributeModeTracker.isDisplayable(current, part)) {
+		if (part == null || !_modeTracker.checkDisplayable(current, part)) {
 			// Attribute not supported by this object's type, or its value must not be shown to the
 			// user - hide the field.
 			_innerControl = newPlaceholder();
@@ -326,7 +325,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 */
 	private void initChrome() {
 		_chrome.setAgentName(_attributeName);
-		_modeTracker.followCommits(_chrome, _formControl::getModelScope);
+		_modeTracker.followCommits(_chrome, _formControl);
 		_value = observed(() -> _model != null && _model.isTraced(),
 			() -> _model == null ? null : _model.getValue(), this::showValue);
 		_unit = observed(() -> _model != null && _innerControl instanceof FieldUnitDisplay,
@@ -371,13 +370,17 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			// The form displays nothing, or an object that is deleted - hide the field. A deleted
 			// object must not be dereferenced: an input channel can deliver one, e.g. when the
 			// selection it carries is deleted elsewhere.
+			_modeTracker.forgetRights();
 			hideField();
 			return;
 		}
 
 		TLStructuredTypePart part = resolvePart(current);
 
-		if (part == null || !AttributeModeTracker.isDisplayable(current, part)) {
+		if (part == null || !_modeTracker.checkDisplayable(current, part)) {
+			if (part == null) {
+				_modeTracker.forgetRights();
+			}
 			// Attribute not supported by this object's type, hidden by its static visibility, or the
 			// user may not read the value on this object - hide the field together with its value.
 			hideField();
@@ -405,7 +408,8 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			// several controls, in which it cannot find the model itself.
 			_chrome.setFieldModel(_model);
 			_chrome.setField(_innerControl);
-			_chrome.setDirty(false);
+			// A value displayed again after the user regained the right to read it may be an input.
+			_chrome.setDirty(_model.isDirty());
 
 			setupMode(part);
 			applyMode(source.isEditMode());
@@ -456,17 +460,10 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			// The form stops displaying a deleted object.
 			return false;
 		}
-		TLStructuredTypePart part = _model.getPart();
-		if (AttributeModeTracker.isDisplayable(object, part)) {
+		if (_modeTracker.checkDisplayable(object, _model.getPart())) {
 			return true;
 		}
 		hideField();
-		// Only now that no input shows the value of the attribute any longer, the stored value may
-		// take the place of the input.
-		if (object instanceof TLObjectOverlay overlay && overlay.isChanged(part)
-			&& !AttributeModeTracker.isWritable(overlay, part)) {
-			overlay.revert(part);
-		}
 		return false;
 	}
 
@@ -804,7 +801,15 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			labelPlaceholder(legacyLabelPosition(part), resolveLabel()));
 	}
 
+	/**
+	 * Follows a change of the mode of the attribute or of the rights of the user on it.
+	 */
 	private void onModeDependencyChanged() {
+		if (_model == null) {
+			// The field is hidden, the user may have got the right to read the value.
+			onFormStateChanged(_formModel);
+			return;
+		}
 		if (checkDisplayable()) {
 			applyMode(_formModel.isEditMode());
 			_value.observe();

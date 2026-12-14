@@ -305,6 +305,28 @@
 							roles="TestViewModelAccess.Responsible"
 						/>
 					</part>
+					<part name="TestViewModelAccess:Project#estimate">
+						<!-- The viewer of the project may estimate it without reading the estimate. -->
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Responsible"
+						/>
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Responsible,TestViewModelAccess.Viewer"
+						/>
+					</part>
+					<part name="TestViewModelAccess:Project#estimatedCategories">
+						<!-- The same rights as on the estimate, on a set of objects. -->
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Responsible"
+						/>
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Responsible,TestViewModelAccess.Viewer"
+						/>
+					</part>
 					<part name="TestViewModelAccess:Project#rating">
 						<!-- Only the viewer of the project may rate it. -->
 						<grant

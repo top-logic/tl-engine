@@ -144,6 +144,9 @@ public class AttributeFieldModel extends BoundFieldModel {
 			Object value = readValue();
 			setDefaultValue(value);
 			setValueInternal(value);
+		} else if (object instanceof TLObjectOverlay overlay && AttributeModeTracker.holdsInput(overlay, part)) {
+			// An input made before this model was created, e.g. in a field that was hidden meanwhile.
+			setDefaultValue(FallbackPlaceholder.fieldValue(overlay.getBase(), part, isEditable()));
 		}
 		updateDependencyListener();
 		updateOverlayListener();

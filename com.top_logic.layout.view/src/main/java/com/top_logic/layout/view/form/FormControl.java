@@ -35,6 +35,7 @@ import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.channel.ViewChannel.VetoListener;
+import com.top_logic.layout.view.model.AnyChangeObserver;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.model.TLObject;
@@ -182,6 +183,20 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * {@link #_modelScope}, not {@link Registration#isActive() active} if not registered.
 	 */
 	private Registration _modelRegistration = Registration.NONE;
+
+	/**
+	 * The displays of attributes in this form whose rights are followed, see
+	 * {@link #followRights(AttributeModeTracker)}.
+	 */
+	private final List<AttributeModeTracker> _rightsFollowers = new ArrayList<>();
+
+	/** Calls {@link #recheckRights()} after each commit, while this form is displayed. */
+	private final AnyChangeObserver _rightsObserver = new AnyChangeObserver(this::recheckRights);
+
+	/**
+	 * The {@link #editPermission() edit permission} announced last, {@code null} if it is unknown.
+	 */
+	private ExecutableState _announcedPermission;
 
 	/** Whether this control was {@link #detach() detached} and has not been attached again. */
 	private boolean _suspended;
@@ -620,8 +635,12 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			return;
 		}
 		deregisterModelListener();
+		_rightsObserver.detach();
 		_modelScope = scope;
 		registerModelListener();
+		if (isAttached()) {
+			_rightsObserver.attach(scope);
+		}
 	}
 
 	/**
@@ -651,6 +670,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	@Override
 	protected void onAttach() {
 		registerModelListener();
+		_rightsObserver.attach(_modelScope);
 		if (_suspended) {
 			_suspended = false;
 			catchUp();
@@ -683,6 +703,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	@Override
 	protected void onDetach() {
 		deregisterModelListener();
+		_rightsObserver.detach();
 		_suspended = true;
 		if (_editMode && !isDirty()) {
 			_resumeEditMode = true;
@@ -712,6 +733,63 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	private void deregisterModelListener() {
 		_modelRegistration.dispose();
 		_modelRegistration = Registration.NONE;
+	}
+
+	/**
+	 * Makes this form check the rights a display of an attribute depends on after each commit, see
+	 * {@link AttributeModeTracker#recheckRights()}.
+	 *
+	 * <p>
+	 * The roles a right is granted by are no attribute values of the displayed object: a change of
+	 * any object may give or take them. The form therefore has one observation of all changes for all
+	 * its displays, instead of one for each of them. It notices a change of the rights before the
+	 * displays follow the changed values, so that no value reaches the client that the same commit
+	 * has withdrawn from the user.
+	 * </p>
+	 */
+	void followRights(AttributeModeTracker display) {
+		_rightsFollowers.add(display);
+	}
+
+	/**
+	 * Ends what {@link #followRights(AttributeModeTracker)} began.
+	 */
+	void unfollowRights(AttributeModeTracker display) {
+		_rightsFollowers.remove(display);
+	}
+
+	/**
+	 * Checks the rights of the user on the displayed objects again: those on the displayed
+	 * attributes, and the {@link #editPermission() permission to edit} the object.
+	 */
+	private void recheckRights() {
+		boolean changed = false;
+		for (AttributeModeTracker display : new ArrayList<>(_rightsFollowers)) {
+			// A display may be disposed by the reaction of the one enclosing it.
+			if (_rightsFollowers.contains(display)) {
+				changed |= display.recheckRights();
+			}
+		}
+		if (changed && _editMode) {
+			// An input may have been dropped.
+			updateDirtyState();
+			fireValidityChanged();
+		}
+		recheckEditPermission();
+	}
+
+	private void recheckEditPermission() {
+		if (_editMode || _currentObject == null || !_currentObject.tValid()) {
+			return;
+		}
+		ExecutableState permission = editPermission();
+		if (permission.equals(_announcedPermission)) {
+			return;
+		}
+		_announcedPermission = permission;
+		for (FormModelListener listener : new ArrayList<>(_formModelListeners)) {
+			listener.onEditPermissionChanged(this);
+		}
 	}
 
 	@Override
@@ -1785,6 +1863,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	private void fireFormStateChanged() {
+		// The commands ask for the permission again, for the object displayed now.
+		_announcedPermission = null;
 		// A listener may deregister while being notified, e.g. a field grid disposed by the change.
 		for (FormModelListener listener : new ArrayList<>(_formModelListeners)) {
 			listener.onFormStateChanged(this);
@@ -1869,6 +1949,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			discardEditSession();
 		}
 		deregisterModelListener();
+		_rightsObserver.detach();
 		// A disposed form observes nothing; it must not keep the window's model scope alive.
 		_modelScope = null;
 		_inputRegistration.dispose();

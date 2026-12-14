@@ -60,6 +60,8 @@ import com.top_logic.util.error.TopLogicException;
  * Reading {@value #BUDGET} and the boolean {@value #APPROVED} are granted to
  * {@value #ROLE_RESPONSIBLE} only, reading {@value #CLASSIFIED} to no role, reading the reference
  * {@value #SPONSOR} to {@value #ROLE_RESPONSIBLE} only. Writing {@value #RATING} is granted to {@value #ROLE_VIEWER} only.
+ * Reading {@value #ESTIMATE} and the reference {@value #ESTIMATED_CATEGORIES} is granted to
+ * {@value #ROLE_RESPONSIBLE} only, writing them to {@value #ROLE_VIEWER} as well.
  * The attribute {@value #CODE} is read-only by its display annotation, and writing it is granted to
  * {@value #ROLE_VIEWER} only.</li>
  * <li>{@value #TASK}: the type of the composition {@value #TASKS} of a project and of the composition
@@ -141,6 +143,18 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 
 	/** Name of the {@link #PROJECT} reference to a {@link #CATEGORY} only {@link #ROLE_RESPONSIBLE} may read. */
 	protected static final String SPONSOR = "sponsor";
+
+	/**
+	 * Name of the {@link #PROJECT} attribute {@link #ROLE_RESPONSIBLE} may read and write, and
+	 * {@link #ROLE_VIEWER} may only write.
+	 */
+	protected static final String ESTIMATE = "estimate";
+
+	/**
+	 * Name of the {@link #PROJECT} reference to several {@link #CATEGORY categories} with the rights
+	 * of the {@link #ESTIMATE}.
+	 */
+	protected static final String ESTIMATED_CATEGORIES = "estimatedCategories";
 
 	/** Name of the {@link #PROJECT} attribute only {@link #ROLE_VIEWER} may write. */
 	protected static final String RATING = "rating";

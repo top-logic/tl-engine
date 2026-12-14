@@ -17,8 +17,10 @@ import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.meta.kbbased.storage.AbstractDerivedStorage;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.Transaction;
@@ -39,8 +41,12 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.CssClassProvider;
+import com.top_logic.model.listen.ModelListener;
+import com.top_logic.model.listen.ModelScope;
+import com.top_logic.model.listen.impl.DefaultModelScope;
 import com.top_logic.model.listen.impl.ModelChangeSummary;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
@@ -122,6 +128,9 @@ public class TestComputedFieldFollowsCommits extends AbstractModelAccessTest {
 
 	private FormControl _form;
 
+	/** The objects observed through the {@link #recordingScope()}, each once for each listener. */
+	private final List<ObjectKey> _observed = new ArrayList<>();
+
 	private final List<AttributeFieldControl> _fields = new ArrayList<>();
 
 	private AssertNoErrorLogListener _errors;
@@ -138,7 +147,7 @@ public class TestComputedFieldFollowsCommits extends AbstractModelAccessTest {
 		_input = new DefaultViewChannel("input");
 		_input.set(_order);
 		_form = new FormControl(_context, _order, "no model", NoTokenHandling.INSTANCE);
-		_form.setModelScope(_scope);
+		_form.setModelScope(recordingScope());
 		_form.setInputChannel(_input);
 		_form.attach();
 		_errors = new AssertNoErrorLogListener(false);
@@ -633,6 +642,21 @@ public class TestComputedFieldFollowsCommits extends AbstractModelAccessTest {
 		assertEquals(List.of(), changes);
 	}
 
+	/** A form that is not displayed is not reached by any change. */
+	public void testHiddenFormObservesNothing() {
+		ModelChangeSummary change = new ModelChangeSummary(Set.of(_first.tId()), Set.of());
+		assertTrue("A change of any object may change the rights.", _scope.isAffectedBy(change));
+
+		_form.detach();
+		assertFalse(_scope.isAffectedBy(change));
+
+		_form.attach();
+		assertTrue(_scope.isAffectedBy(change));
+
+		_form.cleanupTree();
+		assertFalse(_scope.isAffectedBy(change));
+	}
+
 	/** The displayed order is deleted together with its parts: the field is hidden without error. */
 	public void testDisplayedObjectDeleted() {
 		AttributeFieldControl amounts = field(AMOUNTS);
@@ -651,9 +675,39 @@ public class TestComputedFieldFollowsCommits extends AbstractModelAccessTest {
 		_errors.assertNoErrorLogged("Delivering a change must not fail.");
 	}
 
-	/** Whether a change of the given object reaches any listener of the window. */
+	/**
+	 * The {@link #_scope} recording in {@link #_observed} which objects are observed.
+	 */
+	private ModelScope recordingScope() {
+		return new DefaultModelScope(_scope.settings()) {
+			@Override
+			public Registration addModelListener(ModelListener listener) {
+				return _scope.addModelListener(listener);
+			}
+
+			@Override
+			public Registration addModelListener(TLStructuredType type, ModelListener listener) {
+				return _scope.addModelListener(type, listener);
+			}
+
+			@Override
+			public Registration addModelListener(TLObject object, ModelListener listener) {
+				Registration registration = _scope.addModelListener(object, listener);
+				_observed.add(object.tId());
+				return Registration.onDispose(() -> {
+					registration.dispose();
+					_observed.remove(object.tId());
+				});
+			}
+		};
+	}
+
+	/**
+	 * Whether a listener for the given object is registered. The observation of all changes the form
+	 * follows the rights of the user with does not count.
+	 */
 	private boolean observed(TLObject object) {
-		return _scope.isAffectedBy(new ModelChangeSummary(Set.of(object.tId()), Set.of()));
+		return _observed.contains(object.tId());
 	}
 
 	private AttributeFieldControl field(String attribute) {

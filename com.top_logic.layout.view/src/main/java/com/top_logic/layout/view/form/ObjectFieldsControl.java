@@ -128,7 +128,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		_readOnly = readOnly;
 		_modelScope = modelScope;
 		_modeTracker = new AttributeModeTracker(_form, this::onModeDependencyChanged);
-		_modeTracker.followCommits(this, () -> _modelScope);
+		_modeTracker.followCommits(this, _form);
 
 		_parent.addFormModelListener(this);
 		addAttachListener(this::onDisplayed);
@@ -221,6 +221,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		FormVisibility mode;
 		if (reference == null) {
 			_modeTracker.detach();
+			_modeTracker.forgetRights();
 			mode = FormVisibility.HIDDEN;
 		} else {
 			mode = mode(owner, reference);
@@ -265,7 +266,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 * {@link FormVisibility#READ_ONLY}, or {@link FormVisibility#EDITABLE}.
 	 */
 	private FormVisibility mode(TLObject owner, TLStructuredTypePart reference) {
-		if (!AttributeModeTracker.isDisplayable(owner, reference)) {
+		if (!_modeTracker.checkDisplayable(owner, reference)) {
 			_modeTracker.detach();
 			return FormVisibility.HIDDEN;
 		}

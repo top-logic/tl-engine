@@ -166,7 +166,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 		_partsTable = partsTable;
 		FormControl formControl = formModel.getFormControl();
 		_modeTracker = new AttributeModeTracker(formControl, this::update);
-		_modeTracker.followCommits(this, formControl::getModelScope);
+		_modeTracker.followCommits(this, formControl);
 		formModel.addFormModelListener(this);
 		addCleanupAction(this::dispose);
 		update();
@@ -252,6 +252,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 		boolean parts = attributeView == null && _partsTable && showsPartsTable(part);
 		if (attributeView == null && !parts) {
 			_modeTracker.detach();
+			_modeTracker.forgetRights();
 			// The default content follows the mode of the attribute itself.
 			setHidden(false);
 			if (_shownKind != Kind.DEFAULT) {
@@ -260,7 +261,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 			return;
 		}
 
-		if (!AttributeModeTracker.isDisplayable(object, part)) {
+		if (!_modeTracker.checkDisplayable(object, part)) {
 			// No content of the view reaches the client.
 			_modeTracker.detach();
 			if (_shownKind != Kind.NONE) {

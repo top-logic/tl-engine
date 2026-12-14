@@ -10,7 +10,10 @@ export type ApprovalOutcome =
   | 'TIMED_OUT'
   /** The run was stopped while the approval was open. */
   | 'CANCELLED'
-  /** The server restarted while the approval was open; nobody can answer it any more (#598). */
+  /**
+   * No run waits for the answer any more: the server restarted (#598), or the run ended without
+   * it. Nobody can answer it.
+   */
   | 'INTERRUPTED'
 
 export interface UserMessage {
@@ -184,6 +187,12 @@ export interface ApprovalRequest {
    * English wording of the same thing.
    */
   toolMode?: string
+  /**
+   * What the call changes, in the user's language and naming objects by their labels; the card
+   * shows it in place of `argsJson`, whose object ids say nothing to a person. Unset when
+   * the tool's commit message is the same for every call.
+   */
+  summary?: string
   outcome: ApprovalOutcome
   timestamp: number
   /**
@@ -227,9 +236,9 @@ export const SIGN_IN_METHOD_OAUTH = 'oauth'
 
 /**
  * How a question ended: answered (in any window or on another way of the application), timed out,
- * or stopped.
+ * stopped, or no run waits for its answer any more (see the approval outcome `INTERRUPTED`).
  */
-export type InteractionEnd = 'RESOLVED' | 'TIMED_OUT' | 'CANCELLED'
+export type InteractionEnd = 'RESOLVED' | 'TIMED_OUT' | 'CANCELLED' | 'INTERRUPTED'
 
 export interface InteractionRequest {
   type: 'interaction_request'

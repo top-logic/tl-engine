@@ -138,6 +138,7 @@
 					<tag name="col" />
 					<tag name="colgroup" />
 					<tag name="dd" />
+					<tag name="del" />
 					<tag name="div" />
 					<tag name="dl" />
 					<tag name="dt" />
@@ -151,6 +152,7 @@
 					<tag name="hr" />
 					<tag name="i" />
 					<tag name="img" />
+					<tag name="ins" />
 					<tag name="li" />
 					<tag name="ol" />
 					<tag name="p" />

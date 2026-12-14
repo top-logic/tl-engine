@@ -20,10 +20,11 @@ import org.jsoup.safety.Safelist;
  * </p>
  *
  * <p>
- * The filter keeps the elements Markdown and the enabled flexmark extensions produce - headings,
- * lists, tables, code, block quotes, {@code <del>}, {@code <ins>}, {@code <sup>}, {@code <hr>} -
- * and drops everything else, every event-handler attribute, and every URL whose scheme is not
- * {@code http}, {@code https} or {@code mailto}.
+ * The filter keeps the elements Markdown and the extensions of
+ * {@link com.top_logic.layout.form.format.CommonMark} produce - headings, lists, task list
+ * checkboxes, tables, code, block quotes, {@code <del>}, {@code <ins>}, {@code <hr>} - and drops
+ * everything else, every event-handler attribute, and every URL whose scheme is not {@code http},
+ * {@code https} or {@code mailto}.
  * </p>
  *
  * @see Converters#markdownToHtmlString(String)
@@ -36,8 +37,11 @@ public class HtmlSanitizer {
 	 * <p>
 	 * jsoup validates a URL by resolving it and looking at the scheme of the result, so without a
 	 * base every relative URL fails the check and loses its attribute. Relative URLs are normal
-	 * here: {@code publishPage} hands the model a root-relative link whenever the deployment
-	 * declares no {@code %HOST%}, and the model puts that link in its answer. Resolving against a
+	 * here: a tool hands the model a root-relative reference (a screenshot,
+	 * {@link com.top_logic.ai.core.screenshots.ScreenshotService#reference(String)}, an archived page,
+	 * {@link com.top_logic.ai.core.citation.PageArchive#reference(String)}), and the model puts it in
+	 * its answer, as a link of an older answer may still carry a path of the application. Resolving
+	 * against a
 	 * fixed {@code https} origin makes such a URL pass, while
 	 * {@link Safelist#preserveRelativeLinks(boolean)} keeps the original relative form in the
 	 * output. A scheme jsoup cannot resolve - {@code javascript:}, {@code data:}, {@code vbscript:}
@@ -79,8 +83,15 @@ public class HtmlSanitizer {
 			// break renders as. Safelist.relaxed() knows none of them.
 			.addTags("del", "ins", "hr")
 
-			// Written by Converters' attribute provider: the chat is a single-page application,
-			// so a link that navigated the app window would discard the conversation.
+			// The box of a task list item (- [x] done). Whatever input arrives, it leaves as a
+			// read-only checkbox, so no other kind of input can reach the page.
+			.addTags("input")
+			.addAttributes("input", "checked")
+			.addEnforcedAttribute("input", "type", "checkbox")
+			.addEnforcedAttribute("input", "disabled", "disabled")
+
+			// Written by CommonMark for links that open in a new tab: the chat is a single-page
+			// application, so a link that navigated the app window would discard the conversation.
 			.addAttributes("a", "target", "rel")
 
 			// The language marker on a fenced code block, which the syntax highlighting reads.

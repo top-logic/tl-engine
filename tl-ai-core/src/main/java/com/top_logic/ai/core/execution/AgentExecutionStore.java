@@ -52,9 +52,12 @@ import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
+import com.top_logic.ai.core.document.DocumentContent;
+import com.top_logic.ai.core.document.GeneratedDocuments;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.Turn;
@@ -2321,6 +2324,90 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 					screenshots.createScreenshot(origin.getSession(), name, image, sourceUrl);
 				tx.commit();
 				return new ScreenshotService.Saved(screenshot.getId(), screenshot.tId().asString());
+			}
+		});
+	}
+
+	// ---- GeneratedDocument ----
+
+	/**
+	 * Stores a document an agent created as a part of the session the given run belongs to.
+	 *
+	 * <p>
+	 * Written on the writer thread, in a transaction of its own, like
+	 * {@link #createScreenshot(AgentExecution, String, byte[], String) a screenshot}: the document
+	 * does not take part in the transaction of the agent's turn and is not rolled back with it.
+	 * </p>
+	 *
+	 * @param origin
+	 *        The run the document was created in; must not be <code>null</code>. <b>Read on the
+	 *        writer thread</b>, not here - see {@link ExecutionHandle#get()}.
+	 * @param title
+	 *        The title of the document.
+	 * @param kind
+	 *        Its kind, a classifier of {@link com.top_logic.ai.core.execution.model.DocumentKind}.
+	 * @param content
+	 *        Its source and the file made of it, prepared on the thread of the writer, whose rights
+	 *        a script of the source is run with ({@link GeneratedDocuments#prepare(TLClassifier, String)}).
+	 * @return The external form of the identifier of the stored document, which the caller resolves
+	 *         on its own thread.
+	 * @see GeneratedDocument#create(AgentSession, String, TLClassifier, DocumentContent)
+	 */
+	public String createDocument(AgentExecution origin, String title, TLClassifier kind, DocumentContent content) {
+		Objects.requireNonNull(origin, "A document is stored in the session of its run.");
+		return write(() -> {
+			try (Transaction tx = beginTx("Store document")) {
+				GeneratedDocument document = GeneratedDocument.create(origin.getSession(), title, kind, content);
+				tx.commit();
+				return document.tId().asString();
+			}
+		});
+	}
+
+	/**
+	 * Gives a stored document a new title and content, in its own transaction on the writer thread
+	 * like {@link #createDocument(AgentExecution, String, TLClassifier, DocumentContent)}.
+	 *
+	 * @param document
+	 *        The document; its kind stays as it is.
+	 * @param title
+	 *        Its new title.
+	 * @param content
+	 *        Its new source and the file made of it, prepared for its kind.
+	 * @return Whether the document was changed; <code>false</code> when it was deleted meanwhile.
+	 */
+	public boolean replaceDocument(GeneratedDocument document, String title, DocumentContent content) {
+		Objects.requireNonNull(document, "No document to replace.");
+		return write(() -> {
+			if (!document.tValid()) {
+				return Boolean.FALSE;
+			}
+			try (Transaction tx = beginTx("Replace document")) {
+				document.setTitle(title);
+				GeneratedDocuments.store(document, content);
+				tx.commit();
+				return Boolean.TRUE;
+			}
+		}).booleanValue();
+	}
+
+	/**
+	 * Deletes one document.
+	 *
+	 * <p>
+	 * Says nothing about who may do it - the caller has already established that, see
+	 * {@code AIScriptFunctions.documentDelete}.
+	 * </p>
+	 */
+	public void deleteDocument(GeneratedDocument document) {
+		if (document == null) {
+			return;
+		}
+		write(() -> {
+			try (Transaction tx = beginTx("Delete document")) {
+				document.tDelete();
+				tx.commit();
+				return null;
 			}
 		});
 	}

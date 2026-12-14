@@ -52,7 +52,7 @@ write one.
 | `WEB-INF/layouts/mainTabbar.layout.overlay.xml` | Prepends the Albert tab to a host's `mainTabbar`. |
 | `WEB-INF/layouts/tl-chat/chat/tabLayout.layout.xml` | The tab. The reusable piece: a host that builds its own tab bar references it. |
 | `WEB-INF/layouts/tl-chat/chat/agent.xml` | The `ReactViewComponent`, `view="tl-chat-classic/chat.view.xml"`, the only content of the tab. The tab is the one security node of the chat. |
-| `WEB-INF/views/tl-chat-classic/chat.view.xml` | The default chat: the user's chats, the conversation, a rail with Progress and Sources, and the rail's pane, in which the agent's `present` shows a table, a chart or a form (#649). Generic on purpose - no application facts. |
+| `WEB-INF/views/tl-chat-classic/chat.view.xml` | The default chat: the user's chats, the conversation, a rail with Progress, Sources and Documents (`tl-chat/chat-documents.view.xml`, shared with the React page), and the rail's pane, in which the agent's `present` shows a table, a chart, a form or a document (#649). Generic on purpose - no application facts. |
 
 The layout paths stay `tl-chat/chat/…`: they are how a host's persisted layouts and its
 `component-access` entries name these components (see `tl-ai-demo/src/main/webapp/WEB-INF/conf/secdemo.config.xml`).

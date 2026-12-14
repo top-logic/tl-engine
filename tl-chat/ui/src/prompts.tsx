@@ -1,7 +1,7 @@
 import { React, isCompositionKey, usePart } from 'tl-react-bridge'
 import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome, type SignInStart } from './api'
 import type { bundle } from './i18n'
-import type { ChatAction } from './reducer'
+import { deadlineOf, type ChatAction } from './reducer'
 import { DisclosureHead } from './disclosure-head'
 import { ToolId } from './tool-id'
 import {
@@ -75,22 +75,14 @@ function formatCountdown(ms: number): string {
 }
 
 /**
- * How long the user still has to answer.
+ * How long the user still has to answer, in milliseconds, kept current every second; `null` for a
+ * card that carries no deadline.
  *
- * The deadline is the server's: the event says how much was left when it was written, and the local
- * clock only measures the time since. Nothing is shown for a request that carries no deadline, and
- * a request whose time has run out says so rather than counting into negative numbers.
+ * The deadline is the server's (see {@link deadlineOf}), so a card whose time has run out is one the
+ * agent stopped waiting for, whether or not the server has said so yet.
  */
-function Countdown({
-  remainingMs,
-  receivedAt,
-  labels,
-}: {
-  remainingMs?: number
-  receivedAt?: number
-  labels: Labels
-}) {
-  const deadline = remainingMs && receivedAt ? receivedAt + remainingMs : 0
+function useTimeLeft(item: ApprovalRequest | InteractionRequest): number | null {
+  const deadline = deadlineOf(item)
   const [left, setLeft] = useState(() => (deadline ? deadline - Date.now() : 0))
 
   useEffect(() => {
@@ -101,7 +93,15 @@ function Countdown({
     return () => window.clearInterval(timer)
   }, [deadline])
 
-  if (!deadline) return null
+  return deadline ? left : null
+}
+
+/**
+ * The time left to answer. Nothing is shown for a request that carries no deadline, and a request
+ * whose time has run out says so rather than counting into negative numbers.
+ */
+function Countdown({ left, labels }: { left: number | null; labels: Labels }) {
+  if (left === null) return null
   if (left <= 0) {
     return <span className="prompt-countdown is-over">{labels.timeIsUp}</span>
   }
@@ -113,6 +113,36 @@ function Countdown({
       <span className="sr-only">{labels.leftToAnswer}</span>
     </span>
   )
+}
+
+/**
+ * Sends a card's answer and tells whether it failed.
+ *
+ * An answer that did not reach the server leaves the card open with a line saying so, instead of a
+ * rejected promise nobody handles: the agent still waits, and the user can answer again.
+ */
+function useAnswer(onRespond: (answer: InteractionAnswer) => Promise<void>) {
+  const [failed, setFailed] = useState(false)
+  const answer = async (given: InteractionAnswer, done: () => void) => {
+    setFailed(false)
+    try {
+      await onRespond(given)
+    } catch {
+      setFailed(true)
+      return
+    }
+    done()
+  }
+  return { failed, answer }
+}
+
+/** The line in a card whose answer did not reach the server. */
+function NotDelivered({ failed, labels }: { failed: boolean; labels: Labels }) {
+  return failed ? (
+    <p className="prompt-card-error" role="alert">
+      {labels.answerNotDelivered}
+    </p>
+  ) : null
 }
 
 function OverlayCard({
@@ -338,17 +368,20 @@ function ApprovalCard({
   dispatch: React.Dispatch<ChatAction>
 }) {
   const Button = usePart('Button')
-  const send = async (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') => {
-    await onRespond({ requestId: item.approvalRequestId, response })
-    dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response })
-  }
+  const left = useTimeLeft(item)
+  const expired = left !== null && left <= 0
+  const { failed, answer } = useAnswer(onRespond)
+  const send = (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') =>
+    void answer({ requestId: item.approvalRequestId, response }, () =>
+      dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response }),
+    )
   return (
     <OverlayCard
       kind={labels.approval}
       title={item.toolName ? <ToolId id={item.toolName} /> : null}
       titleTooltip={item.toolName}
       labels={labels}
-      countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
+      countdown={<Countdown left={left} labels={labels} />}
       footer={
         <>
           <Button
@@ -356,13 +389,15 @@ function ApprovalCard({
             display="label-only"
             appearance="ghost"
             danger
-            onClick={() => void send('REJECTED')}
+            disabled={expired}
+            onClick={() => send('REJECTED')}
           />
           <Button
             label={labels.allowThisChat}
             display="label-only"
             appearance="ghost"
-            onClick={() => void send('APPROVED_FOR_SESSION')}
+            disabled={expired}
+            onClick={() => send('APPROVED_FOR_SESSION')}
           />
           {/*
            * Outlined, not the accented primary button the question card continues with: letting a
@@ -373,14 +408,30 @@ function ApprovalCard({
             label={labels.allowOnce}
             display="label-only"
             appearance="secondary"
-            onClick={() => void send('APPROVED')}
+            disabled={expired}
+            onClick={() => send('APPROVED')}
           />
         </>
       }
     >
+      <NotDelivered failed={failed} labels={labels} />
       <AskedBy asker={item.askedBy} labels={labels} />
-      <p className="prompt-card-body">{approvalReason(item, labels)}</p>
-      <ToolArguments args={item.argsJson} labels={labels} />
+      {item.summary ? (
+        <>
+          <p className="prompt-card-body">{item.summary}</p>
+          {/* The arguments name objects by their ids, which the summary has already named. */}
+          <details className="prompt-card-details">
+            <summary>{labels.approvalDetails}</summary>
+            <p className="prompt-card-reason">{approvalReason(item, labels)}</p>
+            <ToolArguments args={item.argsJson} labels={labels} />
+          </details>
+        </>
+      ) : (
+        <>
+          <p className="prompt-card-body">{approvalReason(item, labels)}</p>
+          <ToolArguments args={item.argsJson} labels={labels} />
+        </>
+      )}
       {item.toolName ? (
         <p className="prompt-card-note">{labels.allowThisChatHint(<ToolId id={item.toolName} />)}</p>
       ) : null}
@@ -461,10 +512,13 @@ function QuestionCard({
   const Button = usePart('Button')
   const optionGroup = React.useId()
   const choice = item.interactionType === 'choice' && item.options ? item.options : null
-  const submit = async (answer: string, ownWords?: string) => {
-    await onRespond({ requestId: item.requestId, response: answer, ...(ownWords ? { ownWords } : {}) })
-    dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId, end: 'RESOLVED' })
-  }
+  const left = useTimeLeft(item)
+  const expired = left !== null && left <= 0
+  const { failed, answer } = useAnswer(onRespond)
+  const submit = (response: string, ownWords?: string) =>
+    void answer({ requestId: item.requestId, response, ...(ownWords ? { ownWords } : {}) }, () =>
+      dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId, end: 'RESOLVED' }),
+    )
   const toggle = (label: string) => {
     setPicked((prev) => {
       if (item.multiSelect) {
@@ -484,19 +538,25 @@ function QuestionCard({
     }
   }
   const ownWords = own ? text.trim() : ''
-  const canContinue = choice ? picked.length > 0 || Boolean(ownWords) : Boolean(text.trim())
+  const canContinue = !expired && (choice ? picked.length > 0 || Boolean(ownWords) : Boolean(text.trim()))
   // The typed text travels beside the labels, never joined into them, so the server can tell the
   // agent which part the user wrote.
-  const send = () => void (choice ? submit(picked.join(', '), ownWords) : submit(text.trim()))
+  const send = () => (choice ? submit(picked.join(', '), ownWords) : submit(text.trim()))
   return (
     <OverlayCard
       kind={labels.question}
       title={item.header || item.question}
       labels={labels}
-      countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
+      countdown={<Countdown left={left} labels={labels} />}
       footer={
         <>
-          <Button label={labels.skip} display="label-only" appearance="ghost" onClick={() => void submit('skipped')} />
+          <Button
+            label={labels.skip}
+            display="label-only"
+            appearance="ghost"
+            disabled={expired}
+            onClick={() => submit('skipped')}
+          />
           <Button
             label={labels.continueLabel}
             display="label-only"
@@ -507,6 +567,7 @@ function QuestionCard({
         </>
       }
     >
+      <NotDelivered failed={failed} labels={labels} />
       <AskedBy asker={item.askedBy} labels={labels} />
       {item.header && item.question !== item.header ? <p className="prompt-card-body">{item.question}</p> : null}
       {choice ? (
@@ -558,9 +619,9 @@ function QuestionCard({
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             // The Enter that ends a composition is the input method's: the answer is not finished.
-            if (event.key === 'Enter' && !isCompositionKey(event.nativeEvent) && text.trim()) {
+            if (event.key === 'Enter' && !isCompositionKey(event.nativeEvent) && text.trim() && !expired) {
               event.preventDefault()
-              void submit(text.trim())
+              submit(text.trim())
             }
           }}
           placeholder={labels.yourAnswer}
@@ -600,6 +661,7 @@ function SignInCard({
   const [starting, setStarting] = useState(false)
   const [opened, setOpened] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const left = useTimeLeft(item)
   const resolve = (end: InteractionEnd) => dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId, end })
   const cancel = async () => {
     setEntering(false)
@@ -655,7 +717,7 @@ function SignInCard({
         kind={labels.signInKind}
         title={labels.signInRequest(signIn.agent, signIn.label)}
         labels={labels}
-        countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
+        countdown={<Countdown left={left} labels={labels} />}
         footer={
           <>
             <Button label={labels.cancel} display="label-only" appearance="ghost" onClick={() => void cancel()} />

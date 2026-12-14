@@ -6,67 +6,50 @@
 package com.top_logic.ai.core.research;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashSet;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-import com.top_logic.ai.tool.api.ReadSource;
-import com.top_logic.basic.Logger;
-import com.top_logic.basic.StringServices;
-import com.top_logic.model.TLObject;
-import com.top_logic.ai.core.citation.CitationKinds;
 import com.top_logic.ai.core.citation.CitationValidator;
 import com.top_logic.ai.core.citation.Finding;
-import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.session.Citation;
+import com.top_logic.ai.tool.api.ReadSource;
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.util.Resources;
 
 /**
- * What is kept of a research run: the report, the sources the run tree read and its findings.
+ * The document a research report is kept as: Markdown, written once when the report is kept.
  *
  * <p>
- * Composed on the thread of the run that wrote the report, where its {@link ReadingList} - the
- * sources and findings of the whole run tree - is at hand and an object a source names can be
- * resolved under the run's read rights. Handed to {@link ResearchRuns} as plain data, which writes
- * it on a thread of its own.
+ * The report's links are validated against the reading list of the run tree
+ * ({@link CitationValidator}), as the links of an answer are: a link to a source the run tree read
+ * becomes a footnote marker {@code [n]}, any other link is reduced to its text. The document is the
+ * question as its title, a line with the date, the effort and the status, the validated report, the
+ * sources behind the footnotes as a numbered list, and the findings of the run tree.
  * </p>
  *
  * <p>
- * <b>Cited or not.</b> The report's links are validated against the reading list
- * ({@link CitationValidator}): a link to a source the run tree read becomes a footnote. The sources
- * behind the footnotes are the cited sources, in the order of the footnotes; every other source on
- * the list was read and not cited - "also read".
+ * <b>Plain data, no references.</b> A source is written with its title, address, read date and the
+ * passage the report quotes. The document does not link the archived copy of a page: the copy is
+ * opened in the chat window only, which a document exported to a file is not.
  * </p>
  *
- * @param question
- *        What the run answered.
- * @param effort
- *        {@link #QUICK}, {@link #STANDARD} or {@link #DEEP}; empty when not given.
- * @param plan
- *        The sub-questions; empty when not given.
- * @param status
- *        {@link #COMPLETE} or {@link #PARTIAL}.
- * @param markdown
- *        The report as the lead wrote it - what is kept, and what the document is rendered from.
- * @param cited
- *        The cited sources, footnote {@code n} at index {@code n - 1}.
- * @param alsoRead
- *        The sources read and not cited, in the order they were read.
- * @param findings
- *        The findings of the run tree, in the order they were recorded or received.
- * @param leadRunId
- *        The run id of the lead run, which the run is kept for once; empty outside a run.
- * @param started
- *        When the run tree read its first source.
- * @param finished
- *        When the report was kept.
+ * <p>
+ * <b>Untrusted text.</b> The titles, passages and findings are the text of pages, so they are
+ * escaped before they become Markdown. The report itself is the model's Markdown; the document kind
+ * that renders it applies the application's HTML safety check.
+ * </p>
  */
-public record ResearchReport(String question, String effort, String plan, String status, String markdown,
-		List<Source> cited, List<Source> alsoRead, List<Finding> findings, String leadRunId, Instant started,
-		Instant finished) {
+public final class ResearchReport {
 
 	/** The status of a report that answers its question. */
 	public static final String COMPLETE = "complete";
@@ -83,132 +66,259 @@ public record ResearchReport(String question, String effort, String plan, String
 	/** The effort of a deep research. */
 	public static final String DEEP = "deep";
 
-	/** The statuses a research run may be kept with. */
+	/** The statuses a research report may be kept with. */
 	public static final Set<String> STATUSES = Set.of(COMPLETE, PARTIAL);
 
-	/** The efforts a research run may be kept with. */
+	/** The efforts a research report may be kept with. */
 	public static final Set<String> EFFORTS = Set.of(QUICK, STANDARD, DEEP);
 
-	/**
-	 * One source of the run.
-	 *
-	 * <p>
-	 * A web page refers to its archived copy ({@link #pageHandle()}), an object of the application
-	 * to the object ({@link #object()}); {@link #title()} and {@link #url()} are what a source
-	 * neither applies to is kept with, and are always given.
-	 * </p>
-	 *
-	 * @param kind
-	 *        The source kind of the reading list.
-	 * @param reference
-	 *        What the reading list knows the source by: its address, or the id of an object.
-	 * @param title
-	 *        Its title.
-	 * @param url
-	 *        The address of a web page; empty for any other source.
-	 * @param pageHandle
-	 *        The handle of the archived copy of a web page; empty for none.
-	 * @param object
-	 *        The object of the application the source is; {@code null} for none.
-	 * @param readAt
-	 *        When it was read; {@code null} when unknown.
-	 * @param footnote
-	 *        The number of its footnote; 0 for a source the report does not cite.
-	 */
-	public record Source(String kind, String reference, String title, String url, String pageHandle,
-			TLObject object, Instant readAt, int footnote) {
+	/** The longest name of the document; a longer question is cut. */
+	static final int MAX_NAME = 120;
 
-		/** Whether the report cites this source. */
-		public boolean isCited() {
-			return footnote > 0;
-		}
+	/** A Markdown heading in the first line of a text. */
+	private static final Pattern LEADING_HEADING = Pattern.compile("#{1,6}[ \\t]+([^\\n]*)\\n?");
+
+	/** An ATX heading of level 1 to 5. */
+	private static final Pattern HEADING = Pattern.compile("^( {0,3})(#{1,5})(?=[ \\t]|$)");
+
+	/** The opening or closing line of a fenced code block. */
+	private static final Pattern FENCE = Pattern.compile("^ {0,3}(`{3,}|~{3,})");
+
+	/** What makes a text Markdown wherever it stands in a line. */
+	private static final String INLINE_SPECIAL = "\\`*_[]<>|~";
+
+	/** What makes a line a list item, a heading or a quote when it starts the line. */
+	private static final Pattern BLOCK_START = Pattern.compile("^([#>+-]|\\d+[.)])");
+
+	/**
+	 * The document of a report.
+	 *
+	 * @param name
+	 *        The name of the document: the question, cut to {@link ResearchReport#MAX_NAME}.
+	 * @param markdown
+	 *        Its Markdown.
+	 * @param cited
+	 *        How many sources the report cites.
+	 * @param findings
+	 *        How many findings the run tree recorded.
+	 */
+	public record Document(String name, String markdown, int cited, int findings) {
+		// Value type only.
+	}
+
+	private ResearchReport() {
+		// Static utility.
 	}
 
 	/**
-	 * Composes what is kept of a research run.
+	 * Writes the document of a research report.
 	 *
 	 * @param question
 	 *        What the run answered.
-	 * @param markdown
-	 *        The report, with links to the sources it rests on.
+	 * @param report
+	 *        The report as the lead wrote it, Markdown with links to the sources it rests on.
 	 * @param effort
-	 *        One of {@link #EFFORTS}; may be {@code null}.
-	 * @param plan
-	 *        The sub-questions; may be {@code null}.
+	 *        One of {@link #EFFORTS}; empty or {@code null} when not given.
 	 * @param status
-	 *        One of {@link #STATUSES}; {@code null} for complete.
+	 *        One of {@link #STATUSES}; empty or {@code null} for complete.
 	 * @param read
 	 *        The reading list of the run tree.
-	 * @param objects
-	 *        Resolves the id of a source that is no web page to the object, under the run's read
-	 *        rights; throws for an id it cannot resolve.
-	 * @param leadRunId
-	 *        The run id of the lead run; {@code null} outside a run.
+	 * @param locale
+	 *        The language of the headings and of the dates.
+	 * @param zone
+	 *        The time zone the dates are written in.
 	 * @param now
 	 *        The time the report is kept.
 	 */
-	public static ResearchReport compose(String question, String markdown, String effort, String plan, String status,
-			ReadingList read, Function<String, TLObject> objects, String leadRunId, Instant now) {
-		CitationValidator.Result validated = CitationValidator.validate(markdown, read, List.of());
-		List<Source> cited = new ArrayList<>();
-		Set<String> citedKeys = new HashSet<>();
-		for (Citation citation : validated.citations()) {
-			ReadSource source = read.find(citation.id());
-			if (source == null) {
+	public static Document write(String question, String report, String effort, String status, ReadingList read,
+			Locale locale, ZoneId zone, Instant now) {
+		Resources resources = Resources.getInstance(locale);
+		DateTimeFormatter dates = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withZone(zone);
+		String title = oneLine(question);
+		CitationValidator.Result validated = CitationValidator.validate(report, read, List.of());
+
+		StringBuilder out = new StringBuilder();
+		out.append("# ").append(escape(title)).append("\n\n");
+		out.append('*').append(escape(resources.getString(I18NConstants.REPORT_META__DATE.fill(dates.format(now)))));
+		ResKey effortLabel = effortLabel(lower(effort));
+		if (effortLabel != null) {
+			out.append(" · ").append(escape(resources.getString(effortLabel)));
+		}
+		out.append(" · ").append(escape(resources.getString(
+			PARTIAL.equals(lower(status)) ? I18NConstants.PARTIAL : I18NConstants.COMPLETE)));
+		out.append("*\n\n");
+		out.append(belowTitle(withoutTitle(validated.text(), title)).strip()).append('\n');
+
+		Map<String, Integer> footnotes = new HashMap<>();
+		List<Citation> citations = validated.citations();
+		if (!citations.isEmpty()) {
+			out.append("\n## ").append(escape(resources.getString(I18NConstants.SOURCES))).append("\n\n");
+			for (Citation citation : citations) {
+				ReadSource source = read.find(citation.id());
+				if (source != null) {
+					footnotes.putIfAbsent(key(source.reference()), Integer.valueOf(citation.index()));
+				}
+				source(out, citation, source, resources, dates);
+			}
+		}
+
+		List<Finding> findings = read.findings();
+		if (!findings.isEmpty()) {
+			out.append("\n## ").append(escape(resources.getString(I18NConstants.FINDINGS))).append("\n\n");
+			for (Finding finding : findings) {
+				out.append("- ").append(escapeLine(oneLine(finding.claim())));
+				Integer footnote = footnotes.get(key(finding.source()));
+				if (footnote != null) {
+					out.append(" [").append(footnote).append(']');
+				} else {
+					out.append(" (").append(escape(oneLine(nonBlank(finding.sourceTitle(), finding.source()))))
+						.append(')');
+				}
+				out.append('\n');
+			}
+		}
+		return new Document(name(title), out.toString(), citations.size(), findings.size());
+	}
+
+	/**
+	 * One entry of the list of sources: its title, linked for a web address, its address and when it
+	 * was read, and the passage the report quotes.
+	 */
+	private static void source(StringBuilder out, Citation citation, ReadSource source, Resources resources,
+			DateTimeFormatter dates) {
+		String url = StringServices.nonNull(citation.url());
+		String label = escape(oneLine(nonBlank(citation.label(), citation.id())));
+		out.append(citation.index()).append(". ");
+		boolean linked = ReadingList.isWebAddress(url) && url.chars().noneMatch(c -> c <= ' ' || c == '<' || c == '>');
+		if (linked) {
+			out.append('[').append(label).append("](<").append(url).append(">)");
+		} else {
+			out.append(label);
+		}
+		String separator = "  \n   ";
+		if (linked) {
+			out.append(separator).append('<').append(url).append('>');
+			separator = " · ";
+		}
+		Instant readAt = source == null ? null : source.readAt();
+		if (readAt != null) {
+			out.append(separator)
+				.append(escape(resources.getString(I18NConstants.READ_AT__DATE.fill(dates.format(readAt)))));
+		}
+		out.append('\n');
+		String passage = oneLine(citation.passage());
+		if (!passage.isEmpty()) {
+			out.append("\n   > ").append(escapeLine(passage)).append('\n');
+		}
+		out.append('\n');
+	}
+
+	private static ResKey effortLabel(String effort) {
+		switch (effort) {
+			case QUICK:
+				return I18NConstants.EFFORT_QUICK;
+			case STANDARD:
+				return I18NConstants.EFFORT_STANDARD;
+			case DEEP:
+				return I18NConstants.EFFORT_DEEP;
+			default:
+				return null;
+		}
+	}
+
+	/**
+	 * The report text without a first heading that only repeats the question, which the document
+	 * already shows as its title.
+	 */
+	static String withoutTitle(String report, String question) {
+		String text = report.stripLeading();
+		Matcher heading = LEADING_HEADING.matcher(text);
+		if (heading.lookingAt() && squeeze(heading.group(1)).equalsIgnoreCase(squeeze(question))) {
+			return text.substring(heading.end()).stripLeading();
+		}
+		return report;
+	}
+
+	/**
+	 * The report's headings one level lower, outside code: the question is the document's title, so
+	 * the report's own {@code #} is a section of it, not a second title.
+	 */
+	static String belowTitle(String markdown) {
+		StringBuilder out = new StringBuilder();
+		String fence = null;
+		for (String line : markdown.split("\n", -1)) {
+			if (out.length() > 0) {
+				out.append('\n');
+			}
+			Matcher opening = FENCE.matcher(line);
+			if (opening.lookingAt()) {
+				String marker = opening.group(1);
+				if (fence == null) {
+					fence = marker;
+				} else if (marker.charAt(0) == fence.charAt(0) && marker.length() >= fence.length()
+					&& line.strip().equals(marker)) {
+					fence = null;
+				}
+				out.append(line);
 				continue;
 			}
-			cited.add(source(source, objects, citation.index()));
-			citedKeys.add(key(source));
-		}
-		List<Source> alsoRead = new ArrayList<>();
-		Instant started = now;
-		for (ReadSource source : read.sources()) {
-			if (source.readAt() != null && source.readAt().isBefore(started)) {
-				started = source.readAt();
-			}
-			if (!citedKeys.contains(key(source))) {
-				alsoRead.add(source(source, objects, 0));
+			Matcher heading = fence == null ? HEADING.matcher(line) : null;
+			if (heading != null && heading.lookingAt()) {
+				out.append(heading.group(1)).append('#').append(line.substring(heading.group(1).length()));
+			} else {
+				out.append(line);
 			}
 		}
-		return new ResearchReport(question.strip(), lower(effort), StringServices.nonNull(plan).strip(),
-			status == null || status.isBlank() ? COMPLETE : lower(status), markdown, cited, alsoRead,
-			read.findings(), StringServices.nonNull(leadRunId), started, now);
+		return out.toString();
 	}
 
-	private static Source source(ReadSource source, Function<String, TLObject> objects, int footnote) {
-		String reference = source.reference();
-		String title = source.title().isEmpty() ? reference : source.title();
-		if (CitationKinds.WEB.equals(source.kind()) || !source.url().isEmpty()) {
-			return new Source(source.kind(), reference, title, source.url(), PageArchive.handleOf(source.archiveUrl()),
-				null, source.readAt(), footnote);
+	/** Text of a page or of the model as Markdown text that stands at the start of a line. */
+	static String escapeLine(String text) {
+		String escaped = escape(text);
+		Matcher block = BLOCK_START.matcher(escaped);
+		if (!block.lookingAt()) {
+			return escaped;
 		}
-		return new Source(source.kind(), reference, title, "", "", resolve(objects, source.id()), source.readAt(),
-			footnote);
+		String start = block.group(1);
+		int last = start.length() - 1;
+		return start.substring(0, last) + '\\' + escaped.substring(last);
 	}
 
-	private static TLObject resolve(Function<String, TLObject> objects, String id) {
-		if (objects == null || id.isEmpty()) {
-			return null;
+	/** Text of a page or of the model as Markdown text inside a line: nothing in it is markup. */
+	static String escape(String text) {
+		StringBuilder out = new StringBuilder(text.length());
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (INLINE_SPECIAL.indexOf(c) >= 0) {
+				out.append('\\');
+			}
+			out.append(c);
 		}
-		try {
-			return objects.apply(id);
-		} catch (RuntimeException ex) {
-			// Not an object of this application, or not one the run may read now: the source is kept
-			// with what the reading list says of it.
-			Logger.debug("Research source " + id + " is kept without its object: " + ex.getMessage(),
-				ResearchReport.class);
-			return null;
+		return out.toString();
+	}
+
+	private static String name(String title) {
+		if (title.length() <= MAX_NAME) {
+			return title;
 		}
+		return title.substring(0, MAX_NAME - 1).strip() + "…";
 	}
 
 	/** The key a source and a finding's source are matched by. */
-	static String key(ReadSource source) {
-		return key(source.reference());
-	}
-
-	/** The key a source and a finding's source are matched by. */
-	static String key(String reference) {
+	private static String key(String reference) {
 		return reference == null ? "" : reference.strip().toLowerCase(Locale.ROOT);
+	}
+
+	private static String oneLine(String text) {
+		return StringServices.nonNull(text).replaceAll("\\s+", " ").strip();
+	}
+
+	private static String squeeze(String text) {
+		return text.replaceAll("[\\s*_]+", " ").strip();
+	}
+
+	private static String nonBlank(String value, String fallback) {
+		return value == null || value.isBlank() ? StringServices.nonNull(fallback) : value;
 	}
 
 	private static String lower(String value) {

@@ -3,7 +3,7 @@
 <!--
 	The demo's part of the chat page that tl-chat ships (same path in tl-chat, merged in dependency
 	order, see the developer article view-layer/overlays). The shipped page brings the chat list, the
-	conversation and the rail with Progress, Sources and Memory; this fragment adds what is about the
+	conversation and the rail with Progress, Sources, Documents and Memory; this fragment adds what is about the
 	event management of this demo:
 	
 	- the channel "invoiceEvent", the event the agent's "createInvoice" command files a new invoice

@@ -123,6 +123,10 @@
     <session-config>
        <!-- Better leave this to the container -->
        <!-- <session-timeout>2</session-timeout> -->
+       <!-- A name of its own: the demo applications run side by side on one host, whose cookies the browser shares. -->
+       <cookie-config>
+           <name>TL_AI_DEMO_SESSION</name>
+       </cookie-config>
     </session-config>
     
 </web-app>

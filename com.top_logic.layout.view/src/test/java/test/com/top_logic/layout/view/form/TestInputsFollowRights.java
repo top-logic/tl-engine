@@ -19,6 +19,7 @@ import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
@@ -26,6 +27,7 @@ import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
@@ -40,6 +42,7 @@ import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.AttributeFieldModel;
+import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.CompositionEditing;
 import com.top_logic.layout.view.form.DialogCellModel;
@@ -52,6 +55,7 @@ import com.top_logic.layout.view.form.RowSetEditSession;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLObjectOverlay;
+import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnResolution;
@@ -61,6 +65,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -92,6 +97,9 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 	private static final String PLACE = "place";
 
 	private static final String ENTERED = "entered";
+
+	/** The error of an input whose text is no value of the field. */
+	private static final ResKey REJECTED = com.top_logic.layout.react.I18NConstants.ERROR_COMMAND_FAILED;
 
 	private ReactContext _reactContext;
 
@@ -499,11 +507,8 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		TLObject row = session.findRow(task);
 		DialogCellModel cell =
 			new DialogCellModel(row, type(TASK).getPartOrFail(NAME), session.owner(), session.level(), true);
-		// A view with a field for the name.
-		TLAttributeView view = TLModelUtil.<TLStructuredTypePart> findPart(model(), "TestViewAttributeView:Owner#note")
-			.getAnnotation(TLAttributeView.class);
 
-		EditorSession dialog = new AttributeViewEditing(cell, view).open(cell, true);
+		EditorSession dialog = new AttributeViewEditing(cell, nameView()).open(cell, true);
 		ReactControl content =
 			dialog.createEditor(new CommittedModelChanges.ScopedReactContext(_scope), () -> fail("The dialog stays open."));
 		content.attach();
@@ -515,6 +520,137 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		assertEquals(TASK, shownModel(content, NAME).getValue());
 		assertTrue(dialog.apply());
 		assertFalse("Nothing is left to save.", _form.isDirty());
+	}
+
+	/**
+	 * The dialog of a cell edits the attribute the user may write, although the user may not write
+	 * the object as a whole; another attribute in the dialog is displayed only.
+	 */
+	public void testViewDialogOfWritableAttribute() {
+		TLObject own = newCategory(OWN_CATEGORIES);
+		editProject();
+		assertFalse("The object as a whole is not edited.",
+			ModelAccessPolicy.onEdit(SimpleBoundCommandGroup.WRITE, own).isExecutable());
+		RowSetEditSession session = table(OWN_CATEGORIES).session();
+		TLObject row = session.findRow(own);
+		DialogCellModel cell = new DialogCellModel(row, type(CATEGORY).getPartOrFail(NAME), session.owner(),
+			session.level(), true);
+
+		EditorSession dialog = new AttributeViewEditing(cell, nameView()).open(cell, true);
+		ReactControl content = dialog.createEditor(new CommittedModelChanges.ScopedReactContext(_scope),
+			() -> fail("The dialog stays open."));
+		content.attach();
+		_controls.add(content);
+		AttributeFieldModel name = shownModel(content, NAME);
+		assertTrue(name.isEditable());
+		FormControl dialogForm = find(content, FormControl.class);
+		assertFalse("Not writable.", model(field(dialogForm, READER)).isEditable());
+
+		enter(name, ENTERED);
+		assertTrue(dialog.apply());
+		assertEquals(ENTERED, row.tValueByName(NAME));
+		_form.executeSave();
+		assertEquals(ENTERED, own.tValueByName(NAME));
+	}
+
+	/**
+	 * A form on an object of which the user may write a single attribute only is not edited.
+	 */
+	public void testFormOfObjectWithWritableAttribute() {
+		setReader(_category, _responsible);
+		becomeUser(_responsible);
+		assertTrue(AttributeModeTracker.isWritable(_category, type(CATEGORY).getPartOrFail(NAME)));
+		_form = new FormControl(_reactContext, _category, "no model", NoTokenHandling.INSTANCE);
+		assertFalse(_form.editPermission().isExecutable());
+		assertFalse(_form.enterEditMode());
+
+		_form.setEditedAttribute(type(CATEGORY).getPartOrFail(READER));
+		assertFalse("The attribute is not writable.", _form.editPermission().isExecutable());
+	}
+
+	/**
+	 * The text of a rejected input in the fields of a referenced object stays when the object of the
+	 * form or the referenced object is changed, and while the fields are hidden - as in a field of the
+	 * form itself.
+	 */
+	public void testRejectedTextStays() {
+		set(_project, APPROVED_SPONSOR, _category);
+		set(_project, APPROVED, Boolean.TRUE);
+		editProject();
+		AttributeFieldControl approved = field(_form, APPROVED);
+		AttributeFieldControl direct = field(_form, NAME);
+		ObjectFieldsControl sponsor = objectFields(_form, APPROVED_SPONSOR);
+		AttributeFieldControl name = nameOf(sponsor);
+		reject(direct);
+		reject(name);
+
+		setRoles(_responsible, _outsider);
+		assertRejected(direct);
+		assertRejected(name);
+
+		set(_category, NAME, "renamed");
+		_scope.synthesizeModelEvents();
+		assertRejected(name);
+
+		enter(approved, Boolean.FALSE);
+		assertTrue(sponsor.isHidden());
+		enter(approved, Boolean.TRUE);
+		assertFalse(sponsor.isHidden());
+		assertRejected(name);
+
+		_form.executeCancel();
+		assertNull("The edit is over.", model(name).getInputError());
+		assertNull(model(direct).getInputError());
+		assertTrue(_form.enterEditMode());
+		assertNull(model(name).getInputError());
+		assertEquals("renamed", model(name).getValue());
+	}
+
+	/** The text of a rejected input is dropped when the reference points to another object. */
+	public void testRejectedTextOfOtherObject() {
+		TLObject other = newObject(qualified(CATEGORY), "other");
+		setReader(other, _responsible);
+		set(_project, SPONSOR, _category);
+		editProject();
+		ObjectFieldsControl sponsor = objectFields(_form, SPONSOR);
+		AttributeFieldControl name = nameOf(sponsor);
+		reject(name);
+
+		set(_project, SPONSOR, other);
+		_scope.synthesizeModelEvents();
+		assertSame(other, sponsor.getReferencedObject());
+		assertNull(model(name).getInputError());
+		assertEquals("other", model(name).getValue());
+	}
+
+	/**
+	 * A cell that is displayed only does not keep the value the user may not read any longer, while
+	 * the rows are edited.
+	 */
+	public void testDisplayedCellReadLost() {
+		TLObject first = newCategory(OWN_CATEGORIES);
+		TLObject second = newObject(qualified(CATEGORY), "second");
+		setReader(second, _responsible);
+		set(_project, CATEGORIES, Set.of(first, second));
+		editProject();
+		RowSetTableControl table = new RowSetTableControl(new DefaultViewContext(_reactContext), _form,
+			new AttributeRowSetBinding(CATEGORIES), List.of(), RowEditPolicy.ALL);
+		table.setRowEditable(row -> false);
+		table.init();
+		_controls.add(table);
+		assertTrue(inputs(table).isEmpty());
+		assertTrue(state(table).contains(CATEGORY));
+		assertTrue(state(table).contains("second"));
+		assertFalse(state(table).contains(MaskedValues.placeholder()));
+
+		setReader(first, _outsider);
+		assertFalse("The value is withheld.", state(table).contains(CATEGORY));
+		assertTrue(state(table).contains(MaskedValues.placeholder()));
+		assertTrue("The other row is displayed on.", state(table).contains("second"));
+
+		setReader(first, _responsible);
+		assertTrue(state(table).contains(CATEGORY));
+		assertFalse(state(table).contains(MaskedValues.placeholder()));
 	}
 
 	/**
@@ -554,6 +690,35 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 	// -- Helpers --
 
 	private static final String SUBTASKS = "subtasks";
+
+	/** A view with a field for the name. */
+	private TLAttributeView nameView() {
+		return TLModelUtil.<TLStructuredTypePart> findPart(model(), "TestViewAttributeView:Owner#note")
+			.getAnnotation(TLAttributeView.class);
+	}
+
+	private static void reject(AttributeFieldControl field) {
+		model(field).setError(REJECTED);
+		assertRejected(field);
+	}
+
+	private static void assertRejected(AttributeFieldControl field) {
+		assertEquals(REJECTED, model(field).getInputError());
+	}
+
+	/** Everything the client is told about the given table and its rows. */
+	private static String state(ReactControl control) {
+		StringBuilder result = new StringBuilder();
+		collectState(result, control);
+		return result.toString();
+	}
+
+	private static void collectState(StringBuilder result, ReactControl control) {
+		result.append(control.scriptingScalarState());
+		for (ReactControl child : control.visibleChildren()) {
+			collectState(result, child);
+		}
+	}
 
 	private void editProject() {
 		_scope = CommittedModelChanges.modelScope();

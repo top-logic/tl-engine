@@ -222,6 +222,8 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 			_form = createForm(context, (TLObject) model.getObject(), model.getPart(), _attributeView, form -> {
 				if (isEditable()) {
 					form.setParentLevel(model.getLevel());
+					// The cell offers the edit to a user who may write the attribute.
+					form.setEditedAttribute(model.getPart());
 				}
 			});
 			if (isEditable()) {

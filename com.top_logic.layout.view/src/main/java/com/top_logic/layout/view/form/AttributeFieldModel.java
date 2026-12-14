@@ -517,6 +517,19 @@ public class AttributeFieldModel extends BoundFieldModel {
 	}
 
 	/**
+	 * Whether the field edits the given object already and holds an input of the user, be it one that
+	 * was rejected. The edit goes on then: {@link #setObject(TLObject) binding} the field to the
+	 * object again would drop the rejected text and hide the errors shown to the user.
+	 *
+	 * @param object
+	 *        The object the form displays.
+	 */
+	final boolean keepsInput(TLObject object) {
+		return object == _object && object instanceof TLObjectOverlay overlay
+			&& (getInputError() != null || (isDirty() && AttributeModeTracker.holdsInput(overlay, _part)));
+	}
+
+	/**
 	 * The value the field is dirty against: the one of the object being edited where the bound
 	 * object holds an input, made in this field before it was bound again, or in a field that was
 	 * hidden meanwhile.
@@ -530,6 +543,20 @@ public class AttributeFieldModel extends BoundFieldModel {
 			return FallbackPlaceholder.fieldValue(overlay.getBase(), _part, isEditable());
 		}
 		return value;
+	}
+
+	/**
+	 * The form the field is displayed in, {@code null} for a field outside of a form.
+	 */
+	final FormControl getForm() {
+		return _form;
+	}
+
+	/**
+	 * Whether the current user may see the value of the field.
+	 */
+	final boolean isReadable() {
+		return !isObjectDeleted() && AttributeModeTracker.isReadable(_object, _part);
 	}
 
 	/**

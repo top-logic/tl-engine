@@ -73,6 +73,7 @@ import com.top_logic.layout.view.table.ColumnExistence;
 import com.top_logic.layout.view.table.ColumnFilterFieldFactory;
 import com.top_logic.layout.view.table.ColumnHeader;
 import com.top_logic.layout.view.table.ColumnResolution;
+import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -161,6 +162,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	/** The React module rendering this control. */
 	private static final String REACT_MODULE = "TLPanel";
+
+	/** Prefix of the name of a column in the key of what is withheld in its cell. */
+	private static final String WITHHELD_PREFIX = "withheld:";
 
 	/** Column name for the detail-open action column. */
 	static final String COLUMN_DETAIL = "_detail";
@@ -335,8 +339,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	/**
 	 * For each row of the edited table, the decisions taken when its cells were built - whether a
-	 * cell is edited, whether the row can be removed - and the attribute values they were taken
-	 * from, see {@link #decide(TLObject, String, BooleanSupplier)}.
+	 * cell is edited, whether the row can be removed, what is withheld from the user - and the
+	 * attribute values they were taken from, see {@link #decide(TLObject, String, BooleanSupplier)}
+	 * and {@link #observeWithheld(TLObject, String, Supplier)}.
 	 */
 	private final Map<TLObject, EditDecisions> _editDecisions = new IdentityHashMap<>();
 
@@ -2249,13 +2254,56 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		if (overlays == null) {
 			return decision.getAsBoolean();
 		}
-		EditDecisions decisions = _editDecisions.computeIfAbsent(row, x -> new EditDecisions(overlays));
-		return decisions.take(key, decision);
+		return decisions(row, overlays).take(key, decision::getAsBoolean).booleanValue();
 	}
 
 	/**
-	 * The decisions taken about the edit of a row, and the attribute values they were taken from,
-	 * see {@link RowSetTableControl#decide(TLObject, String, BooleanSupplier)}.
+	 * Remembers what is withheld from the user in a read-only cell about to be built, so that the
+	 * cell is built again when the rights of the user on the shown value change while the rows are
+	 * edited, see {@link #rightsChecked()}.
+	 *
+	 * @param row
+	 *        The row of the cell.
+	 * @param key
+	 *        The name of the column of the cell.
+	 * @param value
+	 *        Reads the value of the cell.
+	 */
+	private void observeWithheld(TLObject row, String key, Supplier<?> value) {
+		OverlayLookup overlays = isEditing() ? session().overlays() : null;
+		if (overlays != null) {
+			decisions(row, overlays).take(WITHHELD_PREFIX + key,
+				() -> isDeleted(row) ? List.of() : withheld(value.get()));
+		}
+	}
+
+	private static boolean isDeleted(Object value) {
+		return value instanceof TLObject object && !object.tValid();
+	}
+
+	private EditDecisions decisions(TLObject row, OverlayLookup overlays) {
+		return _editDecisions.computeIfAbsent(row, x -> new EditDecisions(overlays));
+	}
+
+	/**
+	 * The parts of the given cell value shown by a placeholder, see
+	 * {@link ColumnProviderService#isPlaceholder(Object)}. A deleted object has no rights to ask for.
+	 */
+	private static List<Object> withheld(Object value) {
+		Collection<?> elements = value instanceof Collection<?> collection ? collection : Collections.singletonList(value);
+		List<Object> result = new ArrayList<>();
+		for (Object element : elements) {
+			if (!isDeleted(element) && ColumnProviderService.isPlaceholder(element)) {
+				result.add(element);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The decisions taken about the edit and the display of a row, and the attribute values they
+	 * were taken from, see {@link RowSetTableControl#decide(TLObject, String, BooleanSupplier)} and
+	 * {@link RowSetTableControl#observeWithheld(TLObject, String, Supplier)}.
 	 */
 	private static final class EditDecisions {
 
@@ -2263,9 +2311,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		private final Set<Pointer> _dependencies = new HashSet<>();
 
-		private final Map<String, BooleanSupplier> _decisions = new HashMap<>();
+		private final Map<String, Supplier<?>> _decisions = new HashMap<>();
 
-		private final Map<String, Boolean> _taken = new HashMap<>();
+		private final Map<String, Object> _taken = new HashMap<>();
 
 		EditDecisions(OverlayLookup overlays) {
 			_overlays = overlays;
@@ -2274,10 +2322,10 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		/**
 		 * Takes the given decision, recording what it was taken from.
 		 */
-		boolean take(String key, BooleanSupplier decision) {
-			boolean result = evaluate(decision);
+		<T> T take(String key, Supplier<T> decision) {
+			T result = evaluate(decision);
 			_decisions.put(key, decision);
-			_taken.put(key, Boolean.valueOf(result));
+			_taken.put(key, result);
 			return result;
 		}
 
@@ -2292,16 +2340,16 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		 * Whether one of the decisions turns out differently when taken again now.
 		 */
 		boolean changed() {
-			for (Map.Entry<String, BooleanSupplier> entry : _decisions.entrySet()) {
-				if (evaluate(entry.getValue()) != _taken.get(entry.getKey()).booleanValue()) {
+			for (Map.Entry<String, Supplier<?>> entry : _decisions.entrySet()) {
+				if (!evaluate(entry.getValue()).equals(_taken.get(entry.getKey()))) {
 					return true;
 				}
 			}
 			return false;
 		}
 
-		private boolean evaluate(BooleanSupplier decision) {
-			return traced(_dependencies, _overlays, decision::getAsBoolean).booleanValue();
+		private <T> T evaluate(Supplier<T> decision) {
+			return traced(_dependencies, _overlays, decision);
 		}
 	}
 
@@ -2374,7 +2422,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	/**
 	 * Takes the decisions about the edit of the displayed rows again and builds the cells of a row
 	 * again where one of them turns out differently: its cells are edited or displayed, and it can be
-	 * removed or not, as the rights of the user allow now.
+	 * removed or not, as the rights of the user allow now. A read-only cell is built again where the
+	 * user lost or got the right to see its value, so a value the user may not see does not stay in
+	 * the display.
 	 *
 	 * <p>
 	 * The decisions about a row without cells are dropped, they are taken when its cells are built.
@@ -2390,6 +2440,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		List<TLObject> changed = new ArrayList<>();
 		for (Map.Entry<TLObject, EditDecisions> entry : new ArrayList<>(_editDecisions.entrySet())) {
 			TLObject row = entry.getKey();
+			if (isDeleted(row)) {
+				continue;
+			}
 			session().updateCellRights(row);
 			if (entry.getValue().changed()) {
 				changed.add(row);
@@ -2567,6 +2620,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 				});
 			}
 			if (_edited && row != null) {
+				observeWithheld(row, name(), () -> _inner.value(row));
 				return renderAsEdited(row, () -> _inner.renderCell(row));
 			}
 			return _inner.renderCell(row);

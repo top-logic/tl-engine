@@ -423,7 +423,9 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		// Rebind existing model to the current object. The observation starts anew below, with what
 		// the value is computed from for that object.
 		_value.stop();
-		_model.setObject(current);
+		if (!_model.keepsInput(current)) {
+			_model.setObject(current);
+		}
 		applyObjectState();
 		_formControl.registerParticipant(this);
 		_chrome.setDirty(_model.isDirty());

@@ -26,6 +26,28 @@
 							kind="forwards"
 							type="Part"
 						/>
+						<reference name="openParts"
+							kind="forwards"
+							multiple="true"
+							type="Part"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[order -> $order.get(`TestViewComputedField:Order#parts`).filter(part -> $part.get(`TestViewComputedField:Part#note`) != "done")]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="spareParts"
+							kind="forwards"
+							multiple="true"
+							type="Part"
+						/>
+						<reference name="place"
+							kind="forwards"
+							type="Place"
+						/>
 						<property name="amounts"
 							type="tl.core:String"
 						>
@@ -110,6 +132,34 @@
 						</reference>
 					</attributes>
 				</class>
+				<class name="Place">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[place -> $place.get(`TestViewComputedField:Place#title`) + ": " + $place.get(`TestViewComputedField:Place#part`).get(`TestViewComputedField:Part#name`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="title"
+							type="tl.core:String"
+						/>
+						<reference name="part"
+							kind="forwards"
+							type="Part"
+						/>
+					</attributes>
+				</class>
 				<class name="Part">
 					<annotations>
 						<table name="GenericObject"/>
@@ -126,6 +176,10 @@
 						/>
 						<property name="note"
 							type="tl.core:String"
+						/>
+						<reference name="successor"
+							kind="forwards"
+							type="Part"
 						/>
 					</attributes>
 				</class>

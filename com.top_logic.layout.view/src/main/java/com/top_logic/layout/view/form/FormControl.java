@@ -231,6 +231,12 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	private BoundCommandGroup _editOperation = SimpleBoundCommandGroup.WRITE;
 
 	/**
+	 * The only attribute this form edits, {@code null} for a form editing the object as a whole, see
+	 * {@link #setEditedAttribute(TLStructuredTypePart)}.
+	 */
+	private TLStructuredTypePart _editedAttribute;
+
+	/**
 	 * Creates a new {@link FormControl}.
 	 *
 	 * @param context
@@ -375,6 +381,27 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
+	 * Makes this form edit its object for the value of the given attribute only: the
+	 * {@link #setEditOperation(BoundCommandGroup) edit operation} is then asked for on that
+	 * attribute instead of on the object as a whole.
+	 *
+	 * <p>
+	 * For a form opened from a place that edits a single attribute, e.g. the dialog of a table
+	 * cell. Another attribute displayed in the form is an input only where the user may write it,
+	 * as in any other form.
+	 * </p>
+	 *
+	 * @param attribute
+	 *        The attribute of the displayed object, {@code null} to ask for the right on the object.
+	 *
+	 * @see #editPermission()
+	 */
+	public void setEditedAttribute(TLStructuredTypePart attribute) {
+		_editedAttribute = attribute;
+		fireFormStateChanged();
+	}
+
+	/**
 	 * Whether the current user may edit the displayed object here.
 	 *
 	 * <p>
@@ -388,8 +415,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * <p>
 	 * The permission combines the {@link #setEditRule(ViewExecutabilityRule) configured rule} with
 	 * the {@link #setEditOperation(BoundCommandGroup) edit operation} on the displayed object, see
-	 * {@link ModelAccessPolicy#onEdit(BoundCommandGroup, TLObject)}: editing is offered only where
-	 * both allow it. Of two
+	 * {@link ModelAccessPolicy#onEdit(BoundCommandGroup, TLObject)}, or on the
+	 * {@link #setEditedAttribute(TLStructuredTypePart) single attribute} the form edits: editing is
+	 * offered only where both allow it. Of two
 	 * refusals, the stronger one wins (a hidden command beats a disabled one, see
 	 * {@link ExecutableState#combine(ExecutableState)}); of two equally strong refusals, the one of
 	 * the model right gives the reason. A transient draft (e.g. of a create dialog) is not refused
@@ -403,7 +431,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		}
 		ExecutableState right = _editOperation == null
 			? ExecutableState.NOT_EXEC_HIDDEN
-			: ModelAccessPolicy.onEdit(_editOperation, _currentObject);
+			: _editedAttribute == null
+				? ModelAccessPolicy.onEdit(_editOperation, _currentObject)
+				: ModelAccessPolicy.onAttribute(_editOperation, _currentObject, _editedAttribute);
 		return right.combine(_editRule.isExecutable(getCurrentObject()));
 	}
 
@@ -450,7 +480,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Listener notified when the value of a field in this form changes.
+	 * Listener notified when a value edited in this form changes: that of a field, or that of a row
+	 * of a table in the form.
 	 *
 	 * <p>
 	 * Used by option-based fields whose options depend on other fields, so that they can recompute
@@ -483,10 +514,11 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Notifies all {@link FieldChangeListener}s that the field for the given attribute changed.
+	 * Notifies all {@link FieldChangeListener}s that a value of the given attribute changed in the
+	 * form: that of a field, or that of a row or another object edited with the object of the form.
 	 *
 	 * @param part
-	 *        The attribute whose field value changed.
+	 *        The attribute whose value changed.
 	 */
 	public void notifyFieldChanged(TLStructuredTypePart part) {
 		if (_fieldChangeListeners.isEmpty()) {

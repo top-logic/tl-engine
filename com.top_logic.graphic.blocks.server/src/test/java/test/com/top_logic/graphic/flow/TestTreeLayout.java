@@ -1505,6 +1505,9 @@ public class TestTreeLayout extends TestCase {
 	/** Horizontal gap between two columns in the column alignment tests. */
 	private static final double ALIGN_GAP_X = 40;
 
+	/** Length of a closed connector symbol at a line of thickness 1. */
+	private static final double SYMBOL_LENGTH = expectedInset(ConnectorSymbol.FILLED_ARROW);
+
 	/**
 	 * With {@link ColumnAlign#ANCHOR} the anchor centers of the children of a node lie on one
 	 * line, the column keeps its distance to the parent and to the next column, and no line
@@ -2000,6 +2003,449 @@ public class TestTreeLayout extends TestCase {
 	}
 
 	/**
+	 * A decoration that is higher than the distance of its line to the top edge of the node
+	 * enlarges the tree.
+	 */
+	public void testDecorationAtTreeEdge() throws IOException {
+		DirectionTree tree = assertDecorationSpace("edge", t -> {
+			t.add("R", null, 60, 24);
+			t.add("A", "R", 60, 24).addDecoration(t.decoration(10, 24));
+		});
+		assertPosition(tree, "A", 100, 12);
+		assertPosition(tree, "R", 0, 12);
+		assertEquals(36, tree._tree.getHeight(), 0.01);
+	}
+
+	/**
+	 * The gap between siblings applies to the decorations of the second one, the parent stays
+	 * aligned with the anchors of its children.
+	 */
+	public void testDecorationsBetweenSiblings() throws IOException {
+		DirectionTree tree = assertDecorationSpace("siblings", t -> {
+			t._tree.setParentAlign(0.5);
+			t.add("R", null, 60, 24);
+			t.add("A", "R", 60, 24);
+			t.add("B", "R", 60, 24).addDecoration(t.decoration(10, 30)).addDecoration(t.decoration(10, 40));
+		});
+		assertPosition(tree, "A", 100, 0);
+		// 24 (height of A) + 20 (gap) + 70 - 12 (overhang).
+		assertPosition(tree, "B", 100, 102);
+		assertPosition(tree, "R", 0, 51);
+	}
+
+	public void testDecorationSpaceLinear() throws IOException {
+		assertDecorationSpace("linear", TestTreeLayout::buildDecoratedTree);
+	}
+
+	public void testDecorationSpaceCompact() throws IOException {
+		assertDecorationSpace("compact", tree -> {
+			tree._tree.setCompact(true);
+			buildDecoratedTree(tree);
+		});
+	}
+
+	public void testDecorationSpaceColumnWiseGrid() throws IOException {
+		for (boolean compact : new boolean[] { false, true }) {
+			assertDecorationSpace("grid-columnwise" + (compact ? "-compact" : ""), tree -> {
+				tree._tree.setCompact(compact).setChildSplitThreshold(2).setBridgeGapY(20);
+				buildDecoratedTree(tree);
+			});
+		}
+	}
+
+	public void testDecorationSpaceRowWiseGrid() throws IOException {
+		for (boolean compact : new boolean[] { false, true }) {
+			assertDecorationSpace("grid-rowwise" + (compact ? "-compact" : ""), tree -> {
+				tree._tree.setCompact(compact).setChildSplitThreshold(2).setRowWise(true);
+				buildDecoratedTree(tree);
+			});
+		}
+	}
+
+	/**
+	 * Nodes whose anchor is not in their middle, and a connection that does not enter the middle
+	 * of the anchor.
+	 */
+	public void testDecorationSpacePartialAnchor() throws IOException {
+		for (ColumnAlign align : ColumnAlign.values()) {
+			assertDecorationSpace("partial-anchor-" + align.protocolName(), tree -> {
+				tree._tree.setColumnAlign(align);
+				tree.addPadded("R", null);
+				tree.addPadded("A", "R").addDecoration(tree.decoration(50, 40));
+				tree.addPadded("B", "R").addDecoration(tree.decoration(20, 30)).addDecoration(tree.decoration(70, 30));
+				TreeConnection toC = tree.addPadded("C", "R").addDecoration(tree.decoration(30, 50));
+				toC.getChild().setConnectPosition(0.25).setSymbol(ConnectorSymbol.FILLED_ARROW);
+				tree.addPadded("A1", "A").addDecoration(tree.decoration(90, 60));
+				tree.addPadded("B1", "B");
+				tree.addPadded("B2", "B").addDecoration(tree.decoration(15, 70));
+			});
+		}
+	}
+
+	/**
+	 * In a row-wise sub-grid, the line to a node of a follow-up sub-column keeps its decorations
+	 * off the nodes of the sub-columns before, and the columns are far enough apart for
+	 * decorations that are wider than a sub-column.
+	 */
+	public void testDecorationsPassingSubColumns() throws IOException {
+		DirectionTree tree = assertDecorationSpace("grid-rowwise-passing", t -> {
+			t._tree.setChildSplitThreshold(2).setRowWise(true);
+			t.add("R", null, 60, 24);
+			t.add("A", "R", 20, 24);
+			t.add("B", "R", 20, 60).addDecoration(t.decoration(150, 30));
+			t.add("C", "R", 20, 24);
+			t.add("A1", "A", 20, 24).addDecoration(t.decoration(45, 10));
+			t.add("A2", "A", 20, 24);
+		});
+		// The line to B runs sibblingGapY and the height of the decoration below A.
+		assertEquals(tree.position("A")[1] + 24 + 20 + 30, tree.position("B")[1] + 30, 0.01);
+	}
+
+	/**
+	 * In a row-wise sub-grid, the distance to the nodes of the sub-columns before applies to the
+	 * drawn line, also if it does not enter or leave the anchor in the middle.
+	 */
+	public void testConnectPositionInSubGrid() throws IOException {
+		DirectionTree tree = assertDecorationSpace("grid-rowwise-position", t -> {
+			t._tree.setChildSplitThreshold(2).setRowWise(true);
+			t.add("R", null, 60, 24);
+			t.add("A", "R", 40, 24);
+			t.add("B", "R", 40, 100).getChild().setConnectPosition(0.25);
+			t.add("C", "R", 40, 60).addDecoration(t.decoration(30, 20));
+			t.add("D", "R", 40, 100).addDecoration(t.decoration(90, 10)).getChild().setConnectPosition(0.25);
+			TreeConnection toC1 = t.add("C1", "C", 40, 100).addDecoration(t.decoration(30, 40));
+			toC1.getParent().setConnectPosition(1);
+			toC1.getChild().setConnectPosition(0.75);
+		});
+		assertEquals("Line into B", tree.position("A")[1] + 24 + 20, tree.position("B")[1] + 25, 0.01);
+		// The line leaving C at its lower edge passes the sub-column of D.
+		assertEquals("Upper edge of D", tree.position("C")[1] + 60 + 20, tree.position("D")[1], 0.01);
+	}
+
+	/**
+	 * The bus of a sub-grid in a column further out passes the decorations of the subtrees before.
+	 */
+	public void testDecorationsBesideNestedGridBus() throws IOException {
+		assertDecorationSpace("grid-rowwise-nested", tree -> {
+			tree._tree.setChildSplitThreshold(2).setRowWise(true);
+			tree.add("R", null, 60, 24);
+			tree.add("A", "R", 40, 24);
+			tree.add("B", "R", 40, 24).setColumnOffset(1);
+			tree.add("C", "R", 40, 24);
+			tree.add("A1", "A", 40, 24);
+			for (int i = 1; i <= 2; i++) {
+				tree.add("A1" + i, "A1", 40, 60).addDecoration(tree.decoration(40, 20));
+			}
+			for (int i = 1; i <= 3; i++) {
+				tree.add("B" + i, "B", 40, 24);
+			}
+		});
+	}
+
+	public void testDecorationSpaceRoots() throws IOException {
+		for (boolean compact : new boolean[] { false, true }) {
+			assertDecorationSpace("roots" + (compact ? "-compact" : ""), tree -> {
+				tree._tree.setCompact(compact);
+				tree.add("R", null);
+				tree.add("S", null);
+				tree.add("A", "R").addDecoration(tree.decoration(30, 40));
+				tree.add("B", "R");
+				tree.add("C", "S").addDecoration(tree.decoration(20, 60)).addDecoration(tree.decoration(50, 20));
+				tree.add("C1", "C").addDecoration(tree.decoration(60, 60));
+				tree.add("D", "S");
+			});
+		}
+	}
+
+	public void testDecorationSpaceColumnOffset() throws IOException {
+		for (boolean compact : new boolean[] { false, true }) {
+			assertDecorationSpace("column-offset" + (compact ? "-compact" : ""), tree -> {
+				tree._tree.setCompact(compact);
+				tree.add("R", null);
+				tree.add("A", "R").addDecoration(tree.decoration(30, 20));
+				tree.add("A1", "A");
+				tree.add("A1a", "A1");
+				TreeConnection toB = tree.add("B", "R").setColumnOffset(1).addDecoration(tree.decoration(120, 60));
+				toB.getChild().setSymbol(ConnectorSymbol.FILLED_ARROW);
+				tree.add("B1", "B").addDecoration(tree.decoration(60, 50));
+				tree.add("C", "R").addDecoration(tree.decoration(10, 30));
+			});
+		}
+	}
+
+	/**
+	 * The middle of the line to {@code Z}, where its decoration is drawn, moves over {@code Y} when
+	 * the subtree of {@code Q} widens the column of {@code Y}.
+	 */
+	public void testDecorationOnLineWidenedBySibling() throws IOException {
+		assertDecorationSpace("widened", tree -> {
+			tree._tree.setCompact(true).setSibblingGapY(5).setSubtreeGapY(5);
+			tree.add("R", null, 60, 24);
+			tree.add("P", "R", 40, 20);
+			tree.add("X", "P", 50, 20);
+			tree.add("Y", "X", 40, 20);
+			tree.add("Z", "P", 40, 20).setColumnOffset(2).addDecoration(tree.decoration(10, 40));
+			tree.add("Q", "R", 40, 20);
+			tree.add("Q1", "Q", 50, 20);
+			tree.add("Q1a", "Q1", 100, 20);
+		});
+	}
+
+	/**
+	 * The columns of two roots are not aligned. The decoration of the second one would lie below a
+	 * node of the first one, although it does not rise above its own node.
+	 */
+	public void testDecorationBesideForeignRoot() throws IOException {
+		DirectionTree tree = assertDecorationSpace("foreign-root", t -> {
+			t._tree.setCompact(true).setSubtreeGapY(5);
+			t.add("R", null, 50, 20);
+			t.add("S", null, 80, 20);
+			t.add("A", "R", 25, 200);
+			t.add("B", "S", 40, 60).addDecoration(t.decoration(20, 20));
+		});
+		// Gap between the lower edge of A (200) and the decoration.
+		assertPosition(tree, "B", 120, 200 + 5 + 20 - 30);
+	}
+
+	/**
+	 * The interior of a sub-grid is not aligned with the columns of a sibling's subtree. The
+	 * decoration would cover the bridge of the sub-grid, although it does not rise above its own
+	 * node.
+	 */
+	public void testDecorationBesideForeignSubGrid() throws IOException {
+		assertDecorationSpace("foreign-grid", tree -> {
+			tree._tree.setCompact(true).setChildSplitThreshold(2).setBridgeGapY(20)
+				.setSibblingGapY(5).setSubtreeGapY(5);
+			tree.add("R", null, 60, 24);
+			tree.add("A", "R", 40, 20);
+			tree.add("A1", "A", 30, 100);
+			tree.add("A2", "A", 30, 100);
+			tree.add("A3", "A", 30, 20);
+			tree.add("B", "R", 40, 20);
+			tree.add("B1", "B", 40, 60).addDecoration(tree.decoration(80, 20));
+		});
+	}
+
+	/**
+	 * The stub is long enough for the decoration between the bus and the symbol, also if the anchor
+	 * does not start at the edge of the node.
+	 */
+	public void testDecorationBetweenBusAndSymbol() throws IOException {
+		// Symbol in front of the anchor at the edge of the node: 50 + 6.
+		assertStubLength("symbol", 56, 0, ConnectorSymbol.FILLED_ARROW, 50);
+		assertStubLength("no-symbol", 50, 0, ConnectorSymbol.NONE, 50);
+		// The symbol is longer than the distance of the anchor to the edge of the node: 50 + 6 - 4.
+		assertStubLength("symbol-longer", 52, 4, ConnectorSymbol.FILLED_ARROW, 50);
+		// The symbol is shorter: 50 + 24 - 6.
+		assertStubLength("symbol-shorter", 68, 24, ConnectorSymbol.FILLED_ARROW, 50);
+		// The line is drawn into the open arrow, the middle of the line is further out: 50 + 2 * 6.
+		assertStubLength("arrow", 62, 0, ConnectorSymbol.ARROW, 50);
+		assertStubLength("arrow-longer", 58, 4, ConnectorSymbol.ARROW, 50);
+		assertStubLength("arrow-shorter", 74, 24, ConnectorSymbol.ARROW, 50);
+		for (ConnectorSymbol symbol : ConnectorSymbol.values()) {
+			assertStubLength("each-" + symbol.protocolName(),
+				symbol == ConnectorSymbol.NONE ? 50 : symbol == ConnectorSymbol.ARROW ? 62 : 56, 0, symbol, 50);
+		}
+		// The half column gap is sufficient.
+		assertStubLength("sufficient-arrow", 20, 0, ConnectorSymbol.ARROW, 8);
+		assertStubLength("sufficient", 20, 0, ConnectorSymbol.FILLED_ARROW, 14);
+		assertStubLength("sufficient-anchor", 20, 10, ConnectorSymbol.FILLED_ARROW, 16);
+	}
+
+	/**
+	 * Asserts the length of the stub into a node with the given logical distance of its anchor to
+	 * the start edge, with a decoration of the given width.
+	 */
+	private void assertStubLength(String name, double expected, double anchorStart, ConnectorSymbol symbol,
+			double decorationWidth) throws IOException {
+		for (boolean compact : new boolean[] { false, true }) {
+			for (ColumnAlign align : ColumnAlign.values()) {
+				DirectionTree tree = assertDecorationSpace("stub-" + name, t -> {
+					t._tree.setCompact(compact).setColumnAlign(align);
+					t.add("R", null, 60, 24);
+					t.addPadded("A", "R", new double[] { 40, 30 }, new double[] { anchorStart, 25, anchorStart, 0 })
+						.addDecoration(t.decoration(decorationWidth, 30)).getChild().setSymbol(symbol);
+				});
+				assertEquals(60 + 20 + expected, tree.position("A")[0], 0.01);
+			}
+		}
+	}
+
+	/**
+	 * Decorations that do not rise above their nodes and fit into the gap between the columns do
+	 * not change the layout.
+	 */
+	public void testFittingDecorationsKeepLayout() throws IOException {
+		assertFittingDecorations("linear", tree -> {
+			// Default layout.
+		});
+		assertFittingDecorations("compact", tree -> tree._tree.setCompact(true));
+		assertFittingDecorations("anchor", tree -> tree._tree.setColumnAlign(ColumnAlign.ANCHOR));
+		assertFittingDecorations("grid-columnwise",
+			tree -> tree._tree.setCompact(true).setChildSplitThreshold(2).setBridgeGapY(20));
+	}
+
+	private void assertFittingDecorations(String name, DirectionTreeBuilder settings) throws IOException {
+		String[] nodes = { "R", "A", "B", "C", "A1", "A2", "B1", "B1a", "C1", "S", "S1", "S2" };
+		String[] parents = { null, "R", "R", "R", "A", "A", "B", "B1", "C", null, "S", "S" };
+		DirectionTreeBuilder plain = tree -> {
+			settings.build(tree);
+			for (int n = 0; n < nodes.length; n++) {
+				tree.add(nodes[n], parents[n], 40 + 10 * (n % 3), 40);
+			}
+		};
+		DirectionTreeBuilder decorated = tree -> {
+			plain.build(tree);
+			for (TreeConnection connection : tree._tree.getConnections()) {
+				connection.addDecoration(tree.decoration(14, 8)).addDecoration(tree.decoration(10, 12));
+				connection.getChild().setSymbol(ConnectorSymbol.FILLED_ARROW);
+			}
+		};
+		DirectionTree expected = DirectionTree.create(plain, DiagramDirection.LTR, null);
+		writeToFile(diagram(expected._tree), "./target/TestTreeLayout-fitting-" + name + "-plain.svg");
+		DirectionTree actual = assertDecorationSpace("fitting-" + name, decorated);
+		for (String node : nodes) {
+			double[] position = expected.position(node);
+			assertPosition(actual, node, position[0], position[1]);
+		}
+		assertEquals(expected._tree.getWidth(), actual._tree.getWidth(), 0.0);
+		assertEquals(expected._tree.getHeight(), actual._tree.getHeight(), 0.0);
+	}
+
+	/**
+	 * The subtree of the second root rises above its root, beside the first root. All nodes and
+	 * decorations lie within the area of the tree.
+	 */
+	public void testCompactRootWithRisingSubtree() throws IOException {
+		for (boolean decorated : new boolean[] { false, true }) {
+			DirectionTree tree = assertDecorationSpace("rising-root" + (decorated ? "-decorated" : ""), t -> {
+				t._tree.setCompact(true).setParentAlign(0.5);
+				t.add("R", null, 60, 24);
+				t.add("S", null, 60, 24);
+				for (int i = 1; i <= 5; i++) {
+					TreeConnection connection = t.add("S" + i, "S", 60, 24);
+					if (decorated && i == 1) {
+						connection.addDecoration(t.decoration(15, 30));
+					}
+				}
+			});
+			double overhang = decorated ? 18 : 0;
+			assertPosition(tree, "R", 0, 0);
+			assertPosition(tree, "S1", 100, overhang);
+			assertPosition(tree, "S", 0, overhang + 88);
+			assertEquals(overhang + 200, tree._tree.getHeight(), 0.01);
+		}
+	}
+
+	/**
+	 * Tree with a decoration at the first child, a high stack at the second one and decorations at
+	 * grandchildren.
+	 */
+	private static void buildDecoratedTree(DirectionTree tree) {
+		tree.add("R", null);
+		tree.add("A", "R").addDecoration(tree.decoration(30, 30));
+		TreeConnection toB = tree.add("B", "R");
+		toB.addDecoration(tree.decoration(50, 40)).addDecoration(tree.decoration(20, 30));
+		toB.getChild().setSymbol(ConnectorSymbol.FILLED_ARROW);
+		tree.add("C", "R").addDecoration(tree.decoration(40, 20));
+		tree.add("D", "R");
+		tree.add("E", "R").addDecoration(tree.decoration(25, 50));
+		tree.add("A1", "A");
+		tree.add("A2", "A").addDecoration(tree.decoration(60, 60));
+		tree.add("A2a", "A2").addDecoration(tree.decoration(10, 80));
+		tree.add("C1", "C").addDecoration(tree.decoration(70, 45));
+		tree.add("D1", "D");
+	}
+
+	private static void assertPosition(DirectionTree tree, String label, double x, double y) {
+		double[] position = tree.position(label);
+		assertEquals("X of " + label, x, position[0], 0.01);
+		assertEquals("Y of " + label, y, position[1], 0.01);
+	}
+
+	/**
+	 * Asserts for the tree created by the given builder in each direction in addition to
+	 * {@link #assertDirections(String, DirectionTreeBuilder)} on the drawn nodes, lines and
+	 * decorations:
+	 *
+	 * <ul>
+	 * <li>All nodes and decorations lie within the area of the tree.</li>
+	 * <li>No decoration covers a node, a line or another decoration.</li>
+	 * <li>Each decoration lies between the bus and the symbol at the child.</li>
+	 * </ul>
+	 *
+	 * <p>
+	 * Decorations must be created in the order of the connections.
+	 * </p>
+	 *
+	 * @return The tree drawn from left to right.
+	 */
+	private DirectionTree assertDecorationSpace(String name, DirectionTreeBuilder builder) throws IOException {
+		assertDirections("space-" + name, builder);
+
+		DirectionTree result = null;
+		for (DiagramDirection direction : DiagramDirection.values()) {
+			String context = name + " " + direction.protocolName() + ": ";
+			DirectionTree tree = DirectionTree.create(builder, direction, direction);
+			String svg =
+				writeToFile(diagram(tree._tree), "./target/TestTreeLayout-space-" + name + "-"
+					+ direction.protocolName() + ".svg");
+			if (direction == DiagramDirection.LTR) {
+				result = tree;
+			}
+
+			List<double[]> positions = translations(svg);
+			List<Box> items = tree.drawnItems();
+			assertEquals(items.size(), positions.size());
+			List<double[]> bounds = new ArrayList<>();
+			for (int n = 0; n < items.size(); n++) {
+				double[] position = positions.get(n);
+				Box item = items.get(n);
+				double[] box = { position[0], position[1], position[0] + item.getWidth(),
+					position[1] + item.getHeight() };
+				bounds.add(box);
+				assertTrue(context + "Item " + n + " " + Arrays.toString(box) + " exceeds the area "
+					+ tree._tree.getWidth() + " x " + tree._tree.getHeight() + ".",
+					box[0] >= -0.01 && box[1] >= -0.01 && box[2] <= tree._tree.getWidth() + 0.01
+						&& box[3] <= tree._tree.getHeight() + 0.01);
+			}
+
+			int decoration = tree._boxes.size();
+			// Connector symbols are drawn with relative line commands and are no connection lines.
+			List<double[]> segments = lineSegments(svg.replaceAll("d=\"[^\"]*l[^\"]*\"", ""));
+			double[] dir = physicalDirection(direction);
+			int main = dir[0] != 0 ? 0 : 1;
+			for (TreeConnection connection : tree._tree.getConnections()) {
+				TreeConnector child = connection.getChild();
+				double bar = connection.getBarPosition();
+				double lineEnd = (main == 0 ? child.getX() : child.getY())
+					- dir[main] * expectedExtent(child.getSymbol());
+				for (EdgeDecoration unused : connection.getDecorations()) {
+					double[] box = bounds.get(decoration);
+					double[] inner = { box[0] + 0.01, box[1] + 0.01, box[2] - 0.01, box[3] - 0.01 };
+					String message = context + "Decoration " + Arrays.toString(box) + " of "
+						+ tree.label(child.getAnchor());
+					assertTrue(message + " exceeds the space between bus and symbol from " + bar + " to " + lineEnd + ".",
+						inner[main] >= Math.min(bar, lineEnd) && inner[main + 2] <= Math.max(bar, lineEnd));
+					for (int n = 0; n < items.size(); n++) {
+						double[] other = bounds.get(n);
+						assertFalse(message + " overlaps item " + n + " " + Arrays.toString(other) + ".",
+							n != decoration && inner[0] < other[2] && other[0] < inner[2] && inner[1] < other[3]
+								&& other[1] < inner[3]);
+					}
+					for (double[] segment : segments) {
+						assertFalse(message + " covers the line " + Arrays.toString(segment) + ".",
+							crosses(segment, inner));
+					}
+					decoration++;
+				}
+			}
+			assertEquals(items.size(), decoration);
+		}
+		return result;
+	}
+
+	/**
 	 * Root with six children in a sub-grid, some of them with an anchor of their own and with
 	 * children.
 	 */
@@ -2099,7 +2545,7 @@ public class TestTreeLayout extends TestCase {
 						continue;
 					}
 					boolean atAnchor = !crosses(segment, anchor)
-						&& (onBoundary(segment[0], segment[1], anchor) || onBoundary(segment[2], segment[3], anchor));
+						&& (endsAt(segment, anchor, 0) || endsAt(segment, anchor, SYMBOL_LENGTH));
 					assertTrue(context + "Segment " + Arrays.toString(segment) + " crosses node " + labels.get(i)
 						+ " " + Arrays.toString(bounds) + ".", atAnchor);
 				}
@@ -2134,13 +2580,20 @@ public class TestTreeLayout extends TestCase {
 	}
 
 	/**
-	 * The length of the given symbol along the connection, for the default thickness 1.
+	 * The length by which the line ends before the given symbol, for the default thickness 1.
 	 */
 	private static double expectedInset(ConnectorSymbol symbol) {
+		return symbol == ConnectorSymbol.ARROW ? 0 : expectedExtent(symbol);
+	}
+
+	/**
+	 * The length of the given symbol along the connection, for the default thickness 1.
+	 */
+	private static double expectedExtent(ConnectorSymbol symbol) {
 		switch (symbol) {
 			case NONE:
-			case ARROW:
 				return 0;
+			case ARROW:
 			case CLOSED_ARROW:
 			case FILLED_ARROW:
 				return 12 * 0.5;
@@ -2218,6 +2671,18 @@ public class TestTreeLayout extends TestCase {
 
 	private static boolean near(double x1, double y1, double x2, double y2) {
 		return Math.abs(x1 - x2) < 0.01 && Math.abs(y1 - y2) < 0.01;
+	}
+
+	/**
+	 * Whether the segment ends at the given distance around the anchor.
+	 *
+	 * @param distance
+	 *        0 for a line touching the anchor, the length of the symbol between line and anchor
+	 *        otherwise.
+	 */
+	private static boolean endsAt(double[] segment, double[] anchor, double distance) {
+		double[] box = { anchor[0] - distance, anchor[1] - distance, anchor[2] + distance, anchor[3] + distance };
+		return onBoundary(segment[0], segment[1], box) || onBoundary(segment[2], segment[3], box);
 	}
 
 	/**
@@ -2302,15 +2767,26 @@ public class TestTreeLayout extends TestCase {
 		/** Adds a node that is its own anchor. */
 		TreeConnection add(String label, String parent) {
 			double[] size = SIZES[_count++ % SIZES.length];
-			Box box = empty(size[0], size[1]);
+			return add(label, parent, size[0], size[1]);
+		}
+
+		/** Adds a node of the given logical size that is its own anchor. */
+		TreeConnection add(String label, String parent, double width, double height) {
+			Box box = empty(width, height);
 			return enter(label, box, box, parent);
 		}
 
 		/** Adds a node whose anchor covers only a part of it. */
 		TreeConnection addPadded(String label, String parent) {
 			int index = _count++;
-			double[] size = SIZES[index % SIZES.length];
-			double[] padding = PADDINGS[index % PADDINGS.length];
+			return addPadded(label, parent, SIZES[index % SIZES.length], PADDINGS[index % PADDINGS.length]);
+		}
+
+		/**
+		 * Adds a node with an anchor of the given logical size {@code [width, height]} and the
+		 * logical padding {@code [start, top, end, bottom]} around it.
+		 */
+		TreeConnection addPadded(String label, String parent, double[] size, double[] padding) {
 			double start = padding[0];
 			double top = padding[1];
 			double end = padding[2];
@@ -2352,6 +2828,19 @@ public class TestTreeLayout extends TestCase {
 				.setChild(TreeConnector.create().setAnchor(anchor).setConnectPosition(0.5));
 			_tree.addConnection(connection);
 			return connection;
+		}
+
+		/**
+		 * The logical position {@code [x, y]} of a node after the layout.
+		 */
+		double[] position(String label) {
+			Box box = _boxes.get(label);
+			for (TreeNode node : ((TreeRenderInfo) _tree.getRenderInfo()).getNodes()) {
+				if (node.getBox() == box) {
+					return new double[] { node.getX(), node.getY() };
+				}
+			}
+			throw new IllegalArgumentException("No such node: " + label);
 		}
 
 		/** The nodes and decorations in drawing order. */

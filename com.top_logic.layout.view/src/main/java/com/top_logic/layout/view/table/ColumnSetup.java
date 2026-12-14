@@ -365,7 +365,7 @@ public record ColumnSetup(
 		}
 		return new ColumnSetup(name, label, type, value, viewContext, binding, width, editing.restrictedTo(rows),
 			aggregate, comparator, hiddenByDefault, export, tooltip, cellClass, cellRole, display, sortable, align,
-			exists, cellExists, header, released);
+			exists, cellExists, header, released, emptyGroupLabel);
 	}
 
 	/**

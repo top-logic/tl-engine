@@ -119,7 +119,7 @@ public final class SecretReference {
 	 *
 	 * @return The name, <code>null</code> for a source that is not a {@link NamedSecretSource}.
 	 *
-	 * @see SecretStoreService#canStoreSecret(String)
+	 * @see SecretStoreService#canStoreSecret(String, SecretPhase)
 	 */
 	public String getSecretName() {
 		return _secretName;

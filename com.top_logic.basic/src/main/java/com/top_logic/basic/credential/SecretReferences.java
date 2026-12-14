@@ -148,11 +148,11 @@ public final class SecretReferences {
 		ResKey resolvedBy = secretName == null ? null : resolvedBy(secretName);
 
 		try {
-			if (source.lookup() != null) {
+			if (source.lookup(SecretPhase.RUNTIME) != null) {
 				return available(service, path, kind, source, secretName, resolvedBy);
 			}
 			try {
-				if (source.getSecret() != null) {
+				if (source.getSecret(SecretPhase.RUNTIME) != null) {
 					// Provided in the meantime.
 					return available(service, path, kind, source, secretName, resolvedBy);
 				}

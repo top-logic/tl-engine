@@ -90,7 +90,7 @@ public class EnvironmentSecretSource extends AbstractConfiguredInstance<Environm
 	}
 
 	@Override
-	public String getSecret() {
+	public String getSecret(SecretPhase phase) {
 		String name = getConfig().getName();
 		String value = EnvironmentSecretStore.variable(name);
 		if (value == null) {
@@ -100,7 +100,7 @@ public class EnvironmentSecretSource extends AbstractConfiguredInstance<Environm
 	}
 
 	@Override
-	public String lookup() {
+	public String lookup(SecretPhase phase) {
 		return EnvironmentSecretStore.variable(getConfig().getName());
 	}
 

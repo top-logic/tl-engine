@@ -47,6 +47,7 @@ import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretReference;
 import com.top_logic.basic.credential.SecretReference.Status;
 import com.top_logic.basic.credential.SecretReferences;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.credential.SecretStore;
@@ -149,13 +150,13 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		}
 
 		@Override
-		public String getSecret() {
+		public String getSecret(SecretPhase phase) {
 			REQUESTS.incrementAndGet();
 			return "issued-token";
 		}
 
 		@Override
-		public String lookup() {
+		public String lookup(SecretPhase phase) {
 			REQUESTS.incrementAndGet();
 			return null;
 		}

@@ -75,14 +75,14 @@ public abstract class AbstractSecretStore<C extends AbstractSecretStore.Config<?
 	}
 
 	@Override
-	public final String lookup(String name) {
-		return lookupKey(key(name));
+	public final String lookup(String name, SecretPhase phase) {
+		return lookupKey(key(name), phase);
 	}
 
 	@Override
-	public final String getSecret(String name) {
+	public final String getSecret(String name, SecretPhase phase) {
 		String key = key(name);
-		String secret = lookupKey(key);
+		String secret = lookupKey(key, phase);
 		if (secret == null) {
 			throw new I18NRuntimeException(missing(key));
 		}
@@ -102,12 +102,14 @@ public abstract class AbstractSecretStore<C extends AbstractSecretStore.Config<?
 	 *
 	 * @param key
 	 *        The name of the secret with the configured prefix.
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return The secret, never empty, or <code>null</code> if this store does not hold a secret
 	 *         with the given key.
 	 *
-	 * @see SecretStore#lookup(String)
+	 * @see SecretStore#lookup(String, SecretPhase)
 	 */
-	protected abstract String lookupKey(String key);
+	protected abstract String lookupKey(String key, SecretPhase phase);
 
 	/**
 	 * The error reported when this store holds no secret with the given key.

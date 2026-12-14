@@ -46,6 +46,7 @@ import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.I18NConstants;
 import com.top_logic.basic.credential.NamedSecretSource;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.credential.SecretStore;
@@ -205,7 +206,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		assertNoSecret(ex, modified);
 		assertNoSecret(ex, "s3cr3t");
 
-		ex = failure(source::lookup);
+		ex = failure(() -> source.lookup());
 		assertEquals(I18NConstants.ERROR_SECRET_VARIABLE_NOT_DECRYPTABLE__NAME.fill(SECRET), ex.getErrorKey());
 	}
 
@@ -526,22 +527,22 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		install(directoryStore(_dir));
 		SecretStoreService service = service();
 		assertNotNull("Writable directory has no writable store.", service.getWritableStore());
-		assertNull(service.getWritableStore().storeProblem(SECRET));
-		assertNull(service.storeProblem(SECRET));
-		assertTrue(service.canStore(SECRET));
+		assertNull(service.getWritableStore().storeProblem(SECRET, SecretPhase.RUNTIME));
+		assertNull(service.storeProblem(SECRET, SecretPhase.RUNTIME));
+		assertTrue(service.canStore(SECRET, SecretPhase.RUNTIME));
 
-		service.store(SECRET, "written");
+		service.store(SECRET, "written", SecretPhase.RUNTIME);
 		assertEquals("written", named(SECRET).getSecret());
 
-		service.store(SECRET, "replaced");
+		service.store(SECRET, "replaced", SecretPhase.RUNTIME);
 		assertEquals("Replaced file must be read again.", "replaced", named(SECRET).getSecret());
-		service.store(SECRET, "again");
+		service.store(SECRET, "again", SecretPhase.RUNTIME);
 		assertEquals("again", named(SECRET).getSecret());
 		assertEquals("Temporary files left behind.", List.of(SECRET), fileNames(_dir));
 
-		assertTrue(service.remove(SECRET));
+		assertTrue(service.remove(SECRET, SecretPhase.RUNTIME));
 		assertNull(named(SECRET).lookup());
-		assertFalse("Removed twice.", service.remove(SECRET));
+		assertFalse("Removed twice.", service.remove(SECRET, SecretPhase.RUNTIME));
 	}
 
 	public void testDirectoryStoreWriteRejectsEmpty() throws Exception {
@@ -559,12 +560,12 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		install(directoryStore(sub));
 		String name = "../" + SECRET;
 
-		assertFalse(service().canStore(name));
-		assertFalse(service().canStore(""));
-		assertEquals(I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(name), service().storeProblem(name));
-		assertEquals(I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(""), service().storeProblem(""));
+		assertFalse(service().canStore(name, SecretPhase.RUNTIME));
+		assertFalse(service().canStore("", SecretPhase.RUNTIME));
+		assertEquals(I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(name), service().storeProblem(name, SecretPhase.RUNTIME));
+		assertEquals(I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(""), service().storeProblem("", SecretPhase.RUNTIME));
 		String nested = "nested/" + SECRET;
-		assertEquals(I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(nested), service().storeProblem(nested));
+		assertEquals(I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(nested), service().storeProblem(nested, SecretPhase.RUNTIME));
 		I18NRuntimeException ex = storeFailure(name, "TopSecretValue");
 		assertEquals(I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(name), ex.getErrorKey());
 		assertNoSecret(ex, "TopSecretValue");
@@ -577,7 +578,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		}
 		install(directoryStore(_dir));
 
-		service().store(SECRET, "written");
+		service().store(SECRET, "written", SecretPhase.RUNTIME);
 		assertEquals(Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
 			Files.getPosixFilePermissions(_dir.resolve(SECRET)));
 	}
@@ -591,13 +592,13 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 			SecretStoreService service = service();
 
 			assertNull("Read-only directory has a writable store.", service.getWritableStore());
-			assertFalse(service.canStore(SECRET));
+			assertFalse(service.canStore(SECRET, SecretPhase.RUNTIME));
 			assertEquals(I18NConstants.ERROR_NO_WRITABLE_SECRET_STORE__NAME.fill(SECRET),
 				storeFailure(SECRET, "written").getErrorKey());
 
 			makeWritable(_dir);
 			assertNotNull("Writability is decided on each call.", service.getWritableStore());
-			assertTrue(service.canStore(SECRET));
+			assertTrue(service.canStore(SECRET, SecretPhase.RUNTIME));
 		} finally {
 			makeWritable(_dir);
 		}
@@ -607,7 +608,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		install(directoryStore(_dir.resolve("missing")));
 
 		assertNull(service().getWritableStore());
-		assertFalse(service().canStore(SECRET));
+		assertFalse(service().canStore(SECRET, SecretPhase.RUNTIME));
 	}
 
 	public void testDirectoryStoreReadOnlyFile() throws Exception {
@@ -620,11 +621,11 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		SecretStoreService service = service();
 
 		assertNotNull(service.getWritableStore());
-		assertFalse("Read-only file can be stored.", service.canStore(SECRET));
+		assertFalse("Read-only file can be stored.", service.canStore(SECRET, SecretPhase.RUNTIME));
 		assertEquals(I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(file.toString()),
-			service.storeProblem(SECRET));
-		assertTrue(service.canStore(OTHER));
-		assertNull(service.storeProblem(OTHER));
+			service.storeProblem(SECRET, SecretPhase.RUNTIME));
+		assertTrue(service.canStore(OTHER, SecretPhase.RUNTIME));
+		assertNull(service.storeProblem(OTHER, SecretPhase.RUNTIME));
 		assertEquals(I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(file.toString()),
 			storeFailure(SECRET, "written").getErrorKey());
 		assertEquals(I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(file.toString()),
@@ -636,7 +637,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		install("<store class='" + DirectorySecretStore.class.getName() + "' directory='" + _dir
 			+ "' prefix='" + PREFIX + "'/>");
 
-		service().store(SECRET, "prefixed");
+		service().store(SECRET, "prefixed", SecretPhase.RUNTIME);
 		assertEquals("prefixed", new String(Files.readAllBytes(_dir.resolve(PREFIX + SECRET)), StandardCharsets.UTF_8));
 		assertEquals("prefixed", named(SECRET).getSecret());
 	}
@@ -653,22 +654,22 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 			+ "</stores></store>");
 		SecretStoreService service = service();
 
-		assertFalse("Name of a preceding store can be stored.", service.canStore(SECRET));
+		assertFalse("Name of a preceding store can be stored.", service.canStore(SECRET, SecretPhase.RUNTIME));
 		assertEquals(I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME.fill(SECRET),
-			service.storeProblem(SECRET));
+			service.storeProblem(SECRET, SecretPhase.RUNTIME));
 		assertEquals(I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME.fill(SECRET),
 			storeFailure(SECRET, "written").getErrorKey());
 		assertFalse(Files.exists(_dir.resolve(SECRET)));
 
-		assertTrue(service.canStore(OTHER));
-		assertNull(service.storeProblem(OTHER));
-		service.store(OTHER, "written");
+		assertTrue(service.canStore(OTHER, SecretPhase.RUNTIME));
+		assertNull(service.storeProblem(OTHER, SecretPhase.RUNTIME));
+		service.store(OTHER, "written", SecretPhase.RUNTIME);
 		assertEquals("written", named(OTHER).getSecret());
 
 		System.setProperty(OTHER, "from-env");
-		assertFalse("Variable set later shadows the written secret.", service.canStore(OTHER));
+		assertFalse("Variable set later shadows the written secret.", service.canStore(OTHER, SecretPhase.RUNTIME));
 		assertEquals(I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME.fill(OTHER),
-			service.storeProblem(OTHER));
+			service.storeProblem(OTHER, SecretPhase.RUNTIME));
 		assertTrue("A shadowed secret can still be removed from its store.",
 			service.getWritableStore().remove(OTHER));
 	}
@@ -686,16 +687,16 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 			+ "</stores></store>");
 		SecretStoreService service = service();
 
-		assertTrue(service.canStore(SECRET));
-		assertFalse("Secret of a store behind the writable store can be removed.", service.canRemove(SECRET));
-		assertFalse("Missing secret can be removed.", service.canRemove(OTHER));
+		assertTrue(service.canStore(SECRET, SecretPhase.RUNTIME));
+		assertFalse("Secret of a store behind the writable store can be removed.", service.canRemove(SECRET, SecretPhase.RUNTIME));
+		assertFalse("Missing secret can be removed.", service.canRemove(OTHER, SecretPhase.RUNTIME));
 
-		service.store(SECRET, "written");
+		service.store(SECRET, "written", SecretPhase.RUNTIME);
 		assertEquals("written", named(SECRET).getSecret());
-		assertTrue(service.canRemove(SECRET));
+		assertTrue(service.canRemove(SECRET, SecretPhase.RUNTIME));
 
-		assertTrue(service.remove(SECRET));
-		assertFalse(service.canRemove(SECRET));
+		assertTrue(service.remove(SECRET, SecretPhase.RUNTIME));
+		assertFalse(service.canRemove(SECRET, SecretPhase.RUNTIME));
 		assertEquals("from-literal", named(SECRET).getSecret());
 	}
 
@@ -716,11 +717,11 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 				+ "<" + DirectorySecretStore.Config.TAG_NAME + " directory='" + second + "'/>"
 				+ "</stores></store>");
 
-			assertFalse(service().canStore(SECRET));
+			assertFalse(service().canStore(SECRET, SecretPhase.RUNTIME));
 			assertEquals(I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME.fill(SECRET),
-				service().storeProblem(SECRET));
-			assertTrue(service().canStore(OTHER));
-			service().store(OTHER, "written");
+				service().storeProblem(SECRET, SecretPhase.RUNTIME));
+			assertTrue(service().canStore(OTHER, SecretPhase.RUNTIME));
+			service().store(OTHER, "written", SecretPhase.RUNTIME);
 			assertTrue(Files.exists(second.resolve(OTHER)));
 		} finally {
 			makeWritable(first);
@@ -734,16 +735,16 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 			+ "</stores></store>");
 		SecretStoreService service = service();
 
-		service.store(SECRET, "prefixed");
+		service.store(SECRET, "prefixed", SecretPhase.RUNTIME);
 		assertTrue(Files.exists(_dir.resolve(PREFIX + SECRET)));
 		assertFalse(Files.exists(_dir.resolve(SECRET)));
 		assertEquals("prefixed", named(SECRET).getSecret());
 
 		System.setProperty(PREFIX + OTHER, "from-env");
-		assertFalse("Prefixed variable shadows.", service.canStore(OTHER));
+		assertFalse("Prefixed variable shadows.", service.canStore(OTHER, SecretPhase.RUNTIME));
 		System.setProperty(OTHER, "from-env");
 		System.clearProperty(PREFIX + OTHER);
-		assertTrue("Unprefixed variable does not shadow.", service.canStore(OTHER));
+		assertTrue("Unprefixed variable does not shadow.", service.canStore(OTHER, SecretPhase.RUNTIME));
 	}
 
 	public void testCanStoreOverride() throws Exception {
@@ -752,25 +753,25 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 			+ "</override></overrides>");
 		SecretStoreService service = service();
 
-		assertFalse("Overridden name can be stored.", service.canStore(SECRET));
+		assertFalse("Overridden name can be stored.", service.canStore(SECRET, SecretPhase.RUNTIME));
 		assertEquals(I18NConstants.ERROR_SECRET_OVERRIDDEN__NAME.fill(SECRET),
 			storeFailure(SECRET, "written").getErrorKey());
 		assertEquals(I18NConstants.ERROR_SECRET_OVERRIDDEN__NAME.fill(SECRET),
-			failure(() -> service.remove(SECRET)).getErrorKey());
-		assertTrue(service.canStore(OTHER));
+			failure(() -> service.remove(SECRET, SecretPhase.RUNTIME)).getErrorKey());
+		assertTrue(service.canStore(OTHER, SecretPhase.RUNTIME));
 	}
 
 	public void testCanStoreWithoutWritableStore() throws Exception {
 		assertNull(service().getWritableStore());
-		assertFalse(SecretStoreService.canStoreSecret(SECRET));
+		assertFalse(SecretStoreService.canStoreSecret(SECRET, SecretPhase.RUNTIME));
 		assertEquals(I18NConstants.ERROR_NO_WRITABLE_SECRET_STORE__NAME.fill(SECRET),
-			failure(() -> SecretStoreService.storeSecret(SECRET, "written")).getErrorKey());
+			failure(() -> SecretStoreService.storeSecret(SECRET, "written", SecretPhase.RUNTIME)).getErrorKey());
 	}
 
 	public void testWritableStoreDefaultStoreProblem() throws Exception {
 		WritableSecretStore store = new WritableSecretStore() {
 			@Override
-			public String lookup(String name) {
+			public String lookup(String name, SecretPhase phase) {
 				return null;
 			}
 
@@ -784,23 +785,118 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 				return false;
 			}
 		};
-		assertNull(store.storeProblem(SECRET));
+		assertNull(store.storeProblem(SECRET, SecretPhase.RUNTIME));
 		assertSame(store, store.getWritableStore());
 	}
 
 	/**
 	 * A {@link WritableSecretStore} that does not override
-	 * {@link WritableSecretStore#storeProblem(String)} accepts every name, also through the
-	 * {@link SecretStoreService}.
+	 * {@link WritableSecretStore#storeProblem(String, SecretPhase)} accepts every name, also
+	 * through the {@link SecretStoreService}.
 	 */
 	public void testServiceStoreProblemOfDefaultStore() throws Exception {
 		install("<store class='" + MemorySecretStore.class.getName() + "'/>");
 		SecretStoreService service = service();
 
 		assertTrue(service.getWritableStore() instanceof MemorySecretStore);
-		assertNull(service.storeProblem(SECRET));
-		assertNull(SecretStoreService.storeSecretProblem(SECRET));
-		assertTrue(service.canStore(SECRET));
+		assertNull(service.storeProblem(SECRET, SecretPhase.RUNTIME));
+		assertNull(SecretStoreService.storeSecretProblem(SECRET, SecretPhase.RUNTIME));
+		assertTrue(service.canStore(SECRET, SecretPhase.RUNTIME));
+	}
+
+	/**
+	 * The phase a consumer asks for reaches the store through the {@link SecretStoreService}, also
+	 * through an override naming another secret.
+	 */
+	public void testPhaseReachesStore() throws Exception {
+		install("<store class='" + RecordingSecretStore.class.getName() + "'/>"
+			+ "<overrides><override name='" + OTHER + "'><source name='" + SECRET + "'/></override></overrides>");
+		RecordingSecretStore.takeRequests();
+
+		for (SecretPhase phase : SecretPhase.values()) {
+			for (String name : List.of(SECRET, OTHER)) {
+				assertNull(service().lookup(name, phase));
+				assertRequests(phase, SECRET);
+				assertNull(SecretStoreService.lookupSecret(name, phase));
+				assertRequests(phase, SECRET);
+				assertNull(named(name).lookup(phase));
+				assertRequests(phase, SECRET);
+
+				failure(() -> service().getSecret(name, phase));
+				assertRequests(phase, SECRET);
+				failure(() -> SecretStoreService.secret(name, phase));
+				assertRequests(phase, SECRET);
+				SecretSource source = named(name);
+				failure(() -> source.getSecret(phase));
+				assertRequests(phase, SECRET);
+			}
+		}
+
+		assertNull(named(OTHER).lookup());
+		assertRequests(SecretPhase.RUNTIME, SECRET);
+		failure(named(OTHER));
+		assertRequests(SecretPhase.RUNTIME, SECRET);
+	}
+
+	/**
+	 * A {@link ChainSecretStore} passes the phase to each of its stores, for reading a secret and
+	 * for checking whether a store in front of the writable store holds it.
+	 */
+	public void testPhaseReachesChainedStores() throws Exception {
+		install("<store class='" + ChainSecretStore.class.getName() + "' prefix='" + PREFIX + "'><stores>"
+			+ "<" + RecordingSecretStore.Config.TAG_NAME + "/>"
+			+ "<" + RecordingSecretStore.Config.TAG_NAME + " prefix='x_'/>"
+			+ "<" + MemorySecretStore.Config.TAG_NAME + "/>"
+			+ "</stores></store>");
+		RecordingSecretStore.takeRequests();
+		String first = PREFIX + SECRET;
+		String second = "x_" + PREFIX + SECRET;
+
+		for (SecretPhase phase : SecretPhase.values()) {
+			assertNull(service().lookup(SECRET, phase));
+			assertRequests(phase, first, second);
+
+			assertNull(service().storeProblem(SECRET, phase));
+			assertRequests(phase, first, second);
+			assertNull(SecretStoreService.storeSecretProblem(SECRET, phase));
+			assertRequests(phase, first, second);
+			assertTrue(SecretStoreService.canStoreSecret(SECRET, phase));
+			assertRequests(phase, first, second);
+			assertFalse(SecretStoreService.canRemoveSecret(SECRET, phase));
+			assertRequests(phase, first, second);
+
+			SecretStoreService.storeSecret(SECRET, "written", phase);
+			assertRequests(phase, first, second);
+			assertEquals("written", service().getWritableStore().getSecret(SECRET, phase));
+			assertRequests(phase);
+			assertTrue(SecretStoreService.removeSecret(SECRET, phase));
+			assertRequests(phase, first, second);
+		}
+	}
+
+	/**
+	 * A writable {@link DirectorySecretStore} accepts and delivers a secret needed for
+	 * {@link SecretPhase#STARTUP}.
+	 */
+	public void testDirectoryStoreStartupSecret() throws Exception {
+		install(directoryStore(_dir));
+		SecretStoreService service = service();
+
+		assertNull(service.storeProblem(SECRET, SecretPhase.STARTUP));
+		assertTrue(service.canStore(SECRET, SecretPhase.STARTUP));
+		service.store(SECRET, "written", SecretPhase.STARTUP);
+		assertEquals("written", service.getSecret(SECRET, SecretPhase.STARTUP));
+		assertEquals("written", service.getSecret(SECRET, SecretPhase.RUNTIME));
+		assertTrue(service.canRemove(SECRET, SecretPhase.STARTUP));
+	}
+
+	/**
+	 * Asserts that the {@link RecordingSecretStore}s have been asked for exactly the given keys in
+	 * the given phase since the last check.
+	 */
+	private static void assertRequests(SecretPhase phase, String... keys) {
+		assertEquals(Stream.of(keys).map(key -> new RecordingSecretStore.Request(key, phase)).toList(),
+			RecordingSecretStore.takeRequests());
 	}
 
 	private static String directoryStore(Path directory) {
@@ -838,7 +934,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 	}
 
 	private static I18NRuntimeException storeFailure(String name, String secret) {
-		return failure(() -> service().store(name, secret));
+		return failure(() -> service().store(name, secret, SecretPhase.RUNTIME));
 	}
 
 	private static I18NRuntimeException failure(Runnable operation) {

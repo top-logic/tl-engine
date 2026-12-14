@@ -138,7 +138,7 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 	}
 
 	@Override
-	protected String lookupKey(String key) {
+	protected String lookupKey(String key, SecretPhase phase) {
 		return file(key).lookup();
 	}
 
@@ -260,13 +260,13 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 	private final class Writer implements WritableSecretStore {
 
 		@Override
-		public String lookup(String name) {
-			return DirectorySecretStore.this.lookup(name);
+		public String lookup(String name, SecretPhase phase) {
+			return DirectorySecretStore.this.lookup(name, phase);
 		}
 
 		@Override
-		public String getSecret(String name) {
-			return DirectorySecretStore.this.getSecret(name);
+		public String getSecret(String name, SecretPhase phase) {
+			return DirectorySecretStore.this.getSecret(name, phase);
 		}
 
 		/**
@@ -276,7 +276,7 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 		 * file needs a writable directory.
 		 */
 		@Override
-		public ResKey storeProblem(String name) {
+		public ResKey storeProblem(String name, SecretPhase phase) {
 			return storeKeyProblem(key(name));
 		}
 

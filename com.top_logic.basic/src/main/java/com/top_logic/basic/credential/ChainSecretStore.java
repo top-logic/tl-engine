@@ -43,7 +43,7 @@ import com.top_logic.basic.util.ResKey;
  * </p>
  *
  * @see #getWritableStore()
- * @see WritableSecretStore#storeProblem(String)
+ * @see WritableSecretStore#storeProblem(String, SecretPhase)
  */
 @Label("Several secret stores")
 public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Config> {
@@ -97,8 +97,8 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 	 * one, with the {@link Config#getPrefix() prefix} of this store put in front of each name.
 	 *
 	 * <p>
-	 * {@link WritableSecretStore#storeProblem(String)} of the result reports a name one of the
-	 * stores in front of the writable store holds.
+	 * {@link WritableSecretStore#storeProblem(String, SecretPhase)} of the result reports a name
+	 * one of the stores in front of the writable store holds.
 	 * </p>
 	 */
 	@Override
@@ -113,9 +113,9 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 	}
 
 	@Override
-	protected String lookupKey(String key) {
+	protected String lookupKey(String key, SecretPhase phase) {
 		for (SecretStore store : _stores) {
-			String secret = store.lookup(key);
+			String secret = store.lookup(key, phase);
 			if (secret != null) {
 				return secret;
 			}
@@ -152,33 +152,33 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 		}
 
 		@Override
-		public String lookup(String name) {
-			return _inner.lookup(key(name));
+		public String lookup(String name, SecretPhase phase) {
+			return _inner.lookup(key(name), phase);
 		}
 
 		@Override
-		public String getSecret(String name) {
-			return _inner.getSecret(key(name));
+		public String getSecret(String name, SecretPhase phase) {
+			return _inner.getSecret(key(name), phase);
 		}
 
 		/**
 		 * {@link I18NConstants#ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME}, if a store in front of
-		 * the writable store holds the name, otherwise the reason of the writable store.
+		 * the writable store holds the name in the given phase, otherwise the reason of the writable store.
 		 */
 		@Override
-		public ResKey storeProblem(String name) {
+		public ResKey storeProblem(String name, SecretPhase phase) {
 			String key = key(name);
 			for (SecretStore store : _preceding) {
-				if (holds(store, key)) {
+				if (holds(store, key, phase)) {
 					return I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME.fill(name);
 				}
 			}
-			return _inner.storeProblem(key);
+			return _inner.storeProblem(key, phase);
 		}
 
-		private boolean holds(SecretStore store, String key) {
+		private boolean holds(SecretStore store, String key, SecretPhase phase) {
 			try {
-				return store.lookup(key) != null;
+				return store.lookup(key, phase) != null;
 			} catch (RuntimeException ex) {
 				// The store holds the secret but cannot deliver it, it still takes precedence.
 				return true;

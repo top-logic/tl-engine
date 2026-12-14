@@ -24,6 +24,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.credential.ChainSecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.I18NConstants;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.credential.SecretStore;
@@ -130,18 +131,18 @@ public class TestSecretFixtures extends AbstractTypedConfigurationTestCase {
 		SecretStoreService service = service();
 
 		assertTrue(service.getWritableStore() instanceof MemorySecretStore);
-		assertTrue(service.canStore(SECRET));
-		assertTrue(service.canStore(OTHER));
+		assertTrue(service.canStore(SECRET, SecretPhase.RUNTIME));
+		assertTrue(service.canStore(OTHER, SecretPhase.RUNTIME));
 
-		service.store(SECRET, "replaced");
+		service.store(SECRET, "replaced", SecretPhase.RUNTIME);
 		assertEquals("replaced", named(SECRET).getSecret());
 
-		service.store(OTHER, "written");
+		service.store(OTHER, "written", SecretPhase.RUNTIME);
 		assertEquals("written", named(OTHER).getSecret());
 		assertEquals("Prefix not applied when writing.", "written",
-			service.getWritableStore().lookup(OTHER));
+			service.getWritableStore().lookup(OTHER, SecretPhase.RUNTIME));
 
-		assertTrue(service.remove(OTHER));
+		assertTrue(service.remove(OTHER, SecretPhase.RUNTIME));
 		assertFalse(named(OTHER).isAvailable());
 		assertFalse(service.getWritableStore().remove(OTHER));
 
@@ -159,8 +160,8 @@ public class TestSecretFixtures extends AbstractTypedConfigurationTestCase {
 		SecretStoreService service = service();
 
 		assertEquals("from-memory", named(SECRET).getSecret());
-		assertTrue(service.canStore(OTHER));
-		service.store(OTHER, "written");
+		assertTrue(service.canStore(OTHER, SecretPhase.RUNTIME));
+		service.store(OTHER, "written", SecretPhase.RUNTIME);
 		assertEquals("written", named(OTHER).getSecret());
 	}
 

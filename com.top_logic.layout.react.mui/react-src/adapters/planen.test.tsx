@@ -1964,7 +1964,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     });
 
     it('keeps the list box to the events: the days are a group with one tab stop, "+n more" stands outside', async () => {
-      const busy = [9, 10, 11, 12].map(hour => event('busy' + hour, oct(14, hour), oct(14, hour, 30), { title: 'Termin ' + hour }));
+      const busy = [9, 10, 11, 12, 13].map(hour => event('busy' + hour, oct(14, hour), oct(14, hour, 30), { title: 'Termin ' + hour }));
       const sent = mountAdapter(TLCalendar, calendar('MONTH', [...MONTH, ...busy], {
         rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
       }));
@@ -1987,12 +1987,49 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(document.activeElement).toBe(next);
       expect(next.tabIndex).toBe(0);
 
-      const more = screen.getByRole('button', { name: '+1 js.calendar.more, Mittwoch, 14. Oktober 2026' });
+      const more = screen.getByRole('button', { name: '+2 js.calendar.more, Mittwoch, 14. Oktober 2026' });
       expect(list.contains(more)).toBe(false);
       expect(group.contains(more)).toBe(false);
       fireEvent.click(more);
       await settle();
       expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: oct(14), granularity: 'DAY' }]]);
+    });
+
+    it('moves the focus of an event a smaller month hides to the "+n more" of its day', async () => {
+      const observers: (() => void)[] = [];
+      const resize = () => observers.forEach(callback => callback());
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(callback: () => void) { observers.push(callback); }
+        observe() {}
+        disconnect() {}
+      });
+      try {
+        const busy = [9, 10, 11].map(hour => event('busy' + hour, oct(14, hour), oct(14, hour, 30), { title: 'Termin ' + hour }));
+        mountAdapter(TLCalendar, calendar('MONTH', [...MONTH, ...busy], {
+          rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
+        }));
+        await settle();
+        const option = screen.getByRole('option', { name: /Termin 11/ });
+        option.focus();
+
+        // The month shrinks to two rows: Termin 9 and "+2 more".
+        const list = screen.getByRole('listbox', { name: 'js.calendar.events' });
+        const overlay = list.querySelector<HTMLElement>(':scope > .tl-calendar__overlay')!;
+        Object.defineProperty(overlay, 'clientHeight', { value: 24 + 24 + 4 + 24 });
+        // jsdom computes no grid; the style of the month in rows of 24 px with gaps of 4 px under a head of 24 px.
+        const computed = window.getComputedStyle.bind(window);
+        vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el === overlay
+          ? { gridAutoRows: '24px', rowGap: '4px', paddingBlockStart: '24px' } as CSSStyleDeclaration
+          : computed(el, pseudo)));
+        resize();
+        await settle();
+
+        expect(option.isConnected).toBe(false);
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: '+2 js.calendar.more, Mittwoch, 14. Oktober 2026' }));
+      } finally {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+      }
     });
 
     it('marks the day an event is dragged over and moves the event there on the drop', async () => {

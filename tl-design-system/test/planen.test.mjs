@@ -104,6 +104,14 @@ test('calendar: der Ring des Anlegen-Felds liegt im Innenabstand, nicht auf der 
   assert.match(kalenderRegel('.tl-calendar__event .tl-calendar__create'), /padding:\s*var\(--tl-space-2xs\) var\(--tl-space-xs\)/);
 });
 
+test('calendar: ein Balken im Monat bleibt in seiner Zeile', () => {
+  // Ein Balken ist Schrift (label, 16 px) und Innenabstand 2xs oben und unten: 24 px = size-6. Eine kleinere Zeile ließe
+  // ihn herausragen und den Balken darunter berühren, ohne Innenabstand läge der Auswahlring auf der Schrift.
+  assert.match(kalenderRegel('.tl-calendar__overlay'), /grid-auto-rows:\s*var\(--tl-size-6\)/);
+  assert.match(kalenderRegel('.tl-calendar__event'), /padding:\s*var\(--tl-space-2xs\) var\(--tl-space-xs\)/);
+  assert.doesNotMatch(kalenderRegel('.tl-calendar__overlay .tl-calendar__event'), /padding/);
+});
+
 test('calendar: heute überall derselbe Kreis', () => {
   for (const sel of ['.tl-calendar__day-head[aria-current="date"] .tl-calendar__day-number',
     '.tl-calendar__day > .tl-calendar__day-number[aria-current="date"]',

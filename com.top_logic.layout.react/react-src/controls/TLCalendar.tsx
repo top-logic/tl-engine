@@ -5,8 +5,9 @@ import {
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { useRovingFocus } from './useRovingFocus';
+import { layoutWeek, rowsThatFit } from './monthLayout';
 
-const { useState, useRef, useCallback, useMemo, useEffect } = React;
+const { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } = React;
 
 /**
  * Outlook-style calendar view. Renders the {@code events} pushed by the server-side
@@ -962,21 +963,8 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
 
 // --- Month grid ---------------------------------------------------------
 
-const MAX_CHIPS = 3;
-
-/** An event as the month shows it in a week: a filled bar over its days, or a chip on its day. */
-interface MonthEntry {
-  ev: Ev;
-  bar: boolean;
-  placement: React.CSSProperties;
-}
-
-/** The "+n more" of a day of a week. */
-interface MoreEntry {
-  day: number;
-  count: number;
-  placement: React.CSSProperties;
-}
+/** The rows of a week of the month where none can be measured (no layout, as in a test). */
+const MONTH_ROWS_FALLBACK = 4;
 
 const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }> = ({ ctx, rangeStart, anchorMonth }) => {
   const { events, locale, nonWorkingDays, send, editable, now, i18n } = ctx;
@@ -984,6 +972,29 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
   const create = usePendingCreate(send);
   const daysRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+
+  // The rows of a week, measured before the first paint and again whenever the month changes its size.
+  const [rows, setRows] = useState(MONTH_ROWS_FALLBACK);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const overlay = list?.querySelector<HTMLElement>(':scope > .tl-calendar__overlay');
+    if (!list || !overlay) {
+      return;
+    }
+    const update = () => {
+      const measured = rowsThatFit(overlay);
+      if (measured !== null) {
+        setRows(measured);
+      }
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
 
   // The event dragged from this month, and the day it is dragged over.
   const [dragged, setDragged] = useState<string | null>(null);
@@ -1001,42 +1012,28 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
     return w;
   }, [rangeStart]);
 
-  // The events of each week: the bars over several days, then per day the chips of the timed events
-  // and the "+n more" of those not shown, placed explicitly. In the list box they stand in the
-  // order of time, the order the arrows follow.
-  const layout = useMemo(() => weeks.map((row) => {
-    const rowStart = row[0];
-    const rowEnd = addDays(rowStart, 7);
-    const spanning = events
-      .filter((ev) => (ev.allDay || ev.end - ev.start >= MS_DAY) && ev.start < rowEnd && ev.end > rowStart)
-      .sort((a, b) => a.start - b.start)
-      .slice(0, 3);
-    const barRows = spanning.length;
-    const entries: MonthEntry[] = spanning.map((ev, si) => {
-      const from = Math.max(0, Math.floor((startOfDay(Math.max(ev.start, rowStart)) - rowStart) / MS_DAY));
-      const toExcl = Math.min(7, Math.ceil((ev.end - rowStart) / MS_DAY));
-      return {
-        ev,
-        bar: true,
-        placement: { gridColumn: `${from + 1} / ${Math.max(from + 1, toExcl) + 1}`, gridRow: si + 1 },
-      };
-    });
-    const more: MoreEntry[] = [];
-    row.forEach((day, ci) => {
-      const timed = events
-        .filter((ev) => !ev.allDay && ev.end - ev.start < MS_DAY && isSameDay(ev.start, day))
-        .sort((a, b) => a.start - b.start);
-      const shown = timed.slice(0, MAX_CHIPS);
-      shown.forEach((ev, k) => entries.push({ ev, bar: false, placement: { gridColumn: ci + 1, gridRow: barRows + 1 + k } }));
-      if (timed.length > shown.length) {
-        more.push({
-          day, count: timed.length - shown.length, placement: { gridColumn: ci + 1, gridRow: barRows + 1 + shown.length },
-        });
-      }
-    });
-    entries.sort((a, b) => a.ev.start - b.ev.start);
-    return { entries, more };
-  }), [weeks, events]);
+  // The events of each week, packed into the rows it has room for; what does not fit is counted in "+n more". In the
+  // list box they stand in the order of time, the order the arrows follow.
+  const layout = useMemo(() => weeks.map((row) => layoutWeek(row, events, rows)), [weeks, events, rows]);
+
+  // The event that has the focus. Where a change of size hides it, the focus goes to the "+n more" of its day instead of
+  // falling to the page.
+  const focusedId = useRef<string | null>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const id = focusedId.current;
+    if (id === null || document.activeElement !== document.body) {
+      return;
+    }
+    focusedId.current = null;
+    const ev = events.find((e) => e.id === id);
+    if (!ev || layout.some((week) => week.entries.some((entry) => entry.ev.id === id))) {
+      return;
+    }
+    const i = layout.flatMap((week) => week.more)
+      .findIndex(({ day }) => ev.start < addDays(day, 1) && Math.max(ev.end, ev.start + 1) > day);
+    moreRef.current?.querySelectorAll<HTMLElement>('.tl-calendar__more')[i]?.focus();
+  }, [layout]);
 
   const offsets = offsetsOf(layout.map((week) => week.entries));
   const order = layout.flatMap((week) => week.entries);
@@ -1161,6 +1158,11 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
           aria-label={i18n['js.calendar.events']}
           onKeyDown={roving.onKeyDown}
           onFocus={roving.onFocus}
+          onBlur={(e) => {
+            if (e.relatedTarget) {
+              focusedId.current = null;
+            }
+          }}
         >
           {layout.map((week, ri) => overlay(ri, week.entries.map(({ ev, bar, placement }, k) => {
             const paint = ctx.paint(ev);
@@ -1170,6 +1172,7 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
               draggable: editable && ev.movable,
               onDragStart: (e: React.DragEvent) => startDrag(e, ev),
               onDragEnd: endDrag,
+              onFocus: () => { focusedId.current = ev.id; },
             };
             return bar ? (
               <div key={ev.id} className="tl-calendar__event tl-type-label" {...filledProps(paint, placement)} {...common}>
@@ -1186,8 +1189,8 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
             );
           })))}
         </div>
-        {/* The "+n more" of the days whose timed events do not all fit, below their last chip. */}
-        <div className="tl-calendar__layer">
+        {/* The "+n more" of the days with a hidden event, in the last row of the week. */}
+        <div ref={moreRef} className="tl-calendar__layer">
           {layout.map((week, ri) => overlay(ri, week.more.map(({ day, count, placement }) => {
             const text = '+' + count + ' ' + i18n['js.calendar.more'];
             return (

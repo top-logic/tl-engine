@@ -483,7 +483,9 @@
 .tl-calendar__overlay {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  grid-auto-rows: var(--tl-size-5);
+  /* Eine Zeile so hoch wie ein Balken (Schrift und Innenabstand): er bleibt in ihr, der Auswahlring liegt im Innenabstand,
+     nicht auf der Schrift. */
+  grid-auto-rows: var(--tl-size-6);
   gap: var(--tl-space-2xs);
   padding-inline: var(--tl-space-2xs);
   padding-block-start: var(--tl-size-6);

@@ -100,7 +100,7 @@ Verschieben, Länge ändern und Anlegen sind Zeiger-Bedienung, nicht Tastatur (S
 | `tl-calendar__days` | die untere Schicht: die Tageszellen, sieben je Woche, `role="group"` |
 | `tl-calendar__day` | eine Tageszelle des Monats |
 | `tl-calendar__layer` | eine Schicht über einem Raster: im Monat eine Zeile je Woche (die Termin-Liste bzw. „+n weitere“), im Zeitraster die Spur des Anlegen-Felds, in der Ganztagszeile die Zellen unter den Terminen |
-| `tl-calendar__overlay` | eine Woche einer Schicht: Balken und Chips bzw. „+n weitere“, Zeile und Spalte inline |
+| `tl-calendar__overlay` | eine Woche einer Schicht: Balken und Chips bzw. „+n weitere“, Zeile und Spalte inline. Balken liegen in der obersten Zeile, die über alle ihre Tage frei ist, Chips in den obersten freien Zeilen ihres Tages; so viele Zeilen, wie die Woche hoch ist (gemessen aus `grid-auto-rows`, `row-gap`, `padding-block-start`), eine Zeile so hoch wie ein Balken (`size-6`). Deckt ein Tag einen verborgenen Termin, trägt seine letzte Zeile „+n weitere“, n zählt jeden verborgenen Termin, der den Tag deckt |
 | `tl-calendar__chip` | Termin mit Uhrzeit im Monat, nicht gefüllt, `tl-type-label` |
 | `tl-calendar__chip-dot` | der Punkt in der Farbe des Termins |
 | `tl-calendar__more` | „+n weitere“, `button`, `tl-type-label` |

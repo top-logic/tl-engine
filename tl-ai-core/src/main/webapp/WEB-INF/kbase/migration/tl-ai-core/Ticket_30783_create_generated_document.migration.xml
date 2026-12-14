@@ -40,7 +40,7 @@
 		<dependency name="Ticket_30513_full_text_annotations"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_30681_create_sign_in_interaction"
+		<dependency name="Ticket_30801_turn_objects"
 			module="tl-ai-core"
 		/>
 	</dependencies>

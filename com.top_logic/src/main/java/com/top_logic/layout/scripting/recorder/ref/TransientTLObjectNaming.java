@@ -253,7 +253,7 @@ public class TransientTLObjectNaming extends AbstractGlobalModelNamingScheme<TLO
 			/* Deactivate recording by default. Only in special cases, recording is necessary. */
 			return false;
 		}
-		if (!model.tTransient()) {
+		if (!model.tTransient() || model.tType() == null) {
 			return false;
 		}
 		return super.isCompatibleModel(model);

@@ -4,7 +4,7 @@
 	<flowChart name="chart"
 		securityObject="model"
 	>
-		<modelBuilder class="com.top_logic.graphic.flow.server.control.TestFlowChartDropRecording$TestBuilder">
+		<modelBuilder class="com.top_logic.graphic.flow.server.control.AbstractFlowChartRecordingTest$TestBuilder">
 			<handlers>
 				<handler class="com.top_logic.graphic.flow.server.control.TestFlowChartDropRecording$TestHandler"
 					name="first"

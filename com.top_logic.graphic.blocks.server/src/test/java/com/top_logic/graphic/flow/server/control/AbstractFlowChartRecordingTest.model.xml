@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <model>
-	<module name="TestFlowChartDropRecording">
+	<module name="AbstractFlowChartRecordingTest">
 		<class name="Node">
 			<attributes>
 				<property name="name"

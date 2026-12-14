@@ -37,6 +37,7 @@ import com.top_logic.graphic.flow.data.MouseButton;
 import com.top_logic.graphic.flow.data.SelectableBox;
 import com.top_logic.graphic.flow.data.Widget;
 import com.top_logic.graphic.flow.server.scripting.DiagramElementType;
+import com.top_logic.graphic.flow.server.scripting.FlowChartClickActionOp.FlowChartClickAction;
 import com.top_logic.graphic.flow.server.scripting.FlowChartDropActionOp.FlowChartDropAction;
 import com.top_logic.graphic.flow.server.ui.FlowChartComponent;
 import com.top_logic.graphic.flow.server.ui.handler.DiagramContextMenuProviderSPI;
@@ -266,7 +267,28 @@ public class DiagramControl extends AbstractControlBase
 	 * Processing click events sent from the client-side.
 	 */
 	public void processClick(int nodeId, Set<MouseButton> buttons) {
-		ClickTarget node = (ClickTarget) _graphScope.resolveOrFail(nodeId);
+		processClick((ClickTarget) _graphScope.resolveOrFail(nodeId), buttons);
+	}
+
+	/**
+	 * Records and performs a click of the user.
+	 */
+	void processClick(ClickTarget node, Set<MouseButton> buttons) {
+		if (ScriptingRecorder.isRecordingActive() && DiagramElementType.of(node) != null) {
+			ScriptingRecorder.recordAction(() -> FlowChartClickAction.create(_component, node, buttons));
+		}
+		performClick(node, buttons);
+	}
+
+	/**
+	 * Performs a click on the given diagram element.
+	 * 
+	 * @param node
+	 *        The clicked diagram element.
+	 * @param buttons
+	 *        The pressed mouse buttons.
+	 */
+	public static void performClick(ClickTarget node, Set<MouseButton> buttons) {
 		ClickHandler clickHandler = node.getClickHandler();
 		if (clickHandler != null) {
 			clickHandler.onClick(node, buttons);

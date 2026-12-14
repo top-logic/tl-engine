@@ -5,88 +5,54 @@
  */
 package com.top_logic.graphic.flow.server.control;
 
-import static com.top_logic.graphic.flow.server.scripting.I18NConstants.*;
-
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import junit.framework.Test;
-
-import test.com.top_logic.basic.AssertProtocol;
-import test.com.top_logic.knowledge.wrap.person.TestPerson;
-import test.com.top_logic.model.search.providers.AbstractDropSecurityTest;
 
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.config.annotation.EntryTag;
-import com.top_logic.basic.config.annotation.Key;
-import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
-import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.graphic.flow.callback.DiagramHandler;
 import com.top_logic.graphic.flow.data.Box;
-import com.top_logic.graphic.flow.data.Diagram;
 import com.top_logic.graphic.flow.data.DropRegion;
-import com.top_logic.graphic.flow.data.HorizontalLayout;
 import com.top_logic.graphic.flow.data.OffsetPosition;
 import com.top_logic.graphic.flow.data.Stack;
 import com.top_logic.graphic.flow.data.TreeLayout;
 import com.top_logic.graphic.flow.server.script.FlowFactory;
 import com.top_logic.graphic.flow.server.scripting.DiagramElementNaming;
 import com.top_logic.graphic.flow.server.scripting.FlowChartDropActionOp.FlowChartDropAction;
-import com.top_logic.graphic.flow.server.ui.FlowChartBuilder;
-import com.top_logic.graphic.flow.server.ui.FlowChartComponent;
 import com.top_logic.graphic.flow.server.ui.ScriptFlowChartBuilder.Config.HandlerDefinition;
 import com.top_logic.graphic.flow.server.ui.handler.ServerDropHandler;
-import com.top_logic.knowledge.service.I18NConstants;
-import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.layout.ContentHandlersRegistry;
+import com.top_logic.layout.CommandListener;
+import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.FrameScope;
 import com.top_logic.layout.basic.DefaultDisplayContext;
+import com.top_logic.layout.dnd.DnD;
 import com.top_logic.layout.dnd.DndData;
 import com.top_logic.layout.dnd.DragSourceSPI;
-import com.top_logic.layout.internal.SubsessionHandler;
-import com.top_logic.layout.internal.WindowId;
 import com.top_logic.layout.scripting.action.ApplicationAction;
 import com.top_logic.layout.scripting.action.RecordingFailedAction;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
-import com.top_logic.layout.scripting.recorder.ScriptingRecorder.Event;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
-import com.top_logic.layout.scripting.runtime.ActionContext;
-import com.top_logic.layout.scripting.runtime.LiveActionContext;
-import com.top_logic.layout.scripting.runtime.action.ApplicationActionOp;
 import com.top_logic.layout.scripting.runtime.action.ApplicationAssertion;
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.component.TableComponent;
 import com.top_logic.layout.table.dnd.DefaultTableDrag;
-import com.top_logic.layout.table.model.TableConfigurationFactory;
 import com.top_logic.layout.tree.TreeData;
 import com.top_logic.layout.tree.component.TreeComponent;
 import com.top_logic.layout.tree.dnd.DefaultTreeDrag;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutContainer;
-import com.top_logic.mig.html.layout.LayoutUtils;
-import com.top_logic.mig.html.layout.MainLayout;
-import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.search.providers.TableDragSourceByExpression;
 import com.top_logic.model.search.providers.TreeDragSourceByExpression;
-import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.util.Resources;
-import com.top_logic.util.TLContextManager;
+import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.error.TopLogicException;
-import com.top_logic.util.model.ModelService;
 
 /**
  * Test of recording and replaying drops on elements of a flow chart.
@@ -95,19 +61,7 @@ import com.top_logic.util.model.ModelService;
  * @see FlowChartDropAction
  */
 @SuppressWarnings("javadoc")
-public class TestFlowChartDropRecording extends AbstractDropSecurityTest<FlowChartComponent> {
-
-	private static final String CONFIG_FILE = "TestFlowChartDropRecording.xml";
-
-	private static final String NODE_TYPE = "TestFlowChartDropRecording:Node";
-
-	/** Creates the contents of the displayed diagram. */
-	static Supplier<Box> _content;
-
-	private final List<ApplicationAction> _events = new ArrayList<>();
-
-	/** Provides the actions recorded since its creation. */
-	private Iterator<Event> _newEvents;
+public class TestFlowChartDropRecording extends AbstractFlowChartRecordingTest {
 
 	/** The drops performed so far. */
 	static final List<Drop> _drops = new ArrayList<>();
@@ -119,27 +73,7 @@ public class TestFlowChartDropRecording extends AbstractDropSecurityTest<FlowCha
 	@Override
 	protected void setUp() throws Exception {
 		_drops.clear();
-		_content = TestFlowChartDropRecording::empty;
 		super.setUp();
-		_newEvents = ScriptingRecorder.getInstance().getEventPointer();
-		_component.getMainLayout().addComponent(_component.getParent());
-		((SubsessionHandler) _component.getMainLayout().getLayoutContext()).enableUpdate(true);
-
-		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			DynamicModelService.extendModel(new AssertProtocol(), ModelService.getApplicationModel(),
-				ModelService.getInstance().getFactory(),
-				ClassRelativeBinaryContent.withSuffix(TestFlowChartDropRecording.class, "model.xml"));
-			tx.commit();
-		}
-	}
-
-	private static Box empty() {
-		return FlowFactory.empty(0, 0, null, null);
-	}
-
-	@Override
-	protected TLObject newTarget(String name) {
-		return TestPerson.createPerson("flowDrop_" + name);
 	}
 
 	public void testPersistentObject() throws Throwable {
@@ -332,7 +266,7 @@ public class TestFlowChartDropRecording extends AbstractDropSecurityTest<FlowCha
 		});
 
 		for (TLObject object : list(_allowed, _denied)) {
-			DropRegion region = _regions.stream().filter(r -> r.getUserObject() == object).findFirst().get();
+			DropRegion region = region(region(0).getUserObject() == object ? 0 : 1);
 			FlowChartDropAction action = recordDrop(region, _vetoed);
 			_drops.clear();
 			replay(action);
@@ -361,6 +295,34 @@ public class TestFlowChartDropRecording extends AbstractDropSecurityTest<FlowCha
 		}
 	}
 
+	/**
+	 * The command sent by the client identifies the element and the drag source.
+	 */
+	public void testClientCommand() throws Throwable {
+		display(() -> row(region("first", _allowed), region("first", _denied)));
+		int nodeId = renderedId("DropRegion", 1);
+
+		TestDragSource source = new TestDragSource(_allowed, List.of(_vetoed));
+		FrameScope scope = _component.getEnclosingFrameScope();
+		scope.addCommandListener(source);
+		try {
+			String dataUrl =
+				DnD.DND_DATA_PREFIX + _component.getName().qualifiedName() + "|" + source.getID() + "|data";
+			ApplicationAction action = record(() -> control().executeCommand(DefaultDisplayContext.getDisplayContext(),
+				"dispatchDrop", Map.of("nodeId", nodeId, DnD.DATA_PARAM, dataUrl)));
+
+			assertSame(region(1), _drops.get(0).region());
+			assertDrop("first", _denied);
+			assertEquals(list(_vetoed), new ArrayList<>(_drops.get(0).data().getDragData()));
+
+			replay(action);
+			assertDrop("first", _denied);
+			assertEquals(list(_vetoed), new ArrayList<>(_drops.get(0).data().getDragData()));
+		} finally {
+			scope.removeCommandListener(source);
+		}
+	}
+
 	public void testNotRecording() throws Throwable {
 		display(() -> region("first", new Object()));
 		int before = events().size();
@@ -372,11 +334,8 @@ public class TestFlowChartDropRecording extends AbstractDropSecurityTest<FlowCha
 		assertEquals(before, events().size());
 	}
 
-	/** The {@link DropRegion}s of the displayed diagram in the order of their creation. */
-	private static final List<DropRegion> _regions = new ArrayList<>();
-
 	private DropRegion region(int index) {
-		return _regions.get(index);
+		return (DropRegion) element(index);
 	}
 
 	private Box region(String handler, Object userObject) {
@@ -384,79 +343,16 @@ public class TestFlowChartDropRecording extends AbstractDropSecurityTest<FlowCha
 	}
 
 	private Box region(ServerDropHandler handler, Object userObject) {
-		DropRegion result =
-			(DropRegion) FlowFactory.dropRegion(empty(), handler, null, userObject);
-		_regions.add(result);
-		return result;
-	}
-
-	private static Box row(Box... boxes) {
-		HorizontalLayout result =
-			HorizontalLayout.create();
-		for (Box box : boxes) {
-			result.addContent(box);
-		}
-		return result;
-	}
-
-	private TestBuilder builder() {
-		return (TestBuilder) _component.getBuilder();
-	}
-
-	private static TLObject node(String name, TLObject target) {
-		TLObject result = TransientModelFactory
-			.createTransientObject((TLClass) TLModelUtil.resolveQualifiedName(NODE_TYPE));
-		result.tUpdateByName("name", name);
-		result.tUpdateByName("target", target);
-		return result;
-	}
-
-	private void display(Supplier<Box> content) {
-		MainLayout mainLayout = _component.getMainLayout();
-		mainLayout.setVisible(true);
-		// The test runs in a user context that does not inherit the layout of the setup.
-		TLContextManager.initLayoutContext(TLContextManager.getSubSession(),
-			new SubsessionHandler(new ContentHandlersRegistry(), new WindowId("test"), null, null) {
-				@Override
-				public MainLayout getMainLayout() {
-					return mainLayout;
-				}
-			});
-		LayoutUtils.setContextComponent(DefaultDisplayContext.getDisplayContext(), mainLayout);
-		_component.getParent().setVisible(true);
-		_content = content;
-		rebuild();
-	}
-
-	/** Displays a new diagram with the same contents. */
-	private void rebuild() {
-		_regions.clear();
-		Diagram before = (Diagram) _component.diagramChannel().get();
-		_component.invalidate();
-		_component.validateModel(DefaultDisplayContext.getDisplayContext());
-		assertNotSame(before, _component.diagramChannel().get());
-	}
-
-	private DiagramControl control() {
-		return (DiagramControl) _component.getRenderingControl();
+		return register(FlowFactory.dropRegion(empty(), handler, null, userObject));
 	}
 
 	private void processDrop(DropRegion region, DndData data) {
-		ScriptingRecorder.getInstance().setRecordingActive(true);
-		ScriptingRecorder.enableFollowUpAction();
-		try {
-			control().processDrop(region, data);
-		} finally {
-			ScriptingRecorder.getInstance().setRecordingActive(false);
-		}
+		recording(() -> control().processDrop(region, data));
 	}
 
 	/** Performs the drop with active recorder and returns the recorded action. */
 	private ApplicationAction drop(DropRegion region, DndData data) {
-		int before = events().size();
-		processDrop(region, data);
-		List<ApplicationAction> events = events();
-		return events.size() == before ? null : events.get(events.size() - 1);
+		return record(() -> control().processDrop(region, data));
 	}
 
 	private FlowChartDropAction recordDrop(DropRegion region, Object dragged) {
@@ -469,74 +365,55 @@ public class TestFlowChartDropRecording extends AbstractDropSecurityTest<FlowCha
 		assertFailed(drop(region, dndData(_allowed, dragged)), reason);
 	}
 
-	private static void assertFailed(ApplicationAction action, String reason) {
-		String message = ((RecordingFailedAction) action).getMessage();
-		assertTrue(message, message.contains(reason));
-	}
-
-	private ApplicationAction lastAction() {
-		List<ApplicationAction> events = events();
-		return events.get(events.size() - 1);
-	}
-
-	/** All actions recorded in the current test. */
-	private List<ApplicationAction> events() {
-		while (_newEvents.hasNext()) {
-			_events.add(_newEvents.next().getAction());
-		}
-		return _events;
-	}
-
 	private void assertDrop(String handlerName, Object userObject) {
 		assertEquals(1, _drops.size());
 		assertSame(builder().handler(handlerName), _drops.get(0).handler());
 		assertEquals(userObject, _drops.get(0).region().getUserObject());
 	}
 
-	/** Replays the given action after storing it in a script and loading it again. */
-	private void replay(ApplicationAction action) {
+	@Override
+	protected void replay(ApplicationAction action) {
 		_drops.clear();
-		ApplicationAction loaded;
-		try {
-			loaded = (ApplicationAction) TypedConfiguration.fromString(TypedConfiguration.toString(action));
-		} catch (Exception ex) {
-			throw fail("Cannot load recorded action.", ex);
-		}
-		ApplicationActionOp<?> op =
-			(ApplicationActionOp<?>) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(loaded);
-		ActionContext context =
-			new LiveActionContext(null, _component.getMainLayout(), DefaultDisplayContext.getDisplayContext());
-		op.process(context, null);
-	}
-
-	private void assertNotDisplayed(FlowChartDropAction action) {
-		try {
-			replay(action);
-		} catch (ApplicationAssertion ex) {
-			// The assertion is reported in the language of the user.
-			String expected = Resources.getInstance()
-				.getString(ERROR_ELEMENT_NOT_DISPLAYED__COMPONENT_ELEMENT.fill(_component.getName(), ""));
-			assertTrue(ex.getMessage(), ex.getMessage().contains(expected));
-			return;
-		}
-		fail("Replay must fail.");
+		super.replay(action);
 	}
 
 	private static DndData dndData(Object source, Object dragged) {
-		return new DndData(new TestDragSource(source), List.of(dragged),
+		return new DndData(new TestDragSource(source, List.of(dragged)), List.of(dragged),
 			context -> ModelResolver.buildModelName(context, List.of(dragged)));
 	}
 
-	private record TestDragSource(Object getDragSourceModel) implements DragSourceSPI {
+	private record TestDragSource(Object getDragSourceModel, List<?> dragged)
+			implements DragSourceSPI, CommandListener {
 
 		@Override
 		public Collection<?> getDragData(String dataId) {
-			return Collections.emptyList();
+			return dragged;
 		}
 
 		@Override
 		public Maybe<? extends ModelName> getDragDataName(Object dragSource, String dataId) {
 			return Maybe.none();
+		}
+
+		@Override
+		public String getID() {
+			return "testDragSource";
+		}
+
+		@Override
+		public HandlerResult executeCommand(DisplayContext context, String commandName,
+				Map<String, Object> arguments) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public void notifyAttachedTo(Object newObservedObject) {
+			// Ignore.
+		}
+
+		@Override
+		public void notifyDetachedFrom(Object observedObject) {
+			// Ignore.
 		}
 	}
 
@@ -572,48 +449,8 @@ public class TestFlowChartDropRecording extends AbstractDropSecurityTest<FlowCha
 		}
 	}
 
-	/**
-	 * {@link FlowChartBuilder} displaying {@link TestFlowChartDropRecording#_content}.
-	 */
-	public static class TestBuilder extends AbstractConfiguredInstance<TestBuilder.Config>
-			implements FlowChartBuilder {
-
-		public interface Config extends PolymorphicConfiguration<TestBuilder> {
-
-			@Name("handlers")
-			@EntryTag("handler")
-			@Key(HandlerDefinition.NAME_ATTRIBUTE)
-			Map<String, HandlerDefinition<? extends DiagramHandler>> getHandlers();
-
-		}
-
-		private final Map<String, DiagramHandler> _handlers;
-
-		public TestBuilder(InstantiationContext context, Config config) {
-			super(context, config);
-			_handlers = TypedConfiguration.getInstanceMap(context, config.getHandlers());
-		}
-
-		DiagramHandler handler(String name) {
-			return _handlers.get(name);
-		}
-
-		@Override
-		public boolean supportsModel(Object model, LayoutComponent component) {
-			return true;
-		}
-
-		@Override
-		public Diagram getModel(Object businessModel, LayoutComponent component) {
-			return Diagram.create().setRoot(_content.get());
-		}
-	}
-
 	public static Test suite() {
-		return suite(TestFlowChartDropRecording.class, CONFIG_FILE,
-			ModelResolver.Module.INSTANCE,
-			ScriptingRecorder.Module.INSTANCE,
-			TableConfigurationFactory.Module.INSTANCE);
+		return recordingSuite(TestFlowChartDropRecording.class);
 	}
 
 }

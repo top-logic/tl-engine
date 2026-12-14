@@ -1428,6 +1428,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * The {@link Row#key() keys} of the rows that have cells: the displayed rows and those around
+	 * them kept ready for scrolling.
+	 */
+	public Set<Object> rowsWithCells() {
+		return Collections.unmodifiableSet(_cellCache.keySet());
+	}
+
+	/**
 	 * Computes the styling the cells of the given rows take from their values again - their
 	 * {@link TableView#cellCssClass(Row, String) CSS classes} and their
 	 * {@link TableView#cellColor(Row, String) color roles} - and re-renders the current viewport,

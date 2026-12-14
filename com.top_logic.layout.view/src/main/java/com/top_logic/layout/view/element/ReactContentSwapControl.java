@@ -45,6 +45,9 @@ public abstract class ReactContentSwapControl extends ReactControl {
 
 	private ReactControl _current;
 
+	/** Whether {@link #_current} is kept without being displayed, see {@link #withholdContent()}. */
+	private boolean _withheld;
+
 	/**
 	 * Creates a {@link ReactContentSwapControl}.
 	 *
@@ -88,6 +91,7 @@ public abstract class ReactContentSwapControl extends ReactControl {
 			ViewUnitControl.create(contentContext, ctx -> ContentControls.toControl(elements, ctx, partId));
 		ReactControl old = _current;
 		_current = built;
+		_withheld = false;
 
 		Object token = beginUpdate();
 		putState(ACTIVE_CHILD, built);
@@ -102,6 +106,49 @@ public abstract class ReactContentSwapControl extends ReactControl {
 		if (old != null && old != built) {
 			ContentControls.retire(old);
 		}
+	}
+
+	/**
+	 * Takes the shown content from the client without retiring it: the content keeps its state, but
+	 * nothing of it is displayed until {@link #restoreContent()} or the next
+	 * {@link #showContent(List, ViewContext, String)}.
+	 */
+	protected final void withholdContent() {
+		if (_withheld || _current == null) {
+			return;
+		}
+		_withheld = true;
+		Object token = beginUpdate();
+		putState(ACTIVE_CHILD, null);
+		setHidden(true);
+		commitUpdate(token);
+		_current.detach();
+	}
+
+	/**
+	 * Shows the content again that {@link #withholdContent()} took from the client.
+	 */
+	protected final void restoreContent() {
+		if (!_withheld) {
+			return;
+		}
+		_withheld = false;
+		Object token = beginUpdate();
+		putState(ACTIVE_CHILD, _current);
+		setHidden(false);
+		commitUpdate(token);
+		if (isAttached()) {
+			_current.attach();
+		}
+	}
+
+	@Override
+	protected void onCleanup() {
+		if (_withheld) {
+			// Content that is displayed is disposed as part of the state.
+			_current.cleanupTree();
+		}
+		super.onCleanup();
 	}
 
 }

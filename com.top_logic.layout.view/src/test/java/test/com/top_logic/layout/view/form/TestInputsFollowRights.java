@@ -1,0 +1,728 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package test.com.top_logic.layout.view.form;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import junit.framework.Test;
+
+import test.com.top_logic.layout.view.model.CommittedModelChanges;
+import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
+
+import com.top_logic.base.locking.handler.NoTokenHandling;
+import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.element.model.DynamicModelService;
+import com.top_logic.gui.ThemeFactory;
+import com.top_logic.knowledge.service.I18NConstants;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSession;
+import com.top_logic.layout.react.control.table.ScrollArguments;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.element.AttributeViewControl;
+import com.top_logic.layout.view.element.AttributeViewEditing;
+import com.top_logic.layout.view.form.AttributeFieldControl;
+import com.top_logic.layout.view.form.AttributeFieldModel;
+import com.top_logic.layout.view.form.AttributeRowSetBinding;
+import com.top_logic.layout.view.form.CompositionEditing;
+import com.top_logic.layout.view.form.DialogCellModel;
+import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.FormModel;
+import com.top_logic.layout.view.form.ObjectFieldsControl;
+import com.top_logic.layout.view.form.RowEditPolicy;
+import com.top_logic.layout.view.form.RowSetEditSession;
+import com.top_logic.layout.view.form.RowSetTableControl;
+import com.top_logic.layout.view.form.TLAttributeView;
+import com.top_logic.layout.view.form.TLObjectOverlay;
+import com.top_logic.layout.view.table.AttributeColumn;
+import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.layout.view.table.ColumnResolution;
+import com.top_logic.layout.view.table.ColumnSetup;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.error.TopLogicException;
+
+/**
+ * Tests that the inputs of a form follow the rights of the user while the form is edited: an input
+ * the user may still write is kept and saved, also while it is not displayed; an input the user may
+ * not write any longer is dropped; and no input is offered that the save would refuse.
+ *
+ * @see TestCompositionTableVisibility The display of a composition.
+ * @see TestAttributeFieldAccessRights The field of an attribute.
+ */
+@SuppressWarnings("javadoc")
+public class TestInputsFollowRights extends AbstractModelAccessTest {
+
+	/** Composition of tasks whose set the responsible and the viewer may change, read by both. */
+	private static final String OPEN_TASKS = "openTasks";
+
+	/** Like {@link #OPEN_TASKS}, but read by the responsible only. */
+	private static final String CLOSED_TASKS = "closedTasks";
+
+	/** Composition of categories written by the responsible of the project only. */
+	private static final String OWN_CATEGORIES = "ownCategories";
+
+	/** Like {@link #OWN_CATEGORIES}, shown by a view holding a table and the field {@link #PLACE}. */
+	private static final String VIEWED_CATEGORIES = "viewedCategories";
+
+	/** Reference to a category hidden while the project is not {@link #APPROVED}. */
+	private static final String APPROVED_SPONSOR = "approvedSponsor";
+
+	private static final String PLACE = "place";
+
+	private static final String ENTERED = "entered";
+
+	private ReactContext _reactContext;
+
+	private GlobalModelEventForwarder _scope;
+
+	private FormControl _form;
+
+	private final List<ReactControl> _controls = new ArrayList<>();
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		_reactContext = new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		try {
+			for (ReactControl control : _controls) {
+				control.cleanupTree();
+			}
+			if (_form != null) {
+				if (_form.isEditMode()) {
+					_form.executeCancel();
+				}
+				_form.cleanupTree();
+			}
+		} finally {
+			_controls.clear();
+			_form = null;
+			_scope = null;
+			_reactContext = null;
+			super.tearDown();
+		}
+	}
+
+	// -- The fields of a referenced object --
+
+	/**
+	 * Losing the right to read the reference takes the fields of the referenced object from the
+	 * client, but not the input the user may still write there.
+	 */
+	public void testObjectFieldsReadLost() {
+		set(_project, SPONSOR, _category);
+		editProject();
+		ObjectFieldsControl sponsor = objectFields(_form, SPONSOR);
+		AttributeFieldControl name = nameOf(sponsor);
+		enter(name, ENTERED);
+
+		setRoles(_outsider, _responsible);
+		assertTrue(sponsor.isHidden());
+		assertNull(sponsor.getReferencedObject());
+		assertTrue("Nothing of the object is displayed.", sponsor.visibleChildren().isEmpty());
+		assertTrue("The input is kept.", _form.isDirty());
+
+		setRoles(_responsible, null);
+		assertFalse(sponsor.isHidden());
+		assertFalse(sponsor.visibleChildren().isEmpty());
+		assertEquals(ENTERED, model(name).getValue());
+		assertTrue(model(name).isEditable());
+
+		setRoles(_outsider, _responsible);
+		_form.executeSave();
+		assertEquals(ENTERED, _category.tValueByName(NAME));
+	}
+
+	/**
+	 * An input in the fields of a referenced object that is not displayed is dropped when the user
+	 * may not write it any longer.
+	 */
+	public void testObjectFieldsWriteLostWhileHidden() {
+		set(_project, SPONSOR, _category);
+		editProject();
+		ObjectFieldsControl sponsor = objectFields(_form, SPONSOR);
+		AttributeFieldControl name = nameOf(sponsor);
+		enter(name, ENTERED);
+		setRoles(_outsider, _responsible);
+		assertTrue(_form.isDirty());
+
+		setReader(_category, _outsider);
+		assertFalse("Nothing is left to save.", _form.isDirty());
+		_form.executeSave();
+		assertEquals("category", _category.tValueByName(NAME));
+	}
+
+	/**
+	 * A reference hidden by its dynamic visibility keeps the input in the referenced object, as the
+	 * field of a hidden attribute keeps its input.
+	 */
+	public void testObjectFieldsDynamicallyHidden() {
+		set(_project, APPROVED_SPONSOR, _category);
+		set(_project, APPROVED, Boolean.TRUE);
+		editProject();
+		AttributeFieldControl approved = field(_form, APPROVED);
+		ObjectFieldsControl sponsor = objectFields(_form, APPROVED_SPONSOR);
+		AttributeFieldControl name = nameOf(sponsor);
+		enter(name, ENTERED);
+
+		enter(approved, Boolean.FALSE);
+		assertTrue(sponsor.isHidden());
+		assertTrue(sponsor.visibleChildren().isEmpty());
+
+		enter(approved, Boolean.TRUE);
+		assertFalse(sponsor.isHidden());
+		assertEquals(ENTERED, model(name).getValue());
+
+		enter(approved, Boolean.FALSE);
+		_form.executeSave();
+		assertEquals(ENTERED, _category.tValueByName(NAME));
+	}
+
+	/**
+	 * The hidden fields of a referenced object hold no input of an edit that was cancelled.
+	 */
+	public void testObjectFieldsCancelWhileHidden() {
+		set(_project, SPONSOR, _category);
+		editProject();
+		ObjectFieldsControl sponsor = objectFields(_form, SPONSOR);
+		AttributeFieldControl name = nameOf(sponsor);
+		enter(name, ENTERED);
+		setRoles(_outsider, _responsible);
+
+		_form.executeCancel();
+		assertTrue(sponsor.isHidden());
+		setRoles(_responsible, null);
+		assertFalse(sponsor.isHidden());
+		assertEquals("category", model(name).getValue());
+	}
+
+	// -- The table of a composition shown by the field of the composition --
+
+	/**
+	 * Losing the right to write a composition makes its table view only, but keeps the value entered
+	 * in a part the user may still write.
+	 */
+	public void testCompositionFieldWriteLost() {
+		TLObject own = newCategory(OWN_CATEGORIES);
+		editProject();
+		checkCompositionField(own, compositionField(OWN_CATEGORIES));
+	}
+
+	/**
+	 * Like {@link #testCompositionFieldWriteLost()} for a composition shown by a view of its own.
+	 */
+	public void testCompositionViewWriteLost() {
+		TLObject viewed = newCategory(VIEWED_CATEGORIES);
+		editProject();
+		AttributeViewControl view = compositionField(VIEWED_CATEGORIES);
+		AttributeFieldModel place = shownModel(view, PLACE);
+		assertNotNull(place);
+		assertTrue(place.isEditable());
+
+		setRoles(_outsider, _responsible);
+		assertFalse("The view of an attribute the user may not write is not edited.", place.isEditable());
+		assertSame(place, shownModel(view, PLACE));
+
+		setRoles(_responsible, null);
+		assertTrue(place.isEditable());
+		checkCompositionField(viewed, view);
+	}
+
+	private void checkCompositionField(TLObject part, AttributeViewControl field) {
+		RowSetTableControl table = find(field, RowSetTableControl.class);
+		RowSetEditSession session = table.session();
+		TLObject row = session.findRow(part);
+		enter(input(table, row), ENTERED);
+
+		setRoles(_outsider, _responsible);
+		assertSame("The table stays.", table, find(field, RowSetTableControl.class));
+		assertSame("The edit goes on.", session, table.session());
+		assertFalse(session.isEditable());
+		assertNull(input(table, row));
+		assertEquals(ENTERED, row.tValueByName(NAME));
+		assertTrue(_form.isDirty());
+
+		setRoles(_responsible, null);
+		assertSame(session, table.session());
+		assertTrue(session.isEditable());
+		assertEquals(ENTERED, input(table, row).getValue());
+
+		// The table is not displayed at all.
+		setRoles(_outsider, null);
+		assertNull("Nothing of the composition is displayed.", find(field, RowSetTableControl.class));
+		assertTrue(_form.isDirty());
+
+		setRoles(_responsible, null);
+		assertSame(table, find(field, RowSetTableControl.class));
+		assertEquals(ENTERED, input(table, row).getValue());
+
+		setRoles(_outsider, null);
+		_form.executeSave();
+		assertEquals(ENTERED, part.tValueByName(NAME));
+	}
+
+	/**
+	 * The value entered in a part is dropped when the user may not write the part, also while the
+	 * composition is not displayed.
+	 */
+	public void testCompositionFieldPartWriteLost() {
+		TLObject own = newCategory(OWN_CATEGORIES);
+		editProject();
+		AttributeViewControl field = compositionField(OWN_CATEGORIES);
+		RowSetTableControl table = find(field, RowSetTableControl.class);
+		enter(input(table, table.session().findRow(own)), ENTERED);
+		setRoles(_outsider, null);
+		assertTrue(_form.isDirty());
+
+		setReader(own, _outsider);
+		assertFalse("Nothing is left to save.", _form.isDirty());
+		_form.executeSave();
+		assertEquals(CATEGORY, own.tValueByName(NAME));
+	}
+
+	// -- Added and removed rows --
+
+	/**
+	 * Losing the rights to create and to delete the rows takes back the added and the removed rows,
+	 * while the right to change the set of rows is kept.
+	 */
+	public void testCreateAndDeleteLost() {
+		checkCreateAndDeleteLost(OPEN_TASKS, true);
+	}
+
+	/**
+	 * Like {@link #testCreateAndDeleteLost()} for rows that are not displayed any longer.
+	 */
+	public void testCreateAndDeleteLostWhileHidden() {
+		checkCreateAndDeleteLost(CLOSED_TASKS, false);
+	}
+
+	private void checkCreateAndDeleteLost(String composition, boolean displayed) {
+		TLObject kept = newPart(_project, composition, TASK);
+		TLObject removed = addPart(composition);
+		editProject();
+		RowSetTableControl table = table(composition);
+		table.removeRow(table.session().findRow(removed));
+		assertNotNull(table.addRow(row -> row.tUpdateByName(NAME, ENTERED)));
+
+		setReader(_category, _outsider);
+		assertEquals("Another right does not matter.", 2, table.session().currentRows().size());
+		assertNull(table.session().findRow(removed));
+
+		setRoles(_outsider, _responsible);
+		assertEquals(!displayed, table.isHidden());
+		assertFalse("Nothing is left to save.", _form.isDirty());
+		if (displayed) {
+			assertEquals(List.of(kept, removed), table.session().currentRows());
+			assertTrue("The set of rows may be changed.", table.session().isEditable());
+			assertFalse(table.isRemovable(table.session().findRow(removed)));
+			assertFalse(table.getAddRowCommand().isExecutable());
+		}
+
+		setRoles(_responsible, null);
+		assertEquals(List.of(kept, removed), table.session().currentRows());
+		assertTrue(table.isRemovable(table.session().findRow(removed)));
+		assertTrue(table.getAddRowCommand().isExecutable());
+
+		table.removeRow(table.session().findRow(removed));
+		table.addRow(row -> row.tUpdateByName(NAME, ENTERED));
+		_form.executeSave();
+		assertFalse(removed.tValid());
+		List<?> stored = (List<?>) _project.tValueByName(composition);
+		assertEquals(2, stored.size());
+		assertEquals(ENTERED, ((TLObject) stored.get(1)).tValueByName(NAME));
+	}
+
+	/**
+	 * A removed row that comes back does not bring the values the user may not write any longer.
+	 */
+	public void testRemovedRowComesBackWithoutInput() {
+		TLObject task = newPart(_project, OPEN_TASKS, TASK);
+		editProject();
+		RowSetTableControl table = table(OPEN_TASKS);
+		TLObject row = table.session().findRow(task);
+		enter(input(table, row), ENTERED);
+		table.removeRow(row);
+
+		setRoles(_outsider, _responsible);
+		assertSame(row, table.session().findRow(task));
+		assertEquals(TASK, row.tValueByName(NAME));
+		assertFalse(_form.isDirty());
+	}
+
+	/**
+	 * A part added to the composition of a row without passing a table is dropped with the right to
+	 * create it, the part removed from it comes back with the right to delete it.
+	 */
+	public void testPartsOfRow() {
+		TLObject task = newPart(_project, OPEN_TASKS, TASK);
+		TLObject subtask = newPart(task, SUBTASKS, TASK);
+		editProject();
+		RowSetTableControl table = table(OPEN_TASKS);
+		TLObject row = table.session().findRow(task);
+		TLObject created = table.session().level().create(type(TASK), row);
+		row.tUpdateByName(SUBTASKS, List.of(created));
+		assertTrue(_form.isDirty());
+
+		setRoles(_outsider, _responsible);
+		assertEquals(List.of(subtask), row.tValueByName(SUBTASKS));
+		assertFalse(_form.isDirty());
+	}
+
+	/**
+	 * A change that was refused from the start is not dropped: the save tells the user about it.
+	 */
+	public void testRefusedInputStays() {
+		TLObject task = newPart(_project, OPEN_TASKS, TASK);
+		editProject();
+		RowSetTableControl table = table(OPEN_TASKS);
+		TLObject row = table.session().findRow(task);
+		row.tUpdateByName(SECRET, ENTERED);
+
+		setReader(_category, _outsider);
+		assertEquals(ENTERED, row.tValueByName(SECRET));
+		try {
+			_form.executeSave();
+			fail("Nobody may write the secret.");
+		} catch (TopLogicException expected) {
+			assertTrue(_form.isEditMode());
+		}
+	}
+
+	// -- The cells of a table --
+
+	/**
+	 * The cells of a row follow the rights on the row; those of another row stay as they are.
+	 */
+	public void testCellsFollowRights() {
+		TLObject first = newCategory(OWN_CATEGORIES);
+		TLObject second = newObject(qualified(CATEGORY), "second");
+		setReader(second, _responsible);
+		set(_project, CATEGORIES, Set.of(first, second));
+		editProject();
+		RowSetTableControl table = table(CATEGORIES);
+		TLObject firstRow = table.session().findRow(first);
+		TLObject secondRow = table.session().findRow(second);
+		AbstractFieldModel firstInput = input(table, firstRow);
+		AbstractFieldModel secondInput = input(table, secondRow);
+		ReactControl secondControl = inputs(table).get(secondRow);
+		enter(firstInput, ENTERED);
+		enter(secondInput, ENTERED);
+
+		setReader(first, _outsider);
+		assertNull("Not editable.", input(table, firstRow));
+		assertEquals("Not saved.", CATEGORY, firstRow.tValueByName(NAME));
+		assertSame("The other row is not touched.", secondControl, inputs(table).get(secondRow));
+		assertSame(secondInput, input(table, secondRow));
+		assertEquals(ENTERED, secondInput.getValue());
+		assertTrue(_form.isDirty());
+
+		setReader(first, _responsible);
+		assertNotNull("Editable again.", input(table, firstRow));
+		assertEquals(CATEGORY, input(table, firstRow).getValue());
+		assertSame(secondControl, inputs(table).get(secondRow));
+
+		setReader(first, _outsider);
+		_form.executeSave();
+		assertEquals(CATEGORY, first.tValueByName(NAME));
+		assertEquals(ENTERED, second.tValueByName(NAME));
+	}
+
+	/**
+	 * The cell of a composition, whose parts are edited in a dialog, displays the parts only when the
+	 * user may not change them any longer; so does the dialog that is open.
+	 */
+	public void testDialogCellFollowsRights() {
+		TLObject task = newPart(_project, OPEN_TASKS, TASK);
+		TLObject subtask = newPart(task, SUBTASKS, TASK);
+		editProject();
+		RowSetEditSession session = table(OPEN_TASKS).session();
+		TLObject row = session.findRow(task);
+		ColumnSetup column = AttributeColumn.derived(type(TASK).getPartOrFail(SUBTASKS))
+			.resolve(new ColumnResolution(type(TASK), null)).iterator().next();
+		DialogCellModel cell = (DialogCellModel) session.cellModel(row, column);
+		assertTrue(cell.isEditable());
+
+		EditorSession dialog = new CompositionEditing(cell).open(cell, true);
+		ReactControl content = dialog.createEditor(_reactContext, () -> fail("The dialog stays open."));
+		_controls.add(content);
+		RowSetEditSession parts = find(content, RowSetTableControl.class).session();
+		assertNotNull(parts.addRow(type(TASK), null));
+
+		setRoles(_outsider, _responsible);
+		assertSame(cell, session.cellModel(row, column));
+		assertFalse("The value is displayed only.", cell.isEditable());
+		assertFalse(parts.isEditable());
+		assertEquals("The new part is dropped.", List.of(subtask), parts.currentRows());
+
+		setRoles(_responsible, null);
+		assertTrue(cell.isEditable());
+		assertTrue(parts.isEditable());
+		enter(input(find(content, RowSetTableControl.class), parts.findRow(subtask)), ENTERED);
+		dialog.apply();
+		_form.executeSave();
+		assertEquals(ENTERED, subtask.tValueByName(NAME));
+	}
+
+	/**
+	 * The form in the dialog of a cell, showing the view of the attribute, follows the rights as well.
+	 */
+	public void testViewDialogFollowsRights() {
+		TLObject task = newPart(_project, OPEN_TASKS, TASK);
+		editProject();
+		RowSetEditSession session = table(OPEN_TASKS).session();
+		TLObject row = session.findRow(task);
+		DialogCellModel cell =
+			new DialogCellModel(row, type(TASK).getPartOrFail(NAME), session.owner(), session.level(), true);
+		// A view with a field for the name.
+		TLAttributeView view = TLModelUtil.<TLStructuredTypePart> findPart(model(), "TestViewAttributeView:Owner#note")
+			.getAnnotation(TLAttributeView.class);
+
+		EditorSession dialog = new AttributeViewEditing(cell, view).open(cell, true);
+		ReactControl content =
+			dialog.createEditor(new CommittedModelChanges.ScopedReactContext(_scope), () -> fail("The dialog stays open."));
+		content.attach();
+		_controls.add(content);
+		enter(shownModel(content, NAME), ENTERED);
+
+		setRoles(_outsider, _responsible);
+		assertFalse(shownModel(content, NAME).isEditable());
+		assertEquals(TASK, shownModel(content, NAME).getValue());
+		assertTrue(dialog.apply());
+		assertFalse("Nothing is left to save.", _form.isDirty());
+	}
+
+	/**
+	 * After a commit, only the rows with cells are asked whether they can be edited.
+	 */
+	public void testOnlyDisplayedRowsChecked() {
+		int rows = 200;
+		List<TLObject> categories = new ArrayList<>();
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			for (int n = 0; n < rows; n++) {
+				TLObject category = DynamicModelService.getFactoryFor(MODULE).createObject(type(CATEGORY));
+				category.tUpdateByName(NAME, "c" + n);
+				category.tUpdateByName(READER, _responsible);
+				categories.add(category);
+			}
+			_project.tUpdateByName(OWN_CATEGORIES, categories);
+			tx.commit();
+		}
+		editProject();
+		RowSetTableControl table = new RowSetTableControl(new DefaultViewContext(_reactContext), _form,
+			new AttributeRowSetBinding(OWN_CATEGORIES), List.of(), RowEditPolicy.ALL);
+		Map<Object, Object> asked = new IdentityHashMap<>();
+		table.setRowEditable(row -> {
+			asked.put(row, row);
+			return true;
+		});
+		table.init();
+		_controls.add(table);
+		table.getTableControl().executeClientCommand("scroll",
+			Map.of(ScrollArguments.START, Integer.valueOf(100), ScrollArguments.COUNT, Integer.valueOf(20)));
+
+		asked.clear();
+		setReader(_category, _outsider);
+		assertEquals("The 20 rows of the viewport and the 20 kept ready on each side.", 60, asked.size());
+	}
+
+	// -- Helpers --
+
+	private static final String SUBTASKS = "subtasks";
+
+	private void editProject() {
+		_scope = CommittedModelChanges.modelScope();
+		becomeUser(_responsible);
+		_form = new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
+		_form.setModelScope(_scope);
+		_form.attach();
+		assertTrue(_form.enterEditMode());
+	}
+
+	private ObjectFieldsControl objectFields(FormModel form, String reference) {
+		ObjectFieldsControl result = new ObjectFieldsControl(_reactContext, form, reference, false, _scope);
+		result.attach();
+		_controls.add(result);
+		return result;
+	}
+
+	private AttributeFieldControl field(FormModel form, String attribute) {
+		AttributeFieldControl result =
+			new AttributeFieldControl(_reactContext, form, form.getFormControl(), attribute, null, false, null);
+		result.createChromeControl();
+		return result;
+	}
+
+	/** The only field of the object the given fields show. */
+	private AttributeFieldControl nameOf(ObjectFieldsControl fields) {
+		AttributeFieldControl result =
+			new AttributeFieldControl(_reactContext, fields, _form, NAME, null, false, null);
+		fields.setContent(List.of(result.createChromeControl()));
+		return result;
+	}
+
+	private AttributeViewControl compositionField(String composition) {
+		DefaultViewContext context = new DefaultViewContext(_reactContext);
+		context.setFormModel(_form);
+		AttributeViewControl result = new AttributeViewControl(context, _form, composition, x -> {
+			throw new AssertionError("The composition is shown by a table.");
+		}, false, null, true, null, false, true);
+		result.attach();
+		_controls.add(result);
+		return result;
+	}
+
+	private RowSetTableControl table(String reference) {
+		RowSetTableControl result = new RowSetTableControl(new DefaultViewContext(_reactContext), _form,
+			new AttributeRowSetBinding(reference), List.of(), RowEditPolicy.ALL);
+		result.init();
+		_controls.add(result);
+		return result;
+	}
+
+	private static AbstractFieldModel model(AttributeFieldControl field) {
+		return (AbstractFieldModel) ((ReactFormFieldControl) field.getInnerControl()).getFieldModel();
+	}
+
+	private static void enter(AttributeFieldControl field, Object value) {
+		enter(model(field), value);
+	}
+
+	private static void enter(AbstractFieldModel field, Object value) {
+		assertNotNull(field);
+		assertTrue(field.isEditable());
+		field.setValue(value);
+	}
+
+	/**
+	 * The model of the input the given table displays for the name of the given row, {@code null} if
+	 * it displays none.
+	 */
+	private static AbstractFieldModel input(RowSetTableControl table, TLObject row) {
+		ReactFormFieldControl control = inputs(table).get(row);
+		return control == null ? null : (AbstractFieldModel) control.getFieldModel();
+	}
+
+	private static Map<Object, ReactFormFieldControl> inputs(RowSetTableControl table) {
+		Map<Object, ReactFormFieldControl> result = new IdentityHashMap<>();
+		collectInputs(result, table);
+		return result;
+	}
+
+	private static void collectInputs(Map<Object, ReactFormFieldControl> result, ReactControl control) {
+		if (control instanceof ReactFormFieldControl input && input.getFieldModel() instanceof AttributeFieldModel model
+			&& model.isEditable() && model.getObject() instanceof TLObjectOverlay row
+			&& model.getPart().getName().equals(NAME)) {
+			result.put(row, input);
+		}
+		for (ReactControl child : control.visibleChildren()) {
+			collectInputs(result, child);
+		}
+	}
+
+	/** The model of the displayed field of the given attribute. */
+	private static AttributeFieldModel shownModel(ReactControl control, String attribute) {
+		if (control instanceof ReactFormFieldControl input && input.getFieldModel() instanceof AttributeFieldModel model
+			&& model.getPart().getName().equals(attribute)) {
+			return model;
+		}
+		for (ReactControl child : control.visibleChildren()) {
+			AttributeFieldModel result = shownModel(child, attribute);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
+	}
+
+	private static <T> T find(ReactControl control, Class<T> type) {
+		if (type.isInstance(control)) {
+			return type.cast(control);
+		}
+		for (ReactControl child : control.visibleChildren()) {
+			T result = find(child, type);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
+	}
+
+	private void setRoles(Person responsible, Person viewer) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(RESPONSIBLE, responsible);
+			_project.tUpdateByName(VIEWER, viewer);
+			tx.commit();
+		}
+		_scope.synthesizeModelEvents();
+	}
+
+	private void setReader(TLObject category, Person reader) {
+		set(category, READER, reader);
+		if (_scope != null) {
+			_scope.synthesizeModelEvents();
+		}
+	}
+
+	private void set(TLObject object, String attribute, Object value) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			object.tUpdateByName(attribute, value);
+			tx.commit();
+		}
+	}
+
+	/** Creates the only category in the given composition of the project, which the user may write. */
+	private TLObject newCategory(String composition) {
+		TLObject result = newPart(_project, composition, CATEGORY);
+		setReader(result, _responsible);
+		return result;
+	}
+
+	private TLObject addPart(String composition) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			TLObject result = DynamicModelService.getFactoryFor(MODULE).createObject(type(TASK));
+			result.tUpdateByName(NAME, TASK);
+			List<Object> parts = new ArrayList<>((Collection<?>) _project.tValueByName(composition));
+			parts.add(result);
+			_project.tUpdateByName(composition, parts);
+			tx.commit();
+			return result;
+		}
+	}
+
+	/**
+	 * The test suite, starting the services the tables and fields need.
+	 */
+	public static Test suite() {
+		return suiteWith(TestInputsFollowRights.class, TypeIndex.Module.INSTANCE,
+			ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
+			ColumnProviderService.Module.INSTANCE, LabelProviderService.Module.INSTANCE,
+			SearchBuilder.Module.INSTANCE);
+	}
+
+}

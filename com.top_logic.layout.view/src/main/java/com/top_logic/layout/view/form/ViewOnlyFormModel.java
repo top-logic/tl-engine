@@ -35,9 +35,7 @@ public class ViewOnlyFormModel implements FormModel {
 	private final FormModelListener _forward = new FormModelListener() {
 		@Override
 		public void onFormStateChanged(FormModel source) {
-			for (FormModelListener listener : new ArrayList<>(_listeners)) {
-				listener.onFormStateChanged(ViewOnlyFormModel.this);
-			}
+			fireFormStateChanged();
 		}
 
 		@Override
@@ -76,6 +74,15 @@ public class ViewOnlyFormModel implements FormModel {
 	@Override
 	public boolean isEditMode() {
 		return false;
+	}
+
+	/**
+	 * Notifies the listeners of this model that its state changed.
+	 */
+	protected void fireFormStateChanged() {
+		for (FormModelListener listener : new ArrayList<>(_listeners)) {
+			listener.onFormStateChanged(this);
+		}
 	}
 
 	@Override

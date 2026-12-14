@@ -55,11 +55,12 @@ public class DiscardFormStateAction implements ViewAction {
 		}
 
 		FormModel formModel = ((ViewContext) context).getFormModel();
-		if (!(formModel instanceof FormControl)) {
+		FormControl form = formModel == null ? null : formModel.getCommandForm();
+		if (form == null) {
 			return input;
 		}
 
-		((FormControl) formModel).executeCancel();
+		form.executeCancel();
 		return input;
 	}
 

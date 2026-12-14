@@ -144,9 +144,8 @@ public class AttributeFieldModel extends BoundFieldModel {
 			Object value = readValue();
 			setDefaultValue(value);
 			setValueInternal(value);
-		} else if (object instanceof TLObjectOverlay overlay && AttributeModeTracker.holdsInput(overlay, part)) {
-			// An input made before this model was created, e.g. in a field that was hidden meanwhile.
-			setDefaultValue(FallbackPlaceholder.fieldValue(overlay.getBase(), part, isEditable()));
+		} else {
+			setDefaultValue(unchangedValue(getCachedValue()));
 		}
 		updateDependencyListener();
 		updateOverlayListener();
@@ -478,8 +477,9 @@ public class AttributeFieldModel extends BoundFieldModel {
 	 *
 	 * <p>
 	 * Called when the form switches objects or transitions between view and edit mode. Re-resolves
-	 * the attribute from the new object's type, updates the default value (clearing dirty state),
-	 * and fires value changed if the value differs. The errors of the field are hidden until the
+	 * the attribute from the new object's type, updates the default value, and fires value changed
+	 * if the value differs. The field is dirty only if the new object holds an input for the
+	 * attribute, e.g. because it is the object edited before. The errors of the field are hidden until the
 	 * user edits it or attempts to save.
 	 * </p>
 	 *
@@ -499,7 +499,7 @@ public class AttributeFieldModel extends BoundFieldModel {
 		updateOverlayListener();
 		setMandatory(_part.isMandatory());
 		Object newValue = getValue();
-		setDefaultValue(newValue);
+		setDefaultValue(unchangedValue(newValue));
 		setValueInternal(newValue);
 
 		// Reset validation state from previous object. This includes an input error: the raw text
@@ -514,6 +514,22 @@ public class AttributeFieldModel extends BoundFieldModel {
 		if (hadInputError || !Objects.equals(oldValue, newValue)) {
 			fireStoredValue(oldValue, newValue);
 		}
+	}
+
+	/**
+	 * The value the field is dirty against: the one of the object being edited where the bound
+	 * object holds an input, made in this field before it was bound again, or in a field that was
+	 * hidden meanwhile.
+	 *
+	 * @param value
+	 *        The value of the bound object.
+	 */
+	private Object unchangedValue(Object value) {
+		if (!isTraced() && _object instanceof TLObjectOverlay overlay
+			&& AttributeModeTracker.holdsInput(overlay, _part)) {
+			return FallbackPlaceholder.fieldValue(overlay.getBase(), _part, isEditable());
+		}
+		return value;
 	}
 
 	/**

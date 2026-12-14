@@ -35,7 +35,7 @@ public class DialogCellModel extends AttributeFieldModel {
 
 	private final EditLevel _level;
 
-	private final boolean _valueEditable;
+	private boolean _valueEditable;
 
 	/**
 	 * Creates a {@link DialogCellModel}.
@@ -81,6 +81,24 @@ public class DialogCellModel extends AttributeFieldModel {
 	@Override
 	public boolean isEditable() {
 		return super.isEditable() && _valueEditable;
+	}
+
+	/**
+	 * Sets whether the user is allowed to change the attribute.
+	 *
+	 * <p>
+	 * A dialog that is open goes on with the edit it was opened for, which follows the rights of the
+	 * user itself.
+	 * </p>
+	 */
+	public void setValueEditable(boolean editable) {
+		boolean before = isEditable();
+		_valueEditable = editable;
+		boolean after = isEditable();
+		if (after != before) {
+			fireEditabilityChanged(after);
+			fireValidationChanged();
+		}
 	}
 
 	/**

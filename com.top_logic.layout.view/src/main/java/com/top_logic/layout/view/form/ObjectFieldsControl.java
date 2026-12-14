@@ -56,6 +56,12 @@ import com.top_logic.model.listen.ModelScope;
  * </p>
  *
  * <p>
+ * A reference that becomes hidden or read-only while the form is edited keeps the changes entered
+ * in the fields of the referenced object: they are saved with the form as far as the user may write
+ * the attributes, and displayed again with the reference.
+ * </p>
+ *
+ * <p>
  * Without a referenced object, the control is hidden. It follows the referenced object: when the
  * form displays another object, or when the reference points to another object after a change
  * stored outside the form (e.g. a command creating or deleting the referenced object), the fields
@@ -84,13 +90,28 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	/** The reference on the type of the form's current object, {@code null} if it has none. */
 	private TLStructuredTypePart _reference;
 
-	/** The object the reference points to, {@code null} for none. */
+	/**
+	 * The object the reference points to, {@code null} for none, and for a hidden reference without
+	 * an {@link #_overlay}.
+	 */
 	private TLObject _base;
+
+	/** The controls displaying the fields of the referenced object. */
+	private List<? extends ReactControl> _content = List.of();
+
+	/**
+	 * Whether the {@link #_content} is kept without being displayed, because the reference was hidden
+	 * while its object is edited.
+	 */
+	private boolean _withheld;
 
 	/** Whether the {@link #_base referenced object} is edited. */
 	private boolean _editMode;
 
-	/** The overlay editing {@link #_base}, {@code null} outside editing. */
+	/**
+	 * The overlay editing {@link #_base}, {@code null} outside editing. It is kept until the edit
+	 * session of the form ends, also while the object is displayed only or hidden.
+	 */
 	private TLObjectOverlay _overlay;
 
 	/** The validation model of the edit session {@link #_overlay} is registered in. */
@@ -146,7 +167,21 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 * </p>
 	 */
 	public void setContent(List<? extends ReactControl> children) {
-		replaceChildren(children);
+		_content = List.copyOf(children);
+		if (!_withheld) {
+			replaceChildren(_content);
+		}
+	}
+
+	/**
+	 * Takes the content from the client, or shows it again. The content keeps its state.
+	 */
+	private void setWithheld(boolean withheld) {
+		if (withheld == _withheld) {
+			return;
+		}
+		_withheld = withheld;
+		replaceChildren(withheld ? List.of() : _content);
 	}
 
 	/**
@@ -154,15 +189,12 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 * hidden.
 	 */
 	public TLObject getReferencedObject() {
-		return _base;
+		return _withheld ? null : _base;
 	}
 
 	@Override
 	public TLObject getCurrentObject() {
-		if (_editMode && _overlay != null) {
-			return _overlay;
-		}
-		return _base;
+		return _overlay != null ? _overlay : _base;
 	}
 
 	@Override
@@ -227,16 +259,15 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			mode = mode(owner, reference);
 		}
 
-		TLObject target = mode == FormVisibility.HIDDEN ? null : referenced(owner, reference);
-		boolean editing = target != null && _parent.isEditMode() && !_readOnly && mode != FormVisibility.READ_ONLY;
-		FormValidationModel session = editing ? _form.getValidationModel() : null;
-		if (session == null) {
-			editing = false;
-		}
+		boolean hidden = mode == FormVisibility.HIDDEN;
+		TLObject target = reference == null ? null : referenced(owner, reference);
+		FormValidationModel session = _form.getValidationModel();
+		boolean editing = target != null && !hidden && session != null && _parent.isEditMode() && !_readOnly
+			&& mode != FormVisibility.READ_ONLY;
 
-		if (target != _base || session != _session) {
+		if (_overlay == null || target != _base || session != _session) {
 			dropOverlay();
-			_base = target;
+			_base = hidden ? null : target;
 			if (editing) {
 				EditLevel level = _form.editLevel();
 				// A form editing on top of the level of its object commits the overlay into that
@@ -247,17 +278,25 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			}
 		}
 		_editMode = editing;
-		if (editing) {
+		if (_overlay != null) {
 			// The form forgets its participants with every new edit session.
 			_form.registerParticipant(this);
 		}
 
 		_reference = reference;
 		observe(reference);
-		setHidden(target == null);
+		setHidden(hidden || target == null);
 
+		boolean withheld = hidden && _overlay != null;
+		if (withheld) {
+			setWithheld(true);
+		}
 		for (FormModelListener listener : new ArrayList<>(_listeners)) {
 			listener.onFormStateChanged(this);
+		}
+		if (!withheld) {
+			// Only now that the content shows the current values.
+			setWithheld(false);
 		}
 	}
 
@@ -473,7 +512,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	@Override
 	public boolean isDirty() {
-		return _editMode && _overlay != null && _base != null && _base.tValid() && _overlay.isDirty();
+		return _overlay != null && _base != null && _base.tValid() && _overlay.isDirty();
 	}
 
 	@Override
@@ -484,6 +523,12 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		_parent.removeFormModelListener(this);
 		_form.unregisterParticipant(this);
 		dropOverlay();
+		if (_withheld) {
+			// Content that is displayed is disposed as part of the state.
+			for (ReactControl child : _content) {
+				child.cleanupTree();
+			}
+		}
 		super.onCleanup();
 	}
 

@@ -192,6 +192,7 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 		// The edit of the dialog is held by the level it edits on, it locks nothing itself.
 		FormControl form = new FormControl(dialogContext, object, null, NoTokenHandling.INSTANCE);
 		form.setLayout(FORM_COLUMNS, LabelPosition.AUTO);
+		form.setModelScope(dialogContext.getModelScope());
 		setup.accept(form);
 
 		ViewContext formContext =

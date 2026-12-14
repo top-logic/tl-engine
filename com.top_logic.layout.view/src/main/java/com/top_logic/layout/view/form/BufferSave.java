@@ -317,6 +317,14 @@ public class BufferSave {
 	}
 
 	/**
+	 * The overlays a {@link #save(List) save} of the given buffers reaches: the overlays among them
+	 * and those in their compositions.
+	 */
+	static List<TLObjectOverlay> reachedOverlays(List<? extends TLObject> buffers) {
+		return new BufferSave().reach(buffers, null, null)._overlays;
+	}
+
+	/**
 	 * Ensures that the current user may delete each part that {@link #write(Reach)} deletes: each
 	 * part that a changed composition of an existing object no longer holds.
 	 *

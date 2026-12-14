@@ -89,7 +89,11 @@
 						/>
 					</class>
 					<class name="TestViewModelAccess:Task">
-						<!-- The responsible of a project may do everything with its tasks. -->
+						<!-- The responsible of a project may do everything with its tasks, the viewer may read the open ones. -->
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Viewer"
+						/>
 						<grant
 							operation="Read"
 							roles="TestViewModelAccess.Responsible"
@@ -327,6 +331,24 @@
 							roles="TestViewModelAccess.Responsible,TestViewModelAccess.Viewer"
 						/>
 					</part>
+					<part name="TestViewModelAccess:Project#openTasks">
+						<!-- The viewer of the project may change the set of open tasks, but neither create nor delete one. -->
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Responsible,TestViewModelAccess.Viewer"
+						/>
+					</part>
+					<part name="TestViewModelAccess:Project#closedTasks">
+						<!-- The same rights as on the open tasks, but the viewer does not see them. -->
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Responsible"
+						/>
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Responsible,TestViewModelAccess.Viewer"
+						/>
+					</part>
 					<part name="TestViewModelAccess:Project#rating">
 						<!-- Only the viewer of the project may rate it. -->
 						<grant
@@ -470,6 +492,40 @@
 							<path>
 								<step
 									attribute="TestViewModelAccess:Project#tasks"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="TestViewModelAccess_OpenTask_Responsible"
+							meta-element="TestViewModelAccess:Task"
+							role="TestViewModelAccess.Responsible"
+						>
+							<path>
+								<step
+									attribute="TestViewModelAccess:Project#openTasks"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="TestViewModelAccess_ClosedTask_Responsible"
+							meta-element="TestViewModelAccess:Task"
+							role="TestViewModelAccess.Responsible"
+						>
+							<path>
+								<step
+									attribute="TestViewModelAccess:Project#closedTasks"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<!-- The viewer of a project is viewer of its open tasks, which he may read. -->
+						<inheritance-rule id="TestViewModelAccess_OpenTask_Viewer"
+							meta-element="TestViewModelAccess:Task"
+							role="TestViewModelAccess.Viewer"
+						>
+							<path>
+								<step
+									attribute="TestViewModelAccess:Project#openTasks"
 									inverse="true"
 								/>
 							</path>

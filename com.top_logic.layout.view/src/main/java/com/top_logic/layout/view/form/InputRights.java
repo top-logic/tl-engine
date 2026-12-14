@@ -1,0 +1,306 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.layout.view.form;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLFormObjectBase;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.security.DeleteRight;
+import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.util.TLContext;
+
+/**
+ * The rights of the user on the inputs the buffers of a {@link RowSetEditSession} hold: the changed
+ * attributes of the rows and of the objects in their compositions, the objects added to a row set
+ * and those removed from it.
+ *
+ * <p>
+ * The right is asked for when an input is made, and again by a {@link #recheck(BooleanSupplier)}
+ * after a commit that may have changed the rights. An input the user was allowed to make and may
+ * not save any longer is dropped. An input that was refused from the start - the value a script has
+ * written into an attribute the user may not write, say - stays, and the save refuses it.
+ * </p>
+ *
+ * <p>
+ * The values of a new object are no inputs with a right of their own: the user needs the right to
+ * create the object, see {@link BufferSave}.
+ * </p>
+ */
+final class InputRights {
+
+	/**
+	 * Whether the user may save an input, by the object holding it and by what was changed: the
+	 * attribute written, or the object added or removed.
+	 */
+	private Map<TLObject, Map<Object, Boolean>> _known = new IdentityHashMap<>();
+
+	/** The rights found by the running {@link #recheck(BooleanSupplier)}, {@code null} while none runs. */
+	private Map<TLObject, Map<Object, Boolean>> _rechecked;
+
+	/**
+	 * Whether a {@link #recheck(BooleanSupplier)} is running.
+	 */
+	boolean isRechecking() {
+		return _rechecked != null;
+	}
+
+	/**
+	 * Runs a check that asks for the right of each input again. Outside, only the rights of inputs
+	 * not seen before are asked for.
+	 *
+	 * @param check
+	 *        Checks all inputs, and tells whether one was dropped.
+	 */
+	boolean recheck(BooleanSupplier check) {
+		_rechecked = new IdentityHashMap<>();
+		try {
+			return check.getAsBoolean();
+		} finally {
+			_known = _rechecked;
+			_rechecked = null;
+		}
+	}
+
+	/**
+	 * Forgets all inputs.
+	 */
+	void clear() {
+		_known.clear();
+	}
+
+	/**
+	 * Checks the inputs in the given buffers and the buffers in their compositions, and drops those
+	 * the user may not save any longer.
+	 *
+	 * @param buffers
+	 *        The buffers to check.
+	 * @param rejected
+	 *        Receives the new objects taken out of a composition.
+	 * @return Whether an input was dropped.
+	 */
+	boolean checkBuffers(List<? extends TLObject> buffers, Collection<? super TLObject> rejected) {
+		boolean dropped = false;
+		for (TLObjectOverlay overlay : BufferSave.reachedOverlays(buffers)) {
+			TLObject stored = TLFormObjectBase.editedObject(overlay);
+			if (stored == null || stored.tTransient() || !stored.tValid()) {
+				continue;
+			}
+			for (TLStructuredTypePart part : overlay.getChangedParts()) {
+				if (part instanceof TLReference reference && reference.isComposite()) {
+					dropped |= checkParts(overlay, stored, reference, rejected);
+				} else if (AttributeModeTracker.holdsInput(overlay, part)
+					&& isLost(overlay, part, () -> isWritable(overlay, part))) {
+					AttributeModeTracker.dropInput(overlay, part);
+					dropped = true;
+				}
+			}
+		}
+		return dropped;
+	}
+
+	private boolean checkParts(TLObjectOverlay overlay, TLObject stored, TLReference composition,
+			Collection<? super TLObject> rejected) {
+		Object value = overlay.tValue(composition);
+		List<TLObject> parts = objects(value);
+		List<TLObject> permitted =
+			checkMembers(overlay, composition, objects(overlay.getBaseValue(composition)), parts,
+				type -> ModelAccessRights.getInstance().isAllowedCreate(TLContext.currentUser(), stored, composition, type),
+				true);
+		if (permitted == null) {
+			return false;
+		}
+		for (TLObject part : parts) {
+			TLObject object = TLFormObjectBase.editedObject(part);
+			if (object.tTransient() && !permitted.contains(part)) {
+				rejected.add(object);
+			}
+		}
+		if (composition.isMultiple()) {
+			overlay.tUpdate(composition, value instanceof Set<?> ? new LinkedHashSet<>(permitted) : permitted);
+		} else {
+			// A part that may not be deleted comes before the one replacing it.
+			overlay.tUpdate(composition, permitted.isEmpty() ? null : permitted.get(0));
+		}
+		return true;
+	}
+
+	/**
+	 * Checks the objects added to and removed from a set of objects.
+	 *
+	 * @param holder
+	 *        The object holding the set.
+	 * @param part
+	 *        The attribute holding the set, {@code null} for none.
+	 * @param original
+	 *        The objects without any input.
+	 * @param current
+	 *        The objects as they are edited.
+	 * @param creatable
+	 *        Whether the user may create an object of a type in the set.
+	 * @param deletes
+	 *        Whether the save deletes an object removed from the set.
+	 * @return The objects without the changes the user may not save any longer, {@code null} if there
+	 *         is no such change. A change within an object is kept, and not checked.
+	 */
+	List<TLObject> checkMembers(TLObject holder, TLStructuredTypePart part, List<TLObject> original,
+			List<TLObject> current, Predicate<TLClass> creatable, boolean deletes) {
+		if (editedObjects(original).equals(editedObjects(current))) {
+			return null;
+		}
+		Map<TLObject, TLObject> currentByObject = new HashMap<>();
+		for (TLObject member : current) {
+			currentByObject.put(TLFormObjectBase.editedObject(member), member);
+		}
+		if (part != null && isLost(holder, part, () -> isWritable(holder, part))) {
+			List<TLObject> result = new ArrayList<>(original.size());
+			for (TLObject member : original) {
+				result.add(currentByObject.getOrDefault(TLFormObjectBase.editedObject(member), member));
+			}
+			return result;
+		}
+
+		Set<TLObject> notCreatable = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (TLObject member : current) {
+			TLObject object = TLFormObjectBase.editedObject(member);
+			if (object.tTransient() && isLost(holder, object, () -> creatable.test((TLClass) object.tType()))) {
+				notCreatable.add(object);
+			}
+		}
+		Set<TLObject> notDeletable = new HashSet<>();
+		// Removed on their own, so not coming back with a container that does.
+		Set<TLObject> deletable = new HashSet<>();
+		if (deletes) {
+			Set<TLObject> removed = new HashSet<>();
+			for (TLObject member : original) {
+				TLObject object = TLFormObjectBase.editedObject(member);
+				if (!currentByObject.containsKey(object) && object.tValid() && !object.tTransient()) {
+					removed.add(object);
+				}
+			}
+			for (TLObject object : removed) {
+				// A part removed together with its container is deleted with it without being checked
+				// itself.
+				if (isKnown(holder, object) || !isPartOf(object, removed)) {
+					if (isLost(holder, object, () -> DeleteRight.mayDelete(object))) {
+						notDeletable.add(object);
+					} else {
+						deletable.add(object);
+					}
+				}
+			}
+		}
+		if (notCreatable.isEmpty() && notDeletable.isEmpty()) {
+			return null;
+		}
+
+		List<TLObject> result = new ArrayList<>(current);
+		result.removeIf(member -> isIn(TLFormObjectBase.editedObject(member), notCreatable));
+		// An object comes back behind the one that originally preceded it.
+		int index = 0;
+		for (TLObject member : original) {
+			TLObject object = TLFormObjectBase.editedObject(member);
+			TLObject present = currentByObject.get(object);
+			if (present != null) {
+				index = result.indexOf(present) + 1;
+			} else if (comesBack(object, notDeletable, deletable)) {
+				result.add(index++, member);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Whether the user was allowed to make the given input and may not save it any longer.
+	 */
+	private boolean isLost(TLObject holder, Object input, BooleanSupplier right) {
+		Map<Object, Boolean> known = _known.get(holder);
+		Boolean before = known == null ? null : known.get(input);
+		if (before != null && !isRechecking()) {
+			return false;
+		}
+		boolean granted = right.getAsBoolean();
+		(isRechecking() ? _rechecked : _known).computeIfAbsent(holder, x -> new HashMap<>()).put(input,
+			Boolean.valueOf(granted));
+		return !granted && Boolean.TRUE.equals(before);
+	}
+
+	private boolean isKnown(TLObject holder, Object input) {
+		Map<Object, Boolean> known = _known.get(holder);
+		return known != null && known.containsKey(input);
+	}
+
+	private static boolean isWritable(TLObject object, TLStructuredTypePart part) {
+		return AttributeModeTracker.isWritable(object, part);
+	}
+
+	/**
+	 * Whether the innermost of the given object and its containers whose removal was checked may not
+	 * be deleted.
+	 */
+	private static boolean comesBack(TLObject object, Set<TLObject> notDeletable, Set<TLObject> deletable) {
+		for (TLObject ancestor = object; ancestor != null; ancestor = ancestor.tContainer()) {
+			TLObject checked = TLFormObjectBase.editedObject(ancestor);
+			if (notDeletable.contains(checked)) {
+				return true;
+			}
+			if (deletable.contains(checked)) {
+				return false;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isIn(TLObject object, Set<TLObject> objects) {
+		return objects.contains(object) || isPartOf(object, objects);
+	}
+
+	/**
+	 * Whether one of the containers of the given object, at any depth, is one of the given objects.
+	 */
+	private static boolean isPartOf(TLObject object, Set<TLObject> containers) {
+		if (containers.isEmpty()) {
+			return false;
+		}
+		for (TLObject container = object.tContainer(); container != null; container = container.tContainer()) {
+			if (containers.contains(TLFormObjectBase.editedObject(container))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static List<TLObject> editedObjects(List<TLObject> members) {
+		return members.stream().map(TLFormObjectBase::editedObject).toList();
+	}
+
+	private static List<TLObject> objects(Object value) {
+		List<TLObject> result = new ArrayList<>();
+		if (value instanceof Collection<?> collection) {
+			for (Object element : collection) {
+				result.add((TLObject) element);
+			}
+		} else if (value != null) {
+			result.add((TLObject) value);
+		}
+		return result;
+	}
+
+}

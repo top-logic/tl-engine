@@ -2371,6 +2371,37 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		}
 	}
 
+	/**
+	 * Takes the decisions about the edit of the displayed rows again and builds the cells of a row
+	 * again where one of them turns out differently: its cells are edited or displayed, and it can be
+	 * removed or not, as the rights of the user allow now.
+	 *
+	 * <p>
+	 * The decisions about a row without cells are dropped, they are taken when its cells are built.
+	 * </p>
+	 */
+	@Override
+	protected void rightsChecked() {
+		if (_tableControl == null || !isEditing()) {
+			return;
+		}
+		Set<Object> displayed = _tableControl.rowsWithCells();
+		_editDecisions.keySet().removeIf(row -> !displayed.contains(_arrangement.key(row)));
+		List<TLObject> changed = new ArrayList<>();
+		for (Map.Entry<TLObject, EditDecisions> entry : new ArrayList<>(_editDecisions.entrySet())) {
+			TLObject row = entry.getKey();
+			session().updateCellRights(row);
+			if (entry.getValue().changed()) {
+				changed.add(row);
+			}
+		}
+		if (!changed.isEmpty()) {
+			invalidateRows(changed);
+		}
+		_addRowCommand.fireStateChanged();
+		_removeSelectedRowsCommand.fireStateChanged();
+	}
+
 	private void addDependentRows(TLObject row, TLStructuredTypePart part) {
 		Pointer changed = Pointer.create(editedObject(row), part);
 		for (Map.Entry<TLObject, Set<Pointer>> entry : _cellDependencies.entrySet()) {

@@ -18,7 +18,6 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ModeSelector;
-import com.top_logic.util.error.TopLogicException;
 
 /**
  * Base class for form controls that display and edit a set of row objects inline.
@@ -116,6 +115,11 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	private RowSetEditSession _withheldSession;
 
 	/**
+	 * Whether the presentation of a session this control does not own lets the rows be changed.
+	 */
+	private boolean _builtEditable;
+
+	/**
 	 * The display mode of the bound attribute, {@code null} for a control displaying a session it
 	 * does not own.
 	 */
@@ -145,6 +149,15 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 		@Override
 		public void onValueWritten(RowSetEditSession session, TLObject buffer, TLStructuredTypePart part) {
 			valueWritten(buffer, part);
+		}
+
+		@Override
+		public void onRightsChecked(RowSetEditSession session) {
+			if (!_ownsSession && session.isEditable() != _builtEditable) {
+				build(session.currentRows(), session.isEditable());
+			} else {
+				rightsChecked();
+			}
 		}
 
 	};
@@ -273,7 +286,7 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	public void init() {
 		if (!_ownsSession) {
 			_session.addListener(_sessionListener);
-			buildContent(_session.currentRows(), _session.isRunning() && _session.isEditable());
+			build(_session.currentRows(), _session.isRunning() && _session.isEditable());
 			updateCompositionErrorDisplay();
 			return;
 		}
@@ -287,6 +300,11 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 			return;
 		}
 		display(currentObject, _formModel.isEditMode());
+	}
+
+	private void build(List<? extends TLObject> rows, boolean editable) {
+		_builtEditable = editable;
+		buildContent(rows, editable);
 	}
 
 	/**
@@ -416,6 +434,7 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 * of the bound attribute.
 	 */
 	private void display(TLObject currentObject, boolean editMode) {
+		RowSetEditSession session = currentSession(currentObject);
 		TLStructuredTypePart part = compositionPart();
 		if (part == null) {
 			// No attribute whose mode applies, e.g. a query binding.
@@ -423,27 +442,51 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 			_modeTracker.forgetRights();
 		} else if (!_modeTracker.checkDisplayable(currentObject, part)) {
 			// No row of an attribute that must not be shown may reach the client.
-			_modeTracker.detach();
-			endSession();
-			updateHidden(true);
-			buildContent(List.of(), false);
+			if (session != null) {
+				withholdSession();
+			} else {
+				endSession();
+				hideRows();
+			}
 			return;
 		} else {
 			_modeTracker.attach(part);
 		}
 
-		if (editMode) {
-			enterEditMode();
+		if (session != null) {
+			continueSession(applyMode());
+		} else if (editMode) {
+			endSession();
+			startSession(applyMode());
 		} else {
 			exitEditMode(currentObject);
 		}
 	}
 
-	private void enterEditMode() {
-		// End a previous session (e.g. after executeApply resets the form's edit session).
-		endSession();
+	/**
+	 * The session this control owns, displayed or {@link #_withheldSession withheld}, as long as it
+	 * edits the given object in the edit session the form has now; {@code null} otherwise.
+	 *
+	 * <p>
+	 * Such a session goes on with the changes of its rows, also while the {@link FormModel} of this
+	 * control is not in edit mode, because the part of the form it stands for may not be changed.
+	 * </p>
+	 */
+	private RowSetEditSession currentSession(TLObject currentObject) {
+		RowSetEditSession session = _session != null ? _session : _withheldSession;
+		return session != null && session.isEditing(currentObject) ? session : null;
+	}
 
-		startSession(applyMode());
+	/**
+	 * Displays the rows of the {@link #currentSession(TLObject) current session}, which are kept as
+	 * they are.
+	 */
+	private void continueSession(boolean editable) {
+		boolean resumed = resumeSession();
+		if (resumed || _session.isEditable() != editable) {
+			_session.setEditable(editable);
+			buildContent(_session.currentRows(), editable);
+		}
 	}
 
 	/**
@@ -516,10 +559,9 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 * </p>
 	 *
 	 * <p>
-	 * While the user may not read the rows, the session is {@link #withholdSession() withheld}, unless
-	 * it holds an input the user may not save. An input in rows displayed view only that the user may
-	 * not write any longer is dropped as well, see {@link RowSetEditSession#dropForbiddenInput()}: the
-	 * user could neither save nor take it back.
+	 * While the user may not read the rows, the session is {@link #withholdSession() withheld}. The
+	 * session itself drops the inputs the user may not save any longer, see
+	 * {@link RowSetEditSession.Listener#onRightsChecked(RowSetEditSession)}.
 	 * </p>
 	 */
 	private void onModeDependencyChanged() {
@@ -532,90 +574,62 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 			return;
 		}
 		boolean displayed = _modeTracker.getPart() != null;
-		if (!_modeTracker.checkDisplayable(object, part)) {
-			if (displayed) {
-				withholdSession();
-			}
-			dropWithheldInput(object, part);
+		if (displayed && currentSession(object) == null && _modeTracker.checkDisplayable(object, part)) {
+			// The stored rows stay as they are displayed.
+			applyMode();
 			return;
 		}
-		if (!displayed && _withheldSession == null) {
+		if (displayed || _modeTracker.checkDisplayable(object, part)) {
 			display(object, _formModel.isEditMode());
-			return;
-		}
-		boolean resumed = resumeSession(part);
-		boolean editable = applyMode();
-		RowSetEditSession session = _session;
-		if (session == null || !session.isRunning()) {
-			return;
-		}
-		if (session.isDirty() && !AttributeModeTracker.isWritable(object, part)) {
-			session.dropForbiddenInput();
-		}
-		if (resumed || session.isEditable() != editable) {
-			session.setEditable(editable);
-			buildContent(session.currentRows(), editable);
 		}
 	}
 
 	/**
-	 * Ends the {@link #_withheldSession} with its input, if the user may not save it.
-	 */
-	private void dropWithheldInput(TLObject object, TLStructuredTypePart part) {
-		if (_withheldSession == null || maySave(_withheldSession, object, part)) {
-			return;
-		}
-		endSession();
-		if (object instanceof TLObjectOverlay overlay) {
-			AttributeModeTracker.dropInput(overlay, part);
-		}
-	}
-
-	private static boolean maySave(RowSetEditSession session, TLObject object, TLStructuredTypePart part) {
-		if (object instanceof TLObjectOverlay overlay && overlay.isModified(part)
-			&& !AttributeModeTracker.isWritable(object, part)) {
-			return false;
-		}
-		try {
-			session.checkApplyState();
-			return true;
-		} catch (TopLogicException ex) {
-			// The refusal a save would report.
-			return false;
-		}
-	}
-
-	/**
-	 * Displays no rows, as the user may not read them any longer. A running session goes on without
-	 * being displayed.
+	 * Displays no rows, as the user may not read them any longer. The running session goes on
+	 * without being displayed.
 	 */
 	private void withholdSession() {
-		_modeTracker.detach();
-		if (_session != null) {
-			_session.removeListener(_sessionListener);
-			_withheldSession = _session;
-			_session = null;
-			updateCompositionErrorDisplay();
+		if (_session == null) {
+			// Withheld already.
+			return;
 		}
+		_session.removeListener(_sessionListener);
+		_withheldSession = _session;
+		_session = null;
+		updateCompositionErrorDisplay();
+		hideRows();
+	}
+
+	private void hideRows() {
+		_modeTracker.detach();
 		updateHidden(true);
 		buildContent(List.of(), false);
 	}
 
 	/**
-	 * Displays the {@link #_withheldSession} again, if there is one.
+	 * Takes the {@link #_withheldSession} as the displayed one again, if there is one.
 	 *
 	 * @return Whether the presentation of the rows has to be built.
 	 */
-	private boolean resumeSession(TLStructuredTypePart part) {
+	private boolean resumeSession() {
 		if (_withheldSession == null) {
 			return false;
 		}
-		_modeTracker.attach(part);
 		_session = _withheldSession;
 		_withheldSession = null;
 		_session.addListener(_sessionListener);
 		updateCompositionErrorDisplay();
 		return true;
+	}
+
+	/**
+	 * Called after the rights of the user on the rows were checked again, so that a presentation can
+	 * offer what the user may do now.
+	 *
+	 * @see RowSetEditSession.Listener#onRightsChecked(RowSetEditSession)
+	 */
+	protected void rightsChecked() {
+		// Hook for subclasses.
 	}
 
 	/**

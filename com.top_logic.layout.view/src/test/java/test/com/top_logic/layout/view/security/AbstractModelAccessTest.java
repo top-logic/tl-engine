@@ -88,6 +88,13 @@ import com.top_logic.util.error.TopLogicException;
  * <code>hiddenMilestones</code> is hidden, <code>fixedMilestones</code> read-only,
  * <code>laterMilestones</code> hidden on creation, and <code>approvedMilestones</code> is hidden by
  * a dynamic visibility while the project is not {@value #APPROVED}.</li>
+ * <li>The set of the tasks in the compositions <code>openTasks</code> and <code>closedTasks</code>
+ * of a project may be changed by {@value #ROLE_RESPONSIBLE} and {@value #ROLE_VIEWER}, while only
+ * {@value #ROLE_RESPONSIBLE} may create and delete a task; <code>closedTasks</code> are read by
+ * {@value #ROLE_RESPONSIBLE} only. The compositions <code>ownCategories</code> and
+ * <code>viewedCategories</code> (with an attribute view) have the rights of the project, and the
+ * reference <code>approvedSponsor</code> has the dynamic visibility of
+ * <code>approvedMilestones</code>.</li>
  * <li>{@value #REMARK}: a type whose access parent is computed by a script, so that the types of its
  * access parents are not known statically.</li>
  * <li><code>Report</code>: the type of the compositions <code>reports</code> of a project and of a

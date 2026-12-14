@@ -160,6 +160,18 @@ public class RowSetEditSession implements FormParticipant {
 			// No reaction by default.
 		}
 
+		/**
+		 * Called after a commit that may have changed the rights of the user, when the inputs the
+		 * user may not save any longer were dropped: whether a row can be removed, a cell of it
+		 * edited, or a row added may have a different answer.
+		 *
+		 * @param session
+		 *        The session whose rights were checked.
+		 */
+		default void onRightsChecked(RowSetEditSession session) {
+			// No reaction by default.
+		}
+
 	}
 
 	private final RowSetOwner _owner;
@@ -206,6 +218,18 @@ public class RowSetEditSession implements FormParticipant {
 	private final List<Listener> _listeners = new CopyOnWriteArrayList<>();
 
 	private boolean _editable = true;
+
+	/**
+	 * Whether the rows may be changed as long as the user may write the attribute of the
+	 * {@link #owner()} holding them: those of a {@link #isNested() nested} session started editable.
+	 */
+	private boolean _followsOwner;
+
+	/** The rights of the user on the inputs of this session, see {@link #recheckRights()}. */
+	private final InputRights _inputRights = new InputRights();
+
+	/** Ends the checks of the form calling {@link #recheckRights()}, {@code null} while there are none. */
+	private Runnable _unfollowRights;
 
 	private CompositionFieldModel _fieldModel;
 
@@ -266,6 +290,9 @@ public class RowSetEditSession implements FormParticipant {
 	 * {@link #visibleErrors()}.
 	 */
 	private final Map<String, ResKey> _columnLabels = new HashMap<>();
+
+	/** How the cells with a field model are edited, by column name. */
+	private final Map<String, CellEditing> _cellEditings = new HashMap<>();
 
 	/**
 	 * Creates a {@link RowSetEditSession}.
@@ -526,6 +553,12 @@ public class RowSetEditSession implements FormParticipant {
 
 		// Reflect constraints of the bound attribute itself in the field model and display.
 		wireRowSetValidation();
+
+		_followsOwner = isNested() && _editable && _binding.getBoundPart() != null;
+		FormControl form = _owner.form();
+		if (form != null) {
+			_unfollowRights = form.followRights(this::recheckRights);
+		}
 	}
 
 	/**
@@ -851,6 +884,12 @@ public class RowSetEditSession implements FormParticipant {
 	 * </p>
 	 */
 	public void end() {
+		if (_unfollowRights != null) {
+			_unfollowRights.run();
+			_unfollowRights = null;
+		}
+		_inputRights.clear();
+
 		// Remove validation listeners and row overlays from the model they were registered on
 		// (which may differ from the current model after the form set up a fresh edit session).
 		if (_validationModel != null) {
@@ -955,6 +994,10 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	private void fireValueWritten(TLObject buffer, TLStructuredTypePart part) {
+		if (_unfollowRights != null && !_inputRights.isRechecking() && buffer != _observedOwner) {
+			// The right the value is written with.
+			_inputRights.checkBuffers(List.of(buffer), new ArrayList<>());
+		}
 		for (Listener listener : new ArrayList<>(_listeners)) {
 			listener.onValueWritten(this, buffer, part);
 		}
@@ -1850,44 +1893,163 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
-	 * Drops the input the user may not write, after the right to change the set of rows was lost:
-	 * the rows are again those the session started with, and the change of an attribute of a row is
-	 * discarded where the user may not write that attribute. The changes the user may write stay in
-	 * the session and are saved.
+	 * Checks the rights of the user on the rows and the inputs in them after a commit that may have
+	 * changed them.
+	 *
+	 * <p>
+	 * An input the user was allowed to make and may not save any longer is dropped, see
+	 * {@link InputRights}; every other input stays. A session committed into the level of its owner
+	 * lets its rows be changed only while the user may write the attribute holding them. The
+	 * {@link Listener#onRightsChecked(RowSetEditSession) listeners} learn about the check, also
+	 * when no input was dropped.
+	 * </p>
+	 *
+	 * @return Whether an input was dropped.
 	 */
-	void dropForbiddenInput() {
+	private boolean recheckRights() {
 		if (_fieldModel == null) {
+			return false;
+		}
+		if (_followsOwner) {
+			_editable = AttributeModeTracker.isWritable(_owner.object(), _binding.getBoundPart());
+		}
+		boolean dropped = _inputRights.recheck(this::dropForbiddenInput);
+		// Dropping an input may have made a value listener write another value.
+		recordMembership();
+		_inputRights.checkBuffers(storedBuffers(), new ArrayList<>());
+
+		for (CompositionRowModel row : _rowModels) {
+			// An error in a cell that cannot be edited any longer could not be corrected.
+			if (row.getColumnModels().values().stream().anyMatch(BoundFieldModel::hasError)) {
+				updateCellRights(row.getRowObject());
+			}
+		}
+		for (Listener listener : new ArrayList<>(_listeners)) {
+			listener.onRightsChecked(this);
+		}
+		return dropped;
+	}
+
+	/**
+	 * Drops the inputs the user may not save any longer.
+	 *
+	 * @return Whether there was one.
+	 */
+	private boolean dropForbiddenInput() {
+		// A row that comes back brings its input with it.
+		List<TLObject> buffers = new ArrayList<>(_fieldModel.getOriginalList());
+		buffers.removeAll(_fieldModel.getCurrentList());
+		buffers.addAll(storedBuffers());
+
+		boolean dropped = checkMembership();
+		Set<TLObject> rejected = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (TLObject buffer : buffers) {
+			if (_inputRights.checkBuffers(List.of(buffer), rejected)) {
+				dropped = true;
+				inputDropped(buffer);
+			}
+		}
+		if (!rejected.isEmpty()) {
+			// A new row that is no part of another row any longer is no row.
+			List<TLObject> rows = new ArrayList<>(_fieldModel.getCurrentList());
+			if (rows.removeIf(row -> rejected.contains(baseObject(row)) || isPartOf(baseObject(row), Set.of(), rejected))) {
+				setRows(rows);
+			}
+		}
+		return dropped;
+	}
+
+	/**
+	 * Takes back the rows added and removed that the user may not save any longer.
+	 */
+	private boolean checkMembership() {
+		if (_owner.isTransient()) {
+			// Created together with the owner.
+			return false;
+		}
+		List<TLObject> permitted = _inputRights.checkMembers(_owner.object(), _binding.getBoundPart(),
+			_fieldModel.getOriginalList(), _fieldModel.getCurrentList(), this::isCreateAllowed,
+			_binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE);
+		if (permitted == null) {
+			return false;
+		}
+		setRows(permitted);
+		return true;
+	}
+
+	/**
+	 * Remembers the rights the rows were added and removed with.
+	 */
+	private void recordMembership() {
+		if (_unfollowRights != null && !_inputRights.isRechecking()) {
+			checkMembership();
+		}
+	}
+
+	/**
+	 * Shows the values of a buffer again after an input in it, or in a buffer in its compositions,
+	 * was dropped.
+	 */
+	private void inputDropped(TLObject buffer) {
+		CompositionRowModel rowModel = findRowModel(buffer);
+		if (rowModel == null) {
 			return;
 		}
-		revertMembership();
-		for (TLObject buffer : storedBuffers()) {
-			if (buffer instanceof TLObjectOverlay overlay) {
-				for (TLStructuredTypePart part : overlay.getChangedParts()) {
-					AttributeModeTracker.dropForbiddenInput(overlay, part);
-				}
+		rowModel.refreshColumnModels();
+		for (Listener listener : new ArrayList<>(_listeners)) {
+			listener.onRowChanged(this, buffer, List.of());
+		}
+	}
+
+	/**
+	 * Adjusts the field models of the cells of the given row to the rights of the user: the model of
+	 * a cell that cannot be edited any longer is disposed, with an error it has, any other one
+	 * {@link CellEditing#updateRights(Object, BoundFieldModel) follows the rights}.
+	 */
+	void updateCellRights(TLObject row) {
+		CompositionRowModel rowModel = findRowModel(row);
+		if (rowModel == null) {
+			return;
+		}
+		for (String column : new ArrayList<>(rowModel.getColumnModels().keySet())) {
+			CellEditing editing = _cellEditings.get(column);
+			if (editing.canEdit(row)) {
+				editing.updateRights(row, rowModel.getColumnModel(column));
+			} else {
+				rowModel.getColumnModels().remove(column).dispose();
 			}
 		}
 	}
 
 	/**
-	 * Takes back every row added and every row removed since the session started.
+	 * Whether this session still edits the given owner: it is {@link #isRunning() running} within
+	 * the edit session its form has now.
 	 */
-	private void revertMembership() {
-		List<TLObject> originalRows = _fieldModel.getOriginalList();
-		if (originalRows.equals(_fieldModel.getCurrentList())) {
-			return;
-		}
+	boolean isEditing(TLObject ownerObject) {
+		return _fieldModel != null && _observedOwner != null && _observedOwner == ownerObject
+			&& _validationModel != null && _validationModel == _owner.validationModel();
+	}
+
+	/**
+	 * Makes the given rows the rows of this session: rows it has now, and rows it had at the start,
+	 * which come back as they were edited.
+	 */
+	private void setRows(List<TLObject> rows) {
 		Map<TLObject, CompositionRowModel> models = new IdentityHashMap<>();
 		for (CompositionRowModel rowModel : _rowModels) {
 			models.put(rowModel.getRowObject(), rowModel);
 		}
 		_rowModels.clear();
-		for (TLObject row : originalRows) {
+		for (TLObject row : rows) {
 			CompositionRowModel rowModel = models.remove(row);
-			_rowModels.add(rowModel != null ? rowModel : observeRow((TLObjectOverlay) row));
+			if (rowModel == null) {
+				rowModel = observeRow((TLObjectOverlay) row);
+				_removedObjects.remove(baseObject(row));
+				_removedNewObjects.remove(baseObject(row));
+			}
+			_rowModels.add(rowModel);
 		}
-		_removedObjects.clear();
-		_fieldModel.setValue(originalRows);
+		_fieldModel.setValue(rows);
 		Set<TLObject> added = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (CompositionRowModel addedRow : models.values()) {
 			dropRowModel(addedRow);
@@ -1899,7 +2061,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (!added.isEmpty()) {
 			dropFromBuffers(added);
 		}
-		membershipChanged(originalRows);
+		membershipChanged(rows);
 	}
 
 	/**
@@ -2037,6 +2199,7 @@ public class RowSetEditSession implements FormParticipant {
 		}
 
 		_owner.updateDirtyState();
+		recordMembership();
 
 		for (Listener listener : _listeners) {
 			listener.onRowsChanged(this);
@@ -2075,7 +2238,11 @@ public class RowSetEditSession implements FormParticipant {
 		String columnName = column.name();
 		_columnLabels.put(columnName, column.label());
 		BoundFieldModel cellFieldModel = rowModel.getColumnModel(columnName);
-		if (cellFieldModel == null) {
+		_cellEditings.put(columnName, editing);
+		if (cellFieldModel != null) {
+			// The rights may have changed while the cell was not displayed.
+			editing.updateRights(row, cellFieldModel);
+		} else {
 			cellFieldModel = editing.createModel(row, _owner, _level);
 			cellFieldModel.setEditable(true);
 			rowModel.putColumnModel(columnName, cellFieldModel);

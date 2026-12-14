@@ -125,6 +125,45 @@
 							ordered="true"
 							type="Task"
 						/>
+						<reference name="openTasks"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Task"
+						/>
+						<reference name="closedTasks"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Task"
+						/>
+						<reference name="ownCategories"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Category"
+						/>
+						<reference name="viewedCategories"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Category"
+						>
+							<annotations>
+								<attribute-view view="test/attribute-view/viewed-categories.view.xml"/>
+							</annotations>
+						</reference>
+						<reference name="approvedSponsor"
+							type="Category"
+						>
+							<annotations>
+								<dynamic-visibility>
+									<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+										function="p -> if($p.get(`TestViewModelAccess:Project#approved`), &quot;default&quot;, &quot;hidden&quot;)"
+									/>
+								</dynamic-visibility>
+							</annotations>
+						</reference>
 						<reference name="mainTask"
 							type="Task"
 						/>

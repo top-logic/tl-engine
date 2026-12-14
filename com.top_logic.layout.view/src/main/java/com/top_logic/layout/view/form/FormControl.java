@@ -8,6 +8,7 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.StringServices;
@@ -184,11 +185,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 */
 	private Registration _modelRegistration = Registration.NONE;
 
-	/**
-	 * The displays of attributes in this form whose rights are followed, see
-	 * {@link #followRights(AttributeModeTracker)}.
-	 */
-	private final List<AttributeModeTracker> _rightsFollowers = new ArrayList<>();
+	/** The checks run after each commit, see {@link #followRights(BooleanSupplier)}. */
+	private final List<BooleanSupplier> _rightsFollowers = new ArrayList<>();
 
 	/** Calls {@link #recheckRights()} after each commit, while this form is displayed. */
 	private final AnyChangeObserver _rightsObserver = new AnyChangeObserver(this::recheckRights);
@@ -411,6 +409,11 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	@Override
 	public FormControl getFormControl() {
+		return this;
+	}
+
+	@Override
+	public FormControl getCommandForm() {
 		return this;
 	}
 
@@ -736,8 +739,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Makes this form check the rights a display of an attribute depends on after each commit, see
-	 * {@link AttributeModeTracker#recheckRights()}.
+	 * Makes this form check the rights a part of it depends on after each commit: those of the
+	 * display of an attribute, see {@link AttributeModeTracker#recheckRights()}, and those of the
+	 * edit of a set of rows, see {@link RowSetEditSession#recheckRights()}.
 	 *
 	 * <p>
 	 * The roles a right is granted by are no attribute values of the displayed object: a change of
@@ -746,16 +750,15 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * displays follow the changed values, so that no value reaches the client that the same commit
 	 * has withdrawn from the user.
 	 * </p>
+	 *
+	 * @param recheck
+	 *        Compares the rights with those known before and reacts to a difference. Tells whether
+	 *        the rights, or an input depending on them, changed.
+	 * @return Ends the checks.
 	 */
-	void followRights(AttributeModeTracker display) {
-		_rightsFollowers.add(display);
-	}
-
-	/**
-	 * Ends what {@link #followRights(AttributeModeTracker)} began.
-	 */
-	void unfollowRights(AttributeModeTracker display) {
-		_rightsFollowers.remove(display);
+	Runnable followRights(BooleanSupplier recheck) {
+		_rightsFollowers.add(recheck);
+		return () -> _rightsFollowers.remove(recheck);
 	}
 
 	/**
@@ -764,10 +767,10 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 */
 	private void recheckRights() {
 		boolean changed = false;
-		for (AttributeModeTracker display : new ArrayList<>(_rightsFollowers)) {
+		for (BooleanSupplier recheck : new ArrayList<>(_rightsFollowers)) {
 			// A display may be disposed by the reaction of the one enclosing it.
-			if (_rightsFollowers.contains(display)) {
-				changed |= display.recheckRights();
+			if (_rightsFollowers.contains(recheck)) {
+				changed |= recheck.getAsBoolean();
 			}
 		}
 		if (changed && _editMode) {

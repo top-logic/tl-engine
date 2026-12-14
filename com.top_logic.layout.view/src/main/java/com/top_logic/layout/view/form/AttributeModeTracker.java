@@ -176,7 +176,7 @@ public class AttributeModeTracker {
 	 * The objects the {@link ModeSelector} reads are observed while the given control is displayed.
 	 * An attribute without a {@link ModeSelector} causes no such observation. The rights are checked
 	 * by the single observation the form has for all its attributes, see
-	 * {@link FormControl#followRights(AttributeModeTracker)}.
+	 * {@link FormControl#followRights(java.util.function.BooleanSupplier)}.
 	 * </p>
 	 *
 	 * @param control
@@ -189,8 +189,7 @@ public class AttributeModeTracker {
 		_observation =
 			new ObservedComputation<>(control, form::getModelScope, () -> _modeSelector != null && _object != null,
 				this::selectMode, () -> true, this::onDynamicMode);
-		form.followRights(this);
-		control.addCleanupAction(() -> form.unfollowRights(this));
+		control.addCleanupAction(form.followRights(this::recheckRights));
 	}
 
 	/**
@@ -254,15 +253,6 @@ public class AttributeModeTracker {
 			dropInput(forbidden, part);
 		}
 		return true;
-	}
-
-	/**
-	 * Drops the input the given overlay holds for the given attribute, unless the user may write it.
-	 */
-	static void dropForbiddenInput(TLObjectOverlay overlay, TLStructuredTypePart part) {
-		if (!isWritable(overlay, part)) {
-			dropInput(overlay, part);
-		}
 	}
 
 	/**

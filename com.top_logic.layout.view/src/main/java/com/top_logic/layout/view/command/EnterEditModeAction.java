@@ -72,11 +72,11 @@ public class EnterEditModeAction implements ViewAction {
 		}
 
 		FormModel formModel = ((ViewContext) context).getFormModel();
-		if (!(formModel instanceof FormControl)) {
+		FormControl form = formModel == null ? null : formModel.getCommandForm();
+		if (form == null) {
 			return input;
 		}
 
-		FormControl form = (FormControl) formModel;
 		if (form.isEditMode()) {
 			return input;
 		}
@@ -116,7 +116,8 @@ public class EnterEditModeAction implements ViewAction {
 
 		@Override
 		public void bind(ViewContext context) {
-			_form = context.getFormModel() instanceof FormControl form ? form : null;
+			FormModel formModel = context.getFormModel();
+			_form = formModel == null ? null : formModel.getCommandForm();
 		}
 
 		/**

@@ -71,7 +71,7 @@ public interface TreeConnectionOperations extends Drawable {
 		double fromY = parent.getLogicalY();
 		double barX = orientation.main(self().getBarPosition());
 		double scale = actualThickness() / 2;
-		double childX = child.getLogicalX() - inset(child.getSymbol()) * scale;
+		double childX = child.getLogicalX() - symbolLength(child);
 		double childY = child.getLogicalY();
 
 		out.beginPath();
@@ -164,14 +164,51 @@ public interface TreeConnectionOperations extends Drawable {
 		throw new IllegalArgumentException("No such position: " + offsetPosition);
 	}
 
-	/** 
-	 * The space to reserve for the symbol along the main axis of the layout.
+	/**
+	 * The length of the drawn symbol of the given connector in front of the anchor, measured along
+	 * the line.
+	 *
+	 * <p>
+	 * At least {@link #symbolLength(TreeConnector)}; longer, if the line is drawn into the symbol.
+	 * </p>
+	 */
+	default double symbolExtent(TreeConnector connector) {
+		return extent(connector.getSymbol()) * (actualThickness() / 2);
+	}
+
+	/**
+	 * The length by which the line of this connection ends before the anchor of the given
+	 * connector, to leave space for the connector's symbol.
+	 */
+	default double symbolLength(TreeConnector connector) {
+		return inset(connector.getSymbol()) * (actualThickness() / 2);
+	}
+
+	/**
+	 * The space to reserve for the symbol along the main axis of the layout, for a connection of
+	 * thickness {@code 2}.
+	 *
+	 * <p>
+	 * The line is drawn up to the tip of an open {@link ConnectorSymbol#ARROW}, no space is
+	 * reserved for it.
+	 * </p>
+	 *
+	 * @see #extent(ConnectorSymbol)
 	 */
 	default double inset(ConnectorSymbol symbol) {
+		return symbol == ConnectorSymbol.ARROW ? 0 : extent(symbol);
+	}
+
+	/**
+	 * The length of the given symbol along the line, as drawn by
+	 * {@link #drawSymbol(SvgWriter, double, double, double, double, ConnectorSymbol, double)} for a
+	 * connection of thickness {@code 2}.
+	 */
+	default double extent(ConnectorSymbol symbol) {
 		switch (symbol) {
 			case NONE:
-			case ARROW:
 				return 0;
+			case ARROW:
 			case CLOSED_ARROW:
 			case FILLED_ARROW:
 				return ARROW_LENGTH;

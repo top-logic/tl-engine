@@ -117,11 +117,9 @@ public class OrderedTreeDropByExpression extends TreeDropTargetByExpression {
 	@Override
 	protected OrderedTreeDropAction record(TreeDropEvent event) {
 		TreeData table = event.getTarget();
-		Object dragSource = event.getSource();
 		TLTreeNode<?> dropPositionParent = getDropPositionParentNode(event);
 		TLTreeNode<?> dropPosition = getDropPositionNode(event);
-		return OrderedTreeDropAction.create(table, dragSource, dropPositionParent, dropPosition,
-			event.getDragDataName());
+		return OrderedTreeDropAction.create(table, event.getDndData(), dropPositionParent, dropPosition);
 	}
 
 	@Override

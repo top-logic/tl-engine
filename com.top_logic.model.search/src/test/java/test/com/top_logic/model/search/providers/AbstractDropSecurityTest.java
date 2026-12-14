@@ -6,7 +6,10 @@
 package test.com.top_logic.model.search.providers;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import junit.framework.Test;
@@ -24,6 +27,7 @@ import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.base.services.simpleajax.RequestLockFactory;
+import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.I18NConstants;
@@ -234,21 +238,26 @@ public abstract class AbstractDropSecurityTest<C extends BoundComponent> extends
 	 * @param configFile
 	 *        Name of the configuration file next to the test class that is loaded additionally
 	 *        (the typed configuration is read from the corresponding {@code .config.xml} file).
+	 * @param additionalModules
+	 *        Services the test requires in addition to those for checking the drop security.
 	 */
-	protected static Test suite(Class<? extends AbstractDropSecurityTest<?>> testClass, String configFile) {
-		Test kbTest = KBSetup.getSingleKBTest(testClass,
-			ServiceTestSetup.createStarterFactoryForModules(getModules(
-				AccessManager.Module.INSTANCE,
-				TLSecurityDeviceManager.Module.INSTANCE,
-				LayoutStorage.Module.INSTANCE,
-				SecurityObjectProviderManager.Module.INSTANCE,
-				BoundHelper.Module.INSTANCE,
-				SecurityComponentCache.Module.INSTANCE,
-				RequestLockFactory.Module.INSTANCE,
-				CommandHandlerFactory.Module.INSTANCE,
-				InitialRolesManager.Module.INSTANCE,
-				SecurityConfigurationService.Module.INSTANCE,
-				CommandApprovalService.Module.INSTANCE)));
+	protected static Test suite(Class<? extends AbstractDropSecurityTest<?>> testClass, String configFile,
+			BasicRuntimeModule<?>... additionalModules) {
+		List<BasicRuntimeModule<?>> modules = new ArrayList<>(List.of(
+			AccessManager.Module.INSTANCE,
+			TLSecurityDeviceManager.Module.INSTANCE,
+			LayoutStorage.Module.INSTANCE,
+			SecurityObjectProviderManager.Module.INSTANCE,
+			BoundHelper.Module.INSTANCE,
+			SecurityComponentCache.Module.INSTANCE,
+			RequestLockFactory.Module.INSTANCE,
+			CommandHandlerFactory.Module.INSTANCE,
+			InitialRolesManager.Module.INSTANCE,
+			SecurityConfigurationService.Module.INSTANCE,
+			CommandApprovalService.Module.INSTANCE));
+		modules.addAll(Arrays.asList(additionalModules));
+		Test kbTest = KBSetup.getSingleKBTest(testClass, ServiceTestSetup
+			.createStarterFactoryForModules(getModules(modules.toArray(new BasicRuntimeModule<?>[modules.size()]))));
 		String configPath = CustomPropertiesDecorator.createFileName(testClass, configFile);
 		return TLTestSetup.createTLTestSetup(TestUtils.doNotMerge(new CustomPropertiesSetup(kbTest, configPath, true)));
 	}

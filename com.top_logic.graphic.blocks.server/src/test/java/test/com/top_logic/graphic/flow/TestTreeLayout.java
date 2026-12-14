@@ -151,19 +151,19 @@ public class TestTreeLayout extends TestCase {
 						/>
 					</g>
 					<path
-						d="M 100.0,12.0 H 80.0 V 12.0 H 60.0"
+						d="M 80.0,12.0 H 100.0"
 						fill="none"
 						stroke="#000000"
 						stroke-width="1.0"
 					/>
 					<path
-						d="M 100.0,56.0 H 80.0 V 12.0 H 60.0"
+						d="M 80.0,56.0 H 100.0"
 						fill="none"
 						stroke="#000000"
 						stroke-width="1.0"
 					/>
 					<path
-						d="M 100.0,100.0 H 80.0 V 12.0 H 60.0"
+						d="M 60.0,12.0 H 80.0 V 100.0 H 100.0"
 						fill="none"
 						stroke="#000000"
 						stroke-width="1.0"
@@ -561,8 +561,8 @@ public class TestTreeLayout extends TestCase {
 		Matcher paths = Pattern.compile("d=\"([^\"]+)\"").matcher(svg);
 		while (paths.find()) {
 			String d = paths.group(1);
-			if (d.contains("L")) {
-				// Node border outline in group-local coordinates.
+			if (d.contains("L") || d.contains("l")) {
+				// Node border outline in group-local coordinates or outline of a symbol.
 				continue;
 			}
 			String[] tokens = d.trim().split("[ ,]+");
@@ -2170,7 +2170,8 @@ public class TestTreeLayout extends TestCase {
 	}
 
 	/**
-	 * The symbol at the parent end is drawn for each connection, also in a sub-grid.
+	 * The symbol at the parent end is drawn for each connection of a different look, also in a
+	 * sub-grid.
 	 */
 	public void testSubGridParentSymbols() throws IOException {
 		for (boolean rowWise : new boolean[] { false, true }) {
@@ -2179,12 +2180,180 @@ public class TestTreeLayout extends TestCase {
 					t._tree.setChildSplitThreshold(threshold).setRowWise(rowWise);
 					t.add("R", null);
 					for (int n = 0; n < 4; n++) {
-						t.add("A" + n, "R").getParent().setSymbol(ConnectorSymbol.FILLED_DIAMOND);
+						TreeConnection connection = t.add("A" + n, "R");
+						connection.setStrokeStyle("#00000" + n);
+						connection.getParent().setSymbol(ConnectorSymbol.FILLED_DIAMOND);
 					}
 				}, DiagramDirection.LTR, null);
 				String svg = writeToFile(diagram(tree._tree), "./target/TestTreeLayout-grid-parent-symbols.svg");
-				// Only the outline of a symbol is a closed path.
-				assertEquals("Symbols with threshold " + threshold, 4, svg.split(" z\"", -1).length - 1);
+				assertEquals("Symbols with threshold " + threshold, 4, symbolCount(svg));
+			}
+		}
+	}
+
+	/**
+	 * Connections of the same look draw the sections and the symbol they share only once, in each
+	 * kind of sub-grid.
+	 */
+	public void testSharedSectionsDrawnOnce() throws IOException {
+		for (DiagramDirection direction : DiagramDirection.values()) {
+			for (boolean rowWise : new boolean[] { false, true }) {
+				for (int threshold : new int[] { 0, 2 }) {
+					DirectionTree tree = DirectionTree.create(t -> {
+						t._tree.setChildSplitThreshold(threshold).setRowWise(rowWise);
+						t.add("R", null);
+						for (int n = 0; n < 6; n++) {
+							t.add("A" + n, "R").getParent().setSymbol(ConnectorSymbol.FILLED_DIAMOND);
+						}
+						// Own sections beside those of the root.
+						t.add("B", "A0");
+						t.add("C", "A0");
+					}, direction, direction);
+					String svg = writeToFile(diagram(tree._tree), "./target/TestTreeLayout-shared-sections.svg");
+					String message = direction + ", threshold " + threshold + ", row-wise " + rowWise;
+					assertEquals(message, 1, symbolCount(svg));
+					assertNoSectionTwice(message, lineSegments(svg));
+
+					TreeConnection connection = tree._tree.getConnections().get(0);
+					double[] dir = physicalDirection(direction);
+					double inset = expectedInset(ConnectorSymbol.FILLED_DIAMOND);
+					double startX = connection.getParent().getX() + dir[0] * inset;
+					double startY = connection.getParent().getY() + dir[1] * inset;
+					int stubs = 0;
+					for (double[] segment : lineSegments(svg)) {
+						if (Math.abs(segment[0] - startX) < 0.01 && Math.abs(segment[1] - startY) < 0.01) {
+							stubs++;
+						}
+					}
+					assertEquals(message, 1, stubs);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Connections whose lines leave the parent at different positions share only a part of the bus.
+	 */
+	public void testSharedBusWithSeparateStubs() throws IOException {
+		DirectionTreeBuilder builder = tree -> {
+			tree.add("R", null, 40, 100);
+			for (int n = 0; n < 5; n++) {
+				tree.add("A" + n, "R", 40, 60).getParent()
+					.setConnectPosition(new double[] { 0.1, 0.9, 0.5, 0.1, 0.5 }[n]);
+			}
+		};
+		assertDecorationSpace("shared-bus", builder);
+
+		DirectionTree tree = DirectionTree.create(builder, DiagramDirection.LTR, null);
+		assertNoSectionTwice("Separate stubs", lineSegments(
+			writeToFile(diagram(tree._tree), "./target/TestTreeLayout-shared-bus.svg")));
+	}
+
+	/**
+	 * A connection of a different look draws its whole line and its symbol, the last connection lies
+	 * on top.
+	 */
+	public void testSharedSectionsOfDifferentLooks() throws IOException {
+		DirectionTree tree = DirectionTree.create(t -> {
+			t.add("R", null, 40, 20);
+			t.add("A", "R", 40, 20);
+			t.add("B", "R", 40, 20).setStrokeStyle("red");
+			t.add("C", "R", 40, 20).setThickness(3.0);
+			t.add("D", "R", 40, 20).setStrokeStyle("red");
+			t.add("E", "R", 40, 20);
+			t._tree.getConnections().forEach(c -> c.getParent().setSymbol(ConnectorSymbol.FILLED_DIAMOND));
+		}, DiagramDirection.LTR, null);
+		String svg = writeToFile(diagram(tree._tree), "./target/TestTreeLayout-shared-looks.svg");
+		assertEquals("One symbol for each look.", 3, symbolCount(svg));
+
+		List<String> stubs = new ArrayList<>();
+		Matcher paths = Pattern.compile("<path\\b[^>]*>").matcher(svg);
+		while (paths.find()) {
+			String path = paths.group();
+			for (double[] segment : path.contains(" z\"") ? new ArrayList<double[]>() : lineSegments(path)) {
+				if (segment[1] == segment[3] && Math.min(segment[0], segment[2]) < 60 - 1) {
+					stubs.add((path.contains("\"#FF0000\"") ? "red" : "black") + (path.contains("stroke-width=\"3") ? " thick" : ""));
+				}
+			}
+		}
+		assertEquals(Arrays.asList("black thick", "red", "black"), stubs);
+	}
+
+	/**
+	 * Connections of the same look share their line also if they have different symbols at the
+	 * parent. The part covered by one of the symbols is drawn by the connection without it.
+	 */
+	public void testSharedSectionsOfDifferentSymbols() throws IOException {
+		for (boolean symbolLast : new boolean[] { false, true }) {
+			DirectionTreeBuilder builder = tree -> {
+				tree.add("R", null, 40, 20);
+				tree.add("A", "R", 40, 20).getParent()
+					.setSymbol(symbolLast ? ConnectorSymbol.NONE : ConnectorSymbol.DIAMOND);
+				tree.add("B", "R", 40, 20).getParent()
+					.setSymbol(symbolLast ? ConnectorSymbol.DIAMOND : ConnectorSymbol.NONE);
+			};
+			if (symbolLast) {
+				assertDecorationSpace("shared-symbols", builder);
+			}
+			DirectionTree result = DirectionTree.create(builder, DiagramDirection.LTR, null);
+			String svg = writeToFile(diagram(result._tree), "./target/TestTreeLayout-shared-symbols.svg");
+			assertEquals(1, symbolCount(svg));
+			assertNoSectionTwice("Different symbols", lineSegments(svg));
+		}
+	}
+
+	/**
+	 * The dashes of a branch continue the pattern of the section shared with other connections: they
+	 * are counted from the parent.
+	 */
+	public void testSharedSectionsDashed() throws IOException {
+		DirectionTree tree = DirectionTree.create(t -> {
+			t._tree.setGapX(40);
+			t.add("R", null, 40, 20);
+			for (String child : new String[] { "A", "B", "C", "D" }) {
+				t.add(child, "R", 40, 20).setDashes(Arrays.asList(7.0, 4.0));
+			}
+		}, DiagramDirection.LTR, null);
+		String svg = writeToFile(diagram(tree._tree), "./target/TestTreeLayout-shared-dashes.svg");
+		assertNoSectionTwice("Dashed", lineSegments(svg));
+
+		double parentY = tree.position("R")[1] + 10;
+		int lines = 0;
+		Matcher paths = Pattern.compile("<path\\b[^>]*>").matcher(svg);
+		while (paths.find()) {
+			String path = paths.group();
+			Matcher offset = Pattern.compile("stroke-dashoffset=\"([^\"]+)\"").matcher(path);
+			if (!offset.find()) {
+				continue;
+			}
+			double[] start = lineSegments(path).get(0);
+			assertEquals("Offset of " + path, start[0] - 40 + Math.abs(start[1] - parentY),
+				Double.parseDouble(offset.group(1)), 0.01);
+			lines++;
+		}
+		assertEquals(4, lines);
+	}
+
+	private static int symbolCount(String svg) {
+		// Only the outline of a symbol is a closed path.
+		return svg.split(" z\"", -1).length - 1;
+	}
+
+	/**
+	 * Asserts that no two of the given segments run over each other.
+	 */
+	private static void assertNoSectionTwice(String message, List<double[]> segments) {
+		for (int i = 0; i < segments.size(); i++) {
+			double[] a = segments.get(i);
+			for (double[] b : segments.subList(i + 1, segments.size())) {
+				for (int main = 0; main < 2; main++) {
+					int cross = 1 - main;
+					boolean collinear = a[cross] == a[cross + 2] && b[cross] == b[cross + 2] && a[cross] == b[cross];
+					double overlap = Math.min(Math.max(a[main], a[main + 2]), Math.max(b[main], b[main + 2]))
+						- Math.max(Math.min(a[main], a[main + 2]), Math.min(b[main], b[main + 2]));
+					assertFalse(message + ": " + Arrays.toString(a) + " and " + Arrays.toString(b),
+						collinear && overlap > 0.01);
+				}
 			}
 		}
 	}

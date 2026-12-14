@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1727,11 +1728,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 			}
 		};
 
+		Set<Widget> changed = new LinkedHashSet<>();
 		for (SharedGraphNode dirty : dirtyNodes) {
-			if (!(dirty instanceof Widget)) {
-				continue;
+			if (dirty instanceof Widget && ((Widget) dirty).getClientId() != null) {
+				changed.addAll(((Widget) dirty).drawnTogether());
 			}
-			Widget widget = (Widget) dirty;
+		}
+		for (Widget widget : changed) {
 			if (widget.getClientId() != null) {
 				widget.draw(updateWriter);
 			}

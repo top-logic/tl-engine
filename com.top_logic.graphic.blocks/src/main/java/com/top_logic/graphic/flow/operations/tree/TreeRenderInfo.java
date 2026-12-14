@@ -8,6 +8,7 @@ package com.top_logic.graphic.flow.operations.tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -516,6 +517,9 @@ public class TreeRenderInfo {
 
 	private final Map<Box, TreeNode> _nodeForAnchor;
 
+	/** The connections by their parent node. */
+	private final Map<TreeNode, List<TreeConnection>> _connectionsByParent = new HashMap<>();
+
 	private final List<TreeNode> _roots;
 
 	private final List<TreeConnection> _connections;
@@ -604,6 +608,7 @@ public class TreeRenderInfo {
 			childNode.setParent(parentNode);
 			childNode.setColumnOffset(Math.max(0, connection.getColumnOffset()));
 			parentNode.addChild(childNode);
+			_connectionsByParent.computeIfAbsent(parentNode, x -> new ArrayList<>()).add(connection);
 		}
 
 		// Find root nodes.
@@ -693,6 +698,13 @@ public class TreeRenderInfo {
 	 */
 	public TreeNode getNodeForAnchor(Box anchor) {
 		return _nodeForAnchor.get(anchor);
+	}
+
+	/**
+	 * The connections from the given parent node to its children, in drawing order.
+	 */
+	public List<TreeConnection> getConnections(TreeNode parent) {
+		return _connectionsByParent.getOrDefault(parent, Collections.emptyList());
 	}
 
 	/**

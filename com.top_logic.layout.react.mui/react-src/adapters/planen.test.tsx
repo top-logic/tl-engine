@@ -2150,7 +2150,8 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(october[0].getAttribute('aria-label')).toBe('Montag, 28. September 2026');
       expect(october[0].getAttribute('data-tl-state')).toBe('other');
       const saturday = october.find(day => day.getAttribute('aria-label') === 'Samstag, 3. Oktober 2026')!;
-      expect(saturday.getAttribute('data-tl-state')).toBe('nonworking');
+      // The year marks no weekend (U93).
+      expect(saturday.hasAttribute('data-tl-state')).toBe(false);
 
       // A month without today has its first day as the tab stop.
       expect(daysOf('September 2026').filter(day => day.tabIndex === 0).map(day => day.getAttribute('aria-label')))

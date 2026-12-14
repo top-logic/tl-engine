@@ -120,7 +120,7 @@ Die Schrift setzen die Typo-Klassen im TSX; `calendar.css` setzt keine.
 | `aria-current="date"` | heute: Tageskopf, Tageszahl des Monats, Tag des Mini-Monats |
 | `aria-selected="true"` | der gewählte Termin (`selected`) |
 | `data-tl-role="category-N"` | Termin und Punkt einer Kategorie, `N` = `categoryOf(category)` (1–8); ohne Kategorie kein Attribut |
-| `data-tl-state~="nonworking"` | arbeitsfreier Tag: Tageskopf, Spalte, Tageszelle, Tag des Mini-Monats |
+| `data-tl-state~="nonworking"` | arbeitsfreier Tag: Tageskopf, Spalte, Tageszelle; der Mini-Monat markiert kein Wochenende (U93) |
 | `data-tl-state~="other"` | Tag eines anderen Monats (Monat, Mini-Monat) |
 | `data-tl-state~="event"` | Tag des Mini-Monats mit Termin |
 | `data-tl-state~="preview"` | die Vorschau am Zielort und der Platzhalter beim Anlegen |

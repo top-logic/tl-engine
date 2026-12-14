@@ -133,6 +133,8 @@ test('calendar: Flächen', () => {
   const mit = (zustand) => rulesOf(KALENDER).filter(([s]) => s.includes(`[data-tl-state~="${zustand}"]`)).map(([, d]) => d).join(';');
   assert.match(mit('nonworking'), /background:\s*var\(--tl-surface-base\)/);
   assert.match(mit('other'), /color:\s*var\(--tl-text-secondary\)/);
+  // U93: the year marks no weekend.
+  assert.equal(rulesOf(KALENDER).filter(([s]) => /mini-day\[data-tl-state~="nonworking"\]/.test(s)).length, 0);
 });
 
 test('calendar: keine Literale', () => {

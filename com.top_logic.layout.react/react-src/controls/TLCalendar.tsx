@@ -1348,7 +1348,7 @@ const MiniMonth: React.FC<{
   eventDays: Set<number>;
   weekdayHeader: string[];
 }> = ({ ctx, monthStart, eventDays, weekdayHeader }) => {
-  const { locale, firstDayOfWeek, nonWorkingDays, send, now } = ctx;
+  const { locale, firstDayOfWeek, send, now } = ctx;
   const gridRef = useRef<HTMLDivElement>(null);
 
   const first = new Date(monthStart);
@@ -1382,7 +1382,6 @@ const MiniMonth: React.FC<{
           <span key={'h' + i} className="tl-calendar__mini-weekday tl-type-label" aria-hidden="true">{w}</span>
         ))}
         {cells.map((day, index) => {
-          const weekend = nonWorkingDays.includes(new Date(day).getDay());
           const today = isSameDay(day, now);
           const has = eventDays.has(dayKey(day));
           return (
@@ -1392,7 +1391,7 @@ const MiniMonth: React.FC<{
               className={'tl-calendar__mini-day ' + (has ? 'tl-type-label-strong' : 'tl-type-label')}
               aria-label={fullDate(locale, day)}
               aria-current={today ? 'date' : undefined}
-              data-tl-state={stateAttr(!inMonth(day) && 'other', weekend && 'nonworking', has && 'event')}
+              data-tl-state={stateAttr(!inMonth(day) && 'other', has && 'event')}
               tabIndex={roving.tabIndexOf(index)}
               onClick={() => send('goto', { date: day, granularity: 'DAY' })}
             >

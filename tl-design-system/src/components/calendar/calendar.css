@@ -632,11 +632,10 @@
   background: var(--tl-surface-brand);
 }
 
-/* --- Eine Tageszelle (V26): Zeitraster-Kopf, Monat und Mini-Monat zeichnen gleich -------------------- */
+/* --- Eine Tageszelle (V26): Zeitraster-Kopf, Spalte und Monat zeichnen gleich; der Mini-Monat markiert kein Wochenende (U93) -------------------- */
 
 .tl-calendar__day-head[data-tl-state~="nonworking"],
-.tl-calendar__column[data-tl-state~="nonworking"],
-.tl-calendar__mini-day[data-tl-state~="nonworking"] {
+.tl-calendar__column[data-tl-state~="nonworking"] {
   background: var(--tl-surface-base);
 }
 
@@ -651,7 +650,7 @@
   color: var(--tl-text-secondary);
 }
 
-/* Zeigen nach arbeitsfrei, damit es dort sichtbar bleibt; heute steht danach und bleibt die Marke. */
+/* Zeigen nach arbeitsfrei (Tageskopf), damit es dort sichtbar bleibt; heute steht danach und bleibt die Marke. */
 .tl-calendar__day-head:hover,
 .tl-calendar__mini-day:hover {
   background: var(--tl-surface-interactive-hover);

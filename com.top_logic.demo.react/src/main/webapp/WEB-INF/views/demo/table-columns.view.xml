@@ -15,7 +15,8 @@
 	the value of computed reference columns from options computed per row. "Transfer values" sets
 	the value of a cell in the same column of the selected rows, skipping the rows that do not accept
 	it, and gives each of them a copy of its own of the tasks of a ticket. "Edited in place" edits
-	the due dates of the milestones right in the table, each entered date written at once. "Edited
+	the due dates of the milestones right in the table, each entered date written at once.
+	"Rejected input" edits values in place whose constraints reject some inputs. "Edited
 	row by row" edits the milestones in a table without a form, each row saved on its own.
 	"Default columns" shows what a table displays when it declares no columns: the main properties
 	of its row type. "Mixed row types" shows milestones and tickets in one table, each attribute
@@ -741,6 +742,99 @@
 							</computed-column>
 						</columns>
 						<rows><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></rows>
+					</table>
+				</panel>
+			</tab>
+			<tab id="rejected-input"
+				icon="css:bi bi-exclamation-octagon"
+			>
+				<label>
+					<en>Rejected input</en>
+					<de>Abgelehnte Eingabe</de>
+				</label>
+				<panel>
+					<title>
+						<en>Inputs the constraints of the model reject</en>
+						<de>Eingaben, die die Wertüberprüfungen des Modells ablehnen</de>
+					</title>
+					<!--
+						Each entered value is written at once, and the constraints of the attributes decide
+						whether it can be stored: an article number with a blank, the status "Blocked" and a
+						quantity outside of 1 to 1000 are rejected. The input then stays in its cell, which
+						shows the reason, also while other cells are changed. Entering a valid value or the
+						stored one removes the error, Escape brings back the stored value. A quantity that is
+						no number at all behaves the same. The read-only columns show what is stored.
+					-->
+					<table
+						edit-in-place="true"
+						observed-types="test.constraints:ConstraintTestItem"
+						personalization-key="table-columns-rejected-input"
+						types="test.constraints:ConstraintTestItem"
+					>
+						<columns>
+							<column
+								attribute="name"
+								sort="ASC"
+							/>
+							<computed-column name="editArticleNumber"
+								type="tl.core:String"
+							>
+								<label>
+									<en>Article number</en>
+									<de>Artikelnummer</de>
+								</label>
+								<value><![CDATA[$row.get(`test.constraints:ConstraintTestItem#articleNumber`)]]></value>
+								<update><![CDATA[$row.set(`test.constraints:ConstraintTestItem#articleNumber`, $value)]]></update>
+							</computed-column>
+							<computed-column name="storedArticleNumber"
+								type="tl.core:String"
+							>
+								<label>
+									<en>Stored article number</en>
+									<de>Gespeicherte Artikelnummer</de>
+								</label>
+								<value><![CDATA[$row.get(`test.constraints:ConstraintTestItem#articleNumber`)]]></value>
+							</computed-column>
+							<computed-column name="editStatus"
+								type="test.constraints:ItemStatus"
+							>
+								<label>
+									<en>Status</en>
+									<de>Status</de>
+								</label>
+								<value><![CDATA[$row.get(`test.constraints:ConstraintTestItem#status`)]]></value>
+								<update><![CDATA[$row.set(`test.constraints:ConstraintTestItem#status`, $value)]]></update>
+							</computed-column>
+							<computed-column name="storedStatus"
+								type="test.constraints:ItemStatus"
+							>
+								<label>
+									<en>Stored status</en>
+									<de>Gespeicherter Status</de>
+								</label>
+								<value><![CDATA[$row.get(`test.constraints:ConstraintTestItem#status`)]]></value>
+							</computed-column>
+							<computed-column name="editQuantity"
+								type="tl.core:Integer"
+							>
+								<label>
+									<en>Quantity</en>
+									<de>Menge</de>
+								</label>
+								<value><![CDATA[$row.get(`test.constraints:ConstraintTestItem#quantity`)]]></value>
+								<update><![CDATA[$row.set(`test.constraints:ConstraintTestItem#quantity`, $value)]]></update>
+							</computed-column>
+							<computed-column name="storedQuantity"
+								type="tl.core:Integer"
+							>
+								<label>
+									<en>Stored quantity</en>
+									<de>Gespeicherte Menge</de>
+								</label>
+								<value><![CDATA[$row.get(`test.constraints:ConstraintTestItem#quantity`)]]></value>
+							</computed-column>
+						</columns>
+						<rows><![CDATA[all(`test.constraints:ConstraintTestItem`)]]></rows>
 					</table>
 				</panel>
 			</tab>

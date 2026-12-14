@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The administration of the AI agents (Ticket #30831) adds derived attributes to the activity
+	records of tl.ai.execution - the counts, tokens, costs and durations of sessions, runs, turns and
+	questions, and the session of a question - and opens agents and skills in their own form views,
+	with a larger editor for the system prompt and the skill content. The derived attributes of
+	tl.ai.monitor:Period are dropped: what a period means to a panel is computed by ActivityPeriod.
+
+	The processors bring the stored model of an application without the automatic model upgrade to
+	the model of tl-ai-core. All changed parts are derived attributes and annotations, so no data is
+	touched.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30831_ai_administration"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29715_drop_physical_resource"
+			module="tl"
+		/>
+		<dependency name="Ticket_29715_binary_attribute_values"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30039_delete_password_reset_input"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29715_binary_inline"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30801_turn_objects"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<remove-annotations name="tl.ai.core:Agent#systemPrompt">
+			<annotation class="com.top_logic.model.annotate.ui.MultiLine"/>
+		</remove-annotations>
+		<remove-annotations name="tl.ai.core:Skill#content">
+			<annotation class="com.top_logic.model.annotate.ui.MultiLine"/>
+		</remove-annotations>
+		<delete-property name="tl.ai.monitor:Period#firstDay"/>
+		<delete-property name="tl.ai.monitor:Period#lastDay"/>
+		<delete-property name="tl.ai.monitor:Period#windowStart"/>
+		<delete-property name="tl.ai.monitor:Period#windowEnd"/>
+		<delete-property name="tl.ai.monitor:Period#label"/>
+		<create-property name="tl.ai.execution:AgentSession#runCount"
+			type="tl.core:Integer"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query expr="s -> $s.referers(`tl.ai.execution:AgentExecution#session`).size()"/>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:AgentSession#errorCount"
+			type="tl.core:Integer"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query>
+						<expr><![CDATA[
+										s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
+											.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#ERROR`)
+											.size()
+									]]></expr>
+					</query>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:AgentSession#pendingCount"
+			type="tl.core:Integer"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query>
+						<expr><![CDATA[
+										s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
+											.map(e -> $e.get(`tl.ai.execution:AgentExecution#pendingCount`))
+											.sum()
+									]]></expr>
+					</query>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:AgentSession#tokenCount"
+			type="tl.core:Long"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query>
+						<expr><![CDATA[
+										s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
+											.map(e -> $e.get(`tl.ai.execution:AgentExecution#tokenCount`))
+											.sum()
+									]]></expr>
+					</query>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:AgentSession#costTotal"
+			type="tl.core:String"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query expr="s -> aiCostTotal($s.referers(`tl.ai.execution:AgentExecution#session`))"/>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:AgentExecution#durationSeconds"
+			type="tl.core:Long"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query>
+						<expr><![CDATA[
+										e -> {
+											started = $e.get(`tl.ai.execution:AgentExecution#startedAt`);
+											ended = $e.get(`tl.ai.execution:AgentExecution#endedAt`);
+											isEmpty($started) ? null
+												: (ifElse(isEmpty($ended), now(), $ended).toMillis() - $started.toMillis()) / 1000;
+										}
+									]]></expr>
+					</query>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:AgentExecution#tokenCount"
+			type="tl.core:Long"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query>
+						<expr><![CDATA[
+										e -> ifElse(isEmpty($e.get(`tl.ai.execution:AgentExecution#inputTokens`)), 0, $e.get(`tl.ai.execution:AgentExecution#inputTokens`))
+											+ ifElse(isEmpty($e.get(`tl.ai.execution:AgentExecution#outputTokens`)), 0, $e.get(`tl.ai.execution:AgentExecution#outputTokens`))
+									]]></expr>
+					</query>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:AgentExecution#childCount"
+			type="tl.core:Integer"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query expr="e -> $e.referers(`tl.ai.execution:AgentExecution#parentExecution`).size()"/>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:AgentExecution#pendingCount"
+			type="tl.core:Integer"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query>
+						<expr><![CDATA[
+										e -> $e.referers(`tl.ai.execution:InteractionRequest#execution`)
+											.filter(r -> $r.get(`tl.ai.execution:InteractionRequest#state`) == `tl.ai.execution:InteractionState#PENDING`)
+											.size()
+									]]></expr>
+					</query>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:InteractionRequest#waitingMinutes"
+			type="tl.core:Long"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query>
+						<expr><![CDATA[
+										r -> {
+											created = $r.get(`tl.ai.execution:InteractionRequest#createdAt`);
+											resolved = $r.get(`tl.ai.execution:InteractionRequest#resolvedAt`);
+											isEmpty($created) ? null
+												: (ifElse(isEmpty($resolved), now(), $resolved).toMillis() - $created.toMillis()) / 60000;
+										}
+									]]></expr>
+					</query>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.execution:Turn#tokenCount"
+			type="tl.core:Long"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query>
+						<expr><![CDATA[
+										t -> ifElse(isEmpty($t.get(`tl.ai.execution:Turn#inputTokens`)), 0, $t.get(`tl.ai.execution:Turn#inputTokens`))
+											+ ifElse(isEmpty($t.get(`tl.ai.execution:Turn#outputTokens`)), 0, $t.get(`tl.ai.execution:Turn#outputTokens`))
+									]]></expr>
+					</query>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<add-annotations name="tl.ai.core:Agent">
+			<annotations>
+				<form-view view="tl-ai-core/admin/agent-form.view.xml"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.core:Agent#systemPrompt">
+			<annotations>
+				<multi-line rows="16"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.core:Skill">
+			<annotations>
+				<form-view view="tl-ai-core/admin/skill-form.view.xml"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.core:Skill#content">
+			<annotations>
+				<multi-line rows="16"/>
+			</annotations>
+		</add-annotations>
+		<create-reference name="tl.ai.execution:InteractionRequest#session"
+			navigate="true"
+			type="tl.ai.execution:AgentSession"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query expr="r -> $r.get(`tl.ai.execution:InteractionRequest#execution`).get(`tl.ai.execution:AgentExecution#session`)"/>
+				</storage-algorithm>
+			</annotations>
+		</create-reference>
+		<reorder-part name="tl.ai.execution:AgentSession#runCount"/>
+		<reorder-part name="tl.ai.execution:AgentSession#errorCount"/>
+		<reorder-part name="tl.ai.execution:AgentSession#pendingCount"/>
+		<reorder-part name="tl.ai.execution:AgentSession#tokenCount"/>
+		<reorder-part name="tl.ai.execution:AgentSession#costTotal"/>
+		<reorder-part name="tl.ai.execution:AgentExecution#durationSeconds"/>
+		<reorder-part name="tl.ai.execution:AgentExecution#tokenCount"/>
+		<reorder-part name="tl.ai.execution:AgentExecution#childCount"/>
+		<reorder-part name="tl.ai.execution:AgentExecution#pendingCount"/>
+		<reorder-part name="tl.ai.execution:InteractionRequest#waitingMinutes"/>
+		<reorder-part name="tl.ai.execution:InteractionRequest#session"/>
+		<reorder-part name="tl.ai.execution:Turn#tokenCount"/>
+	</processors>
+</migration>

@@ -11,6 +11,9 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.basic.fragments.Fragments;
+import com.top_logic.layout.form.model.utility.MaskedValues;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.layout.basic.fragments.ToFragment;
@@ -65,9 +68,18 @@ public class DynamicTilePreviewText extends AbstractConfiguredInstance<DynamicTi
 		_text = QueryExecutor.compile(config.getText());
 	}
 
+	/**
+	 * Evaluates the configured text expression.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), the text is the
+	 * {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
 	@Override
 	public HTMLFragment createPreviewPart(Object model) {
-		return ToFragment.INSTANCE.fromScript(_text.execute(model));
+		return ReadDenied.orElseGet(() -> ToFragment.INSTANCE.fromScript(_text.execute(model)),
+			() -> Fragments.text(MaskedValues.placeholder()));
 	}
 }
 

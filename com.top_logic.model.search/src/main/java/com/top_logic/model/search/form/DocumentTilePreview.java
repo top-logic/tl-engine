@@ -17,6 +17,7 @@ import com.top_logic.layout.form.control.DisplayPDFControl;
 import com.top_logic.mig.html.layout.tiles.component.ComponentTile;
 import com.top_logic.mig.html.layout.tiles.component.StaticPreview;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * Tile preview to display a PDF document as preview in a tile.
@@ -79,11 +80,19 @@ public class DocumentTilePreview extends StaticPreview<DocumentTilePreview.Confi
 		return new DisplayPDFControl(document);
 	}
 
+	/**
+	 * The document the configured expression finds for the given model.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), there is no
+	 * document.
+	 * </p>
+	 */
 	private BinaryDataSource searchDocument(Object businessModel) {
 		if (!(businessModel instanceof TLObject model)) {
 			return null;
 		}
-		return _document.getDocument(model);
+		return ReadDenied.orElse(() -> _document.getDocument(model), null);
 	}
 
 }

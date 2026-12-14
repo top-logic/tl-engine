@@ -11,6 +11,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.layout.Accessor;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -84,9 +85,18 @@ public class AccessorByExpression<C extends AccessorByExpression.Config<?>> exte
 		_setter = QueryExecutor.compileOptional(config.getSetter());
 	}
 
+	/**
+	 * Evaluates the configured getter.
+	 *
+	 * <p>
+	 * If the getter reads a value the user must not read ({@link ReadDenied}), there is no value: the
+	 * value is typed by its column and also feeds sorting, filtering, export and edit fields, so it
+	 * cannot be replaced by a placeholder text.
+	 * </p>
+	 */
 	@Override
 	public Object getValue(Object object, String property) {
-		return _getter.execute(object, property);
+		return _getter.executeOr(object, property, null);
 	}
 
 	@Override

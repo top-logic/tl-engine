@@ -104,6 +104,20 @@ Standard Maven layout, plus these TopLogic conventions:
 - **Webapp config** (web modules) under `src/main/webapp/WEB-INF/`: `layouts/` (layout XML), `model/` (model XML), `conf/` (app config), `kbase/` (kbase definitions).
 - Model types are also declared in `*.type.xml`.
 
+### Designs and Implementation Plans
+
+Design specs and implementation plans are working documents and **never** go into the repository
+(`docs/` was deleted for that reason in #29767). Write them to the git-ignored folder
+`.superpowers/` (e.g. `.superpowers/specs/`, `.superpowers/plans/`), also when a skill suggests
+`docs/superpowers/` or `docs/plans/`. A design to be shared goes as an attachment to the Trac ticket.
+What lasts beyond the implementation ends up elsewhere:
+
+- How a feature works and is used → a developer article under `META-INF/tl-docs/` (or a TL-Script
+  help page, JavaDoc).
+- Behaviour changes an application must react to → the `== Migration ==` section of the ticket
+  description.
+- Open items of an unfinished design → their own Trac tickets.
+
 ## Development Patterns
 
 ### No Almost-Duplicate Implementations

@@ -17,6 +17,7 @@ import com.top_logic.layout.view.element.SwitchElement.SwitchCase;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * Server-side control of {@link SwitchElement}: shows the content of the first {@code <case>} whose
@@ -53,6 +54,18 @@ public class ReactSwitchControl extends ReactContentSwapControl {
 	 * Segment naming the default branch, shown while no case matches.
 	 */
 	private static final String DEFAULT_SEGMENT = "default";
+
+	/**
+	 * Segment naming the empty branch shown while a test reads a value the user must not read, see
+	 * {@link #DENIED}.
+	 */
+	private static final String DENIED_SEGMENT = "denied";
+
+	/**
+	 * The {@link #selectIndex(Object) index} selected where a test reads a value the user must not
+	 * read ({@link ReadDenied}): neither a case nor the {@code <default>} is shown, but nothing.
+	 */
+	private static final int DENIED = -2;
 
 	private final ViewChannel _input;
 
@@ -118,25 +131,54 @@ public class ReactSwitchControl extends ReactContentSwapControl {
 		_activeIndex = index;
 		_shownValue = value;
 
-		showContent(content(index), contentContext(index), index < _cases.size() ? _cases.get(index)._id() : null);
+		showContent(content(index), contentContext(index), caseId(index));
 	}
 
+	/**
+	 * The ID of the case with the given index, {@code null} for the {@code <default>} and for
+	 * {@link #DENIED}.
+	 */
+	private String caseId(int index) {
+		return index >= 0 && index < _cases.size() ? _cases.get(index)._id() : null;
+	}
+
+	/**
+	 * The index of the first case whose test accepts the given value, the index after the last
+	 * case for none.
+	 *
+	 * <p>
+	 * Where a test reads a value the user must not read ({@link ReadDenied}), the result is
+	 * {@link #DENIED}: the switch shows nothing, neither a case nor the {@code <default>}, which
+	 * might be the permissive branch.
+	 * </p>
+	 */
 	private int selectIndex(Object value) {
 		for (int i = 0; i < _cases.size(); i++) {
-			if (Boolean.TRUE.equals(_cases.get(i)._test().apply(value))) {
-				return i;
+			try {
+				if (Boolean.TRUE.equals(_cases.get(i)._test().apply(value))) {
+					return i;
+				}
+			} catch (ReadDenied ex) {
+				return DENIED;
 			}
 		}
 		return _cases.size();
 	}
 
+	/**
+	 * The content shown for the given {@link #selectIndex(Object) index}: that of the case, the
+	 * {@code <default>} for the index after the last case, nothing for {@link #DENIED}.
+	 */
 	private List<UIElement> content(int index) {
+		if (index == DENIED) {
+			return List.of();
+		}
 		return index < _cases.size() ? _cases.get(index)._content() : _default;
 	}
 
 	/**
 	 * The context the content of the case at the given index is built in, or that of the default
-	 * branch for the index after the last case.
+	 * branch for the index after the last case, or that of the empty branch for {@link #DENIED}.
 	 *
 	 * <p>
 	 * The {@link ViewContext#getPersonalizationKey() personalization key} of the content names the
@@ -145,8 +187,8 @@ public class ReactSwitchControl extends ReactContentSwapControl {
 	 * </p>
 	 */
 	private ViewContext contentContext(int index) {
-		String caseSegment = index < _cases.size()
-			? ContainerElement.childSegment(_cases.get(index)._id(), index)
+		String caseSegment = index == DENIED ? DENIED_SEGMENT
+			: index < _cases.size() ? ContainerElement.childSegment(_cases.get(index)._id(), index)
 			: DEFAULT_SEGMENT;
 		return getViewContext().childContext(SWITCH_SEGMENT).childContext(caseSegment)
 			.withChildSlotPath(String.valueOf(index));

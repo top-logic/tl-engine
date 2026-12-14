@@ -48,6 +48,7 @@ import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.FormGroup;
 import com.top_logic.layout.form.model.TableField;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.formeditor.parts.FormTableDefinition.AttributeColumn;
 import com.top_logic.layout.formeditor.parts.FormTableDefinition.ColumnDisplay;
 import com.top_logic.layout.formeditor.parts.FormTableDefinition.ColumnDisplayVisitor;
@@ -84,6 +85,7 @@ import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.form.implementation.AbstractFormElementProvider;
 import com.top_logic.model.form.implementation.FormEditorContext;
 import com.top_logic.model.form.implementation.FormMode;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.css.CssUtil;
 
 /**
@@ -350,12 +352,25 @@ public class FormTableTemplateProvider extends AbstractFormElementProvider<FormT
 		return deactivateFeaturesForDesign;
 	}
 
+	/**
+	 * The table title computed by the dynamic label expression.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), the title is the
+	 * {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
+	private ResKey dynamicLabel(TLObject model, ResKey labelKey) {
+		return ReadDenied.orElseGet(() -> _dynamicLabel.getLabel(model, labelKey),
+			() -> ResKey.text(MaskedValues.placeholder()));
+	}
+
 	private TableConfigurationProvider tableTitleProvider(TLObject model) {
 		ResKey labelKey = getConfig().getLabel();
 		TableConfigurationProvider tableTitle;
 		if (_dynamicLabel != null) {
 			// Calculate dynamic label based on the model and static label
-			ResKey dynamicLabelKey = _dynamicLabel.getLabel(model, labelKey);
+			ResKey dynamicLabelKey = dynamicLabel(model, labelKey);
 			tableTitle = new TableConfigurationProvider() {
 				@Override
 				public void adaptConfigurationTo(TableConfiguration table) {

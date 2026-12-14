@@ -12,9 +12,9 @@ import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.Access;
-import com.top_logic.model.search.expr.AccessLike;
 import com.top_logic.model.search.expr.And;
 import com.top_logic.model.search.expr.CompareOp;
 import com.top_logic.model.search.expr.IsEqual;
@@ -84,14 +84,48 @@ public abstract class CompiledExpression extends CompiledValue {
 		return new InterpretedExpression(orig);
 	}
 
+	/**
+	 * Compiles the access to an attribute stored in a column of the table of this value.
+	 *
+	 * <p>
+	 * An access with a read check ({@link ReadChecks#applies(Access)}) is compiled without the
+	 * check: the database sees the stored value, where the interpreted access throws the
+	 * {@link com.top_logic.model.search.expr.ReadDenied} signal. The compilation records the access
+	 * ({@link ReadChecks#notifyCompiledSecuredAccess()}), and the filter compiler evaluates the whole
+	 * filter function on each database hit once more. This is exact: an object the interpreted
+	 * filter keeps was evaluated without a denied read, so the database computes the same over the
+	 * stored values and delivers it; every other database hit is dropped by the evaluation in
+	 * memory.
+	 * </p>
+	 *
+	 * <p>
+	 * The argument requires that the compiled condition sees the values the interpreted evaluation
+	 * sees, except where the interpreted evaluation throws:
+	 * </p>
+	 * <ul>
+	 * <li>A reference access with a read check stays interpreted ({@link ReadChecks#notifyPrevented()
+	 * a variant without read checks} is compiled instead). The interpreted access delivers only
+	 * discoverable targets; for a hidden target it delivers <code>null</code> without throwing, while
+	 * the database compares the stored target. A database condition such as
+	 * {@code x.get(X#ref) == null} would therefore drop objects the interpreted filter keeps, which
+	 * the evaluation in memory cannot repair. For the same reason, no access on a navigated object is
+	 * compiled with read checks: the navigation is such a reference access.</li>
+	 * <li>A secured access may only be compiled if no catch point of the
+	 * {@link com.top_logic.model.search.expr.ReadDenied} signal lies between it and the outermost
+	 * compiled filter. An inner filter, {@code map}, {@code flatMap}, {@code groupBy},
+	 * {@code indexBy}, {@code try}, a template part or the implicit flat-map of an access on a
+	 * collection turns the signal into a value (a dropped element, a fallback, a placeholder). Under
+	 * {@code isEmpty()} or a negation, the interpreted filter could then keep an object whose stored
+	 * value the database condition rejects. Today, the filter compiler compiles none of these
+	 * expressions: they stay interpreted as a whole, together with the accesses they contain. An
+	 * extension of the compiler must keep it that way for accesses with read checks.</li>
+	 * </ul>
+	 */
 	@Override
 	public Value processAccess(Access orig, TLStructuredTypePart part, ReadChecks readChecks) {
-		if (readChecks.applies(orig) && readCheckBypassedByCompilation(part)) {
+		boolean secured = readChecks.applies(orig);
+		if (secured && part instanceof TLReference) {
 			readChecks.notifyPrevented();
-			// Compiling the access into the database query would skip a read check that the
-			// interpreted evaluation (see AccessLike.lookupValue) would apply, allowing the user to
-			// infer data he must not read. Fall back to the interpreted path, where a denied read
-			// yields null so that the affected object drops out of the result.
 			return new InterpretedExpression(orig);
 		}
 		if (_type instanceof MOStructure) {
@@ -104,6 +138,9 @@ public abstract class CompiledExpression extends CompiledValue {
 					switch (part.getModelKind()) {
 						case PROPERTY:
 						case REFERENCE:
+							if (secured) {
+								readChecks.notifyCompiledSecuredAccess();
+							}
 							return new CompiledAttributeAccess(part, attr, this);
 						default:
 							break;
@@ -112,33 +149,6 @@ public abstract class CompiledExpression extends CompiledValue {
 			}
 		}
 		return new InterpretedExpression(orig);
-	}
-
-	/**
-	 * Whether compiling an access to the given attribute into the database query would bypass a
-	 * read check that the interpreted evaluation would otherwise apply.
-	 *
-	 * <p>
-	 * In general, this value represents a <em>navigated</em> object: in the interpreted path,
-	 * reading an attribute checks read access to the accessed object (see
-	 * {@link AccessLike#lookupValue(com.top_logic.model.TLObject, TLStructuredTypePart, boolean)}).
-	 * A navigated object is not secured otherwise, so pushing the access into SQL would let the
-	 * user infer data of objects he must not read. Hence the default is to report the read check as
-	 * bypassed.
-	 * </p>
-	 *
-	 * <p>
-	 * Only the query root {@link CompiledContext} is exempt, as its object-level visibility is
-	 * enforced on the result by the consumer
-	 * ({@link com.top_logic.model.search.expr.SearchExpression#filterSecurity}); see the override
-	 * there.
-	 * </p>
-	 *
-	 * @param part
-	 *        The attribute that is being accessed on this value.
-	 */
-	protected boolean readCheckBypassedByCompilation(TLStructuredTypePart part) {
-		return true;
 	}
 
 	@Override

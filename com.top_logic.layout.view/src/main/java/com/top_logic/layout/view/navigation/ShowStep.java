@@ -13,6 +13,7 @@ import java.util.List;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.navigation.DisplayTargetService.ShowConfig;
@@ -20,6 +21,7 @@ import com.top_logic.layout.view.tiles.TileLabelProvider;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ActionScript;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * One view a {@link DisplayTarget} displays, together with the values its channels receive.
@@ -163,10 +165,16 @@ public record ShowStep(String viewRef, String frame, boolean dialog, ResKey labe
 	 *
 	 * @param arguments
 	 *        The arguments of the display; the default is the object being shown.
-	 * @return The label, or {@code null} to leave the naming to the display itself.
+	 * @return The label, or {@code null} to leave the naming to the display itself. The
+	 *         {@link MaskedValues#placeholder()} where the label script reads a value the user must
+	 *         not read ({@link ReadDenied}).
 	 */
 	public ResKey labelFor(ActionArguments arguments) {
-		return labelExpr == null ? label : TileLabelProvider.toLabel(labelExpr.execute(null, arguments));
+		if (labelExpr == null) {
+			return label;
+		}
+		Object result = ReadDenied.orElseGet(() -> labelExpr.execute(null, arguments), MaskedValues::placeholder);
+		return TileLabelProvider.toLabel(result);
 	}
 
 	@Override

@@ -7,6 +7,7 @@ package com.top_logic.layout.view.element;
 
 import java.util.List;
 
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.form.RowCreation;
@@ -92,7 +93,8 @@ public class ChildRowCreation implements RowCreation {
 		}
 		Object result;
 		try (TracingScope scope = TracingScope.open(null, session.overlays())) {
-			result = _createType.apply(_inputs, parent);
+			// A denied read offers no types to create, see InputScript.valueOrNone(...).
+			result = InputScript.valueOrNone(() -> _createType.apply(_inputs, parent));
 		}
 		if (result == null) {
 			return List.of();

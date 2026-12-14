@@ -16,6 +16,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 import com.top_logic.tool.execution.ExecutableState;
@@ -104,11 +105,24 @@ public class DelegationApprovalRule extends AbstractConfiguredApprovalRule<Deleg
 		_transformation = context.getInstance(config.getTransformation());
 	}
 
+	/**
+	 * Delegates the check to the transformed model.
+	 *
+	 * <p>
+	 * If the transformation reads a value the user must not read ({@link ReadDenied}), the command
+	 * is not executable, with the reason {@link ReadDenied#getErrorKey()}.
+	 * </p>
+	 */
 	@Override
 	protected ExecutableState applyRule(LayoutComponent component, BoundCommandGroup commandGroup, String commandId,
 			Object model, Map<String, Object> arguments) {
 		BoundCommandGroup checkGroup = _checkGroup != null ? _checkGroup : commandGroup;
-		Object checkModel = _transformation == null ? model : _transformation.transform(model);
+		Object checkModel;
+		try {
+			checkModel = _transformation == null ? model : _transformation.transform(model);
+		} catch (ReadDenied ex) {
+			return ExecutableState.createDisabledState(ex.getErrorKey());
+		}
 
 		if (checkGroup.equals(commandGroup) && Objects.equal(checkModel, model)) {
 			// Make stack overflow less likely.

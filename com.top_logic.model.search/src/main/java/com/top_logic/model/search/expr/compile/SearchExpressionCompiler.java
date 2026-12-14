@@ -5,6 +5,8 @@
  */
 package com.top_logic.model.search.expr.compile;
 
+import java.util.Arrays;
+
 import com.top_logic.basic.treexf.DefaultMatch;
 import com.top_logic.basic.treexf.Node;
 import com.top_logic.basic.treexf.Transformation;
@@ -13,9 +15,11 @@ import com.top_logic.basic.treexf.TreeTransformer;
 import com.top_logic.dob.meta.TypeContext;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.compile.transform.CreateTableAccess;
 import com.top_logic.model.search.expr.compile.transform.FilterCompiler;
+import com.top_logic.model.search.expr.compile.transform.HasSecurityCheck;
 import com.top_logic.model.search.expr.compile.transform.HasSideEffects;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.interpreter.ConstantFolding;
@@ -32,6 +36,12 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class SearchExpressionCompiler {
+
+	/**
+	 * {@link Transformations#distributeOrAnd1()}, which changes the evaluation order of
+	 * <code>and</code> and <code>or</code>, see {@link #SECURED_TRANSFORMS}.
+	 */
+	private static final Transformation DISTRIBUTE_OR_AND_1 = Transformations.distributeOrAnd1();
 
 	private static final Transformation[] TRANSFORMS = {
 		Transformations.emptyUnion1(),
@@ -63,11 +73,26 @@ public class SearchExpressionCompiler {
 
 		Transformations.distributeNotAnd(),
 		Transformations.distributeNotOr(),
-		Transformations.distributeOrAnd1(),
+		DISTRIBUTE_OR_AND_1,
 		Transformations.distributeOrAnd2(),
 
 		Transformations.pulloutUnionFromFilter()
 	};
+
+	/**
+	 * The {@link #TRANSFORMS} that keep the evaluation order of <code>and</code> and
+	 * <code>or</code>, for an expression that may throw the {@link ReadDenied} signal.
+	 *
+	 * <p>
+	 * {@link #DISTRIBUTE_OR_AND_1} rewrites {@code (b1 and b2) or b3} to
+	 * {@code (b1 or b3) and (b2 or b3)}. For {@code b1 == false} and {@code b3 == true}, the
+	 * original never evaluates {@code b2} and is <code>true</code>, the rewritten expression
+	 * evaluates {@code b2} and throws, if {@code b2} reads a denied value.
+	 * </p>
+	 */
+	private static final Transformation[] SECURED_TRANSFORMS = Arrays.stream(TRANSFORMS)
+		.filter(transform -> transform != DISTRIBUTE_OR_AND_1)
+		.toArray(Transformation[]::new);
 
 	private final CreateTableAccess _createSource;
 
@@ -109,7 +134,7 @@ public class SearchExpressionCompiler {
 			expr = ConstantFolding.transform(expr);
 
 			// Structurally simplify the expression (union pull-out, and pull-out)
-			expr = SearchExpressionCompiler.applyTransform(expr, TRANSFORMS);
+			expr = SearchExpressionCompiler.applyTransform(expr, hasSecurityCheck(expr) ? SECURED_TRANSFORMS : TRANSFORMS);
 		} else {
 			// Execute operations on literals.
 			expr = ConstantFolding.transform(expr);
@@ -128,6 +153,10 @@ public class SearchExpressionCompiler {
 		}
 
 		return expr;
+	}
+
+	private static boolean hasSecurityCheck(SearchExpression expr) {
+		return expr.visit(HasSecurityCheck.INSTANCE, null).booleanValue();
 	}
 
 	private boolean isSideEffectFree(SearchExpression expr) {

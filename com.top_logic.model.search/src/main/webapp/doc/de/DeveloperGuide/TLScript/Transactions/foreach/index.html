@@ -3,6 +3,7 @@
 </pre>
 <h2>Beschreibung</h2>
 <p>Wendet die Funktion <code class="hljs inlineCode">func</code> auf jedes Element der Menge <code class="hljs inlineCode">set</code> an und gibt die Menge der Auswertungsergebnisse zurück. Alternative Syntax für <a class="tlObject" data-custom="true" href="?page=map&amp;uuid=c382824b-adb0-468c-8508-c4297b61bb3d">map()</a> , wenn nicht das Ergebnis der Abbildung sondern der Seiteneffekt der Funktion <code class="hljs inlineCode">func</code> relevant ist.</p>
+<p>Bei einer Auswertung mit Sicherheit bricht <code class="hljs inlineCode">foreach()</code> ab, wenn <code class="hljs inlineCode">func</code> ein Attribut liest, das der aktuelle Benutzer nicht lesen darf, siehe <a class="tlObject" data-custom="true" href="?page=get&amp;uuid=b726cba0-21fb-4b2d-b5ad-1c6e87b17077">Fehlende Leseberechtigung</a>. Anders als <a class="tlObject" data-custom="true" href="?page=map&amp;uuid=c382824b-adb0-468c-8508-c4297b61bb3d">map()</a> lässt es kein Element aus, sodass eine Operation nicht nur für einen Teil der Elemente ausgeführt wird.</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
  <thead>

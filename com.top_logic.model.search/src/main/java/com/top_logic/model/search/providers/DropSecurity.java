@@ -12,6 +12,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.tree.model.TLTreeModelUtil;
 import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -100,10 +101,20 @@ public class DropSecurity {
 	 *        See {@link #resolveTarget(LayoutComponent, Args, Object)}.
 	 * @param defaultTarget
 	 *        See {@link #resolveTarget(LayoutComponent, Args, Object)}.
-	 * @return The {@link ExecutableState} describing whether the drop is allowed.
+	 * @return The {@link ExecutableState} describing whether the drop is allowed. If the target
+	 *         function reads a value the user must not read ({@link ReadDenied}), the drop is not
+	 *         allowed, with the reason {@link ReadDenied#getErrorKey()}. The drop operation
+	 *         ({@link #checkAllowed(LayoutComponent, Args, Object)}) therefore aborts with its
+	 *         "drop not allowed" {@link TopLogicException} carrying that reason, not with the
+	 *         {@link ReadDenied} signal itself.
 	 */
 	public ExecutableState check(LayoutComponent component, Args arguments, Object defaultTarget) {
-		Object target = resolveTarget(component, arguments, defaultTarget);
+		Object target;
+		try {
+			target = resolveTarget(component, arguments, defaultTarget);
+		} catch (ReadDenied ex) {
+			return ExecutableState.createDisabledState(ex.getErrorKey());
+		}
 		return CommandSecurity.checkSecurity(component, getGroup(), null, target, Collections.emptyMap());
 	}
 

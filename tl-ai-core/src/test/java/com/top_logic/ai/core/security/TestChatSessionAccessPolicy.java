@@ -24,6 +24,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -198,10 +199,20 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertEquals(Set.of(ownedInteraction), asSet(evalAs(owner, INTERACTIONS_OF, ownedExecution)));
 		assertEquals(Set.of(ownedTurn), asSet(evalAs(owner, TURNS_OF, ownedExecution)));
 
-		assertEquals(Set.of(), asSet(evalAs(stranger, EXECUTIONS_OF, ownedSession)));
-		assertEquals(Set.of(), asSet(evalAs(stranger, TASKS_OF, ownedSession)));
-		assertEquals(Set.of(), asSet(evalAs(stranger, INTERACTIONS_OF, ownedExecution)));
-		assertEquals(Set.of(), asSet(evalAs(stranger, TURNS_OF, ownedExecution)));
+		// A stranger may not read the session or the run, so their parts cannot be looked up.
+		assertReadDenied(EXECUTIONS_OF, ownedSession);
+		assertReadDenied(TASKS_OF, ownedSession);
+		assertReadDenied(INTERACTIONS_OF, ownedExecution);
+		assertReadDenied(TURNS_OF, ownedExecution);
+	}
+
+	private void assertReadDenied(String script, Object arg) {
+		try {
+			evalAs(stranger, script, arg);
+			fail("A stranger must not read the parts of a foreign session: " + script);
+		} catch (ReadDenied ex) {
+			// Expected: a denied read aborts the script.
+		}
 	}
 
 	/** An administrator reads the turns of every conversation, to evaluate the ratings. */

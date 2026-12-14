@@ -15,6 +15,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -422,13 +423,16 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 * @param inputValues
 	 *        The values of the {@link Config#getInputs() input channels}, in declaration order;
 	 *        not consulted by a table with a fixed create type.
-	 * @return The create type, {@code null} for a table offering no row creation.
+	 * @return The create type, {@code null} for a table offering no row creation - also where
+	 *         {@link Config#getCreateTypeExpr()} reads a value the user must not read.
 	 * @throws IllegalStateException
 	 *         If {@link Config#getCreateTypeExpr()} computes something else than a model class.
 	 */
 	public TLClass createType(Object[] inputValues) {
 		if (_createTypeExpr != null) {
-			Object result = _createTypeExpr.compute(inputValues(inputValues));
+			// A denied read offers no row creation (null), never another type, see
+			// InputScript.valueOrNone(...).
+			Object result = InputScript.valueOrNone(_createTypeExpr, inputValues(inputValues));
 			if (result == null || result instanceof TLClass) {
 				return (TLClass) result;
 			}
@@ -486,7 +490,9 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 */
 	private static RowsResult executeRows(Function<Object[], Object> rowsExecutor, Object[] channelValues) {
 		SecurityFilterReport securityReport = new SecurityFilterReport();
-		Object result = SecurityFilterReport.collect(securityReport, () -> rowsExecutor.apply(channelValues));
+		// A denied read shows no rows, see InputScript.valueOrNone(...).
+		Object result = SecurityFilterReport.collect(securityReport,
+			() -> InputScript.valueOrNone(() -> rowsExecutor.apply(channelValues)));
 		return new RowsResult(toRows(result), securityReport);
 	}
 

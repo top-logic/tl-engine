@@ -235,13 +235,15 @@ public class TestPartRightsPerType extends AbstractSearchExpressionTest {
 
 		becomeUser(_reader);
 		assertEquals("Bar", eval(readName, _bar));
-		assertNull("The attribute rights of Foo apply.", eval(readName, _foo));
+		// The attribute rights of Foo apply: the denied read throws the read-denied signal (it
+		// formerly delivered null).
+		assertReadDenied(() -> eval(readName, _foo));
 		assertEquals(set(), asSet(eval(fooByName)));
 		assertEquals(set(_bar), asSet(eval(barByName)));
 
 		becomeUser(_keeper);
 		assertEquals("Foo", eval(readName, _foo));
-		assertNull(eval(readName, _bar));
+		assertReadDenied(() -> eval(readName, _bar));
 		assertEquals(set(_foo), asSet(eval(fooByName)));
 	}
 

@@ -20,6 +20,7 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactValueColor;
@@ -39,6 +40,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.table.AbstractColumnDeclaration;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.Resources;
 
 /**
@@ -306,7 +308,8 @@ public class TextElement implements UIElement {
 			control = text(context, _label != null ? Resources.getInstance().getString(_label) : "");
 		}
 		if (_tooltip != null) {
-			setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(_tooltip.compute(InputValues.NONE)));
+			Object tooltip = ReadDenied.orElseGet(() -> _tooltip.compute(InputValues.NONE), MaskedValues::placeholder);
+			setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(tooltip));
 		}
 		return control;
 	}
@@ -322,13 +325,19 @@ public class TextElement implements UIElement {
 	/**
 	 * Sets the tooltip the {@link Config#getTooltip() tooltip expression} computes from the given
 	 * input value.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), the tooltip is
+	 * the {@link MaskedValues#placeholder()}.
+	 * </p>
 	 */
 	private void setTooltip(ReactTextControl control, Object value) {
 		if (_tooltip == null) {
 			return;
 		}
-		setTooltipHtml(control,
-			AbstractColumnDeclaration.tooltipHtml(_tooltip.compute(InputValues.of(_inputNames, value))));
+		Object tooltip = ReadDenied.orElseGet(() -> _tooltip.compute(InputValues.of(_inputNames, value)),
+			MaskedValues::placeholder);
+		setTooltipHtml(control, AbstractColumnDeclaration.tooltipHtml(tooltip));
 	}
 
 	private static void setTooltipHtml(ReactTextControl control, String html) {

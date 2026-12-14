@@ -24,6 +24,7 @@ import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
@@ -1982,7 +1983,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (_typesExpr == null) {
 			return RowTypes.configured(_config.getTypes());
 		}
-		Object result = _typesExpr.compute(inputValues(inputValues));
+		// A denied read yields no types, see InputScript.valueOrNone(...).
+		Object result = InputScript.valueOrNone(_typesExpr, inputValues(inputValues));
 		Collection<?> values = result instanceof Collection<?> collection ? collection
 			: (result == null ? List.of() : List.of(result));
 		List<TLStructuredType> types = new ArrayList<>(values.size());

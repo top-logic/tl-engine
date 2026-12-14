@@ -126,7 +126,10 @@ public class ChatConversationControl extends ChatControl {
 	 * State key: whether the conversation shown may only be read - the acting account may not write
 	 * it, or the element's {@link ChatConversationElement.Config#getWritable() writable} function
 	 * refuses it. The browser then shows no input line and no action that changes the conversation.
-	 * A new conversation, which has no session yet, is never read-only.
+	 * A new conversation, which has no session yet, is read-only when the function refuses to begin
+	 * one about the object in the element's {@link ChatConversationElement.Config#getSubject()
+	 * subject} channel; it is decided again when the channel changes. The state names the
+	 * conversation of {@link SessionSelection#SELECTED}.
 	 */
 	public static final String STATE_READ_ONLY = "readOnly";
 
@@ -173,6 +176,12 @@ public class ChatConversationControl extends ChatControl {
 
 	/** The {@link ChatConversationElement.Config#getWritable()} function, <code>null</code> for none. */
 	private final ChatConversationElement.Config.Writable _writable;
+
+	/**
+	 * The {@link ChatConversationElement.Config#getSubject()} channel, <code>null</code> when the
+	 * element wires none.
+	 */
+	private final ViewChannel _subjectChannel;
 
 	/**
 	 * Decides {@link #STATE_READ_ONLY} for the session shown, and decides it again when a commit
@@ -434,6 +443,7 @@ public class ChatConversationControl extends ChatControl {
 		// Without an object there, the first message creates one, if the element says how.
 		ChannelRef subjectRef = config.getSubject();
 		ViewChannel subjectChannel = subjectRef == null ? null : context.resolveChannel(subjectRef);
+		_subjectChannel = subjectChannel;
 		_subjectFactory = subjectFactory(config, functions.subjectFactory(), subjectChannel);
 		if (_subjectFactory != null) {
 			ChatSubjectFactory factory = _subjectFactory;
@@ -443,8 +453,11 @@ public class ChatConversationControl extends ChatControl {
 		if (subjectChannel != null) {
 			ViewChannel subject = subjectChannel;
 			offerToAgent(() -> binding().offerSubject(subject), () -> binding().withdrawSubject(subject));
-			ViewChannel.ChannelListener featuresListener =
-				(sender, oldValue, newValue) -> writeSubjectFeatures(newValue);
+			// Whether a new conversation may be begun is decided about the subject as well.
+			ViewChannel.ChannelListener featuresListener = (sender, oldValue, newValue) -> {
+				writeSubjectFeatures(newValue);
+				observeReadOnly(_selection.selected());
+			};
 			subject.addListener(featuresListener);
 			addCleanupAction(() -> subject.removeListener(featuresListener));
 			writeSubjectFeatures(subject.get());
@@ -637,10 +650,22 @@ public class ChatConversationControl extends ChatControl {
 	 * Whether the acting account may not change the given session in this conversation.
 	 *
 	 * @param session
-	 *        The session shown, <code>null</code> for a new conversation, which is never read-only.
+	 *        The session shown, <code>null</code> for a new conversation, which is read-only when it
+	 *        may not be {@link #isWritable(TLObject, TLObject) begun} about the object in the
+	 *        {@link #_subjectChannel subject channel}.
 	 */
 	private Boolean isReadOnly(TLObject session) {
-		return Boolean.valueOf(session != null && !mayWrite(currentPerson(), session));
+		if (session == null) {
+			return Boolean.valueOf(!isWritable(null, currentSubject()));
+		}
+		return Boolean.valueOf(!mayWrite(currentPerson(), session));
+	}
+
+	/**
+	 * The object in the {@link #_subjectChannel subject channel}, <code>null</code> for none.
+	 */
+	private TLObject currentSubject() {
+		return _subjectChannel == null ? null : ChatViewBinding.singleObject(_subjectChannel.get());
 	}
 
 	/**
@@ -659,11 +684,11 @@ public class ChatConversationControl extends ChatControl {
 	 * </p>
 	 */
 	@Override
-	protected boolean isWritable(TLObject session) {
+	protected boolean isWritable(TLObject session, TLObject subject) {
 		if (_writable == null) {
 			return true;
 		}
-		return ReadDenied.orElse(() -> _writable.writable(session), false);
+		return ReadDenied.orElse(() -> _writable.writable(session, subject), false);
 	}
 
 	/**

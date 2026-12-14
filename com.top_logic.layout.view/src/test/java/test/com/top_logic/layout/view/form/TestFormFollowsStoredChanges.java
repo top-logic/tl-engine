@@ -12,9 +12,13 @@ import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.FieldModelListener;
+import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -104,6 +108,124 @@ public class TestFormFollowsStoredChanges extends AbstractTicketFormTest {
 		assertEquals("closed", shown(_status));
 		assertFalse(_title.isDirty());
 		assertFalse(_status.isDirty());
+	}
+
+	/**
+	 * A mandatory field the user has left alone takes over an empty stored value without reporting
+	 * it. The attempt to save reports it.
+	 */
+	public void testStoredEmptyValueIsNotReportedBeforeSave() {
+		requireStatus();
+		_form.enterEditMode();
+
+		storeChange("Login fails", null);
+
+		assertNull("The field shows the stored value.", shown(_status));
+		assertFalse("The user did not touch the field.", model(_status).isRevealed());
+		assertFalse(model(_status).hasError());
+
+		model(_title).setValue("Login broken");
+		assertFalse("Editing another field does not touch this one.", model(_status).hasError());
+		try {
+			_form.executeSave();
+			fail("A missing mandatory value refuses the save.");
+		} catch (TopLogicException ex) {
+			// Expected.
+		}
+		assertTrue("The attempt to save reports the missing value.", model(_status).hasError());
+	}
+
+	/** A mandatory field the user empties reports the missing value at once. */
+	public void testValueEmptiedByUserIsReported() {
+		requireStatus();
+		_form.enterEditMode();
+
+		model(_status).setValue(null);
+
+		assertTrue(model(_status).hasError());
+	}
+
+	/**
+	 * A field the user has edited before, here with the edit reverted, keeps reporting its errors
+	 * when it takes over a stored value.
+	 */
+	public void testRevealedFieldReportsStoredValue() {
+		requireStatus();
+		_form.enterEditMode();
+		model(_status).setValue("in progress");
+		model(_status).setValue("open");
+
+		storeChange("Login fails", null);
+
+		assertNull(shown(_status));
+		assertTrue(model(_status).hasError());
+	}
+
+	/**
+	 * Only the field taking over the stored value is left untouched: another field written in
+	 * reaction to it is revealed.
+	 */
+	public void testOtherFieldChangedDuringTakeOverIsRevealed() {
+		_form.enterEditMode();
+		onChange(_status, () -> model(_title).setValue("Login works"));
+
+		storeChange("Login fails", "closed");
+
+		assertFalse(model(_status).isRevealed());
+		assertTrue(model(_title).isRevealed());
+	}
+
+	/** A field changed again in reaction to taking over a stored value is revealed. */
+	public void testSameFieldChangedDuringTakeOverIsRevealed() {
+		requireStatus();
+		_form.enterEditMode();
+		onChange(_status, () -> model(_status).setValue(null));
+
+		storeChange("Login fails", "closed");
+
+		assertNull(shown(_status));
+		assertTrue(model(_status).hasError());
+	}
+
+	/** The end of the edit, which shows the stored value again, leaves the field untouched. */
+	public void testFieldIsUntouchedAfterCancel() {
+		_form.enterEditMode();
+		model(_status).setValue("closed");
+		assertTrue(model(_status).isRevealed());
+
+		_form.executeCancel();
+
+		assertEquals("open", shown(_status));
+		assertFalse(model(_status).isRevealed());
+	}
+
+	private void requireStatus() {
+		_ticketType.getPart(STATUS).setMandatory(true);
+	}
+
+	/** Runs the given reaction at the first change of the given field. */
+	private static void onChange(AttributeFieldControl field, Runnable reaction) {
+		model(field).addListener(new FieldModelListener() {
+			private boolean _done;
+
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				if (!_done) {
+					_done = true;
+					reaction.run();
+				}
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// Reacts to values only.
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				// Reacts to values only.
+			}
+		});
 	}
 
 	/**

@@ -27,7 +27,9 @@
 	of the account, the chat list shows only these chats (and the open one); otherwise it shows all
 	chats of the account.
 
-	The chat list is a TL-Script over all(), which returns only what the account may see. The rights
+	The lists of chats and memories navigate from the logged-in account back to the objects it owns:
+	currentUser().referers(...) over the reference "owner". So a list reads the objects of this account
+	only, however many accounts there are, and returns only what the account may see. The rights
 	of an account on its own chats and memories are shipped by tl-ai-core
 	(tl-ai-core.chatSecurity.config.xml, role AiChatOwner); the application writes nothing for them.
 
@@ -83,7 +85,9 @@
 	    "sources", "memories". A <section> with a new name is added; config:position="after"
 	    config:reference="sources" places it after "sources". A <section> with a shipped name changes
 	    that section, config:operation="remove" removes it. A section of its own that is to give way
-	    to what is presented carries the same visibility as the shipped ones.
+	    to what is presented carries the same visibility as the shipped ones;
+	  - "tasks": the list of the agent's plan in the section "progress";
+	  - "memories": the list of the memories in the section of the same name.
 
 	The developer article ai/adding-albert describes the steps around this page.
 -->
@@ -325,17 +329,15 @@
 									object open, or an object that is the subject of no chat (for example something the agent
 									presented), all chats of the account. The open chat stays in the list while it is open.
 
-									The rows ask the chats for their subject, not the object for its referers: the chats of
-									the account are necessary for the fallback, and a referers lookup fails on an object that
-									was deleted while the pane still holds it.
+									The rows start with the chats that refer to the account as their owner, and ask these for
+									their subject: the chats of the account are necessary for the fallback.
 								-->
 								<inputs>
 									<input channel="paneItem"/>
 									<input channel="chatSession"/>
 								</inputs>
 								<rows><![CDATA[object -> open -> {
-									chats = all(`tl.ai.execution:AgentSession`)
-										.filter(s -> $s.get(`tl.ai.execution:AgentSession#owner`) == currentUser())
+									chats = currentUser().referers(`tl.ai.execution:AgentSession#owner`)
 										.filter(s -> $s.get(`tl.ai.execution:AgentSession#kind`) == `tl.ai.execution:SessionKind#CHAT`);
 									about = ifElse(isEmpty($object), list(),
 										$chats.filter(s -> $s.get(`tl.ai.execution:AgentSession#subject`) == $object));
@@ -464,7 +466,7 @@
 								inputs="paneObject"
 							/>
 							<!-- The agent's plan: the AgentTask objects the run of the open chat writes. -->
-							<data-list
+							<data-list id="tasks"
 								count="progressBadge"
 								observed-types="tl.ai.execution:AgentTask"
 								search="false"
@@ -513,8 +515,9 @@
 							<chat-sources badge="sourcesBadge"/>
 						</section>
 						<!--
-							What the agent keeps about this account. The rows are filtered by owner, and "Forget"
-							goes through aiMemoryDelete, which refuses a memory of another account.
+							What the agent keeps about this account. The rows are the memories that refer to the
+							account as their owner, and "Forget" goes through aiMemoryDelete, which refuses a memory
+							of another account.
 						-->
 						<section name="memories"
 							badge="memoriesBadge"
@@ -529,7 +532,7 @@
 								expr="isEmpty($paneObject)"
 								inputs="paneObject"
 							/>
-							<data-list
+							<data-list id="memories"
 								count="memoriesBadge"
 								observed-types="tl.ai.execution:UserMemory"
 								row-actions="hover"
@@ -588,8 +591,7 @@
 										</execute-script>
 									</generic-command>
 								</row-commands>
-								<rows><![CDATA[all(`tl.ai.execution:UserMemory`)
-									.filter(m -> $m.get(`tl.ai.execution:UserMemory#owner`) == currentUser())
+								<rows><![CDATA[currentUser().referers(`tl.ai.execution:UserMemory#owner`)
 									.sort((m -> $m.get(`tl.ai.execution:UserMemory#createdAt`)).comparator().desc())]]></rows>
 							</data-list>
 						</section>

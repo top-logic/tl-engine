@@ -45,6 +45,9 @@ public class ChannelFieldBinding {
 
 	private boolean _transferring;
 
+	/** Whether the current value of the {@link #_field} was received from the {@link #_channel}. */
+	private boolean _channelValue = true;
+
 	private Consumer<Object> _commitListener;
 
 	/** The registration on the {@link #_channel}, after {@link #start() starting}. */
@@ -158,6 +161,21 @@ public class ChannelFieldBinding {
 	}
 
 	/**
+	 * Whether the current value of the field was received from the channel, rather than entered by
+	 * the user.
+	 *
+	 * <p>
+	 * A value the user enters may be replaced by one from the channel while the listeners of the
+	 * field are still being told about the entered one: the {@link #setCommitListener(Consumer)
+	 * commit listener} may write to the channel. The answer is about the value the field holds at
+	 * the time of the call, not about the value a listener is being told about.
+	 * </p>
+	 */
+	public boolean isChannelValue() {
+		return _channelValue;
+	}
+
+	/**
 	 * Detaches this binding from the channel and the field.
 	 */
 	public void dispose() {
@@ -173,6 +191,7 @@ public class ChannelFieldBinding {
 			return;
 		}
 		_transferring = true;
+		_channelValue = true;
 		try {
 			_field.setValue(fieldValue(channelValue));
 		} finally {
@@ -189,6 +208,7 @@ public class ChannelFieldBinding {
 		}
 		Object value = channelValue(fieldValue);
 		_transferring = true;
+		_channelValue = false;
 		try {
 			_channel.set(value);
 		} finally {

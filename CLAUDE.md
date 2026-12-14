@@ -394,6 +394,26 @@ Available tools include:
 
 **Migration / upgrade instructions go into the ticket DESCRIPTION, not a comment.** The release changelog is generated from ticket descriptions only — comments, PR bodies, and commit messages do not reach it. Append a `== Migration ==` section to the existing description via `update_ticket` (with the full description text) and flag the ticket with the `RequiresMigration` keyword — that is the keyword the release milestones query, so a section without it never reaches the changelog.
 
+The migration guide of a release (also of the nightly preview versions) is assembled from these sections without further editing, so each section has to be complete and follow this format:
+
+- **English**, also in a German ticket: the section is copied unchanged into an English document.
+- One `=== <what changes> ===` heading per step, named after what an application uses (tag, class, property); no text before the first step. Append `(optional)` to the title if an application keeps working without the step.
+- A step is self-contained: who is affected, what to do, old and new form. No reference to other sections of the ticket, whose summary does not appear in the guide either.
+- Each step ends with `'''Detect:'''`, which tells how to find out whether it applies: preferably a `grep` for the old form, run in the root of the application project, otherwise the compile error or log message. Test the command on a state before the change.
+
+```
+== Migration ==
+=== `OldAction` is replaced by `NewAction` ===
+Affects views using `<old-action>`. Use `<new-action>` instead; its properties are the same.
+
+'''Detect:'''
+{{{
+grep -rn '<old-action' --include=*.view.xml .
+}}}
+```
+
+Check the section with `tl-release migration-check <ticket>` (see the `tl-migration-guide` skill of the `tl-dev` plugin) before requesting the review of a PR.
+
 **Important**: Trac uses WikiFormatting syntax (not Markdown) for ticket descriptions and comments. Key syntax:
 - Headings: `= Title =`, `== Subtitle ==`
 - Bold: `'''text'''`

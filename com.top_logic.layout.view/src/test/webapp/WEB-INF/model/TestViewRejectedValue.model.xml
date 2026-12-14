@@ -70,6 +70,18 @@
 								</constraints>
 							</annotations>
 						</reference>
+						<reference name="friends"
+							multiple="true"
+							type="Entry"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> object -> if($value.containsElement($object), 'Not its own friend.')]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</reference>
 					</attributes>
 				</class>
 			</types>

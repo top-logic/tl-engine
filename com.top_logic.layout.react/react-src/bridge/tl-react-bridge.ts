@@ -778,6 +778,20 @@ export interface TLFieldValueOptions {
    * from under the cursor.
    */
   sendOnBlur?: boolean;
+
+  /** Called when the input is dropped by {@link revertPendingInput}, whether a value was pending or not. */
+  onRevert?: () => void;
+}
+
+/** How a mounted field drops its input, by the ID of its control. */
+const _pendingInputReverts = new Map<string, () => void>();
+
+/**
+ * Drops the value the field of the given control holds back instead of sending it: the field shows
+ * the value the server holds. Does nothing for a field holding back none.
+ */
+export function revertPendingInput(controlId: string): void {
+  _pendingInputReverts.get(controlId)?.();
 }
 
 /**
@@ -869,6 +883,9 @@ export function useTLFieldValue(
     [send, ctx, debounceMs, sendOnBlur]
   );
 
+  const onRevertRef = useRef(options?.onRevert);
+  onRevertRef.current = options?.onRevert;
+
   const revert = useCallback((): unknown => {
     if (pendingRef.current === null) {
       return ctx?.store.getSnapshot().value;
@@ -885,6 +902,23 @@ export function useTLFieldValue(
     ctx?.store.applyPatch({ value: base });
     return base;
   }, [ctx]);
+
+  const fieldId = ctx?.controlId;
+  useEffect(() => {
+    if (fieldId === undefined) {
+      return undefined;
+    }
+    const drop = (): void => {
+      revert();
+      onRevertRef.current?.();
+    };
+    _pendingInputReverts.set(fieldId, drop);
+    return () => {
+      if (_pendingInputReverts.get(fieldId) === drop) {
+        _pendingInputReverts.delete(fieldId);
+      }
+    };
+  }, [fieldId, revert]);
 
   // Flush a pending value if the field is unmounted mid-edit (e.g. a dialog closes before blur).
   useEffect(() => () => { void flushRef.current(); }, []);
@@ -989,9 +1023,11 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
     submitOnEnter?: boolean;
   }>();
   const sendCommand = useTLCommand();
+  const dirtyRef = useRef(false);
   const [value, setValue, flush, revertValue] = useTLFieldValue({
     debounceMs: state.debounceMs ?? VALUE_DEBOUNCE_MS,
     sendOnBlur: state.sendValueOnBlur === true,
+    onRevert: () => { dirtyRef.current = false; },
   });
   // Not `??`: a `null` given is the value asked for.
   const emptyValue = options?.emptyValue === null ? null : '';
@@ -999,7 +1035,6 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
   const commitEdits = state.commitEdits === true;
   const submitOnEnter = state.submitOnEnter === true;
   const finishOnEnter = options?.finishOnEnter === true;
-  const dirtyRef = useRef(false);
 
   const text = value == null ? '' : String(value);
 

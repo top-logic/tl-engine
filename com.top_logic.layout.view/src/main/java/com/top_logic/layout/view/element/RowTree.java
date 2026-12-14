@@ -7,6 +7,7 @@ package com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -16,6 +17,7 @@ import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TreeBuilder;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.NodeLocator;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.TreeNodes;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
@@ -203,6 +205,31 @@ public final class RowTree {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Those of the given business objects the tree has a row for, whether it is displayed or below a
+	 * collapsed one.
+	 *
+	 * <p>
+	 * An object without a computed node is looked for the way the node of a selected object is
+	 * found. Only in a tree that is neither {@link TreeStructure#isFinite() finite} nor knows what
+	 * holds an object, the search ends at the computed nodes, since such a tree cannot be searched
+	 * completely.
+	 * </p>
+	 */
+	public Set<Object> containedObjects(Collection<?> businessObjects) {
+		DefaultTreeUINode root = _structure.model().getRoot();
+		NodeLocator locator = _structure.isFinite() || _parentFunction != null
+			? TreeFunctions.nodeLocator(_parentFunction) : TreeNodes::findComputedNode;
+		Set<Object> result = new LinkedHashSet<>();
+		for (Object businessObject : businessObjects) {
+			DefaultTreeUINode node = locator.locate(root, businessObject);
+			if (node != null && node != root) {
+				result.add(businessObject);
+			}
+		}
+		return result;
 	}
 
 	/**

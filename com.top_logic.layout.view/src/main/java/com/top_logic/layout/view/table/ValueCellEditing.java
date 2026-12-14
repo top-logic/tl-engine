@@ -189,7 +189,7 @@ public class ValueCellEditing implements CellEditing {
 	 * <p>
 	 * The result is a {@link ValueCellEditing} as well, so that its cells are still edited in place
 	 * where the table edits in place, see
-	 * {@link ColumnSetup#buildInPlaceColumn(java.util.function.Consumer, LockHandler)}.
+	 * {@link ColumnSetup#buildInPlaceColumn(java.util.function.Consumer, LockHandler, CellRejections)}.
 	 * </p>
 	 */
 	@Override
@@ -242,7 +242,7 @@ public class ValueCellEditing implements CellEditing {
 	 *        Called after a value was written, when the field shows it, e.g. to build the other
 	 *        cells of the row again.
 	 */
-	public BoundFieldModel createInPlaceModel(ReactContext context, Object row, LockHandler lockHandler,
+	public FunctionFieldModel createInPlaceModel(ReactContext context, Object row, LockHandler lockHandler,
 			Runnable written) {
 		BiConsumer<Object, Object> update = _update;
 		FunctionFieldModel result =

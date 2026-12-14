@@ -46,6 +46,16 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 */
 	public static final String RESET_COMMAND = "resetValue";
 
+	/**
+	 * Command discarding the rejected input, so that the field shows its value again.
+	 *
+	 * @see #setInputDiscardable(boolean)
+	 */
+	public static final String DISCARD_INPUT_COMMAND = "discardInput";
+
+	/** See {@link #setInputDiscardable(boolean)}. */
+	private boolean _inputDiscardable;
+
 	/** What {@link #RESET_COMMAND} does, {@code null} while the field offers no reset. */
 	private Runnable _resetAction;
 
@@ -180,6 +190,42 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 		Runnable action = _resetAction;
 		if (action != null) {
 			action.run();
+		}
+	}
+
+	/**
+	 * Sets whether Escape in the field discards an input that was {@link FieldModel#getInputError()
+	 * rejected}, so that the field shows its value again, without an error.
+	 *
+	 * <p>
+	 * Escape has no effect in a field without a rejected input, where it stays available to what is
+	 * around the field, e.g. a dialog.
+	 * </p>
+	 *
+	 * @param discardable
+	 *        Whether a rejected input can be discarded, <code>false</code> by default.
+	 */
+	public void setInputDiscardable(boolean discardable) {
+		_inputDiscardable = discardable;
+		updateDiscardInput();
+	}
+
+	private void updateDiscardInput() {
+		putState(FormFieldState.DISCARD_INPUT__PROP, canDiscardInput());
+	}
+
+	private boolean canDiscardInput() {
+		FieldModel model = followedModel();
+		return _inputDiscardable && model != null && model.getInputError() != null;
+	}
+
+	/**
+	 * Handles {@link #DISCARD_INPUT_COMMAND}: discards the rejected input, if there is one.
+	 */
+	@ReactCommandHandler(DISCARD_INPUT_COMMAND)
+	void handleDiscardInput() {
+		if (canDiscardInput()) {
+			followedModel().discardRejectedInput();
 		}
 	}
 
@@ -333,6 +379,9 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 		setWarnings(model.hasWarnings()
 			? model.getWarnings().stream().map(resources::getString).collect(Collectors.toList())
 			: null);
+		if (_inputDiscardable) {
+			updateDiscardInput();
+		}
 	}
 
 	@Override
@@ -458,7 +507,9 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 
 	/**
 	 * The {@link #RESET_COMMAND} is offered while a {@link #setResetAction(Runnable) reset action}
-	 * is set and the field takes input: a read-only field shows no reset button.
+	 * is set and the field takes input: a read-only field shows no reset button. The
+	 * {@link #DISCARD_INPUT_COMMAND} is offered while there is a rejected input to
+	 * {@link #setInputDiscardable(boolean) discard}.
 	 */
 	@Override
 	public ExecutableState scriptingCommandState(String command) {
@@ -472,6 +523,9 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 					return fieldState;
 				}
 			}
+		}
+		if (DISCARD_INPUT_COMMAND.equals(command) && !canDiscardInput()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
 		return super.scriptingCommandState(command);
 	}

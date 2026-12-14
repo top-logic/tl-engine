@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, TLChild, ThemeIcon, FieldLabelContext, fieldLabel, focusFieldInput, rootClassName,
   useFormLayout, usePart, TOOLTIP_ATTR, FieldExplanation, explanationTooltip, useFocusAfterRemove,
-  firstFocusable, CompactFieldMessages,
+  firstFocusable, CompactFieldMessages, useDiscardInput,
 } from 'tl-react-bridge';
 import type { TLCellProps, FormFieldStateJson } from 'tl-react-bridge';
 import FormControl from '@mui/material/FormControl';
@@ -98,6 +98,8 @@ const WARNING_SX = { ...MESSAGE_SX, color: 'warning.main' } as const;
  * <li>compact → `tl-form-field--compact`: the field takes no room beside or below its input, as in
  *     a table cell. Its label is hidden, it shows neither marks nor help, and a marker stands for
  *     the error or the warnings ({@link CompactFieldMessages}), as TLFormField draws it;</li>
+ * <li>discardInput → Escape in the field discards the rejected input, as in TLFormField
+ *     ({@link useDiscardInput});</li>
  * <li>the configured CSS class → className of the root.</li>
  * </ul>
  *
@@ -160,6 +162,7 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const focusTarget = () => (inputId === null ? null : document.getElementById(inputId))
     ?? (rootRef.current === null ? null : firstFocusable(rootRef.current));
+  useDiscardInput({ active: !readOnly && state.discardInput === true, fieldControlId, rootRef, focusTarget });
   const noteReset = useFocusAfterRemove(resetLabel === null, () => null, focusTarget);
   const reset = useCallback((event: React.MouseEvent) => {
     noteReset(0, event.currentTarget);

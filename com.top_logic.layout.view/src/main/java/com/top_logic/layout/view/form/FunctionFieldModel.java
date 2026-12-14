@@ -250,6 +250,51 @@ public class FunctionFieldModel extends BoundFieldModel {
 		}
 	}
 
+	/**
+	 * The input this field shows as rejected, for another field of the same value to
+	 * {@link #restoreRejection(Rejection) show} in place of this one.
+	 *
+	 * @return {@code null} without an {@link #getInputError() error} of the input.
+	 */
+	public Rejection getRejection() {
+		ResKey error = getInputError();
+		if (error == null) {
+			return null;
+		}
+		return new Rejection(_valueRejected, _valueRejected ? getCachedValue() : null, error, getRejectedInput());
+	}
+
+	/**
+	 * Makes this field show the given rejected input, taken from another field of the same value.
+	 *
+	 * <p>
+	 * To be called before a control displays this field: a change of the value is not announced.
+	 * </p>
+	 *
+	 * <p>
+	 * A rejected value the object holds by now is no longer rejected: the field shows it without an
+	 * error, as if it had been entered again.
+	 * </p>
+	 *
+	 * @param rejection
+	 *        What the other field {@link #getRejection() showed}.
+	 */
+	public void restoreRejection(Rejection rejection) {
+		boolean stored = rejection.valueRejected() && Objects.equals(rejection.value(), readValue());
+		if (stored && rejection.input() == null) {
+			return;
+		}
+		if (rejection.valueRejected() && !stored) {
+			_valueRejected = true;
+			setValueInternal(rejection.value());
+		}
+		if (rejection.input() == null) {
+			setError(rejection.error());
+		} else {
+			super.rejectInput(rejection.error(), rejection.input());
+		}
+	}
+
 	@Override
 	protected Object readValue() {
 		return _read.apply(_object);
@@ -266,6 +311,24 @@ public class FunctionFieldModel extends BoundFieldModel {
 			}
 			throw new RejectedWrite(value, reason, ex);
 		}
+	}
+
+	/**
+	 * An input a {@link FunctionFieldModel} shows as rejected.
+	 *
+	 * @param valueRejected
+	 *        Whether writing a value was {@link FunctionFieldModel#setRejectionReason(Function)
+	 *        rejected}.
+	 * @param value
+	 *        The value whose writing was rejected, {@code null} without one.
+	 * @param error
+	 *        Why the input is rejected.
+	 * @param input
+	 *        The {@link FunctionFieldModel#getRejectedInput() input} that is no value, {@code null}
+	 *        for a value.
+	 */
+	public record Rejection(boolean valueRejected, Object value, ResKey error, Object input) {
+		// Pure data.
 	}
 
 	/**

@@ -46,6 +46,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetTableControl;
+import com.top_logic.layout.view.table.CellRejections;
 import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.ColumnBinding;
 import com.top_logic.layout.view.table.ColumnDeclaration;
@@ -175,7 +176,7 @@ public class TestRowSetTableCellChrome extends AbstractModelAccessTest {
 			null, ColumnBinding.TYPE_DERIVED, 0, editing, null, null, false);
 		Column<Object, ?> column = setup.buildInPlaceColumn(r -> {
 			// Nothing to refresh.
-		}, NoTokenHandling.INSTANCE);
+		}, NoTokenHandling.INSTANCE, new CellRejections(null));
 
 		CellContent cell = column.renderCell(row);
 		assertTrue("Not shown through a control: " + cell, cell instanceof CellContent.Raw);

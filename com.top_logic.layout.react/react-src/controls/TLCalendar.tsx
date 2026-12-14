@@ -41,6 +41,7 @@ const I18N_KEYS = {
   'js.calendar.year': 'Year',
   'js.calendar.allDay': 'All day',
   'js.calendar.more': 'more',
+  'js.calendar.newEvent': 'New event',
   'js.calendar.newEventTitle': 'Event title',
 };
 

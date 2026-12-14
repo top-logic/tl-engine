@@ -15,6 +15,7 @@
 					<declaration file="/WEB-INF/model/TestViewValueTransfer.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewAttributeView.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewComputedField.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewRejectedValue.model.xml"/>
 				</declarations>
 			</instance>
 		</config>
@@ -24,6 +25,7 @@
 			<instance>
 				<bundles>
 					<bundle name="model.TestViewModelAccess.messages"/>
+					<bundle name="model.TestViewRejectedValue.messages"/>
 				</bundles>
 			</instance>
 		</config>

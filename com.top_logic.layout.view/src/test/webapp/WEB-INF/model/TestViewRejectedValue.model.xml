@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestViewRejectedValue">
+			<types>
+				<class name="Entry">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="text"
+							type="tl.core:String"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> object -> if($value.stringContains(' '), 'No blank allowed.')]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</property>
+						<property name="code"
+							type="tl.core:String"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> object -> if($value.stringContains(' '), #'model.TestViewRejectedValue.noBlank'.fill($value))]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</property>
+						<property name="amount"
+							type="tl.core:Long"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> object -> if($value != null && $value > 100, 'At most 100.')]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</property>
+						<property name="flag"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> object -> if($value == true, 'Must not be set.')]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</property>
+						<reference name="partner"
+							type="Entry"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> object -> if($value == $object, 'Not its own partner.')]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

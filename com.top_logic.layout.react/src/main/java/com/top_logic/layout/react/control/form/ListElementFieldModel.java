@@ -114,19 +114,6 @@ public class ListElementFieldModel extends AbstractFieldModel {
 	}
 
 	/**
-	 * Drops an {@link #getInputError() input that was rejected}: the control editing this element
-	 * shows the value of the element again.
-	 */
-	void discardRejectedInput() {
-		if (getInputError() == null) {
-			return;
-		}
-		setError(null);
-		// Only the control holds the rejected text, the value has not changed.
-		fireValueChanged(getValue(), getValue());
-	}
-
-	/**
 	 * Whether this element is being written to the {@link #getListModel() collection}, so that a
 	 * change the collection announces meanwhile is the one of this element.
 	 */

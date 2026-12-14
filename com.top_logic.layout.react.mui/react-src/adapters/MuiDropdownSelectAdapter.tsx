@@ -12,7 +12,7 @@ import { OptionContent, useChoice } from './choice';
 import type { OptionDescriptor } from './choice';
 import { FIELD_ROOT_STYLE, fieldAriaProps, fieldColor, showsValueOnly } from './field';
 
-const { useRef, useState } = React;
+const { useEffect, useRef, useState } = React;
 
 /** Command asking the server for the options, answered by a state with optionsLoaded set. */
 const CMD_LOAD_OPTIONS = 'loadOptions';
@@ -85,8 +85,9 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * highlighted option takes, the entry taking the text (`Use "xyz"`, offered at the end of the list
  * while the text names no option and no chosen value, see labelMatches), and leaving the field with
  * a typed text send `enterText` with the trimmed text; Escape drops the typed text. The server
- * chooses the option the text names, or the value it makes of the text, and reports a text it
- * refuses in the window's snackbar. Without free entry, typing only filters.</p>
+ * chooses the option the text names, or the value it makes of the text. A text it refuses
+ * (rejectedText) stays in the input until the user corrects or empties it, chooses an option or
+ * presses the clear button. Without free entry, typing only filters.</p>
  *
  * <p>Not reproduced: reordering the chosen options by drag and drop (customOrder) - the MUI chips
  * cannot be dragged, the order is the one in which the options were chosen -, and a list without
@@ -94,16 +95,31 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * Not used: label, errorMessage, tooltip, placeholder, nullable, submitOnEnter, orientation.</p>
  */
 const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
-  const { state, value, options, choose, enterText, goto } = useChoice();
+  const { state, value, options, choose, rejectedText, enterText, goto } = useChoice();
   const sendCommand = useTLCommand();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
   const [open, setOpen] = useState(false);
-  // The text in the input, and the part of it the user typed and has not taken yet.
+  // The text in the input, and the one the user typed and has not taken yet, null while there is none.
   const [inputText, setInputText] = useState<string | undefined>(undefined);
-  const typedRef = useRef('');
+  const typedRef = useRef<string | null>(null);
   const i18n = useI18N(I18N_KEYS);
   const Chip = usePart('Chip');
+
+  const multiSelect = state.multiSelect === true;
+
+  /**
+   * The text shown in the input while nothing is typed: the refused text, else the label of a single
+   * chosen option.
+   */
+  const valueText = rejectedText ?? (multiSelect ? '' : value[0]?.label ?? '');
+  const valueTextRef = useRef(valueText);
+  valueTextRef.current = valueText;
+
+  // The refused text arrives after the input was left, and goes with the answer to its correction.
+  useEffect(() => {
+    if (typedRef.current === null) setInputText(valueTextRef.current);
+  }, [rejectedText]);
 
   if (state.hidden === true) {
     return null;
@@ -112,34 +128,35 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     return <OptionValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />;
   }
 
-  const multiSelect = state.multiSelect === true;
   const singleLine = multiSelect && state.compact === true;
   const optionsLoaded = state.optionsLoaded === true;
   const hasError = state.hasError === true;
   const freeEntry = state.freeEntry === true;
 
-  /** Sends the given text as a free entry; a blank one is not sent. */
+  /** Sends the given text as a free entry; a blank one only withdraws a refused text. */
   const sendText = (text: string) => {
-    typedRef.current = '';
+    typedRef.current = null;
     enterText(text);
   };
 
-  /** The text shown in the input while nothing is typed: the label of a single chosen option. */
-  const valueText = multiSelect ? '' : value[0]?.label ?? '';
-
   const handleInputChange = (_event: React.SyntheticEvent, text: string, reason: AutocompleteInputChangeReason) => {
-    setInputText(text);
+    // Leaving the field and a value set by the server bring back the text of the field.
+    setInputText(rejectedText !== null && (reason === 'blur' || reason === 'reset') ? rejectedText : text);
     if (reason === 'input') {
       typedRef.current = text;
     } else if (reason !== 'blur') {
       // The input shows a chosen value or is cleared: nothing typed is pending.
-      typedRef.current = '';
+      typedRef.current = null;
+      if (reason === 'clear' && value.length === 0) {
+        // There is no choice to empty, which MUI would report as a change.
+        enterText('');
+      }
     }
   };
 
   /** Leaving the field takes a pending typed text as free entry. */
   const handleBlur = () => {
-    if (freeEntry) {
+    if (freeEntry && typedRef.current !== null) {
       sendText(typedRef.current);
     }
   };
@@ -147,7 +164,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const handleClose = (_event: React.SyntheticEvent, reason: string) => {
     setOpen(false);
     if (reason === 'escape' && freeEntry) {
-      typedRef.current = '';
+      typedRef.current = null;
       setInputText(valueText);
     }
   };
@@ -190,7 +207,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
       setInputText(valueText);
       return;
     }
-    typedRef.current = '';
+    typedRef.current = null;
     choose(chosen as OptionDescriptor[]);
   };
 

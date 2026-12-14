@@ -1,5 +1,5 @@
 ---
-description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields showing HTML a value computes for the object of the form (macro and report attributes, an input control following the object with OwnerDependentDisplay), fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, the view file an attribute names for displaying and editing its value with the model annotation <attribute-view view="..."/> (TLAttributeView, in a form framed by a group or bare with frame="false" on the <field>, in a table cell opened in a dialog, also named by a table column among its own <annotations>), the object of the form in a channel of such a view with self-channel="..." on <attribute-view> or <form-view>, the table of the parts as the field of a composition without attribute view (the default columns of a <composition-table>, also single-valued with at most one row, also inside <object-fields>), resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it, also its compositions (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
+description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), an input a field rejects and goes on showing (FieldModel.rejectInput, getRejectedInput, ReactFormFieldControl.showRejectedInput), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields showing HTML a value computes for the object of the form (macro and report attributes, an input control following the object with OwnerDependentDisplay), fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, the view file an attribute names for displaying and editing its value with the model annotation <attribute-view view="..."/> (TLAttributeView, in a form framed by a group or bare with frame="false" on the <field>, in a table cell opened in a dialog, also named by a table column among its own <annotations>), the object of the form in a channel of such a view with self-channel="..." on <attribute-view> or <form-view>, the table of the parts as the field of a composition without attribute view (the default columns of a <composition-table>, also single-valued with at most one row, also inside <object-fields>), resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it, also its compositions (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
 order: 40
 ---
 
@@ -144,7 +144,10 @@ takes the highlighted option or, with none highlighted, the text, and leaving th
 click outside) takes the text as well, while Escape drops it. With free entry the dropdown always
 has its search field, whatever `filter` says; the shapes showing every option ignore free entry. A
 text the field refuses - a text that is no number in a number attribute, a text with a comma in an
-attribute stored as one comma separated text - is reported like a failed command.
+attribute stored as one comma separated text - stays in the field with the error, like the text that
+is no number in a number field ([rejected inputs](#inputs-a-field-rejects)): opening the list puts it
+into the search field for correction, and emptying the search field, choosing an option or the clear
+button withdraws it.
 
 Annotated at the attribute, free entry holds wherever the attribute is edited: the attribute is
 edited by a dropdown select without an `<input-control>` at the field, offering the options of the
@@ -617,6 +620,31 @@ A form that deliberately works without a lock disables locking explicitly:
 	...
 </form>
 ```
+
+## Inputs a field rejects
+
+A text that is no value of the field - no number, no date, no script that can be read, a markup the
+HTML safety check refuses - does not reach the form: the field keeps its last accepted value. The
+`FieldModel` holds the rejected input together with its error (`getRejectedInput()`,
+`getInputError()`), so every control displaying the field shows what the user has to correct, also one
+created later - a table cell scrolled back into view or built again, a reloaded window. Until then
+the field is dirty, saving is refused, and leaving the form asks. The input is dropped when the user
+enters an accepted one or empties the field, when the field takes another value, and when the edit is
+cancelled. A field that is not editable shows its value.
+
+A control extending `ReactFormFieldControl` gets this for an error it sets on the model while it reads
+the input (`applyRawClientValue(…)`, `parseClientValue(…)`). It calls
+`getFieldModel().rejectInput(error, input)` itself where another input than the one the client has
+sent is to be shown again. Two more cases need a line of code:
+
+- A constructor that writes the value into the state in a form of its own (a formatted number) ends
+  with `showRejectedInput()`.
+- A control whose state names the value in another way than the user enters it (the options of a
+  dropdown) overrides `displayRejectedInput(…)` and `withdrawRejectedInput()`; the dropdown
+  writes the text to `rejectedText` of `DropdownSelectState`.
+
+A control of another kind shows `getRejectedInput()` in place of the value when it is created and in
+`FieldModelListener.onValidationChanged(…)`.
 
 ## Unsaved changes are asked before a channel write, transitively
 

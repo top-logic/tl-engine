@@ -33,7 +33,7 @@ export type { TLTypingField, TLTypingFieldOptions } from './bridge/tl-react-brid
 export { isCompositionKey } from './bridge/keyboard-dispatcher';
 export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';
 export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './bridge/uncontrolled-field';
-export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable } from './bridge/focus-trap';
+export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable, nextFocusable } from './bridge/focus-trap';
 export { FOCUS_TARGET_ATTR, focusTargetProps, useFocusEntry } from './bridge/focus-request';
 export { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, TOOLTIP_WHEN_CLIPPED, tooltipProps } from './bridge/tooltip-host';
 export { BACKGROUND_COMMAND, BACKGROUND_REPORT, CMD_COMMIT, CMD_SUBMIT, CMD_VALUE_CHANGED, registerPendingFlush, unregisterPendingFlush } from './bridge/command-channel';
@@ -44,6 +44,8 @@ export { FieldLabelContext, fieldLabel, fieldInputId, useFieldLabelProps, focusF
 export type { FieldLabel, FieldLabelProps } from './bridge/field-label';
 export { FieldExplanation, explanationTooltip, EXPLANATION_ICON } from './bridge/field-explanation';
 export type { FieldExplanationProps } from './bridge/field-explanation';
+export { CompactFieldMessages } from './bridge/field-messages';
+export type { CompactFieldMessagesProps, FieldMessage } from './bridge/field-messages';
 export { FormLayoutContext, useFormLayout } from './bridge/form-layout';
 export type { FormLayout } from './bridge/form-layout';
 export { useTabList } from './bridge/tab-list';

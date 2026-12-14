@@ -177,6 +177,9 @@
 						<property name="note"
 							type="tl.core:String"
 						/>
+						<property name="price"
+							type="tl.core:Double"
+						/>
 						<reference name="successor"
 							kind="forwards"
 							type="Part"

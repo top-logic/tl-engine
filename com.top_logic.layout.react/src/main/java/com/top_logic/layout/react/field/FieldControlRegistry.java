@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.format.configured.Formatter;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.util.ResKey;
@@ -699,15 +700,16 @@ public class FieldControlRegistry {
 				}
 				StringBuilder result = new StringBuilder();
 				for (Object element : field.inDisplayOrder(values)) {
-					if (element == null) {
+					String label = element == null ? null : labels.getLabel(element);
+					if (StringServices.isEmpty(label)) {
 						continue;
 					}
 					if (result.length() > 0) {
 						result.append(PREVIEW_SEPARATOR);
 					}
-					result.append(labels.getLabel(element));
+					result.append(label);
 				}
-				return result.toString();
+				return result.length() == 0 ? null : result.toString();
 			}
 			return labels.getLabel(value);
 		}

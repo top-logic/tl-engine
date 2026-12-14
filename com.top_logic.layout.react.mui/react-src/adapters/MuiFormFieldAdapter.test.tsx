@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, cleanup } from '@testing-library/react';
+import { act, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { register, replacePart, useFieldLabelProps, fieldInputId, TOOLTIP_ATTR } from 'tl-react-bridge';
 import type { TLCellProps, FormFieldStateJson, ChildControlJson, FormLayout } from 'tl-react-bridge';
@@ -261,6 +261,16 @@ describe('TLFormField as MUI FormControl', () => {
     expect(sent.mock.calls).toEqual([['resetValue', {}]]);
   });
 
+  it('hands the focus of the vanishing reset button to the input', async () => {
+    mountField({ resetLabel: 'Zurücksetzen' }, EDIT_FORM_TOP);
+    await userEvent.click(screen.getByRole('button', { name: 'Zurücksetzen' }));
+    patchState({ resetLabel: null });
+    await settle();
+
+    expect(screen.queryByRole('button', { name: 'Zurücksetzen' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+  });
+
   it('offers no reset without an entered value or in a read-only form', () => {
     mountField({}, EDIT_FORM_TOP);
     expect(screen.queryByRole('button', { name: 'Zurücksetzen' })).toBeNull();
@@ -268,5 +278,109 @@ describe('TLFormField as MUI FormControl', () => {
 
     mountField({ resetLabel: 'Zurücksetzen' }, READ_ONLY_FORM);
     expect(screen.queryByRole('button', { name: 'Zurücksetzen' })).toBeNull();
+  });
+});
+
+describe('A compact TLFormField as MUI FormControl', () => {
+  const ERROR = 'Keine Zahl';
+
+  function marker(): HTMLButtonElement | null {
+    return root().querySelector<HTMLButtonElement>(':scope > .tl-form-field__marker');
+  }
+
+  /** Mounts the field with an element of the tab order behind it, which is returned. */
+  function mountBeforeInput(state: Partial<FormFieldStateJson>): HTMLInputElement {
+    // jsdom lays nothing out: every element is visible.
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+    mountField(state, EDIT_FORM_TOP);
+    const after = document.createElement('input');
+    after.setAttribute('aria-label', 'after');
+    root().after(after);
+    return after;
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows the error as a marker describing the input, without a row in the field', async () => {
+    mountField({ compact: true, error: ERROR, errorIcon: IMAGE_ERROR, warnings: ['Ungewöhnlich'] }, EDIT_FORM_TOP);
+    await settle();
+
+    expect(root().classList).toContain('tl-form-field--compact');
+    expect(root().classList).toContain('tl-form-field--hidden');
+    expect(root().querySelector('.tl-form-field__message')).toBeNull();
+    const button = marker()!;
+    expect(button.classList).toContain('MuiIconButton-root');
+    expect(button.getAttribute('aria-label')).toBe('js.formField.showError');
+    expect(button.getAttribute(TOOLTIP_ATTR)).toBe('text:' + ERROR);
+    expect(button.tabIndex).toBe(0);
+    expect(getComputedStyle(button).position).toBe('absolute');
+    const message = screen.getByRole('alert');
+    expect(message.classList).toContain('tl-visually-hidden');
+    expect(message.textContent).toBe(ERROR);
+    expect(document.getElementById(INPUT_ID)!.getAttribute('aria-describedby')).toBe(message.id);
+  });
+
+  it('shows the warnings as a marker while there is no error', () => {
+    mountField({ compact: true, warnings: ['Eins', 'Zwei'] }, EDIT_FORM_TOP);
+
+    expect(marker()!.getAttribute('data-tl-state')).toBe('warning');
+    expect(marker()!.getAttribute(TOOLTIP_ATTR)).toBe('text:Eins\nZwei');
+    expect(document.getElementById(INPUT_ID)!.getAttribute('aria-describedby')!.split(' ')).toHaveLength(2);
+  });
+
+  it('opens the messages with a press of the marker and closes them with Escape', async () => {
+    mountField({ compact: true, error: ERROR, errorIcon: IMAGE_ERROR }, EDIT_FORM_TOP);
+
+    await userEvent.click(marker()!);
+    const messages = document.querySelector('.tl-form-field__messages')!;
+    expect(messages.textContent).toBe(ERROR);
+    expect(marker()!.getAttribute('aria-controls')).toBe(messages.id);
+    await userEvent.keyboard('{Escape}');
+    expect(document.querySelector('.tl-form-field__messages')).toBeNull();
+  });
+
+  it('shows neither label, marks nor help, and no marker without a message or in a read-only form', () => {
+    mountField({ compact: true, required: true, dirty: true, helpText: 'Hilfe' }, EDIT_FORM_TOP);
+    expect(root().querySelector('.tl-form-field__label')).toBeNull();
+    expect(root().querySelector('.tl-form-field__help')).toBeNull();
+    expect(root().querySelector('.tl-form-field__help-text')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Name' })).not.toBeNull();
+    expect(marker()).toBeNull();
+    cleanup();
+
+    mountField({ compact: true, error: ERROR }, READ_ONLY_FORM);
+    expect(marker()).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('hands the focus on to what follows the field when the marker vanishes after Tab', async () => {
+    const after = mountBeforeInput({ compact: true, error: ERROR, errorIcon: IMAGE_ERROR });
+    await userEvent.click(document.getElementById(INPUT_ID)!);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(marker());
+    patchState({ error: null });
+    await settle();
+
+    expect(marker()).toBeNull();
+    expect(document.activeElement).toBe(after);
+  });
+
+  it('hands the focus to the input when it came to the marker from behind', async () => {
+    const after = mountBeforeInput({ compact: true, error: ERROR, errorIcon: IMAGE_ERROR });
+    act(() => after.focus());
+    await userEvent.tab({ shift: true });
+    expect(document.activeElement).toBe(marker());
+    patchState({ error: null });
+    await settle();
+
+    expect(document.activeElement).toBe(document.getElementById(INPUT_ID));
+  });
+
+  it('keeps the message row of a field that is not compact, without a marker', () => {
+    mountField({ error: ERROR, errorIcon: IMAGE_ERROR }, EDIT_FORM_TOP);
+
+    expect(root().classList).not.toContain('tl-form-field--compact');
+    expect(marker()).toBeNull();
+    expect(screen.getByRole('alert').closest('.tl-form-field__message')).not.toBeNull();
   });
 });

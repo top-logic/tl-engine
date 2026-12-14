@@ -23,7 +23,6 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.ReactContext;
@@ -79,9 +78,11 @@ import de.haumacher.msgbuf.data.DataObject;
  * </p>
  *
  * <p>
- * An input the control of a value {@link AbstractFieldModel#getInputError() rejects} - a text that is
+ * An input the control of a value {@link FieldModel#getInputError() rejects} - a text that is
  * no number - is an error of the field as a whole as well, so that the field is not stored without the
- * rejected input. The rejected text is kept as long as the field keeps the error.
+ * rejected input. The field holds what was entered in which value as its
+ * {@link FieldModel#getRejectedInput() rejected input}, so that a list created anew for the field shows
+ * it again.
  * </p>
  *
  * <p>
@@ -167,8 +168,8 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	/** Drops the rejected inputs with the error of the field, see {@link #followInputError()}. */
 	private final FieldModelListener _listListener = new ValidationListener(this::followInputError);
 
-	/** The error of a value reported on the field, {@code null} for none. */
-	private ResKey _reportedError;
+	/** The inputs rejected in the values as reported on the field, {@code null} for none. */
+	private RejectedElements _reportedInputs;
 
 	private boolean _discardingInput;
 
@@ -191,6 +192,34 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 		public void onValidationChanged(FieldModel source) {
 			action.run();
 		}
+	}
+
+	/**
+	 * The {@link FieldModel#getRejectedInput() rejected input} of a field edited value by value.
+	 *
+	 * @param elements
+	 *        The inputs rejected in the values, in display order.
+	 */
+	private record RejectedElements(List<RejectedElement> elements) {
+
+		/** The input rejected in the value at the given position, {@code null} for none. */
+		RejectedElement at(int position) {
+			return elements.stream().filter(element -> element.position() == position).findFirst().orElse(null);
+		}
+	}
+
+	/**
+	 * An input rejected in one of the values.
+	 *
+	 * @param position
+	 *        The position of the value in the collection.
+	 * @param error
+	 *        The {@link FieldModel#getInputError() error} of the input.
+	 * @param input
+	 *        The {@link FieldModel#getRejectedInput() rejected input}.
+	 */
+	private record RejectedElement(int position, ResKey error, Object input) {
+		// Pure data.
 	}
 
 	/**
@@ -251,9 +280,9 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 		putState(FieldState.VALUE__PROP, null);
 		putState(LAYOUT, _elementSpec.getMultilineRows() > 0 ? LAYOUT_BLOCK : LAYOUT_INLINE);
 		putState(ORDERED, Boolean.valueOf(_ordered));
-		if (listModel instanceof AbstractFieldModel list) {
-			// An input rejected in a former display of the values is gone with that display.
-			_reportedError = list.getInputError();
+		if (listModel.getRejectedInput() instanceof RejectedElements inputs) {
+			// Shown again by the elements created now.
+			_reportedInputs = inputs;
 		}
 		reconcile();
 		updateInputError();
@@ -267,32 +296,44 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	}
 
 	/**
-	 * Reports the first input rejected in one of the values on the field, or withdraws the reported
-	 * error when there is none any longer.
+	 * Reports the inputs rejected in the values on the field, with the error of the first one, or
+	 * withdraws the reported ones when there is none any longer.
 	 */
 	private void updateInputError() {
-		if (!(getFieldModel() instanceof AbstractFieldModel list)) {
+		List<RejectedElement> rejected = _elements.stream().map(Element::model)
+			.filter(model -> model.getInputError() != null)
+			.map(model -> new RejectedElement(model.getIndex(), model.getInputError(), model.getRejectedInput()))
+			.toList();
+		RejectedElements inputs = rejected.isEmpty() ? null : new RejectedElements(rejected);
+		if (_discardingInput || Objects.equals(inputs, _reportedInputs)) {
 			return;
 		}
-		ResKey error = _elements.stream().map(element -> element.model().getInputError())
-			.filter(Objects::nonNull).findFirst().orElse(null);
-		if (_discardingInput || Objects.equals(error, _reportedError)) {
-			return;
+		_reportedInputs = inputs;
+		if (inputs == null) {
+			getFieldModel().discardRejectedInput();
+		} else {
+			getFieldModel().rejectInput(rejected.get(0).error(), inputs);
 		}
-		_reportedError = error;
-		list.setError(error);
 	}
 
 	/**
 	 * Drops the inputs rejected in the values when the field does not have the reported error any
 	 * longer, because the edit has ended for instance.
+	 *
+	 * <p>
+	 * A change the user makes to the collection in this control ends the input in the value it is
+	 * about only. The inputs rejected in the other values are reported again when the control takes
+	 * over the changed collection, see {@link #reconcile()}.
+	 * </p>
 	 */
 	private void followInputError() {
-		if (_reportedError == null || !(getFieldModel() instanceof AbstractFieldModel list)
-			|| list.getInputError() != null) {
+		if (_reportedInputs == null || getFieldModel().getInputError() != null) {
 			return;
 		}
-		_reportedError = null;
+		_reportedInputs = null;
+		if (isChanging()) {
+			return;
+		}
 		_discardingInput = true;
 		try {
 			for (Element element : _elements) {
@@ -343,6 +384,7 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 			elements.add(element);
 		}
 		if (elements.equals(_elements)) {
+			updateInputError();
 			return;
 		}
 
@@ -372,7 +414,7 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	 */
 	private List<Place> places(List<Object> values) {
 		List<Place> edited = _changedPlaces;
-		if (edited == null && _elements.stream().anyMatch(element -> element.model().isWriting())) {
+		if (edited == null && isChanging()) {
 			edited = currentPlaces();
 		}
 		if (edited != null && edited.size() == values.size()) {
@@ -393,6 +435,13 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 			result.add(new Place(element, positions.get(value).remove().intValue()));
 		}
 		return result;
+	}
+
+	/**
+	 * Whether the user is changing the collection in this control.
+	 */
+	private boolean isChanging() {
+		return _changedPlaces != null || _elements.stream().anyMatch(element -> element.model().isWriting());
 	}
 
 	/** The places of the displayed values. */
@@ -455,6 +504,10 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	private Element createElement(int index, Object value) {
 		ListElementFieldModel elementModel = new ListElementFieldModel(getFieldModel(), index, value);
 		syncState(elementModel);
+		RejectedElement rejected = _reportedInputs == null ? null : _reportedInputs.at(index);
+		if (rejected != null) {
+			elementModel.rejectInput(rejected.error(), rejected.input());
+		}
 		elementModel.addListener(_elementListener);
 		ReactControl control = _elementProvider.createField(getReactContext(), _elementSpec, elementModel);
 		if (isAttached()) {

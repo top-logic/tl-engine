@@ -7,9 +7,11 @@ package com.top_logic.layout.view.form;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import junit.framework.Test;
 
+import test.com.top_logic.layout.react.control.CommandFailures;
 import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
@@ -28,7 +30,9 @@ import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingItem;
+import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.table.AttributeColumn;
@@ -62,6 +66,9 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 
 	private static final String NOTE = "note";
 
+	/** A number, for an input that can be rejected. */
+	private static final String PRICE = "price";
+
 	/** The reference of a part to another part. */
 	private static final String SUCCESSOR = "successor";
 
@@ -84,7 +91,7 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 	private static final String TRAILING = "trailing";
 
 	/** The columns of the table, in their order. */
-	private static final List<String> COLUMNS = List.of(NAME, AMOUNT, NOTE, SUCCESSOR, SUMMARY, RELATED, SUB_PARTS, TRAILING);
+	private static final List<String> COLUMNS = List.of(NAME, AMOUNT, NOTE, SUCCESSOR, SUMMARY, RELATED, SUB_PARTS, PRICE, TRAILING);
 
 	private static final String MARKED = "marked";
 
@@ -139,7 +146,8 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 					+ "#amount`) == '7' ? '" + MARKED + "' : null\"/>"),
 				column("<column attribute='summary' readonly='true'/>"),
 				column("<column attribute='related' readonly='true'/>"),
-				column("<column attribute='subParts' readonly='true'/>")),
+				column("<column attribute='subParts' readonly='true'/>"),
+				column("<column attribute='price'/>")),
 			RowEditPolicy.ALL);
 		Column<TLObject, ?> trailing = DefaultColumn.<TLObject, TLObject> builder(TRAILING, row -> row)
 			.renderer(row -> CellContent.text("trailing " + row.tValueByName(NOTE))).build();
@@ -185,6 +193,53 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 		assertShows(_bolt, TRAILING, "trailing z");
 		assertRebuilt(bolt, _bolt, SUMMARY, TRAILING);
 		assertRebuilt(nut, _nut);
+	}
+
+	/**
+	 * A text that is no number stays in its cell: the rows sent to the client again name it together
+	 * with the error, and so do the cells built anew. Correcting it changes no control of its row.
+	 */
+	public void testRejectedInput() {
+		commit(_bolt, PRICE, Double.valueOf(19.5));
+		edit();
+		List<ReactControl> bolt = cells(_bolt);
+		ReactFormFieldControl price = priceInput();
+		enter(price, "abc");
+		assertEquals(Double.valueOf(19.5), input(_bolt, PRICE).getValue());
+		assertTrue(_form.isDirty());
+		assertShows(_bolt, PRICE, "\"value\":\"abc\"");
+		assertShows(_bolt, PRICE, "\"hasError\":true");
+		assertRebuilt(bolt, _bolt);
+
+		_table.getTableControl().invalidateRowCells(List.of(row(_bolt)));
+		assertNotSame(price, priceInput());
+		assertShows(_bolt, PRICE, "\"value\":\"abc\"");
+		assertNotNull("A form with a rejected input is not stored.", CommandFailures.outcome(_form::executeSave));
+
+		bolt = cells(_bolt);
+		List<ReactControl> nut = cells(_nut);
+		price = priceInput();
+		enter(price, "10");
+		assertRebuilt(bolt, _bolt);
+		assertRebuilt(nut, _nut);
+		assertSame(price, priceInput());
+		assertFalse(_table.getTableControl().stateAsJSON().contains("abc"));
+		assertEquals(Double.valueOf(10), input(_bolt, PRICE).getValue());
+
+		enter(price, "abc");
+		_form.executeCancel();
+		edit();
+		assertFalse(_table.getTableControl().stateAsJSON().contains("abc"));
+	}
+
+	private static void enter(ReactFormFieldControl input, String text) {
+		input.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of(FieldValueArguments.VALUE, text));
+	}
+
+	/** The input in the cell showing the {@link #PRICE} of the {@link #_bolt}. */
+	private ReactFormFieldControl priceInput() {
+		ReactControl cell = cells(_bolt).get(COLUMNS.indexOf(PRICE));
+		return (ReactFormFieldControl) ((ReactFormFieldChromeControl) cell).getField();
 	}
 
 	/** A computed cell follows an input in another row. */

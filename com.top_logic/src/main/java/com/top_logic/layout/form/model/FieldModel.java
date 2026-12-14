@@ -50,6 +50,65 @@ public interface FieldModel {
 	boolean isDirty();
 
 	/**
+	 * The error the last input was rejected with (e.g. a text that is no number), or {@code null} if
+	 * the last input was accepted.
+	 *
+	 * @see #rejectInput(ResKey, Object)
+	 */
+	default ResKey getInputError() {
+		return null;
+	}
+
+	/**
+	 * The last input, if the field has rejected it: what the user entered, in the form the control
+	 * received it in.
+	 *
+	 * <p>
+	 * The rejected input is no value of the field, which keeps its last accepted one. It is held
+	 * together with the {@link #getInputError() error} rejecting it, so that every control displaying
+	 * the field shows what the user has to correct, also one created after the input was rejected.
+	 * </p>
+	 *
+	 * @return {@code null} if the last input was accepted, or if what was entered is not known.
+	 */
+	default Object getRejectedInput() {
+		return null;
+	}
+
+	/**
+	 * Rejects an input that cannot be read as a value of the field.
+	 *
+	 * <p>
+	 * The value of the field does not change. The field has the given {@link #getInputError() error}
+	 * and is {@link #isDirty() dirty} until the input is {@link #discardRejectedInput() discarded} or
+	 * the field takes another value. Fires
+	 * {@link FieldModelListener#onValidationChanged(FieldModel)}.
+	 * </p>
+	 *
+	 * @param error
+	 *        Why the input is rejected, not {@code null}.
+	 * @param input
+	 *        The {@link #getRejectedInput() rejected input}, {@code null} if it is not known.
+	 *
+	 * @implNote Does nothing by default, for a model that cannot hold an input error.
+	 */
+	default void rejectInput(ResKey error, Object input) {
+		// No input error supported.
+	}
+
+	/**
+	 * Drops the {@link #getRejectedInput() rejected input} and its {@link #getInputError() error}, so
+	 * that the field shows its value again. Does nothing if no input is rejected.
+	 *
+	 * <p>
+	 * Called when the user has entered an input that is accepted, and when the edit is over.
+	 * </p>
+	 */
+	default void discardRejectedInput() {
+		// No input error supported.
+	}
+
+	/**
 	 * Whether the value is currently editable.
 	 *
 	 * <p>

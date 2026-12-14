@@ -242,6 +242,26 @@ public class TestReactWysiwygParseAgreement extends TestCase {
 	}
 
 	/**
+	 * A text the field has rejected stays in the editor when the HTML check is switched: as plain text
+	 * with the check, as HTML without.
+	 */
+	public void testRejectedTextWithoutCheck() {
+		AbstractFieldModel model = new AbstractFieldModel(new StructuredText(FORMER_TEXT));
+		ReactWysiwygControl editor = new ReactWysiwygControl(context(), model);
+		editor.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", TRUSTED_TEXT));
+		assertNotNull(model.getRejectedInput());
+
+		editor.setCheckHtml(false);
+		assertEquals(TRUSTED_TEXT, value(editor));
+
+		editor.setCheckHtml(true);
+		assertPlainText(TRUSTED_TEXT, value(editor));
+
+		model.discardRejectedInput();
+		assertEquals(FORMER_TEXT, value(editor));
+	}
+
+	/**
 	 * Sends the given text from the editor, as the client does, and gives the stored text.
 	 */
 	private static String save(String html) {

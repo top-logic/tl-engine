@@ -791,15 +791,30 @@ public class TestReactValueListControl extends TestCase {
 		assertEquals(List.of("1", "2"), list.values());
 	}
 
-	/** A list created for a field does not keep the error of a text only a former list has shown. */
+	/** A list created anew for a field shows the texts rejected in the values of the former list. */
 	public void testRejectedInputOfFormerList() {
-		AbstractFieldModel model = new AbstractFieldModel(Arrays.asList(1));
+		AbstractFieldModel model = new AbstractFieldModel(Arrays.asList(1, 2, 3));
 		ValueList former = numbers(model);
-		former.type(0, "one");
+		former.type(1, "two");
+		former.type(2, "three");
 		former.cleanupTree();
+
+		ValueList list = numbers(model);
+		assertEquals(List.of("1", "two", "three"), list.values());
+		ResKey second = model.getInputError();
+		assertNotNull(second);
+
+		list.type(1, "5");
+		assertEquals(List.of("1", "5", "three"), list.values());
+		assertEquals(Arrays.asList(1, 5L, 3), model.getValue());
+		assertNotNull(model.getInputError());
+		assertFalse(second.equals(model.getInputError()));
+
+		list.remove(0);
+		assertEquals(List.of("5", "three"), list.values());
 		assertNotNull(model.getInputError());
 
-		numbers(model);
+		list.type(1, "7");
 		assertNull(model.getInputError());
 	}
 

@@ -503,7 +503,6 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	 */
 	public void setObject(TLObject newObject) {
 		Object oldValue = getCachedValue();
-		boolean hadInputError = getInputError() != null;
 		_object = newObject;
 		TLStructuredTypePart oldPart = _part;
 		_part = resolvePart(newObject);
@@ -520,13 +519,11 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 		// Reset validation state from previous object. This includes an input error: the raw text
 		// it rejected belongs to an edit that is over (saved, cancelled, or on another object).
 		setRevealed(false);
-		setError(null);
+		discardRejectedInput();
 		setModelValidationError(null);
 		setModelValidationWarnings(java.util.Collections.emptyList());
 
-		// A rejected raw input left the value unchanged, so only the input control still shows it.
-		// Push the value even though it did not change, to replace that text.
-		if (hadInputError || !Objects.equals(oldValue, newValue)) {
+		if (!Objects.equals(oldValue, newValue)) {
 			fireStoredValue(oldValue, newValue);
 		}
 	}
@@ -542,20 +539,6 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	final boolean keepsInput(TLObject object) {
 		return object == _object && object instanceof TLObjectOverlay overlay
 			&& (getInputError() != null || (isDirty() && AttributeModeTracker.holdsInput(overlay, _part)));
-	}
-
-	/**
-	 * Drops an {@link #getInputError() input that was rejected}: the control of the field shows the
-	 * value again.
-	 */
-	final void discardRejectedInput() {
-		if (getInputError() == null) {
-			return;
-		}
-		setError(null);
-		// Only the control holds the rejected text, the value has not changed.
-		Object value = getCachedValue();
-		fireStoredValue(value, value);
 	}
 
 	/**

@@ -17,6 +17,9 @@ export interface PendingValue<T> {
   /** The value to show: what the edits lead to while one of them is unanswered, else the server's. */
   value: T;
 
+  /** Whether the value is the one the user's edits lead to, which the server has not answered yet. */
+  edited: boolean;
+
   /** The {@link PendingValue.value} right now, for a handler running before the next render. */
   current(): T;
 
@@ -108,7 +111,7 @@ export function usePendingValue<T>(read: (state: Record<string, unknown>) => T):
     [sendCommand, track]
   );
 
-  return { value: shown !== null ? shown.value : read(state), current, edit, editOnServer };
+  return { value: shown !== null ? shown.value : read(state), edited: shown !== null, current, edit, editOnServer };
 }
 
 /** The given list with the item at `from` moved to `to`, for a list of items with a key of their own. */

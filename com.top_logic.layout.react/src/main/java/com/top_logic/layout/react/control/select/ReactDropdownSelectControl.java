@@ -448,16 +448,18 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * <p>
 	 * With free entry, the user either chooses an option or enters a text, which the client sends
 	 * with the {@link EnterTextArguments#COMMAND} command. The entered text is trimmed; an empty
-	 * text changes nothing. A text that matches the label of an option, of a value of the field,
+	 * text leaves the value alone. A text that matches the label of an option, of a value of the field,
 	 * or of a value created before from an entered text, ignoring case, chooses that value. Any
 	 * other text is converted by the given function, and its result is chosen: it replaces the
 	 * value of a field holding one value and is added to the values of a field holding several.
 	 * </p>
 	 *
 	 * <p>
-	 * The function may refuse a text by throwing a {@link TopLogicException}, whose message the
-	 * user is shown; the value of the field then stays as it is. A {@code null} result leaves the
-	 * value unchanged as well.
+	 * The function may refuse a text by throwing a {@link TopLogicException}. The text is then
+	 * {@link FieldModel#rejectInput(ResKey, Object) rejected} like a text that is no number in a number
+	 * field: the value of the field stays as it is, the field has the message as its error and
+	 * shows the text until the user enters another one - an empty text is enough -, chooses an option,
+	 * or empties the field. A {@code null} result leaves the value unchanged without an error.
 	 * </p>
 	 *
 	 * <p>
@@ -561,6 +563,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 				DropdownSelectState.Orientation.HORIZONTAL.protocolName());
 		}
 		invalidateOptions();
+		showRejectedInput();
 	}
 
 	/**
@@ -651,6 +654,19 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 		Set<String> result = new LinkedHashSet<>(super.scriptingHiddenCommands());
 		result.add(EnterTextArguments.COMMAND);
 		return result;
+	}
+
+	/**
+	 * Shows a text that was refused as free entry beside the value, whose state names options.
+	 */
+	@Override
+	protected void displayRejectedInput(Object input) {
+		putState(DropdownSelectState.REJECTED_TEXT__PROP, input);
+	}
+
+	@Override
+	protected void withdrawRejectedInput() {
+		putState(DropdownSelectState.REJECTED_TEXT__PROP, null);
 	}
 
 	private void updateValueState() {
@@ -896,6 +912,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 		if (!acceptsClientValue()) {
 			return;
 		}
+		// Choosing an option or emptying the field replaces a text that was refused.
+		_selectModel.discardRejectedInput();
 		List<Object> newSelection = resolveOptions(arguments.getValue());
 		if (!_customOrder) {
 			newSelection = inHeldOrder(newSelection);
@@ -947,6 +965,11 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * </p>
 	 *
 	 * <p>
+	 * A text that stands for no value becomes the {@link FieldModel#getRejectedInput() rejected input}
+	 * of the field, with the reason as its error.
+	 * </p>
+	 *
+	 * <p>
 	 * The text names the value itself, so the command is recorded as it was dispatched and replays
 	 * in a later session: there, the text chooses the value of that label, or creates it again.
 	 * </p>
@@ -961,12 +984,26 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 		}
 		String text = arguments.getText() == null ? "" : arguments.getText().trim();
 		if (text.isEmpty()) {
+			_selectModel.discardRejectedInput();
 			return;
 		}
 
 		Object value = findByLabel(text);
-		if (value == null) {
-			value = _textToValue.apply(text);
+		boolean entered = value == null;
+		if (entered) {
+			try {
+				value = _textToValue.apply(text);
+			} catch (TopLogicException ex) {
+				_selectModel.rejectInput(ex.getErrorKey(), text);
+				if (_selectModel.getInputError() == null) {
+					// The field cannot hold the text, so the user is told by the failure.
+					throw ex;
+				}
+				return;
+			}
+		}
+		_selectModel.discardRejectedInput();
+		if (entered) {
 			if (value == null) {
 				return;
 			}

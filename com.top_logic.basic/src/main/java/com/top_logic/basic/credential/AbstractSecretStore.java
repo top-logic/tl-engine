@@ -10,6 +10,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 
@@ -39,9 +40,35 @@ public abstract class AbstractSecretStore<C extends AbstractSecretStore.Config<?
 	public interface Config<I extends AbstractSecretStore<?>> extends PolymorphicConfiguration<I> {
 
 		/**
+		 * @see #getId()
+		 */
+		String ID = "id";
+
+		/**
 		 * @see #getPrefix()
 		 */
 		String PREFIX = "prefix";
+
+		/**
+		 * Name identifying this store in a list of several stores.
+		 *
+		 * <p>
+		 * The configuration of an application or installation addresses a store of the engine by
+		 * this name, to change it or to place another store before or after it. The name is unique
+		 * in the list of stores and has no effect on the secrets. A store without name cannot be
+		 * addressed.
+		 * </p>
+		 *
+		 * @see ChainSecretStore.Config#getStores()
+		 */
+		@Name(ID)
+		@Nullable
+		String getId();
+
+		/**
+		 * @see #getId()
+		 */
+		void setId(String value);
 
 		/**
 		 * Text put in front of the name of a secret to get the key under which this store holds

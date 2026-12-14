@@ -347,6 +347,24 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		assertNoSecret(references);
 	}
 
+	/**
+	 * The description of the store delivering a named secret shows the properties telling where the
+	 * secret is, but not the id of the store.
+	 */
+	public void testResolvedByWithoutId() throws Exception {
+		EnvironmentSecretStore.Config store = TypedConfiguration.newConfigItem(EnvironmentSecretStore.Config.class);
+		store.setId("env");
+		store.setPrefix("pfx_");
+		global().setStore(store);
+		restartService();
+
+		Config config = read("<config><api-key name='" + SECRET + "'/></config>");
+		assertEquals(
+			I18NConstants.SECRET_DESCRIPTION__KIND_DETAIL.fill(
+				SecretReferences.kindLabel(EnvironmentSecretStore.class), ResKey.text("prefix=pfx_")),
+			SecretReferences.of(null, config).get(0).getResolvedBy());
+	}
+
 	public void testStoreNotStarted() throws Exception {
 		Config config = read("<config><api-key name='" + SECRET + "'/></config>");
 		List<SecretReference> whileStopped = new ArrayList<>();

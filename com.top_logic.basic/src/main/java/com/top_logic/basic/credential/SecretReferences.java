@@ -208,13 +208,15 @@ public final class SecretReferences {
 
 	/**
 	 * The explicitly set plain properties of the given configuration, e.g. the
-	 * prefix of a store or its directory.
+	 * prefix of a store or its directory. The {@link AbstractSecretStore.Config#getId() id} of a store
+	 * says nothing about where its secrets are and is left out.
 	 */
 	private static String plainDetails(ConfigurationItem config) {
 		StringBuilder result = new StringBuilder();
 		for (PropertyDescriptor property : config.descriptor().getProperties()) {
 			if (property.kind() != PropertyKind.PLAIN
 				|| PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME.equals(property.getPropertyName())
+				|| AbstractSecretStore.Config.ID.equals(property.getPropertyName())
 				|| !config.valueSet(property)) {
 				continue;
 			}

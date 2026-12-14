@@ -7,12 +7,15 @@ package test.com.top_logic.knowledge.secret;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -32,10 +35,17 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ReflectionUtils;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.AliasManager;
+import com.top_logic.basic.FileManager;
 import com.top_logic.basic.InteractionContext;
+import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.ConfigurationSchemaConstants;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.AbstractSecretStore;
 import com.top_logic.basic.credential.ChainSecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.NamedSecretSource;
@@ -43,6 +53,7 @@ import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.credential.WritableSecretStore;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.sql.SecretOptionsDataSource;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
@@ -81,6 +92,9 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 	private static final String OTHER_VALUE = "other-token-0815";
 
 	private static final String PREFIX = "pfx_";
+
+	/** The configuration of the engine holding the {@link SecretStoreService}. */
+	private static final String ENGINE_CONFIG = "/WEB-INF/conf/tl_basic.config.xml";
 
 	private static final InstantiationContext CONTEXT = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY;
 
@@ -141,6 +155,36 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 		SecretStoreService.Config config = TypedConfiguration.newConfigItem(SecretStoreService.Config.class);
 		config.setStore(chain);
 		assertNull(new SecretStoreService(CONTEXT, config).getWritableStore());
+	}
+
+	/**
+	 * A store in an overlay of the shipped configuration is placed in front of the secret directory
+	 * of the engine, so that secrets are written to the database.
+	 */
+	public void testPositionedInEngineChain() throws ConfigurationException {
+		String overlay = "<?xml version='1.0' encoding='utf-8' ?>"
+			+ "<application config:interface='" + ApplicationConfig.Config.class.getName() + "'"
+			+ " xmlns:config='" + ConfigurationSchemaConstants.CONFIG_NS + "'><services>"
+			+ "<config service-class='" + SecretStoreService.class.getName() + "'>"
+			+ "<instance class='" + SecretStoreService.class.getName() + "'>"
+			+ "<store class='" + ChainSecretStore.class.getName() + "'><stores>"
+			+ "<database-store id='database' config:position='before' config:reference='directory'/>"
+			+ "</stores></store></instance></config></services></application>";
+		ApplicationConfig.Config config = (ApplicationConfig.Config) new ConfigurationReader(CONTEXT,
+			Collections.singletonMap(ApplicationConfig.ROOT_TAG,
+				TypedConfiguration.getConfigurationDescriptor(ApplicationConfig.Config.class)))
+			.setSources(Arrays.asList(FileManager.getInstance().getData(ENGINE_CONFIG),
+				BinaryDataFactory.createBinaryData(overlay.getBytes(StandardCharsets.UTF_8), "text/xml",
+					"overlay.config.xml")))
+			.setVariableExpander(AliasManager.getInstance().getExpander())
+			.read();
+		SecretStoreService.Config service =
+			(SecretStoreService.Config) config.getServices().get(SecretStoreService.class).getInstance();
+
+		List<AbstractSecretStore.Config<?>> stores = ((ChainSecretStore.Config) service.getStore()).getStores();
+		assertEquals(List.of("env", "database", "directory"),
+			stores.stream().map(AbstractSecretStore.Config::getId).toList());
+		assertTrue(stores.get(1) instanceof DatabaseSecretStore.Config);
 	}
 
 	/**
@@ -400,7 +444,7 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 		SecretStoreService.Config config = TypedConfiguration
 			.copy(SecretStoreService.Module.INSTANCE.getImplementationInstance().getConfig());
 		ChainSecretStore.Config chain = TypedConfiguration.newConfigItem(ChainSecretStore.Config.class);
-		chain.getStores().add(config.getStore());
+		chain.getStores().add((AbstractSecretStore.Config<?>) config.getStore());
 		chain.getStores().add(storeConfig());
 		config.setStore(chain);
 		return config;

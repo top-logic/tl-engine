@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import junit.framework.Test;
@@ -37,9 +38,11 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.credential.AbstractSecretStore;
 import com.top_logic.basic.credential.ChainSecretStore;
 import com.top_logic.basic.credential.DirectorySecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
@@ -57,6 +60,7 @@ import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
+import com.top_logic.basic.reflect.TypeIndex;
 
 /**
  * Test case for {@link NamedSecretSource}, the {@link SecretStore}s and their configuration in
@@ -451,9 +455,66 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 			DirectorySecretStore.Config.class, EnvironmentSecretStore.Config.class);
 	}
 
+	/**
+	 * The stores of the engine have ids, by which an overlay places a store relative to one of them
+	 * or changes one of them without <code>config:override</code>.
+	 */
+	public void testOverlayChainById() throws ConfigurationException, IOException {
+		SecretStoreService.Config positioned = overlayChain("<" + MemorySecretStore.Config.TAG_NAME
+			+ " id='memory' config:position='before' config:reference='directory'/>");
+		assertStores(positioned, EnvironmentSecretStore.Config.class, MemorySecretStore.Config.class,
+			DirectorySecretStore.Config.class);
+		assertEquals(List.of("env", "memory", "directory"), ids(positioned));
+
+		SecretStoreService.Config updated = overlayChain("<" + DirectorySecretStore.Config.TAG_NAME
+			+ " id='directory' directory='" + _dir + "'/>");
+		assertEquals(List.of("env", "directory"), ids(updated));
+		assertEquals(_dir.toString(), ((DirectorySecretStore.Config) stores(updated).get(1)).getDirectory());
+
+		SecretStoreService.Config anonymous = overlayChain("<" + MemorySecretStore.Config.TAG_NAME + "/>"
+			+ "<" + MemorySecretStore.Config.TAG_NAME + "/>"
+			+ "<" + EnvironmentSecretStore.Config.TAG_NAME
+			+ " config:position='before' config:reference='directory'/>");
+		assertStores(anonymous, EnvironmentSecretStore.Config.class, EnvironmentSecretStore.Config.class,
+			DirectorySecretStore.Config.class, MemorySecretStore.Config.class, MemorySecretStore.Config.class);
+		assertEquals(Arrays.asList("env", null, "directory", null, null), ids(anonymous));
+	}
+
+	/**
+	 * Every store implementation is an option for the stores of a chain: it extends the type of the
+	 * list entries.
+	 */
+	public void testChainAcceptsAllStores() {
+		PropertyDescriptor stores = TypedConfiguration.getConfigurationDescriptor(ChainSecretStore.Config.class)
+			.getProperty(ChainSecretStore.Config.STORES);
+		assertEquals(AbstractSecretStore.class, stores.getInstanceType());
+		assertEquals(AbstractSecretStore.Config.ID, stores.getKeyProperty().getPropertyName());
+		for (Class<?> store : TypeIndex.getInstance().getSpecializations(SecretStore.class, true, false, false)) {
+			if (store.isAnonymousClass() || store.isMemberClass()) {
+				// A view of a store.
+				continue;
+			}
+			assertTrue("Not accepted in a chain: " + store, AbstractSecretStore.class.isAssignableFrom(store));
+		}
+	}
+
+	/** The configuration of the engine, with the given stores in an overlay. */
+	private SecretStoreService.Config overlayChain(String stores) throws ConfigurationException {
+		return serviceConfig(Arrays.asList(FileManager.getInstance().getData(ENGINE_CONFIG),
+			fragment("overlay.config.xml", "<store class='" + ChainSecretStore.class.getName() + "'><stores>"
+				+ stores + "</stores></store>")));
+	}
+
+	private static List<String> ids(SecretStoreService.Config config) {
+		return stores(config).stream().map(AbstractSecretStore.Config::getId).collect(Collectors.toList());
+	}
+
+	private static List<AbstractSecretStore.Config<?>> stores(SecretStoreService.Config config) {
+		return ((ChainSecretStore.Config) config.getStore()).getStores();
+	}
+
 	private static void assertStores(SecretStoreService.Config config, Class<?>... expected) {
-		List<PolymorphicConfiguration<? extends SecretStore>> stores =
-			((ChainSecretStore.Config) config.getStore()).getStores();
+		List<AbstractSecretStore.Config<?>> stores = stores(config);
 		assertEquals(expected.length, stores.size());
 		for (int n = 0; n < expected.length; n++) {
 			assertTrue("Store " + n + ": " + stores.get(n), expected[n].isInstance(stores.get(n)));
@@ -604,11 +665,141 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		}
 	}
 
+	/**
+	 * A missing directory that can be created is writable. It is created with its missing parents
+	 * by storing a secret only, not by starting the service, checking or reading.
+	 */
 	public void testDirectoryStoreMissingDirectory() throws Exception {
-		install(directoryStore(_dir.resolve("missing")));
+		Path parent = _dir.resolve("missing");
+		Path directory = parent.resolve("nested/secrets");
+		install(directoryStore(directory));
+		SecretStoreService service = service();
 
+		assertNotNull("Missing directory that can be created is not writable.", service.getWritableStore());
+		assertNull(service.getWritableStore().storeProblem(SECRET, SecretPhase.RUNTIME));
+		assertNull(service.storeProblem(SECRET, SecretPhase.RUNTIME));
+		assertTrue(service.canStore(SECRET, SecretPhase.RUNTIME));
+		assertFalse(service.canRemove(SECRET, SecretPhase.RUNTIME));
+		assertEquals(I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill("../" + SECRET),
+			service.storeProblem("../" + SECRET, SecretPhase.RUNTIME));
+		assertNull(service.lookup(SECRET, SecretPhase.RUNTIME));
+		assertFalse(service.remove(SECRET, SecretPhase.RUNTIME));
+		storeFailure(SECRET, " ");
+		assertFalse("Directory created without storing a secret.", Files.exists(parent));
+
+		service.store(SECRET, "written", SecretPhase.RUNTIME);
+		assertEquals("written", named(SECRET).getSecret());
+		assertEquals(List.of(SECRET), fileNames(directory));
+		if (_dir.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+			for (Path created = directory; !created.equals(_dir); created = created.getParent()) {
+				assertEquals("Permissions of " + created, "rwx------",
+					PosixFilePermissions.toString(Files.getPosixFilePermissions(created)));
+			}
+		}
+	}
+
+	/** The permissions of an existing directory are not changed by creating directories in it. */
+	public void testDirectoryStoreKeepsPermissions() throws Exception {
+		if (!_dir.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+			return;
+		}
+		Path existing = Files.createDirectory(_dir.resolve("existing"));
+		Set<PosixFilePermission> permissions = PosixFilePermissions.fromString("rwxr-x---");
+		Files.setPosixFilePermissions(existing, permissions);
+		install(directoryStore(existing.resolve("secrets")));
+		service().store(SECRET, "written", SecretPhase.RUNTIME);
+		assertEquals(permissions, Files.getPosixFilePermissions(existing));
+
+		install(directoryStore(existing));
+		service().store(SECRET, "written", SecretPhase.RUNTIME);
+		assertEquals(permissions, Files.getPosixFilePermissions(existing));
+	}
+
+	public void testDirectoryStoreAncestorReadOnly() throws Exception {
+		if (!makeReadOnly(_dir)) {
+			return;
+		}
+		try {
+			install(directoryStore(_dir.resolve("missing/secrets")));
+			assertNotWritable();
+		} finally {
+			makeWritable(_dir);
+		}
+	}
+
+	public void testDirectoryStoreAncestorIsFile() throws Exception {
+		Path file = _dir.resolve("file");
+		write(file, "no directory");
+
+		install(directoryStore(file.resolve("missing/secrets")));
+		assertNotWritable();
+		install(directoryStore(file));
+		assertNotWritable();
+	}
+
+	/** A symbolic link without target is neither a directory nor can one be created in its place. */
+	public void testDirectoryStoreDanglingLink() throws Exception {
+		Path link = _dir.resolve("link");
+		try {
+			Files.createSymbolicLink(link, _dir.resolve("no-target"));
+		} catch (IOException | UnsupportedOperationException ex) {
+			// No symbolic links on this platform.
+			return;
+		}
+
+		install(directoryStore(link.resolve("secrets")));
+		assertNotWritable();
+		install(directoryStore(link));
+		assertNotWritable();
+	}
+
+	/**
+	 * A directory that cannot be created when storing a secret is reported with the path, but
+	 * without the secret.
+	 */
+	public void testDirectoryStoreCreationFails() throws Exception {
+		if (!_dir.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+			return;
+		}
+		// A file name exceeding the limit of the file system passes the check of the ancestors.
+		Path directory = _dir.resolve("x".repeat(300));
+		install(directoryStore(directory));
+
+		I18NRuntimeException ex = storeFailure(SECRET, "TopSecretValue");
+		assertEquals(
+			I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(directory.resolve(SECRET).toString()),
+			ex.getErrorKey());
+		assertNoSecret(ex, "TopSecretValue");
+	}
+
+	private static void assertNotWritable() {
 		assertNull(service().getWritableStore());
 		assertFalse(service().canStore(SECRET, SecretPhase.RUNTIME));
+		assertEquals(I18NConstants.ERROR_NO_WRITABLE_SECRET_STORE__NAME.fill(SECRET),
+			storeFailure(SECRET, "written").getErrorKey());
+	}
+
+	/**
+	 * The order of the stores decides where a {@link ChainSecretStore} writes a secret, also if the
+	 * directory of the first store is missing and the second store exists.
+	 */
+	public void testChainWritesToFirstWritableStore() throws Exception {
+		Path missing = _dir.resolve("missing");
+		Path existing = Files.createDirectory(_dir.resolve("existing"));
+		String missingStore = "<" + DirectorySecretStore.Config.TAG_NAME + " directory='" + missing + "'/>";
+		String existingStore = "<" + DirectorySecretStore.Config.TAG_NAME + " directory='" + existing + "'/>";
+		String chain = "<store class='" + ChainSecretStore.class.getName() + "'><stores>";
+
+		install(chain + existingStore + missingStore + "</stores></store>");
+		service().store(OTHER, "written", SecretPhase.RUNTIME);
+		assertEquals(List.of(OTHER), fileNames(existing));
+		assertFalse(Files.exists(missing));
+
+		install(chain + missingStore + existingStore + "</stores></store>");
+		service().store(SECRET, "written", SecretPhase.RUNTIME);
+		assertEquals(List.of(SECRET), fileNames(missing));
+		assertEquals(List.of(OTHER), fileNames(existing));
+		assertEquals("written", named(SECRET).getSecret());
 	}
 
 	public void testDirectoryStoreReadOnlyFile() throws Exception {

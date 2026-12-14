@@ -60,9 +60,11 @@ import com.top_logic.knowledge.service.Transaction;
  * </p>
  *
  * <p>
- * The store is placed last in the {@link ChainSecretStore} of the {@link SecretStoreService},
- * behind the read-only stores delivering the secrets needed for {@link SecretPhase#STARTUP}. While
- * the knowledge base is not started, the store holds no secrets.
+ * The store is used together with other stores (see {@link ChainSecretStore}), which deliver the
+ * secrets needed for {@link SecretPhase#STARTUP}. A secret is written to the first
+ * writable store of the chain, so this store is placed in front of the secret directory of the
+ * engine, the store with the id <code>directory</code>. While the knowledge base is not started,
+ * the store holds no secrets.
  * </p>
  *
  * <pre>
@@ -70,8 +72,10 @@ import com.top_logic.knowledge.service.Transaction;
  *   &lt;instance class="com.top_logic.basic.credential.SecretStoreService"&gt;
  *     &lt;store class="com.top_logic.basic.credential.ChainSecretStore"&gt;
  *       &lt;stores&gt;
- *         &lt;env-store/&gt;
- *         &lt;database-store key-secret="tl_secret_store_key"/&gt;
+ *         &lt;database-store id="database"
+ *           config:position="before"
+ *           config:reference="directory"
+ *         /&gt;
  *       &lt;/stores&gt;
  *     &lt;/store&gt;
  *   &lt;/instance&gt;

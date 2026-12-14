@@ -719,11 +719,17 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		if (_currentObject == null) {
 			return;
 		}
-		ModelChangeEvent.ChangeType change = event.getChange(_currentObject);
-		if (change == ModelChangeEvent.ChangeType.DELETED) {
-			onCurrentObjectChanged(true);
-		} else if (change == ModelChangeEvent.ChangeType.UPDATED) {
-			onCurrentObjectChanged(false);
+		switch (event.getChange(_currentObject)) {
+			case DELETED:
+				onCurrentObjectChanged(true);
+				break;
+			case CREATED:
+				// The object was displayed before its creation was delivered and may have changed since.
+			case UPDATED:
+				onCurrentObjectChanged(false);
+				break;
+			case NONE:
+				break;
 		}
 	}
 

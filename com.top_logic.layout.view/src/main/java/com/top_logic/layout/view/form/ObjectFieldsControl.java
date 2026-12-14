@@ -368,7 +368,12 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			update();
 			return;
 		}
-		if (_base == null || event.getChange(_base) != ModelChangeEvent.ChangeType.UPDATED) {
+		if (_base == null) {
+			return;
+		}
+		ModelChangeEvent.ChangeType change = event.getChange(_base);
+		// An object displayed before its creation was delivered may have changed since.
+		if (change != ModelChangeEvent.ChangeType.UPDATED && change != ModelChangeEvent.ChangeType.CREATED) {
 			return;
 		}
 		if (_editMode) {

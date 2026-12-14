@@ -302,7 +302,6 @@ public class TestComputedFieldFollowsCommits extends AbstractModelAccessTest {
 	public void testOtherObjectSelected() {
 		TLObject otherPart = newPart("other", "5");
 		TLObject otherOrder = newOrder("otherOrder", otherPart);
-		_scope.synthesizeModelEvents();
 		AttributeFieldControl amounts = field(AMOUNTS);
 
 		_input.set(otherOrder);
@@ -318,6 +317,76 @@ public class TestComputedFieldFollowsCommits extends AbstractModelAccessTest {
 		_input.set(_order);
 		update(_first, AMOUNT, "10");
 		assertEquals("10 2", shown(amounts));
+	}
+
+	/**
+	 * An object displayed before its creation is delivered is changed by someone else: the form and
+	 * its computed fields show the change, although the window is told about the creation only.
+	 */
+	public void testJustCreatedObjectChangedInViewMode() {
+		checkJustCreatedObjectChanged(false);
+	}
+
+	/** As {@link #testJustCreatedObjectChangedInViewMode()}, in edit mode. */
+	public void testJustCreatedObjectChangedInEditMode() {
+		checkJustCreatedObjectChanged(true);
+	}
+
+	private void checkJustCreatedObjectChanged(boolean edit) {
+		AttributeFieldControl name = field(NAME);
+		AttributeFieldControl amounts = field(AMOUNTS);
+		_scope.synthesizeModelEvents();
+
+		TLObject newPart = newPart("new", "5");
+		TLObject newOrder = newOrder("newOrder", newPart);
+		_input.set(newOrder);
+		assertEquals("5", shown(amounts));
+		if (edit) {
+			assertTrue(_form.enterEditMode());
+		}
+
+		commit(newOrder, NAME, "renamed");
+		update(newPart, AMOUNT, "50");
+		assertEquals("renamed", shown(name));
+		assertEquals("50", shown(amounts));
+		assertUntouched(amounts);
+
+		update(newPart, AMOUNT, "500");
+		assertEquals("500", shown(amounts));
+	}
+
+	/** The fields of a just created referenced object show a change of that object. */
+	public void testJustCreatedReferencedObjectChanged() {
+		TLObject third = newPart("third", "3");
+		commit(_order, SUPPLEMENT, third);
+		// A form that observes nothing itself, so that only the control of the reference reacts.
+		FormControl form = new FormControl(_context, _order, "no model", NoTokenHandling.INSTANCE);
+		ObjectFieldsControl supplement = new ObjectFieldsControl(_context, form, SUPPLEMENT, false, _scope);
+		supplement.attach();
+		AttributeFieldControl amount =
+			new AttributeFieldControl(_context, supplement, form, AMOUNT, null, false, null);
+		amount.createChromeControl().attach();
+		_fields.add(amount);
+		assertEquals("3", shown(amount));
+
+		update(third, AMOUNT, "30");
+		assertEquals("30", shown(amount));
+		supplement.cleanupTree();
+	}
+
+	/** An object displayed before its creation is delivered is deleted again. */
+	public void testJustCreatedObjectDeleted() {
+		AttributeFieldControl amounts = field(AMOUNTS);
+		_scope.synthesizeModelEvents();
+
+		TLObject newOrder = newOrder("newOrder", newPart("new", "5"));
+		_input.set(newOrder);
+		delete(newOrder);
+		_scope.synthesizeModelEvents();
+
+		assertFalse(amounts.getChromeControl().isVisible());
+		assertNull(_form.getCurrentObject());
+		_errors.assertNoErrorLogged("The deletion must not fail the field.");
 	}
 
 	/** A field displayed again shows the value changed while it was not displayed. */

@@ -214,7 +214,8 @@ public final class TracedComputationObserver<T> implements ModelListener {
 			if (change == ChangeType.DELETED) {
 				return true;
 			}
-			if (change == ChangeType.UPDATED && read.changed()) {
+			// An object read before its creation was delivered may have changed since.
+			if ((change == ChangeType.UPDATED || change == ChangeType.CREATED) && read.changed()) {
 				return true;
 			}
 		}

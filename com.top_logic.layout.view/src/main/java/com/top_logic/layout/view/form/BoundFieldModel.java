@@ -44,6 +44,12 @@ public abstract class BoundFieldModel extends AbstractFieldModel {
 	private boolean _visible = true;
 
 	/**
+	 * Whether the value change currently reported to the listeners makes the field show a stored
+	 * value, see {@link #fireStoredValue(Object, Object)}.
+	 */
+	private boolean _takingOverStoredValue;
+
+	/**
 	 * Creates a {@link BoundFieldModel} showing the given value.
 	 *
 	 * @param initialValue
@@ -126,6 +132,11 @@ public abstract class BoundFieldModel extends AbstractFieldModel {
 	 * A {@link #isObjectDeleted() deleted} object holds nothing to be shown: the field keeps its
 	 * value and fires no change.
 	 * </p>
+	 *
+	 * <p>
+	 * The change counts as part of the edit, unless the object {@link #holdsStoredValue() holds a
+	 * stored value}, see {@link #revealUnlessStoredValue()}.
+	 * </p>
 	 */
 	public final void refreshFromObject() {
 		if (isObjectDeleted()) {
@@ -135,7 +146,11 @@ public abstract class BoundFieldModel extends AbstractFieldModel {
 		Object liveValue = readValue();
 		if (!Objects.equals(cachedValue, liveValue)) {
 			setValueInternal(liveValue);
-			fireValueChanged(cachedValue, liveValue);
+			if (holdsStoredValue()) {
+				fireStoredValue(cachedValue, liveValue);
+			} else {
+				fireValueChanged(cachedValue, liveValue);
+			}
 		}
 	}
 
@@ -169,7 +184,66 @@ public abstract class BoundFieldModel extends AbstractFieldModel {
 		setDefaultValue(liveValue);
 		if (!Objects.equals(shownValue, liveValue)) {
 			setValueInternal(liveValue);
-			fireValueChanged(shownValue, liveValue);
+			fireStoredValue(shownValue, liveValue);
+		}
+	}
+
+	/**
+	 * Whether the value the bound object holds is the one stored in the object it stands for, not
+	 * one entered or computed while the bound object was edited.
+	 *
+	 * <p>
+	 * Not the case by default, when nothing is known about the origin of the value.
+	 * </p>
+	 */
+	protected boolean holdsStoredValue() {
+		return false;
+	}
+
+	/**
+	 * Tells the listeners about a change that makes the field show a stored value, which does not
+	 * {@link #revealUnlessStoredValue() reveal} the errors of the field.
+	 *
+	 * @see #fireValueChanged(Object, Object)
+	 */
+	protected final void fireStoredValue(Object oldValue, Object newValue) {
+		reportValueChange(true, oldValue, newValue);
+	}
+
+	@Override
+	protected void fireValueChanged(Object oldValue, Object newValue) {
+		reportValueChange(false, oldValue, newValue);
+	}
+
+	/**
+	 * Tells the listeners about a change. A listener may change the field again, which is a report
+	 * of its own.
+	 */
+	private void reportValueChange(boolean storedValue, Object oldValue, Object newValue) {
+		boolean before = _takingOverStoredValue;
+		_takingOverStoredValue = storedValue;
+		try {
+			super.fireValueChanged(oldValue, newValue);
+		} finally {
+			_takingOverStoredValue = before;
+		}
+	}
+
+	/**
+	 * Makes the validation errors of the field {@link #setRevealed(boolean) visible} in reaction to
+	 * a change of its value, unless the field merely takes over a stored value.
+	 *
+	 * <p>
+	 * To be called by a listener of the field from within
+	 * {@link com.top_logic.layout.form.model.FieldModelListener#onValueChanged}. Every change made
+	 * within the edit reveals the errors: an input of the user, a confirmed dialog, or a value
+	 * written in reaction to another input. A stored value says nothing about whether the user has
+	 * edited the field, so it neither reveals nor hides the errors.
+	 * </p>
+	 */
+	public final void revealUnlessStoredValue() {
+		if (!_takingOverStoredValue) {
+			setRevealed(true);
 		}
 	}
 

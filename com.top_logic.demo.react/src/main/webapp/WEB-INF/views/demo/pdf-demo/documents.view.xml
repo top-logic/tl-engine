@@ -12,6 +12,7 @@
 		<channel name="selection"/>
 	</channels>
 	<panel
+		detachable="true"
 		maximizable="true"
 		minimizable="true"
 	>

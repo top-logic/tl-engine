@@ -104,6 +104,34 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_INVALID_LOG_LEVEL__VALUE_OPTIONS;
 
+	/**
+	 * @en The module definition is invalid: {0}
+	 */
+	public static ResKey1 ERROR_INVALID_MODULE_DEFINITION__PROBLEM;
+
+	/**
+	 * @en The definition must contain exactly one module, but contains {0}.
+	 */
+	public static ResKey1 ERROR_NOT_ONE_MODULE__COUNT;
+
+	/**
+	 * @en The application already has a module named ''{0}''. A transient module needs a name of
+	 *     its own.
+	 */
+	public static ResKey1 ERROR_MODULE_EXISTS__NAME;
+
+	/**
+	 * @en The transient module ''{0}'' must not declare singletons, since they would be persistent
+	 *     objects.
+	 */
+	public static ResKey1 ERROR_TRANSIENT_MODULE_SINGLETONS__NAME;
+
+	/**
+	 * @en The class ''{0}'' of a transient module cannot extend ''{1}'': a transient class can only
+	 *     extend classes of its own module.
+	 */
+	public static ResKey2 ERROR_TRANSIENT_GENERALIZATION__TYPE_GENERALIZATION;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

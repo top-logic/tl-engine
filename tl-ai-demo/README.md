@@ -293,7 +293,7 @@ the four invoices of the demo data, an account outside the group `accounting` se
    Personen › Neue Person* with *Login erlauben* and no group. Log in as it, sign in with a token of
    its own and ask the same question: no invoices.
 
-*Administration › MCP-Anmeldungen* lists the sign-ins of all persons and removes one; it shows no
+*Administration › KI › MCP-Anmeldungen* lists the sign-ins of all persons and removes one; it shows no
 token.
 
 ## Layout of the module

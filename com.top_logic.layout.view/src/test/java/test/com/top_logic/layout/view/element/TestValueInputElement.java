@@ -1526,6 +1526,8 @@ public class TestValueInputElement extends TestCase {
 		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", Boolean.TRUE));
 		assertNull("The command has emptied the channel.", _flag.get());
 		assertUntouched(control);
+		assertNull("The control shows the emptied value, not the picked one.",
+			control.scriptingScalarState().get(FieldState.VALUE__PROP));
 
 		_flag.set(Boolean.TRUE);
 		control.getFieldModel().setValue(null);

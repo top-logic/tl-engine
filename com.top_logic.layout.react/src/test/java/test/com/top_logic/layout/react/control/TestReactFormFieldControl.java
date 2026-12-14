@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.react.control;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,8 @@ import junit.framework.TestCase;
 
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.protocol.PatchEvent;
@@ -88,9 +91,9 @@ public class TestReactFormFieldControl extends TestCase {
 	 * a dependent change) is still pushed.
 	 */
 	public void testDivergingModelValueIsEchoedToClient() {
-		_model.addListener(new com.top_logic.layout.form.model.FieldModelListener() {
+		_model.addListener(new FieldModelListener() {
 			@Override
-			public void onValueChanged(com.top_logic.layout.form.model.FieldModel source,
+			public void onValueChanged(FieldModel source,
 					Object oldValue, Object newValue) {
 				if ("raw".equals(newValue)) {
 					source.setValue("coerced");
@@ -98,12 +101,12 @@ public class TestReactFormFieldControl extends TestCase {
 			}
 
 			@Override
-			public void onValidationChanged(com.top_logic.layout.form.model.FieldModel source) {
+			public void onValidationChanged(FieldModel source) {
 				// Value coercion only.
 			}
 
 			@Override
-			public void onEditabilityChanged(com.top_logic.layout.form.model.FieldModel source,
+			public void onEditabilityChanged(FieldModel source,
 					boolean editable) {
 				// Value coercion only.
 			}
@@ -115,6 +118,120 @@ public class TestReactFormFieldControl extends TestCase {
 		assertEquals("coerced", _field.state("value"));
 		assertTrue("The coerced value differs from the sent one and must reach the client.",
 			_queue.singleEvent(PatchEvent.class).getPatch().contains("coerced"));
+	}
+
+	/**
+	 * A value sent by the client that a listener told before the control replaces by another one:
+	 * the control keeps the replacing value, and the client, which displays the value it sent,
+	 * receives it.
+	 */
+	public void testReplacedClientValueIsNotRestored() throws IOException {
+		TextControl field = fieldReplacing("sent", "replaced");
+
+		field.executeClientCommand("valueChanged", Map.of("value", "sent"));
+
+		assertEquals("replaced", field.getFieldModel().getValue());
+		assertEquals("replaced", field.state(FieldState.VALUE__PROP));
+		assertLastValueSent("\"replaced\"");
+	}
+
+	/**
+	 * A listener told before the control sets the field back to the value it held before: the
+	 * client receives this value, although the control has held it all the time.
+	 */
+	public void testRevertedClientValueReachesTheClient() throws IOException {
+		TextControl field = fieldReplacing("sent", null);
+
+		field.executeClientCommand("valueChanged", Map.of("value", "sent"));
+
+		assertNull(field.getFieldModel().getValue());
+		assertNull(field.state(FieldState.VALUE__PROP));
+		assertLastValueSent("null");
+	}
+
+	/** A replaced value is not restored either if it was set on the server. */
+	public void testReplacedServerValueIsNotRestored() throws IOException {
+		TextControl field = fieldReplacing("set", "replaced");
+
+		field.getFieldModel().setValue("set");
+
+		assertEquals("replaced", field.state(FieldState.VALUE__PROP));
+		assertLastValueSent("\"replaced\"");
+
+		_queue.clear();
+		field.getFieldModel().setValue("other");
+		assertEquals("An ordinary change still arrives.", "other", field.state(FieldState.VALUE__PROP));
+		assertLastValueSent("\"other\"");
+
+		_queue.clear();
+		field.executeClientCommand("valueChanged", Map.of("value", "typed"));
+		assertEquals("typed", field.state(FieldState.VALUE__PROP));
+		assertEquals("An ordinary client value is not echoed.", List.of(), _queue.events());
+	}
+
+	/**
+	 * A model reporting a value in another representation than the one it answers loses no change,
+	 * and a value the client sent is not echoed.
+	 */
+	public void testValueReportedInAnotherRepresentation() throws IOException {
+		AbstractFieldModel model = new AbstractFieldModel("a") {
+			@Override
+			public Object getValue() {
+				return List.of(super.getValue());
+			}
+		};
+		TextControl field = rendered(model);
+
+		model.setValue("b");
+		assertEquals("b", field.state(FieldState.VALUE__PROP));
+		assertLastValueSent("\"b\"");
+
+		_queue.clear();
+		field.executeClientCommand("valueChanged", Map.of("value", "c"));
+		assertEquals("c", field.state(FieldState.VALUE__PROP));
+		assertEquals(List.of(), _queue.events());
+	}
+
+	/**
+	 * A displayed field over an empty model with a listener, told before the control, that replaces
+	 * the given value.
+	 */
+	private TextControl fieldReplacing(Object replaced, Object replacement) throws IOException {
+		AbstractFieldModel model = new AbstractFieldModel(null);
+		model.addListener(new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				if (replaced.equals(newValue)) {
+					source.setValue(replacement);
+				}
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				// Replaces values only.
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// Replaces values only.
+			}
+		});
+		return rendered(model);
+	}
+
+	private TextControl rendered(AbstractFieldModel model) throws IOException {
+		TextControl result = new TextControl(new TestReactContext(_queue), model);
+		result.write(new TagWriter());
+		_queue.clear();
+		return result;
+	}
+
+	/** Checks the value the client displays after processing all events sent to it. */
+	private void assertLastValueSent(String json) {
+		List<SSEEvent> events = _queue.events();
+		assertFalse("The value must reach the client.", events.isEmpty());
+		String patch = ((PatchEvent) events.get(events.size() - 1)).getPatch();
+		assertTrue(patch, patch.contains("\"" + FieldState.VALUE__PROP + "\":" + json));
 	}
 
 	/**

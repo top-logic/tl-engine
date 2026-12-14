@@ -215,7 +215,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	}
 
 	private boolean canDiscardInput() {
-		FieldModel model = followedModel();
+		FieldModel model = getFieldModel();
 		return _inputDiscardable && model != null && model.getInputError() != null;
 	}
 
@@ -225,7 +225,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	@ReactCommandHandler(DISCARD_INPUT_COMMAND)
 	void handleDiscardInput() {
 		if (canDiscardInput()) {
-			followedModel().discardRejectedInput();
+			getFieldModel().discardRejectedInput();
 		}
 	}
 
@@ -312,7 +312,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 			_fieldBinding.run();
 			_fieldBinding = null;
 		}
-		FieldModel model = followedModel();
+		FieldModel model = getFieldModel();
 		if (model == null) {
 			return;
 		}
@@ -344,7 +344,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 * The model whose error and warnings are drawn: the one {@link #setFieldModel(FieldModel)
 	 * given}, else the one of a {@link ReactFormFieldControl} in the field, else none.
 	 */
-	private FieldModel followedModel() {
+	public FieldModel getFieldModel() {
 		if (_fieldModel != null) {
 			return _fieldModel;
 		}

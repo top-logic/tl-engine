@@ -77,6 +77,30 @@ public interface Column<R, V> {
 	}
 
 	/**
+	 * Brings the display of a cell up to date after the rows or their objects changed, instead of
+	 * {@link #renderCell(Object) rendering} the cell again.
+	 *
+	 * <p>
+	 * A cell is rendered again by default. A column whose cells hold something the user would lose
+	 * with it - the focus and what is being typed into an input - updates the display where it still
+	 * is the one it would render for the row, and then answers <code>true</code>. The tooltip, the
+	 * {@link #cssClass(Object) CSS class} and the {@link #color(Object) color role} of the cell are
+	 * computed again in either case.
+	 * </p>
+	 *
+	 * @param row
+	 *        The row as it is now. It has the key of the row the cell was rendered for, but may be
+	 *        another object.
+	 * @param display
+	 *        What the UI tier created to display the {@link #renderCell(Object) content} of the cell.
+	 * @return Whether the display shows the cell as it is now, so that it stays; <code>false</code> to
+	 *         render the cell again.
+	 */
+	default boolean updateCell(R row, Object display) {
+		return false;
+	}
+
+	/**
 	 * The text of this row's cell examined by the free-text {@link SearchSpec search}, or
 	 * {@code null} if this column holds no searchable text.
 	 *

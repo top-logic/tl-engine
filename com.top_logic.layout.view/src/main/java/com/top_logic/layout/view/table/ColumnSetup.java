@@ -26,6 +26,7 @@ import com.top_logic.layout.provider.CollectionLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
@@ -423,9 +424,15 @@ public record ColumnSetup(
 	 * displays it. The cell keeps the tooltip, the cell class and the cell role the column computes.
 	 * </p>
 	 *
+	 * <p>
+	 * While the row offers the edit, the input stays in its cell when the table is updated and takes
+	 * the value stored then, so that neither the focus nor what is being typed is lost, see
+	 * {@link Column#updateCell(Object, Object)}.
+	 * </p>
+	 *
 	 * @param written
-	 *        Called with the row after a value of its cell was written, e.g. to build the cells
-	 *        whose values may follow the written one again.
+	 *        Called with the row after a value of its cell was written, e.g. to update the cells
+	 *        whose values may follow the written one.
 	 * @param lockHandler
 	 *        Locks the object of a row while a value of its cell is written, see
 	 *        {@link ValueCellEditing#createInPlaceModel(ReactContext, Object, LockHandler, Runnable)}.
@@ -452,10 +459,13 @@ public record ColumnSetup(
 				if (editing.canEdit(row)) {
 					factory = context -> {
 						FunctionFieldModel model =
-							editing.createInPlaceModel(context, row, lockHandler, () -> written.accept(row));
+							editing.createInPlaceModel(context, row, lockHandler, null);
+						// The cell may outlive the object its row is represented by.
+						model.setAfterSetValue(() -> written.accept(model.getObject()));
 						rejections.follow(name, row, model);
 						ReactFormFieldChromeControl cell = createEditControl(context, row, model);
 						cell.setInputDiscardable(true);
+						holdTypedValue(cell);
 						return cell;
 					};
 				} else {
@@ -468,7 +478,34 @@ public record ColumnSetup(
 				}
 				return CellContent.withTooltip(new CellContent.Raw(factory), content.tooltip());
 			}
+
+			@Override
+			public boolean updateCell(Object row, Object display) {
+				// Keeps the focus and what is being typed. A cell that is not edited is built again.
+				return display instanceof ReactFormFieldChromeControl cell
+					&& cell.getFieldModel() instanceof FunctionFieldModel model
+					&& model.isEditable()
+					&& editing.updateInPlaceModel(model, row);
+			}
 		};
+	}
+
+	/**
+	 * Makes the input displayed in the given control send what is typed only when the edit is
+	 * finished, also where another control wraps it.
+	 *
+	 * <p>
+	 * Each value a cell edited in place sends is stored at once, so a typing pause must not send a
+	 * half-typed one.
+	 * </p>
+	 */
+	private static void holdTypedValue(ReactControl control) {
+		if (control instanceof ReactFormFieldControl field) {
+			field.setSendValueOnBlur(true);
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			holdTypedValue(child);
+		}
 	}
 
 	/**

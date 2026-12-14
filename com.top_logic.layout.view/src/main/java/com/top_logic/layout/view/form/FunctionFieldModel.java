@@ -30,7 +30,7 @@ import com.top_logic.basic.util.ResKey;
  */
 public class FunctionFieldModel extends BoundFieldModel {
 
-	private final Object _object;
+	private Object _object;
 
 	private final Function<Object, Object> _read;
 
@@ -71,6 +71,31 @@ public class FunctionFieldModel extends BoundFieldModel {
 	@Override
 	public Object getObject() {
 		return _object;
+	}
+
+	/**
+	 * Binds this field to the given object and shows the value the object holds now, without writing
+	 * anything.
+	 *
+	 * <p>
+	 * For a field that stays displayed while its object changes or is replaced by another one standing
+	 * for the same thing. A {@link #getRejection() rejected input} stays as well, unless the object
+	 * holds the rejected value by now.
+	 * </p>
+	 *
+	 * @param object
+	 *        The object to read from and write to.
+	 */
+	public void rebind(Object object) {
+		_object = object;
+		if (getInputError() == null) {
+			refreshFromObject();
+		} else if (_valueRejected && !isObjectDeleted() && Objects.equals(getCachedValue(), readValue())) {
+			_valueRejected = false;
+			if (getRejectedInput() == null) {
+				super.discardRejectedInput();
+			}
+		}
 	}
 
 	/**

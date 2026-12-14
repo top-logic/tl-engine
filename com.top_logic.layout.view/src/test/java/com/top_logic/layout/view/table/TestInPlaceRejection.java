@@ -8,10 +8,14 @@ package com.top_logic.layout.view.table;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import junit.framework.Test;
@@ -37,6 +41,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
@@ -46,6 +51,7 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactNumberInputControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
+import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
@@ -61,6 +67,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.DropdownSelectState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.state.FormFieldState;
+import com.top_logic.layout.react.state.TypingFieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.I18NConstants;
@@ -194,6 +201,42 @@ public class TestInPlaceRejection extends AbstractModelAccessTest {
 		_entry = null;
 		_other = null;
 		super.tearDown();
+	}
+
+	/** What is typed into a cell is sent only when the edit is finished, not in a typing pause. */
+	public void testTypedValueHeldBack() throws Exception {
+		assertHeldBack(cell(TEXT));
+		assertHeldBack(cell(AMOUNT));
+
+		// The dialog has buttons of its own, its input reports as that of a form.
+		TableViewControl<Object> table = displayedTable();
+		click(opener(compact(table, _entry)));
+		assertNotEquals(Boolean.TRUE, state(dialogInput()).get(TypingFieldState.SEND_VALUE_ON_BLUR__PROP));
+	}
+
+	/** The input within a control composed of several is reached as well. */
+	public void testTypedValueOfAWrappedInputHeldBack() {
+		ColumnType type = ColumnType.of(TLModelUtil.findType(model(), STRING), false);
+		ValueCellEditing editing = new ValueCellEditing(type, row -> "stored", (row, entered) -> {
+			// Not written by this test.
+		}, row -> true) {
+			@Override
+			public ReactControl createControl(ReactContext context, Object row, BoundFieldModel model) {
+				return new ReactStackControl(context, List.of(super.createControl(context, row, model)));
+			}
+		};
+		ReactFormFieldChromeControl cell = create(
+			new ColumnSetup(TEXT, I18NConstants.CELL_VALUE_NOT_SAVED, type, row -> "stored", null,
+				ColumnBinding.TYPE_DERIVED, 0, editing, null, null, false)
+					.buildInPlaceColumn(row -> fail("Nothing was written."),
+						DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION), new CellRejections(null))
+					.renderCell(_entry));
+		assertTrue(cell.getField() instanceof ReactStackControl);
+		assertHeldBack(descendants(cell, ReactTextInputControl.class).get(0));
+	}
+
+	private static void assertHeldBack(ReactFormFieldControl input) {
+		assertEquals(Boolean.TRUE, state(input).get(TypingFieldState.SEND_VALUE_ON_BLUR__PROP));
 	}
 
 	/** A rejected text stays until a valid one is entered. */
@@ -345,7 +388,164 @@ public class TestInPlaceRejection extends AbstractModelAccessTest {
 		assertEquals("abc", _entry.tValueByName(TEXT));
 	}
 
-	/** Writing another cell builds all cells again, the rejected inputs stay. */
+	/**
+	 * The input of a cell stays while another cell is written, so that what the user enters meanwhile
+	 * arrives.
+	 */
+	public void testInputKept() throws Exception {
+		TableViewControl<Object> table = displayedTable();
+		ReactFormFieldControl edited = input(table, _entry, TEXT);
+		ReactFormFieldControl written = input(table, _other, AMOUNT);
+
+		enter(written, "5");
+		assertSame(edited, input(table, _entry, TEXT));
+		assertSame("The written cell keeps the focus as well.", written, input(table, _other, AMOUNT));
+		assertEquals("5", state(written).get(FieldState.VALUE__PROP));
+
+		enter(edited, "ab");
+		assertAccepted(input(table, _entry, TEXT), TEXT, "ab", "ab");
+
+		table.executeClientCommand(TableViewControl.CMD_SORT,
+			Map.of(SortArguments.COLUMN, NAME, SortArguments.DIRECTION, "desc"));
+		_entries.set(List.of(newObject(ENTRY, "third"), _other, _entry));
+		assertSame(edited, input(table, _entry, TEXT));
+	}
+
+	/** A kept input shows what was stored by someone else. */
+	public void testKeptInputShowsStoredValue() throws Exception {
+		TableViewControl<Object> table = displayedTable();
+		ReactFormFieldControl text = input(table, _entry, TEXT);
+		ReactFormFieldControl amount = input(table, _entry, AMOUNT);
+		ReactFormFieldControl flag = input(table, _entry, FLAG);
+		ReactDropdownSelectControl partner = (ReactDropdownSelectControl) input(table, _entry, PARTNER);
+		enter(text, "ab");
+
+		store(_entry, TEXT, "foreign");
+		store(_entry, AMOUNT, 9L);
+		store(_entry, FLAG, false);
+		store(_entry, PARTNER, _other);
+		table.refreshData();
+
+		assertSame(text, input(table, _entry, TEXT));
+		assertAccepted(text, TEXT, "foreign", "foreign");
+		assertSame(amount, input(table, _entry, AMOUNT));
+		assertAccepted(amount, AMOUNT, 9L, "9");
+		assertSame(flag, input(table, _entry, FLAG));
+		assertAccepted(flag, FLAG, false, false);
+		assertSame(partner, input(table, _entry, PARTNER));
+		assertChosen(partner, "second");
+	}
+
+	/**
+	 * An input is updated without writing anything: with the value and the options of the object its
+	 * row is represented by now, which the next input is written to.
+	 */
+	public void testInputFollowsReplacedRow() {
+		Map<Object, Object> written = new HashMap<>();
+		List<Object> reported = new ArrayList<>();
+		ColumnType type = ColumnType.of(TLModelUtil.findType(model(), ENTRY), false);
+		Column<Object, ?> column = inPlaceColumn(type, written::put, reported::add,
+			new ValueCellEditing.Options(row -> (List<?>) ((Map<?, ?>) row).get(FRIENDS), true),
+			new CellRejections(row -> ((Map<?, ?>) row).get(NAME)));
+		Map<String, Object> row = Map.of(NAME, "a", TEXT, _entry, FRIENDS, List.of(_entry));
+		ReactFormFieldChromeControl cell = create(column.renderCell(row));
+		cell.attach();
+		ReactDropdownSelectControl field = (ReactDropdownSelectControl) input(cell);
+		field.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
+		assertChosen(field, "first");
+
+		Map<String, Object> same = Map.of(NAME, "a", TEXT, _other, FRIENDS, List.of(_entry, _other));
+		assertTrue(column.updateCell(same, cell));
+		assertEquals(Map.of(), written);
+		assertChosen(field, "second");
+
+		field.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
+		assertEquals(2, ((List<?>) state(field).get(DropdownSelectState.OPTIONS__PROP)).size());
+		choose(field, "first");
+		assertEquals(Map.of(same, _entry), written);
+		assertEquals(List.of(same), reported);
+	}
+
+	/** A cell is not updated but built again where it must show something else than the input. */
+	public void testCellNotUpdated() throws Exception {
+		ColumnType type = ColumnType.of(TLModelUtil.findType(model(), ENTRY), false);
+		Column<Object, ?> column = inPlaceColumn(type, (row, value) -> {
+			throw new TopLogicException(I18NConstants.CELL_VALUE_NOT_SAVED);
+		}, row -> fail("Nothing was written."), new ValueCellEditing.Options(row -> List.of(_entry, _other), true),
+			new CellRejections(null));
+		Map<String, Object> row = Map.of(TEXT, _entry);
+		ReactFormFieldChromeControl cell = create(column.renderCell(row));
+		assertTrue(column.updateCell(row, cell));
+
+		assertFalse("Not readable.", column.updateCell(Map.of(TEXT, ColumnProviderService.UNREADABLE), cell));
+		assertFalse("Not the input.", column.updateCell(row, input(cell)));
+
+		TLObject deletedRow = newObject(ENTRY, "third");
+		delete(deletedRow);
+		assertFalse("A deleted object is not read.", column.updateCell(deletedRow, cell));
+
+		ReactDropdownSelectControl field = (ReactDropdownSelectControl) input(cell);
+		field.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
+		choose(field, "second");
+		assertTrue("The rejected choice stays.", column.updateCell(row, cell));
+		assertChosen(field, "second");
+		delete(_other);
+		assertFalse("The rejected choice is gone.", column.updateCell(row, cell));
+	}
+
+	/** A column editing the {@link #TEXT} entry of its rows, which are maps. */
+	private static Column<Object, ?> inPlaceColumn(ColumnType type, BiConsumer<Object, Object> update,
+			Consumer<Object> written, ValueCellEditing.Options options, CellRejections rejections) {
+		Function<Object, Object> value = row -> ((Map<?, ?>) row).get(TEXT);
+		ValueCellEditing editing = new ValueCellEditing(type, value, (row, entered) -> update.accept(row, entered),
+			row -> true, options);
+		return new ColumnSetup(TEXT, I18NConstants.CELL_VALUE_NOT_SAVED, type, value, null,
+			ColumnBinding.TYPE_DERIVED, 0, editing, null, null, false)
+				.buildInPlaceColumn(written, DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION), rejections);
+	}
+
+	/** A rejected input the object holds by now is no longer rejected. */
+	public void testRejectedValueStoredMeanwhile() {
+		Object[] stored = { "stored" };
+		FunctionFieldModel model = new FunctionFieldModel(_entry, object -> stored[0], (object, value) -> {
+			throw new TopLogicException(I18NConstants.CELL_VALUE_NOT_SAVED);
+		});
+		model.setRejectionReason(failure -> I18NConstants.CELL_VALUE_NOT_SAVED);
+		model.setValue("rejected");
+		model.rebind(_entry);
+		assertEquals("rejected", model.getValue());
+		assertNotNull(model.getInputError());
+
+		stored[0] = "rejected";
+		model.rebind(_entry);
+		assertNull(model.getInputError());
+		assertNull(model.getRejection());
+		stored[0] = "other";
+		model.rebind(_entry);
+		assertEquals("other", model.getValue());
+	}
+
+	/** A cell the user may no longer write is built again, and the cells of a row that is gone are disposed. */
+	public void testInputNotKept() throws Exception {
+		TableViewControl<Object> table = displayedTable();
+		ReactFormFieldControl text = input(table, _entry, TEXT);
+		ReactFormFieldControl other = input(table, _other, TEXT);
+
+		store(_entry, NAME, FROZEN);
+		table.refreshData();
+		assertNull("Disposed.", _queue.getControl(text.getID()));
+		assertSame(other, _queue.getControl(other.getID()));
+
+		_entries.set(List.of(_entry));
+		assertNull("Disposed.", _queue.getControl(other.getID()));
+
+		store(_entry, NAME, "first");
+		table.refreshData();
+		enter(input(table, _entry, TEXT), "ab");
+		assertAccepted(input(table, _entry, TEXT), TEXT, "ab", "ab");
+	}
+
+	/** Writing another cell leaves the rejected inputs in their cells. */
 	public void testOtherCellWritten() throws Exception {
 		TableViewControl<Object> table = displayedTable();
 		enter(input(table, _entry, TEXT), "ab");
@@ -359,7 +559,7 @@ public class TestInPlaceRejection extends AbstractModelAccessTest {
 		enter(input(table, _other, TEXT), "valid");
 
 		ReactFormFieldControl text = input(table, _entry, TEXT);
-		assertNotSame("The cells are built again.", before, text);
+		assertSame("The input stays.", before, text);
 		assertRejected(text, TEXT, "ab", "a b", "No blank allowed.");
 		assertRejected(input(table, _entry, FLAG), FLAG, _entry.tValueByName(FLAG), true, "Must not be set.");
 		assertNotParsed(input(table, _entry, AMOUNT));

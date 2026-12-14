@@ -933,6 +933,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	private final Map<Object, Set<String>> _staleCells = new HashMap<>();
 
 	/**
+	 * Whether the rows or their objects changed since the cells were built, so that the next push of
+	 * the rows updates or replaces every cell, see {@link #updateCells(List)}.
+	 */
+	private boolean _cellsOutdated;
+
+	/**
 	 * The {@link Row#key() keys} of the rows whose cell classes and cell roles are computed again
 	 * with the next push of the rows, see {@link #refreshCellStyling(Collection)}.
 	 */
@@ -1867,6 +1873,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				}
 			}
 		}
+		if (_cellsOutdated) {
+			updateCells(rows);
+			_cellsOutdated = false;
+		}
 
 		List<Map<String, Object>> rowStates = new ArrayList<>();
 		int index = bufferedStart;
@@ -2315,15 +2325,66 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * The given cells of a row with those in the given columns built again and their former controls
-	 * disposed.
+	 * Takes the cells built before the rows or their objects changed up to the given rows: a cell its
+	 * column {@link TableView#updateCell(Row, String, Object) updates} stays, every other one is
+	 * disposed, to be built again with the push of the rows.
+	 */
+	private void updateCells(List<Row<R>> rows) {
+		Set<String> displayed = new HashSet<>();
+		for (ColumnView column : _view.columns()) {
+			displayed.add(column.name());
+		}
+		for (Row<R> row : rows) {
+			RowCells cells = _cellCache.get(row.key());
+			if (cells == null) {
+				continue;
+			}
+			Map<String, ReactControl> kept = new LinkedHashMap<>();
+			Map<String, String> tooltips = new LinkedHashMap<>();
+			cells.controls().forEach((column, control) -> {
+				if (displayed.contains(column) && _view.updateCell(row, column, control)) {
+					kept.put(column, control);
+					putTooltip(tooltips, column, _view.cell(row, column));
+				}
+			});
+			// Only now, so that a column failing to update its cell leaves the cells of the row complete.
+			if (kept.isEmpty()) {
+				_cellCache.remove(row.key());
+			} else {
+				_cellCache.put(row.key(), new RowCells(kept, tooltips, Map.of(), Map.of()));
+			}
+			cells.controls().forEach((column, control) -> {
+				if (!kept.containsKey(column)) {
+					control.cleanupTree();
+				}
+			});
+			if (kept.isEmpty()) {
+				continue;
+			}
+			Set<String> missing = new HashSet<>(displayed);
+			missing.removeAll(kept.keySet());
+			_staleCells.put(row.key(), missing);
+		}
+	}
+
+	/**
+	 * The given cells of a row with those in the given columns built again and their former controls,
+	 * if any, disposed.
 	 */
 	private RowCells rebuildCells(Row<R> row, RowCells cells, Set<String> columns) {
-		Map<String, ReactControl> controls = new LinkedHashMap<>(cells.controls());
+		Map<String, ReactControl> controls = new LinkedHashMap<>();
 		Map<String, String> tooltips = new LinkedHashMap<>(cells.tooltips());
-		for (String column : columns) {
-			controls.get(column).cleanupTree();
-			createCell(row, column, controls, tooltips);
+		for (ColumnView columnView : _view.columns()) {
+			String column = columnView.name();
+			ReactControl control = cells.controls().get(column);
+			if (columns.contains(column)) {
+				if (control != null) {
+					control.cleanupTree();
+				}
+				createCell(row, column, controls, tooltips);
+			} else if (control != null) {
+				controls.put(column, control);
+			}
 		}
 		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row));
 	}
@@ -2337,6 +2398,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		CellContent content = _view.cell(row, column);
 		String typeClass = row.kind() == RowKind.GROUP_HEADER ? GROUP_HEADER_TYPE_CLASS : null;
 		controls.put(column, CellContentReactAdapter.toControl(getReactContext(), content, typeClass));
+		putTooltip(tooltips, column, content);
+	}
+
+	/**
+	 * Enters the tooltip of a cell of the given column with the given content in the given map, if it
+	 * has one.
+	 */
+	private static void putTooltip(Map<String, String> tooltips, String column, CellContent content) {
 		String tooltip = content.tooltip();
 		if (StringServices.isEmpty(tooltip)) {
 			tooltips.remove(column);
@@ -2383,7 +2452,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * <p>
 	 * All are built once per row, so the row is rendered once however often its state is pushed.
 	 * They are built again when the row's cells are invalidated - by
-	 * {@link #invalidateRowCells(Collection)}, {@link #refreshData()}, or the row leaving the
+	 * {@link #invalidateRowCells(Collection)}, {@link #refreshData()} unless their column
+	 * {@link Column#updateCell(Object, Object) updates} them, or the row leaving the
 	 * buffered window; single cells of the row by {@link #rebuildCells(Map)}; the CSS classes and
 	 * the color roles alone are computed again by {@link #refreshCellStyling(Collection)}. The
 	 * {@link TableView#rowCssClass(Row) row class} and the {@link TableView#rowColor(Row) row
@@ -2704,6 +2774,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * tree node - is still part of the data and stays selected (see
 	 * {@link TableView#containedKeys(Collection)}).
 	 * </p>
+	 *
+	 * <p>
+	 * The cells of the rows are built again, except for those whose column updates the control they
+	 * are displayed with, see {@link Column#updateCell(Object, Object)}.
+	 * </p>
 	 */
 	public void refreshData() {
 		_subtreeEvaluation = null;
@@ -2713,15 +2788,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	private void rebuildAfterRowChange() {
-		clearCells();
+		_cellsOutdated = true;
 		buildFullState();
-	}
-
-	private void clearCells() {
-		for (RowCells cells : _cellCache.values()) {
-			cells.dispose();
-		}
-		_cellCache.clear();
 	}
 
 	// -- Commands --

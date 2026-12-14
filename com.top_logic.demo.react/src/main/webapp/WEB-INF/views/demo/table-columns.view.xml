@@ -704,7 +704,7 @@
 					<!--
 						The due date column is edited in place: every row shows a date field, and an entered
 						date is written at once by the update function, in a transaction of its own, after
-						which the cells of the table are built again. A date typed segment by segment is
+						which the cells of the table are updated. A date typed segment by segment is
 						written only when the field is left or Enter is pressed, never the dates it passes
 						through while typing (the year 0002 on the way to 2027); a date left incomplete is
 						not written and the field shows the stored date again. The read-only column "Stored"
@@ -758,11 +758,12 @@
 						<de>Eingaben, die die Wertüberprüfungen des Modells ablehnen</de>
 					</title>
 					<!--
-						Each entered value is written at once, and the constraints of the attributes decide
-						whether it can be stored: an article number with a blank, the status "Blocked" and a
-						quantity outside of 1 to 1000 are rejected. The input then stays in its cell, which
-						shows the reason, also while other cells are changed. Entering a valid value or the
-						stored one removes the error, Escape brings back the stored value. A quantity that is
+						Each entered value is written with Enter or when the field is left, a chosen status at
+						once, and the constraints of the attributes decide whether it can be stored: an
+						article number with a blank, the status "Blocked" and a quantity outside of 1 to 1000
+						are rejected. The input then stays in its cell, which shows the reason, also while
+						other cells are changed. Entering a valid value or the stored one removes the error,
+						Escape brings back the stored value. A quantity that is
 						no number at all behaves the same. The read-only columns show what is stored.
 					-->
 					<table

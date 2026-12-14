@@ -7,6 +7,7 @@ package com.top_logic.layout.view.table;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -19,6 +20,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.field.FieldSpec;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.EditLevel;
@@ -27,6 +29,7 @@ import com.top_logic.layout.view.form.RowSetOwner;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.form.FunctionFieldModel;
+import com.top_logic.layout.view.form.FunctionFieldModel.Rejection;
 import com.top_logic.layout.view.form.FunctionSelectFieldModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
@@ -211,8 +214,8 @@ public class ValueCellEditing implements CellEditing {
 	}
 
 	/**
-	 * Creates the field model of a cell edited in place, outside a form: an entered value is
-	 * written at once, in a transaction of its own.
+	 * Creates the field model of a cell edited in place, outside a form: each value the
+	 * control sends is written at once, in a transaction of its own.
 	 *
 	 * <p>
 	 * There is no buffer to apply on save, so the update function writes where the value lives
@@ -239,8 +242,8 @@ public class ValueCellEditing implements CellEditing {
 	 *        Locks the row object while a value is written. It holds no lock between two writes,
 	 *        so the cells of one table share it.
 	 * @param written
-	 *        Called after a value was written, when the field shows it, e.g. to build the other
-	 *        cells of the row again.
+	 *        Called after a value was written, when the field shows it, e.g. to update the other
+	 *        cells of the table; {@code null} for nothing.
 	 */
 	public FunctionFieldModel createInPlaceModel(ReactContext context, Object row, LockHandler lockHandler,
 			Runnable written) {
@@ -251,6 +254,39 @@ public class ValueCellEditing implements CellEditing {
 		result.setRejectionReason(ValueCellEditing::rejectionReason);
 		result.setAfterSetValue(written);
 		return result;
+	}
+
+	/**
+	 * Brings the field model of a cell edited in place up to date with its row, so that the input
+	 * displaying it stays: it shows the value stored now, unless it shows a rejected input, and a
+	 * value is chosen from the options computed for the row now. Nothing is written.
+	 *
+	 * @param model
+	 *        The model created by
+	 *        {@link #createInPlaceModel(ReactContext, Object, LockHandler, Runnable)} for the row, or
+	 *        for another object that was the same row.
+	 * @param row
+	 *        The row as it is now.
+	 * @return Whether the model shows the cell as it is now; <code>false</code> if the cell must be
+	 *         built again, because its row does not offer the edit any more or because it shows a
+	 *         rejected choice of an object deleted meanwhile.
+	 */
+	public boolean updateInPlaceModel(FunctionFieldModel model, Object row) {
+		if (DeletedObjects.isDeleted(row) || !canEdit(row)) {
+			return false;
+		}
+		Rejection rejection = model.getRejection();
+		if (rejection != null && DeletedObjects.withoutDeleted(rejection.value()) != rejection.value()) {
+			return false;
+		}
+		if (model instanceof FunctionSelectFieldModel select) {
+			List<?> options = options(row);
+			if (!Objects.equals(options, select.getOptions())) {
+				select.setOptions(options);
+			}
+		}
+		model.rebind(row);
+		return true;
 	}
 
 	/**

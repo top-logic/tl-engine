@@ -305,9 +305,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 *
 		 * <p>
 		 * A cell of such a column shows the control its value is entered with in every row its
-		 * <code>can-update</code> offers the edit on. An entered value is written at once by the
-		 * <code>update</code> script, in a transaction of its own, and the cells of the table are
-		 * built again, so that values following the written one are shown. This suits a matrix of
+		 * <code>can-update</code> offers the edit on. An entered value is written by the
+		 * <code>update</code> script in a transaction of its own - a typed one when the user presses
+		 * Enter or leaves the field, any other at once -, and the cells of the table are
+		 * updated, so that values following the written one are shown. This suits a matrix of
 		 * settings - a checkbox per row and column - whose every click is a change of its own. A
 		 * column over an attribute is not edited in place: an object is edited in a form, where
 		 * the edits are saved together.
@@ -1943,7 +1944,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * The activation button sits in one of these columns and needs the control; it gets this
 	 * activation, which reaches the control once {@link #bind(TableViewControl) bound}. A button
 	 * is pressed only in a rendered table, so the control is bound by then. A cell edited in place
-	 * reaches the control the same way to have its row built again.
+	 * reaches the control the same way to have the cells of the table updated.
 	 * </p>
 	 */
 	private static final class ControlActivation implements Consumer<Object> {
@@ -1958,7 +1959,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		}
 
 		/**
-		 * Builds the cells of the table again, after a value of a cell of the given row was written
+		 * Updates the cells of the table, after a value of a cell of the given row was written
 		 * in place: a cell of this or of another row may show a value following the written one.
 		 */
 		void rowWritten(Object row) {

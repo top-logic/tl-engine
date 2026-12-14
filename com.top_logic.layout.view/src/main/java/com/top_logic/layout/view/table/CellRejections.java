@@ -21,8 +21,8 @@ import com.top_logic.layout.view.form.FunctionFieldModel.Rejection;
  * The inputs rejected in the cells of a table edited in place.
  *
  * <p>
- * A cell lives only until the table builds it again: after a value of another cell was written,
- * after the rows changed, or when the row is scrolled back into view. The rejected input of a cell
+ * A cell may be built again while its input is rejected, when its row is scrolled or filtered back
+ * into view for instance. The rejected input of a cell
  * is therefore remembered by its row and its column, and the next cell displaying the two
  * {@link #follow(String, Object, FunctionFieldModel) takes it up}, wherever the row is displayed
  * then.

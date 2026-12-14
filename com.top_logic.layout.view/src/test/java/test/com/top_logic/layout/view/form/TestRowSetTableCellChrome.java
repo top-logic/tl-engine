@@ -38,6 +38,7 @@ import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.FormFieldState;
+import com.top_logic.layout.react.state.TypingFieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.form.AttributeRowSetBinding;
@@ -146,6 +147,8 @@ public class TestRowSetTableCellChrome extends AbstractModelAccessTest {
 		assertTrue("Not the input of the cell: " + input, input instanceof ReactFormFieldControl);
 		BoundFieldModel name = single(List.copyOf(table.session().findRowModel(row).getColumnModels().values()));
 		assertSame(name, ((ReactFormFieldControl) input).getFieldModel());
+		assertNotEquals("The form keeps what is typed until it is saved, so it is sent while typing.",
+			Boolean.TRUE, state(input).get(TypingFieldState.SEND_VALUE_ON_BLUR__PROP));
 	}
 
 	/** A cell that is not edited is not wrapped in a chrome, also in edit mode. */

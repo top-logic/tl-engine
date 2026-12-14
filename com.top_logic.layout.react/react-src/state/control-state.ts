@@ -505,8 +505,9 @@ export interface TypingFieldStateJson extends FieldStateJson {
 	debounceMs: number;
 
 	/**
-	 * Whether a typed value is held back until the field loses focus, instead of being sent while
-	 * the user is still typing. Takes precedence over {@link TypingFieldStateJson.debounceMs}.
+	 * Whether a typed value is held back until the field loses focus or Enter is pressed in a
+	 * single-line input, instead of being sent while the user is still typing. Takes precedence over
+	 * {@link TypingFieldStateJson.debounceMs}.
 	 */
 	sendValueOnBlur: boolean;
 

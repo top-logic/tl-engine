@@ -95,6 +95,12 @@ test('calendar: das Anlegen-Feld bricht um und wächst, der Titel im Zeitraster 
   assert.doesNotMatch(kalenderRegel('.tl-calendar__event .tl-calendar__create'), /overflow-wrap:\s*anywhere/);
   assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event-time'), /flex:\s*none/);
   assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title'), /white-space:\s*nowrap/);
+  // U94: the title ends on a whole line with an ellipsis (line-clamp on a vertical box); a narrow one stays one line
+  // in a block, where text-overflow works.
+  const titel = kalenderRegel('.tl-calendar__column .tl-calendar__event-title');
+  assert.match(titel, /display:\s*-webkit-box/);
+  assert.match(titel, /-webkit-box-orient:\s*vertical/);
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title'), /display:\s*block/);
 });
 
 test('calendar: der Ring des Anlegen-Felds liegt im Innenabstand, nicht auf der Schrift', () => {

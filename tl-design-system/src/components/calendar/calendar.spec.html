@@ -45,6 +45,9 @@
   .spec-create { top: 19.25rem; height: 2.75rem; left: 0; width: calc(100% - 0.125rem); }
   .spec-e8 { top: 11.0rem; height: 2.75rem; left: 0.0%; width: calc(100.0% - 0.125rem); }
   .spec-e9 { top: 22.0rem; height: 2.75rem; left: 0.0%; width: calc(100.0% - 0.125rem); }
+  /* Ein Termin von einer Stunde mit langem Titel: der Titel endet auf einer ganzen Zeile mit „…“ (-webkit-line-clamp setzt TLCalendar inline). */
+  .spec-e10 { top: 16.5rem; height: 2.75rem; left: 0.0%; width: calc(100.0% - 0.125rem); }
+  .spec-clamp { -webkit-line-clamp: 1; }
   .spec-work { top: 2.75rem; height: 24.75rem; }
   .spec-now { top: 11.6875rem; }
   .spec-time-body { height: 33.0rem; }
@@ -234,6 +237,9 @@
                     </div>
                     <div class="tl-calendar__event tl-type-label spec-e9" role="option" aria-selected="false" tabindex="-1">
                       <span class="tl-calendar__event-time tl-type-label">15:00 – 16:00</span><span class="tl-calendar__event-title tl-type-label-strong">Ohne Kategorie</span>
+                    </div>
+                    <div class="tl-calendar__event tl-type-label spec-e10" role="option" aria-selected="false" tabindex="-1" data-tl-role="category-3">
+                      <span class="tl-calendar__event-time tl-type-label">13:00 – 14:00</span><span class="tl-calendar__event-title tl-type-label-strong spec-clamp">Vorbereitung der Quartalsplanung mit allen Teamleitern</span>
                     </div>
                   </div>
                   <div class="tl-calendar__column" data-tl-state="nonworking">

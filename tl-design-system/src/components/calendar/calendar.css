@@ -294,9 +294,15 @@
   flex: none;
 }
 
+/* Der Titel endet auf einer ganzen Zeile mit „…“ (U94): TLCalendar setzt -webkit-line-clamp aus der Höhe des Termins, nach den
+   Zeilen, die neben der Uhrzeit hineinpassen; ohne Messung bleibt er ungekürzt wie zuvor. */
+
 /* Umbrochen wird an Wortgrenzen; ein Wort, das breiter ist als der Termin, wird nach Silben getrennt (Sprache aus
    lang) und erst, wo das nicht reicht, hart gebrochen — nie „Quartalsplanun/g“. */
 .tl-calendar__column .tl-calendar__event-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   white-space: normal;
   overflow-wrap: break-word;
   hyphens: auto;
@@ -305,6 +311,7 @@
 /* Ein schmaler Termin (narrow: schmaler als ein Zwanzigstel des Rasters, in der Woche ab drei nebeneinander) behält den Titel in einer Zeile mit „…“, statt ihn
    mitten im Wort umzubrechen. */
 .tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title {
+  display: block;
   white-space: nowrap;
 }
 

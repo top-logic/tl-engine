@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, useI18N, startPointerDrag, rootClassName, stateAttr, tooltipProps, usePart,
   useStandaloneKeyboardScope, categoryOf, textOn, isInteractiveWithin, isCompositionKey, ICON_PREVIOUS, ICON_NEXT, ICON_ADD,
-  useScrollStrip, useElementHeight,
+  useScrollStrip, useElementHeight, useTokenSwitch,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { useRovingFocus } from './useRovingFocus';
@@ -459,6 +459,45 @@ const MONTH_DAYS = ':scope > .tl-calendar__day > .tl-calendar__day-number';
 /** Selects the days of a mini month, evaluated on its grid. */
 const MINI_DAYS = ':scope > .tl-calendar__mini-day';
 
+/** What the lines of an event title depend on, in px: the padding of the event, the line of its time, the line of its title. */
+interface ClampMeasures {
+  padding: number;
+  time: number;
+  line: number;
+}
+
+/**
+ * The measures of the title clamp, read from the first event the time grid shows (the same rules style them all); null
+ * where there is none or a measure is not a length (jsdom, no design system).
+ */
+function readClampMeasures(root: HTMLElement | null): ClampMeasures | null {
+  const event = root?.querySelector<HTMLElement>('.tl-calendar__column > [role="option"]');
+  const time = event?.querySelector<HTMLElement>('.tl-calendar__event-time');
+  const title = event?.querySelector<HTMLElement>('.tl-calendar__event-title');
+  if (!event || !time || !title) {
+    return null;
+  }
+  const box = getComputedStyle(event);
+  const measures = {
+    padding: parseFloat(box.paddingTop) + parseFloat(box.paddingBottom),
+    time: parseFloat(getComputedStyle(time).lineHeight),
+    line: parseFloat(getComputedStyle(title).lineHeight),
+  };
+  return Number.isFinite(measures.padding) && Number.isFinite(measures.time) && measures.line > 0 ? measures : null;
+}
+
+/** The line clamp of a title in an event of the given height; none where no whole line fits or nothing is measured. */
+function clampStyle(measures: ClampMeasures | null, height: number, narrow: boolean): React.CSSProperties | undefined {
+  if (measures === null || narrow) {
+    return undefined;
+  }
+  const lines = Math.floor((height - measures.padding - measures.time) / measures.line);
+  return lines >= 1 ? { WebkitLineClamp: lines } : undefined;
+}
+
+const sameMeasures = (a: ClampMeasures | null, b: ClampMeasures | null) =>
+  a === b || (a !== null && b !== null && a.padding === b.padding && a.time === b.time && a.line === b.line);
+
 type TimeDrag =
   | { mode: 'move'; id: string; grabMin: number; dur: number; dayStart: number; startMin: number; origStartMs: number }
   | { mode: 'resize'; id: string; dayStart: number; startMin: number; endMin: number; origEndMs: number }
@@ -830,6 +869,12 @@ const TimeGrid: React.FC<{
     return days.map((day) => displayEvents.filter((ev) => ev.allDay && ev.start < day + MS_DAY && ev.end > day));
   }, [days, displayEvents]);
 
+  // The title of an event ends on a whole line (U94): the lines that fit beside the time, from the measures of the
+  // tokens, read again when density, theme or the first event change.
+  const hasTimed = timedByDay.some((day) => day.length > 0);
+  const clampMeasures = useTokenSwitch<ClampMeasures | null>(
+    () => readClampMeasures(colsRef.current), null, sameMeasures, [hasTimed], colsRef);
+
   // Rolls to now where today is shown, else to the start of the working day or to the first event if that is earlier:
   // when the grid opens, when the view changes and - where today is shown - after "Today", not when paging.
   const handledTick = useRef(todayTick);
@@ -1013,7 +1058,12 @@ const TimeGrid: React.FC<{
                           onPointerDown={(e) => startMove(e, p.ev, day)}
                         >
                           <span className="tl-calendar__event-time tl-type-label">{timeRange(locale, p.ev)}</span>
-                          <span className="tl-calendar__event-title tl-type-label-strong">{p.ev.title}</span>
+                          <span
+                            className="tl-calendar__event-title tl-type-label-strong"
+                            style={clampStyle(clampMeasures, height, narrow)}
+                          >
+                            {p.ev.title}
+                          </span>
                           {editable && p.ev.resizable && (
                             <span className="tl-calendar__resize" onPointerDown={(e) => startResize(e, p.ev, day)} />
                           )}

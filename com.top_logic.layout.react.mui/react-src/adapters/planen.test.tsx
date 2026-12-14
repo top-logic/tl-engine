@@ -2593,4 +2593,55 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(scroller().scrollTop).toBe(15 * HOUR_HEIGHT - HEIGHT / 3);
     });
   });
+
+  describe('the title of an event in the time grid (U94)', () => {
+    /** The title of the event with the given title: its inline line clamp. */
+    function clampOf(title: string) {
+      return Array.from(document.querySelectorAll<HTMLElement>('.tl-calendar__event-title'))
+        .find(element => element.textContent === title)!.style.webkitLineClamp;
+    }
+
+    /** jsdom computes no style: the measures of the tokens, as the browser gives them. */
+    function measure(padding: number, time: number, line: number) {
+      const computed = window.getComputedStyle.bind(window);
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+        const classes = el.classList;
+        if (classes.contains('tl-calendar__event-title')) {
+          return { lineHeight: line + 'px' } as CSSStyleDeclaration;
+        }
+        if (classes.contains('tl-calendar__event-time')) {
+          return { lineHeight: time + 'px' } as CSSStyleDeclaration;
+        }
+        if (classes.contains('tl-calendar__event') && el.getAttribute('role') === 'option') {
+          return { paddingTop: padding + 'px', paddingBottom: padding + 'px' } as CSSStyleDeclaration;
+        }
+        return computed(el, pseudo);
+      });
+    }
+
+    it('clamps to the whole lines that fit beside the time: 2 in an hour of 44 px', async () => {
+      measure(4, 12, 12);
+      mountAdapter(TLCalendar, calendar('WEEK', [event('e', at(0, 9), at(0, 10), { title: 'Langer Titel' })], { granularity: 'DAY' }));
+      await settle();
+
+      expect(clampOf('Langer Titel')).toBe('2');
+    });
+
+    it('does not clamp where no whole line fits, in a narrow event, or without measures', async () => {
+      measure(4, 12, 12);
+      mountAdapter(TLCalendar, calendar('WEEK', [
+        event('short', at(0, 9), at(0, 9, 30), { title: 'Kurz' }),
+        ...[1, 2, 3].map(i => event('n' + i, at(1, 9), at(1, 10), { title: 'Schmal' + i })),
+      ]));
+      await settle();
+      expect(clampOf('Kurz')).toBe('');
+      expect(clampOf('Schmal1')).toBe('');
+      cleanup();
+      vi.restoreAllMocks();
+
+      mountAdapter(TLCalendar, calendar('WEEK', [event('e', at(0, 9), at(0, 10), { title: 'Ohne' })]));
+      await settle();
+      expect(clampOf('Ohne')).toBe('');
+    });
+  });
 });

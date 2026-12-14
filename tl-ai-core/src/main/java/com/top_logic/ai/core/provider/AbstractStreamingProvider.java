@@ -68,10 +68,11 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	private final Map<String, String> _customHeaders;
 
 	/**
-	 * How a PDF in a request reaches the model, <code>null</code> for the {@link #defaultPdfInput()
-	 * default of the API}.
+	 * How a PDF in a request reaches the model.
+	 *
+	 * @see LLMProviderConfig#pdfInput()
 	 */
-	private PdfInput _pdfInput;
+	private PdfInput _pdfInput = PdfInput.FILE;
 
 	/** The most pages of one PDF that are converted, see {@link PdfInput#CONVERT}. */
 	private int _pdfMaxPages = PdfPages.Options.DEFAULT_MAX_PAGES;
@@ -249,24 +250,11 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	/**
 	 * How a PDF in a request reaches the model of this provider.
 	 *
-	 * @return The {@link #withPdfInput(PdfInput, int) configured} way, or the
-	 *         {@link #defaultPdfInput() default of the API}.
+	 * @return The way {@link #withPdfInput(PdfInput, int) set}, {@link PdfInput#FILE} for a
+	 *         provider that is not set up from a configuration.
 	 */
 	public final PdfInput pdfInput() {
-		PdfInput configured = _pdfInput;
-		return configured != null ? configured : defaultPdfInput();
-	}
-
-	/**
-	 * How a PDF reaches the model when the configuration does not say.
-	 *
-	 * <p>
-	 * {@link PdfInput#FILE} by default, for an API that takes documents. An API that takes only
-	 * text and images answers {@link PdfInput#CONVERT}.
-	 * </p>
-	 */
-	protected PdfInput defaultPdfInput() {
-		return PdfInput.FILE;
+		return _pdfInput;
 	}
 
 	/**
@@ -277,19 +265,19 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	 * </p>
 	 *
 	 * @param pdfInput
-	 *        The way, <code>null</code> for the {@link #defaultPdfInput() default of the API}.
+	 *        The way; must not be <code>null</code>.
 	 * @param maxPages
 	 *        The most pages of one PDF that are converted with {@link PdfInput#CONVERT}.
 	 * @return This provider.
 	 *
-	 * @see LLMProviderConfig.Config#getPdfInput()
+	 * @see LLMProviderConfig#pdfInput()
 	 * @see LLMProviderConfig.Config#getPdfMaxPages()
 	 */
 	public AbstractStreamingProvider withPdfInput(PdfInput pdfInput, int maxPages) {
 		if (maxPages < 1) {
 			throw new IllegalArgumentException("The most pages of a PDF must be positive: " + maxPages);
 		}
-		_pdfInput = pdfInput;
+		_pdfInput = Objects.requireNonNull(pdfInput, "PDF input must not be null.");
 		_pdfMaxPages = maxPages;
 		return this;
 	}

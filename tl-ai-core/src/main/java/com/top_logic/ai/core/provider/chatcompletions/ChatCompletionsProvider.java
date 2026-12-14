@@ -25,6 +25,7 @@ import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
 import com.top_logic.ai.core.provider.ContentBlockAccumulator;
 import com.top_logic.ai.core.provider.ErrorClassifier;
+import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
@@ -53,6 +54,13 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 
 	/** Default endpoint path used when no path template is configured. */
 	private static final String DEFAULT_PATH = "/v1/chat/completions";
+
+	/**
+	 * The {@link LLMProviderConfig#defaultPdfInput() default PDF input} of a provider speaking this
+	 * API: {@link PdfInput#CONVERT}, because the servers speaking this API take text and images, but
+	 * only some of them take documents.
+	 */
+	public static final PdfInput DEFAULT_PDF_INPUT = PdfInput.CONVERT;
 
 	/**
 	 * Path template for the endpoint, may contain {@code {model}} as a placeholder.
@@ -206,15 +214,6 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 			first = false;
 		}
 		return sb.toString();
-	}
-
-	/**
-	 * {@link PdfInput#CONVERT}: the servers speaking this API take text and images, but only some
-	 * of them take documents.
-	 */
-	@Override
-	protected PdfInput defaultPdfInput() {
-		return PdfInput.CONVERT;
 	}
 
 	@Override

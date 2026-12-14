@@ -1210,14 +1210,14 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * @return The common value, {@code null} if no provider exposes the model or two of them
 	 *         disagree.
 	 */
-	private String agreedValue(String modelName, Function<LLMProviderConfig, String> property) {
+	private <T> T agreedValue(String modelName, Function<LLMProviderConfig, T> property) {
 		if (_providerConfigs == null) {
 			return null;
 		}
-		String result = null;
+		T result = null;
 		boolean first = true;
 		for (String providerName : getProvidersOf(modelName)) {
-			String value = property.apply(_providerConfigs.get(providerName));
+			T value = property.apply(_providerConfigs.get(providerName));
 			if (first) {
 				result = value;
 				first = false;
@@ -1226,6 +1226,24 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * The {@link LLMProviderConfig#pdfInput() PDF input} of the providers exposing the given model.
+	 *
+	 * <p>
+	 * Answered from the provider configurations, without creating a provider. Like
+	 * {@link #getProviderId(String)}, the answer is unambiguous as long as all providers exposing
+	 * the model agree on it.
+	 * </p>
+	 *
+	 * @param modelName
+	 *        The model name to look up.
+	 * @return How a PDF reaches the model, {@code null} if no provider exposes the model or two of
+	 *         them disagree.
+	 */
+	public PdfInput getPdfInput(String modelName) {
+		return agreedValue(modelName, LLMProviderConfig::pdfInput);
 	}
 
 	/**

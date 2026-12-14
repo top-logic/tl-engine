@@ -261,10 +261,40 @@ public interface LLMProviderConfig {
 	default LLMProvider createProvider() {
 		LLMProvider provider = newProvider();
 		if (provider instanceof AbstractStreamingProvider streaming) {
-			Config config = getConfig();
-			streaming.withPdfInput(config.getPdfInput(), config.getPdfMaxPages());
+			streaming.withPdfInput(pdfInput(), getConfig().getPdfMaxPages());
 		}
 		return provider;
+	}
+
+	/**
+	 * How a PDF in a request reaches the models of this provider.
+	 *
+	 * <p>
+	 * Answered from the configuration without creating a provider, so that a tool can ask before
+	 * it hands a PDF to the model. With {@link PdfInput#CONVERT}, every model of this provider can
+	 * be given a PDF, whatever the model catalog says about its input.
+	 * </p>
+	 *
+	 * @return The {@link Config#getPdfInput() configured} way, or the {@link #defaultPdfInput()
+	 *         default of the API}; never <code>null</code>.
+	 */
+	default PdfInput pdfInput() {
+		PdfInput configured = getConfig().getPdfInput();
+		return configured != null ? configured : defaultPdfInput();
+	}
+
+	/**
+	 * How a PDF reaches the models of this provider when the configuration does not say.
+	 *
+	 * <p>
+	 * {@link PdfInput#FILE} by default, for an API that takes documents. A provider whose API takes
+	 * only text and images answers {@link PdfInput#CONVERT}.
+	 * </p>
+	 *
+	 * @see #pdfInput()
+	 */
+	default PdfInput defaultPdfInput() {
+		return PdfInput.FILE;
 	}
 
 	/**

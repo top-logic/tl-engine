@@ -27,6 +27,7 @@ import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
+import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 import com.top_logic.ai.core.provider.openai.OpenAIResponsesProvider;
 
@@ -151,6 +152,18 @@ public class XAIProviderConfig implements LLMProviderConfig {
 	@Override
 	public Config getConfig() {
 		return _config;
+	}
+
+	/**
+	 * {@link ChatCompletionsProvider#DEFAULT_PDF_INPUT} for the Chat Completions protocol, the
+	 * {@link LLMProviderConfig#defaultPdfInput() default} for the Responses API.
+	 */
+	@Override
+	public PdfInput defaultPdfInput() {
+		return switch (_config.getProtocol()) {
+			case RESPONSES -> LLMProviderConfig.super.defaultPdfInput();
+			case CHAT_COMPLETIONS -> ChatCompletionsProvider.DEFAULT_PDF_INPUT;
+		};
 	}
 
 	@Override

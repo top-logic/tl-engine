@@ -682,12 +682,13 @@ const TimeGrid: React.FC<{
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Rolls the grid so that the given minute of the day lies at the given share of its height from the top. Where the
-  // grid has no height yet, the wish waits for it.
+  // grid cannot scroll yet (no height, or its styles not applied on the first load of a page), the wish waits for the
+  // next change of its height.
   const height = useElementHeight(scrollRef);
   const wish = useRef<{ min: number; share: number } | null>(null);
   const applyWish = () => {
     const scroll = scrollRef.current;
-    if (scroll && wish.current && scroll.clientHeight > 0) {
+    if (scroll && wish.current && scroll.clientHeight > 0 && scroll.scrollHeight > scroll.clientHeight) {
       scroll.scrollTop = Math.max(0, (wish.current.min / 60) * HOUR_HEIGHT - wish.current.share * scroll.clientHeight);
       wish.current = null;
     }

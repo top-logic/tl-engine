@@ -8,7 +8,7 @@
 // check was merged (review focus 5).
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, cleanup, createEvent, fireEvent, render } from '@testing-library/react';
+import { act, screen, cleanup, createEvent, fireEvent, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   React, replacePart, register, isInteractiveTarget, isInteractiveWithin, isOperableTarget, categoryOf, textOn,
@@ -2509,9 +2509,11 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     // jsdom lays nothing out: the scrolling part has the height a browser would give it.
     beforeEach(() => {
       Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => HEIGHT });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => 24 * HOUR_HEIGHT });
     });
     afterEach(() => {
       delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+      delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
     });
 
     function scroller() {
@@ -2523,6 +2525,27 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       mountAdapter(TLCalendar, calendar('WEEK', WEEK));
       await settle();
 
+      expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+
+    it('waits with the roll until the grid can scroll, as on the first load of a page before its styles apply', async () => {
+      const observers: (() => void)[] = [];
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(callback: () => void) { observers.push(callback); }
+        observe() { /* the test calls the callbacks */ }
+        unobserve() { /* nothing to do */ }
+        disconnect() { /* nothing to do */ }
+      });
+      let height = 24 * HOUR_HEIGHT;
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => height });
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      expect(scroller().scrollTop).toBe(0);
+
+      height = HEIGHT;
+      act(() => observers.forEach((callback) => callback()));
+      await settle();
       expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
     });
 

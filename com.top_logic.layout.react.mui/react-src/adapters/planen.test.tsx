@@ -1662,7 +1662,11 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     expect(toolbar.classList).toContain('tl-calendar__toolbar');
     expect(toolbar.getAttribute('role')).toBe('toolbar');
     expect(toolbar.getAttribute('aria-label')).toBe('js.calendar.toolbar');
-    expect(toolbar.querySelectorAll(':scope > .tl-toolbar__group button')).toHaveLength(3);
+    expect(toolbar.querySelectorAll(':scope > .tl-toolbar__group:first-child button')).toHaveLength(3);
+    // The "+" stands alone in a group of its own after the view choice.
+    const add = toolbar.querySelectorAll(':scope > div.tl-segmented ~ .tl-toolbar__group button');
+    expect(add).toHaveLength(1);
+    expect(add[0].getAttribute('aria-label')).toBe('js.calendar.newEvent');
     const title = toolbar.querySelector(':scope > .tl-calendar__title')!;
     expect(title.classList).toContain('tl-type-heading-sm');
     expect(title.textContent).toBe('Zeitraum');
@@ -2319,6 +2323,181 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await userEvent.keyboard('{Escape}');
       await settle();
       expect(sent).toHaveBeenCalledWith('close', {});
+    });
+  });
+
+  describe('the new event button', () => {
+    /** The clock of the client: the "+" takes the hour from it. */
+    function clock(ms: number) {
+      vi.spyOn(Date, 'now').mockReturnValue(ms);
+    }
+
+    function plus() {
+      return screen.getByRole('button', { name: 'js.calendar.newEvent' });
+    }
+
+    const oct = (day: number, hour = 0) => new Date(2026, 9, day, hour).getTime();
+
+    function month(extra: Record<string, unknown> = {}) {
+      return calendar('MONTH', [], {
+        rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15), ...extra,
+      });
+    }
+
+    function year() {
+      return calendar('YEAR', [], { rangeStart: new Date(2026, 0, 1).getTime(), rangeEnd: new Date(2027, 0, 1).getTime() });
+    }
+
+    /** The field, with the time of its slot as the grid draws it. */
+    function field() {
+      return document.querySelector<HTMLTextAreaElement>('.tl-calendar__create')!;
+    }
+
+    it('opens the field for the next full hour on today in the week, with the focus in it', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+
+      expect(document.activeElement).toBe(field());
+      const stub = field().parentElement!;
+      expect(stub.style.top).toBe('484px');
+      expect(stub.style.height).toBe('44px');
+      expect(stub.parentElement!.style.gridColumn).toBe('3');
+      await userEvent.keyboard('Neu{Enter}');
+      await settle();
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: at(2, 11), end: at(2, 12), allDay: false, title: 'Neu' }]]);
+    });
+
+    it('opens the field on the first day shown at the start of the working day where today is not shown', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK, { rangeStart: at(7), rangeEnd: at(14) }));
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+      await userEvent.keyboard('Neu{Enter}');
+      await settle();
+
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: at(7, 8), end: at(7, 9), allDay: false, title: 'Neu' }]]);
+    });
+
+    it('starts at 23:00 at the latest, so that the hour ends on the same day', async () => {
+      clock(at(2, 23, 30));
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+      await userEvent.keyboard('Neu{Enter}');
+      await settle();
+
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: at(2, 23), end: at(3), allDay: false, title: 'Neu' }]]);
+    });
+
+    it('opens the field in the cell of today in the month, without going to another view', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, month());
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+
+      expect(document.activeElement).toBe(field());
+      expect(field().closest('.tl-calendar__day')).toBe(cellOf('Mittwoch, 21. Oktober 2026'));
+      await userEvent.keyboard('Neu{Enter}');
+      await settle();
+      expect(sentOf(sent, CMD_GOTO)).toEqual([]);
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: at(2, 11), end: at(2, 12), allDay: false, title: 'Neu' }]]);
+    });
+
+    it('opens the field on the first of the month in a month without today', async () => {
+      clock(new Date(2026, 11, 14, 9, 0).getTime());
+      const sent = mountAdapter(TLCalendar, month());
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+      await userEvent.keyboard('Neu{Enter}');
+      await settle();
+
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: oct(1, 8), end: oct(1, 9), allDay: false, title: 'Neu' }]]);
+    });
+
+    it('goes from the year to the month of today, which opens the field once it is shown', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, year());
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: at(2), granularity: 'MONTH' }]]);
+      expect(field()).toBeNull();
+
+      patchState(month());
+      await settle();
+
+      expect(document.activeElement).toBe(field());
+      expect(field().closest('.tl-calendar__day')).toBe(cellOf('Mittwoch, 21. Oktober 2026'));
+    });
+
+    it('goes from a year without today to the first of January', async () => {
+      clock(new Date(2027, 2, 3, 9).getTime());
+      const sent = mountAdapter(TLCalendar, year());
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: new Date(2026, 0, 1).getTime(), granularity: 'MONTH' }]]);
+    });
+
+    it('is not offered where the calendar cannot be edited', async () => {
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK, { editable: false }));
+      await settle();
+
+      expect(screen.queryByRole('button', { name: 'js.calendar.newEvent' })).toBeNull();
+    });
+
+    it('creates the event of an open field with a title before it opens the new one, empty', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+      await userEvent.keyboard('Erster');
+      await userEvent.click(plus());
+      await settle();
+
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: at(2, 11), end: at(2, 12), allDay: false, title: 'Erster' }]]);
+      expect(field().value).toBe('');
+      expect(document.activeElement).toBe(field());
+    });
+
+    it('gives one empty field for a second press without input, and Enter without a title creates nothing', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      await userEvent.click(plus());
+      await userEvent.click(plus());
+      await settle();
+
+      expect(document.querySelectorAll('.tl-calendar__create')).toHaveLength(1);
+      expect(document.activeElement).toBe(field());
+      await userEvent.keyboard('{Enter}');
+      await settle();
+      expect(sentOf(sent, CMD_CREATE_SLOT)).toEqual([[CMD_CREATE_SLOT, { start: at(2, 11), end: at(2, 12), allDay: false, title: '' }]]);
     });
   });
 });

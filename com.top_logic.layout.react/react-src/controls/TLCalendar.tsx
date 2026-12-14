@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, useI18N, startPointerDrag, rootClassName, stateAttr, tooltipProps, usePart,
-  useStandaloneKeyboardScope, categoryOf, textOn, isInteractiveWithin, isCompositionKey, ICON_PREVIOUS, ICON_NEXT,
+  useStandaloneKeyboardScope, categoryOf, textOn, isInteractiveWithin, isCompositionKey, ICON_PREVIOUS, ICON_NEXT, ICON_ADD,
   useScrollStrip,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
@@ -95,6 +95,17 @@ function isSameDay(a: number, b: number): boolean {
 
 function minutesOfDay(ms: number): number {
   return (ms - startOfDay(ms)) / MS_MIN;
+}
+
+/**
+ * The start of the event the "+" opens on the given day: the next full hour where the day is today,
+ * else the start of the working day. At 23:00 at the latest, so that the hour ends on the same day.
+ */
+function newEventStart(day: number, now: number, dayStartHour: number): number {
+  const hour = isSameDay(day, now) ? new Date(now).getHours() + 1 : dayStartHour;
+  const d = new Date(day);
+  d.setHours(Math.min(hour, 23), 0, 0, 0);
+  return d.getTime();
 }
 
 function snap(min: number): number {
@@ -320,8 +331,10 @@ const Toolbar: React.FC<{
   title: string;
   granularity: Granularity;
   i18n: Record<string, string>;
+  editable: boolean;
   send: Ctx['send'];
-}> = ({ title, granularity, i18n, send }) => {
+  onNew: () => void;
+}> = ({ title, granularity, i18n, editable, send, onNew }) => {
   const Button = usePart('Button');
   return (
     <div className="tl-toolbar tl-calendar__toolbar" role="toolbar" aria-label={i18n['js.calendar.toolbar']}>
@@ -349,6 +362,17 @@ const Toolbar: React.FC<{
       </div>
       <div className="tl-calendar__title tl-type-heading-sm">{title}</div>
       <ViewChoice granularity={granularity} i18n={i18n} send={send} />
+      {editable && (
+        <div className="tl-toolbar__group">
+          <Button
+            label={i18n['js.calendar.newEvent']}
+            image={ICON_ADD}
+            display="icon-only"
+            appearance="ghost"
+            onClick={onNew}
+          />
+        </div>
+      )}
     </div>
   );
 };
@@ -524,6 +548,8 @@ const CreateStub: React.FC<{
  */
 const usePendingCreate = (send: Ctx['send']) => {
   const [pending, setPending] = useState<PendingCreate | null>(null);
+  // Counts the slots opened: a field is new for each, so that a second "+" gives an empty field.
+  const [serial, setSerial] = useState(0);
   // Read through refs so that ending does not have to be re-created per keystroke.
   const pendingRef = useRef<PendingCreate | null>(null);
   pendingRef.current = pending;
@@ -532,6 +558,7 @@ const usePendingCreate = (send: Ctx['send']) => {
     pendingRef.current = slot;
     titleRef.current = '';
     setPending(slot);
+    setSerial((n) => n + 1);
   }, []);
   const end = useCallback(
     (title: string | null) => {
@@ -551,13 +578,21 @@ const usePendingCreate = (send: Ctx['send']) => {
   const setTitle = useCallback((title: string) => {
     titleRef.current = title;
   }, []);
-  return { pending, open, commit, discard, leave, setTitle };
+  return { pending, serial, open, commit, discard, leave, setTitle };
 };
 
-const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularity }> = ({
+const TimeGrid: React.FC<{
+  ctx: Ctx;
+  rangeStart: number;
+  granularity: Granularity;
+  wantNew: boolean;
+  onNewDone: () => void;
+}> = ({
   ctx,
   rangeStart,
   granularity,
+  wantNew,
+  onNewDone,
 }) => {
   const { events, locale, nonWorkingDays, dayStartHour, dayEndHour, now, send, editable, i18n } = ctx;
 
@@ -575,6 +610,21 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
   }, [rangeStart, granularity, nonWorkingDays]);
 
   const create = usePendingCreate(send);
+
+  // The "+": the field for an hour on today if it is shown, else on the first day shown.
+  useEffect(() => {
+    if (!wantNew) {
+      return;
+    }
+    const clock = Date.now();
+    const day = days.find((d) => isSameDay(d, clock)) ?? days[0];
+    if (day !== undefined) {
+      const start = newEventStart(day, clock, dayStartHour);
+      create.open({ start, end: start + MS_HOUR, allDay: false });
+    }
+    onNewDone();
+  }, [wantNew]);
+
   const colsRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const timedListRef = useRef<HTMLDivElement>(null);
@@ -812,6 +862,7 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
           </div>
           {allDayStub >= 0 && (
             <CreateStub
+              key={create.serial}
               placeholder={i18n['js.calendar.newEventTitle']}
               style={{ gridColumn: allDayStub + 1, gridRow: 1 }}
               onCommit={create.commit}
@@ -940,6 +991,7 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
               <div className="tl-calendar__layer" style={{ gridTemplateColumns: columnsTemplate }}>
                 <div className="tl-calendar__lane" style={{ gridColumn: timedStub + 1 }}>
                   <CreateStub
+                    key={create.serial}
                     placeholder={i18n['js.calendar.newEventTitle']}
                     style={{
                       top: (minutesOfDay(create.pending.start) / 60) * HOUR_HEIGHT,
@@ -967,7 +1019,13 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
 /** The rows of a week of the month where none can be measured (no layout, as in a test). */
 const MONTH_ROWS_FALLBACK = 4;
 
-const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }> = ({ ctx, rangeStart, anchorMonth }) => {
+const MonthGrid: React.FC<{
+  ctx: Ctx;
+  rangeStart: number;
+  anchorMonth: number;
+  wantNew: boolean;
+  onNewDone: () => void;
+}> = ({ ctx, rangeStart, anchorMonth, wantNew, onNewDone }) => {
   const { events, locale, nonWorkingDays, send, editable, now, i18n } = ctx;
 
   const create = usePendingCreate(send);
@@ -1046,6 +1104,19 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
   const firstIndex = days.findIndex((day) =>
     new Date(day).getDate() === 1 && new Date(day).getMonth() === new Date(anchorMonth).getMonth());
   const dayRoving = useRovingFocus(daysRef, MONTH_DAYS, days.length, todayIndex >= 0 ? todayIndex : firstIndex);
+
+  // The "+": the field for an hour on today if it lies in the month, else on the first of the month.
+  useEffect(() => {
+    if (!wantNew) {
+      return;
+    }
+    const clock = Date.now();
+    const inAnchorMonth = (day: number) => new Date(day).getMonth() === new Date(anchorMonth).getMonth();
+    const day = days.find((d) => isSameDay(d, clock) && inAnchorMonth(d)) ?? days[firstIndex];
+    const start = newEventStart(day, clock, ctx.dayStartHour);
+    create.open({ start, end: start + MS_HOUR, allDay: false });
+    onNewDone();
+  }, [wantNew]);
 
   const draggedEvent = dragged === null ? undefined : events.find((ev) => ev.id === dragged);
 
@@ -1138,8 +1209,9 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
                 >
                   {new Date(day).getDate()}
                 </button>
-                {create.pending && create.pending.start === day && (
+                {create.pending && startOfDay(create.pending.start) === day && (
                   <CreateStub
+                    key={create.serial}
                     placeholder={i18n['js.calendar.newEventTitle']}
                     onCommit={create.commit}
                     onDiscard={create.discard}
@@ -1332,6 +1404,21 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
   const anchor = (state.anchor as number) ?? rangeStart;
   const title = (state.title as string) ?? '';
 
+  // The "+" was pressed and the grid has not opened the field yet; a year first has to go to the month.
+  const [wantNew, setWantNew] = useState(false);
+  const onNewDone = useCallback(() => setWantNew(false), []);
+  // Children first: a month the "+" of the year brought in has taken the wish before it is dropped here.
+  useEffect(() => setWantNew(false), [rangeStart, granularity]);
+  const onNew = () => {
+    setWantNew(true);
+    if (granularity === 'YEAR') {
+      const clock = Date.now();
+      const year = new Date(rangeStart).getFullYear();
+      const date = new Date(clock).getFullYear() === year ? startOfDay(clock) : new Date(year, 0, 1).getTime();
+      send('goto', { date, granularity: 'MONTH' });
+    }
+  };
+
   // The text readable on a server color, asked once per color and rendering: the candidates are
   // read from the theme in force, which may have changed since the last one.
   const readable = new Map<string, string | null>();
@@ -1381,14 +1468,34 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
 
   return (
     <div id={controlId} className={rootClassName(state, 'tl-calendar')}>
-      <Toolbar title={title} granularity={granularity} i18n={i18n} send={send} />
+      <Toolbar
+        title={title}
+        granularity={granularity}
+        i18n={i18n}
+        editable={ctx.editable}
+        send={send}
+        onNew={onNew}
+      />
       <div className="tl-calendar__body">
         {granularity === 'MONTH' ? (
-          <MonthGrid key={rangeStart} ctx={ctx} rangeStart={rangeStart} anchorMonth={anchor} />
+          <MonthGrid
+            key={rangeStart}
+            ctx={ctx}
+            rangeStart={rangeStart}
+            anchorMonth={anchor}
+            wantNew={wantNew}
+            onNewDone={onNewDone}
+          />
         ) : granularity === 'YEAR' ? (
           <YearGrid ctx={ctx} rangeStart={rangeStart} />
         ) : (
-          <TimeGrid ctx={ctx} rangeStart={rangeStart} granularity={granularity} />
+          <TimeGrid
+            ctx={ctx}
+            rangeStart={rangeStart}
+            granularity={granularity}
+            wantNew={wantNew}
+            onNewDone={onNewDone}
+          />
         )}
       </div>
     </div>

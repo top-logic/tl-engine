@@ -54,13 +54,15 @@ public class FlowChartDropActionOp extends DropActionOp<FlowChartDropActionOp.Fl
 		ModelName getDropPosition();
 
 		/**
-		 * The model of the drag source, see {@link DragSourceSPI#getDragSourceModel()}.
-		 * 
+		 * The model of the view from which the objects were dragged.
+		 *
 		 * <p>
 		 * A transient object is described by its type and its attribute values. The handler receives
 		 * an object with the same values.
 		 * </p>
-		 * 
+		 *
+		 * @implNote The model of the drag source is {@link DragSourceSPI#getDragSourceModel()}.
+		 *
 		 * @see TransientTLObjectNaming#buildCompleteName(TLObject)
 		 */
 		@Override

@@ -63,13 +63,15 @@ public abstract class DropActionOp<C extends DropActionOp.DropAction> extends Ab
 		void setDropView(ModelName view);
 
 		/**
-		 * The model of the drag source, see {@link DragSourceSPI#getDragSourceModel()}.
+		 * The model of the view from which the objects were dragged.
 		 * <p>
 		 * For example a {@link TableData} or {@link TreeData}. If no {@link #getDragContext()} is
 		 * given, this is also the value context for resolving the {@link #getDroppedObject()}. It is
 		 * not limited to {@link TableData} and {@link TreeData}, but may be any object. If there is
 		 * no such model, or it cannot be referenced, this is <code>null</code>.
 		 * </p>
+		 *
+		 * @implNote The model of the drag source is {@link DragSourceSPI#getDragSourceModel()}.
 		 */
 		@Name(DRAG_VIEW)
 		ModelName getDragView();
@@ -78,12 +80,14 @@ public abstract class DropActionOp<C extends DropActionOp.DropAction> extends Ab
 		void setDragView(ModelName dragView);
 
 		/**
-		 * The view displaying the dragged object, see {@link DragSourceSPI#getDragContext()}.
+		 * The view displaying the dragged object.
 		 * <p>
 		 * The value context for resolving the {@link #getDroppedObject()}. Only required, if the
 		 * dropped object cannot be referenced in the context of the {@link #getDragView()}, e.g. a
 		 * tree node that is dragged from a tree whose drag source model is a business object.
 		 * </p>
+		 *
+		 * @implNote The view of the drag source is {@link DragSourceSPI#getDragContext()}.
 		 */
 		@Name(DRAG_CONTEXT)
 		ModelName getDragContext();

@@ -610,7 +610,7 @@ There are two separate layers of agents, skills, and tools — understand which 
 - Created in the knowledge base via the authoring tools (`createAgent`, `createSkill`).
 - Skill names use the Agent Skills form: lower-case words joined by single hyphens (e.g. `ingredient-costs`), so an MCP endpoint can publish the skill under its own name — NEVER the `tl-` prefix.
 - Agent names use camelCase (e.g. `menuPlanner`) — NEVER the `TL_` prefix.
-- Managed via **Administration > Development > Agent Editor**.
+- Managed via **Administration > AI > Agents** and **Administration > AI > Skills** in the React UI, via **Administration > Development > Agent Editor** in the classic UI.
 - This is where you create things for the user's application: domain-specific agents, skills, and TL-Script tools.
 
 When the user asks to "create a skill" or "create an agent", default to the **application layer** (KB). Only touch the framework layer when explicitly asked or when attaching an app-created skill to a framework agent.
@@ -678,14 +678,14 @@ Efficiency:
 
 <post_creation>
 - A newly created agent or skill is NOT automatically used by any running agent. Explain this to the user every time.
-- A newly created agent or skill lives in the **Agent Editor** (application layer — see `<two_layers>`).
+- A newly created agent or skill is listed in the administration (application layer — see `<two_layers>`).
 - Two ways to bring it into the running infrastructure:
   - **Call it directly via TLScript** — no extra setup needed.
   - **Attach it to an existing agent** (e.g. the current agent, so it's available after a reload).
 - Attaching means editing the target agent and adding your creation to the right attribute:
   - **A skill** → add it to the target agent's `skills` attribute.
   - **An agent (delegation)** → add it to the target agent's `delegations` attribute.
-- How to attach to an **application agent**: in the Agent Editor, open the target agent, add the skill/agent, and save.
+- How to attach to an **application agent**: in the administration, open the target agent, add the skill/agent, and save.
 - How to attach to a **framework agent** (e.g. TL_SingleAgent):
   - Call `addSkillToAgent` / `addToolToAgent` / `addDelegationToAgent` with the target agent name. Changes take effect immediately.
 </post_creation>

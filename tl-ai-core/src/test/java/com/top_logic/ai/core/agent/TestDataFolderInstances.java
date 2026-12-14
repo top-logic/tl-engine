@@ -3,10 +3,9 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.classic.agent;
+package com.top_logic.ai.core.agent;
 
 import java.io.ByteArrayOutputStream;
-import java.util.ArrayList;
 import java.util.List;
 
 import junit.framework.Test;
@@ -16,7 +15,6 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
-import com.top_logic.ai.core.agent.NameBasedInstanceResolver;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
@@ -26,36 +24,34 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.instance.exporter.XMLInstanceExporter;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.instance.importer.schema.AttributeValueConf;
 import com.top_logic.model.instance.importer.schema.ObjectConf;
 import com.top_logic.model.instance.importer.schema.ObjectsConf;
 import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Reproduction and regression tests for the "Import from development environment" flow of the
- * agent editor (issue #167).
+ * Tests of {@link DataFolderInstances}.
  *
  * <p>
- * These tests drive the {@link XMLInstanceExporter} -&gt; {@link XMLInstanceImporter} round-trip
- * used by {@link ExportToDataFolderCommand} / {@link ImportFromDataFolderCommand} without a running
- * UI, matching the behaviour a user triggers via the editor buttons.
+ * These tests drive the round-trip of export and {@link XMLInstanceImporter}
+ * behind "Apply to development environment" and "Reset from development environment" without the
+ * files of the source tree.
  * </p>
  *
  * <p>
- * Root cause E ("duplicates compound") is no longer reproducible on {@code Agent}: issue #172 added
- * a persistence-level unique index on the agent name, so the two same-name agents this suite used
- * to create can no longer be committed at all. That guard is covered by the test of unique agent
- * and skill names in tl-ai-core; the resolver contract it used to test - delete <em>every</em>
- * match, not just the first - is covered there by the test of the name-based instance resolver on
- * a type that still permits duplicate names.
+ * Two agents of the same name cannot be committed, see {@link TestUniqueAgentSkillName}. That a
+ * re-import deletes <em>every</em> object of a name, not just the first, is covered by
+ * {@link TestNameBasedInstanceResolver} on a type that permits duplicate names.
  * </p>
  */
-public class TestImportFromDataFolder extends BasicTestCase {
+public class TestDataFolderInstances extends BasicTestCase {
 
 	private static final String AGENT_KIND = "tl.ai.core:Agent";
 
@@ -113,6 +109,55 @@ public class TestImportFromDataFolder extends BasicTestCase {
 	}
 
 	/**
+	 * An agent of a specialization is restored with its type. An agent that is part of another object
+	 * is not exported: it would lose its container when created anew.
+	 */
+	public void testSpecializations() throws Exception {
+		TLClass special;
+		TLObject contained;
+		TLObject owner;
+		try (Transaction tx = kb().beginTransaction()) {
+			TLModule module = TlAiCoreFactory.getAgentType().getModule();
+			special = TLModelUtil.addClass(module, "SpecialAgent");
+			special.getGeneralizations().clear();
+			special.getGeneralizations().add(TlAiCoreFactory.getAgentType());
+			TLReference parts = TLModelUtil.addReference(special, "parts",
+				TLModelUtil.addForwardReferenceEnd(special, "parts", TlAiCoreFactory.getAgentType(), true));
+			parts.setMultiple(true);
+			tx.commit();
+		}
+		try (Transaction tx = kb().beginTransaction()) {
+			owner = createSpecial(special, "SpecialOwner");
+			contained = createSpecial(special, "SpecialPart");
+			owner.tUpdateByName("parts", List.of(contained));
+			tx.commit();
+		}
+		assertSame(owner, contained.tContainer());
+
+		BinaryData exported = exportAgents();
+		ObjectsConf objects = XMLInstanceImporter.loadConfig(exported);
+		List<String> names = objects.getObjects().stream().map(o -> ((ObjectConf) o).getGlobalId()).toList();
+		assertTrue(names.toString(), names.contains("SpecialOwner"));
+		assertFalse(names.toString(), names.contains("SpecialPart"));
+
+		ModelService ms = ModelService.getInstance();
+		DataFolderInstances.ImportOutcome outcome;
+		try (Transaction tx = kb().beginTransaction()) {
+			outcome = DataFolderInstances.runImport(objects, ms.getModel(), ms.getFactory());
+			tx.commit();
+		}
+		assertFalse(outcome.problems().toString(), outcome.hasProblems());
+		assertFalse(owner.tValid());
+		assertSame(special, findAgent("SpecialOwner").tType());
+	}
+
+	private static TLObject createSpecial(TLClass type, String name) {
+		TLObject result = ModelService.getInstance().getFactory().createObject(type);
+		result.tUpdate(TlAiCoreFactory.getNameAgentAttr(), name);
+		return result;
+	}
+
+	/**
 	 * Regression for root cause F: a per-object failure during import must be observable, so the
 	 * command can warn instead of reporting an unconditional success.
 	 */
@@ -136,9 +181,9 @@ public class TestImportFromDataFolder extends BasicTestCase {
 		objects.getObjects().add(broken);
 
 		ModelService ms = ModelService.getInstance();
-		ImportFromDataFolderCommand.ImportOutcome outcome;
+		DataFolderInstances.ImportOutcome outcome;
 		try (Transaction tx = kb().beginTransaction()) {
-			outcome = ImportFromDataFolderCommand.runImport(objects, ms.getModel(), ms.getFactory());
+			outcome = DataFolderInstances.runImport(objects, ms.getModel(), ms.getFactory());
 			tx.commit();
 		}
 
@@ -157,11 +202,7 @@ public class TestImportFromDataFolder extends BasicTestCase {
 	}
 
 	private static BinaryData exportAgents() throws Exception {
-		TLClass type = TlAiCoreFactory.getAgentType();
-		List<TLObject> instances = new ArrayList<>(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
-		XMLInstanceExporter exporter = new XMLInstanceExporter();
-		exporter.addResolver(type, new NameBasedInstanceResolver());
-		BinaryDataSource data = exporter.exportInstances("agents.objects.xml", instances);
+		BinaryDataSource data = new DataFolderInstances("agents.objects.xml").export(TlAiCoreFactory.getAgentType());
 		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 		data.deliverTo(buffer);
 		return BinaryDataFactory.createBinaryData(buffer.toByteArray());
@@ -208,7 +249,7 @@ public class TestImportFromDataFolder extends BasicTestCase {
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(
 			ServiceTestSetup.createSetup(
-				new TestSuite(TestImportFromDataFolder.class),
+				new TestSuite(TestDataFolderInstances.class),
 				ModelService.Module.INSTANCE));
 	}
 }

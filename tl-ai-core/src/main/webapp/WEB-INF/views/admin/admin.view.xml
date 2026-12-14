@@ -27,9 +27,25 @@
 				</label>
 				<access-control operation="Administration"/>
 				<tab-bar id="ai-views"
-					active-tab="model-catalog"
+					active-tab="agents"
 				>
 					<tabs>
+						<tab id="agents">
+							<label>
+								<en>Agents</en>
+								<de>Agenten</de>
+							</label>
+							<access-control operation="Administration"/>
+							<view-ref view="tl-ai-core/admin/agents.view.xml"/>
+						</tab>
+						<tab id="skills">
+							<label>
+								<en>Skills</en>
+								<de>Skills</de>
+							</label>
+							<access-control operation="Administration"/>
+							<view-ref view="tl-ai-core/admin/skills.view.xml"/>
+						</tab>
 						<tab id="model-catalog">
 							<label>
 								<en>AI models</en>

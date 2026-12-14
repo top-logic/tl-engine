@@ -5,9 +5,8 @@
  */
 package com.top_logic.model.search.providers;
 
-import static com.top_logic.basic.util.Utils.*;
-
 import java.util.Collection;
+import java.util.Optional;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -21,6 +20,7 @@ import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.action.AbstractApplicationActionOp;
 import com.top_logic.layout.tree.TreeData;
 import com.top_logic.layout.tree.dnd.TreeDropTarget;
+import com.top_logic.layout.tree.dnd.TreeDropTarget.DropType;
 import com.top_logic.layout.tree.model.TLTreeModelUtil;
 import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.model.search.expr.query.Args;
@@ -77,25 +77,28 @@ public class TreeDropActionOp<C extends TreeDropActionOp.TreeDropAction> extends
 	@Override
 	protected void processDrop(ActionContext context, Object dropView, Object dropPosition, Object droppedObject) {
 		TreeData tree = (TreeData) dropView;
-		Object positionObject = businessObjectForPosition(dropPosition);
 		Args arguments = toDropArguments(context, tree, dropPosition);
 		Collection<?> droppedObjects =
 			TLTreeModelUtil.getInnerBusinessObjects(CollectionUtilShared.asList(droppedObject));
 
-		for (TreeDropTarget dropTarget : tree.getDropTargets()) {
-			assertTLScriptDrop(dropTarget);
-			TreeDropTargetByExpression tlScriptDropHandler = (TreeDropTargetByExpression) dropTarget;
-			assertDropEnabled(tree, tlScriptDropHandler);
-
-			if (tlScriptDropHandler.canDrop(droppedObjects, arguments)) {
-				tlScriptDropHandler.handleDrop(droppedObjects, arguments);
-
-				return;
-			}
+		DropType dropType = getDropType();
+		Optional<TreeDropTarget> dropTarget = TreeDropTarget.select(tree.getDropTargets(),
+			type -> type == dropType,
+			target -> target instanceof TreeDropTargetByExpression drop && drop.dropEnabled(tree)
+				&& drop.canDrop(droppedObjects, arguments));
+		if (dropTarget.isEmpty()) {
+			fail(noDropTarget(tree.getDropTargets(), TreeDropTarget::getDropType, dropType, droppedObjects,
+				businessObjectForPosition(dropPosition)));
 		}
+		((TreeDropTargetByExpression) dropTarget.get()).handleDrop(droppedObjects, arguments);
+	}
 
-		fail("The object cannot be droppped here."
-			+ " Dropped object: " + droppedObjects + ". Drop position: " + positionObject);
+	/**
+	 * The kind of the drop. Only a {@link TreeDropTarget} of this
+	 * {@link TreeDropTarget#getDropType() type} performs it.
+	 */
+	protected DropType getDropType() {
+		return DropType.CHILD;
 	}
 
 	/**
@@ -107,19 +110,6 @@ public class TreeDropActionOp<C extends TreeDropActionOp.TreeDropAction> extends
 			return ((TLTreeNode<?>) dropPosition).getBusinessObject();
 		}
 		return dropPosition;
-	}
-
-	private void assertTLScriptDrop(TreeDropTarget dropHandler) {
-		if (!(dropHandler instanceof TreeDropTargetByExpression)) {
-			fail("The drop handler has to be TL-Script based, i.e. it has to be a "
-				+ TreeDropTargetByExpression.class.getSimpleName() + ". But it is: " + debug(dropHandler));
-		}
-	}
-
-	private void assertDropEnabled(TreeData dropTree, TreeDropTargetByExpression dropHandler) {
-		if (!dropHandler.dropEnabled(dropTree)) {
-			fail("Dropping is here not possible. Context:" + dropTree.getOwner());
-		}
 	}
 
 	/**

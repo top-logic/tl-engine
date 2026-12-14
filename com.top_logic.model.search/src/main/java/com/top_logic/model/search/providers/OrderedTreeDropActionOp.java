@@ -17,6 +17,7 @@ import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.action.AbstractApplicationActionOp;
 import com.top_logic.layout.tree.TreeData;
+import com.top_logic.layout.tree.dnd.TreeDropTarget.DropType;
 import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.model.search.expr.query.Args;
 
@@ -72,6 +73,11 @@ public class OrderedTreeDropActionOp extends TreeDropActionOp<OrderedTreeDropAct
 	/** {@link TypedConfiguration} constructor for {@link OrderedTreeDropActionOp}. */
 	public OrderedTreeDropActionOp(InstantiationContext context, OrderedTreeDropAction config) {
 		super(context, config);
+	}
+
+	@Override
+	protected DropType getDropType() {
+		return DropType.ORDERED;
 	}
 
 	@Override

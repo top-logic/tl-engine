@@ -6,6 +6,9 @@
 package com.top_logic.layout.dnd;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.basic.config.InstantiationContext;
@@ -178,6 +181,41 @@ public abstract class DropActionOp<C extends DropActionOp.DropAction> extends Ab
 		Object droppedObject = context.resolve(getConfig().getDroppedObject(), dragContext);
 		processDrop(context, dropView, dropPosition, droppedObject);
 		return argument;
+	}
+
+	/**
+	 * Message for a drop that no target of the {@link DropAction#getDropView() drop view} performs.
+	 * 
+	 * @param targets
+	 *        All drop targets of the view.
+	 * @param typeOf
+	 *        Access to the kind of drop a target handles.
+	 * @param dropType
+	 *        The kind of the drop, <code>null</code> if it is not known.
+	 * @param droppedObjects
+	 *        The dropped objects.
+	 * @param dropPosition
+	 *        The position of the drop.
+	 */
+	protected static <T> String noDropTarget(List<T> targets, Function<? super T, ?> typeOf, Object dropType,
+			Collection<?> droppedObjects, Object dropPosition) {
+		StringBuilder result = new StringBuilder();
+		if (dropType != null && targets.stream().map(typeOf).noneMatch(dropType::equals)) {
+			result.append("The view has no drop target for a drop of type ").append(dropType).append(".");
+		} else {
+			result.append("The object cannot be dropped here. No TL-Script based drop target accepts the drop");
+			if (dropType != null) {
+				result.append(" of type ").append(dropType);
+			}
+			result.append(".");
+		}
+		result.append(" Drop targets: ");
+		result.append(targets.stream()
+			.map(target -> target.getClass().getSimpleName() + " (" + typeOf.apply(target) + ")")
+			.collect(Collectors.joining(", ", "[", "]")));
+		result.append(". Dropped object: ").append(droppedObjects);
+		result.append(". Drop position: ").append(dropPosition);
+		return result.toString();
 	}
 
 	/** The parameters are the resolved values from the {@link DropAction}. */

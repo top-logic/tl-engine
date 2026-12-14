@@ -1159,15 +1159,11 @@ public class TreeControl extends AbstractControlBase implements TreeModelListene
 		@Override
 		protected HandlerResult handleDnDEvent(TreeDropEvent dropEvent, TreeControl treeControl, String targetID,
 				String position) {
-			for (TreeDropTarget dropTarget : treeControl.getData().getDropTargets()) {
-				if (dropTarget.getDropType().accepts(dropEvent) && dropTarget.canDrop(dropEvent)) {
-					displayDropMarker(treeControl, targetID, position);
-
-					return HandlerResult.DEFAULT_RESULT;
-				}
+			if (TreeDropTarget.select(treeControl.getData().getDropTargets(), dropEvent).isPresent()) {
+				displayDropMarker(treeControl, targetID, position);
+			} else {
+				changeToNoDropCursor(treeControl, targetID, position);
 			}
-
-			changeToNoDropCursor(treeControl, targetID, position);
 			return HandlerResult.DEFAULT_RESULT;
 		}
 
@@ -1223,15 +1219,10 @@ public class TreeControl extends AbstractControlBase implements TreeModelListene
 		@Override
 		protected HandlerResult handleDnDEvent(TreeDropEvent dropEvent, TreeControl treeControl, String targetID,
 				String position) {
-			for (TreeDropTarget dropTarget : treeControl.getData().getDropTargets()) {
-				if (dropTarget.getDropType().accepts(dropEvent) && dropTarget.canDrop(dropEvent)) {
-					dropTarget.handleDrop(dropEvent);
-
-					return HandlerResult.DEFAULT_RESULT;
-				}
-			}
-
-			throw new TopLogicException(com.top_logic.layout.dnd.I18NConstants.DROP_NOT_POSSIBLE);
+			TreeDropTarget dropTarget = TreeDropTarget.select(treeControl.getData().getDropTargets(), dropEvent)
+				.orElseThrow(() -> new TopLogicException(com.top_logic.layout.dnd.I18NConstants.DROP_NOT_POSSIBLE));
+			dropTarget.handleDrop(dropEvent);
+			return HandlerResult.DEFAULT_RESULT;
 		}
 
 		@Override

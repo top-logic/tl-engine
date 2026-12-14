@@ -440,7 +440,8 @@ public class ReactFormFieldControl extends ReactControl {
 	 * Set from the {@link com.top_logic.layout.react.field.FieldSpec#isCompact() compact} flag of
 	 * the specification describing the field. A compact field keeps to the height of a single line
 	 * of text where its value allows and reduces its spacing; a control drawing several parts - the
-	 * chips of several files, for instance - lets them wrap within the room it has. A control that
+	 * chips of several files, for instance - lets them wrap within the room it has, and a list choosing
+	 * several options shows them as one line of text and their chips where it opens. A control that
 	 * needs more room than that is not created compact but opened from a preview, see
 	 * {@link ReactCompactFieldControl}.
 	 * </p>

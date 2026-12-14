@@ -115,7 +115,7 @@ import com.top_logic.util.Resources;
  *        by, the labels of a collection's values joined as for any cell holding several values.
  *        In a {@link ColumnProviderService#isLabelColumn(ColumnType) label column}, that label is
  *        also the {@link #text() text} the column sorts and text-filters its values by and, unless
- *        the {@link #export()} configures a renderer, the value an export writes.
+ *        the {@link #export()} configures a renderer, what an export writes for a value.
  * @param sortable
  *        Whether the column sorts at all. A column that does not sort offers no sorting and
  *        ignores its {@link #comparator()}; a table grouped by it keeps its groups in the order of
@@ -534,7 +534,8 @@ public record ColumnSetup(
 		}
 		Function<Object, Object> cellValue = binding()::cellValue;
 		if (exportsOptionLabel()) {
-			result = withTextExport(result, cellValue, ColumnProviderService.displayText(type));
+			result = withLabelExport(result, value -> order.arranged(cellValue.apply(value)),
+				ColumnProviderService.displayText(type));
 		}
 		if (display != null) {
 			result = withDisplay(result, value -> order.arranged(cellValue.apply(value)), display,
@@ -564,17 +565,36 @@ public record ColumnSetup(
 	}
 
 	/**
-	 * The given column exporting the given text of its cell values.
+	 * The given column exporting its cell values by the given labels, see
+	 * {@link #exportedLabels(Function, Object)}.
+	 *
+	 * @param cellValue
+	 *        The cell value a value of the given column stands for, see
+	 *        {@link ColumnBinding#cellValue(Object)}, several values in the order to write them in.
+	 * @param labels
+	 *        The label of a single value.
 	 */
-	private static <V> Column<Object, V> withTextExport(Column<Object, V> column, Function<Object, Object> cellValue,
-			Function<Object, String> text) {
+	private static <V> Column<Object, V> withLabelExport(Column<Object, V> column, Function<Object, Object> cellValue,
+			Function<Object, String> labels) {
 		return new DelegatingColumn<>(column) {
 			@Override
 			public Object exportValue(Object row) {
 				Object value = cellValue.apply(super.value(row));
-				return ColumnProviderService.isNoValue(value) ? null : text.apply(value);
+				return ColumnProviderService.isNoValue(value) ? null : exportedLabels(labels, value);
 			}
 		};
+	}
+
+	/**
+	 * What an export is given for a cell holding the given value when it writes the labels of the
+	 * values: the label, and for a collection the list of the labels of its values. The renderer of
+	 * the export joins them as it joins the values of every other cell holding several.
+	 */
+	private static Object exportedLabels(Function<Object, String> labels, Object cellValue) {
+		if (cellValue instanceof Collection<?> values) {
+			return values.stream().map(labels).toList();
+		}
+		return labels.apply(cellValue);
 	}
 
 	/**
@@ -792,8 +812,9 @@ public record ColumnSetup(
 	 *        The cell value a value of the given column stands for, see
 	 *        {@link ColumnBinding#cellValue(Object)}, several values in the order to show them in.
 	 * @param exportLabels
-	 *        The labels an export writes a displayed value as, {@code null} for an export writing
-	 *        the value of the given column.
+	 *        The labels an export writes a displayed value as, several values one by one (see
+	 *        {@link #exportedLabels(Function, Object)}), {@code null} for an export writing the value
+	 *        of the given column.
 	 */
 	private static <V> Column<Object, V> withDisplay(Column<Object, V> column, Function<Object, Object> cellValue,
 			ReactControlProvider display, LabelProvider exportLabels) {
@@ -832,7 +853,7 @@ public record ColumnSetup(
 				if (exportLabels != null) {
 					Object value = cellValue.apply(super.value(row));
 					if (displays(value)) {
-						return labelText(exportLabels, value);
+						return exportedLabels(MaskedValues.labels(exportLabels)::getLabel, value);
 					}
 				}
 				return super.exportValue(row);
@@ -939,7 +960,8 @@ public record ColumnSetup(
 	 *
 	 * <p>
 	 * A column exporting the labels its {@link #display()} or its type shows its values with writes
-	 * them as texts, by the default renderer: see the {@link #display()} for when it does, and
+	 * them as texts, by the default renderer, which also joins the labels of a cell holding several
+	 * values: see the {@link #display()} for when it does, and
 	 * {@link AttributeOptions#labelsFor(TLStructuredTypePart)} for the labels of the type.
 	 * </p>
 	 *

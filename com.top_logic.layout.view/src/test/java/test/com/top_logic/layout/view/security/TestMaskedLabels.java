@@ -257,14 +257,13 @@ public class TestMaskedLabels extends AbstractModelAccessTest {
 		assertTrue(cell(several).stateAsJSON(), cell(several).stateAsJSON().contains(visibleLabel));
 		assertText(visibleLabel, several.searchText(_project));
 		assertText(visibleLabel, columns.get(1).text().apply(values()));
-		Object exported = several.exportValue(_project);
-		if (exported instanceof Collection<?> elements) {
-			assertEquals(2, elements.size());
-			assertTrue(elements.contains(_category));
-			assertTrue(elements.contains(MASKED));
-		} else {
-			assertText(visibleLabel, (String) exported);
+		// The renderer of the export writes each value by its label.
+		List<String> exported = new ArrayList<>();
+		for (Object element : (Collection<?>) several.exportValue(_project)) {
+			exported.add(MetaLabelProvider.INSTANCE.getLabel(element));
 		}
+		assertEquals(2, exported.size());
+		assertTrue(exported.toString(), exported.containsAll(List.of(visibleLabel, MASKED)));
 	}
 
 	/** The export of a column whose values the user may discover hands out the values themselves. */

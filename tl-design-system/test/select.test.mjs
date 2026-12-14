@@ -59,6 +59,17 @@ test('eine Option ist eine Zeile hoch, ein Treffer ist fett über die Typo-Klass
   assert.doesNotMatch(ohneKommentare, /\bstrong\b|font-weight/);
 });
 
+test('das kompakte Feld zeigt mehrere Werte in einer Zeile mit Ellipse, die Chips stehen im Popup und rollen', () => {
+  const zeile = declarationsOf(css, '.tl-select__values--line') ?? '';
+  for (const r of [/display:\s*block/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/, /white-space:\s*nowrap/])
+    assert.match(zeile, r);
+  const chips = declarationsOf(css, '.tl-select__chosen') ?? '';
+  assert.match(chips, /max-height:\s*calc\(3 \* var\(--tl-size-row\)\)/);
+  assert.match(chips, /overflow-y:\s*auto/);
+  const md = readComponent('select', 'select.contract.md');
+  assert.deepEqual(missingInContract(md, ['compact', 'tl-select__values--line', 'tl-select__chosen']), []);
+});
+
 test('Wurzel und Suchfeld schalten den Fokusring nicht ab', () => {
   assert.doesNotMatch(css, /outline\s*:\s*(none|0)/);
 });

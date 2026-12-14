@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -15,12 +17,18 @@ import java.util.Map;
 
 import junit.framework.Test;
 
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.base.office.excel.handler.POITypeProvider;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContext;
@@ -28,6 +36,7 @@ import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.provider.CollectionLabelProvider;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.react.control.ReactControl;
@@ -64,6 +73,10 @@ import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.table.Column;
 import com.top_logic.table.CellContent;
+import com.top_logic.table.impl.DefaultTableView;
+import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.tool.export.tableview.ExportMonitor;
+import com.top_logic.tool.export.tableview.TableViewExcelExport;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -418,7 +431,7 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 		Column<Object, ?> column = setup(DAYS, null, new NameDisplay()).buildColumn();
 
 		assertEquals("monday, wednesday, saturday", column.searchText(stored));
-		assertEquals("monday, wednesday, saturday", column.exportValue(stored));
+		assertEquals(List.of("monday", "wednesday", "saturday"), column.exportValue(stored));
 		assertEquals(List.of("monday", "wednesday", "saturday"), shownTexts(column.renderCell(stored)));
 		assertEquals(0, compare(column, stored, List.of(_monday, _saturday, _wednesday)));
 	}
@@ -432,13 +445,49 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 		Column<Object, ?> byOptionLabel = setup(RELATED, null, null).buildColumn();
 		assertEquals(List.of("a", "b"), cellLabels(byOptionLabel.renderCell(stored)));
 		assertEquals("a, b", byOptionLabel.searchText(stored));
-		assertEquals("The export names the values by the labels the cell shows.", "a, b",
+		assertEquals("The export names the values by the labels the cell shows.", List.of("a", "b"),
 			byOptionLabel.exportValue(stored));
 
 		Column<Object, ?> byDisplay = setup(RELATED, null, new StatusDisplay()).buildColumn();
 		assertEquals("1, 2", byDisplay.searchText(stored));
 		assertEquals("1, 2", byDisplay.searchText(List.of(a, b)));
 		assertEquals(List.of("1", "2"), shownTexts(byDisplay.renderCell(List.of(a, b))));
+	}
+
+	/**
+	 * One sheet separates the values of a cell the same way in every column, whether the column
+	 * exports the values, the labels its options state for them, or the labels of its display.
+	 */
+	public void testExportSeparatesValuesUniformly() throws IOException {
+		Map<String, List<?>> row = Map.of(
+			DAYS, List.of(_saturday, _monday),
+			RELATED, List.of(newTicket("b", "open"), newTicket("a", "open")),
+			TAGS, List.of(_zebra, _ant));
+		List<Column<Object, ?>> columns = List.of(
+			exportColumn(DAYS, null),
+			exportColumn(RELATED, null),
+			exportColumn(TAGS, new NameDisplay()));
+		DefaultTableView<Object> view =
+			DefaultTableView.create(columns, new ListRowSource<>(List.<Object> of(row), columns));
+
+		TableViewExcelExport export = new TableViewExcelExport(column -> null);
+		BinaryData file = export.write(export.snapshot(view), "test", ExportMonitor.NONE).data();
+
+		try (InputStream in = file.getStream(); Workbook workbook = WorkbookFactory.create(in)) {
+			Row cells = workbook.getSheetAt(0).getRow(1);
+			assertEquals(String.join("; ", labels(_monday, _saturday)), cells.getCell(0).getStringCellValue());
+			assertEquals("a; b", cells.getCell(1).getStringCellValue());
+			assertEquals("ant; zebra", cells.getCell(2).getStringCellValue());
+		}
+	}
+
+	/** A column over the given attribute, whose rows map the attributes to their values. */
+	private Column<Object, ?> exportColumn(String attribute, ReactControlProvider display) {
+		ColumnSetup setup = new ColumnSetup(attribute, ResKey.text(attribute),
+			ColumnType.of(_ticketType.getPart(attribute)), row -> ((Map<?, ?>) row).get(attribute), null,
+			ColumnBinding.TYPE_DERIVED, 0, null, null, null, false, ColumnExport.DEFAULT, null, null, display);
+		assertNull("Written by the default renderer.", setup.exportRenderer());
+		return setup.buildColumn();
 	}
 
 	/** The single line of text standing for the values names them as the field displays them. */
@@ -619,7 +668,8 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 		return KBSetup.getSingleKBTest(TestReferenceValueOrder.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				TypeIndex.Module.INSTANCE, SearchBuilder.Module.INSTANCE, ModelService.Module.INSTANCE,
-				FieldControlService.Module.INSTANCE, ColumnProviderService.Module.INSTANCE));
+				FieldControlService.Module.INSTANCE, ColumnProviderService.Module.INSTANCE,
+				LabelProviderService.Module.INSTANCE, POITypeProvider.Module.INSTANCE));
 	}
 
 }

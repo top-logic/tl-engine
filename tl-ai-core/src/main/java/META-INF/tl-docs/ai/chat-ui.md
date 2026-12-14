@@ -177,12 +177,12 @@ A page on which every conversation has an object of its own that comes into bein
 
 `subject-factory` is a TL-Script function of the text of the first message and the list of its files (as binary data) that returns the subject, or the name of a Java class implementing `ChatConversationElement.Config.SubjectFactory`; it returns the created object as its last expression, since `set` returns nothing. `subject-type` is required with it. An empty chat offers what a conversation about an object of `subject-type` offers (`featuresFor`). The factory only works for the send that creates a conversation, and only while the `subject` channel holds no object - one standing there is the subject as without a factory. The first message then goes like this:
 
-1. **Checks without a session.** Everything decidable before anything exists: the features for `subject-type` - when a resolver answers the type, the message is checked against its `featuresFor` (e.g. files); only when none answers does the agent policy apply (`SendRefusal.forRun`), as for every conversation the framework's own agent answers - and the room for the run. A refusal creates nothing.
+1. **Checks without a session.** Everything decidable before anything exists: the element's `writable` function (below), asked without a subject; the features for `subject-type` - when a resolver answers the type, the message is checked against its `featuresFor` (e.g. files); only when none answers does the agent policy apply (`SendRefusal.forRun`), as for every conversation the framework's own agent answers - and the room for the run. A refusal creates nothing.
 2. **The factory**, in a transaction of its own, as the signed-in account: what it may create is what that account may create. A `TopLogicException` it throws refuses the message with its text (`forbidden`); a result that is `null` or no object of `subject-type` refuses it with a sentence naming the type. Either way the transaction is rolled back, nothing exists, and the text stays in the composer.
 3. **The session** is created about the new object; a bound `subject` channel shows it.
 4. **A failure afterwards** - e.g. another run took the last place meanwhile - keeps the session with its subject: no subject is left without its conversation. The answer names the session, the browser opens it, the text stays in the composer and the message's files move to that session, so sending again goes into it.
 
-A draft that is never sent creates nothing. Without `subject-factory`, a first message that is refused - by the policy, the backend's features or the room - is refused before its session is created, so it leaves nothing behind either.
+A draft that is never sent creates nothing. Without `subject-factory`, a first message that is refused - by the `writable` function, the policy, the backend's features or the room - is refused before its session is created, so it leaves nothing behind either.
 
 - `send(turn, sink, cancel)` runs on the chat's worker thread and blocks until the run has ended. The backend reports its work as `AgentEvent`s into `sink`, from `RunStarted` to `RunCompleted`, and `RunRecording` records them as the conversation's execution with its transcript, tokens and cost, recorded under `agentName()`.
 - **Events only on that thread.** The thread carries the run's frame - the user's sub-session, the bound `ConversationLogListener`, the processing state - and the recording takes its events one at a time in run order. A backend that reads its process on a thread of its own queues what it reads and drains the queue inside `send`; the sink refuses an event from another thread, one after `send` returned and every event after a refused one, and the run then ends in an error.
@@ -191,6 +191,21 @@ A draft that is never sent creates nothing. Without `subject-factory`, a first m
 - **No agent policy for such a conversation.** `send` and `regenerate` do not ask the agent security policy about the account's agents, model or MCP choice there - no agent of this application runs, and an account that may run none can still talk to the backend. Ownership, the busy refusal, the send lock and the installation's room and budget are checked as for every chat.
 - A lead turn for subagents' news is never started for such a conversation: only the framework's agent spawns subagents.
 - **Context and cost.** The context gauge of such a conversation measures against `contextWindow()` of the backend - the window its process reported, zero while unknown, and then no gauge is shown -, never the window of the framework's agent. The cost a run reports in `RunCompleted` is shown after the run's duration line, live from the `run_completed` frame and after a reload from the recorded execution (`runs` of the conversation's transcript), the same as for a run of the framework's agent. The duration line after a reload is measured from the recorded execution as well - from its start, which is the run's `RunStarted`, to its end - so the time the backend took to start its process before the run is left out, as it is live.
+
+### Who may write a conversation
+
+Who may write a conversation is decided by the model-based security: Read on the session shows it, Write lets the account send into it and change it ([chat sessions](doc:ai/security/administration)). The `writable` function of the element decides what is no question of rights, in its application's own terms about its own subject. It gets two arguments, the session and the subject:
+
+```xml
+<chat-conversation input="chatSession" subject="project"
+    writable="session -> subject -> $subject.get(`my.module:Project#closed`) != true
+        and ($session != null or $subject.get(`my.module:Project#owner`) == currentUser())"/>
+```
+
+- **An existing conversation** gets its session and the session's subject. The account writes it where it has Write and the function answers `true`; otherwise the conversation is shown read-only - the transcript without the input line and without the actions that change it - and the server refuses such commands. Here: a conversation about a closed project.
+- **A new conversation** gets no session and the object it would be created about - what stands in the `subject` channel, nothing while a `subject-factory` would create it. The account may begin it where the function answers `true`; otherwise the empty chat shows no input line, and the server refuses its first message with a reason and the upload of a file, before a session or a run comes into being. Here: a closed project, a project of another account, and no project at all. The decision follows the `subject` channel.
+
+Without `writable`, Write alone decides an existing conversation, and everybody the page shows the chat may begin a new one. A function of one argument (`s -> ...`) is called with both and ignores the subject; for a new conversation its argument is empty.
 
 ### Attachments
 

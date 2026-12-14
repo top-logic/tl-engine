@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import com.top_logic.element.model.copy.CopyOperation;
@@ -93,6 +94,14 @@ public class DialogCellModel extends AttributeFieldModel {
 		// The value of a computed attribute is read while the model is created, before the level is
 		// known; it holds the row's own value then, as the value of any other attribute does.
 		return _level == null ? value : _level.current(value);
+	}
+
+	/**
+	 * Objects shown as they are edited in their buffers are no stored value.
+	 */
+	@Override
+	protected boolean holdsStoredValue() {
+		return super.holdsStoredValue() && Objects.equals(super.readValue(), readValue());
 	}
 
 	/**

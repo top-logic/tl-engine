@@ -319,7 +319,7 @@ public class MoveFlexBinaryDataProcessor extends AbstractConfiguredInstance<Move
 	}
 
 	private static boolean hasBlobColumn(PooledConnection connection, String tableName) throws SQLException {
-		DBTable flexTable = DBSchemaUtils.extractTable(connection.getPool(), DBSchemaFactory.createDBSchema(),
+		DBTable flexTable = DBSchemaUtils.extractTable(connection, DBSchemaFactory.createDBSchema(),
 			tableName);
 		if (flexTable == null) {
 			return false;

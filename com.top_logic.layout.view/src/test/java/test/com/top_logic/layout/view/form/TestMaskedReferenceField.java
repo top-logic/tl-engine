@@ -281,18 +281,30 @@ public class TestMaskedReferenceField extends AbstractModelAccessTest {
 		Object parts = _project.tValue(tasks);
 
 		becomeUser(_responsible);
-		assertEquals("undiscoverableTask", CompositionEditing.previewText(parts));
+		assertEquals("undiscoverableTask", CompositionEditing.previewText(tasks, parts));
 		assertEquals(List.of(_task), CompositionEditing.visibleParts(parts));
 
 		// The viewer of the project may read it, but holds no role on its tasks.
 		becomeUser(_roleless);
-		assertEquals("", CompositionEditing.previewText(parts));
-		assertEquals("", CompositionEditing.previewText(_task));
+		assertEquals("", CompositionEditing.previewText(tasks, parts));
+		assertEquals("", CompositionEditing.previewText(tasks, _task));
 		assertEquals(List.of(), CompositionEditing.visibleParts(parts));
 		ReactControl display = CompositionEditing.createDisplayControl(new DefaultReactContext("", "test",
 			new SSEUpdateQueue(), new ReactWindowRegistry("test")), tasks, parts);
 		String json = display.stateAsJSON();
 		assertFalse(json, json.contains("undiscoverableTask"));
+	}
+
+	/** The parts of an unordered composition are named in the order of their labels. */
+	public void testCompositionPreviewOrder() {
+		TLStructuredTypePart composition = part(CATEGORY, "attachments");
+
+		// Any objects can stand for parts: the order depends on their labels only.
+		becomeUser(_root);
+		assertEquals("category, otherCategory",
+			CompositionEditing.previewText(composition, List.of(_otherCategory, _category)));
+		assertEquals("otherCategory, category",
+			CompositionEditing.previewText(part(PROJECT, TASKS), List.of(_otherCategory, _category)));
 	}
 
 	/**

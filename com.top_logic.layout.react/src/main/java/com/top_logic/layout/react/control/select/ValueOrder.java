@@ -119,7 +119,7 @@ public class ValueOrder implements Comparator<Object> {
 	 * <p>
 	 * The {@link ReactDropdownSelectControl#isMasked(Object) masked} values follow all others in
 	 * their given order: sorting them by their labels would disclose these labels by their
-	 * position.
+	 * position. Entries without a value, {@code null}, stand at the very end.
 	 * </p>
 	 *
 	 * @param values
@@ -135,11 +135,13 @@ public class ValueOrder implements Comparator<Object> {
 		}
 		List<Object> result = new ArrayList<>(values.size());
 		List<Object> masked = new ArrayList<>();
+		List<Object> empty = new ArrayList<>();
 		for (Object value : values) {
-			(ReactDropdownSelectControl.isMasked(value) ? masked : result).add(value);
+			(value == null ? empty : ReactDropdownSelectControl.isMasked(value) ? masked : result).add(value);
 		}
 		result.sort(((Comparator<Object>) order).thenComparing(BY_IDENTIFIER));
 		result.addAll(masked);
+		result.addAll(empty);
 		return result;
 	}
 

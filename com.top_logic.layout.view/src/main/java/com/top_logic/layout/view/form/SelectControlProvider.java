@@ -10,6 +10,7 @@ import com.top_logic.layout.view.channel.InputEnvironment;
 import com.top_logic.layout.view.channel.InputValues;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Collection;
 import java.util.function.Function;
 
 import com.top_logic.basic.CalledByReflection;
@@ -31,11 +32,14 @@ import com.top_logic.element.meta.kbbased.storage.StringSetStorage;
 import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.form.values.edit.InAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.AcceptableClassifiers;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.provider.CombinedResourceProvider;
+import com.top_logic.layout.provider.CollectionLabelProvider;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -44,6 +48,7 @@ import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.react.field.FieldSpec;
+import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.I18NConstants;
@@ -522,16 +527,11 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		Comparator<?> optionOrder =
 			_order == null ? field.getOptionOrder() : AttributeOptions.comparator(_order);
 		// An ordered attribute keeps the order the user gives its selection; an unordered one is
-		// shown in the order of its values. An order by label stated here applies to them as well.
-		Comparator<?> valueOrder;
-		if (_order == null) {
-			valueOrder = field.getValueOrder() != null ? field.getValueOrder() : optionOrder;
-		} else {
-			valueOrder = optionOrder != null ? optionOrder : new ValueOrder();
-		}
+		// shown in the order of its values.
+		Comparator<?> valueOrder =
+			valueOrder(field.getValueOrder(), field.getOptionOrder(), field.getOptionLabels());
 		if (optionLabels != null) {
 			optionOrder = withLabels(optionOrder, optionLabels);
-			valueOrder = withLabels(valueOrder, optionLabels);
 		}
 		SelectDisplay display = _display == null ? field.getSelectDisplay() : _display;
 		Orientation orientation = _orientation == null ? field.getSelectOrientation() : _orientation;
@@ -550,10 +550,62 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 	}
 
 	/**
+	 * The order the control created here displays the chosen values in, where the user does not
+	 * arrange them.
+	 *
+	 * <p>
+	 * An order by label configured here applies to the values as well. The values are compared by
+	 * the labels they are displayed with.
+	 * </p>
+	 *
+	 * @param fieldValueOrder
+	 *        The {@link FieldSpec#getValueOrder() order of the values} of the field.
+	 * @param fieldOptionOrder
+	 *        The {@link FieldSpec#getOptionOrder() order of the options} of the field.
+	 * @param fieldLabels
+	 *        The {@link FieldSpec#getOptionLabels() labels of the options} of the field.
+	 * @return The order of the values, {@code null} to display them as they are stored.
+	 */
+	Comparator<?> valueOrder(Comparator<?> fieldValueOrder, Comparator<?> fieldOptionOrder,
+			LabelProvider fieldLabels) {
+		Comparator<?> result;
+		if (_order == null) {
+			result = fieldValueOrder != null ? fieldValueOrder : fieldOptionOrder;
+		} else {
+			Comparator<?> configured = AttributeOptions.comparator(_order);
+			result = configured != null ? configured : new ValueOrder();
+		}
+		LabelProvider labels = _optionLabels != null ? _optionLabels : fieldLabels;
+		return labels == null ? result : withLabels(result, labels);
+	}
+
+	/**
+	 * The labels of the chosen values separated by commas, as the control created here displays
+	 * them.
+	 */
+	@Override
+	public String previewText(FieldSpec field, Object value) {
+		if (value == null) {
+			return "";
+		}
+		LabelProvider optionLabels = _optionLabels != null ? _optionLabels : field.getOptionLabels();
+		LabelProvider labels =
+			MaskedValues.labels(optionLabels == null ? MetaLabelProvider.INSTANCE : optionLabels);
+		if (value instanceof Collection<?> values) {
+			Comparator<?> order = field.isOrdered() ? null
+				: valueOrder(field.getValueOrder(), field.getOptionOrder(), field.getOptionLabels());
+			return ReactFieldControlProvider
+				.firstLine(new CollectionLabelProvider(labels, FieldControlRegistry.PREVIEW_SEPARATOR)
+					.getLabel(ValueOrder.sorted(values, order)));
+		}
+		return ReactFieldControlProvider.firstLine(labels.getLabel(value));
+	}
+
+	/**
 	 * The given order, comparing the given labels where it compares labels: values are sorted by the
 	 * labels they are displayed with, whichever labels the order was made for.
 	 */
-	private static Comparator<?> withLabels(Comparator<?> order, LabelProvider labels) {
+	public static Comparator<?> withLabels(Comparator<?> order, LabelProvider labels) {
 		if (order instanceof LabelComparator) {
 			return LabelComparator.newCachingInstance(labels);
 		}

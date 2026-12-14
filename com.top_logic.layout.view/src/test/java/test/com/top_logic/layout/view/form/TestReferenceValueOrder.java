@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Comparator;
 import java.util.Map;
 
 import junit.framework.Test;
@@ -26,6 +27,8 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.SelectFieldModel;
+import com.top_logic.layout.provider.CollectionLabelProvider;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
@@ -33,9 +36,15 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.react.state.DropdownSelectState;
+import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.state.TextState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.table.ColumnBinding;
+import com.top_logic.layout.view.table.ColumnExport;
+import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
@@ -49,6 +58,12 @@ import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.providers.OptionsByExpression;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.controlprovider.ReactControlProvider;
+import com.top_logic.layout.react.control.table.CellControlFactory;
+import com.top_logic.table.Column;
+import com.top_logic.table.CellContent;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -362,6 +377,136 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 			labels(descriptors(display, FieldState.VALUE__PROP)));
 	}
 
+	/** The text a column is searched and sorted by and its export name the values as the cell does. */
+	public void testColumn() {
+		List<?> stored = List.of(_saturday, _wednesday, _monday);
+		List<?> displayed = List.of(_monday, _wednesday, _saturday);
+
+		for (String attribute : List.of(DAYS, COMPUTED_DAYS)) {
+			Column<Object, ?> column = setup(attribute, null, null).buildColumn();
+
+			assertEquals(labels(displayed.toArray()), cellLabels(column.renderCell(stored)));
+			assertEquals(text(displayed), column.searchText(stored));
+			assertEquals(displayed, column.exportValue(stored));
+			assertEquals(0, compare(column, stored, displayed));
+			assertEquals(0, compare(column, List.of(_wednesday, _saturday, _monday), displayed));
+		}
+	}
+
+	/** The cells of an ordered reference name the values as the user arranged them. */
+	public void testColumnOfAnOrderedReference() {
+		List<?> stored = List.of(_saturday, _monday);
+		Column<Object, ?> column = setup(ARRANGED_DAYS, null, null).buildColumn();
+
+		assertEquals(labels(_saturday, _monday), cellLabels(column.renderCell(stored)));
+		assertEquals(text(stored), column.searchText(stored));
+		assertEquals(stored, column.exportValue(stored));
+		assertTrue(compare(column, stored, List.of(_monday, _saturday)) != 0);
+	}
+
+	/** A comparator declared by the column sees the values as displayed. */
+	public void testColumnWithComparator() {
+		Comparator<Object> byName = Comparator.comparing(value -> ((TLClassifier) value).getName());
+		Column<Object, ?> column = setup(DAYS, ColumnSetup.elementwise(byName), null).buildColumn();
+
+		assertEquals(0, compare(column, List.of(_saturday, _monday), List.of(_monday, _saturday)));
+	}
+
+	/** A column displaying the values itself arranges them, too. */
+	public void testColumnWithDisplay() {
+		List<?> stored = List.of(_saturday, _wednesday, _monday);
+		Column<Object, ?> column = setup(DAYS, null, new NameDisplay()).buildColumn();
+
+		assertEquals("monday, wednesday, saturday", column.searchText(stored));
+		assertEquals("monday, wednesday, saturday", column.exportValue(stored));
+		assertEquals(List.of("monday", "wednesday", "saturday"), shownTexts(column.renderCell(stored)));
+		assertEquals(0, compare(column, stored, List.of(_monday, _saturday, _wednesday)));
+	}
+
+	/** Objects are sorted by the labels they are displayed with: of the options, or of the column. */
+	public void testColumnOfObjects() {
+		IdentifiedObject b = newTicket("b", "1");
+		IdentifiedObject a = newTicket("a", "2");
+		List<?> stored = List.of(b, a);
+
+		Column<Object, ?> byOptionLabel = setup(RELATED, null, null).buildColumn();
+		assertEquals(List.of("a", "b"), cellLabels(byOptionLabel.renderCell(stored)));
+		assertEquals("a, b", byOptionLabel.searchText(stored));
+		assertEquals("The export names the values by the labels the cell shows.", "a, b",
+			byOptionLabel.exportValue(stored));
+
+		Column<Object, ?> byDisplay = setup(RELATED, null, new StatusDisplay()).buildColumn();
+		assertEquals("1, 2", byDisplay.searchText(stored));
+		assertEquals("1, 2", byDisplay.searchText(List.of(a, b)));
+		assertEquals(List.of("1", "2"), shownTexts(byDisplay.renderCell(List.of(a, b))));
+	}
+
+	/** The single line of text standing for the values names them as the field displays them. */
+	public void testPreview() {
+		TLStructuredTypePart days = _ticketType.getPart(DAYS);
+		assertEquals(text(List.of(_monday, _wednesday, _saturday)), FieldControlService.getInstance()
+			.previewText(days, days, true, null, List.of(_saturday, _wednesday, _monday)));
+
+		TLStructuredTypePart related = _ticketType.getPart(RELATED);
+		List<?> tickets = List.of(newTicket("b", "open"), newTicket("a", "open"));
+		assertEquals("a, b",
+			FieldControlService.getInstance().previewText(related, related, true, null, tickets));
+	}
+
+	/** The labels of the given values as a single text. */
+	private static String text(List<?> values) {
+		return new CollectionLabelProvider(MetaLabelProvider.INSTANCE, ", ").getLabel(values);
+	}
+
+	/** Displays and labels a value by its technical name. */
+	private static class NameDisplay implements ReactControlProvider, LabelProvider {
+		@Override
+		public String getLabel(Object object) {
+			return ((TLClassifier) object).getName();
+		}
+
+		@Override
+		public ReactControl createControl(ReactContext context, Object model) {
+			return new ReactTextControl(context, getLabel(model));
+		}
+	}
+
+	/** Displays and labels a ticket by its status. */
+	private static class StatusDisplay extends NameDisplay {
+		@Override
+		public String getLabel(Object object) {
+			return (String) ((TLObject) object).tValueByName(STATUS);
+		}
+	}
+
+	/** A column over the given attribute, whose rows are the values of their cells. */
+	private ColumnSetup setup(String attribute, Comparator<Object> comparator, ReactControlProvider display) {
+		return new ColumnSetup(attribute, ResKey.text(attribute), ColumnType.of(_ticketType.getPart(attribute)),
+			row -> row, null, ColumnBinding.TYPE_DERIVED, 0, null, null, comparator, false, ColumnExport.DEFAULT, null,
+			null, display);
+	}
+
+	private static <V> int compare(Column<Object, V> column, Object row1, Object row2) {
+		return column.sort().get().comparator().compare(column.value(row1), column.value(row2));
+	}
+
+	private ReactControl control(CellContent content) {
+		return (ReactControl) ((CellControlFactory) ((CellContent.Raw) content).payload()).create(_context);
+	}
+
+	private List<String> cellLabels(CellContent content) {
+		return labels(descriptors(control(content), FieldState.VALUE__PROP));
+	}
+
+	/** The texts of the controls the given cell shows its values with, in display order. */
+	private List<String> shownTexts(CellContent content) {
+		List<String> result = new ArrayList<>();
+		for (ReactControl child : control(content).displayedChildren()) {
+			result.add((String) child.scriptingScalarState().get(TextState.TEXT__PROP));
+		}
+		return result;
+	}
+
 	/** Values of several types: classifiers by enumeration and position, objects, other values. */
 	public void testValuesOfSeveralTypes() {
 		IdentifiedObject ticket = newTicket("a", "open");
@@ -474,7 +619,7 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 		return KBSetup.getSingleKBTest(TestReferenceValueOrder.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				TypeIndex.Module.INSTANCE, SearchBuilder.Module.INSTANCE, ModelService.Module.INSTANCE,
-				FieldControlService.Module.INSTANCE));
+				FieldControlService.Module.INSTANCE, ColumnProviderService.Module.INSTANCE));
 	}
 
 }

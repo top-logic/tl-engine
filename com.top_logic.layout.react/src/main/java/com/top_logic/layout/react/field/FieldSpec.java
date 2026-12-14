@@ -9,6 +9,7 @@ import java.text.DateFormat;
 import java.text.Format;
 import java.text.NumberFormat;
 import java.util.Comparator;
+import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.layout.LabelProvider;
@@ -542,6 +543,21 @@ public final class FieldSpec {
 	public FieldSpec setValueOrder(Comparator<?> valueOrder) {
 		_valueOrder = valueOrder;
 		return this;
+	}
+
+	/**
+	 * The given values of this field in the order they are displayed in: the
+	 * {@link #getValueOrder() order of the values}, or as given where the field is
+	 * {@link #isOrdered() ordered} or states no such order.
+	 *
+	 * @param values
+	 *        The values, which are left as they are.
+	 * @return A new list of the values.
+	 *
+	 * @see ValueOrder#sorted(Collection, Comparator)
+	 */
+	public List<Object> inDisplayOrder(Collection<?> values) {
+		return ValueOrder.sorted(values, isOrdered() ? null : getValueOrder());
 	}
 
 	/**

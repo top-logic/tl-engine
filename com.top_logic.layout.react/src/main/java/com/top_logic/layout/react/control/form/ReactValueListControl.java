@@ -6,9 +6,13 @@
 package com.top_logic.layout.react.control.form;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.http.Part;
 
@@ -46,8 +50,12 @@ import de.haumacher.msgbuf.data.DataObject;
  * <p>
  * Where the order of the values is part of the value - an {@link FieldSpec#isOrdered() ordered}
  * field - the user arranges them: a value is moved to another position, and the values it passes
- * shift to make room for it. A field whose values form a set is displayed in the order they are
- * stored in, and moving one of them is refused, since it would change nothing.
+ * shift to make room for it. The values of any other field are displayed
+ * in the {@link FieldSpec#inDisplayOrder(Collection) order the field states for them}, which leaves
+ * the order of the edited collection as it is, and moving one of them is refused, since it would
+ * change nothing. While the user edits the values, each keeps its place and an added one follows the
+ * others; they are arranged again when the collection changes from elsewhere and when the field
+ * switches between being edited and being displayed.
  * </p>
  *
  * <p>
@@ -115,6 +123,8 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	 */
 	public static final String UPLOAD = "upload";
 
+	private final FieldSpec _fieldSpec;
+
 	private final FieldSpec _elementSpec;
 
 	private final boolean _ordered;
@@ -134,6 +144,15 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 
 	private final List<ReactControl> _elementControls = new ArrayList<>();
 
+	/** The position in the collection of each displayed value, in display order. */
+	private List<Integer> _positions = List.of();
+
+	/**
+	 * The {@link #_positions} after the change this control is making to the collection,
+	 * {@code null} while it makes none.
+	 */
+	private List<Integer> _changedPositions;
+
 	/**
 	 * Creates a {@link ReactValueListControl}.
 	 *
@@ -150,6 +169,7 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	public ReactValueListControl(ReactContext context, FieldModel listModel, FieldSpec fieldSpec,
 			ReactFieldControlProvider elementProvider) {
 		super(context, listModel, REACT_MODULE);
+		_fieldSpec = fieldSpec;
 		_elementSpec = fieldSpec.elementSpec();
 		_ordered = fieldSpec.isOrdered();
 		_elementProvider = elementProvider;
@@ -186,12 +206,14 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	private void reconcile() {
 		List<Object> values = ListElementFieldModel.elementsOf(getFieldModel());
 		int count = values.size();
+		_positions = positions(values);
 
 		int kept = Math.min(count, _elementModels.size());
 		for (int n = 0; n < kept; n++) {
 			ListElementFieldModel element = _elementModels.get(n);
 			syncState(element);
-			element.syncValue(values.get(n));
+			int position = _positions.get(n).intValue();
+			element.syncValue(position, values.get(position));
 		}
 		if (count == _elementModels.size()) {
 			return;
@@ -208,12 +230,63 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 			dropped.add(_elementControls.remove(last));
 		}
 		for (int n = _elementModels.size(); n < count; n++) {
-			createElement(n, values.get(n));
+			int position = _positions.get(n).intValue();
+			createElement(position, values.get(position));
 		}
 		putState(ELEMENTS, new ArrayList<>(_elementControls));
 		for (ReactControl control : dropped) {
 			control.cleanupTree();
 		}
+	}
+
+	/**
+	 * The positions of the given values in the order they are displayed in: the places the values
+	 * have while the user edits one of them in this control, otherwise the
+	 * {@link FieldSpec#inDisplayOrder(Collection) order of the field}.
+	 */
+	private List<Integer> positions(List<Object> values) {
+		List<Integer> edited = _changedPositions;
+		if (edited == null && _elementModels.stream().anyMatch(ListElementFieldModel::isWriting)) {
+			edited = _positions;
+		}
+		if (edited != null && edited.size() == values.size()) {
+			return edited;
+		}
+		Map<Object, Deque<Integer>> positions = new IdentityHashMap<>();
+		for (int n = 0; n < values.size(); n++) {
+			positions.computeIfAbsent(values.get(n), value -> new ArrayDeque<>()).add(Integer.valueOf(n));
+		}
+		List<Integer> result = new ArrayList<>(values.size());
+		for (Object value : _fieldSpec.inDisplayOrder(values)) {
+			result.add(positions.get(value).remove());
+		}
+		return result;
+	}
+
+	/**
+	 * Stores the given collection, displayed in the given order.
+	 *
+	 * @param positions
+	 *        The position of each displayed value in the given collection.
+	 */
+	private void store(List<Object> values, List<Integer> positions) {
+		_changedPositions = positions;
+		try {
+			getFieldModel().setValue(values);
+		} finally {
+			_changedPositions = null;
+		}
+	}
+
+	/**
+	 * Stores the given collection, with the values added at its end displayed after all others.
+	 */
+	private void storeAdded(List<Object> values) {
+		List<Integer> positions = new ArrayList<>(_positions);
+		for (int n = positions.size(); n < values.size(); n++) {
+			positions.add(Integer.valueOf(n));
+		}
+		store(values, positions);
 	}
 
 	/**
@@ -304,7 +377,7 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 		List<Object> values = ListElementFieldModel.elementsOf(getFieldModel());
 		checkAdd(values.size(), 1);
 		values.add(null);
-		getFieldModel().setValue(values);
+		storeAdded(values);
 	}
 
 	/**
@@ -338,7 +411,7 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 		List<Object> values = ListElementFieldModel.elementsOf(getFieldModel());
 		checkAdd(values.size(), created.size());
 		values.addAll(created);
-		getFieldModel().setValue(values);
+		storeAdded(values);
 		return null;
 	}
 
@@ -367,7 +440,7 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	}
 
 	/**
-	 * Drops the value at the position the client names.
+	 * Drops the value displayed at the position the client names.
 	 */
 	@ReactCommandHandler(CMD_REMOVE_ELEMENT)
 	final void handleRemoveElement(RemoveElementArguments args) {
@@ -379,8 +452,15 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 		if (index < 0 || index >= values.size()) {
 			return;
 		}
-		values.remove(index);
-		getFieldModel().setValue(values);
+		int removed = _positions.get(index).intValue();
+		values.remove(removed);
+		List<Integer> positions = new ArrayList<>(_positions.size());
+		for (Integer position : _positions) {
+			if (position.intValue() != removed) {
+				positions.add(position.intValue() > removed ? Integer.valueOf(position.intValue() - 1) : position);
+			}
+		}
+		store(values, positions);
 	}
 
 	/**

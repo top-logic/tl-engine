@@ -116,7 +116,7 @@ public class FieldControlRegistry {
 	public static final ReactFieldControlProvider LABEL = new ReactFieldControlProvider() {
 		@Override
 		public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
-			return TEXT.createControl(context, field, new LabelFieldModel(model));
+			return TEXT.createControl(context, field, new LabelFieldModel(field, model));
 		}
 
 		@Override
@@ -459,7 +459,8 @@ public class FieldControlRegistry {
 	 * <p>
 	 * For a field holding {@link FieldSpec#isMultiple() several values} the provider edits one at a
 	 * time, the {@link ReactFieldControlProvider#previewText(FieldSpec, Object) previews} the
-	 * provider gives for each of the values, separated by commas. Otherwise the preview the
+	 * provider gives for each of the values, separated by commas, in the
+	 * {@link FieldSpec#inDisplayOrder(Collection) order} they are displayed in. Otherwise the preview the
 	 * provider gives for the value as a whole.
 	 * </p>
 	 *
@@ -475,7 +476,7 @@ public class FieldControlRegistry {
 		if (field.isMultiple() && !provider.editsCollections()) {
 			FieldSpec elementSpec = field.elementSpec();
 			StringBuilder result = new StringBuilder();
-			for (Object element : ListElementFieldModel.elementsOfValue(value)) {
+			for (Object element : field.inDisplayOrder(ListElementFieldModel.elementsOfValue(value))) {
 				if (result.length() > 0) {
 					result.append(PREVIEW_SEPARATOR);
 				}
@@ -671,8 +672,8 @@ public class FieldControlRegistry {
 	 */
 	private static final class LabelFieldModel extends MappedFieldModel {
 
-		LabelFieldModel(FieldModel delegate) {
-			super(delegate, LabelFieldModel::label, text -> {
+		LabelFieldModel(FieldSpec field, FieldModel delegate) {
+			super(delegate, value -> label(field, value), text -> {
 				throw new UnsupportedOperationException("A value displayed by its label is not edited.");
 			});
 		}
@@ -687,7 +688,7 @@ public class FieldControlRegistry {
 			// Never editable, whatever the underlying model says.
 		}
 
-		private static Object label(Object value) {
+		private static Object label(FieldSpec field, Object value) {
 			if (value == null) {
 				return null;
 			}
@@ -697,7 +698,7 @@ public class FieldControlRegistry {
 					return null;
 				}
 				StringBuilder result = new StringBuilder();
-				for (Object element : values) {
+				for (Object element : field.inDisplayOrder(values)) {
 					if (element == null) {
 						continue;
 					}

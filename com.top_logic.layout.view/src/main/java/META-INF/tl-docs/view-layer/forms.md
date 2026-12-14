@@ -63,6 +63,13 @@ decide
 keeps its order and the field does not become changed. The order is taken from
 `AttributeOptions.valueOrderFor(…)` and never computes the options.
 
+A control that is no selection uses the same order (`FieldSpec.inDisplayOrder(…)`): the label of a
+read-only value, the preview of a compact field, and a list with one control per value - which keeps
+every value in its place while the user edits it. A table column arranges the values of a cell the
+same way for its display, its search text, its sort and its export
+(`FieldControlService.valueOrder(ColumnType)`); a column with a `<display>` that computes labels sorts
+by these labels.
+
 The source of the options also decides their labels, through `FieldSpec.getOptionLabels()` (`null`
 for the label any object has, `MetaLabelProvider`): an `options-by-expression` annotation states
 labels of its own with `option-labels` (`Generator#getOptionLabels()`, read by

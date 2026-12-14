@@ -1437,14 +1437,17 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * <p>
 	 * The base of every column this service builds: a column the search examines adds its text,
 	 * see {@link #valueColumn(String, ResKey, ColumnType, int, Function)}, a column over
-	 * {@link #isComputedContent(ColumnType) computed content} takes no part in the search.
+	 * {@link #isComputedContent(ColumnType) computed content} takes no part in the search. An export
+	 * writes the values of a cell holding several in the order the cell displays them in.
 	 * </p>
 	 */
 	private static <V> DefaultColumn.Builder<Object, V> displayColumn(String name, ResKey label, ColumnType type,
 			int width, Function<Object, V> value) {
+		CellValueOrder order = new CellValueOrder(type, null);
 		return DefaultColumn.<Object, V> builder(name, value)
 			.label(label)
 			.width(width)
+			.exportValue(order::arranged)
 			.renderer(cellValue -> displayContent(type, cellValue))
 			.rowRenderer((row, cellValue) -> displayContent(type, type.ownerOf(row), cellValue));
 	}
@@ -1466,8 +1469,8 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 *
 	 * <p>
 	 * A cell holding several values writes each of them as {@link #elementText(ColumnType) one
-	 * value} is written and joins them with {@value #VALUE_SEPARATOR}, exactly as the value list
-	 * displaying them does. A {@code null} row has no object owning the values.
+	 * value} is written and joins them with {@value #VALUE_SEPARATOR}, in the order the cell displays
+	 * them in, see {@link CellValueOrder}. A {@code null} row has no object owning the values.
 	 * </p>
 	 */
 	static BiFunction<Object, Object, String> cellText(ColumnType type) {
@@ -1475,13 +1478,14 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		if (!type.multiple()) {
 			return (row, value) -> elementText.apply(type.ownerOf(row), value);
 		}
+		CellValueOrder order = new CellValueOrder(type, null);
 		return (row, value) -> {
 			Object owner = type.ownerOf(row);
 			if (!(value instanceof Collection<?>)) {
 				return elementText.apply(owner, value);
 			}
 			return new CollectionLabelProvider(element -> elementText.apply(owner, element), VALUE_SEPARATOR)
-				.getLabel(value);
+				.getLabel(order.arranged(value));
 		};
 	}
 

@@ -33,8 +33,10 @@ import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
+import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.table.Aggregator;
 import com.top_logic.table.CellContent;
@@ -495,6 +497,7 @@ public record ColumnSetup(
 	 */
 	private <V> Column<Object, V> decorate(Column<Object, V> column) {
 		Column<Object, V> result = column;
+		CellValueOrder order = valueOrder();
 		ColumnAlignment alignment = alignment();
 		if (alignment != result.alignment() && (align != null || alignment == ColumnAlignment.END)) {
 			// A binding building a column of its own may align it itself; only a declaration or a
@@ -517,7 +520,11 @@ public record ColumnSetup(
 		if (!sortable) {
 			result = DelegatingColumn.notSortable(result);
 		} else if (comparator != null) {
-			Sort<V> sort = sort(binding().sort(comparator));
+			Comparator<Object> declared = comparator;
+			// Equal values are equal in whichever order they are stored.
+			Comparator<Object> displayed =
+				(left, right) -> declared.compare(order.arranged(left), order.arranged(right));
+			Sort<V> sort = sort(binding().sort(type.multiple() ? displayed : declared));
 			result = new DelegatingColumn<>(result) {
 				@Override
 				public Optional<Sort<V>> sort() {
@@ -526,8 +533,12 @@ public record ColumnSetup(
 			};
 		}
 		Function<Object, Object> cellValue = binding()::cellValue;
+		if (exportsOptionLabel()) {
+			result = withTextExport(result, cellValue, ColumnProviderService.displayText(type));
+		}
 		if (display != null) {
-			result = withDisplay(result, cellValue, display, exportsLabel() ? displayLabels() : null);
+			result = withDisplay(result, value -> order.arranged(cellValue.apply(value)), display,
+				exportsLabel() ? displayLabels() : null);
 		}
 		if (tooltip != null) {
 			result = withTooltip(result, cellValue, tooltip);
@@ -550,6 +561,20 @@ public record ColumnSetup(
 			result = DelegatingColumn.withEmptyGroupLabel(result, emptyGroupLabel);
 		}
 		return header.decorate(result);
+	}
+
+	/**
+	 * The given column exporting the given text of its cell values.
+	 */
+	private static <V> Column<Object, V> withTextExport(Column<Object, V> column, Function<Object, Object> cellValue,
+			Function<Object, String> text) {
+		return new DelegatingColumn<>(column) {
+			@Override
+			public Object exportValue(Object row) {
+				Object value = cellValue.apply(super.value(row));
+				return ColumnProviderService.isNoValue(value) ? null : text.apply(value);
+			}
+		};
 	}
 
 	/**
@@ -610,9 +635,17 @@ public record ColumnSetup(
 	 */
 	private CellContent content(Object cellValue) {
 		if (display != null && displays(cellValue)) {
-			return displayed(display, cellValue);
+			return displayed(display, valueOrder().arranged(cellValue));
 		}
 		return ColumnProviderService.displayContent(type, cellValue);
+	}
+
+	/**
+	 * The order the cells of this column display several values in: by the labels of a
+	 * {@link #display()} that is a {@link LabelProvider}, where the order compares labels.
+	 */
+	private CellValueOrder valueOrder() {
+		return new CellValueOrder(type, display instanceof LabelProvider labels ? labels : null);
 	}
 
 	/**
@@ -651,7 +684,7 @@ public record ColumnSetup(
 	 * @param display
 	 *        The display creating the control of a single value.
 	 * @param cellValue
-	 *        The value to show, or a collection of values.
+	 *        The value to show, or a collection of values in the order to show them in.
 	 */
 	public static ReactControl displayControl(ReactContext context, ReactControlProvider display,
 			Object cellValue) {
@@ -710,7 +743,9 @@ public record ColumnSetup(
 		if (labels == null) {
 			return typeText;
 		}
-		return cellValue -> displays(cellValue) ? labelText(labels, cellValue) : typeText.apply(cellValue);
+		CellValueOrder order = valueOrder();
+		return cellValue -> displays(cellValue) ? labelText(labels, order.arranged(cellValue))
+			: typeText.apply(cellValue);
 	}
 
 	/**
@@ -735,6 +770,15 @@ public record ColumnSetup(
 	}
 
 	/**
+	 * Whether an export writes the labels the options of the attribute state for its values (see
+	 * {@link AttributeOptions#labelsFor(TLStructuredTypePart)}), as the cells show them, rather than
+	 * the values: where the {@link #export()} configures no renderer of its own.
+	 */
+	private boolean exportsOptionLabel() {
+		return export.renderer() == null && AttributeOptions.labelsFor(type.part()) != null;
+	}
+
+	/**
 	 * The given column displaying its values through the given display.
 	 *
 	 * <p>
@@ -746,7 +790,7 @@ public record ColumnSetup(
 	 *
 	 * @param cellValue
 	 *        The cell value a value of the given column stands for, see
-	 *        {@link ColumnBinding#cellValue(Object)}.
+	 *        {@link ColumnBinding#cellValue(Object)}, several values in the order to show them in.
 	 * @param exportLabels
 	 *        The labels an export writes a displayed value as, {@code null} for an export writing
 	 *        the value of the given column.
@@ -894,14 +938,15 @@ public record ColumnSetup(
 	 * the default.
 	 *
 	 * <p>
-	 * A column exporting the labels its {@link #display()} shows its values with writes them as
-	 * texts, by the default renderer: see the {@link #display()} for when it does.
+	 * A column exporting the labels its {@link #display()} or its type shows its values with writes
+	 * them as texts, by the default renderer: see the {@link #display()} for when it does, and
+	 * {@link AttributeOptions#labelsFor(TLStructuredTypePart)} for the labels of the type.
 	 * </p>
 	 *
 	 * @see ColumnExport#rendererFor(ColumnType)
 	 */
 	public ExcelCellRenderer exportRenderer() {
-		if (exportsLabel()) {
+		if (exportsLabel() || exportsOptionLabel()) {
 			return null;
 		}
 		return export.rendererFor(type);

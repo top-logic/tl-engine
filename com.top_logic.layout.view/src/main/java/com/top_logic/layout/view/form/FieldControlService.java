@@ -1854,6 +1854,43 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	}
 
 	/**
+	 * The order a read-only cell of the described column displays its values in, see
+	 * {@link #createDisplayControl(ReactContext, ColumnType, Object, Object)}.
+	 *
+	 * @param columnType
+	 *        What the displayed values are, see {@link ColumnType}.
+	 * @return The order of the values, or {@code null} to display them as they are stored.
+	 */
+	public static Comparator<?> valueOrder(ColumnType columnType) {
+		if (!columnType.multiple()) {
+			return null;
+		}
+		TLStructuredTypePart part = columnType.part();
+		if (part == null) {
+			return AttributeOptions.valueOrderFor(columnType.type());
+		}
+		if (part.isOrdered()) {
+			return null;
+		}
+		if (part.getAnnotation(TLInputControl.class) == null
+			&& (part.getType() instanceof TLPrimitive || AttributeOptions.isComposition(part))) {
+			// Without a control of their own, neither the values of a primitive type nor the parts of
+			// a composition are arranged by the control configured for their type.
+			return AttributeOptions.valueOrderFor(part);
+		}
+		return getInstance().controlOrder(part);
+	}
+
+	/** The order the control displaying the given attribute in a cell shows its values in. */
+	private Comparator<?> controlOrder(TLStructuredTypePart part) {
+		Comparator<?> order = valueOrder(part, null);
+		if (configuredProvider(part, null) instanceof SelectControlProvider select) {
+			return select.valueOrder(order, optionOrder(part, null), optionLabels(part, null));
+		}
+		return order;
+	}
+
+	/**
 	 * The labels the options of the given attribute and its values are displayed with, decided by
 	 * the source the options come from like their
 	 * {@link #optionOrder(TLStructuredTypePart, ReactFieldControlProvider) order}.

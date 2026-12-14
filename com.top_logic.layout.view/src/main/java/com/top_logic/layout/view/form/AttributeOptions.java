@@ -340,7 +340,8 @@ public class AttributeOptions {
 		if (isObjectType(part.getType())) {
 			return new ValueOrder(labelsFor(part));
 		}
-		return orderFor(part);
+		// Values of a primitive type are sorted only as the options they are chosen from.
+		return generator == null ? null : orderFor(part);
 	}
 
 	/**

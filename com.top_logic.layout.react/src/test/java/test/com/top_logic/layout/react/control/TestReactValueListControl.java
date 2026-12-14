@@ -5,8 +5,10 @@
  */
 package test.com.top_logic.layout.react.control;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -561,6 +563,83 @@ public class TestReactValueListControl extends TestCase {
 		assertEquals(3, ((List<?>) list.getFieldModel().getValue()).size());
 	}
 
+	/**
+	 * Values with an order of their own are displayed in it, the collection keeps its order.
+	 */
+	public void testValuesInDisplayOrder() {
+		ValueList list = list(Arrays.asList("T3", "T1", "T2"), sorted());
+
+		assertEquals(Arrays.asList("T1", "T2", "T3"), list.values());
+		assertEquals(Arrays.asList("T3", "T1", "T2"), list.getFieldModel().getValue());
+	}
+
+	/**
+	 * A value entered or removed at a displayed position is the one shown there. The values keep
+	 * their places while they are edited, and are arranged again when the field is displayed.
+	 */
+	public void testEditingInDisplayOrder() {
+		AbstractFieldModel model = new AbstractFieldModel(Arrays.asList("T3", "T1", "T2"));
+		ValueList list = list(model, sorted());
+
+		list.type(0, "T4");
+		assertEquals(Arrays.asList("T3", "T4", "T2"), model.getValue());
+		assertEquals(Arrays.asList("T4", "T2", "T3"), list.values());
+
+		list.add();
+		assertEquals(Arrays.asList("T3", "T4", "T2", null), model.getValue());
+		assertEquals(Arrays.asList("T4", "T2", "T3", null), list.values());
+		list.type(3, "T0");
+		assertEquals(Arrays.asList("T3", "T4", "T2", "T0"), model.getValue());
+
+		list.remove(1);
+		assertEquals(Arrays.asList("T3", "T4", "T0"), model.getValue());
+		assertEquals(Arrays.asList("T4", "T3", "T0"), list.values());
+		list.type(2, "T1");
+		assertEquals(Arrays.asList("T3", "T4", "T1"), model.getValue());
+
+		model.setEditable(false);
+		assertEquals(Arrays.asList("T1", "T3", "T4"), list.values());
+		assertEquals(Arrays.asList("T3", "T4", "T1"), model.getValue());
+	}
+
+	/**
+	 * A collection written from elsewhere is arranged, also where it holds as many values.
+	 */
+	public void testExternalChangeInDisplayOrder() {
+		ValueList list = list(Arrays.asList("T3", "T1"), sorted());
+
+		list.getFieldModel().setValue(Arrays.asList("T2", "T0"));
+
+		assertEquals(Arrays.asList("T0", "T2"), list.values());
+	}
+
+	/**
+	 * The order of an ordered field is the one the user gives its values.
+	 */
+	public void testOrderedFieldIsNotSorted() {
+		assertEquals(Arrays.asList("T3", "T1"), list(Arrays.asList("T3", "T1"), sorted().setOrdered(true)).values());
+	}
+
+	/**
+	 * The preview and the label of several values name them in the order they are displayed in.
+	 */
+	public void testTextsInDisplayOrder() {
+		FieldSpec field = sorted();
+		List<String> values = Arrays.asList("T3", "T1", "T2");
+
+		assertEquals("T1, T2, T3", FieldControlRegistry.previewText(field, FieldControlRegistry.TEXT, values));
+		assertEquals("T1, T2, T3", FieldControlRegistry.previewText(field, FieldControlRegistry.LABEL, values));
+		ReactContext context = new DefaultReactContext("", "test", new SSEUpdateQueue(),
+			new ReactWindowRegistry("test"));
+		assertEquals("T1, T2, T3", FieldControlRegistry.LABEL
+			.createControl(context, field, new AbstractFieldModel(values)).scriptingScalarState()
+			.get(FieldState.VALUE__PROP));
+	}
+
+	private static FieldSpec sorted() {
+		return FieldSpec.of(String.class, "Texts").setMultiple(true).setValueOrder(Comparator.<String> naturalOrder());
+	}
+
 	/** The key of the problem of adding more values than the maximum allows. */
 	private static final String ERROR_KEY = I18NConstants.ERROR_TOO_MANY_VALUES_ADDED__MAX_SELECTED_ROOM.getKey();
 
@@ -628,6 +707,15 @@ public class TestReactValueListControl extends TestCase {
 		/** The value the control at the given position holds. */
 		Object valueOf(int index) {
 			return elements().get(index).scriptingScalarState().get(FieldState.VALUE__PROP);
+		}
+
+		/** The displayed values, in display order. */
+		List<Object> values() {
+			List<Object> result = new ArrayList<>();
+			for (int n = 0; n < elements().size(); n++) {
+				result.add(valueOf(n));
+			}
+			return result;
 		}
 
 		/** Whether the control at the given position can be changed. */

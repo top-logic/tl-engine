@@ -192,6 +192,7 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 		Function<Object, Object> value = setup.value();
 		ColumnType type = setup.type();
 		ColumnProviderService service = ColumnProviderService.getInstance();
+		CellValueOrder order = new CellValueOrder(type, null);
 		DefaultColumn.Builder<Object, ScriptedCell> builder = DefaultColumn.<Object, ScriptedCell> builder(setup.name(),
 			row -> new ScriptedCell(value.apply(row), row))
 			.label(setup.label())
@@ -199,7 +200,7 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 			// The value is displayed as in a column without a scripted filter.
 			.renderer(cell -> ColumnProviderService.displayContent(type, type.ownerOf(cell.row()), cell.value()))
 			// The cell pairs the value with its row for the filter; an export writes the value.
-			.exportValue(ScriptedCell::value)
+			.exportValue(cell -> order.arranged(cell.value()))
 			.filter(this);
 		if (service.isComputedContent(type)) {
 			// Content computed per row offers nothing to sort or search by.

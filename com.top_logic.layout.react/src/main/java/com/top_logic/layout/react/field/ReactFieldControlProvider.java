@@ -199,7 +199,8 @@ public interface ReactFieldControlProvider {
 	 *
 	 * <p>
 	 * By default the label of the value, the labels of its elements separated by commas for a
-	 * collection, and of a text spanning several lines only the first one. An object the current
+	 * collection, {@link FieldSpec#inDisplayOrder(Collection) in the order} the field displays them
+	 * in, and of a text spanning several lines only the first one. An object the current
 	 * user may not discover is named by the {@link MaskedValues#placeholder()}. Nothing is
 	 * displayed for no value.
 	 * </p>
@@ -215,8 +216,8 @@ public interface ReactFieldControlProvider {
 			return "";
 		}
 		LabelProvider labels = MaskedValues.labels(MetaLabelProvider.INSTANCE);
-		if (value instanceof Collection<?>) {
-			labels = new CollectionLabelProvider(labels, ", ");
+		if (value instanceof Collection<?> values) {
+			return firstLine(new CollectionLabelProvider(labels, ", ").getLabel(field.inDisplayOrder(values)));
 		}
 		return firstLine(labels.getLabel(value));
 	}

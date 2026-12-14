@@ -1,0 +1,409 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.layout.view.form;
+
+import java.util.Collections;
+import java.util.List;
+
+import junit.framework.Test;
+
+import test.com.top_logic.layout.view.model.CommittedModelChanges;
+import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
+
+import com.top_logic.base.locking.handler.NoTokenHandling;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.ThemeFactory;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.ScriptingItem;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.servlet.DeliveryScope;
+import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.table.AttributeColumn;
+import com.top_logic.layout.view.table.ColumnDeclaration;
+import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.table.CellContent;
+import com.top_logic.table.Column;
+import com.top_logic.table.SortSpec;
+import com.top_logic.table.impl.DefaultColumn;
+
+/**
+ * Tests that the read-only cells of rows being edited follow the values they are built from, while
+ * the inputs beside them, and the cells no changed value was read for, keep their controls.
+ */
+public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
+
+	private static final String MODULE_NAME = "TestViewComputedField";
+
+	private static final String PART_TYPE = MODULE_NAME + ":Part";
+
+	private static final String PARTS = "parts";
+
+	/** An unordered reference of an order to parts. */
+	private static final String SPARE_PARTS = "spareParts";
+
+	private static final String AMOUNT = "amount";
+
+	private static final String NOTE = "note";
+
+	/** The reference of a part to another part. */
+	private static final String SUCCESSOR = "successor";
+
+	/** The reference of a part to its order. */
+	private static final String ORDER = "order";
+
+	/**
+	 * Computed from the {@link #NOTE} of the part, the {@link #AMOUNT} of its {@link #SUCCESSOR} and
+	 * the name of its {@link #ORDER}.
+	 */
+	private static final String SUMMARY = "summary";
+
+	/** A column of the table that is none of its data columns, showing the {@link #NOTE}. */
+	private static final String TRAILING = "trailing";
+
+	/** The columns of the table, in their order. */
+	private static final List<String> COLUMNS = List.of(NAME, AMOUNT, NOTE, SUCCESSOR, SUMMARY, TRAILING);
+
+	private static final String MARKED = "marked";
+
+	/** The tag a column declaration is read from. */
+	private static final String COLUMN = "column";
+
+	private GlobalModelEventForwarder _scope;
+
+	private ReactContext _context;
+
+	private TLObject _order;
+
+	private TLObject _bolt;
+
+	private TLObject _nut;
+
+	private FormControl _form;
+
+	private RowSetTableControl _table;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		_bolt = newObject(PART_TYPE, "Bolt");
+		_nut = newObject(PART_TYPE, "Nut");
+		_order = newObject(MODULE_NAME + ":Order", "house");
+		commit(_order, PARTS, List.of(_bolt, _nut));
+		commit(_bolt, SUCCESSOR, _nut);
+		commit(_bolt, ORDER, _order);
+		commit(_bolt, NOTE, "b");
+		commit(_nut, NOTE, "c");
+		commit(_nut, AMOUNT, "1");
+
+		_scope = CommittedModelChanges.modelScope();
+		_context = new CommittedModelChanges.ScopedReactContext(_scope);
+		_form = new FormControl(_context, _order, "no model", NoTokenHandling.INSTANCE);
+		_form.setModelScope(_scope);
+		_form.attach();
+		_table = new RowSetTableControl(new DefaultViewContext(_context), _form, new AttributeRowSetBinding(PARTS),
+			List.of(column("<column attribute='name'/>"), column("<column attribute='amount'/>"),
+				column("<column attribute='note'/>"),
+				column("<column attribute='successor' readonly='true' cell-class=\"$value.get(`" + PART_TYPE
+					+ "#amount`) == '7' ? '" + MARKED + "' : null\"/>"),
+				column("<column attribute='summary' readonly='true'/>")),
+			RowEditPolicy.ALL);
+		Column<TLObject, ?> trailing = DefaultColumn.<TLObject, TLObject> builder(TRAILING, row -> row)
+			.renderer(row -> CellContent.text("trailing " + row.tValueByName(NOTE))).build();
+		_table.setTrailingColumns(List.of(trailing));
+		_table.setDefaultSort(SortSpec.ascending(SUMMARY));
+		_table.init();
+		_table.attach();
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		try {
+			_table.cleanupTree();
+			_form.cleanupTree();
+		} finally {
+			_table = null;
+			_form = null;
+			_context = null;
+			_scope = null;
+			_order = null;
+			_bolt = null;
+			_nut = null;
+			super.tearDown();
+		}
+	}
+
+	/**
+	 * The tests are about the values, not about the access rights.
+	 */
+	@Override
+	protected boolean checksSecurity() {
+		return false;
+	}
+
+	/** A computed cell follows an input in its own row, and only the cells reading it are built again. */
+	public void testInputInSameRow() {
+		edit();
+		List<ReactControl> bolt = cells(_bolt);
+		List<ReactControl> nut = cells(_nut);
+		assertShows(_bolt, SUMMARY, "note b, successor 1, order house");
+
+		input(_bolt, NOTE).setValue("z");
+		assertShows(_bolt, SUMMARY, "note z, successor 1, order house");
+		assertShows(_bolt, TRAILING, "trailing z");
+		assertRebuilt(bolt, _bolt, SUMMARY, TRAILING);
+		assertRebuilt(nut, _nut);
+	}
+
+	/** A computed cell follows an input in another row. */
+	public void testInputInOtherRow() {
+		edit();
+		List<ReactControl> bolt = cells(_bolt);
+		List<ReactControl> nut = cells(_nut);
+
+		input(_nut, AMOUNT).setValue("5");
+		assertShows(_bolt, SUMMARY, "successor 5");
+		assertRebuilt(bolt, _bolt, SUMMARY);
+		assertRebuilt(nut, _nut);
+	}
+
+	/** A cell showing a reference follows the name entered for the referenced object. */
+	public void testReferenceLabel() {
+		edit();
+		List<ReactControl> bolt = cells(_bolt);
+		assertShows(_bolt, SUCCESSOR, "Nut");
+
+		input(_nut, NAME).setValue("Screw");
+		assertShows(_bolt, SUCCESSOR, "Screw");
+		assertRebuilt(bolt, _bolt, SUCCESSOR);
+	}
+
+	/** A computed cell follows an input in a field of the form holding the table. */
+	public void testInputInForm() {
+		AttributeFieldControl field = new AttributeFieldControl(_context, _form, _form, NAME, null, false, null);
+		ReactControl chrome = field.createChromeControl();
+		chrome.attach();
+		try {
+			edit();
+			List<ReactControl> bolt = cells(_bolt);
+			((ReactFormFieldControl) field.getInnerControl()).getFieldModel().setValue("garage");
+			assertShows(_bolt, SUMMARY, "order garage");
+			assertRebuilt(bolt, _bolt, SUMMARY);
+		} finally {
+			chrome.cleanupTree();
+		}
+	}
+
+	/**
+	 * A computed cell follows an input in another table of the form, also one made while its own
+	 * table was not displayed.
+	 */
+	public void testInputInOtherTable() {
+		TLObject washer = newObject(PART_TYPE, "Washer");
+		commit(_order, SPARE_PARTS, List.of(washer));
+		commit(_bolt, SUCCESSOR, washer);
+		RowSetTableControl spareParts = new RowSetTableControl(new DefaultViewContext(_context), _form,
+			new AttributeRowSetBinding(SPARE_PARTS), List.of(), RowEditPolicy.ALL);
+		spareParts.init();
+		spareParts.attach();
+		try {
+			edit();
+			List<ReactControl> bolt = cells(_bolt);
+			RowSetEditSession session = spareParts.session();
+			BoundFieldModel amount = session.findRowModel(session.findRow(washer)).getColumnModel(AMOUNT);
+
+			amount.setValue("5");
+			assertShows(_bolt, SUMMARY, "successor 5");
+			assertRebuilt(bolt, _bolt, SUMMARY);
+
+			_table.detach();
+			amount.setValue("6");
+			_table.attach();
+			assertShows(_bolt, SUMMARY, "successor 6");
+			assertRebuilt(bolt, _bolt, SUMMARY);
+		} finally {
+			spareParts.cleanupTree();
+		}
+	}
+
+	/** A change of a value no cell has read, whether entered or stored, builds nothing again. */
+	public void testNothingRead() {
+		edit();
+		List<ReactControl> bolt = cells(_bolt);
+		List<ReactControl> nut = cells(_nut);
+
+		input(_bolt, AMOUNT).setValue("5");
+		input(_bolt, NAME).setValue("Screw");
+		update(_bolt, AMOUNT, "6");
+		update(_order, SPARE_PARTS, List.of(_nut));
+		assertRebuilt(bolt, _bolt);
+		assertRebuilt(nut, _nut);
+	}
+
+	/** A read-only cell follows a value stored by someone else, unless it is being edited here. */
+	public void testCommit() {
+		edit();
+		List<ReactControl> bolt = cells(_bolt);
+
+		update(_nut, AMOUNT, "5");
+		assertShows(_bolt, SUMMARY, "successor 5");
+		assertRebuilt(bolt, _bolt, SUMMARY);
+
+		input(_nut, AMOUNT).setValue("6");
+		bolt = cells(_bolt);
+		update(_nut, AMOUNT, "8");
+		assertShows(_bolt, SUMMARY, "successor 6");
+		assertRebuilt(bolt, _bolt);
+	}
+
+	/** The rows keep their places while the value they are sorted by changes. */
+	public void testOrderStays() {
+		edit();
+		assertEquals(List.of("Bolt", "Nut"), names());
+		input(_bolt, NOTE).setValue("z");
+		assertShows(_bolt, SUMMARY, "note z");
+		assertEquals(List.of("Bolt", "Nut"), names());
+	}
+
+	/** The CSS class of a cell follows a value of another row only the class is computed from. */
+	public void testStylingOfOtherRow() {
+		edit();
+		List<ReactControl> bolt = cells(_bolt);
+		assertFalse(_table.getTableControl().stateAsJSON().contains(MARKED));
+		input(_nut, AMOUNT).setValue("7");
+		assertTrue(_table.getTableControl().stateAsJSON().contains(MARKED));
+		assertRebuilt(bolt, _bolt, SUMMARY);
+		input(_nut, AMOUNT).setValue("8");
+		assertFalse(_table.getTableControl().stateAsJSON().contains(MARKED));
+	}
+
+	/** Within an interaction, the cells are built again once, when it completes. */
+	public void testOncePerInteraction() {
+		edit();
+		List<ReactControl> bolt = cells(_bolt);
+		DeliveryScope.enter();
+		try {
+			input(_bolt, NOTE).setValue("y");
+			input(_nut, AMOUNT).setValue("5");
+			assertRebuilt(bolt, _bolt);
+		} finally {
+			DeliveryScope.exit();
+		}
+		assertShows(_bolt, SUMMARY, "note y, successor 5");
+		assertRebuilt(bolt, _bolt, SUMMARY, TRAILING);
+	}
+
+	/** A table displayed again shows what was entered and stored meanwhile. */
+	public void testDisplayedAgain() {
+		edit();
+		List<ReactControl> bolt = cells(_bolt);
+		_table.detach();
+		commit(_order, NAME, "garage");
+		_scope.synthesizeModelEvents();
+		_table.attach();
+		assertShows(_bolt, SUMMARY, "order garage");
+		assertRebuilt(bolt, _bolt, SUMMARY);
+	}
+
+	/** A table that is not edited keeps its cells. */
+	public void testViewMode() {
+		List<ReactControl> bolt = cells(_bolt);
+		update(_nut, AMOUNT, "5");
+		assertRebuilt(bolt, _bolt);
+	}
+
+	private void edit() {
+		assertTrue(_form.enterEditMode());
+	}
+
+	private BoundFieldModel input(TLObject part, String column) {
+		BoundFieldModel result = _table.session().findRowModel(row(part)).getColumnModel(column);
+		assertNotNull("Not edited: " + column, result);
+		return result;
+	}
+
+	private TLObject row(TLObject part) {
+		return _table.session() == null ? part : _table.session().findRow(part);
+	}
+
+	/** The controls of the cells of the given part, in the order of the {@link #COLUMNS}. */
+	private List<ReactControl> cells(TLObject part) {
+		for (ScriptingItem item : _table.getTableControl().scriptingItems()) {
+			if (item.object() == row(part)) {
+				return item.controls().subList(0, COLUMNS.size());
+			}
+		}
+		throw new AssertionError("Not displayed: " + part);
+	}
+
+	private List<Object> names() {
+		return _table.getTableControl().scriptingItems().stream().map(x -> ((TLObject) x.object()).tValueByName(NAME))
+			.toList();
+	}
+
+	private void assertShows(TLObject part, String column, String text) {
+		String state = cells(part).get(COLUMNS.indexOf(column)).stateAsJSON();
+		assertTrue(state, state.contains(text));
+		assertTrue("Sent to the client.", _table.getTableControl().stateAsJSON().contains(text));
+	}
+
+	/** Checks that exactly the cells in the given columns have other controls than before. */
+	private void assertRebuilt(List<ReactControl> before, TLObject part, String... columns) {
+		List<ReactControl> now = cells(part);
+		for (String column : COLUMNS) {
+			int index = COLUMNS.indexOf(column);
+			assertEquals(column, List.of(columns).contains(column), before.get(index) != now.get(index));
+		}
+	}
+
+	/** Commits the given value and delivers the change to the window. */
+	private void update(TLObject object, String attribute, Object value) {
+		commit(object, attribute, value);
+		_scope.synthesizeModelEvents();
+	}
+
+	private static void commit(TLObject object, String attribute, Object value) {
+		try (Transaction tx = kb().beginTransaction()) {
+			object.tUpdateByName(attribute, value);
+			tx.commit();
+		}
+	}
+
+	/** The column declaration read from the given {@value #COLUMN} tag. */
+	private static ColumnDeclaration column(String xml) throws ConfigurationException {
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestReadOnlyCellsFollowEdit.class);
+		ConfigurationReader reader = new ConfigurationReader(context, Collections.singletonMap(COLUMN,
+			TypedConfiguration.getConfigurationDescriptor(AttributeColumn.Config.class)));
+		reader.setSource(CharacterContents.newContent(xml));
+		ColumnDeclaration result =
+			(ColumnDeclaration) context.getInstance((PolymorphicConfiguration<?>) reader.read());
+		context.checkErrors();
+		return result;
+	}
+
+	/**
+	 * The test suite, starting the services building the fields and tables.
+	 */
+	public static Test suite() {
+		return suiteWith(TestReadOnlyCellsFollowEdit.class, TypeIndex.Module.INSTANCE,
+			ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
+			LabelProviderService.Module.INSTANCE, ColumnProviderService.Module.INSTANCE,
+			SearchBuilder.Module.INSTANCE);
+	}
+
+}

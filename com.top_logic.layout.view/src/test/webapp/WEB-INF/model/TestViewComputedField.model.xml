@@ -181,6 +181,21 @@
 							kind="forwards"
 							type="Part"
 						/>
+						<reference name="order"
+							kind="forwards"
+							type="Order"
+						/>
+						<property name="summary"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[part -> "note " + $part.get(`TestViewComputedField:Part#note`) + ", successor " + $part.get(`TestViewComputedField:Part#successor`).get(`TestViewComputedField:Part#amount`) + ", order " + $part.get(`TestViewComputedField:Part#order`).get(`TestViewComputedField:Order#name`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
 					</attributes>
 				</class>
 			</types>

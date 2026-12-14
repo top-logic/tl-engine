@@ -19,6 +19,7 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.table.ScrollArguments;
 import com.top_logic.layout.react.control.table.SearchArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
@@ -124,6 +125,27 @@ public class TestTableViewport extends TestCase {
 		scroll(-5, 0);
 		assertEquals(0, _table.clientState(SCROLL_START));
 		assertEquals(1 + PREFETCH_ROWS, rows().size());
+	}
+
+	/**
+	 * Tests that {@link TableViewControl#rebuildCells(Map)} replaces the named cells only, and leaves
+	 * rows without cells and unknown columns alone.
+	 */
+	public void testRebuildCells() {
+		List<ReactControl> before = cells();
+		_table.rebuildCells(Map.of("row 1", List.of(COLUMN_NAME), "row 2", List.of("unknown"),
+			"row " + (ROW_COUNT - 1), List.of(COLUMN_NAME), "unknown", List.of(COLUMN_NAME)));
+		List<ReactControl> after = cells();
+		assertEquals(before.size(), after.size());
+		for (int n = 0; n < before.size(); n++) {
+			assertEquals("row " + n, n == 1, before.get(n) != after.get(n));
+		}
+		assertTrue(_table.stateAsJSON().contains(after.get(1).getID()));
+		assertFalse(_table.stateAsJSON().contains('"' + before.get(1).getID() + '"'));
+	}
+
+	private List<ReactControl> cells() {
+		return _table.scriptingItems().stream().map(item -> item.controls().get(0)).toList();
 	}
 
 	private void scroll(int start, int count) {

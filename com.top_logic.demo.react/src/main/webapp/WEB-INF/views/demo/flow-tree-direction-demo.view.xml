@@ -292,7 +292,7 @@ reactFlowChart(
 					<createChart><![CDATA[{
 button = text -> handler -> reactFlowClickTarget(
   clickHandler: $handler,
-  content: reactFlowFill(fillStyle: "#E8EEF4", content: reactFlowBorder(stroke: "gray", content: reactFlowPadding(all: 5, content: reactFlowText($text)))));
+  content: reactFlowFill(fill: "#E8EEF4", content: reactFlowBorder(stroke: "gray", content: reactFlowPadding(all: 5, content: reactFlowText($text)))));
 node = name -> reactFlowSelection(userObject: $name, content: reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name))));
 label = text -> reactFlowDecoration(content: reactFlowBorder(stroke: "gray", content: reactFlowPadding(all: 2, content: reactFlowText($text, fontSize: 10))));
 link = parent -> child -> text -> reactFlowConnection(

@@ -75,7 +75,7 @@ public class SVGBuilder implements SvgWriter {
 
 	private OMSVGElement _current;
 
-	private Runnable _relayoutCallback = () -> {};
+	private final Runnable _relayoutCallback;
 
 	private final SubIdGenerator _ids;
 
@@ -94,9 +94,12 @@ public class SVGBuilder implements SvgWriter {
 	 *        The root {@link OMSVGSVGElement} to append to.
 	 * @param ids
 	 *        The ID source of the diagram control.
+	 * @param relayoutCallback
+	 *        The callback invoked when one of the created elements calls
+	 *        {@link SVGEvent#requestRelayout()}.
 	 */
-	public SVGBuilder(OMSVGDocument doc, OMSVGSVGElement root, SubIdGenerator ids) {
-		this(doc, root, root, ids);
+	public SVGBuilder(OMSVGDocument doc, OMSVGSVGElement root, SubIdGenerator ids, Runnable relayoutCallback) {
+		this(doc, root, root, ids, relayoutCallback);
 	}
 
 	/**
@@ -110,20 +113,18 @@ public class SVGBuilder implements SvgWriter {
 	 *        The parent {@link OMSVGElement} to append to.
 	 * @param ids
 	 *        The ID source of the diagram control.
+	 * @param relayoutCallback
+	 *        The callback invoked when one of the created elements calls
+	 *        {@link SVGEvent#requestRelayout()}.
 	 */
-	public SVGBuilder(OMSVGDocument doc, OMSVGSVGElement root, OMSVGElement parent, SubIdGenerator ids) {
+	public SVGBuilder(OMSVGDocument doc, OMSVGSVGElement root, OMSVGElement parent, SubIdGenerator ids,
+			Runnable relayoutCallback) {
 		_doc = doc;
 		_root = root;
 		_parent = parent;
 		_current = parent;
 		_ids = ids;
-	}
-
-	/**
-	 * Sets the callback invoked when {@link SVGEvent#requestRelayout()} is called.
-	 */
-	public void setRelayoutCallback(Runnable callback) {
-		_relayoutCallback = callback;
+		_relayoutCallback = relayoutCallback;
 	}
 
 	/**

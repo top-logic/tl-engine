@@ -2249,6 +2249,129 @@ public class TestTreeLayout extends TestCase {
 	}
 
 	/**
+	 * The line from a node in a row-wise sub-grid to its own subtree passes below a high node in a
+	 * sub-column further out, which stands in the row before.
+	 */
+	public void testSubGridLinePassesNodeBefore() throws IOException {
+		DirectionTree result = assertDecorationSpace("line-grid-rowwise", tree -> {
+			tree._tree.setChildSplitThreshold(2).setRowWise(true).setSibblingGapY(10);
+			tree.add("R", null, 60, 24);
+			tree.add("A", "R", 40, 20);
+			tree.add("B", "R", 40, 200);
+			tree.add("C", "R", 40, 20);
+			tree.add("C1", "C", 40, 20);
+		});
+		assertPosition(result, "B", 180, 2);
+		assertEquals("Line from C to C1", 2 + 200 + 10, result.position("C")[1] + 10, 0.01);
+	}
+
+	/**
+	 * A node in a row-wise sub-grid whose line to its own subtree passes free space keeps its
+	 * position.
+	 */
+	public void testSubGridLineInFreeSpace() throws IOException {
+		DirectionTreeBuilder leafs = tree -> {
+			tree._tree.setChildSplitThreshold(2).setRowWise(true).setSibblingGapY(10);
+			tree.add("R", null, 60, 24);
+			tree.add("A", "R", 40, 200);
+			tree.add("B", "R", 40, 20);
+			tree.add("C", "R", 40, 20);
+		};
+		double[] expected = assertDecorationSpace("line-grid-rowwise-leafs", leafs).position("C");
+		DirectionTree result = assertDecorationSpace("line-grid-rowwise-free", tree -> {
+			leafs.build(tree);
+			tree.add("C1", "C", 40, 20);
+		});
+		assertPosition(result, "C", expected[0], expected[1]);
+	}
+
+	/**
+	 * The bus of a sub-grid in a column further out lies beside the columns of the sub-grid of
+	 * another node. It starts below the nodes there.
+	 */
+	public void testNestedGridBusPassesNodesBefore() throws IOException {
+		assertDecorationSpace("line-grid-nested-bus", tree -> {
+			tree._tree.setChildSplitThreshold(2).setRowWise(true).setSibblingGapY(10);
+			tree.add("R", null, 60, 24);
+			tree.add("A", "R", 40, 20);
+			tree.add("B", "R", 40, 20);
+			tree.add("C", "R", 40, 20).setColumnOffset(1);
+			tree.add("A1", "A", 20, 20);
+			tree.add("A2", "A", 100, 200);
+			tree.add("A3", "A", 20, 20);
+			for (int n = 1; n <= 3; n++) {
+				tree.add("C" + n, "C", 40, 20);
+			}
+		});
+	}
+
+	/**
+	 * The columns of two roots are not aligned. The lines of the first one do not run through a
+	 * node of the second one, and the other way round.
+	 */
+	public void testLinesBesideForeignRoot() throws IOException {
+		DirectionTree result = assertDecorationSpace("line-roots", tree -> {
+			tree._tree.setCompact(true).setSibblingGapY(5).setSubtreeGapY(5);
+			tree.add("R", null, 60, 20);
+			tree.add("S", null, 45, 20);
+			tree.add("A", "R", 40, 20);
+			tree.add("B", "R", 40, 60);
+			tree.add("C", "S", 10, 60);
+		});
+		// The line into B ends at its middle, C starts below it.
+		assertPosition(result, "B", 100, 25);
+		assertPosition(result, "C", 85, 55 + 5);
+
+		assertDecorationSpace("line-roots-reverse", tree -> {
+			tree._tree.setCompact(true).setSibblingGapY(5).setSubtreeGapY(5);
+			tree.add("S", null, 45, 20);
+			tree.add("R", null, 60, 20);
+			tree.add("C", "S", 10, 60);
+			tree.add("A", "R", 40, 20);
+			tree.add("B", "R", 40, 60);
+		});
+	}
+
+	/**
+	 * The interior of a sub-grid is not aligned with the columns of a sibling's subtree. The lines
+	 * of the sibling's subtree do not run through a node of the sub-grid.
+	 */
+	public void testLinesBesideForeignSubGrid() throws IOException {
+		DirectionTree result = assertDecorationSpace("line-foreign-grid", tree -> {
+			tree._tree.setCompact(true).setChildSplitThreshold(2).setRowWise(true)
+				.setSibblingGapY(5).setSubtreeGapY(5);
+			tree.add("R", null, 40, 20);
+			tree.add("G", "R", 40, 20);
+			tree.add("L", "R", 40, 20);
+			tree.add("G1", "G", 25, 20);
+			tree.add("G2", "G", 10, 200);
+			tree.add("G3", "G", 25, 20);
+			tree.add("L1", "L", 40, 20);
+			tree.add("L1a", "L1", 40, 20);
+		});
+		assertEquals("Line into L1a", result.position("G2")[1] + 200 + 5, result.position("L1a")[1] + 10, 0.01);
+	}
+
+	/**
+	 * Sizes with rounding errors: a node that ends where the next column starts does not count as
+	 * lying below the node there.
+	 */
+	public void testCompactTouchingColumns() {
+		for (int n = 1; n <= 100; n++) {
+			double width = 0.1 * n;
+			DirectionTree tree = DirectionTree.create(t -> {
+				t._tree.setCompact(true).setGapX(4.4).setSibblingGapY(1).setSubtreeGapY(1);
+				t.add("R", null, width, 2);
+				t.add("A", "R", 4, 20);
+				t.add("S", null, width + 4.4, 2);
+			}, DiagramDirection.LTR, DiagramDirection.LTR);
+			diagram(tree._tree).layout(new TestingRenderContext());
+			assertEquals("Y of S with width " + width, tree.position("R")[1] + 2 + 1, tree.position("S")[1], 0.01);
+		}
+	}
+
+
+	/**
 	 * The bus of a sub-grid in a column further out passes the decorations of the subtrees before.
 	 */
 	public void testDecorationsBesideNestedGridBus() throws IOException {

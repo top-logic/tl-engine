@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.core.execution;
+package com.top_logic.basic.thread;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -11,22 +11,26 @@ import java.util.concurrent.TimeUnit;
 import com.top_logic.basic.Logger;
 
 /**
- * Stops an executor whose tasks write the knowledge base, without interrupting the task it runs.
+ * Stops an executor whose tasks access the database, without interrupting the task it runs.
  *
  * <p>
  * {@link ExecutorService#shutdownNow()} interrupts the running task, and an interrupt that reaches a
  * thread while it reads the database file closes H2's file channel - for every thread of the
- * application, for good. A service that is restarted while its writer commits would take the
- * database with it. This lets the running and the queued tasks finish instead, waiting a bounded
- * time for them.
+ * application, for good. A service that is stopped while one of its tasks reads or commits would
+ * take the database with it. This lets the running and the queued tasks finish instead, waiting a
+ * bounded time for them, so that they end before the services they use are stopped.
+ * </p>
+ *
+ * <p>
+ * The caller must not hold a lock a task needs to finish.
  * </p>
  */
-public final class WriterShutdown {
+public final class ExecutorShutdown {
 
 	/** How long {@link #stop(ExecutorService, String)} waits for the tasks to finish. */
 	private static final long WAIT_SECONDS = 10;
 
-	private WriterShutdown() {
+	private ExecutorShutdown() {
 		// Static helper.
 	}
 
@@ -36,15 +40,15 @@ public final class WriterShutdown {
 	 *
 	 * @param executor
 	 *        The executor to stop.
-	 * @param what
-	 *        What the executor writes, for the log.
+	 * @param name
+	 *        Name of the executor for the log.
 	 */
-	public static void stop(ExecutorService executor, String what) {
+	public static void stop(ExecutorService executor, String name) {
 		executor.shutdown();
 		try {
 			if (!executor.awaitTermination(WAIT_SECONDS, TimeUnit.SECONDS)) {
-				Logger.warn("The " + what + " writer did not finish within " + WAIT_SECONDS
-					+ " seconds; it is left to finish on its own.", WriterShutdown.class);
+				Logger.warn("The tasks of the executor '" + name + "' did not finish within " + WAIT_SECONDS
+					+ " seconds; they are left to finish on their own.", ExecutorShutdown.class);
 			}
 		} catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();

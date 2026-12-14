@@ -526,6 +526,10 @@
   background: var(--tl-surface-interactive-hover);
 }
 
+/* Der Titel zuerst, die Zeit leise rechtsbündig (wie macOS): der Titel bekommt den Platz und kürzt mit „…“. */
+.tl-calendar__chip .tl-calendar__event-title {
+  flex: 1 1 auto;
+}
 .tl-calendar__chip .tl-calendar__event-time {
   flex: none;
   color: var(--tl-text-secondary);

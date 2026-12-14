@@ -1999,6 +1999,16 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: oct(14), granularity: 'DAY' }]]);
     });
 
+    it('shows the title of a timed event in the month first and its start after it', async () => {
+      mountAdapter(TLCalendar, calendar('MONTH', MONTH, {
+        rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
+      }));
+      await settle();
+      const chip = root().querySelector<HTMLElement>('.tl-calendar__chip')!;
+      expect([...chip.children].map((child) => child.className.split(' ')[0]))
+        .toEqual(['tl-calendar__chip-dot', 'tl-calendar__event-title', 'tl-calendar__event-time']);
+    });
+
     it('moves the focus of an event a smaller month hides to the "+n more" of its day', async () => {
       const observers: (() => void)[] = [];
       const resize = () => observers.forEach(callback => callback());

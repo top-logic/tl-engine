@@ -1401,10 +1401,11 @@ const MonthGrid: React.FC<{
             ) : (
               <div key={ev.id} className="tl-calendar__chip tl-type-label" style={placement} {...common}>
                 <span className="tl-calendar__chip-dot" {...dotProps(paint)} />
+                {/* The title first, the time to the right (as macOS): what it is about matters more. */}
+                <span className="tl-calendar__event-title tl-type-label">{ev.title}</span>
                 <span className="tl-calendar__event-time tl-type-label">
                   {fmt(locale, { hour: 'numeric', minute: '2-digit' }, ev.start)}
                 </span>
-                <span className="tl-calendar__event-title tl-type-label">{ev.title}</span>
               </div>
             );
           })))}

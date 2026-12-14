@@ -22,9 +22,46 @@ const ICON_CLASS = 'tl-icon-sm';
 
 /**
  * The root of the field keeps the grid of the design system's `tl-form-field`: FormControl brings
- * `inline-flex`, which would take precedence over the class, since the MUI styles come later.
+ * `inline-flex`, which would take precedence over the class, since the MUI styles come later. It would
+ * also take precedence over the `hidden` attribute of an invisible field.
  */
-const ROOT_SX: SxProps<Theme> = { display: 'grid' };
+const ROOT_SX = { display: 'grid', '&[hidden]': { display: 'none' } } as const;
+
+/**
+ * The height of an input in a table cell, the one the design system gives a field there (table.css):
+ * a step lower than the row, so that neither the input nor its marker is cut off.
+ */
+const CELL_INPUT_HEIGHT = 'calc(var(--tl-size-control) - var(--tl-space-2xs))';
+
+/** The input part of a compact field, ahead of the styles MUI nests into its composed inputs. */
+const COMPACT_INPUT = '&.tl-form-field--compact > .tl-form-field__input';
+
+/** The box of an input in a single line: text, number, selection, date. A text area keeps its lines. */
+const COMPACT_BOX = `${COMPACT_INPUT} :is(.MuiInputBase-root, .MuiPickersInputBase-root):not(.MuiInputBase-multiline)`;
+
+/** Leaves the height of an input to the box around it. */
+const NO_BLOCK_PADDING = { paddingTop: 0, paddingBottom: 0 } as const;
+
+/**
+ * The inputs of a compact field in the {@link CELL_INPUT_HEIGHT}: MUI makes them as high as their
+ * padding asks for, also with the size `small`.
+ */
+const COMPACT_INPUT_SX = {
+  [COMPACT_BOX]: { height: CELL_INPUT_HEIGHT, minHeight: 0, ...NO_BLOCK_PADDING },
+  [`${COMPACT_BOX} :is(.MuiInputBase-input, .MuiPickersInputBase-sectionsContainer)`]: { ...NO_BLOCK_PADDING },
+  // The buttons in the box (clear, open) would cover its border.
+  [`${COMPACT_BOX} .MuiIconButton-root`]: {
+    maxHeight: `calc(${CELL_INPUT_HEIGHT} - 2 * var(--tl-border-width-sm))`, ...NO_BLOCK_PADDING,
+  },
+  [`${COMPACT_INPUT} :is(.MuiCheckbox-root, .MuiRadio-root)`]: {
+    width: CELL_INPUT_HEIGHT, height: CELL_INPUT_HEIGHT, padding: 0,
+  },
+  [`${COMPACT_INPUT} .MuiToggleButton-root`]: { height: CELL_INPUT_HEIGHT, ...NO_BLOCK_PADDING },
+  // The track takes its height from the padding of the switch, the thumb its place from its own.
+  [`${COMPACT_INPUT} .MuiSwitch-root`]: { height: CELL_INPUT_HEIGHT, ...NO_BLOCK_PADDING, alignItems: 'center' },
+  [`${COMPACT_INPUT} .MuiSwitch-track`]: { height: '50%' },
+  [`${COMPACT_INPUT} .MuiSwitch-switchBase`]: { height: '100%', ...NO_BLOCK_PADDING },
+} as const;
 
 /**
  * The root of a compact field, the frame of the marker standing for its messages. The marker is
@@ -33,6 +70,7 @@ const ROOT_SX: SxProps<Theme> = { display: 'grid' };
  */
 const COMPACT_ROOT_SX: SxProps<Theme> = {
   ...ROOT_SX,
+  ...COMPACT_INPUT_SX,
   position: 'relative',
   '& > .tl-form-field__marker': {
     position: 'absolute',
@@ -97,7 +135,8 @@ const WARNING_SX = { ...MESSAGE_SX, color: 'warning.main' } as const;
  *     error, each warning and the shown help text describe it;</li>
  * <li>compact → `tl-form-field--compact`: the field takes no room beside or below its input, as in
  *     a table cell. Its label is hidden, it shows neither marks nor help, and a marker stands for
- *     the error or the warnings ({@link CompactFieldMessages}), as TLFormField draws it;</li>
+ *     the error or the warnings ({@link CompactFieldMessages}), as TLFormField draws it. Its input
+ *     has the height of a field in a table cell, whatever its kind;</li>
  * <li>the configured CSS class → className of the root.</li>
  * </ul>
  *
@@ -190,7 +229,8 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   );
 
   return (
-    <FormControl id={controlId} ref={rootRef} component="div" className={className} sx={compact ? COMPACT_ROOT_SX : ROOT_SX}
+    <FormControl id={controlId} ref={rootRef} component="div" className={className}
+      sx={compact ? COMPACT_ROOT_SX : ROOT_SX}
       data-tl-state={dirty ? 'dirty' : undefined} hidden={!visible || undefined}>
       {!labelHidden && (
         <div className="tl-form-field__label">

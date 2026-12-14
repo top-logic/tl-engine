@@ -1,0 +1,99 @@
+<h2>Syntax</h2>
+
+<pre>
+	<code>instantiateModule($definition)</code>
+</pre>
+
+<h2>Description</h2>
+
+<p>Creates a transient module from the definition of a module, written as in a model definition file (<code class="hljs inlineCode">*.model.xml</code>). Use it for objects whose data matches no type of the model, for example the rows of an evaluation that are to be shown as a table, a tree or a form.</p>
+
+<p>The definition is a <code class="hljs inlineCode">module</code> element without the enclosing <code class="hljs inlineCode">model</code> element and without namespace declaration. It may declare classes, enumerations, properties and references with all their options (e.g. <code class="hljs inlineCode">multiple</code>, <code class="hljs inlineCode">ordered</code>, <code class="hljs inlineCode">mandatory</code>), generalizations between classes of the module, and annotations, e.g. <code class="hljs inlineCode">id-column</code> for the attribute naming an object.</p>
+
+<p>The types of the module may use the types of the application model, e.g. <code class="hljs inlineCode">tl.core:String</code> as type of a property, or a class of the application as target of a reference. A class of the module can only extend classes of the same module, and a class without generalization does not extend <code class="hljs inlineCode">tl.model:TLObject</code>. Singletons are not allowed, since they would be persistent objects.</p>
+
+<p>The module is not entered into the application model and is visible to no other script. Its types are reached through the result of the function, type literals such as <code class="hljs inlineCode">`my.report:Month`</code> do not find them. Every call creates a module of its own, also for the same definition. Objects of its classes are created with <code class="hljs inlineCode">new($type, transient: true)</code>.</p>
+
+<p><strong>Labels:</strong> For a module created at runtime, the resource files contain no labels. A type or attribute without annotation is labeled with its name, in every language. Translations are given with the annotation <code class="hljs inlineCode">i18n-key</code> in the definition itself, e.g. <code class="hljs inlineCode">&lt;i18n-key&gt;&lt;value&gt;&lt;en&gt;Month&lt;/en&gt;&lt;de&gt;Monat&lt;/de&gt;&lt;/value&gt;&lt;/i18n-key&gt;</code>. Within <code class="hljs inlineCode">value</code>, an element named after a suffix such as <code class="hljs inlineCode">tooltip</code> gives the translations of that suffix.</p>
+
+<p>The function creates no persistent data, so it can be used in a script that must not modify anything.</p>
+
+<h2>Parameters</h2>
+
+<table class="tlDocTable">
+	<thead>
+		<tr>
+			<th>Name</th>
+			<th>Type</th>
+			<th>Description</th>
+			<th>Mandatory</th>
+			<th>Default</th>
+		</tr>
+	</thead>
+	<tbody>
+		<tr>
+			<td>definition</td>
+			<td>String</td>
+			<td>The definition of the module: one <code class="hljs inlineCode">module</code> element as in a model definition file.</td>
+			<td>yes</td>
+			<td> </td>
+		</tr>
+	</tbody>
+</table>
+
+<h2>Return value</h2>
+
+<p><strong>Type:</strong> Dictionary</p>
+
+<p>Maps the name of each class, enumeration and datatype of the new module to the type, in the order of their declaration.</p>
+
+<h2>Examples</h2>
+
+<h3>Months with their entries</h3>
+
+<pre><code>{
+    types = instantiateModule('
+      &lt;module name="my.report"&gt;
+        &lt;class name="Entry"&gt;
+          &lt;attributes&gt;
+            &lt;property name="name" type="tl.core:String"/&gt;
+          &lt;/attributes&gt;
+        &lt;/class&gt;
+        &lt;class name="Month"&gt;
+          &lt;annotations&gt;
+            &lt;i18n-key&gt;
+              &lt;value&gt;
+                &lt;en&gt;Month&lt;/en&gt;
+                &lt;de&gt;Monat&lt;/de&gt;
+              &lt;/value&gt;
+            &lt;/i18n-key&gt;
+            &lt;id-column value="name"/&gt;
+          &lt;/annotations&gt;
+          &lt;attributes&gt;
+            &lt;property name="name" type="tl.core:String"/&gt;
+            &lt;reference name="entries" type="Entry" multiple="true" ordered="true"&gt;
+              &lt;annotations&gt;
+                &lt;i18n-key&gt;
+                  &lt;value&gt;
+                    &lt;en&gt;Entries&lt;/en&gt;
+                    &lt;de&gt;Einträge&lt;/de&gt;
+                  &lt;/value&gt;
+                &lt;/i18n-key&gt;
+              &lt;/annotations&gt;
+            &lt;/reference&gt;
+          &lt;/attributes&gt;
+        &lt;/class&gt;
+      &lt;/module&gt;');
+    entry = $types["Entry"];
+    month = $types["Month"];
+    m = new($month, transient: true);
+    $m.set($month.attribute("name"), "2026-07");
+    $m.set($month.attribute("entries"), list("A", "B").map(n -&gt; {
+        e = new($entry, transient: true);
+        $e.set($entry.attribute("name"), $n);
+        $e;
+    }));
+    $m;
+}</code></pre>
+
+<p><strong>Output:</strong> A transient object labeled <code class="hljs inlineCode">2026-07</code> whose attribute <code class="hljs inlineCode">entries</code> (labeled <code class="hljs inlineCode">Entries</code>, in German <code class="hljs inlineCode">Einträge</code>) holds the transient objects <code class="hljs inlineCode">A</code> and <code class="hljs inlineCode">B</code>, in this order. A tree table can show them below the month, with the children function <code>m -> $m.get($m.type().attribute("entries"))</code>.</p>

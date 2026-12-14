@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 
+import com.top_logic.basic.col.Sink;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -18,6 +19,7 @@ import com.top_logic.model.annotate.util.ValueNormalizer;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
+import com.top_logic.model.util.Pointer;
 
 /**
  * {@link com.top_logic.layout.form.model.FieldModel} that reads and writes a single attribute of a
@@ -32,10 +34,17 @@ import com.top_logic.model.form.TracingScope;
  * <p>
  * A {@link TLStructuredTypePart#isDerived() derived} attribute follows the edits of the form it is
  * displayed in: while the form is edited, its value is computed in a {@link TracingScope} over the
- * form's overlays, and the attributes read by that computation are recorded. When the field of one of those attributes changes, the value is
- * computed again and {@link #followObject() taken} as the field's value and as the value it is
- * dirty against. A derived field is therefore never dirty, while its value change is announced to
- * its listeners like any other, so that fields depending on the derived attribute follow in turn.
+ * form's overlays, and the attributes read by that computation are recorded. When the field of one
+ * of those attributes changes, the value is computed again and
+ * {@link #takeComputedValue(Object) taken} as the field's value and as the value it is dirty
+ * against. A derived field is therefore never dirty, while its value change is announced to its
+ * listeners like any other, so that fields depending on the derived attribute follow in turn.
+ * </p>
+ *
+ * <p>
+ * The attributes read are reported to a {@link TracingScope} the value is read in as well. A
+ * control displaying the field observes them, to make the field follow a change stored to one of the
+ * objects read, see {@link #setRecomputation(Runnable)}.
  * </p>
  *
  * <p>
@@ -74,6 +83,8 @@ public class AttributeFieldModel extends BoundFieldModel {
 	private final FormControl.FieldChangeListener _dependencyListener = this::onFieldChanged;
 
 	private boolean _listening;
+
+	private Runnable _recomputation = () -> takeComputedValue(getValue());
 
 	private final TLObjectOverlay.ValueChangeListener _overlayListener = this::onOverlayValueChanged;
 
@@ -146,7 +157,8 @@ public class AttributeFieldModel extends BoundFieldModel {
 	 *
 	 * <p>
 	 * Reading a computed value records the attributes the computation reads, whose changes make
-	 * the field compute its value again.
+	 * the field compute its value again. They are reported to the {@link TracingScope} this method
+	 * is called in as well.
 	 * </p>
 	 */
 	@Override
@@ -157,8 +169,16 @@ public class AttributeFieldModel extends BoundFieldModel {
 			return readAttribute();
 		}
 		Set<TLStructuredTypePart> dependencies = new HashSet<>();
+		TracingScope outerScope = TracingScope.current();
+		Sink<Pointer> outerTrace = outerScope == null ? null : outerScope.getTrace();
+		Sink<Pointer> trace = pointer -> {
+			dependencies.add(pointer.attribute());
+			if (outerTrace != null) {
+				outerTrace.add(pointer);
+			}
+		};
 		Object value;
-		try (TracingScope scope = TracingScope.open(pointer -> dependencies.add(pointer.attribute()), overlays)) {
+		try (TracingScope scope = TracingScope.open(trace, overlays)) {
 			value = readAttribute();
 		}
 		_dependencies = dependencies;
@@ -223,7 +243,7 @@ public class AttributeFieldModel extends BoundFieldModel {
 	 * editable and therefore displays the fallback while there is no explicit value.
 	 * </p>
 	 */
-	private boolean isTraced() {
+	final boolean isTraced() {
 		return _part.isDerived() || (!isEditable() && FallbackPlaceholder.storage(_part) != null);
 	}
 
@@ -338,39 +358,76 @@ public class AttributeFieldModel extends BoundFieldModel {
 	 * Computes the value again when an attribute the last computation read has changed.
 	 */
 	private void onFieldChanged(TLStructuredTypePart changedPart) {
+		if (!_listening) {
+			// Disposed, notified from a snapshot of the listeners.
+			return;
+		}
 		if (changedPart == _part) {
 			// The own change of a derived field is no reason to compute it again.
 			return;
 		}
 		if (_dependencies.contains(changedPart)) {
-			if (_part.isDerived()) {
-				followObject();
-			} else {
-				followFallback();
-			}
+			_recomputation.run();
 		}
 	}
 
 	/**
-	 * Takes the value of an attribute with a fallback that the field displays after a change of a
-	 * value it depends on as the value of the field and the value it is dirty against.
+	 * Sets how the value is computed again when the field of an attribute it was computed from has
+	 * changed in the form.
 	 *
 	 * <p>
-	 * In contrast to {@link #followObject()}, a value written to the attribute of the bound overlay
-	 * is kept, since it may be the explicit value set by someone else.
+	 * By default, the field {@link #takeComputedValue(Object) takes} its {@link #getValue() value}
+	 * read anew. An observer of the computation has to run it itself, to learn what it reads.
 	 * </p>
+	 *
+	 * @param recomputation
+	 *        Computes the value and hands it to {@link #takeComputedValue(Object)}.
 	 */
-	private void followFallback() {
+	final void setRecomputation(Runnable recomputation) {
+		_recomputation = recomputation;
+	}
+
+	/**
+	 * Takes the value of a {@link #isTraced() traced} attribute, computed again after a change of a
+	 * value it depends on, as the value of the field and the value it is dirty against.
+	 *
+	 * <p>
+	 * A derived attribute the user has edited is left to {@link #followObject()}, which keeps the
+	 * input. The value written to an attribute with a fallback is part of the computed value, since
+	 * it may be the explicit value set by someone else.
+	 * </p>
+	 *
+	 * <p>
+	 * The value is taken over like a stored one, so it does not reveal the errors of the field, see
+	 * {@link #revealUnlessStoredValue()}.
+	 * </p>
+	 *
+	 * @param value
+	 *        The current {@link #getValue() value} of the attribute.
+	 */
+	final void takeComputedValue(Object value) {
 		if (isObjectDeleted()) {
 			return;
 		}
+		if (_part.isDerived() && isEdited()) {
+			followObject();
+			return;
+		}
 		Object shownValue = getCachedValue();
-		Object value = readValue();
 		setDefaultValue(value);
 		if (!Objects.equals(shownValue, value)) {
 			setValueInternal(value);
 			fireStoredValue(shownValue, value);
 		}
+	}
+
+	/**
+	 * Whether the field holds an input of the user, be it one that was rejected or one that was
+	 * taken back.
+	 */
+	private boolean isEdited() {
+		return isDirty() || getInputError() != null
+			|| (_object instanceof TLObjectOverlay overlay && overlay.isChanged(_part));
 	}
 
 	@Override

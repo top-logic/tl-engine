@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestViewComputedField">
+			<types>
+				<class name="Order">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="parts"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						/>
+						<reference name="mainPart"
+							kind="forwards"
+							type="Part"
+						/>
+						<property name="amounts"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<implementation class="com.top_logic.layout.view.form.TestComputedFieldFollowsCommits$Amounts"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="headline"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[order -> $order.get(`TestViewComputedField:Order#name`) + ": " + $order.get(`TestViewComputedField:Order#amounts`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="mainAmount"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[order -> $order.get(`TestViewComputedField:Order#mainPart`).get(`TestViewComputedField:Part#amount`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="offerStored"
+							type="tl.core:String"
+						/>
+						<property name="offer"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="amounts"
+										storage-attribute="offerStored"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="Part">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="amount"
+							type="tl.core:String"
+						/>
+						<property name="note"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

@@ -625,6 +625,18 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
+	 * The {@link ModelScope} the changes of the model are observed in, also by the fields of this
+	 * form.
+	 *
+	 * @return {@code null} for a form built outside a browser window and for a disposed one.
+	 *
+	 * @see #setModelScope(ModelScope)
+	 */
+	public ModelScope getModelScope() {
+		return _modelScope;
+	}
+
+	/**
 	 * Starts observing the current object, and catches up with the changes it missed when this
 	 * control resumes.
 	 *

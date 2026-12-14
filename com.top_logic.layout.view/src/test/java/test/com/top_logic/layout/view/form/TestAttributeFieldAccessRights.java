@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.form;
 
 import junit.framework.Test;
 
+import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
@@ -28,6 +29,7 @@ import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.impl.TransientObjectFactory;
@@ -56,6 +58,9 @@ public class TestAttributeFieldAccessRights extends AbstractModelAccessTest {
 
 	/** The {@link #BUDGET} of {@link #_project}. */
 	private static final String BUDGET_VALUE = "budget-of-project";
+
+	/** Name of the {@link #STEP} attribute computed from its {@link #NAME}. */
+	private static final String SUMMARY = "summary";
 
 	/** The {@link #BUDGET} of {@link #_own}. */
 	private static final String OWN_BUDGET_VALUE = "budget-of-own";
@@ -161,6 +166,35 @@ public class TestAttributeFieldAccessRights extends AbstractModelAccessTest {
 		input.set(_own);
 		assertTrue(chrome().isVisible());
 		assertEquals(OWN_BUDGET_VALUE, inputState(FieldState.VALUE__PROP));
+	}
+
+	/**
+	 * A commit changing a computed value together with the right to read it hides the field instead
+	 * of showing the changed value, also while the form is edited.
+	 */
+	public void testReadLostWithChangeOfComputedValue() {
+		TLObject step = newPart(_project, STEPS, STEP);
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		becomeUser(_responsible);
+		createField(step, SUMMARY);
+		_form.setModelScope(scope);
+		chrome().attach();
+		assertTrue(_form.enterEditMode());
+		assertTrue(chrome().isVisible());
+		assertEquals(STEP, inputState(FieldState.VALUE__PROP));
+
+		String renamed = "renamed-step";
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			step.tUpdateByName(NAME, renamed);
+			_project.tUpdateByName(RESPONSIBLE, _outsider);
+			tx.commit();
+		}
+		scope.synthesizeModelEvents();
+
+		assertHiddenWithout(renamed);
+		_form.executeCancel();
+		_form.cleanupTree();
+		chrome().cleanupTree();
 	}
 
 	/**

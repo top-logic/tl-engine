@@ -65,7 +65,8 @@ public class TestingRoleRuleContributor implements RoleRuleContributor {
 
 	/**
 	 * Sets an action that the next call to {@link #getRoleRules()} runs in its thread before it
-	 * delivers the rules. Further calls do not run it.
+	 * delivers the rules. Further calls do not run it. The call delivers the rules set before it
+	 * started, even if the action or another thread sets other rules meanwhile.
 	 *
 	 * @param action
 	 *        The action to run, <code>null</code> to remove an action that was not run.
@@ -77,11 +78,12 @@ public class TestingRoleRuleContributor implements RoleRuleContributor {
 	@Override
 	public Collection<? extends RoleRuleConfig> getRoleRules() {
 		REQUESTS.incrementAndGet();
+		List<RoleRuleConfig> rules = _rules;
 		Runnable action = ON_NEXT_REQUEST.getAndSet(null);
 		if (action != null) {
 			action.run();
 		}
-		return _rules;
+		return rules;
 	}
 
 }

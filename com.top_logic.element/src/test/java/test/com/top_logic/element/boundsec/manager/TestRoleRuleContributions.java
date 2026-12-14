@@ -253,16 +253,11 @@ public class TestRoleRuleContributions extends BasicTestCase {
 	public void testStopOfInactiveAccessManagerWaitsForRunningRefresh() throws Exception {
 		load(rule(RULE_A, GROUP_A, "a"));
 		StorageAccessManager active = accessManager();
-		StorageAccessManager[] inactive = { null };
-		try {
-			inSystemContext(() -> inactive[0] = LoadedRulesAccess.startInactive());
-		} finally {
-			// Each access manager registers itself under the same name.
-			ReloadableManager.getInstance().addReloadable(active);
-		}
+		StorageAccessManager inactive = createInactive();
+		inSystemContext(() -> LoadedRulesAccess.start(inactive));
 
-		assertStopWaitsForRefresh(inactive[0], () -> {
-			inSystemContext(() -> LoadedRulesAccess.stop(inactive[0]));
+		assertStopWaitsForRefresh(inactive, () -> {
+			inSystemContext(() -> LoadedRulesAccess.stop(inactive));
 			return null;
 		}, () -> {
 			// Nothing else to check.
@@ -271,6 +266,109 @@ public class TestRoleRuleContributions extends BasicTestCase {
 		assertSame(active, accessManager());
 		assertTrue("Active access manager accepts no requests.",
 			active.refreshRoleRules().get(60, TimeUnit.SECONDS));
+	}
+
+	/**
+	 * While the access manager starts and has already read the rules, another thread changes a rule,
+	 * commits and requests a refresh: the changed rule is loaded after the startup.
+	 */
+	public void testRefreshRequestedDuringStartup() throws Exception {
+		assertLoadedAfterStartup(() -> {
+			Future<Boolean> refresh = accessManager().refreshRoleRules();
+			assertSame("Requests during the startup must share one load.", refresh,
+				accessManager().refreshRoleRules());
+			return refresh;
+		});
+	}
+
+	/**
+	 * Same as {@link #testRefreshRequestedDuringStartup()}, but another cluster node has loaded the
+	 * changed rules.
+	 */
+	public void testLoadOfAnotherNodeDuringStartup() throws Exception {
+		assertLoadedAfterStartup(LoadedRulesAccess::announceLoadOfAnotherNode);
+	}
+
+	private void assertLoadedAfterStartup(Callable<Future<Boolean>> request) throws Exception {
+		load(rule(RULE_A, GROUP_A, "a"));
+		StorageAccessManager before = accessManager();
+		CountDownLatch loading = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		TestingRoleRuleContributor.onNextRequest(() -> {
+			loading.countDown();
+			try {
+				release.await(60, TimeUnit.SECONDS);
+			} catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+			}
+		});
+
+		CollectingLogListener errors = new CollectingLogListener(Set.of(Level.ERROR, Level.FATAL), true);
+		ExecutorService thread = Executors.newSingleThreadExecutor();
+		try {
+			Future<Void> restart = thread.submit(() -> {
+				ModuleUtil.INSTANCE.restart(AccessManager.Module.INSTANCE);
+				return null;
+			});
+			assertTrue("Startup does not load the rules.", loading.await(60, TimeUnit.SECONDS));
+			assertNotSame(before, accessManager());
+
+			TestingRoleRuleContributor.setRules(List.of(rule(RULE_A, GROUP_B, "a2")));
+			createObject();
+			Future<Boolean> refresh = request.call();
+			assertFalse("Request completed during the startup.", refresh.isDone());
+
+			release.countDown();
+			restart.get(60, TimeUnit.SECONDS);
+			assertTrue("Rules not loaded after the startup.", refresh.get(60, TimeUnit.SECONDS));
+		} finally {
+			release.countDown();
+			thread.shutdown();
+			errors.deactivate();
+		}
+		assertNoErrors(errors);
+		assertTrue("Changed rule not computed.", CountingGroupPath.count("a2") > 0);
+		assertEntries(Map.of(number(RULE_A), GROUP_B));
+	}
+
+	/**
+	 * A refresh requested during a startup that fails is completed without loading the rules.
+	 */
+	public void testRefreshRequestedDuringFailingStartup() throws Exception {
+		StorageAccessManager inactive = createInactive();
+		List<Future<Boolean>> refreshes = new ArrayList<>();
+		Error failure = new Error("Expected failure of the startup.");
+		TestingRoleRuleContributor.onNextRequest(() -> {
+			refreshes.add(inactive.refreshRoleRules());
+			throw failure;
+		});
+		try {
+			inSystemContext(() -> LoadedRulesAccess.start(inactive));
+			fail("Startup must fail.");
+		} catch (Error ex) {
+			assertSame(failure, ex);
+		}
+		assertEquals(1, refreshes.size());
+		assertNotLoaded(refreshes.get(0));
+		assertNotLoaded(inactive.refreshRoleRules());
+	}
+
+	/**
+	 * Creates an access manager that is not the active service.
+	 */
+	private static StorageAccessManager createInactive() {
+		StorageAccessManager active = accessManager();
+		try {
+			return LoadedRulesAccess.createInactive();
+		} finally {
+			// Each access manager registers itself under the same name.
+			ReloadableManager.getInstance().addReloadable(active);
+		}
+	}
+
+	private static void assertNoErrors(CollectingLogListener errors) {
+		assertEquals("Errors logged.", List.of(),
+			errors.getLogEntries().stream().map(LogEntry::getMessage).toList());
 	}
 
 	/**
@@ -322,8 +420,7 @@ public class TestRoleRuleContributions extends BasicTestCase {
 			thread.shutdown();
 			errors.deactivate();
 		}
-		assertEquals("Errors logged.", List.of(),
-			errors.getLogEntries().stream().map(LogEntry::getMessage).toList());
+		assertNoErrors(errors);
 	}
 
 	private static void assertNotLoaded(Future<Boolean> refresh) throws Exception {

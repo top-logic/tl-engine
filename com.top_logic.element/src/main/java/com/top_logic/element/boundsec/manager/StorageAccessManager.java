@@ -668,19 +668,10 @@ public class StorageAccessManager extends ElementAccessManager {
 	}
 
 	@Override
-	protected void startUp() {
-		super.startUp();
-		boolean started = false;
-		try {
-			securityStorage.startUp(this);
-			securityUpdateManager.startUp(this, securityStorage);
-			started = true;
-		} finally {
-			if (!started) {
-				// A service whose startup failed is not shut down.
-				stopRefresh();
-			}
-		}
+	void startStorage() {
+		super.startStorage();
+		securityStorage.startUp(this);
+		securityUpdateManager.startUp(this, securityStorage);
 	}
 
 	@Override

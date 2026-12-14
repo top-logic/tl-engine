@@ -6,6 +6,7 @@
 package com.top_logic.element.boundsec.manager;
 
 import java.sql.SQLException;
+import java.util.concurrent.Future;
 
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.db.schema.properties.DBProperties;
@@ -89,20 +90,34 @@ public final class LoadedRulesAccess {
 	}
 
 	/**
-	 * Starts another access manager with the configuration of the active one, without making it the
+	 * Creates another access manager with the configuration of the active one, without making it the
 	 * active service.
 	 *
-	 * @see #stop(StorageAccessManager)
+	 * @see #start(StorageAccessManager)
 	 */
-	public static StorageAccessManager startInactive() {
-		StorageAccessManager result =
-			(StorageAccessManager) TypedConfigUtil.createInstance(accessManager().getConfig());
-		result.startUp();
-		return result;
+	public static StorageAccessManager createInactive() {
+		return (StorageAccessManager) TypedConfigUtil.createInstance(accessManager().getConfig());
 	}
 
 	/**
-	 * Stops an access manager started with {@link #startInactive()}.
+	 * Starts an access manager created with {@link #createInactive()}.
+	 *
+	 * @see #stop(StorageAccessManager)
+	 */
+	public static void start(StorageAccessManager accessManager) {
+		accessManager.startUp();
+	}
+
+	/**
+	 * Lets the active access manager react as if another cluster node had announced a load of the
+	 * role rules.
+	 */
+	public static Future<Boolean> announceLoadOfAnotherNode() {
+		return accessManager().scheduleFollowUp();
+	}
+
+	/**
+	 * Stops an access manager started with {@link #start(StorageAccessManager)}.
 	 */
 	public static void stop(StorageAccessManager accessManager) {
 		accessManager.shutDown();

@@ -2500,4 +2500,96 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(sentOf(sent, CMD_CREATE_SLOT)).toEqual([[CMD_CREATE_SLOT, { start: at(2, 11), end: at(2, 12), allDay: false, title: '' }]]);
     });
   });
+
+  describe('the roll of the time grid', () => {
+    const HOUR_HEIGHT = 44;
+    const HEIGHT = 600;
+
+    // jsdom lays nothing out: the scrolling part has the height a browser would give it.
+    beforeEach(() => {
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => HEIGHT });
+    });
+    afterEach(() => {
+      delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+    });
+
+    function scroller() {
+      return root().querySelector<HTMLElement>('.tl-calendar__scroll')!;
+    }
+
+    it('opens on a third of its height above the line of now where today is shown', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+
+    it('opens on the start of the working day where today is not shown, on an earlier event if there is one', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', [], { rangeStart: at(7), rangeEnd: at(14) }));
+      await settle();
+      expect(scroller().scrollTop).toBe(8 * HOUR_HEIGHT);
+
+      cleanup();
+      mountAdapter(TLCalendar, calendar('WEEK', [event('early', at(8, 7), at(8, 8))], { rangeStart: at(7), rangeEnd: at(14) }));
+      await settle();
+      expect(scroller().scrollTop).toBe(7 * HOUR_HEIGHT);
+    });
+
+    it('rolls where the view changes to another time grid', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      scroller().scrollTop = 100;
+
+      patchState({ granularity: 'DAY', rangeStart: at(2), rangeEnd: at(3) });
+      await settle();
+
+      expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+
+    it('does not roll when paging, and rolls after "Today" once the grid shows today again', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      scroller().scrollTop = 100;
+
+      patchState({ rangeStart: at(7), rangeEnd: at(14) });
+      await settle();
+      expect(scroller().scrollTop).toBe(100);
+
+      await userEvent.click(screen.getByRole('button', { name: 'js.calendar.today' }));
+      await settle();
+      expect(scroller().scrollTop).toBe(100);
+
+      patchState({ rangeStart: at(0), rangeEnd: at(7) });
+      await settle();
+      expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+
+    it('rolls again after "Today" where today is shown already', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      scroller().scrollTop = 100;
+
+      await userEvent.click(screen.getByRole('button', { name: 'js.calendar.today' }));
+      await settle();
+
+      expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+
+    it('rolls to the hour of the field of a new event that is out of sight', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      scroller().scrollTop = 0;
+
+      await userEvent.click(screen.getByRole('button', { name: 'js.calendar.newEvent' }));
+      await settle();
+
+      expect(scroller().scrollTop).toBe(15 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+  });
 });

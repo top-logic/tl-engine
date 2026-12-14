@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, useI18N, startPointerDrag, rootClassName, stateAttr, tooltipProps, usePart,
   useStandaloneKeyboardScope, categoryOf, textOn, isInteractiveWithin, isCompositionKey, ICON_PREVIOUS, ICON_NEXT, ICON_ADD,
-  useScrollStrip,
+  useScrollStrip, useElementHeight,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { useRovingFocus } from './useRovingFocus';
@@ -333,8 +333,9 @@ const Toolbar: React.FC<{
   i18n: Record<string, string>;
   editable: boolean;
   send: Ctx['send'];
+  onToday: () => void;
   onNew: () => void;
-}> = ({ title, granularity, i18n, editable, send, onNew }) => {
+}> = ({ title, granularity, i18n, editable, send, onToday, onNew }) => {
   const Button = usePart('Button');
   return (
     <div className="tl-toolbar tl-calendar__toolbar" role="toolbar" aria-label={i18n['js.calendar.toolbar']}>
@@ -343,7 +344,10 @@ const Toolbar: React.FC<{
           label={i18n['js.calendar.today']}
           display="label-only"
           appearance="ghost"
-          onClick={() => send('navigate', { direction: 'TODAY' })}
+          onClick={() => {
+            send('navigate', { direction: 'TODAY' });
+            onToday();
+          }}
         />
         <Button
           label={i18n['js.calendar.previous']}
@@ -585,12 +589,14 @@ const TimeGrid: React.FC<{
   ctx: Ctx;
   rangeStart: number;
   granularity: Granularity;
+  todayTick: number;
   wantNew: boolean;
   onNewDone: () => void;
 }> = ({
   ctx,
   rangeStart,
   granularity,
+  todayTick,
   wantNew,
   onNewDone,
 }) => {
@@ -621,12 +627,36 @@ const TimeGrid: React.FC<{
     if (day !== undefined) {
       const start = newEventStart(day, clock, dayStartHour);
       create.open({ start, end: start + MS_HOUR, allDay: false });
+      const scroll = scrollRef.current;
+      const top = (minutesOfDay(start) / 60) * HOUR_HEIGHT;
+      // Rolled only where the hour is out of sight.
+      if (!scroll || scroll.clientHeight === 0 || top < scroll.scrollTop
+        || top + HOUR_HEIGHT > scroll.scrollTop + scroll.clientHeight) {
+        scrollToMinute(minutesOfDay(start), 1 / 3);
+      }
     }
     onNewDone();
   }, [wantNew]);
 
   const colsRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Rolls the grid so that the given minute of the day lies at the given share of its height from the top. Where the
+  // grid has no height yet, the wish waits for it.
+  const height = useElementHeight(scrollRef);
+  const wish = useRef<{ min: number; share: number } | null>(null);
+  const applyWish = () => {
+    const scroll = scrollRef.current;
+    if (scroll && wish.current && scroll.clientHeight > 0) {
+      scroll.scrollTop = Math.max(0, (wish.current.min / 60) * HOUR_HEIGHT - wish.current.share * scroll.clientHeight);
+      wish.current = null;
+    }
+  };
+  const scrollToMinute = (min: number, share: number) => {
+    wish.current = { min, share };
+    applyWish();
+  };
+  useLayoutEffect(applyWish, [height]);
   const timedListRef = useRef<HTMLDivElement>(null);
   const allDayListRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<TimeDrag | null>(null);
@@ -798,6 +828,26 @@ const TimeGrid: React.FC<{
   const allDayByDay = useMemo(() => {
     return days.map((day) => displayEvents.filter((ev) => ev.allDay && ev.start < day + MS_DAY && ev.end > day));
   }, [days, displayEvents]);
+
+  // Rolls to now where today is shown, else to the start of the working day or to the first event if that is earlier:
+  // when the grid opens, when the view changes and - where today is shown - after "Today", not when paging.
+  const handledTick = useRef(todayTick);
+  const handledGranularity = useRef<Granularity | null>(null);
+  useLayoutEffect(() => {
+    const clock = Date.now();
+    const todayShown = days.some((d) => isSameDay(d, clock));
+    if ((handledTick.current === todayTick || !todayShown) && handledGranularity.current === granularity) {
+      return;
+    }
+    handledTick.current = todayTick;
+    handledGranularity.current = granularity;
+    if (todayShown) {
+      scrollToMinute(minutesOfDay(clock), 1 / 3);
+    } else {
+      const first = timedByDay.flat().reduce((min, p) => Math.min(min, p.topMin), dayStartHour * 60);
+      scrollToMinute(first, 0);
+    }
+  }, [todayTick, rangeStart, granularity]);
 
   // Each list box holds its events day after day, a day's in the order of time (layoutDay): the
   // order the arrows follow.
@@ -1406,6 +1456,8 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
 
   // The "+" was pressed and the grid has not opened the field yet; a year first has to go to the month.
   const [wantNew, setWantNew] = useState(false);
+  // Counts the presses of "Today": a time grid showing today rolls to now for each.
+  const [todayTick, setTodayTick] = useState(0);
   const onNewDone = useCallback(() => setWantNew(false), []);
   // Children first: a month the "+" of the year brought in has taken the wish before it is dropped here.
   useEffect(() => setWantNew(false), [rangeStart, granularity]);
@@ -1474,6 +1526,7 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
         i18n={i18n}
         editable={ctx.editable}
         send={send}
+        onToday={() => setTodayTick((n) => n + 1)}
         onNew={onNew}
       />
       <div className="tl-calendar__body">
@@ -1493,6 +1546,7 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
             ctx={ctx}
             rangeStart={rangeStart}
             granularity={granularity}
+            todayTick={todayTick}
             wantNew={wantNew}
             onNewDone={onNewDone}
           />

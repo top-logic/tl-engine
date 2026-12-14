@@ -130,7 +130,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * its subject, so the first message was not sent and no conversation was created.
 	 *
 	 * @en You cannot start a conversation here.
-	 * @de Sie können hier keine Unterhaltung beginnen.
+	 * @de Hier kannst du keine Unterhaltung beginnen.
 	 */
 	public static ResKey ERROR_NEW_CONVERSATION_NOT_WRITABLE;
 

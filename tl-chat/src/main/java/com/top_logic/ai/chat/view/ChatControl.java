@@ -65,6 +65,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -800,7 +801,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			TLObject subject = _binding.subject();
 			ChatSubjectFactory factory = subject == null ? _binding.subjectFactory() : null;
 			// What refuses the first message without the chat is asked before the chat exists, so that
-			// a refused first message leaves nothing behind.
+			// a refused first message leaves nothing behind. A subject the factory would create does not
+			// exist yet: whether the conversation may be begun is asked without one.
+			if (newConversationRefusal() != null) {
+				return status(STATUS_FORBIDDEN)
+					.setReason(Resources.getInstance().getString(I18NConstants.ERROR_NEW_CONVERSATION_NOT_WRITABLE));
+			}
 			BackendFeatures features = newChatFeatures(subject, factory);
 			ChatSendReply refusal = firstSendRefusal(tracker, person, features,
 				runOptions(args, blankToNull(stringArg(args, ARG_EFFORT))), attached, spendReading);
@@ -1074,7 +1080,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		String id = stringArg(args, ARG_ATTACHMENT_ID);
 		String sessionId = blankToNull(stringArg(args, ARG_SESSION_ID));
 		Person person = actingPerson();
-		if (id == null || person == null || writeRefusal(sessionId, person) != null) {
+		if (id == null || person == null || changeRefusal(sessionId, person) != null) {
 			return;
 		}
 		_binding.attachments(sessionId).remove(id);
@@ -1370,19 +1376,19 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * <p>
 	 * The files are attached in the chat session the form part {@link #UPLOAD_SESSION_PART} names -
 	 * in the conversation the next send creates when it names none - and only when the account may
-	 * write that session. A file the message cannot carry - of a type, a size or one file more than
-	 * the {@link AttachmentPolicy} of that chat's answerer allows, see
-	 * {@link #attachmentPolicy(String, Person)} - is not attached; the {@link AttachmentUploadReply}
-	 * says why, one sentence per file. The files attached are in this
-	 * control's state ({@link #STATE_DRAFT_ATTACHMENTS}), and in that of every other displayed chat
-	 * control of the conversation.
+	 * write that session, or begin that conversation ({@link #changeRefusal(String, Person)}). A file
+	 * the message cannot carry - of a type, a size or one file more than the {@link AttachmentPolicy}
+	 * of that chat's answerer allows, see {@link #attachmentPolicy(String, Person)} - is not
+	 * attached; the {@link AttachmentUploadReply} says why, one sentence per file. The files attached
+	 * are in this control's state ({@link #STATE_DRAFT_ATTACHMENTS}), and in that of every other
+	 * displayed chat control of the conversation.
 	 * </p>
 	 */
 	@Override
 	public AttachmentUploadReply handleUpload(DisplayContext context, Collection<jakarta.servlet.http.Part> parts) {
 		Person person = actingPerson();
 		String sessionId = blankToNull(uploadSession(parts));
-		if (person == null || writeRefusal(sessionId, person) != null) {
+		if (person == null || changeRefusal(sessionId, person) != null) {
 			return null;
 		}
 		ChatAttachments attachments = _binding.attachments(sessionId);
@@ -1628,26 +1634,60 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
-	 * Whether the given session may be written in this control, apart from the rights of the acting
-	 * account.
+	 * Whether the given conversation may be written in this control, apart from the rights of the
+	 * acting account.
 	 *
 	 * <p>
-	 * The rights are decided by the model-based security; this narrows them for reasons that are
-	 * none of the rights, e.g. a conversation about an object that has been archived. A control
-	 * that offers no such setting writes every session the account may write.
+	 * For an existing session, the rights are decided by the model-based security; this narrows them
+	 * for reasons that are none of the rights, e.g. a conversation about an object that has been
+	 * archived. For a new conversation, it decides whether the account may begin one about the given
+	 * subject. A control that offers no such setting writes every session the account may write and
+	 * begins every new conversation.
 	 * </p>
 	 *
 	 * @param session
-	 *        The session; never <code>null</code>.
+	 *        The session; <code>null</code> for a new conversation.
+	 * @param subject
+	 *        What the conversation is about: the subject of the session, for a new conversation the
+	 *        object it would be created about; <code>null</code> for none.
 	 */
-	protected boolean isWritable(TLObject session) {
+	protected boolean isWritable(TLObject session, TLObject subject) {
 		return true;
 	}
 
 	/**
+	 * Whether the given existing session may be written in this control, apart from the rights of the
+	 * acting account, see {@link #isWritable(TLObject, TLObject)}.
+	 */
+	private boolean isWritable(TLObject session) {
+		return isWritable(session, subjectOf(session));
+	}
+
+	/**
+	 * The object the given session is about, <code>null</code> for none.
+	 */
+	private static TLObject subjectOf(TLObject session) {
+		return session instanceof AgentSession agentSession ? agentSession.getSubject() : null;
+	}
+
+	/**
+	 * What a command that changes the conversation the next send creates answers,
+	 * <code>null</code> when it may go ahead.
+	 *
+	 * <p>
+	 * {@link #STATUS_FORBIDDEN} when the conversation may not be
+	 * {@link #isWritable(TLObject, TLObject) begun} here about the object the chat offers as its
+	 * subject ({@link ChatViewBinding#subject()}).
+	 * </p>
+	 */
+	private String newConversationRefusal() {
+		return isWritable(null, _binding.subject()) ? null : STATUS_FORBIDDEN;
+	}
+
+	/**
 	 * Whether the given account may change the given session in this control: it has
-	 * {@link SimpleBoundCommandGroup#WRITE} on it and the session {@link #isWritable(TLObject) is
-	 * writable} here.
+	 * {@link SimpleBoundCommandGroup#WRITE} on it and the session {@link #isWritable(TLObject, TLObject)
+	 * is writable} here.
 	 */
 	protected final boolean mayWrite(Person person, TLObject session) {
 		return ChatHistoryService.isAllowed(person, session, SimpleBoundCommandGroup.WRITE) && isWritable(session);
@@ -1660,7 +1700,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * {@link #STATUS_NOT_FOUND} for a chat the account may not even read, exactly as for an id that
 	 * names nothing, so that the answer says nothing about which ids exist; {@link #STATUS_FORBIDDEN}
 	 * for a chat it may read but not {@link #mayWrite(Person, TLObject) write} here. A command that
-	 * names no chat - a new conversation - may go ahead.
+	 * names no chat may go ahead; whether the conversation the next send creates may be changed is
+	 * {@link #newConversationRefusal()}.
 	 * </p>
 	 *
 	 * @param sessionId
@@ -1682,7 +1723,23 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		return STATUS_NOT_FOUND;
 	}
 
-	/** Whether the given session, if there is one, may be written in this control. */
+	/**
+	 * What a command that changes the given chat, or the conversation the next send creates, answers;
+	 * <code>null</code> when it may go ahead.
+	 *
+	 * @param sessionId
+	 *        The chat the command changes, <code>null</code> for the conversation the next send
+	 *        creates.
+	 * @param person
+	 *        The acting account.
+	 * @see #writeRefusal(String, Person)
+	 * @see #newConversationRefusal()
+	 */
+	private String changeRefusal(String sessionId, Person person) {
+		return sessionId == null ? newConversationRefusal() : writeRefusal(sessionId, person);
+	}
+
+	/** Whether the given existing session, if there is one, may be written in this control. */
 	private boolean isWritable(String sessionId) {
 		TLObject session = sessionId == null ? null : ChatHistoryService.findAnySessionById(sessionId);
 		return session == null || isWritable(session);

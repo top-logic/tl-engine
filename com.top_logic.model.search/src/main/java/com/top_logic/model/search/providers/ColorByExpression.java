@@ -56,6 +56,11 @@ public class ColorByExpression extends AbstractConfiguredInstance<ColorByExpress
 		 * <code>category-1</code> to <code>category-8</code>. For any other result, and for
 		 * <code>null</code>, the object is displayed without a color.
 		 * </p>
+		 * 
+		 * <p>
+		 * Like the label of an object, its color is computed without the access rights of the
+		 * current user, so that a user sees the color of an object the user may only discover.
+		 * </p>
 		 */
 		@Name(COLOR)
 		@Mandatory
@@ -78,6 +83,9 @@ public class ColorByExpression extends AbstractConfiguredInstance<ColorByExpress
 		super(context, config);
 
 		_colorExpr = QueryExecutor.compile(config.getColor());
+		// The color belongs to the representation of the object like its label (Discover, R1/R12
+		// of the Discover specification) and is computed unsecured.
+		_colorExpr.disableSecurity();
 	}
 
 	/**

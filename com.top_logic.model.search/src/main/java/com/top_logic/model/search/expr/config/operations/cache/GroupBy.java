@@ -17,6 +17,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
@@ -28,6 +29,12 @@ import com.top_logic.model.search.expr.config.operations.MethodBuilder;
  * <p>
  * The result is a {@link Map} with keys computed be the key lookup function and lists as values
  * containing objects with the same key.
+ * </p>
+ * 
+ * <p>
+ * An element whose key computation reads a value the user must not read ({@link ReadDenied}) is
+ * dropped. The mapping function is applied to a whole group and does not catch the signal: a
+ * mapping function reading a denied value aborts the evaluation.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -58,7 +65,13 @@ public class GroupBy extends GenericMethod {
 
 		Map<Object, List<Object>> result = new LinkedHashMap<>();
 		for (Object obj : source) {
-			Object key = fun.eval(definitions, obj);
+			Object key;
+			try {
+				key = fun.eval(definitions, obj);
+			} catch (ReadDenied ex) {
+				// The key depends on a value the user must not read.
+				continue;
+			}
 			List<Object> values = result.get(key);
 			if (values == null) {
 				values = new ArrayList<>();

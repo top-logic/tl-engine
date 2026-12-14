@@ -17,6 +17,7 @@ import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.channel.ChannelBindingConfig;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.element.ContentControls;
@@ -111,7 +112,8 @@ public class DynamicViewControl extends ReactControl {
 		if (_disposed) {
 			return;
 		}
-		Object view = _view.get();
+		// A denied read shows no view, see InputScript.valueOrNone(...).
+		Object view = InputScript.valueOrNone(_view);
 		if (_current != null && isShown(view)) {
 			// The same configuration is shown; its content updates itself from its channels.
 			return;

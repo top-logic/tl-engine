@@ -800,7 +800,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 				applyCssClass();
 
 				// Reveal validation errors after user interaction.
-				_model.setRevealed(true);
+				_model.revealUnlessStoredValue();
 
 				// Trigger constraint validation.
 				FormValidationModel validationModel = _formControl.getValidationModel();

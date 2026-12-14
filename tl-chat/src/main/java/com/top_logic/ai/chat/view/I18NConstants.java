@@ -126,6 +126,15 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_SUBJECT_NOT_OF_TYPE__TYPE;
 
 	/**
+	 * The {@code writable} function of a {@code <chat-conversation>} refuses a new conversation about
+	 * its subject, so the first message was not sent and no conversation was created.
+	 *
+	 * @en You cannot start a conversation here.
+	 * @de Hier kannst du keine Unterhaltung beginnen.
+	 */
+	public static ResKey ERROR_NEW_CONVERSATION_NOT_WRITABLE;
+
+	/**
 	 * A {@code <chat>} holds a number of elements other than one; it only names the conversation of
 	 * its content and lays nothing out.
 	 *

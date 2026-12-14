@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -42,6 +43,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.credential.ChainSecretStore;
 import com.top_logic.basic.credential.DirectorySecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
+import com.top_logic.basic.credential.EnvironmentOrDirectorySecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.I18NConstants;
 import com.top_logic.basic.credential.NamedSecretSource;
@@ -402,7 +404,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 
 		SecretStoreService.Config engineOnly =
 			serviceConfig(Collections.singletonList(FileManager.getInstance().getData(ENGINE_CONFIG)));
-		assertTrue("Engine store: " + engineOnly.getStore(), engineOnly.getStore() instanceof EnvironmentSecretStore.Config);
+		assertTrue("Engine store: " + engineOnly.getStore(), engineOnly.getStore() instanceof EnvironmentOrDirectorySecretStore.Config);
 
 		BinaryContent base = fragment("base.config.xml",
 			"<store class='" + EnvironmentSecretStore.class.getName() + "'/>"
@@ -428,6 +430,74 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		assertEquals("from-directory", named(SECRET).getSecret());
 		assertEquals("from-base", named("base_secret").getSecret());
 		assertEquals("from-overlay", named("overlay_secret").getSecret());
+	}
+
+	/**
+	 * A {@link ChainSecretStore} configured by an installation replaces the store of the engine, no
+	 * store of the engine is left in the chain.
+	 */
+	public void testOverlayChainReplacesEngineStore() throws ConfigurationException, IOException {
+		BinaryContent overlay = fragment("overlay.config.xml",
+			"<store class='" + ChainSecretStore.class.getName() + "'><stores>"
+				+ "<" + DirectorySecretStore.Config.TAG_NAME + " directory='" + _dir + "'/>"
+				+ "<" + EnvironmentSecretStore.Config.TAG_NAME + "/>"
+				+ "</stores></store>");
+
+		SecretStoreService.Config merged =
+			serviceConfig(Arrays.asList(FileManager.getInstance().getData(ENGINE_CONFIG), overlay));
+
+		List<PolymorphicConfiguration<? extends SecretStore>> stores =
+			((ChainSecretStore.Config) merged.getStore()).getStores();
+		assertEquals(2, stores.size());
+		assertTrue(stores.get(0) instanceof DirectorySecretStore.Config);
+		assertTrue(stores.get(1) instanceof EnvironmentSecretStore.Config);
+	}
+
+	/**
+	 * Without a directory, the {@link EnvironmentOrDirectorySecretStore} reads only variables and is
+	 * not writable.
+	 */
+	public void testEnvironmentOrDirectoryWithoutDirectory() throws Exception {
+		install("<store class='" + EnvironmentOrDirectorySecretStore.class.getName() + "' directory='' prefix='"
+			+ PREFIX + "'/>");
+
+		assertFailure(I18NConstants.ERROR_SECRET_VARIABLE_UNDEFINED__NAME.fill(PREFIX + SECRET), named(SECRET));
+		System.setProperty(PREFIX + SECRET, "from-env");
+		assertEquals("from-env", named(SECRET).getSecret());
+		assertNull(SecretStoreService.writableSecretStore());
+	}
+
+	/**
+	 * With a directory, the {@link EnvironmentOrDirectorySecretStore} reads the variable first, then
+	 * the file, and writes secrets for which there is no variable to the directory.
+	 */
+	public void testEnvironmentOrDirectory() throws Exception {
+		install("<store class='" + EnvironmentOrDirectorySecretStore.class.getName() + "' directory='" + _dir
+			+ "' prefix='" + PREFIX + "'/>");
+
+		assertTrue(SecretStoreService.canStoreSecret(SECRET));
+		SecretStoreService.storeSecret(SECRET, "written");
+		assertEquals("written", Files.readString(_dir.resolve(PREFIX + SECRET)));
+		assertEquals("written", named(SECRET).getSecret());
+
+		System.setProperty(PREFIX + SECRET, "from-env");
+		assertEquals("from-env", named(SECRET).getSecret());
+		assertFalse("A variable takes precedence.", SecretStoreService.canStoreSecret(SECRET));
+
+		System.clearProperty(PREFIX + SECRET);
+		assertTrue(SecretStoreService.removeSecret(SECRET));
+		assertNull(named(SECRET).lookup());
+	}
+
+	/**
+	 * A configured directory that does not exist holds no secrets and is not writable.
+	 */
+	public void testEnvironmentOrDirectoryMissingDirectory() throws Exception {
+		install("<store class='" + EnvironmentOrDirectorySecretStore.class.getName() + "' directory='"
+			+ _dir.resolve("missing") + "'/>");
+
+		assertNull(named(SECRET).lookup());
+		assertNull(SecretStoreService.writableSecretStore());
 	}
 
 	/**

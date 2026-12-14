@@ -7,6 +7,7 @@ package com.top_logic.layout.provider.icon;
 
 import com.top_logic.basic.config.script.ScriptConversion;
 import com.top_logic.basic.config.script.ScriptHidden;
+import com.top_logic.basic.config.script.ScriptWithoutSecurity;
 import com.top_logic.layout.Flavor;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.basic.ThemeImage;
@@ -50,11 +51,14 @@ public interface IconProvider {
 	 * @return The icon to represent the given object with.
 	 * 
 	 * @implNote A TL-Script implementing this method receives the object only. Its result is
-	 *           converted by {@link ToIcon}.
+	 *           converted by {@link ToIcon}. The script runs without access checks, like the label,
+	 *           icon and color the model computes for an object: it represents the object and must
+	 *           not abort the display for a value the user may not read.
 	 * 
 	 * @see #getIcon(Object)
 	 */
 	@ScriptConversion(ToIcon.class)
+	@ScriptWithoutSecurity
 	ThemeImage getIcon(Object object, @ScriptHidden Flavor flavor);
 
 }

@@ -58,6 +58,12 @@ public interface RowRoleConfig extends ConfigurationItem {
 	 * <pre>
 	 * $row.get(`my:Type#state`) == `my:State#failed` ? "error" : null
 	 * </pre>
+	 *
+	 * <p>
+	 * The script is evaluated with the rights of the user, like the value it styles: a role computed
+	 * from data the user may not read would reveal that data. Where the script reads such a value,
+	 * the row gets no role.
+	 * </p>
 	 */
 	@Name(ROW_ROLE)
 	@Nullable

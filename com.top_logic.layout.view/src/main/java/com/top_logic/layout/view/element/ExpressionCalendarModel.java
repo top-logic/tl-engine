@@ -14,12 +14,14 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.form.format.ColorFormat;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.calendar.CalendarEvent;
 import com.top_logic.layout.react.control.calendar.CalendarModel;
@@ -28,6 +30,7 @@ import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLObject;
 import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * {@link CalendarModel} backed by a list of business objects and a set of TL-Script expressions that
@@ -309,6 +312,14 @@ public class ExpressionCalendarModel implements CalendarModel {
 		/**
 		 * Creates a {@link WrappedEvent}.
 		 *
+		 * <p>
+		 * Where an expression reads a value the user must not read ({@link ReadDenied}), its field
+		 * takes the value for a denied read: the title and the tooltip show the
+		 * {@link MaskedValues#placeholder()}, a date, the category and the color are missing (an
+		 * event without a start is not shown), the event is not all-day and is neither moved nor
+		 * resized.
+		 * </p>
+		 *
 		 * @param inputValues
 		 *        The values of the calendar's inputs the expressions are evaluated with.
 		 * @param object
@@ -318,20 +329,27 @@ public class ExpressionCalendarModel implements CalendarModel {
 		 */
 		WrappedEvent(InputValues inputValues, Object object, EventExprs exprs) {
 			_object = object;
-			_start = toDate(eval(exprs._start, inputValues, object));
-			Date end = toDate(eval(exprs._end, inputValues, object));
+			_start = toDate(eval(exprs._start, inputValues, object, () -> null));
+			Date end = toDate(eval(exprs._end, inputValues, object, () -> null));
 			_end = end != null ? end : (_start != null ? new Date(_start.getTime() + DEFAULT_DURATION_MS) : null);
-			_allDay = toBoolean(exprs._allDay, inputValues, object, false);
-			_title = toStringOrNull(eval(exprs._title, inputValues, object));
-			_tooltip = toStringOrNull(eval(exprs._tooltip, inputValues, object));
-			_category = toStringOrNull(eval(exprs._category, inputValues, object));
-			_color = toCssColor(eval(exprs._color, inputValues, object));
-			_movable = toBoolean(exprs._movable, inputValues, object, true);
-			_resizable = toBoolean(exprs._resizable, inputValues, object, true);
+			_allDay = toBoolean(exprs._allDay, inputValues, object, false, false);
+			_title = toStringOrNull(eval(exprs._title, inputValues, object, MaskedValues::placeholder));
+			_tooltip = toStringOrNull(eval(exprs._tooltip, inputValues, object, MaskedValues::placeholder));
+			_category = toStringOrNull(eval(exprs._category, inputValues, object, () -> null));
+			_color = toCssColor(eval(exprs._color, inputValues, object, () -> null));
+			_movable = toBoolean(exprs._movable, inputValues, object, true, false);
+			_resizable = toBoolean(exprs._resizable, inputValues, object, true, false);
 		}
 
-		private static Object eval(ItemFunction expr, InputValues inputValues, Object object) {
-			return expr == null ? null : expr.apply(inputValues, object);
+		/**
+		 * The result of the given expression, {@code null} for no expression, the given fallback
+		 * where the expression reads a value the user must not read ({@link ReadDenied}).
+		 */
+		private static Object eval(ItemFunction expr, InputValues inputValues, Object object, Supplier<?> denied) {
+			if (expr == null) {
+				return null;
+			}
+			return ReadDenied.orElseGet(() -> expr.apply(inputValues, object), denied);
 		}
 
 		private static Date toDate(Object value) {
@@ -345,8 +363,8 @@ public class ExpressionCalendarModel implements CalendarModel {
 		}
 
 		private static boolean toBoolean(ItemFunction expr, InputValues inputValues, Object object,
-				boolean defaultValue) {
-			Object value = eval(expr, inputValues, object);
+				boolean defaultValue, boolean denied) {
+			Object value = eval(expr, inputValues, object, () -> Boolean.valueOf(denied));
 			if (value == null) {
 				return defaultValue;
 			}

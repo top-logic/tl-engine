@@ -342,15 +342,10 @@ result (see [the Discover right](doc:access-discover-spec)).
 
 The option `without-security` of the script configuration switches this off for all scripts of one
 implementation: nothing is checked and the result is not filtered. It is meant for a script that
-checks access itself or computes a value that is not sensitive, such as a label, which a user
-holding only the Discover right on an object must still see. The text form consists of the script
+checks access itself or computes a value that is not sensitive. The text form consists of the script
 alone and cannot carry the option, so such a script is configured in element form:
 
 ```xml
-<label>
-	<label-provider without-security="true" get-label="object -> $object.get(`my.module:MyType#name`)"/>
-</label>
-
 <modelBuilder without-security="true">
 	<get-model>model -> component -> all(`my.module:MyType`)</get-model>
 	<supports-model>model -> component -> true</supports-model>
@@ -364,6 +359,12 @@ A method whose contract requires its script to see all objects is annotated
 option says. The option decides for the other methods of the interface only; switching it off does
 not switch the access checks of such a method on. The annotation holds for the declarations
 overriding the method.
+
+The scripts that represent an object are annotated this way: the label (`LabelProvider#getLabel`),
+the icon (`IconProvider#getIcon`) and the color (`ValueColorProvider#colorOf`). A user holding only
+the Discover right on an object must still see its label, and a secured script reading a value the
+user may not read would abort the display instead (see
+[a denied read in TL-Script](doc:access-configuration#a-denied-read-in-tl-script)).
 
 ```java
 public interface MySecurityObjectProvider {

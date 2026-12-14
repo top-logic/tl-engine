@@ -55,13 +55,12 @@ public interface AccessLike extends WithFlatMapSemantics<TLStructuredTypePart>, 
 	 * <p>
 	 * An object that is no longer {@link TLObject#tValid() valid} (a persistent object deleted in
 	 * the meantime) counts as a missing value: its attributes read as the empty value of the
-	 * attribute ({@link TLModelUtil#getEmptyValue(TLStructuredTypePart)}), the same as a denied
-	 * read.
+	 * attribute ({@link TLModelUtil#getEmptyValue(TLStructuredTypePart)}).
 	 * </p>
 	 *
 	 * <p>
-	 * When <code>withSecurity</code> is requested, the access is denied (an empty value is returned)
-	 * if the user must not read the attribute on the base object {@code self}.
+	 * When <code>withSecurity</code> is requested, the access is denied (the {@link ReadDenied}
+	 * signal is thrown) if the user must not read the attribute on the base object {@code self}.
 	 * </p>
 	 *
 	 * <p>
@@ -81,6 +80,8 @@ public interface AccessLike extends WithFlatMapSemantics<TLStructuredTypePart>, 
 	 *        Whether the read access to {@code self} must be checked.
 	 *
 	 * @return The value of the given attribute.
+	 * @throws ReadDenied
+	 *         If the read access is checked and denied.
 	 */
 	static Object lookupValue(TLObject self, TLStructuredTypePart part, boolean withSecurity) {
 		if (!self.tValid()) {
@@ -89,7 +90,7 @@ public interface AccessLike extends WithFlatMapSemantics<TLStructuredTypePart>, 
 		if (withSecurity) {
 			boolean hasReadRights = ModelAccessRights.getInstance().isReadAllowed(self, part);
 			if (!hasReadRights) {
-				return TLModelUtil.getEmptyValue(part);
+				throw ReadDenied.INSTANCE;
 			}
 		}
 

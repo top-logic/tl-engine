@@ -146,15 +146,35 @@ public class SearchExpressionFactory {
 	}
 
 	/**
-	 * Creates an {@link Foreach} expression.
+	 * Creates an {@link Foreach} expression that propagates a {@link ReadDenied} signal of its
+	 * function.
 	 * 
 	 * @param base
 	 *        See {@link Foreach#getBase()}.
 	 * @param function
 	 *        See {@link Foreach#getFunction()}.
+	 * 
+	 * @see #map(SearchExpression, SearchExpression)
 	 */
 	public static Foreach foreach(SearchExpression base, SearchExpression function) {
-		return new Foreach(base, function);
+		return new Foreach(base, function, false);
+	}
+
+	/**
+	 * Creates an {@link Foreach} expression that drops an element for which its function reads a
+	 * value the user must not read ({@link ReadDenied}).
+	 * 
+	 * @param base
+	 *        See {@link Foreach#getBase()}.
+	 * @param function
+	 *        See {@link Foreach#getFunction()}.
+	 * 
+	 * @see Foreach#isSkipReadDenied()
+	 * @see #foreach(SearchExpression, SearchExpression)
+	 */
+	@NoFactory
+	public static Foreach map(SearchExpression base, SearchExpression function) {
+		return new Foreach(base, function, true);
 	}
 
 	/**

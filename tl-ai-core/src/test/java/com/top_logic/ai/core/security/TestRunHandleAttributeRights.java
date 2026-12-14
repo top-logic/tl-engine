@@ -19,6 +19,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.agent.StopReason;
@@ -78,8 +79,12 @@ public class TestRunHandleAttributeRights extends BasicTestCase {
 
 	/** The owner reads the transcript neither through the handle nor through the attribute. */
 	public void testOwnerReadsNoTranscript() {
-		assertNull("The attribute itself is hidden: the grant is in effect.",
-			evalAs("r -> $r.get(`tl.ai.execution:AgentExecution#transcriptHtml`)", run));
+		try {
+			evalAs("r -> $r.get(`tl.ai.execution:AgentExecution#transcriptHtml`)", run);
+			fail("The attribute itself is hidden: the grant is in effect.");
+		} catch (ReadDenied ex) {
+			// Expected: a denied read aborts the script.
+		}
 		assertNull(evalAs("h -> aiAgentRunTranscript($h)", run));
 		assertNull(evalAs("h -> aiAgentRunTranscript($h)", sessionId()));
 	}

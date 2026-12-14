@@ -12,6 +12,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -61,9 +62,17 @@ public class ScriptedFilter extends AbstractConfiguredInstance<ScriptedFilter.Co
 		_function = QueryExecutor.compile(config.getPredicate());
 	}
 
+	/**
+	 * Evaluates the configured predicate on the given value.
+	 *
+	 * <p>
+	 * If the predicate reads a value the user must not read ({@link ReadDenied}), the value is not
+	 * accepted.
+	 * </p>
+	 */
 	@Override
 	public boolean accept(Object value) {
-		return SearchExpression.asBoolean(_function.execute(value));
+		return SearchExpression.asBoolean(_function.executeOr(value, false));
 	}
 
 }

@@ -14,6 +14,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.execution.ExecutabilityRule;
@@ -94,9 +95,18 @@ public class ExecutabilityByExpression extends AbstractConfiguredInstance<Execut
 		_decision = QueryExecutor.compile(config.getDecision());
 	}
 
+	/**
+	 * Evaluates the configured decision function on the given model.
+	 *
+	 * <p>
+	 * If the decision reads a value the user must not read ({@link ReadDenied}), the command is not
+	 * executable, with the reason {@link ReadDenied#getErrorKey()} when it is shown disabled.
+	 * </p>
+	 */
 	@Override
 	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
-		return toExecutabilityState(getConfig().getShowDisabled(), _decision.execute(model));
+		Object result = _decision.executeOr(model, ReadDenied.INSTANCE.getErrorKey());
+		return toExecutabilityState(getConfig().getShowDisabled(), result);
 	}
 
 	/**

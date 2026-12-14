@@ -27,6 +27,7 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.type.PrimitiveTypeUtil;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.NumberDisplay;
@@ -45,6 +46,7 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.model.annotate.TLTypeKind;
 import com.top_logic.model.annotate.TargetType;
 import com.top_logic.model.annotate.ui.FormatBase;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 
 /**
@@ -395,19 +397,28 @@ public class NumberInputControlProvider implements ReactFieldControlProvider {
 		return new SliderRange(number(_min, inputs), number(_max, inputs), number(_step, inputs), text(_unit, inputs));
 	}
 
+	/**
+	 * The number the given expression computes, {@code null} for none and where it reads a value
+	 * the user must not read ({@link ReadDenied}).
+	 */
 	private static Double number(InputFunction expr, InputValues inputValues) {
 		if (expr == null) {
 			return null;
 		}
-		Object result = expr.compute(inputValues);
+		Object result = ReadDenied.orElse(() -> expr.compute(inputValues), null);
 		return result instanceof Number number ? Double.valueOf(number.doubleValue()) : null;
 	}
 
+	/**
+	 * The text the given expression computes, the {@link MaskedValues#placeholder()} where it reads
+	 * a value the user must not read ({@link ReadDenied}).
+	 */
 	private static String text(InputFunction expr, InputValues inputValues) {
 		if (expr == null) {
 			return null;
 		}
-		return FieldControlService.unitText(expr.compute(inputValues));
+		return ReadDenied.orElseGet(() -> FieldControlService.unitText(expr.compute(inputValues)),
+			MaskedValues::placeholder);
 	}
 
 }

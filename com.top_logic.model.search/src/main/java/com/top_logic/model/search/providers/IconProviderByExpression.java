@@ -51,6 +51,11 @@ public class IconProviderByExpression extends AbstractConfiguredInstance<IconPro
 		 * </p>
 		 * 
 		 * <p>
+		 * Like the label of an object, its icon is computed without the access rights of the
+		 * current user, so that a user sees the icon of an object the user may only discover.
+		 * </p>
+		 * 
+		 * <p>
 		 * A icon reference can be retrieved from a model attribute of type
 		 * <code>tl.core:Icon</code>. A valid icon resource would be "css:fas fa-car-side".
 		 * </p>
@@ -90,6 +95,9 @@ public class IconProviderByExpression extends AbstractConfiguredInstance<IconPro
 		_iconFunction.disableSecurity();
 	}
 
+	/**
+	 * Evaluates the configured icon function.
+	 */
 	@Override
 	public ThemeImage getIcon(Object object, Flavor flavor) {
 		return ToIcon.INSTANCE.fromScript(_iconFunction.execute(object));

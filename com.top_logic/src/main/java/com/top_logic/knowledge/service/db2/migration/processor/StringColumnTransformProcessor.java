@@ -113,7 +113,7 @@ public abstract class StringColumnTransformProcessor<C extends StringColumnTrans
 				String valueColumn = mangleDBName(config.getColumn());
 
 				DBTable tableDef =
-					DBSchemaUtils.extractTable(connection.getPool(), DBSchemaFactory.createDBSchema(), table);
+					DBSchemaUtils.extractTable(connection, DBSchemaFactory.createDBSchema(), table);
 				if (tableDef == null) {
 					log.info("No such table '" + table + "', skipping migration.");
 					return;

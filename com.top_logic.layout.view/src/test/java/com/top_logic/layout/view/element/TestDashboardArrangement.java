@@ -376,6 +376,31 @@ public class TestDashboardArrangement extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The personalization script is computed without the rights of the user, so that the key of
+	 * the arrangement does not change with what the user may read.
+	 */
+	public void testPersonalizeByIgnoresRights() throws Exception {
+		try (Transaction tx = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(CLASSIFIED, "classified-key");
+			tx.commit();
+		}
+		becomeUser(_responsible);
+		_projectInput.set(_project);
+
+		ReactDashboardControl dashboard =
+			createDashboard("personalize-by=\"$project.get(`" + qualified(PROJECT) + "#" + CLASSIFIED + "`)\"");
+		dashboard.attach();
+		reorder(dashboard, List.of(LAST, FIRST, SECOND));
+
+		assertEquals("The order is stored under the value the user may not read.",
+			List.of(LAST, FIRST, SECOND),
+			personal("dashboard.tileOrder." + DASHBOARD + DashboardElement.PC_KEY_ADDITION_SEPARATOR
+				+ "classified-key"));
+		assertNull("Nothing stored under the key of the dashboard alone.",
+			personal("dashboard.tileOrder." + DASHBOARD));
+	}
+
+	/**
 	 * The value the current user stored under the given key of the personal configuration.
 	 */
 	private static Object personal(String key) {

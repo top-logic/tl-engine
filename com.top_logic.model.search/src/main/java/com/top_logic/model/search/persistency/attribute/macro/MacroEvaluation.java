@@ -16,6 +16,8 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.basic.DummyDisplayContext;
+import com.top_logic.layout.form.model.utility.MaskedValues;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -42,6 +44,11 @@ public class MacroEvaluation {
 	/**
 	 * Evaluates the given function for the given object and writes the HTML it produces.
 	 *
+	 * <p>
+	 * If the function reads a value the user must not read ({@link ReadDenied}), the
+	 * {@link MaskedValues#placeholder()} is written as text.
+	 * </p>
+	 *
 	 * @param context
 	 *        The context to write in.
 	 * @param out
@@ -55,7 +62,13 @@ public class MacroEvaluation {
 			throws IOException {
 		QueryExecutor executor =
 			interpret(PersistencyLayer.getKnowledgeBase(), ModelService.getApplicationModel(), fun);
-		Object result = executor.executeWith(context, out, Args.some(self));
+		Object result;
+		try {
+			result = executor.executeWith(context, out, Args.some(self));
+		} catch (ReadDenied ex) {
+			out.writeText(MaskedValues.placeholder());
+			return;
+		}
 		if (result instanceof HTMLFragment fragment) {
 			// The function could not write directly, but returned a fragment. Write it now.
 			fragment.write(context, out);

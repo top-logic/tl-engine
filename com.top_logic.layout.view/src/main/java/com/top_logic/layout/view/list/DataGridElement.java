@@ -14,6 +14,8 @@ import java.util.stream.Collectors;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
+import com.top_logic.layout.form.model.utility.MaskedValues;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
 import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.command.ActionScope;
@@ -61,6 +63,7 @@ import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SelectionMode;
@@ -653,9 +656,12 @@ public class DataGridElement implements UIElement {
 		ItemFunction rowExecutor = _rowExecutor;
 		boolean hasRows = _rowsExecutor != null && rowExecutor != null;
 		DataGridCards cards = new DataGridCards(context, _cardContent, _config.getElementChannel(),
-			item -> columnExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(item)),
+			// A card whose column or row a denied read decides is in no cell and not shown.
+			item -> InputScript.valueOrNone(
+				() -> columnExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(item))),
 			column -> label(_columnLabelExecutor, inputs, column),
-			hasRows ? item -> rowExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(item)) : null,
+			hasRows ? item -> InputScript.valueOrNone(
+				() -> rowExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(item))) : null,
 			hasRows ? row -> label(_rowLabelExecutor, inputs, row) : null);
 		cards.setHideEmpty(_config.getHideEmptyRows(), _config.getHideEmptyColumns());
 
@@ -758,10 +764,13 @@ public class DataGridElement implements UIElement {
 	 *        The label function of the header, {@code null} for the label of the value.
 	 * @param value
 	 *        The column or row value.
+	 * @return The label; the {@link MaskedValues#placeholder()} if the label script reads a value
+	 *         the user must not read ({@link ReadDenied}).
 	 */
 	private String label(ItemFunction labelExecutor, List<ViewChannel> inputs, Object value) {
-		Object label = labelExecutor == null ? value
-			: labelExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(value));
+		Object label = ReadDenied.orElseGet(() -> labelExecutor == null ? value
+			: labelExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(value)),
+			MaskedValues::placeholder);
 		if (label instanceof String text) {
 			return text;
 		}
@@ -776,7 +785,8 @@ public class DataGridElement implements UIElement {
 	 *        passed on as nothing.
 	 */
 	private List<Object> toList(InputFunction executor, Object[] inputValues) {
-		Object result = executor.compute(InputValues.of(_inputNames, AliveValues.alive(inputValues)));
+		// A denied read shows no items (no columns), see InputScript.valueOrNone(...).
+		Object result = InputScript.valueOrNone(executor, InputValues.of(_inputNames, AliveValues.alive(inputValues)));
 		if (result instanceof Collection<?> collection) {
 			return new ArrayList<>(collection);
 		}

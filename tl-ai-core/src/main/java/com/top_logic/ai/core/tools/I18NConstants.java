@@ -81,7 +81,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Commit message of an agent tool call: skill created.
 	 *
 	 * @en Skill ''{0}'' created
-	 * @de Fähigkeit „{0}“ angelegt
+	 * @de Skill „{0}“ angelegt
 	 * @see com.top_logic.ai.core.tools.authoring.AgentAuthoringTool#createSkill
 	 */
 	public static ResKey1 SKILL_CREATED__NAME;
@@ -90,7 +90,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Commit message of an agent tool call: skill updated.
 	 *
 	 * @en Skill ''{0}'' edited
-	 * @de Fähigkeit „{0}“ bearbeitet
+	 * @de Skill „{0}“ bearbeitet
 	 * @see com.top_logic.ai.core.tools.authoring.AgentAuthoringTool#updateSkill
 	 */
 	public static ResKey1 SKILL_UPDATED__NAME;
@@ -99,7 +99,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Commit message of an agent tool call: skill deleted.
 	 *
 	 * @en Skill ''{0}'' deleted
-	 * @de Fähigkeit „{0}“ gelöscht
+	 * @de Skill „{0}“ gelöscht
 	 * @see com.top_logic.ai.core.tools.authoring.AgentAuthoringTool#deleteSkill
 	 */
 	public static ResKey1 SKILL_DELETED__NAME;
@@ -153,7 +153,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Commit message of an agent tool call: skill added to agent.
 	 *
 	 * @en Skill ''{0}'' added to agent ''{1}''
-	 * @de Fähigkeit „{0}“ zu Agent „{1}“ hinzugefügt
+	 * @de Skill „{0}“ zu Agent „{1}“ hinzugefügt
 	 * @see com.top_logic.ai.core.tools.authoring.FrameworkWiringTool#addSkillToAgent
 	 */
 	public static ResKey2 SKILL_ADDED_TO_AGENT__SKILL_AGENT;
@@ -162,7 +162,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Commit message of an agent tool call: skill removed from agent.
 	 *
 	 * @en Skill ''{0}'' removed from agent ''{1}''
-	 * @de Fähigkeit „{0}“ aus Agent „{1}“ entfernt
+	 * @de Skill „{0}“ aus Agent „{1}“ entfernt
 	 * @see com.top_logic.ai.core.tools.authoring.FrameworkWiringTool#removeSkillFromAgent
 	 */
 	public static ResKey2 SKILL_REMOVED_FROM_AGENT__SKILL_AGENT;
@@ -189,7 +189,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Commit message of an agent tool call: tool added to skill.
 	 *
 	 * @en Tool ''{0}'' added to skill ''{1}''
-	 * @de Tool „{0}“ zu Fähigkeit „{1}“ hinzugefügt
+	 * @de Tool „{0}“ zu Skill „{1}“ hinzugefügt
 	 * @see com.top_logic.ai.core.tools.authoring.FrameworkWiringTool#addToolToSkill
 	 */
 	public static ResKey2 TOOL_ADDED_TO_SKILL__TOOL_SKILL;
@@ -198,7 +198,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Commit message of an agent tool call: tool removed from skill.
 	 *
 	 * @en Tool ''{0}'' removed from skill ''{1}''
-	 * @de Tool „{0}“ aus Fähigkeit „{1}“ entfernt
+	 * @de Tool „{0}“ aus Skill „{1}“ entfernt
 	 * @see com.top_logic.ai.core.tools.authoring.FrameworkWiringTool#removeToolFromSkill
 	 */
 	public static ResKey2 TOOL_REMOVED_FROM_SKILL__TOOL_SKILL;

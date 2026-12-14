@@ -138,7 +138,7 @@
 				<computed-column name="risk"
 					cell-role="if(aiToolAccessRiskNeedsCare(aiToolAccessRowRisk($row)), 'warning', if(aiToolAccessRiskLabel(aiToolAccessRowRisk($row)) == null, null, 'info'))"
 					type="tl.core:String"
-					width="190"
+					width="215"
 				>
 					<label>
 						<en>Note</en>
@@ -166,7 +166,7 @@
 				</computed-column>
 				<computed-column name="provenance"
 					type="tl.core:String"
-					width="700"
+					width="1100"
 				>
 					<label>
 						<en>Deciding rule</en>

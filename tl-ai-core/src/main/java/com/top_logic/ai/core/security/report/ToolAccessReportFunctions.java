@@ -51,6 +51,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param state
 	 *        The state to ask about.
+	 * @return <code>false</code> also without a state.
 	 */
 	@SideEffectFree
 	@Label("Tool access service running")
@@ -74,6 +75,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	/**
 	 * The application service holding the tool access policy, e.g. to open its configuration in the
 	 * services administration.
+	 * @return The service, whether it is running or not.
 	 */
 	@SideEffectFree
 	@Label("Service of the tool access policy")
@@ -98,6 +100,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param entry
 	 *        A row of the tool catalog.
+	 * @return The name, <code>factory.tool</code>.
 	 */
 	@SideEffectFree
 	@Label("Name of a tool")
@@ -110,6 +113,8 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param entry
 	 *        A row of the tool catalog.
+	 * @return The sentence in the language of the current user, or the text written for the
+	 *         language model if there is none.
 	 */
 	@SideEffectFree
 	@Label("Description of a tool")
@@ -122,6 +127,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param entry
 	 *        A row of the tool catalog.
+	 * @return The display name and the technical name of the group.
 	 */
 	@SideEffectFree
 	@Label("Group of a tool")
@@ -134,6 +140,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param entry
 	 *        A row of the tool catalog.
+	 * @return The risk of the group.
 	 */
 	@SideEffectFree
 	@Label("Risk of a tool")
@@ -146,6 +153,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param entry
 	 *        A row of the tool catalog.
+	 * @return The source in the language of the current user.
 	 */
 	@SideEffectFree
 	@Label("Source of the group of a tool")
@@ -158,6 +166,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param entry
 	 *        A row of the tool catalog.
+	 * @return The text in the language of the current user.
 	 */
 	@SideEffectFree
 	@Label("Reachability of a tool")
@@ -170,6 +179,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param entry
 	 *        A row of the tool catalog.
+	 * @return <code>true</code> if the tool has no group.
 	 */
 	@SideEffectFree
 	@Label("Tool without a group")
@@ -195,6 +205,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param risk
 	 *        The risk of a tool or of a capability group.
+	 * @return <code>false</code> also without a risk.
 	 */
 	@SideEffectFree
 	@Label("Grant with care")
@@ -218,6 +229,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param subject
 	 *        The account or role.
+	 * @return The name in the language of the current user.
 	 */
 	@SideEffectFree
 	@Label("Name of an account or role")
@@ -227,6 +239,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 
 	/**
 	 * The run modes the effective rights can be asked for.
+	 * @return The interactive run first.
 	 */
 	@SideEffectFree
 	@Label("Run modes")
@@ -239,6 +252,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param mode
 	 *        The run mode.
+	 * @return The name in the language of the current user.
 	 */
 	@SideEffectFree
 	@Label("Name of a run mode")
@@ -266,6 +280,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param report
 	 *        The effective rights of an account or role.
+	 * @return The sentence in the language of the current user.
 	 */
 	@SideEffectFree
 	@Label("Roles held")
@@ -292,6 +307,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param row
 	 *        A row of the effective rights.
+	 * @return The rows, empty for a single tool, agent, model or MCP server.
 	 */
 	@SideEffectFree
 	@Label("Rows below a row")
@@ -304,6 +320,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param row
 	 *        A row of the effective rights.
+	 * @return The name in the language of the current user.
 	 */
 	@SideEffectFree
 	@Label("Name of a row")
@@ -342,6 +359,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param row
 	 *        A row of the effective rights.
+	 * @return The risk of the group, nothing for a row about something else.
 	 */
 	@SideEffectFree
 	@Label("Risk of a row")
@@ -368,6 +386,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param row
 	 *        A row of the effective rights.
+	 * @return The sentences in the language of the current user.
 	 */
 	@SideEffectFree
 	@Label("Deciding rule of a row")
@@ -380,6 +399,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param report
 	 *        The effective rights of an account or role.
+	 * @return The notes in the order they are shown in.
 	 */
 	@SideEffectFree
 	@Label("Notes on the effective rights")
@@ -392,6 +412,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param note
 	 *        One of the notes.
+	 * @return The text in the language of the current user.
 	 */
 	@SideEffectFree
 	@Label("Text of a note")
@@ -404,6 +425,7 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 	 *
 	 * @param note
 	 *        One of the notes.
+	 * @return <code>true</code> for a warning, <code>false</code> for an explanation.
 	 */
 	@SideEffectFree
 	@Label("Note is a warning")

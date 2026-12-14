@@ -68,7 +68,7 @@
 			<computed-column name="risk"
 				cell-role="if(aiToolAccessRiskNeedsCare(aiToolAccessToolRisk($row)), 'warning', if(aiToolAccessRiskLabel(aiToolAccessToolRisk($row)) == null, null, 'info'))"
 				type="tl.core:String"
-				width="190"
+				width="215"
 			>
 				<label>
 					<en>Note</en>

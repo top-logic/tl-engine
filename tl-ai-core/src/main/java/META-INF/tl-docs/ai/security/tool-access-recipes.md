@@ -176,7 +176,7 @@ INFO ... AiToolAccessService - Agent tool access: roles=2 baseline=0(+interactio
 
 `baseline=0(+interaction+introspection)` means "a `<baseline>` element is there and lists no entry, plus the implicit grants every policy carries". An application that wrote no element at all reads `baseline=default[model.read, data.read]` instead. `roles=0` means the service read no grant table; if one was written and this is logged, the `<tool-access>` did not reach the service, and every account reaches only the baseline.
 
-**Or ask before it happens:** the *Effective permissions* tab of the agent security view answers the same question for any account, in either run mode, without waiting for a denial ([the policy editor](doc:ai/security/tool-access-editor#effective-permissions)).
+**Or ask before it happens:** the [effective rights](doc:ai/security/tool-access-editor#effective-rights) (*Administration > AI > Security* in the React UI) answer the same question for any account, in either run mode, without waiting for a denial.
 
 Two things to know when reading the roles in a denial:
 

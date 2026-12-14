@@ -345,8 +345,8 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * There is a series for each currency: a run that no exchange rate converts is shown in US
-	 * dollars, and amounts in different currencies are not added. Runs without an account, or of one
-	 * the user may not see, have an empty name.
+	 * dollars, and amounts in different currencies are not added. The runs without an account and
+	 * those of the accounts the user may not see have a bar of their own each.
 	 * </p>
 	 *
 	 * @param period

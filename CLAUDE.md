@@ -337,8 +337,10 @@ mvn exec:java@migrate-ticket28336
   `tl-demo` has no React UI.
 - **tl-ai-\*/, tl-chat/, tl-chat-classic/** - The AI modules: `tl-ai-tool-api` (tool
   contracts), `tl-ai-core` (agent loop, LLM providers, tools, MCP client, delegation,
-  TL-Script bindings), `tl-ai-classic` (the agent editor, agent activity monitor and tool access
-  policy editor of the classic UI), `tl-ai-mcp-server`, `tl-ai-a2a`, `tl-chat` (React chat UI),
+  TL-Script bindings, the section *AI* of the React administration and the `aiActivity...` /
+  `aiToolAccess...` functions computing its reports), `tl-ai-classic` (the same administration in the
+  classic UI: agent editor, agent activity monitor, agent security view with the matrix editor of the
+  tool access policy), `tl-ai-mcp-server`, `tl-ai-a2a`, `tl-chat` (React chat UI),
   `tl-chat-classic` (the chat in a classic LayoutServlet tab), `tl-ai-views` (agents
   editing `.view.xml` views), `tl-ai-vector-index`, `tl-ai-index` / `tl-ai-index-onnx`
   (hybrid search), `tl-ai-eval` (model eval harness) and the demo application

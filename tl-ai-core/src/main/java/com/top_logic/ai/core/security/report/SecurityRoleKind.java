@@ -11,7 +11,7 @@ import java.util.Set;
  * What kind of security role a name refers to, where an administrator picks one.
  */
 /*
- * P8 of the concept: the role picker of the raw editor offers the framework's own roles next to the
+ * The role picker of the raw editor offers the framework's own roles next to the
  * application's, in one flat list, with nothing saying that a grant to one of them is meaningless and a
  * grant to another one reaches every account. Sorting them into three groups is the whole fix - the
  * names themselves stay exactly what the policy stores.

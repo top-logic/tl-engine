@@ -185,4 +185,4 @@ The [security test bed](doc:ai/security/test-bed#stored-agents-of-a-project) of 
 4. As `dora`, execute `aiAgentChat("alpha-planner", "Hello")` in the script console. The script fails with `No agent found with name 'alpha-planner'.`, the same text as for a name that does not exist. As `anna`, the same call finds the agent and continues to the model.
 5. As `root`, create an agent of the base type with *execute and save changes*: ``new(`tl.ai.core:Agent`)..set(`tl.ai.core:Agent#name`, "shared-helper")..set(`tl.ai.core:Agent#systemPrompt`, "Answer short questions.")``. As `dora`, ``all(`tl.ai.core:Agent`)`` in the script console shows `shared-helper` and not `alpha-planner`. This is the behavior of an application without rules of its own.
 
-The tab [Effective permissions](doc:ai/security/tool-access-editor#effective-permissions) of the agent security view says for a selected account when it may not read a stored agent.
+The [effective rights](doc:ai/security/tool-access-editor#effective-rights) in the administration say for a selected account when it may not read a stored agent.

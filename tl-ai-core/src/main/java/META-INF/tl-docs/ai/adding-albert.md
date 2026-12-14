@@ -328,7 +328,7 @@ Write the policy in `autoconf/com.top_logic.ai.core.security.AiToolAccessService
 - Grant `script` only with care. With `data.write`, `changeData` changes any type in one script.
 - Without `<agent-access default="none">`, each account that can log in can talk to Albert.
 - A role that does not exist stops the start. A policy that names a role and has no `<background-allowlist>` also stops the start.
-- **[Classic]** An administrator can also edit the policy in *Administration > Access rights > Agent security*. See [the policy editor](doc:ai/security/tool-access-editor).
+- An administrator can also edit the policy in the running application. React: *Administration > System > Services > AiToolAccessService*; *Administration > AI > Security* shows what it means for an account or role. **[Classic]** *Administration > Access rights > Agent security*. See [the administration of the policy](doc:ai/security/tool-access-editor).
 
 The tool groups and the rules are in [tool access configuration](doc:ai/security/tool-access-configuration). The agents, models and MCP servers per role are in [run access](doc:ai/security/run-access). Ready-made policies are in [recipes](doc:ai/security/tool-access-recipes).
 
@@ -377,7 +377,7 @@ Use a new database. Use accounts that are no administrators: an administrator by
    - the Albert page or the Albert tab is visible;
    - a question gets an answer;
    - the chat list shows only the chats of this account.
-4. With the account that only reads, tell Albert to change an object. Make sure that Albert refuses and that the object does not change.
+4. With the account that only reads, tell Albert to change an object. Make sure that Albert refuses and that the object does not change. If it does not refuse, *Administration > AI > Security > Effective rights* tells which rule allows the tool.
 5. Log in with an account without an Albert role. With the optional operation of step 3, the Albert page is not visible. Without it, the chat answers that no agent is available.
 
 ## 8. Operate the installation

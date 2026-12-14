@@ -138,7 +138,7 @@ A `TaskProgressTracker` stands in for the browser window (approval mode, session
 |--|--|
 | `COMPLETED` | the agent finished with a complete answer (`StopReason.COMPLETE`), or a conversation backend answered |
 | `INCOMPLETE` | the run worked and ended in order without a complete answer: at a limit (`MAX_TURNS`, `BUDGET_EXHAUSTED`, `OUTPUT_LIMIT`), `NO_ANSWER`, `REJECTED`, `CONTEXT_OVERFLOW` |
-| `STOPPED` | the caller's token, or the run's own cancellation: `aiAgentRunCancel`, the stop button of a chat, the agent activity monitor |
+| `STOPPED` | the caller's token, or the run's own cancellation: `aiAgentRunCancel`, the stop button of a chat, *Request cancellation* in the agent activity of the administration |
 | `FAILED` | the run failed with an exception or in its model provider, or a limit of the installation refused it |
 
 Besides the status it carries the `stopReason`, the `answer`, the recorded `session`, and `problem()`, the message for the user of what went wrong.

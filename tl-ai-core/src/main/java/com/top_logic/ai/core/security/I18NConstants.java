@@ -157,7 +157,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Refusal: the policy names a role the application does not have.
 	 *
 	 * @en The role {0} does not exist.
-	 * @de Die Rolle {0} existiert nicht.
+	 * @de Die Rolle {0} gibt es nicht.
 	 */
 	public static ResKey1 REFUSE_UNKNOWN_ROLE__ROLE;
 

@@ -114,7 +114,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Name of the series of the output tokens without the thinking tokens, which are a series of their own.
 	 *
 	 * @en Output tokens without thinking
-	 * @de Ausgabe-Tokens ohne Denken
+	 * @de Ausgabe-Token ohne Denken
 	 */
 	public static ResKey CHART_OUTPUT_WITHOUT_THINKING;
 

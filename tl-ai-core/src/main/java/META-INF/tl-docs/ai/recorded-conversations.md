@@ -1,5 +1,5 @@
 ---
-description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs over a period (aiActivityRuns, aiActivityPeriodFigures, the charts aiActivity...Chart), and where the classic agent activity monitor shows the records.
+description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs over a period (aiActivityRuns, aiActivityPeriodFigures, the charts aiActivity...Chart), and where the administration of the React UI (Administration > AI > Activity) and of the classic UI show the records.
 order: 67
 ---
 
@@ -73,9 +73,14 @@ aiActivityPeriodFigures(aiActivityPeriod(7))["failures"]
 
 What belongs to one object is a derived attribute of it, e.g. `AgentExecution#durationSeconds`, `AgentExecution#tokenCount`, `AgentSession#costTotal` or `InteractionRequest#waitingMinutes`.
 
-## In the agent activity monitor
+## In the administration
 
-The agent activity monitor of the classic UI (`tl-ai-classic`) shows these records read-only:
+The React administration shows these records under *Administration > AI > Activity*, read-only but for the request to cancel a running run. One selection of the period applies to all tabs:
 
-- *Sessions*: the settings are columns of the table (`approvalMode`, `lastEffort`, `approvedTools`, `loadedSkills`, `newsSeen`, not shown by default) and a group *Settings* of the session's detail.
-- *Runs*: below the detail of a run, the table of its turns with number, start, model, tokens, rating and rating note; the transcript of the run stays in the detail.
+- *Overview*: what is running and what waits for an answer now, and the failures, runs and tokens of the period, each figure with the list behind it.
+- *Sessions*: the sessions of the period; the details hold the data of the session, its settings and its runs.
+- *Runs*: the runs of the period; the details hold the data of the run with its [environment](doc:ai/environment#what-an-administrator-sees), its transcript, its turns with tokens, rating and rating note, and its sub-agents.
+- *Questions*: the questions the agents asked, with the person who is to answer and the waiting time.
+- *Consumption*: the runs, tokens and costs of the period as charts.
+
+[The AI administration](doc:ai/administration-views) describes the section and how an application extends it. The agent activity monitor of the classic UI (`tl-ai-classic`) shows the same records with the same functions.

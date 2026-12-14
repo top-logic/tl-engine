@@ -75,7 +75,7 @@
 								<en>Chats</en>
 								<de>Chats</de>
 							</label>
-							<data-list
+							<data-list id="chats"
 								css-class="tl-chat-sessions"
 								observed-types="tl.ai.execution:AgentSession, tl.ai.execution:AgentExecution, tl.ai.execution:InteractionRequest"
 								row-actions="hover"
@@ -289,7 +289,7 @@
 								inputs="paneObject"
 							/>
 							<!-- The agent's plan: the AgentTask objects the run of the open chat writes. -->
-							<data-list
+							<data-list id="tasks"
 								count="progressBadge"
 								observed-types="tl.ai.execution:AgentTask"
 								search="false"

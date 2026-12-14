@@ -85,7 +85,9 @@
 	    "sources", "memories". A <section> with a new name is added; config:position="after"
 	    config:reference="sources" places it after "sources". A <section> with a shipped name changes
 	    that section, config:operation="remove" removes it. A section of its own that is to give way
-	    to what is presented carries the same visibility as the shipped ones.
+	    to what is presented carries the same visibility as the shipped ones;
+	  - "tasks": the list of the agent's plan in the section "progress";
+	  - "memories": the list of the memories in the section of the same name.
 
 	The developer article ai/adding-albert describes the steps around this page.
 -->
@@ -464,7 +466,7 @@
 								inputs="paneObject"
 							/>
 							<!-- The agent's plan: the AgentTask objects the run of the open chat writes. -->
-							<data-list
+							<data-list id="tasks"
 								count="progressBadge"
 								observed-types="tl.ai.execution:AgentTask"
 								search="false"
@@ -530,7 +532,7 @@
 								expr="isEmpty($paneObject)"
 								inputs="paneObject"
 							/>
-							<data-list
+							<data-list id="memories"
 								count="memoriesBadge"
 								observed-types="tl.ai.execution:UserMemory"
 								row-actions="hover"

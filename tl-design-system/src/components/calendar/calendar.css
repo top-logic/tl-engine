@@ -415,11 +415,6 @@
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
-/* Ausnahme wie der Auswahlring: ein Termin ist gefüllt, in --tl-focus-ring (Marke) verschwände der Ring auf der Marke. */
-.tl-calendar__event:focus-visible {
-  outline-color: currentColor;
-}
-
 /* --- Monat ------------------------------------------------------------------------------------------- */
 
 .tl-calendar__month {

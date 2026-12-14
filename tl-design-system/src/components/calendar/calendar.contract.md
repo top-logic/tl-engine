@@ -169,9 +169,7 @@ außerhalb des Pakets.
 | Stapel | `--tl-layer-raised` für Jetzt-Linie, gewählten, fokussierten Termin und Vorschau; sonst Quellreihenfolge in der Spalte: `tl-calendar__work`, `tl-calendar__hour-line`, Termine |
 
 Den Fokusring liefert `base.css`. Was in einem schneidenden Behälter bündig liegt — Tageskopf, Tageszahl, Termin,
-Chip, „+n weitere“, Anlegen-Feld — trägt ihn innen (`outline-offset` −`--tl-focus-offset`). Ausnahme (U96): der Termin
-(`tl-calendar__event`) zeichnet ihn in der Schriftfarbe der Fläche (`outline-color: currentColor`), wie den Auswahlring,
-sonst verschwände er auf der Marke.
+Chip, „+n weitere“, Anlegen-Feld — trägt ihn innen (`outline-offset` −`--tl-focus-offset`).
 
 ## Konformität
 

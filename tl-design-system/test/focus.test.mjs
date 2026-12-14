@@ -10,10 +10,7 @@ test('kein Komponentenblock setzt den Fokusring; outline nur als Drop-Ziel in bo
   const bad = [];
   for (const [name, css] of componentCssFiles()) {
     for (const d of declarations(css)) {
-      // Ausnahme (U96, 14.12.): der Termin des Kalenders ist gefüllt, sein Ring folgt der Schriftfarbe.
-      const termin = name === 'calendar/calendar.css' && d.selector === '.tl-calendar__event:focus-visible'
-        && d.property === 'outline-color' && d.value === 'currentColor';
-      if (/^outline(-color|-width)?$/.test(d.property) && !termin && !/--tl-border-interactive/.test(d.value)) bad.push(`${name}:${d.line} ${d.property}: ${d.value}`);
+      if (/^outline(-color|-width)?$/.test(d.property) && !/--tl-border-interactive/.test(d.value)) bad.push(`${name}:${d.line} ${d.property}: ${d.value}`);
       if (/--tl-focus-ring/.test(d.value)) bad.push(`${name}:${d.line} liest focus-ring`);
       if (d.property === 'outline-offset' && !OFFSET.test(d.value.trim())) bad.push(`${name}:${d.line} ${d.value}`);
     }

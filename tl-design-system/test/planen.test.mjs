@@ -101,6 +101,8 @@ test('calendar: das Anlegen-Feld bricht um und wächst, der Titel im Zeitraster 
   assert.match(titel, /display:\s*-webkit-box/);
   assert.match(titel, /-webkit-box-orient:\s*vertical/);
   assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title'), /display:\s*block/);
+  // A narrow event shows only its title, as macOS: the clock and the time would only show cut.
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-time'), /display:\s*none/);
 });
 
 test('calendar: der Ring des Anlegen-Felds liegt im Innenabstand, nicht auf der Schrift', () => {

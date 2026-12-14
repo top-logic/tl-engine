@@ -319,6 +319,11 @@
   white-space: nowrap;
 }
 
+/* Ein schmaler Termin zeigt nur den Titel, bis auf einen Buchstaben (wie macOS): Uhr und Zeit passten nur angeschnitten. */
+.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-time {
+  display: none;
+}
+
 .tl-calendar__overlay .tl-calendar__event {
   align-self: center;
   pointer-events: auto;

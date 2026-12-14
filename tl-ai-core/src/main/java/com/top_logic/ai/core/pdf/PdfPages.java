@@ -58,7 +58,7 @@ public final class PdfPages {
 	public static final int DEFAULT_MAX_CACHE_ENTRIES = 32;
 
 	/** The default of the characters of all conversions the cache keeps together. */
-	public static final long DEFAULT_MAX_CACHE_CHARS = 64L * 1024 * 1024;
+	public static final int DEFAULT_MAX_CACHE_CHARS = 16 * 1024 * 1024;
 
 	/** The media type of a page image. */
 	private static final String IMAGE_TYPE = "image/png";

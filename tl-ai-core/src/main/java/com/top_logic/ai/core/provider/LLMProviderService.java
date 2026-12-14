@@ -33,7 +33,10 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.ReadOnly;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
+import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.NonNegative;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.HttpClientRegistry;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -129,6 +132,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		Config.PROVIDERS,
 		Config.FAILOVER,
 		Config.MODEL_CATALOG,
+		Config.PDF_CACHE_SIZE,
 	})
 	public interface Config<I extends LLMProviderService> extends ConfiguredManagedClass.Config<I> {
 
@@ -152,6 +156,13 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		 * @see #getFailover()
 		 */
 		String FAILOVER = "failover";
+
+		/**
+		 * Configuration property name for the size of the cache of converted PDFs.
+		 *
+		 * @see #getPdfCacheSize()
+		 */
+		String PDF_CACHE_SIZE = "pdf-cache-size";
 
 		/**
 		 * The configured LLM providers, keyed by provider name.
@@ -191,6 +202,25 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		 */
 		@Name(FAILOVER)
 		FailoverConfig getFailover();
+
+		/**
+		 * The most characters of converted PDFs this service keeps in memory.
+		 *
+		 * <p>
+		 * A provider that {@link PdfInput#CONVERT converts} PDFs sends the pages of a PDF as text and
+		 * images with every request of its conversation. The converted pages are kept, so that a PDF
+		 * is converted once; the conversions used least recently are dropped when the text and the
+		 * image data of all kept ones exceed this size. A dropped PDF is converted again when it is
+		 * sent the next time. With 0, nothing is kept.
+		 * </p>
+		 *
+		 * @see #PDF_CACHE_SIZE
+		 */
+		@Name(PDF_CACHE_SIZE)
+		@Label("PDF conversion cache size")
+		@IntDefault(PdfPages.DEFAULT_MAX_CACHE_CHARS)
+		@Constraint(NonNegative.class)
+		int getPdfCacheSize();
 
 	}
 
@@ -314,7 +344,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * The converter of PDFs of the providers this service hands out, which keeps its conversions
 	 * beyond the run of one provider.
 	 */
-	private final PdfPages _pdfPages = new PdfPages();
+	private final PdfPages _pdfPages;
 
 	/**
 	 * The resolved model metadata together with the state of the catalog it was taken from, or
@@ -356,6 +386,15 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	public LLMProviderService(InstantiationContext context, Config<?> config) {
 		super(context, config);
 		_context = context;
+		_pdfPages = new PdfPages(PdfPages.DEFAULT_MAX_CACHE_ENTRIES, config.getPdfCacheSize());
+	}
+
+	/**
+	 * The converter of PDFs of the providers this service hands out, which keeps at most
+	 * {@link Config#getPdfCacheSize()} characters of conversions.
+	 */
+	PdfPages pdfPages() {
+		return _pdfPages;
 	}
 
 	/**

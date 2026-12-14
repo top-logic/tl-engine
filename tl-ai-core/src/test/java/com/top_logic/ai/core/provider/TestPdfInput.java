@@ -330,6 +330,50 @@ public class TestPdfInput extends TestCase {
 	}
 
 	/**
+	 * The service keeps a conversion for the providers it hands out: the second provider finds the
+	 * PDF the first one converted.
+	 */
+	public void testTheServiceKeepsConversions() throws Exception {
+		LLMProviderConfig.Config provider = chatCompletionsConfig("", TEXT_ONLY_MODEL);
+		_service = LLMProviderServiceFixture.start(new DefaultInstantiationContext(TestPdfInput.class),
+			serviceConfig(provider, TEXT_ONLY_MODEL));
+
+		PdfContent pdf = pdf(2);
+		streamThroughService(provider, pdf);
+		assertEquals(1, _service.pdfPages().cacheSize());
+		long chars = _service.pdfPages().cacheChars();
+		assertTrue(chars > 0);
+
+		streamThroughService(provider, pdf);
+		assertEquals(1, _service.pdfPages().cacheSize());
+		assertEquals(chars, _service.pdfPages().cacheChars());
+	}
+
+	/**
+	 * With a cache size of 0, the service keeps no conversion; the PDF is converted all the same.
+	 */
+	public void testACacheSizeOfZeroKeepsNothing() throws Exception {
+		LLMProviderConfig.Config provider = chatCompletionsConfig("", TEXT_ONLY_MODEL);
+		LLMProviderService.Config<?> config = serviceConfig(provider, TEXT_ONLY_MODEL);
+		set(config, LLMProviderService.Config.PDF_CACHE_SIZE, Integer.valueOf(0));
+		_service = LLMProviderServiceFixture.start(new DefaultInstantiationContext(TestPdfInput.class), config);
+
+		streamThroughService(provider, pdf(2));
+
+		assertEquals(0, _service.pdfPages().cacheSize());
+		assertTrue(last().toString(), last().toString().contains(PdfPageText.pageMarker(1, 2)));
+	}
+
+	/** Sends the given PDF through a provider the service built for the text-only model. */
+	private void streamThroughService(LLMProviderConfig.Config provider, PdfContent pdf) throws Exception {
+		LLMProvider llm = TestResources.closeAfterTest(
+			_service.buildProvider(ModelRef.of(provider.getName(), TEXT_ONLY_MODEL)));
+		llm.stream(request(TEXT_ONLY_MODEL, List.of(user(new TextContent("Read this."), pdf))), event -> {
+			// Not observed.
+		});
+	}
+
+	/**
 	 * The stored conversation is not changed by the conversion.
 	 */
 	public void testConversationUnchanged() throws Exception {

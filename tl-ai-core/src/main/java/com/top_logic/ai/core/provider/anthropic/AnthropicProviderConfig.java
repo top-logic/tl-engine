@@ -50,6 +50,8 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 		Config.VERSION,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -100,9 +102,7 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 		_tls = context.getInstance(config.getTls());
 	}
 
-	/**
-	 * The configuration of this provider.
-	 */
+	@Override
 	public Config getConfig() {
 		return _config;
 	}
@@ -118,7 +118,7 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public LLMProvider newProvider() {
 		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
 		return new AnthropicMessagesProvider(
 			_credentials, _tls, baseUrl, _config.getVersion(),

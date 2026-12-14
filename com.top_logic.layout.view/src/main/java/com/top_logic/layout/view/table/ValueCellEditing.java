@@ -12,9 +12,11 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.top_logic.base.locking.handler.LockHandler;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.view.form.AttributeOptions;
@@ -28,6 +30,7 @@ import com.top_logic.layout.view.form.FunctionFieldModel;
 import com.top_logic.layout.view.form.FunctionSelectFieldModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
+import com.top_logic.util.error.ErrorHandlingHelper;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -213,7 +216,12 @@ public class ValueCellEditing implements CellEditing {
 	 *
 	 * <p>
 	 * There is no buffer to apply on save, so the update function writes where the value lives
-	 * when the user enters it. A failing write is rolled back and leaves the field as it was.
+	 * when the user enters it. A failing write is rolled back. If it fails with a message for the
+	 * user - a constraint of the model rejects the value, for instance -, the cell goes on showing
+	 * the rejected value and has all messages of the failure as its error, see
+	 * {@link FunctionFieldModel#setRejectionReason(Function)}. An
+	 * {@link ErrorHandlingHelper#isInternalError(Throwable) internal error} is thrown, and the field
+	 * holds the stored value.
 	 * </p>
 	 *
 	 * <p>
@@ -240,8 +248,21 @@ public class ValueCellEditing implements CellEditing {
 		FunctionFieldModel result =
 			newModel(row, (object, value) -> inTransaction(() -> update.accept(object, value)), options(row));
 		result.setWriteGuard((object, write) -> lockedWrite(context, object, lockHandler, write));
+		result.setRejectionReason(ValueCellEditing::rejectionReason);
 		result.setAfterSetValue(written);
 		return result;
+	}
+
+	/**
+	 * All messages of a failed write that tells the user why the value is rejected, {@code null} for
+	 * an internal error.
+	 */
+	private static ResKey rejectionReason(RuntimeException failure) {
+		if (ErrorHandlingHelper.isInternalError(failure)) {
+			return null;
+		}
+		CommandErrors.log(failure, "Writing a table cell", ValueCellEditing.class);
+		return CommandErrors.reason(failure);
 	}
 
 	/**

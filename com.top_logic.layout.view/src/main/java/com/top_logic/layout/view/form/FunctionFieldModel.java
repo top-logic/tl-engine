@@ -5,9 +5,12 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
+
+import com.top_logic.basic.util.ResKey;
 
 /**
  * A {@link BoundFieldModel} reading its value from an object through a function and writing an
@@ -16,6 +19,13 @@ import java.util.function.Function;
  * <p>
  * The two functions are all that ties the field to the object, so a value no attribute holds - one
  * computed from the object, one stored somewhere else entirely - is edited like any other.
+ * </p>
+ *
+ * <p>
+ * Where writing a value can be {@link #setRejectionReason(Function) rejected}, the field goes on
+ * showing the rejected value with the reason as its {@link #getInputError() error}, so that the
+ * user corrects it instead of entering it again. The object keeps the value it holds, which the
+ * field shows again as soon as the rejected value is {@link #discardRejectedInput() discarded}.
  * </p>
  */
 public class FunctionFieldModel extends BoundFieldModel {
@@ -29,6 +39,14 @@ public class FunctionFieldModel extends BoundFieldModel {
 	private Runnable _afterSetValue;
 
 	private BiPredicate<Object, Runnable> _writeGuard;
+
+	private Function<? super RuntimeException, ResKey> _rejectionReason;
+
+	/**
+	 * Whether the {@link #getValue() value} of this field was rejected, so that the object holds
+	 * another one.
+	 */
+	private boolean _valueRejected;
 
 	/**
 	 * Creates a {@link FunctionFieldModel}.
@@ -85,19 +103,150 @@ public class FunctionFieldModel extends BoundFieldModel {
 		_writeGuard = guard;
 	}
 
+	/**
+	 * Decides which failures of writing a value reject the value.
+	 *
+	 * <p>
+	 * A rejected value is not written, but stays the {@link #getValue() value} of the field, which
+	 * has the reason as its {@link #getInputError() error}. Every control therefore shows what the
+	 * user has entered, whatever kind of input it is. The {@link #setAfterSetValue(Runnable) action
+	 * after setting a value} does not run. Setting a value again, also the rejected one, tries to
+	 * write it. The error vanishes when a value is written, when the value the object holds is set,
+	 * or when the rejected value is {@link #discardRejectedInput() discarded}.
+	 * </p>
+	 *
+	 * @param reason
+	 *        Computes why the value is rejected from the exception thrown by writing it,
+	 *        {@code null} for a failure that is no rejection and is thrown to the caller of
+	 *        {@link #setValue(Object)}. Passing {@code null} instead of a function throws every
+	 *        failure, which is the default.
+	 */
+	public void setRejectionReason(Function<? super RuntimeException, ResKey> reason) {
+		_rejectionReason = reason;
+	}
+
+	/**
+	 * The value the object holds, or the one whose writing was {@link #setRejectionReason(Function)
+	 * rejected} last.
+	 */
+	@Override
+	public Object getValue() {
+		return _valueRejected ? getCachedValue() : super.getValue();
+	}
+
 	@Override
 	public void setValue(Object value) {
-		BiPredicate<Object, Runnable> guard = _writeGuard;
-		if (guard == null) {
-			super.setValue(value);
-		} else if (!guard.test(_object, () -> super.setValue(value))) {
+		if (_valueRejected && isObjectDeleted()) {
+			return;
+		}
+		Object shownValue = getValue();
+		boolean formerRejected = _valueRejected;
+		if (formerRejected) {
+			// Whether there is something to write is decided by the value of the object.
+			_valueRejected = false;
+			setValueInternal(readValue());
+		}
+		Object heldValue = getValue();
+
+		boolean allowed = false;
+		try {
+			allowed = guardedSet(shownValue, value);
+		} finally {
+			if (formerRejected && !_valueRejected) {
+				// Also where writing has failed: the field shows the value of the object again.
+				super.discardRejectedInput();
+				if (Objects.equals(getValue(), heldValue) && !Objects.equals(shownValue, heldValue)) {
+					fireValueChanged(shownValue, heldValue);
+				}
+			}
+		}
+		if (!allowed) {
 			// The input shows the value it was given, which was not written.
-			fireIfRewritten(value, getValue());
+			fireIfRewritten(value, heldValue);
+			return;
+		}
+		if (_valueRejected) {
 			return;
 		}
 		Runnable action = _afterSetValue;
 		if (action != null) {
 			action.run();
+		}
+	}
+
+	/**
+	 * Sets the given value unless the {@link #setWriteGuard(BiPredicate) write guard} refuses it.
+	 *
+	 * @param shownValue
+	 *        The value the field has shown so far.
+	 * @return Whether the guard allowed setting the value.
+	 */
+	private boolean guardedSet(Object shownValue, Object value) {
+		Runnable write = () -> setOrReject(shownValue, value);
+		if (_writeGuard == null) {
+			write.run();
+			return true;
+		}
+		return _writeGuard.test(_object, write);
+	}
+
+	/**
+	 * Sets the given value, or makes the field show it as rejected, see
+	 * {@link #setRejectionReason(Function)}.
+	 *
+	 * @param shownValue
+	 *        The value the field has shown so far.
+	 */
+	private void setOrReject(Object shownValue, Object value) {
+		try {
+			super.setValue(value);
+		} catch (RejectedWrite ex) {
+			Object rejectedValue = ex.getValue();
+			_valueRejected = true;
+			setValueInternal(rejectedValue);
+			setError(ex.getReason());
+			if (!Objects.equals(shownValue, rejectedValue)) {
+				fireValueChanged(shownValue, rejectedValue);
+			}
+		}
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A control reporting the input whose value was {@link #setRejectionReason(Function) rejected}
+	 * adds nothing: the field holds the value itself.
+	 * </p>
+	 */
+	@Override
+	public void rejectInput(ResKey error, Object input) {
+		if (_valueRejected && error.equals(getInputError())) {
+			return;
+		}
+		super.rejectInput(error, input);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * In place of a {@link #setRejectionReason(Function) rejected} value, the field shows the value
+	 * the object holds.
+	 * </p>
+	 */
+	@Override
+	public void discardRejectedInput() {
+		boolean rejected = _valueRejected;
+		Object shownValue = getValue();
+		_valueRejected = false;
+		super.discardRejectedInput();
+		if (rejected && !isObjectDeleted()) {
+			Object heldValue = readValue();
+			setValueInternal(heldValue);
+			if (!Objects.equals(shownValue, heldValue)) {
+				fireValueChanged(shownValue, heldValue);
+			}
 		}
 	}
 
@@ -108,7 +257,43 @@ public class FunctionFieldModel extends BoundFieldModel {
 
 	@Override
 	protected void writeValue(Object value) {
-		_write.accept(_object, value);
+		try {
+			_write.accept(_object, value);
+		} catch (RuntimeException ex) {
+			ResKey reason = _rejectionReason == null ? null : _rejectionReason.apply(ex);
+			if (reason == null) {
+				throw ex;
+			}
+			throw new RejectedWrite(value, reason, ex);
+		}
+	}
+
+	/**
+	 * Reports that writing a value was {@link FunctionFieldModel#setRejectionReason(Function)
+	 * rejected}, in contrast to a failure of someone reacting to a written value.
+	 */
+	private static final class RejectedWrite extends RuntimeException {
+
+		private final transient Object _value;
+
+		private final transient ResKey _reason;
+
+		RejectedWrite(Object value, ResKey reason, RuntimeException cause) {
+			super(cause);
+			_value = value;
+			_reason = reason;
+		}
+
+		/** The value that was not written. */
+		Object getValue() {
+			return _value;
+		}
+
+		/** Why the value was rejected. */
+		ResKey getReason() {
+			return _reason;
+		}
+
 	}
 
 }

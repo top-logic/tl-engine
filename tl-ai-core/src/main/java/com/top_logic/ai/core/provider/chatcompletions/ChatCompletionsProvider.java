@@ -25,6 +25,7 @@ import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
 import com.top_logic.ai.core.provider.ContentBlockAccumulator;
 import com.top_logic.ai.core.provider.ErrorClassifier;
+import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.SSEReader;
@@ -205,6 +206,15 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 			first = false;
 		}
 		return sb.toString();
+	}
+
+	/**
+	 * {@link PdfInput#CONVERT}: the servers speaking this API take text and images, but only some
+	 * of them take documents.
+	 */
+	@Override
+	protected PdfInput defaultPdfInput() {
+		return PdfInput.CONVERT;
 	}
 
 	@Override

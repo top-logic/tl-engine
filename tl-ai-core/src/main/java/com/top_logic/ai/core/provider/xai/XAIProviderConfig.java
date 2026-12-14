@@ -78,6 +78,8 @@ public class XAIProviderConfig implements LLMProviderConfig {
 		LLMProviderConfig.Config.MODELS,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -147,7 +149,12 @@ public class XAIProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public Config getConfig() {
+		return _config;
+	}
+
+	@Override
+	public LLMProvider newProvider() {
 		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
 		int connectTimeout = _config.getConnectTimeout();
 		int requestTimeout = _config.getRequestTimeout();

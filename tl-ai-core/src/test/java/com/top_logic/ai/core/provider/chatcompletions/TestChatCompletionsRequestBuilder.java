@@ -725,17 +725,57 @@ public class TestChatCompletionsRequestBuilder extends TestCase {
 			4, ((List<?>) asMap(messages.get(4)).get("content")).size());
 	}
 
-	/** A PDF cannot be delivered by this API at all, so the model is told instead of losing it. */
-	public void testPdfToolResultIsAnnouncedInTheText() throws Exception {
-		List<Object> messages = messages(buildJson(List.of(toolResult("viewDocument", "call_1",
-			"PDF content of \"invoice.pdf\" (1024 bytes).",
-			List.of(new PdfContent("JVBERi0xLjcK", "application/pdf"))))));
+	/**
+	 * A PDF a tool returned travels as file part in the follow-up user message; the text part that
+	 * repeats the result text is not sent twice.
+	 */
+	public void testPdfToolResultFollowsAsFile() throws Exception {
+		String text = "PDF content of \"invoice.pdf\" (1024 bytes).";
+		List<Object> messages = messages(buildJson(List.of(toolResult("viewDocument", "call_1", text,
+			List.of(new TextContent(text), new PdfContent("JVBERi0xLjcK", "application/pdf"))))));
 
-		// no follow-up user message: there is nothing this API could put in it
-		assertEquals(3, messages.size());
-		String content = (String) asMap(messages.get(2)).get("content");
-		assertTrue("Expected an explicit note, got: " + content,
-			content.contains("cannot be shown to this model"));
+		// user, assistant, tool, user(fallback)
+		assertEquals(4, messages.size());
+		assertEquals(text, asMap(messages.get(2)).get("content"));
+
+		List<?> parts = (List<?>) asMap(messages.get(3)).get("content");
+		assertEquals(2, parts.size());
+		assertTrue(((String) asMap(parts.get(0)).get(ChatCompletionsRequestBuilder.PROPERTY_TEXT))
+			.contains("viewDocument"));
+		Map<String, Object> filePart = asMap(parts.get(1));
+		assertEquals(ChatCompletionsRequestBuilder.TYPE_FILE, filePart.get(ChatCompletionsRequestBuilder.PROPERTY_TYPE));
+		Map<String, Object> file = asMap(filePart.get(ChatCompletionsRequestBuilder.PROPERTY_FILE));
+		assertEquals(ChatCompletionsRequestBuilder.PDF_FILENAME, file.get(ChatCompletionsRequestBuilder.PROPERTY_FILENAME));
+		assertEquals("data:application/pdf;base64,JVBERi0xLjcK",
+			file.get(ChatCompletionsRequestBuilder.PROPERTY_FILE_DATA));
+	}
+
+	/** A PDF of a user message is sent as file part. */
+	public void testPdfInUserMessageIsAFilePart() throws Exception {
+		UserMessage user = new UserMessage(UUID.randomUUID().toString(), Instant.now(),
+			List.of(new TextContent("Summarize."), new PdfContent("JVBERi0xLjcK", null)));
+		List<Object> messages = messages(ChatCompletionsRequestBuilder.buildRequestJson(
+			new ProviderRequest("gpt-4o-mini", null, List.of(user), List.of(), 256)));
+
+		List<?> parts = (List<?>) asMap(messages.get(0)).get("content");
+		assertEquals(2, parts.size());
+		assertEquals(ChatCompletionsRequestBuilder.TYPE_TEXT, asMap(parts.get(0)).get(ChatCompletionsRequestBuilder.PROPERTY_TYPE));
+		Map<String, Object> file =
+			asMap(asMap(parts.get(1)).get(ChatCompletionsRequestBuilder.PROPERTY_FILE));
+		assertEquals("data:application/pdf;base64,JVBERi0xLjcK",
+			file.get(ChatCompletionsRequestBuilder.PROPERTY_FILE_DATA));
+	}
+
+	/** Text parts of a tool result beyond its result text follow it, in their order. */
+	public void testFurtherTextOfAToolResultFollows() throws Exception {
+		List<Object> messages = messages(buildJson(List.of(toolResult("viewDocument", "call_1", "Two pages.",
+			List.of(new TextContent("Two pages."), new TextContent("Page 1"), new TextContent("Page 2"))))));
+
+		assertEquals(4, messages.size());
+		List<?> parts = (List<?>) asMap(messages.get(3)).get("content");
+		assertEquals(3, parts.size());
+		assertEquals("Page 1", asMap(parts.get(1)).get(ChatCompletionsRequestBuilder.PROPERTY_TEXT));
+		assertEquals("Page 2", asMap(parts.get(2)).get(ChatCompletionsRequestBuilder.PROPERTY_TEXT));
 	}
 
 	/** A text-only tool result is serialized exactly as before. */

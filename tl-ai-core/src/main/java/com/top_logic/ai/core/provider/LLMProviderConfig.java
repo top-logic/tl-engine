@@ -10,16 +10,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.ai.core.pdf.PdfPages;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.MapBinding;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.config.annotation.defaults.NullDefault;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.Positive;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
@@ -71,6 +76,12 @@ public interface LLMProviderConfig {
 
 		/** Configuration property name for {@link #getCredentials()}. */
 		String CREDENTIALS = "credentials";
+
+		/** Configuration property name for {@link #getPdfInput()}. */
+		String PDF_INPUT = "pdf-input";
+
+		/** Configuration property name for {@link #getPdfMaxPages()}. */
+		String PDF_MAX_PAGES = "pdf-max-pages";
 
 		/**
 		 * Model names enabled for this provider.
@@ -159,6 +170,37 @@ public interface LLMProviderConfig {
 
 		/** @see #getCredentials() */
 		void setCredentials(PolymorphicConfiguration<? extends CredentialProvider> value);
+
+		/**
+		 * How a PDF attached to a message or returned by a tool reaches the model.
+		 *
+		 * <p>
+		 * Either the PDF itself is sent as a document, or it is converted page by page into the text
+		 * of the page and an image of it, for a server that takes only text and images. If not set,
+		 * the API of the provider decides: PDFs are converted for the Chat Completions API and sent
+		 * as documents to all other APIs.
+		 * </p>
+		 */
+		@Name(PDF_INPUT)
+		@Label("PDF input")
+		@Nullable
+		@NullDefault
+		PdfInput getPdfInput();
+
+		/**
+		 * The most pages of one PDF that are converted into text and images.
+		 *
+		 * <p>
+		 * The model is told that the remaining pages are missing.
+		 * </p>
+		 *
+		 * @see #getPdfInput()
+		 */
+		@Name(PDF_MAX_PAGES)
+		@Label("Maximum converted PDF pages")
+		@IntDefault(PdfPages.Options.DEFAULT_MAX_PAGES)
+		@Constraint(Positive.class)
+		int getPdfMaxPages();
 	}
 
 	/**
@@ -204,9 +246,35 @@ public interface LLMProviderConfig {
 	}
 
 	/**
-	 * Creates a ready-to-use {@link LLMProvider} from this configuration.
+	 * The configuration of this provider.
 	 */
-	LLMProvider createProvider();
+	Config getConfig();
+
+	/**
+	 * Creates a ready-to-use {@link LLMProvider} from this configuration.
+	 *
+	 * <p>
+	 * The provider {@link #newProvider() created} for the API is given the settings all providers
+	 * share, e.g. the {@link Config#getPdfInput() PDF input}.
+	 * </p>
+	 */
+	default LLMProvider createProvider() {
+		LLMProvider provider = newProvider();
+		if (provider instanceof AbstractStreamingProvider streaming) {
+			Config config = getConfig();
+			streaming.withPdfInput(config.getPdfInput(), config.getPdfMaxPages());
+		}
+		return provider;
+	}
+
+	/**
+	 * Creates the {@link LLMProvider} speaking the API of this provider.
+	 *
+	 * <p>
+	 * Called by {@link #createProvider()}, which applies the settings all providers share.
+	 * </p>
+	 */
+	LLMProvider newProvider();
 
 	/**
 	 * The credentials authenticating the requests to the API of this provider.

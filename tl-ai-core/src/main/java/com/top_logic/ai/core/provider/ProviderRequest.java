@@ -129,4 +129,12 @@ public record ProviderRequest(
 		return new ProviderRequest(model, systemPrompt, messages, tools, maxOutputTokens, modelOptions,
 			responseFormat, choice, timeout, stableToolCount);
 	}
+
+	/**
+	 * This request with the given conversation.
+	 */
+	public ProviderRequest withMessages(List<Message> newMessages) {
+		return new ProviderRequest(model, systemPrompt, newMessages, tools, maxOutputTokens, modelOptions,
+			responseFormat, toolChoice, timeout, stableToolCount);
+	}
 }

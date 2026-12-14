@@ -49,6 +49,7 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.AgentTuning;
+import com.top_logic.ai.core.pdf.PdfPages;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelCatalog;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
@@ -308,6 +309,12 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * is not kept.
 	 */
 	private final HttpClientRegistry _httpClients = HttpClientRegistry.weak();
+
+	/**
+	 * The converter of PDFs of the providers this service hands out, which keeps its conversions
+	 * beyond the run of one provider.
+	 */
+	private final PdfPages _pdfPages = new PdfPages();
 
 	/**
 	 * The resolved model metadata together with the state of the catalog it was taken from, or
@@ -996,20 +1003,22 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
-	 * Makes this service the owner of the HTTP client of a provider it hands out.
+	 * Makes this service the owner of the HTTP client of a provider it hands out, and lets the
+	 * provider convert PDFs with the converter of this service.
 	 *
 	 * <p>
 	 * A provider is created per run with a client of its own, which ends by itself after the run
 	 * released the provider. The clients of the providers that are still in use when this service
-	 * shuts down end with the service, and the requests running on them fail. A provider that is not
-	 * an {@link AbstractStreamingProvider} manages what it holds by itself.
+	 * shuts down end with the service, and the requests running on them fail. The converted PDFs are
+	 * kept by this service, so that the following runs on a conversation find them. A provider that
+	 * is not an {@link AbstractStreamingProvider} manages what it holds by itself.
 	 * </p>
 	 *
 	 * @return The given provider.
 	 */
 	private LLMProvider owned(LLMProvider provider) {
 		if (provider instanceof AbstractStreamingProvider streaming) {
-			streaming.ownedBy(_httpClients);
+			streaming.ownedBy(_httpClients).convertingWith(_pdfPages);
 		}
 		return provider;
 	}

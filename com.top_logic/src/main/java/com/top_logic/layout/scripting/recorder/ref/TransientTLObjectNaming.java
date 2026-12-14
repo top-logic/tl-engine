@@ -9,6 +9,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.col.Maybe;
@@ -43,7 +44,10 @@ import com.top_logic.model.util.TLModelPartRef;
  */
 public class TransientTLObjectNaming extends AbstractGlobalModelNamingScheme<TLObject, TransientTLObjectNaming.Name> {
 
-	/** {@link Property} to hold already created names to detect cycles. */
+	/**
+	 * {@link Property} to hold already created names to detect cycles. Only set within a
+	 * {@link #inNamingScope(Supplier) naming scope}.
+	 */
 	private static final Property<Map<Object, Name>> BUILT_NAMES =
 		TypedAnnotatable.propertyMap("built names");
 
@@ -55,7 +59,7 @@ public class TransientTLObjectNaming extends AbstractGlobalModelNamingScheme<TLO
 		TypedAnnotatable.property(Integer.class, "nextId", Integer.valueOf(1));
 
 	private static final Property<Boolean> FORCE_BUILD_NAME =
-		TypedAnnotatable.property(Boolean.class, "force build name");
+		TypedAnnotatable.property(Boolean.class, "force build name", Boolean.FALSE);
 
 	/**
 	 * {@link ModelName} of {@link TransientTLObjectNaming}.
@@ -175,13 +179,6 @@ public class TransientTLObjectNaming extends AbstractGlobalModelNamingScheme<TLO
 	private boolean checkAlreadyProcessed(Name name, TLObject model) {
 		DisplayContext context = context();
 		Map<Object, Name> existingNames = context.get(BUILT_NAMES);
-		if (existingNames.isEmpty()) {
-			// Default value: Build a new map
-			Map<Object, Name> newSeenValues = new HashMap<>();
-			newSeenValues.put(model, name);
-			context.set(BUILT_NAMES, newSeenValues);
-			return false;
-		}
 		Name existingName = existingNames.get(model);
 		if (existingName == null) {
 			existingNames.put(model, name);
@@ -259,6 +256,11 @@ public class TransientTLObjectNaming extends AbstractGlobalModelNamingScheme<TLO
 	/**
 	 * Creates a {@link Name} for the given {@link TLObject}.
 	 * 
+	 * <p>
+	 * The result is self-contained, unless the call happens within a
+	 * {@link #inNamingScope(Supplier) naming scope}.
+	 * </p>
+	 * 
 	 * @param model
 	 *        A {@link TLObject#tTransient() transient} {@link TLObject} to create model name for.
 	 *        Must not be <code>null</code>.
@@ -267,12 +269,47 @@ public class TransientTLObjectNaming extends AbstractGlobalModelNamingScheme<TLO
 	public static Maybe<Name> forceBuildName(TLObject model) {
 		TransientTLObjectNaming scheme =
 			(TransientTLObjectNaming) ModelResolver.getInstance().getSchemeForNameType(Name.class);
-		DisplayContext dc = DefaultDisplayContext.getDisplayContext();
-		Boolean formerValue = dc.set(FORCE_BUILD_NAME, true);
+		return inNamingScope(() -> {
+			DisplayContext dc = context();
+			Boolean formerValue = dc.set(FORCE_BUILD_NAME, Boolean.TRUE);
+			try {
+				return scheme.buildName(model);
+			} finally {
+				dc.set(FORCE_BUILD_NAME, formerValue);
+			}
+		});
+	}
+
+	/**
+	 * Executes the given computation in a scope in which all names created by
+	 * {@link #forceBuildName(TLObject)} share their identifiers.
+	 * 
+	 * <p>
+	 * The first name of an object within the scope describes the object completely, each further one
+	 * is a {@link Name#getRef() reference} to the first. When all names of the scope are resolved in
+	 * the order of their creation within the same interaction, all names of an object resolve to the
+	 * same instance.
+	 * </p>
+	 * 
+	 * <p>
+	 * A scope opened within another scope is part of the outer one.
+	 * </p>
+	 * 
+	 * @param computation
+	 *        The computation creating names.
+	 * @return The result of the given computation.
+	 */
+	public static <T> T inNamingScope(Supplier<T> computation) {
+		DisplayContext context = context();
+		if (context.isSet(BUILT_NAMES)) {
+			return computation.get();
+		}
+		context.set(BUILT_NAMES, new HashMap<>());
 		try {
-			return scheme.buildName(model);
+			return computation.get();
 		} finally {
-			dc.set(FORCE_BUILD_NAME, formerValue);
+			context.reset(BUILT_NAMES);
+			context.reset(NEXT_ID);
 		}
 	}
 

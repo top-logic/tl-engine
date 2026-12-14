@@ -7,6 +7,7 @@ package test.com.top_logic.element.layout.scripting.recorder.ref;
 
 import java.util.Date;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import junit.framework.Test;
@@ -16,11 +17,11 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.element.meta.TestWithModelExtension;
 
 import com.top_logic.basic.col.Maybe;
-import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.layout.DisplayContext;
+import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
+import com.top_logic.layout.scripting.recorder.ref.ModelNamingScheme;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.scripting.recorder.ref.TransientTLObjectNaming;
 import com.top_logic.layout.scripting.recorder.ref.TransientTLObjectNaming.Name;
@@ -73,6 +74,125 @@ public class TestTransientTLObjectNaming extends TestWithModelExtension {
 		assertEquals("b2", ((TLObject) multipleTransientRef.iterator().next()).tValueByName("name"));
 	}
 
+	/**
+	 * A transient object has no name, unless its creation is requested explicitly.
+	 */
+	public void testNoNameWithoutForce() {
+		TLObject bObj = TransientModelFactory.createTransientObject(getBType());
+		bObj.tUpdateByName("name", "b1");
+
+		ModelNamingScheme<?, ?, ?> scheme = ModelResolver.getInstance().getSchemeForNameType(Name.class);
+		assertFalse(((TransientTLObjectNaming) scheme).buildName(bObj).hasValue());
+		assertFalse(ModelResolver.buildModelNameIfAvailable(bObj).hasValue());
+
+		createName(bObj);
+		assertFalse("Forcing a name has no effect on later names.",
+			ModelResolver.buildModelNameIfAvailable(bObj).hasValue());
+	}
+
+	/**
+	 * Separately created names of the same object are complete and equal.
+	 */
+	public void testRepeatedName() {
+		TLObject aObj = newCycle();
+
+		Name first = (Name) createName(aObj);
+		Name second = (Name) createName(aObj);
+
+		assertComplete(first);
+		assertComplete(second);
+		assertEquals(Integer.valueOf(1), first.getId());
+		assertSameName(first, second);
+
+		LiveActionContext context = actionContext();
+		for (Name name : list(first, second)) {
+			TLObject located = (TLObject) ModelResolver.locateModel(context, name);
+			assertSame(located, ((TLObject) located.tValueByName("transientRef")).tValueByName("a"));
+		}
+	}
+
+	/**
+	 * Names created in a common scope refer to each other.
+	 */
+	public void testNamingScope() {
+		TLObject aObj = newCycle();
+
+		List<Name> names = TransientTLObjectNaming.inNamingScope(() -> {
+			Name first = (Name) createName(aObj);
+			// A nested scope belongs to the outer one.
+			Name second = TransientTLObjectNaming.inNamingScope(() -> (Name) createName(aObj));
+			Name third = (Name) createName(aObj);
+			return list(first, second, third);
+		});
+
+		Name first = names.get(0);
+		assertComplete(first);
+		assertNotNull(first.getId());
+		for (Name reference : names.subList(1, names.size())) {
+			assertEquals(first.getId(), reference.getRef());
+			assertTrue(reference.getAttributes().isEmpty());
+		}
+
+		LiveActionContext context = actionContext();
+		Object located = ModelResolver.locateModel(context, first);
+		assertSame(located, ModelResolver.locateModel(context, names.get(1)));
+		assertSame(located, ModelResolver.locateModel(context, names.get(2)));
+
+		Name afterScope = (Name) createName(aObj);
+		assertComplete(afterScope);
+		assertSameName(first, afterScope);
+	}
+
+	/**
+	 * A failure does not influence names created later on.
+	 */
+	public void testFailure() {
+		TLObject aObj = newCycle();
+		Name expected = (Name) createName(aObj);
+
+		RuntimeException failure = new RuntimeException("Expected failure.");
+		try {
+			TransientTLObjectNaming.inNamingScope(() -> {
+				createName(aObj);
+				throw failure;
+			});
+			fail("Failure must be propagated.");
+		} catch (RuntimeException ex) {
+			assertSame(failure, ex);
+		}
+		assertSameName(expected, createName(aObj));
+
+		try {
+			TransientTLObjectNaming.forceBuildName(null);
+			fail("An object is required.");
+		} catch (RuntimeException ex) {
+			// Expected.
+		}
+		assertSameName(expected, createName(aObj));
+		assertFalse(ModelResolver.buildModelNameIfAvailable(aObj).hasValue());
+	}
+
+	private TLObject newCycle() {
+		TLObject aObj = TransientModelFactory.createTransientObject(getAType());
+		TLObject bObj = TransientModelFactory.createTransientObject(getBType());
+		aObj.tUpdateByName("stringProp", "a1");
+		aObj.tUpdateByName("transientRef", bObj);
+		bObj.tUpdateByName("name", "b1");
+		bObj.tUpdateByName("a", aObj);
+		return aObj;
+	}
+
+	private static void assertSameName(ModelName expected, ModelName actual) {
+		assertTrue("Expected '" + expected + "', got '" + actual + "'.",
+			ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(expected, actual));
+	}
+
+	private static void assertComplete(Name name) {
+		assertNull(name.getRef());
+		assertTrue(name.getAttributes().containsKey("stringProp"));
+		assertTrue(name.getAttributes().containsKey("transientRef"));
+	}
+
 	private static ModelName createName(TLObject object) {
 		Maybe<? extends ModelName> modelNameMaybe = TransientTLObjectNaming.forceBuildName(object);
 		assertTrue(modelNameMaybe.hasValue());
@@ -101,29 +221,10 @@ public class TestTransientTLObjectNaming extends TestWithModelExtension {
 		TLObject b = (TLObject) locatedA.tValueByName("transientRef");
 		assertSame(locatedA, b.tValueByName("a"));
 
-		inThread(new Execution() {
-
-			/**
-			 * Running this test in new thread is actually a workaround to get a new
-			 * {@link DisplayContext}.
-			 * 
-			 * <p>
-			 * If this is not run in a new interaction, the locally stored {@link Name} will corrupt
-			 * the test.
-			 * </p>
-			 * 
-			 * @see test.com.top_logic.basic.BasicTestCase.Execution#run()
-			 */
-			@Override
-			public void run() throws Exception {
-				ThreadContext.inSystemContext(TestTransientTLObjectNaming.class, () -> {
-					ModelName bModelName = createName(bObj);
-					TLObject locatedB = (TLObject) ModelResolver.locateModel(actionContext(), bModelName);
-					TLObject a = (TLObject) locatedB.tValueByName("a");
-					assertSame(locatedB, a.tValueByName("transientRef"));
-				});
-			}
-		});
+		ModelName bModelName = createName(bObj);
+		TLObject locatedB = (TLObject) ModelResolver.locateModel(actionContext(), bModelName);
+		TLObject a = (TLObject) locatedB.tValueByName("a");
+		assertSame(locatedB, a.tValueByName("transientRef"));
 	}
 
 	private TLClass getAType() {

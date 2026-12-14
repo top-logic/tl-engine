@@ -1112,7 +1112,10 @@ The table stands in place of the field as a view does: in a group titled with th
 composition (`frame="false"` drops the group), the table without a title of its own (its toolbar
 stays). It follows the display mode of the composition like every field: editable while the form
 is edited, read-only by the visibility of the composition, the rights of the user, a
-`<field readonly="true">` or the view mode of the form, nothing for a hidden composition. A
+`<field readonly="true">` or the view mode of the form, nothing for a hidden composition. The rows
+of an `ordered` composition stand in their stored order, those of any other one are sorted by their
+labels, in view and in edit mode alike; while the form is edited, every row keeps its place and an
+added row follows at the end. A sort of the table by its columns goes before this order. A
 single-valued composition is the same table with at most one row: once it holds a part, it offers
 no further one. Inside `<object-fields>`, the table edits the parts of the referenced object. Where
 the `<field>` names an `input-control` or the composition has an `<input-control>` annotation, that

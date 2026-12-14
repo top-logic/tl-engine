@@ -129,7 +129,7 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	 * are stored for an {@link TLStructuredTypePart#isOrdered() ordered} composition, in the
 	 * {@link AttributeOptions#valueOrderFor(TLStructuredTypePart) order of the values} otherwise.
 	 */
-	private static List<Object> displayedParts(TLStructuredTypePart part, Object value) {
+	static List<Object> displayedParts(TLStructuredTypePart part, Object value) {
 		return ValueOrder.sorted(visibleParts(value),
 			part.isOrdered() ? null : AttributeOptions.valueOrderFor(part));
 	}

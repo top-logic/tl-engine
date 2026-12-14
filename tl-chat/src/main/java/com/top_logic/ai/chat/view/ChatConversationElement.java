@@ -568,26 +568,40 @@ public class ChatConversationElement implements UIElement {
 		TLModelPartRef getSubjectType();
 
 		/**
-		 * Optional function of the open {@code tl.ai.execution:AgentSession} deciding whether it may
+		 * Optional function of a conversation and its subject deciding whether the conversation may
 		 * be written in this element at all, see {@link Writable}.
 		 *
 		 * <p>
-		 * Who may read or write a conversation is decided by the model-based security: Read on the
-		 * session shows it, Write lets the account send into it and change it. This function narrows
-		 * Write for reasons that are no question of rights, e.g. a conversation about an object that
-		 * has been archived:
+		 * Who may read or write an existing conversation is decided by the model-based security: Read
+		 * on the session shows it, Write lets the account send into it and change it. This function
+		 * narrows Write for reasons that are no question of rights, e.g. a conversation about an
+		 * object that has been archived. For a new conversation, which has no session yet, it decides
+		 * whether the account may begin one about the object in the {@link #getSubject() subject}
+		 * channel. Here, a conversation about a closed project is read-only, and only the owner of a
+		 * project begins one about it:
 		 * </p>
 		 *
 		 * <pre>
 		 * &lt;chat-conversation input="chatSession" subject="project"
-		 *     writable="s -&gt; $s.get(`tl.ai.execution:AgentSession#subject`).get(`my.module:Project#closed`) != true"/&gt;
+		 *     writable="session -&gt; subject -&gt; $subject.get(`my.module:Project#closed`) != true
+		 *         and ($session != null or $subject.get(`my.module:Project#owner`) == currentUser())"/&gt;
 		 * </pre>
 		 *
 		 * <p>
-		 * The session may be written where the account has Write on it and the function answers
-		 * {@code true}. Otherwise the conversation shows it read-only: without the input line and
-		 * without the actions that change it, and the server refuses such commands. A new
-		 * conversation, which has no session yet, is always writable. Empty: Write alone decides.
+		 * The function gets the session, empty for a new conversation, and the subject: the
+		 * {@code tl.ai.execution:AgentSession#subject} of an existing session, the object a new
+		 * conversation would be about - empty when there is none, also while a
+		 * {@link #getSubjectFactory() subject factory} would create it with the first message.
+		 * </p>
+		 *
+		 * <p>
+		 * An existing session may be written where the account has Write on it and the function
+		 * answers {@code true}; a new conversation may be begun where the function answers
+		 * {@code true}. Otherwise the conversation is shown read-only: without the input line and
+		 * without the actions that change it, and the server refuses such commands - the first
+		 * message of a new conversation with a reason, before its session is created. Empty: Write
+		 * alone decides for an existing session, and everybody the page shows the chat may begin a
+		 * new one.
 		 * </p>
 		 */
 		@Name(WRITABLE)
@@ -606,11 +620,16 @@ public class ChatConversationElement implements UIElement {
 			 * Whether the given conversation may be written here.
 			 *
 			 * @param session
-			 *        The open {@code tl.ai.execution:AgentSession}.
-			 * @return Whether the account may send into the conversation and change it, provided it
-			 *         has Write on it.
+			 *        The open {@code tl.ai.execution:AgentSession}, <code>null</code> for a new
+			 *        conversation.
+			 * @param subject
+			 *        The object the conversation is about: the subject of the session, for a new
+			 *        conversation the object it would be created about; <code>null</code> for none.
+			 * @return Whether the account may send into the conversation and change it - for an
+			 *         existing session provided it has Write on it -, for a new conversation whether
+			 *         it may begin it.
 			 */
-			boolean writable(TLObject session);
+			boolean writable(TLObject session, TLObject subject);
 
 		}
 

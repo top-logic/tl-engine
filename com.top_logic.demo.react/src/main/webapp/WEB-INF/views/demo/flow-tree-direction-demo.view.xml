@@ -3,19 +3,26 @@
 <!--
 	The direction of a tree (direction of reactFlowTree).
 	
-	All four tiles draw the same tree: a company with its divisions and teams. Each connection has a
-	label and a symbol at both ends (a diamond at the parent, an arrow at the child); the six teams of
-	the engineering division exceed childSplitThreshold and are placed in a sub-grid. The tiles differ
-	only in the direction: from left to right (the default), from right to left, from top to bottom and
-	from bottom to top. The contents of the nodes and the labels are placed, never rotated or
-	mirrored. The trees from top to bottom and from bottom to top are wider than high and get the
-	full width.
+	All four tiles draw the same tree: a company with its divisions and teams. Each connection has
+	symbols at both ends (a diamond at the parent, an arrow at the child) and at least one label; the
+	six teams of the engineering division exceed childSplitThreshold and are placed in a sub-grid. The
+	tiles differ only in the direction: from left to right (the default), from right to left, from top
+	to bottom and from bottom to top. The contents of the nodes and the labels are placed, never
+	rotated or mirrored. Each tile has the full width, so that the trees are shown unscaled.
+	
+	What to look at: the dashed frame is the area of the tree. The connection to the first child (the
+	sales division) has four stacked labels, which need more space beside the line than the node, the
+	connection to the second child (the engineering division) has one label. All labels are inside
+	the frame, and no label covers a node, another label or the line of another connection. In the
+	trees from left to right and from right to left, the labels are stacked above the line, and the
+	tree reserves their height. In the trees from top to bottom and from bottom to top, the labels
+	stand side by side next to the line, and the tree reserves their width.
 -->
 <view>
 	<dashboard id="flow-tree-direction">
 		<tile id="direction-ltr"
 			row-span="2"
-			width="half"
+			width="full"
 		>
 			<panel fill="true">
 				<title>
@@ -28,49 +35,53 @@
 direction = "ltr";
 node = name -> reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
 label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: reactFlowText($text, fontSize: 10)));
-link = parent -> child -> text -> reactFlowConnection(
+link = parent -> child -> texts -> reactFlowConnection(
   parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
   child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
-  decorations: list($label($text)));
-company = $node("Company");
-sales = $node("Sales");
-engineering = $node("Engineering");
-operations = $node("Operations");
-inside = $node("Inside sales");
-field = $node("Field sales");
-platform = $node("Platform");
-mobile = $node("Mobile apps");
-web = $node("Web");
-data = $node("Data and analytics");
-security = $node("Security");
-quality = $node("Quality assurance");
-logistics = $node("Logistics");
+  decorations: $texts.map(text -> $label($text)));
+company = $node(#"demo.flowTreeDirection.node.company");
+sales = $node(#"demo.flowTreeDirection.node.sales");
+engineering = $node(#"demo.flowTreeDirection.node.engineering");
+operations = $node(#"demo.flowTreeDirection.node.operations");
+inside = $node(#"demo.flowTreeDirection.node.inside");
+field = $node(#"demo.flowTreeDirection.node.field");
+platform = $node(#"demo.flowTreeDirection.node.platform");
+mobile = $node(#"demo.flowTreeDirection.node.mobile");
+web = $node(#"demo.flowTreeDirection.node.web");
+data = $node(#"demo.flowTreeDirection.node.data");
+security = $node(#"demo.flowTreeDirection.node.security");
+quality = $node(#"demo.flowTreeDirection.node.quality");
+logistics = $node(#"demo.flowTreeDirection.node.logistics");
 reactFlowChart(
-  root: reactFlowPadding(all: 16, content: reactFlowTree(
+  root: reactFlowPadding(all: 16, content: reactFlowBorder(stroke: "gray", dashes: list(4, 4), content: reactFlowTree(
     direction: $direction,
     childSplitThreshold: 3,
     nodes: list($company, $sales, $engineering, $operations, $inside, $field, $platform, $mobile, $web,
       $data, $security, $quality, $logistics),
     connections: list(
-      $link($company, $sales, "revenue"),
-      $link($company, $engineering, "product"),
-      $link($company, $operations, "delivery"),
-      $link($sales, $inside, "phone"),
-      $link($sales, $field, "visits"),
-      $link($engineering, $platform, "core"),
-      $link($engineering, $mobile, "iOS, Android"),
-      $link($engineering, $web, "browser"),
-      $link($engineering, $data, "reports"),
-      $link($engineering, $security, "audits"),
-      $link($engineering, $quality, "tests"),
-      $link($operations, $logistics, "shipping")))))
+      $link($company, $sales, list(
+        #"demo.flowTreeDirection.label.revenueTarget",
+        #"demo.flowTreeDirection.label.keyAccounts",
+        #"demo.flowTreeDirection.label.marketFeedback",
+        #"demo.flowTreeDirection.label.forecast")),
+      $link($company, $engineering, list(#"demo.flowTreeDirection.label.requirements")),
+      $link($company, $operations, list(#"demo.flowTreeDirection.label.delivery")),
+      $link($sales, $inside, list(#"demo.flowTreeDirection.label.phone")),
+      $link($sales, $field, list(#"demo.flowTreeDirection.label.visits")),
+      $link($engineering, $platform, list(#"demo.flowTreeDirection.label.core")),
+      $link($engineering, $mobile, list(#"demo.flowTreeDirection.label.mobileSystems")),
+      $link($engineering, $web, list(#"demo.flowTreeDirection.label.browser")),
+      $link($engineering, $data, list(#"demo.flowTreeDirection.label.reports")),
+      $link($engineering, $security, list(#"demo.flowTreeDirection.label.audits")),
+      $link($engineering, $quality, list(#"demo.flowTreeDirection.label.tests")),
+      $link($operations, $logistics, list(#"demo.flowTreeDirection.label.shipping")))))))
 }]]></createChart>
 				</flow-diagram>
 			</panel>
 		</tile>
 		<tile id="direction-rtl"
 			row-span="2"
-			width="half"
+			width="full"
 		>
 			<panel fill="true">
 				<title>
@@ -83,42 +94,46 @@ reactFlowChart(
 direction = "rtl";
 node = name -> reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
 label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: reactFlowText($text, fontSize: 10)));
-link = parent -> child -> text -> reactFlowConnection(
+link = parent -> child -> texts -> reactFlowConnection(
   parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
   child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
-  decorations: list($label($text)));
-company = $node("Company");
-sales = $node("Sales");
-engineering = $node("Engineering");
-operations = $node("Operations");
-inside = $node("Inside sales");
-field = $node("Field sales");
-platform = $node("Platform");
-mobile = $node("Mobile apps");
-web = $node("Web");
-data = $node("Data and analytics");
-security = $node("Security");
-quality = $node("Quality assurance");
-logistics = $node("Logistics");
+  decorations: $texts.map(text -> $label($text)));
+company = $node(#"demo.flowTreeDirection.node.company");
+sales = $node(#"demo.flowTreeDirection.node.sales");
+engineering = $node(#"demo.flowTreeDirection.node.engineering");
+operations = $node(#"demo.flowTreeDirection.node.operations");
+inside = $node(#"demo.flowTreeDirection.node.inside");
+field = $node(#"demo.flowTreeDirection.node.field");
+platform = $node(#"demo.flowTreeDirection.node.platform");
+mobile = $node(#"demo.flowTreeDirection.node.mobile");
+web = $node(#"demo.flowTreeDirection.node.web");
+data = $node(#"demo.flowTreeDirection.node.data");
+security = $node(#"demo.flowTreeDirection.node.security");
+quality = $node(#"demo.flowTreeDirection.node.quality");
+logistics = $node(#"demo.flowTreeDirection.node.logistics");
 reactFlowChart(
-  root: reactFlowPadding(all: 16, content: reactFlowTree(
+  root: reactFlowPadding(all: 16, content: reactFlowBorder(stroke: "gray", dashes: list(4, 4), content: reactFlowTree(
     direction: $direction,
     childSplitThreshold: 3,
     nodes: list($company, $sales, $engineering, $operations, $inside, $field, $platform, $mobile, $web,
       $data, $security, $quality, $logistics),
     connections: list(
-      $link($company, $sales, "revenue"),
-      $link($company, $engineering, "product"),
-      $link($company, $operations, "delivery"),
-      $link($sales, $inside, "phone"),
-      $link($sales, $field, "visits"),
-      $link($engineering, $platform, "core"),
-      $link($engineering, $mobile, "iOS, Android"),
-      $link($engineering, $web, "browser"),
-      $link($engineering, $data, "reports"),
-      $link($engineering, $security, "audits"),
-      $link($engineering, $quality, "tests"),
-      $link($operations, $logistics, "shipping")))))
+      $link($company, $sales, list(
+        #"demo.flowTreeDirection.label.revenueTarget",
+        #"demo.flowTreeDirection.label.keyAccounts",
+        #"demo.flowTreeDirection.label.marketFeedback",
+        #"demo.flowTreeDirection.label.forecast")),
+      $link($company, $engineering, list(#"demo.flowTreeDirection.label.requirements")),
+      $link($company, $operations, list(#"demo.flowTreeDirection.label.delivery")),
+      $link($sales, $inside, list(#"demo.flowTreeDirection.label.phone")),
+      $link($sales, $field, list(#"demo.flowTreeDirection.label.visits")),
+      $link($engineering, $platform, list(#"demo.flowTreeDirection.label.core")),
+      $link($engineering, $mobile, list(#"demo.flowTreeDirection.label.mobileSystems")),
+      $link($engineering, $web, list(#"demo.flowTreeDirection.label.browser")),
+      $link($engineering, $data, list(#"demo.flowTreeDirection.label.reports")),
+      $link($engineering, $security, list(#"demo.flowTreeDirection.label.audits")),
+      $link($engineering, $quality, list(#"demo.flowTreeDirection.label.tests")),
+      $link($operations, $logistics, list(#"demo.flowTreeDirection.label.shipping")))))))
 }]]></createChart>
 				</flow-diagram>
 			</panel>
@@ -138,42 +153,46 @@ reactFlowChart(
 direction = "topdown";
 node = name -> reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
 label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: reactFlowText($text, fontSize: 10)));
-link = parent -> child -> text -> reactFlowConnection(
+link = parent -> child -> texts -> reactFlowConnection(
   parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
   child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
-  decorations: list($label($text)));
-company = $node("Company");
-sales = $node("Sales");
-engineering = $node("Engineering");
-operations = $node("Operations");
-inside = $node("Inside sales");
-field = $node("Field sales");
-platform = $node("Platform");
-mobile = $node("Mobile apps");
-web = $node("Web");
-data = $node("Data and analytics");
-security = $node("Security");
-quality = $node("Quality assurance");
-logistics = $node("Logistics");
+  decorations: $texts.map(text -> $label($text)));
+company = $node(#"demo.flowTreeDirection.node.company");
+sales = $node(#"demo.flowTreeDirection.node.sales");
+engineering = $node(#"demo.flowTreeDirection.node.engineering");
+operations = $node(#"demo.flowTreeDirection.node.operations");
+inside = $node(#"demo.flowTreeDirection.node.inside");
+field = $node(#"demo.flowTreeDirection.node.field");
+platform = $node(#"demo.flowTreeDirection.node.platform");
+mobile = $node(#"demo.flowTreeDirection.node.mobile");
+web = $node(#"demo.flowTreeDirection.node.web");
+data = $node(#"demo.flowTreeDirection.node.data");
+security = $node(#"demo.flowTreeDirection.node.security");
+quality = $node(#"demo.flowTreeDirection.node.quality");
+logistics = $node(#"demo.flowTreeDirection.node.logistics");
 reactFlowChart(
-  root: reactFlowPadding(all: 16, content: reactFlowTree(
+  root: reactFlowPadding(all: 16, content: reactFlowBorder(stroke: "gray", dashes: list(4, 4), content: reactFlowTree(
     direction: $direction,
     childSplitThreshold: 3,
     nodes: list($company, $sales, $engineering, $operations, $inside, $field, $platform, $mobile, $web,
       $data, $security, $quality, $logistics),
     connections: list(
-      $link($company, $sales, "revenue"),
-      $link($company, $engineering, "product"),
-      $link($company, $operations, "delivery"),
-      $link($sales, $inside, "phone"),
-      $link($sales, $field, "visits"),
-      $link($engineering, $platform, "core"),
-      $link($engineering, $mobile, "iOS, Android"),
-      $link($engineering, $web, "browser"),
-      $link($engineering, $data, "reports"),
-      $link($engineering, $security, "audits"),
-      $link($engineering, $quality, "tests"),
-      $link($operations, $logistics, "shipping")))))
+      $link($company, $sales, list(
+        #"demo.flowTreeDirection.label.revenueTarget",
+        #"demo.flowTreeDirection.label.keyAccounts",
+        #"demo.flowTreeDirection.label.marketFeedback",
+        #"demo.flowTreeDirection.label.forecast")),
+      $link($company, $engineering, list(#"demo.flowTreeDirection.label.requirements")),
+      $link($company, $operations, list(#"demo.flowTreeDirection.label.delivery")),
+      $link($sales, $inside, list(#"demo.flowTreeDirection.label.phone")),
+      $link($sales, $field, list(#"demo.flowTreeDirection.label.visits")),
+      $link($engineering, $platform, list(#"demo.flowTreeDirection.label.core")),
+      $link($engineering, $mobile, list(#"demo.flowTreeDirection.label.mobileSystems")),
+      $link($engineering, $web, list(#"demo.flowTreeDirection.label.browser")),
+      $link($engineering, $data, list(#"demo.flowTreeDirection.label.reports")),
+      $link($engineering, $security, list(#"demo.flowTreeDirection.label.audits")),
+      $link($engineering, $quality, list(#"demo.flowTreeDirection.label.tests")),
+      $link($operations, $logistics, list(#"demo.flowTreeDirection.label.shipping")))))))
 }]]></createChart>
 				</flow-diagram>
 			</panel>
@@ -193,42 +212,46 @@ reactFlowChart(
 direction = "bottomup";
 node = name -> reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
 label = text -> reactFlowDecoration(content: reactFlowPadding(all: 2, content: reactFlowText($text, fontSize: 10)));
-link = parent -> child -> text -> reactFlowConnection(
+link = parent -> child -> texts -> reactFlowConnection(
   parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
   child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
-  decorations: list($label($text)));
-company = $node("Company");
-sales = $node("Sales");
-engineering = $node("Engineering");
-operations = $node("Operations");
-inside = $node("Inside sales");
-field = $node("Field sales");
-platform = $node("Platform");
-mobile = $node("Mobile apps");
-web = $node("Web");
-data = $node("Data and analytics");
-security = $node("Security");
-quality = $node("Quality assurance");
-logistics = $node("Logistics");
+  decorations: $texts.map(text -> $label($text)));
+company = $node(#"demo.flowTreeDirection.node.company");
+sales = $node(#"demo.flowTreeDirection.node.sales");
+engineering = $node(#"demo.flowTreeDirection.node.engineering");
+operations = $node(#"demo.flowTreeDirection.node.operations");
+inside = $node(#"demo.flowTreeDirection.node.inside");
+field = $node(#"demo.flowTreeDirection.node.field");
+platform = $node(#"demo.flowTreeDirection.node.platform");
+mobile = $node(#"demo.flowTreeDirection.node.mobile");
+web = $node(#"demo.flowTreeDirection.node.web");
+data = $node(#"demo.flowTreeDirection.node.data");
+security = $node(#"demo.flowTreeDirection.node.security");
+quality = $node(#"demo.flowTreeDirection.node.quality");
+logistics = $node(#"demo.flowTreeDirection.node.logistics");
 reactFlowChart(
-  root: reactFlowPadding(all: 16, content: reactFlowTree(
+  root: reactFlowPadding(all: 16, content: reactFlowBorder(stroke: "gray", dashes: list(4, 4), content: reactFlowTree(
     direction: $direction,
     childSplitThreshold: 3,
     nodes: list($company, $sales, $engineering, $operations, $inside, $field, $platform, $mobile, $web,
       $data, $security, $quality, $logistics),
     connections: list(
-      $link($company, $sales, "revenue"),
-      $link($company, $engineering, "product"),
-      $link($company, $operations, "delivery"),
-      $link($sales, $inside, "phone"),
-      $link($sales, $field, "visits"),
-      $link($engineering, $platform, "core"),
-      $link($engineering, $mobile, "iOS, Android"),
-      $link($engineering, $web, "browser"),
-      $link($engineering, $data, "reports"),
-      $link($engineering, $security, "audits"),
-      $link($engineering, $quality, "tests"),
-      $link($operations, $logistics, "shipping")))))
+      $link($company, $sales, list(
+        #"demo.flowTreeDirection.label.revenueTarget",
+        #"demo.flowTreeDirection.label.keyAccounts",
+        #"demo.flowTreeDirection.label.marketFeedback",
+        #"demo.flowTreeDirection.label.forecast")),
+      $link($company, $engineering, list(#"demo.flowTreeDirection.label.requirements")),
+      $link($company, $operations, list(#"demo.flowTreeDirection.label.delivery")),
+      $link($sales, $inside, list(#"demo.flowTreeDirection.label.phone")),
+      $link($sales, $field, list(#"demo.flowTreeDirection.label.visits")),
+      $link($engineering, $platform, list(#"demo.flowTreeDirection.label.core")),
+      $link($engineering, $mobile, list(#"demo.flowTreeDirection.label.mobileSystems")),
+      $link($engineering, $web, list(#"demo.flowTreeDirection.label.browser")),
+      $link($engineering, $data, list(#"demo.flowTreeDirection.label.reports")),
+      $link($engineering, $security, list(#"demo.flowTreeDirection.label.audits")),
+      $link($engineering, $quality, list(#"demo.flowTreeDirection.label.tests")),
+      $link($operations, $logistics, list(#"demo.flowTreeDirection.label.shipping")))))))
 }]]></createChart>
 				</flow-diagram>
 			</panel>

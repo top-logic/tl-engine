@@ -2178,6 +2178,76 @@ public class TestTreeLayout extends TestCase {
 	}
 
 	/**
+	 * A sub-grid keeps the distances between its nodes, when the subtree of a sibling further out
+	 * widens the columns. A node that fits between two columns of the sub-grid only before that is
+	 * placed below the node it would cover.
+	 */
+	public void testSubGridBesideWidenedColumns() throws IOException {
+		DirectionTree narrow = assertWidenedSubGrid("narrow", false, true, 0);
+		assertEquals("L1 lies between the columns of G1 and G2.", 120, narrow.position("L1")[1], 0.01);
+
+		DirectionTree wide = assertWidenedSubGrid("wide", true, true, 0);
+		assertPosition(wide, "G2", 300, 0);
+		// Gap below the lower edge of G2 (200).
+		assertPosition(wide, "L1", 340, 205);
+
+		// The decoration of L1 is kept off G2 as well.
+		DirectionTree decorated = assertWidenedSubGrid("decorated", true, true, 30);
+		assertPosition(decorated, "L1", 340, 205 + 30 - 10);
+
+		// The same without a column offset: M lies in the column of G1 and G3.
+		DirectionTree narrowLinear = assertWidenedSubGrid("linear-narrow", false, false, 0);
+		assertEquals("Below G3.", narrowLinear.position("G3")[1] + 25, narrowLinear.position("L1")[1], 0.01);
+		assertTrue("Beside G2.", narrowLinear.position("L1")[1] < 200);
+		DirectionTree wideLinear = assertWidenedSubGrid("linear-wide", true, false, 0);
+		assertPosition(wideLinear, "G2", 300, 0);
+		assertPosition(wideLinear, "L1", 340, 205);
+	}
+
+	/**
+	 * Asserts the spacing of a tree with a subtree {@code L} beside the sub-grid of {@code G}.
+	 *
+	 * @param widened
+	 *        Whether the subtree of {@code Q} widens the columns of the subtree of {@code P}.
+	 * @param columnOffset
+	 *        Whether {@code L1} is moved out of the column of {@code G1} by a column offset
+	 *        instead of a node {@code M} between {@code L} and {@code L1}.
+	 * @param decorationHeight
+	 *        Height of the decoration of {@code L1}, 0 for none.
+	 */
+	private DirectionTree assertWidenedSubGrid(String name, boolean widened, boolean columnOffset,
+			double decorationHeight) throws IOException {
+		DirectionTree result = assertDecorationSpace("widened-grid-" + name, tree -> {
+			tree._tree.setCompact(true).setChildSplitThreshold(2).setRowWise(true)
+				.setSibblingGapY(5).setSubtreeGapY(5);
+			tree.add("R", null, 40, 20);
+			tree.add("P", "R", 40, 20);
+			tree.add("G", "P", 40, 20);
+			tree.add("G1", "G", 20, 20);
+			tree.add("G2", "G", 60, 200);
+			tree.add("G3", "G", 20, 20);
+			tree.add("L", "P", 40, 20);
+			TreeConnection toL1;
+			if (columnOffset) {
+				toL1 = tree.add("L1", "L", 10, 20).setColumnOffset(1);
+			} else {
+				tree.add("M", "L", 5, 20);
+				toL1 = tree.add("L1", "M", 10, 20);
+			}
+			if (decorationHeight > 0) {
+				toL1.addDecoration(tree.decoration(20, decorationHeight));
+			}
+			if (widened) {
+				tree.add("Q", "R", 40, 20);
+				tree.add("Q1", "Q", 40, 20);
+				tree.add("Q2", "Q1", 60, 20);
+			}
+		});
+		assertGaps(result._tree, 5, 5);
+		return result;
+	}
+
+	/**
 	 * The columns of two roots are not aligned. The decoration of the second one would lie below a
 	 * node of the first one, although it does not rise above its own node.
 	 */

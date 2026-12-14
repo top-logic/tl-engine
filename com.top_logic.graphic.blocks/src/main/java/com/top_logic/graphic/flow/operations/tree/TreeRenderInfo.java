@@ -449,6 +449,12 @@ public class TreeRenderInfo {
 	private static final int COL_SIZE = 4;
 
 	/**
+	 * Shortfall of a vertical distance that is accepted when checking the distances of subtrees
+	 * that were moved after they have been packed: their coordinates contain rounding errors.
+	 */
+	private static final double ROUNDING_TOLERANCE = 1e-6;
+
+	/**
 	 * Mapping between the logical frame the layout is computed in and the physical coordinates.
 	 */
 	private final TreeOrientation _orientation;
@@ -795,39 +801,10 @@ public class TreeRenderInfo {
 		if (_compact) {
 			rasterizeSiblingColumns(children);
 
-			// Per-child subtree boxes: the child's own box (root) vs. its descendants. Sibling
-			// roots (direct children of {@code node}) share the same direct parent, so their
-			// pairwise Y-clearance is _siblingGapY; every other pair crosses a subtree boundary
-			// (root vs. other subtree's descendant, or descendant vs. descendant) and uses
-			// _subtreeGapY.
-			List<SubtreeBoxes> placed = new ArrayList<>();
-			double prevAnchorMid = Double.NEGATIVE_INFINITY;
-			double parentBusX = node.getWidth() + _gapX / 2;
 			for (TreeNode child : children) {
 				shiftSubtree(child, childOriginX - rasterOrigin(child), 0);
-				SubtreeBoxes candidate = collectSubtree(child);
-				if (child.getColumnOffset() > 0) {
-					// The extended line from the parent's bus to the child crosses the columns the
-					// child skips; no sibling may be placed onto it.
-					addStub(parentBusX, child, candidate._descendants);
-				}
-				double topDy = -subtreeMinY(child);
-				double dy;
-				if (prevAnchorMid == Double.NEGATIVE_INFINITY) {
-					dy = topDy;
-				} else {
-					// The connections leave the parent's bus in the order they are declared in, so
-					// a child must not be packed above the one before it. Free space beside an
-					// earlier sibling's subtree is only usable as far as that order allows.
-					// Constraining the search rather than its result keeps the position it finds
-					// free of conflicts.
-					dy = topmostFitDy(placed, candidate,
-						Math.max(topDy, prevAnchorMid - anchorMid(child)));
-				}
-				shiftSubtree(child, 0, dy);
-				placed.add(candidate.shifted(dy));
-				prevAnchorMid = anchorMid(child);
 			}
+			stackCompact(node.getWidth() + _gapX / 2, children);
 		} else {
 			// Align every child's outgoing-bus column to a single X derived from the widest
 			// direct sibling. Without this each child's bus would sit greedily at its own right
@@ -854,6 +831,58 @@ public class TreeRenderInfo {
 	}
 
 	/**
+	 * Places the subtrees of the given children, whose X positions are final, one after the other
+	 * at the topmost free vertical position.
+	 *
+	 * @param parentBusX
+	 *        X coordinate of the bus the connections into the children start from.
+	 */
+	private void stackCompact(double parentBusX, List<TreeNode> children) {
+		// Per-child subtree boxes: the child's own box (root) vs. its descendants. Siblings share
+		// the same direct parent, so their pairwise Y-clearance is _siblingGapY; every other pair
+		// crosses a subtree boundary (root vs. other subtree's descendant, or descendant vs.
+		// descendant) and uses _subtreeGapY.
+		List<SubtreeBoxes> placed = new ArrayList<>();
+		double prevAnchorMid = Double.NEGATIVE_INFINITY;
+		for (TreeNode child : children) {
+			SubtreeBoxes candidate = collectChild(parentBusX, child);
+			double topDy = -subtreeMinY(child);
+			double dy;
+			if (prevAnchorMid == Double.NEGATIVE_INFINITY) {
+				dy = topDy;
+			} else {
+				// The connections leave the parent's bus in the order they are declared in, so
+				// a child must not be packed above the one before it. Free space beside an
+				// earlier sibling's subtree is only usable as far as that order allows.
+				// Constraining the search rather than its result keeps the position it finds
+				// free of conflicts.
+				dy = topmostFitDy(placed, candidate,
+					Math.max(topDy, prevAnchorMid - anchorMid(child)));
+			}
+			shiftSubtree(child, 0, dy);
+			placed.add(candidate.shifted(dy));
+			prevAnchorMid = anchorMid(child);
+		}
+	}
+
+	/**
+	 * The {@link #collectSubtree(TreeNode) obstacles} of the given child's subtree, including its
+	 * extended connection line.
+	 *
+	 * @param parentBusX
+	 *        X coordinate of the bus the connection into the child starts from.
+	 */
+	private SubtreeBoxes collectChild(double parentBusX, TreeNode child) {
+		SubtreeBoxes result = collectSubtree(child);
+		if (child.getColumnOffset() > 0) {
+			// The extended line from the parent's bus to the child crosses the columns the
+			// child skips; no sibling may be placed onto it.
+			addStub(parentBusX, child, result._descendants);
+		}
+		return result;
+	}
+
+	/**
 	 * Aligns the children's subtrees on a shared depth-column raster.
 	 *
 	 * <p>
@@ -873,6 +902,12 @@ public class TreeRenderInfo {
 	 * complete grid block) moves to the shared bus position of its depth; measurement does not
 	 * descend into the grid.
 	 * </p>
+	 *
+	 * <p>
+	 * Widening the columns therefore moves the nodes beside a sub-grid relative to the nodes within
+	 * it. In {@link #_compact compact} mode, the vertical distances are checked in the widened
+	 * columns, see {@link #restoreClearance(TreeNode)}.
+	 * </p>
 	 */
 	private void rasterizeSiblingColumns(List<TreeNode> children) {
 		List<double[]> cols = new ArrayList<>();
@@ -888,6 +923,64 @@ public class TreeRenderInfo {
 		for (TreeNode child : children) {
 			applyRaster(child, child.getColumnOffset(), lineX, busX);
 		}
+
+		if (_compact) {
+			for (TreeNode child : children) {
+				restoreClearance(child);
+			}
+		}
+	}
+
+	/**
+	 * Packs the children of the given node and of its descendants again, if moving them to other
+	 * columns made them violate the vertical distances.
+	 *
+	 * <p>
+	 * Only a sub-grid, which keeps its interior geometry, can come into conflict with the subtrees
+	 * beside it; all other nodes of a column move together. Children without a conflict keep their
+	 * positions, even if a higher position is free in the widened columns. The node itself keeps its
+	 * position in any case.
+	 * </p>
+	 *
+	 * @return Whether the subtree of the given node contains a sub-grid.
+	 */
+	private boolean restoreClearance(TreeNode node) {
+		if (_gridInfos.containsKey(node)) {
+			return true;
+		}
+		List<TreeNode> children = node.getChildren();
+		boolean hasGrid = false;
+		for (TreeNode child : children) {
+			hasGrid |= restoreClearance(child);
+		}
+		if (hasGrid && !isClear(node.getBusXOverride(), children)) {
+			double x = node.getX();
+			double y = node.getY();
+			stackCompact(node.getBusXOverride(), children);
+			placeParent(node, children.get(0), children.get(children.size() - 1));
+			node.setX(x);
+			shiftSubtree(node, 0, y - node.getY());
+		}
+		return hasGrid;
+	}
+
+	/**
+	 * Whether the subtrees of the given children keep the vertical distances of compact packing at
+	 * their current positions.
+	 *
+	 * @param parentBusX
+	 *        X coordinate of the bus the connections into the children start from.
+	 */
+	private boolean isClear(double parentBusX, List<TreeNode> children) {
+		List<SubtreeBoxes> placed = new ArrayList<>();
+		for (TreeNode child : children) {
+			SubtreeBoxes candidate = collectChild(parentBusX, child);
+			if (!fits(placed, candidate, 0, ROUNDING_TOLERANCE)) {
+				return false;
+			}
+			placed.add(candidate);
+		}
+		return true;
 	}
 
 	/**
@@ -1391,7 +1484,7 @@ public class TreeRenderInfo {
 	 * placed obstacle and a candidate box that share X range, the position placing the
 	 * candidate box directly below that obstacle. The first (topmost) conflict-free position
 	 * wins; the position below all overlapping obstacles is always conflict-free, so the search
-	 * cannot fail. Clearances match {@link #fits(List, SubtreeBoxes, double)}:
+	 * cannot fail. Clearances match {@link #fits(List, SubtreeBoxes, double, double)}:
 	 * {@link #_siblingGapY} between the two subtree roots (direct siblings under the same
 	 * parent), {@link #_subtreeGapY} for every pair that crosses the subtree boundary
 	 * (root↔descendant or descendant↔descendant).
@@ -1419,7 +1512,7 @@ public class TreeRenderInfo {
 			return topDy;
 		}
 		for (double dy : tries) {
-			if (fits(placed, candidate, dy)) {
+			if (fits(placed, candidate, dy, 0)) {
 				return dy;
 			}
 		}
@@ -1447,23 +1540,28 @@ public class TreeRenderInfo {
 	/**
 	 * Whether the candidate, shifted by {@code dy}, conflicts with none of the placed sibling
 	 * subtrees.
+	 *
+	 * @param tolerance
+	 *        Accepted shortfall of the vertical distances.
 	 */
-	private boolean fits(List<SubtreeBoxes> placed, SubtreeBoxes candidate, double dy) {
+	private boolean fits(List<SubtreeBoxes> placed, SubtreeBoxes candidate, double dy, double tolerance) {
+		double siblingGapY = _siblingGapY - tolerance;
+		double subtreeGapY = _subtreeGapY - tolerance;
 		for (SubtreeBoxes pst : placed) {
-			if (conflicts(pst._root, candidate._root, dy, _siblingGapY)) {
+			if (conflicts(pst._root, candidate._root, dy, siblingGapY)) {
 				return false;
 			}
 			for (Obstacle cd : candidate._descendants) {
-				if (conflicts(pst._root, cd, dy, _subtreeGapY)) {
+				if (conflicts(pst._root, cd, dy, subtreeGapY)) {
 					return false;
 				}
 			}
 			for (Obstacle pd : pst._descendants) {
-				if (conflicts(pd, candidate._root, dy, _subtreeGapY)) {
+				if (conflicts(pd, candidate._root, dy, subtreeGapY)) {
 					return false;
 				}
 				for (Obstacle cd : candidate._descendants) {
-					if (conflicts(pd, cd, dy, _subtreeGapY)) {
+					if (conflicts(pd, cd, dy, subtreeGapY)) {
 						return false;
 					}
 				}

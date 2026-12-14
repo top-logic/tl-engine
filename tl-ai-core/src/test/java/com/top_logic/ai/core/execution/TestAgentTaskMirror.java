@@ -8,6 +8,7 @@ package com.top_logic.ai.core.execution;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import junit.framework.Test;
@@ -24,6 +25,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.AgentExecutionStore.SessionSettings;
 import com.top_logic.ai.core.execution.AgentExecutionStore.TaskState;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
@@ -124,13 +126,14 @@ public class TestAgentTaskMirror extends BasicTestCase {
 	public void testSyncingTheSamePlanTwiceWritesNothing() {
 		AgentSession session = newSession("mirror-idempotent");
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
-		List<TaskState> plan = List.of(new TaskState("1", "Only task", null, TaskStore.STATUS_PENDING, 1));
+		List<TaskState> plan = List.of(
+			new TaskState("1", "Only task", null, null, TaskStore.STATUS_PENDING, null, List.of(), 1));
 
-		assertTrue("The first sync creates the row.", store.syncTasks(session, plan, null));
-		assertFalse("The second one has nothing left to write.", store.syncTasks(session, plan, null));
+		assertTrue("The first sync creates the row.", store.syncTasks(session, plan, 1, null));
+		assertFalse("The second one has nothing left to write.", store.syncTasks(session, plan, 1, null));
 		assertEquals(1, tasksOf(session).size());
 
-		assertTrue("Clearing the plan deletes the row.", store.syncTasks(session, List.of(), null));
+		assertTrue("Clearing the plan deletes the row.", store.syncTasks(session, List.of(), 1, null));
 		assertEquals(0, tasksOf(session).size());
 	}
 
@@ -163,11 +166,12 @@ public class TestAgentTaskMirror extends BasicTestCase {
 			store.updateTitle(session, "Renamed");
 			assertEquals("So is renaming it.", 2, announced.get());
 
-			List<TaskState> plan = List.of(new TaskState("1", "Only task", null, TaskStore.STATUS_PENDING, 1));
-			store.syncTasks(session, plan, null);
+			List<TaskState> plan = List.of(
+				new TaskState("1", "Only task", null, null, TaskStore.STATUS_PENDING, null, List.of(), 1));
+			store.syncTasks(session, plan, 1, null);
 			assertEquals("So is writing the plan.", 3, announced.get());
 
-			store.syncTasks(session, plan, null);
+			store.syncTasks(session, plan, 1, null);
 			assertEquals("Syncing the same plan again writes nothing, so it announces nothing.",
 				3, announced.get());
 		} finally {
@@ -176,15 +180,15 @@ public class TestAgentTaskMirror extends BasicTestCase {
 	}
 
 	/**
-	 * Saving the metadata bag is not activity in the conversation; a run is (Issue #557).
+	 * Saving the settings is not activity in the conversation; a run is (Issue #557).
 	 *
 	 * <p>
-	 * The chat saves the bag whenever a conversation is opened or switched to. A rail grouped by
+	 * The chat saves the settings whenever a window leaves a conversation. A rail grouped by
 	 * {@code lastUpdated} would otherwise show every conversation somebody merely looked at under
 	 * "today".
 	 * </p>
 	 */
-	public void testSavingMetadataIsNoActivityButARunIs() {
+	public void testSavingSettingsIsNoActivityButARunIs() {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentSession session = newSession("mirror-last-updated");
 		Date yesterday = new Date(System.currentTimeMillis() - 24 * 60 * 60 * 1000L);
@@ -193,8 +197,8 @@ public class TestAgentTaskMirror extends BasicTestCase {
 			tx.commit();
 		}
 
-		store.saveMetadata(session, "{\"approvalMode\":\"ask\"}");
-		store.saveMetadata(session, "{\"approvalMode\":\"auto\"}");
+		store.saveSettings(session, new SessionSettings("low", Set.of(), List.of()));
+		store.saveSettings(session, new SessionSettings("high", Set.of("query"), List.of()));
 		HistoryUtils.updateSessionRevision();
 		assertEquals("Opening the conversation twice leaves it where it was.",
 			yesterday, session.getLastUpdated());
@@ -203,6 +207,44 @@ public class TestAgentTaskMirror extends BasicTestCase {
 		store.finishExecution(run, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, null, null);
 		HistoryUtils.updateSessionRevision();
 		assertTrue("A run moves the conversation to now.", session.getLastUpdated().after(yesterday));
+	}
+
+	/**
+	 * A dependency may name a task created by the same sync, and the highest task ID only grows.
+	 */
+	public void testADependencyOnANewTaskResolves() {
+		AgentSession session = newSession("mirror-dependency");
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		List<TaskState> plan = List.of(
+			new TaskState("1", "Wait", null, null, TaskStore.STATUS_PENDING, null, List.of("2"), 1),
+			new TaskState("2", "First", null, null, TaskStore.STATUS_PENDING, null, List.of(), 2));
+
+		assertTrue(store.syncTasks(session, plan, 2, null));
+		HistoryUtils.updateSessionRevision();
+		List<AgentTask> rows = tasksOf(session);
+		assertEquals(List.of(rows.get(1)), rows.get(0).getBlockedBy());
+		assertEquals(Integer.valueOf(2), session.getLastTaskId());
+
+		assertFalse("A lower task ID is no news.", store.syncTasks(session, plan, 1, null));
+		HistoryUtils.updateSessionRevision();
+		assertEquals(Integer.valueOf(2), session.getLastTaskId());
+	}
+
+	/** Deleting a task removes it from the tasks it blocked: the reference is cleared, not vetoed. */
+	public void testDeletingABlockingTaskClearsTheDependency() {
+		AgentSession session = newSession("mirror-clear");
+		AgentExecutionStore.getInstance().syncTasks(session, List.of(
+			new TaskState("1", "First", null, null, TaskStore.STATUS_PENDING, null, List.of(), 1),
+			new TaskState("2", "Wait", null, null, TaskStore.STATUS_PENDING, null, List.of("1"), 2)), 2, null);
+		HistoryUtils.updateSessionRevision();
+		List<AgentTask> rows = tasksOf(session);
+
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(ResKey.text("Delete a task"))) {
+			rows.get(0).tDelete();
+			tx.commit();
+		}
+
+		assertTrue(rows.get(1).getBlockedBy().isEmpty());
 	}
 
 	/**

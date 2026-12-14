@@ -7,6 +7,8 @@ package com.top_logic.element.meta.kbbased.storage;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -27,6 +29,7 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
+import com.top_logic.basic.io.binary.DirectDownload;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.AssociationStorageDescriptor;
@@ -36,6 +39,7 @@ import com.top_logic.element.meta.DefaultAssociationStorageDescriptor;
 import com.top_logic.element.meta.SeparateTableStorage;
 import com.top_logic.element.meta.kbbased.AttributeUtil;
 import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.db2.AssociationSetQuery;
 import com.top_logic.knowledge.service.db2.StaticItem;
 import com.top_logic.model.TLObject;
@@ -49,8 +53,14 @@ import com.top_logic.model.v5.AssociationCachePreload;
  * 
  * <p>
  * Each file of the value is stored in a row of a separate table (see {@link Config#getTable()}),
- * together with its position within the value, its file name and its content type. Deleting the
- * owner deletes its rows.
+ * together with its position within the value. Deleting the owner deletes its rows.
+ * </p>
+ *
+ * <p>
+ * Whether the content of a file is kept in the database or in a blob store is decided like for a
+ * single-valued binary attribute without a column of its own: by the annotation
+ * {@link com.top_logic.model.annotate.TLBinaryStorage} of the attribute, else by the settings for
+ * dynamic binary attributes.
  * </p>
  * 
  * <p>
@@ -63,9 +73,8 @@ import com.top_logic.model.v5.AssociationCachePreload;
  * 
  * @implNote A row references the owner in column {@link #OBJECT_ATTRIBUTE_NAME} and the attribute
  *           definition in column {@link #META_ATTRIBUTE_ATTRIBUTE_NAME}. The position of the file
- *           within the value is stored in {@link #SORT_ORDER_ATTRIBUTE_NAME}, its file name in
- *           {@link #NAME_ATTRIBUTE_NAME}, its content type in
- *           {@link #CONTENT_TYPE_ATTRIBUTE_NAME}, and its content in {@link #DATA_ATTRIBUTE_NAME}.
+ *           within the value is stored in {@link #SORT_ORDER_ATTRIBUTE_NAME}, the file with its
+ *           name, content type and size in {@link #DATA_ATTRIBUTE_NAME}.
  *           The default tables are {@link #TABLE} and, for owners stored in an unversioned table,
  *           {@link #UNVERSIONED_TABLE}. The table is described by {@link #getStorageDescriptors()}.
  *
@@ -89,13 +98,7 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 	/** Column storing the position of a file within the attribute value. */
 	public static final String SORT_ORDER_ATTRIBUTE_NAME = "sortOrder";
 
-	/** Column storing the file name. */
-	public static final String NAME_ATTRIBUTE_NAME = "name";
-
-	/** Column storing the content type of the file. */
-	public static final String CONTENT_TYPE_ATTRIBUTE_NAME = "contentType";
-
-	/** Column storing the content of the file. */
+	/** Attribute storing the file: its content, name, content type and size. */
 	public static final String DATA_ATTRIBUTE_NAME = "data";
 
 	private static final Collection<? extends Class<?>> COMPATIBLE_TYPES = List.of(BinaryDataSource.class);
@@ -285,9 +288,29 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 		row.setAttributeValue(OBJECT_ATTRIBUTE_NAME, owner.tHandle());
 		row.setAttributeValue(META_ATTRIBUTE_ATTRIBUTE_NAME, attribute.getDefinition().tHandle());
 		row.setAttributeValue(SORT_ORDER_ATTRIBUTE_NAME, Integer.valueOf(sortOrder));
-		row.setAttributeValue(NAME_ATTRIBUTE_NAME, data.getName());
-		row.setAttributeValue(CONTENT_TYPE_ATTRIBUTE_NAME, data.getContentType());
-		row.setAttributeValue(DATA_ATTRIBUTE_NAME, data);
+		row.setAttributeValue(DATA_ATTRIBUTE_NAME, toStoredValue(owner, attribute, data));
+	}
+
+	/**
+	 * Places the content of the given file in the database or in a blob store, as the settings of
+	 * the given attribute demand.
+	 *
+	 * <p>
+	 * The decision is taken by the {@link KnowledgeObject#getFlexDataManager() flex data manager} of the owner, which also places the
+	 * values of single-valued binary attributes without a column of their own.
+	 * </p>
+	 */
+	private static BinaryData toStoredValue(TLObject owner, TLStructuredTypePart attribute, BinaryData data) {
+		KnowledgeItem item = owner.tHandle();
+		if (!(item instanceof KnowledgeObject object)) {
+			return data;
+		}
+		try {
+			return object.getFlexDataManager().toStoredValue(item, attribute.getName(), data);
+		} catch (IOException ex) {
+			throw new UncheckedIOException(
+				"Storing file '" + data.getName() + "' for attribute '" + attribute + "' failed.", ex);
+		}
 	}
 
 	/**
@@ -321,20 +344,14 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 	/**
 	 * {@link BinaryData} read from a row of the table of a {@link BinaryCollectionStorage}.
 	 */
-	private static final class StoredBinaryData extends AbstractBinaryData {
+	private static final class StoredBinaryData extends AbstractBinaryData implements DirectDownload {
 
 		private final KnowledgeItem _row;
-
-		private final String _name;
-
-		private final String _contentType;
 
 		private final BinaryData _data;
 
 		StoredBinaryData(KnowledgeItem row) {
 			_row = row;
-			_name = (String) row.getAttributeValue(NAME_ATTRIBUTE_NAME);
-			_contentType = nonNullContentType((String) row.getAttributeValue(CONTENT_TYPE_ATTRIBUTE_NAME));
 			_data = (BinaryData) row.getAttributeValue(DATA_ATTRIBUTE_NAME);
 		}
 
@@ -347,12 +364,12 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 
 		@Override
 		public String getName() {
-			return _name;
+			return _data.getName();
 		}
 
 		@Override
 		public String getContentType() {
-			return _contentType;
+			return _data.getContentType();
 		}
 
 		@Override
@@ -363,6 +380,11 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 		@Override
 		public InputStream getStream() throws IOException {
 			return _data.getStream();
+		}
+
+		@Override
+		public URI getDirectDownloadUrl(boolean attachment) {
+			return DirectDownload.getDirectDownloadUrl(_data, attachment);
 		}
 
 	}

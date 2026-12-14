@@ -6,7 +6,6 @@
 package com.top_logic.ai.core.tools.present;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,7 +25,8 @@ import com.top_logic.ai.core.tools.model.TidResolver;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 
 /**
- * Shows model objects to the user - as a table, a chart or a form - or data computed from them, in
+ * Shows model objects to the user - as a table, a tree table, a chart or a form - or data computed
+ * from them, in
  * whatever the user is looking at beside the conversation.
  *
  * <p>
@@ -69,9 +69,12 @@ import com.top_logic.ai.core.tools.script.TLScriptExecutor;
  * ({@link TidResolver#resolveDiscoverable}) and all or nothing: one undiscoverable or unknown id
  * refuses the call, since a page showing three of four objects the model named would quietly lie
  * about what the user sees.</li>
- * <li><b>No writes.</b> The query and the chart functions are refused when they would change anything
- * ({@link TLScriptExecutor#compileReadOnly}). That is why the tool is {@link ToolMode#READ} and needs no
- * approval - the approval dialog would sit in the very page this is trying to fill.</li>
+ * <li><b>No writes.</b> The query changes no stored data: it may create and set transient objects -
+ * the rows of an evaluation that is not to be stored - but a write to the knowledge base or an
+ * effect outside it refuses the call ({@link TLScriptExecutor#executeTransient}). The chart functions
+ * are refused when they would change anything ({@link TLScriptExecutor#compileReadOnly}). That is why
+ * the tool is {@link ToolMode#READ} and needs no approval - the approval dialog would sit in the very
+ * page this is trying to fill.</li>
  * <li><b>Checked before shown.</b> A chart's functions are tried on every object first, so a function
  * that fails or a value that is not a number is answered as an error the model can correct, rather
  * than as an empty chart. Data is checked the same way, and bounded: what lies beyond
@@ -106,6 +109,13 @@ public abstract class PresentTool {
 	 * @param chart
 	 *        What a chart computes from each object, required for a {@link PresentAs#CHART chart} of
 	 *        objects; for data only its kind, and nothing for a whole Chart.js configuration.
+	 * @param children
+	 *        TL-Script function of one object computing its children, required for a
+	 *        {@link PresentAs#TREE_TABLE tree table} and refused for everything else. Like the query, it
+	 *        may create transient children.
+	 * @param types
+	 *        Qualified names of the types on the levels of a {@link PresentAs#TREE_TABLE tree table},
+	 *        whose attributes it offers as columns; refused for everything else.
 	 * @param title
 	 *        What to call the view, or {@code null}.
 	 * @param channel
@@ -117,12 +127,14 @@ public abstract class PresentTool {
 	 */
 	@ToolMethod(
 		description = "Show model objects, or data computed from them, to the user beside this conversation, "
-			+ "as a table, a chart or a form. Use it whenever the user asks to see, show, list, open, "
+			+ "as a table, a tree table, a chart or a form. Use it whenever the user asks to see, show, list, open, "
 			+ "display or chart something, and for any answer that is a set of objects - never write such "
 			+ "a set as a Markdown table. Pass a TL-Script 'query'; the server evaluates it with the "
 			+ "user's rights, so do not list or fetch anything yourself first. The query returns either "
 			+ "(1) objects, e.g. all(`module:Type`).filter(x -> ...): 'as' TABLE (columns come from the "
-			+ "type), FORM (exactly one object) or CHART with chart={kind, label, value}; or (2) data: "
+			+ "type), TREE_TABLE with 'children' (the query returns the top-level objects, the rows below "
+			+ "each are its children - for objects in a hierarchy, such as parts of parts or folders of "
+			+ "folders), FORM (exactly one object) or CHART with chart={kind, label, value}; or (2) data: "
 			+ "{label: number}, e.g. a count per group all(`module:Type`).groupBy(x -> "
 			+ "$x.get(`module:Type#status`), g -> $g.size()), or {label: {series: number}} or a list of "
 			+ "records [{\"label\": ..., \"a\": 1, \"b\": 2}] for several series - as CHART with "
@@ -130,9 +142,13 @@ public abstract class PresentTool {
 			+ "a whole Chart.js configuration {'type': 'bar', 'data': {'labels': [...], 'datasets': "
 			+ "[{'label': ..., 'data': [...], 'type': 'line', 'stack': ...}]}, 'options': {...}}, exactly as a "
 			+ "chart component's script returns it - then omit 'chart'. Pass 'ids' instead of a query only "
-			+ "for objects you already hold. Omitted, 'as' is FORM for one object, TABLE for several and "
-			+ "CHART for data. This changes no data. After it, answer in one or two sentences what the user "
-			+ "now sees, and call no further tool.",
+			+ "for objects you already hold. Omitted, 'as' is TREE_TABLE with 'children', otherwise FORM "
+			+ "for one object, TABLE for several and CHART for data. To show rows that are not stored - an evaluation, a comparison - the query may "
+			+ "create transient objects of a model type and set their attributes, e.g. list(1, 2, 3).map(n -> "
+			+ "{o = new(`module:Type`, transient: true); $o.set(`module:Type#name`, ...); $o;}); creating or "
+			+ "changing stored objects is refused. Transient objects have no id: they are shown, but cannot "
+			+ "be passed as 'ids' later. This changes no stored data. After it, answer in one or two "
+			+ "sentences what the user now sees, and call no further tool.",
 		mode = ToolMode.READ, group = ToolGroups.INTERACTION,
 		marking = AnswerMarking.TOOL, unavailable = "noPlaceToShow")
 	public String present(
@@ -143,13 +159,24 @@ public abstract class PresentTool {
 				required = false) String query,
 			@P(value = "Ids of objects you already hold: the " + ReadFilter.TID + " of each, as tool results "
 				+ "wrote it. Instead of 'query'.", required = false) List<String> ids,
-			@P(value = "TABLE, CHART or FORM. Omit to get a form for one object, a table for several and a "
-				+ "chart of data.",
+			@P(value = "TABLE, TREE_TABLE, CHART or FORM. Omit to get a tree table with 'children', otherwise "
+				+ "a form for one object, a table for several and a chart of data.",
 				required = false) PresentAs as,
 			@P(value = "For as=CHART: kind (BAR, LINE or PIE); for objects also label and value - each a "
 				+ "TL-Script function of one object, e.g. label: c -> $c.get(`crm:Customer#name`), value: "
 				+ "c -> $c.get(`crm:Customer#revenue`). For data only kind. Omit it for a whole Chart.js "
 				+ "configuration.", required = false) ChartSpec chart,
+			@P(value = "For as=TREE_TABLE: TL-Script function of one object computing its children, e.g. "
+				+ "n -> $n.get(`module:Part#parts`). It is applied to the objects of every level: for levels "
+				+ "of different types tell them apart, e.g. n -> ifElse($n.instanceOf(`module:Order`), "
+				+ "$n.get(`module:Order#lines`), list()), list() being no children. Like the query, it may "
+				+ "create transient children, n -> list(1, 2).map(i -> {c = new(`module:Type`, transient: "
+				+ "true); ...; $c;}). The tree shows each row by its label, plus the attributes the top "
+				+ "levels share.", required = false) String children,
+			@P(value = "For as=TREE_TABLE: the qualified names of the types on all levels of the tree, e.g. "
+				+ "[\"module:Order\", \"module:OrderLine\"]. The user can then show any of their attributes "
+				+ "as a column, also of levels shown only when a row is opened. Omitted, the types of the "
+				+ "first two levels are taken.", required = false) List<String> types,
 			@P(value = "Short title of the view in the user's language, e.g. \"Umsatz pro Kunde\".",
 				required = false) String title,
 			@P(value = "Page channel to write. Omit it: only needed when the page offers several.",
@@ -162,6 +189,16 @@ public abstract class PresentTool {
 		}
 		if (!expression.isEmpty() && !named.isEmpty()) {
 			return "Error: pass either 'query' or 'ids', not both.";
+		}
+		String childFunction = trimmed(children);
+		if (!childFunction.isEmpty() && as != null && as != PresentAs.TREE_TABLE) {
+			return "Nothing was presented: 'children' is for as=TREE_TABLE only. Omit it for " + as + ".";
+		}
+		PresentAs requested = as == null && !childFunction.isEmpty() ? PresentAs.TREE_TABLE : as;
+		List<String> typeNames = cleaned(types);
+		if (!typeNames.isEmpty() && requested != PresentAs.TREE_TABLE) {
+			return "Nothing was presented: 'types' is for as=TREE_TABLE only. Omit it"
+				+ (requested == null ? "." : " for " + requested + ".");
 		}
 
 		ReadFilter readFilter = ReadFilter.of(context);
@@ -180,22 +217,22 @@ public abstract class PresentTool {
 				}
 			}
 		} else {
-			TLScriptExecutor.ExecutionResult result = TLScriptExecutor.executeReadOnly(expression);
+			TLScriptExecutor.ExecutionResult result = TLScriptExecutor.executeTransient(expression);
 			if (!result.isSuccess()) {
 				return "Nothing was presented: the query failed: " + (result.isRefusal()
 					? result.getErrorMessage()
 					: context.readingHelp().withHelp(result.getErrorMessage()));
 			}
 			if (ChartData.isData(result.getResult())) {
-				return presentData(result.getResult(), expression, as, chart, trimmed(title), trimmed(channel),
+				return presentData(result.getResult(), expression, requested, chart, trimmed(title), trimmed(channel),
 					readFilter, context);
 			}
-			String notObjects = notObjects(result.getResult());
+			String notObjects = Presentation.notObjects(result.getResult());
 			if (notObjects != null) {
 				return "Nothing was presented: the query returned " + notObjects + ". Return model objects, "
 					+ "data as {label: number} or a list of records, or a whole Chart.js configuration.";
 			}
-			objects = readFilter.discoverable(asObjects(result.getResult()));
+			objects = readFilter.discoverable(Presentation.asObjects(result.getResult()));
 		}
 		// Duplicates drop out here: the same object can be named twice, or found twice, and a table
 		// showing it twice would be the page saying something the model did not.
@@ -206,7 +243,7 @@ public abstract class PresentTool {
 				: "Nothing was presented: the query found no object the user may see. Tell the user.";
 		}
 
-		PresentAs shownAs = as != null ? as : (objects.size() == 1 ? PresentAs.FORM : PresentAs.TABLE);
+		PresentAs shownAs = requested != null ? requested : (objects.size() == 1 ? PresentAs.FORM : PresentAs.TABLE);
 		String name = trimmed(title);
 		String heading = name.isEmpty() ? null : name;
 		String source = expression.isEmpty() ? null : expression;
@@ -227,6 +264,15 @@ public abstract class PresentTool {
 					}
 					presentation = Presentation.chart(objects, chart, heading, source, context.readingHelp());
 					points = presentation.points();
+					break;
+				case TREE_TABLE:
+					presentation = Presentation.tree(objects, childFunction, typeNames, readFilter, heading, source);
+					// Tried on every top-level object before anything is shown, as a chart's functions
+					// are: the page opens these rows at once, and a function failing there is the
+					// model's error to correct, not an empty tree.
+					for (TLObject object : objects) {
+						presentation.children(object);
+					}
 					break;
 				default:
 					presentation = Presentation.of(PresentAs.TABLE, objects, heading, source);
@@ -337,6 +383,11 @@ public abstract class PresentTool {
 				what = "The user now sees a " + presentation.chart().kind().name().toLowerCase() + " chart of "
 					+ objects.size() + (objects.size() == 1 ? " object" : " objects") + " (label: value):";
 				break;
+			case TREE_TABLE:
+				what = "The user now sees a tree table of " + objects.size()
+					+ (objects.size() == 1 ? " top-level object" : " top-level objects")
+					+ ", each opened to its children:";
+				break;
 			default:
 				what = "The user now sees a table of " + objects.size()
 					+ (objects.size() == 1 ? " object:" : " objects:");
@@ -396,64 +447,19 @@ public abstract class PresentTool {
 			+ "\nDo not repeat these as a table. Say in one or two sentences what the user sees.";
 	}
 
-	/** What a query result is instead of model objects, or {@code null} if it is model objects. */
-	private static String notObjects(Object result) {
-		if (result == null || result instanceof TLObject) {
-			return null;
-		}
-		if (result instanceof Collection<?> many) {
-			for (Object element : many) {
-				if (element != null && !(element instanceof TLObject)) {
-					return "a list containing " + kindOf(element);
-				}
-			}
-			return null;
-		}
-		return kindOf(result);
-	}
-
-	private static String kindOf(Object value) {
-		if (value instanceof Number) {
-			return "a number";
-		}
-		if (value instanceof CharSequence) {
-			return "a text";
-		}
-		if (value instanceof java.util.Map) {
-			return "a dictionary";
-		}
-		return "a value of type " + value.getClass().getSimpleName();
-	}
-
-	private static List<TLObject> asObjects(Object result) {
-		if (result == null) {
-			return List.of();
-		}
-		if (result instanceof TLObject object) {
-			return List.of(object);
-		}
-		List<TLObject> objects = new ArrayList<>();
-		for (Object element : (Collection<?>) result) {
-			if (element != null) {
-				objects.add((TLObject) element);
-			}
-		}
-		return objects;
-	}
-
 	private static String trimmed(String value) {
 		return value == null ? "" : value.trim();
 	}
 
-	/** The given ids without the blank ones, in the order they were named. */
-	private static List<String> cleaned(List<String> ids) {
-		if (ids == null) {
+	/** The given values without the blank ones, each once, in the order they were named. */
+	private static List<String> cleaned(List<String> values) {
+		if (values == null) {
 			return List.of();
 		}
 		Set<String> result = new LinkedHashSet<>();
-		for (String id : ids) {
-			if (id != null && !id.isBlank()) {
-				result.add(id.trim());
+		for (String value : values) {
+			if (value != null && !value.isBlank()) {
+				result.add(value.trim());
 			}
 		}
 		return new ArrayList<>(result);

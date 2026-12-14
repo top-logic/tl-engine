@@ -635,13 +635,14 @@ public class DefaultTableView<R> implements TableView<R> {
 		for (String name : _state.getColumnOrder()) {
 			Column<R, ?> column = _columns.get(name);
 			if (column != null && column.selectable() && !isAbsent(name)) {
-				result.add(new ColumnOption(name, column.label(), true));
+				result.add(new ColumnOption(name, column.label(), true, column.groupable()));
 			}
 		}
 		for (Map.Entry<String, Column<R, ?>> entry : _columns.entrySet()) {
 			if (entry.getValue().selectable() && !isAbsent(entry.getKey())
 				&& !_state.getColumnOrder().contains(entry.getKey())) {
-				result.add(new ColumnOption(entry.getKey(), entry.getValue().label(), false));
+				result.add(new ColumnOption(entry.getKey(), entry.getValue().label(), false,
+					entry.getValue().groupable()));
 			}
 		}
 		return result;
@@ -1252,6 +1253,11 @@ public class DefaultTableView<R> implements TableView<R> {
 	/**
 	 * {@inheritDoc}
 	 *
+	 * <p>
+	 * A grouping naming a column that is not {@link Column#groupable() groupable} is ignored: the
+	 * table keeps its grouping.
+	 * </p>
+	 *
 	 * @throws IllegalArgumentException
 	 *         If the given grouping names a column this table does not have. The table then keeps
 	 *         its grouping.
@@ -1262,8 +1268,9 @@ public class DefaultTableView<R> implements TableView<R> {
 			ColumnLogic.require(_columns, name);
 		}
 		for (String name : spec.columns()) {
-			if (isPinnedEnd(name)) {
-				// A pinned column carries what acts on a row, not a value the rows are bucketed by.
+			if (!_columns.get(name).groupable()) {
+				// A column the rows cannot be grouped by - one pinned to the end, one of content
+				// computed per row - leaves the grouping as it is.
 				return;
 			}
 		}
@@ -1657,12 +1664,14 @@ public class DefaultTableView<R> implements TableView<R> {
 	}
 
 	/**
-	 * The given grouping without the columns this table does not have.
+	 * The given grouping without the columns this table does not have or that the rows cannot be
+	 * grouped by.
 	 */
 	private GroupSpec knownGrouping(GroupSpec grouping) {
 		List<String> result = new ArrayList<>(grouping.columns().size());
 		for (String name : grouping.columns()) {
-			if (_columns.containsKey(name)) {
+			Column<R, ?> column = _columns.get(name);
+			if (column != null && column.groupable()) {
 				result.add(name);
 			}
 		}

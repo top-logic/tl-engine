@@ -24,6 +24,7 @@ import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
@@ -60,6 +61,7 @@ import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetBinding;
 import com.top_logic.layout.view.form.RowSetTableControl;
+import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.UIElement;
@@ -280,6 +282,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * </p>
 		 */
 		@Name(COLUMNS)
+		@TreeProperty
 		ColumnsConfig getColumns();
 
 		/**
@@ -1084,21 +1087,22 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	/**
 	 * The form a table with {@link Config#getRowEdit() row-edit} is edited in.
 	 *
-	 * @return The enclosing form, {@code null} for a table that is not nested in a form and edits
-	 *         its rows itself.
+	 * @return The enclosing form - a {@link FormControl}, or a {@link ViewOnlyFormModel} displaying
+	 *         the rows without editing them -, {@code null} for a table that is not nested in a form
+	 *         and edits its rows itself.
 	 * @throws IllegalStateException
 	 *         If the table is nested in something editing that is no form.
 	 */
-	protected final FormControl rowEditForm(ViewContext context) {
+	protected final FormModel rowEditForm(ViewContext context) {
 		FormModel formModel = context.getFormModel();
 		if (formModel == null) {
 			return null;
 		}
-		if (!(formModel instanceof FormControl formControl)) {
+		if (!(formModel instanceof FormControl) && !(formModel instanceof ViewOnlyFormModel)) {
 			throw new IllegalStateException(
 				"A <" + tagName() + "> with '" + Config.ROW_EDIT + "' is edited in a <form> or on its own.");
 		}
-		return formControl;
+		return formModel;
 	}
 
 	/**
@@ -1112,7 +1116,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * {@link RowSetTableControl#init() initializes} the control.
 	 * </p>
 	 *
-	 * @param formControl
+	 * @param formModel
 	 *        The form the rows are edited in, see {@link #rowEditForm(ViewContext)}; {@code null} for
 	 *        a table editing its rows itself.
 	 * @param binding
@@ -1130,7 +1134,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * @param grouping
 	 *        The grouping the table starts with.
 	 */
-	protected final RowSetTableControl createRowEditControl(ViewContext context, FormControl formControl,
+	protected final RowSetTableControl createRowEditControl(ViewContext context, FormModel formModel,
 			RowSetBinding binding, RowTypes types, List<TLStructuredType> rowTypes, List<ViewChannel> inputChannels,
 			Function<? super TLObject, String> rowCssClass, Function<? super TLObject, ValueColor> rowColor,
 			GroupSpec grouping) {
@@ -1144,8 +1148,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		List<String> declaredNames = ColumnDeclarations.declaredNames(declarations);
 		TableId tableId = tableId(types);
 		RowSetTableControl control;
-		if (formControl != null) {
-			control = new RowSetTableControl(context, formControl, binding, declarations, _config.getRowEdit());
+		if (formModel != null) {
+			control = new RowSetTableControl(context, formModel, binding, declarations, _config.getRowEdit());
 		} else {
 			control = RowSetTableControl.forTable(context, LockHandlerOptions.createLockHandler(_config), binding,
 				declarations, _config.getRowEdit());
@@ -1216,23 +1220,25 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * row-edit} to the enclosing command scope (next to the form's save and cancel commands): the
 	 * {@link RowSetTableControl#getAddRowCommand() add-row command}, when the table creates rows,
 	 * and the {@link RowSetTableControl#getRemoveSelectedRowsCommand() removal of the selected
-	 * rows}, when it removes rows and lets the user select several. A table editing its rows itself
-	 * contributes the commands {@link RowSetTableControl#getSaveRowCommand() saving} and
-	 * {@link RowSetTableControl#getDiscardRowCommand() discarding} its edited row as well. The
+	 * rows}, when it removes rows and lets the user select several. A table edited in a form
+	 * contributes the {@link RowSetTableControl#getTransferValuesCommand() transfer of values},
+	 * which it offers while all its rows are edited. A table editing its rows itself contributes the
+	 * commands {@link RowSetTableControl#getSaveRowCommand() saving} and
+	 * {@link RowSetTableControl#getDiscardRowCommand() discarding} its edited row instead. The
 	 * table itself renders frameless, so it has no own toolbar to host them.
 	 *
-	 * @param formControl
+	 * @param formModel
 	 *        The form the rows are edited in, {@code null} for a table editing its rows itself.
 	 * @param createsRows
 	 *        Whether the table creates rows, see {@link RowSetTableControl#setRowCreation}.
 	 */
-	protected final void contributeRowCommands(ViewContext context, FormControl formControl,
+	protected final void contributeRowCommands(ViewContext context, FormModel formModel,
 			RowSetBinding binding, RowSetTableControl control, boolean createsRows) {
 		CommandScope scope = context.getScope(CommandScope.class);
 		if (scope == null) {
 			return;
 		}
-		ReactControl lifetime = formControl != null ? formControl : control;
+		ReactControl lifetime = formModel instanceof FormControl formControl ? formControl : control;
 		if (createsRows) {
 			contribute(scope, lifetime, control.getAddRowCommand());
 		}
@@ -1240,9 +1246,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			&& _config.getSelectionMode() == SelectionMode.MULTI) {
 			contribute(scope, lifetime, control.getRemoveSelectedRowsCommand());
 		}
-		if (formControl == null) {
+		if (formModel == null) {
 			contribute(scope, lifetime, control.getSaveRowCommand());
 			contribute(scope, lifetime, control.getDiscardRowCommand());
+		} else if (_config.getRowEdit() == RowEditPolicy.ALL) {
+			contribute(scope, lifetime, control.getTransferValuesCommand());
 		}
 	}
 
@@ -1975,7 +1983,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (_typesExpr == null) {
 			return RowTypes.configured(_config.getTypes());
 		}
-		Object result = _typesExpr.compute(inputValues(inputValues));
+		// A denied read yields no types, see InputScript.valueOrNone(...).
+		Object result = InputScript.valueOrNone(_typesExpr, inputValues(inputValues));
 		Collection<?> values = result instanceof Collection<?> collection ? collection
 			: (result == null ? List.of() : List.of(result));
 		List<TLStructuredType> types = new ArrayList<>(values.size());

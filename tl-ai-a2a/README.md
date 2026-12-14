@@ -85,8 +85,9 @@ go out without encryption. When the remote application runs behind a proxy that 
 ## What a call does
 
 - A **context** is one conversation: an `AgentSession` (kind `BACKGROUND`) owned by the calling account.
-  Its state lives in the session's metadata, its runs keep their transcripts, so a follow-up continues it,
-  also after a restart. A task that was running when the application stopped reads `FAILED`.
+  The context is recorded as a `tl.ai.a2a:ServedContext` of the session, its runs keep their turns, so a
+  follow-up continues it, also after a restart. A task that was running when the application stopped reads
+  `FAILED`.
 - A **task** is one recorded agent run; its metadata carries the `runId`. The run acts as the calling
   account (`RunEntryPoint.A2A`).
 - The run is a **background run**: the calling agent answers its questions, but it approves no tool call.

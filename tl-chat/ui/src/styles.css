@@ -571,6 +571,12 @@
   white-space: nowrap;
 }
 
+.tl-chat-presentation__tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
 .tl-chat-presentation__body {
   position: relative;
   flex: 1 1 auto;

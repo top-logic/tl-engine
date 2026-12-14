@@ -103,9 +103,6 @@
 			<column name="errorMessage"
 				columnWidth="320px"
 			/>
-			<column name="transcript"
-				visibility="excluded"
-			/>
 			<column name="transcriptHtml"
 				visibility="excluded"
 			/>

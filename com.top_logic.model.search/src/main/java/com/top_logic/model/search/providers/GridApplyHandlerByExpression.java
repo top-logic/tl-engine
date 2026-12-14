@@ -14,6 +14,7 @@ import com.top_logic.element.layout.grid.DefaultGridApplyHandler;
 import com.top_logic.element.layout.grid.GridApplyHandler;
 import com.top_logic.element.layout.grid.GridComponent;
 import com.top_logic.layout.form.FormContainer;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -91,13 +92,21 @@ public class GridApplyHandlerByExpression extends DefaultGridApplyHandler
 		return changed;
 	}
 
+	/**
+	 * Evaluates the configured edit check.
+	 *
+	 * <p>
+	 * If the check reads a value the user must not read ({@link ReadDenied}), the row cannot be
+	 * edited.
+	 * </p>
+	 */
 	@Override
 	public boolean allowEdit(GridComponent component, Object rowObject) {
 		if (_canEdit == null) {
 			return super.allowEdit(component, rowObject);
 		}
 
-		return asBoolean(_canEdit.execute(rowObject, component.getModel()));
+		return asBoolean(_canEdit.executeOr(rowObject, component.getModel(), false));
 	}
 
 	private static boolean asBoolean(Object result) {

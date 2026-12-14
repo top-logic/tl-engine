@@ -55,4 +55,20 @@ public interface RowHierarchy<R> {
 	 */
 	List<Row<R>> children(Row<R> row);
 
+	/**
+	 * Whether the whole tree can be walked: the {@link #children(Row) children} of a collapsed row
+	 * belong to what a consumer walking the tree visits.
+	 *
+	 * <p>
+	 * A tree whose node set cannot be enumerated - one that may be unbounded - answers
+	 * {@code false}; a consumer walking it descends into {@link Row#expanded() expanded} rows only,
+	 * taking a collapsed row as a leaf.
+	 * </p>
+	 *
+	 * @see TreeStructure#isFinite()
+	 */
+	default boolean isFinite() {
+		return true;
+	}
+
 }

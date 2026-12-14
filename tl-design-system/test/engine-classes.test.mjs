@@ -220,7 +220,7 @@ test('Welle 5b im TSX: Medienknöpfe ohne Bootstrap-Glyphe und SVG, Kamera als D
 // Welle 5c (Planen und Ziehen): \btl ist klein geschrieben und trifft register('TLCalendar', …) und die
 // Java-Klassen CalendarViewControl, DashboardElement nicht. --cal-ev-bg war die Terminfarbe am Element,
 // tl-table__hint der Ablagehinweis der Tabelle (heute tl-drop-hint).
-const ALT_5C = /\btl(Cal[A-Z]\w*|Calendar|KanbanBoard|Dashboard|ValueList|RowCommandCell)(__|--|\b)|--cal-ev-bg|\btl-table__hint\b/;
+const ALT_5C = /\btl(Cal[A-Z]\w*|Calendar|Dashboard|ValueList|RowCommandCell)(__|--|\b)|--cal-ev-bg|\btl-table__hint\b/;
 
 test('keine alte Klasse der Welle 5c in react-src, Stylesheets, Java, tl-docs und Views', () => {
   const quellen = [
@@ -245,7 +245,7 @@ test('Welle 5c im TSX: Interaktiv-Prüfung und Ablagehinweis zusammengelegt, kei
   assert.ok(!existsSync(join(M, 'react-src/controls/interactive.ts')), 'controls/interactive.ts lebt in bridge/interactive.ts');
   assert.ok(!existsSync(join(M, 'react-src/controls/drop-hint.ts')), 'controls/drop-hint.ts lebt in controls/DropHint.tsx');
   assert.doesNotMatch(tsx('TLCalendar'), /#[0-9a-f]{6}/, 'TLCalendar: feste Farbe');
-  for (const n of ['TLKanbanBoard', 'TLDashboard', 'TLCalendar'])
+  for (const n of ['TLDataGrid', 'TLDashboard', 'TLCalendar'])
     assert.doesNotMatch(tsx(n), /aria-label="[A-Za-z]/, `${n}: Name als Literal`);
 });
 

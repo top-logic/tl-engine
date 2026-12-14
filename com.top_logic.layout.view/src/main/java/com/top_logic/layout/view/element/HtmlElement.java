@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
 import java.lang.invoke.MethodHandles.Lookup;
@@ -342,7 +343,8 @@ public class HtmlElement implements UIElement {
 	 * delivers it over the current values of the given inputs.
 	 */
 	private BinaryData resource(InputValues inputs, String key) {
-		Object result = _resource.apply(inputs, key);
+		// A denied read yields no resource, see InputScript.valueOrNone(...).
+		Object result = InputScript.valueOrNone(() -> _resource.apply(inputs, key));
 		return result instanceof BinaryData data ? data : null;
 	}
 

@@ -8,6 +8,9 @@
  * own constant.</p>
  */
 
+/** Sets the value of a table cell into the same column of the selected rows. */
+export const ICON_TRANSFER = 'css:fa-solid fa-clone';
+
 /** The handle an entry is dragged and moved by (select chip, column selection, value list). */
 export const ICON_HANDLE = 'css:fa-solid fa-grip-vertical';
 

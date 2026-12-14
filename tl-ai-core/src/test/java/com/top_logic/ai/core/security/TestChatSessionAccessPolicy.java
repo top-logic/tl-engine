@@ -28,6 +28,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -42,6 +43,8 @@ import com.top_logic.ai.core.document.DocumentContent;
 import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
+import com.top_logic.ai.core.execution.model.Turn;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.ai.core.tools.task.TaskStore;
@@ -83,6 +86,9 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	private static final String INTERACTIONS_OF =
 		"e -> $e.referers(`tl.ai.execution:InteractionRequest#execution`)";
 
+	/** The turns of a run. */
+	private static final String TURNS_OF = "e -> $e.referers(`tl.ai.execution:Turn#execution`)";
+
 	/** A script function returning the session it was given, as {@code chatStart} returns one. */
 	private static final String RENAME = "s -> aiSessionRename($s, 'renamed')";
 
@@ -106,6 +112,8 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	private static AgentTask ownedTask;
 
 	private static InteractionRequest ownedInteraction;
+
+	private static Turn ownedTurn;
 
 	private static UserMemory ownedMemory;
 
@@ -141,9 +149,11 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 		ownedExecution = store.beginExecution(ownedSession, "chat-policy-run", "agent", null, null, null);
 		store.syncTasks(ownedSession,
-			List.of(new TaskState("1", "a step", null, TaskStore.STATUS_PENDING, 1)), null);
+			List.of(
+				new TaskState("1", "a step", null, null, TaskStore.STATUS_PENDING, null, List.of(), 1)), 1, null);
 		ownedInteraction = store.createInteraction(ownedExecution, InteractionType.QUESTION,
 			"chat-policy-question", "A question", "Which one?", null);
+		store.writeTurns(ownedExecution, List.of(PersistedTurn.create().setId("chat-policy-turn").setTurnNumber(1)));
 
 		ownedMemory = store.createMemory(owner, MemoryKind.FACT, "owned memory", null);
 		foreignMemory = store.createMemory(stranger, MemoryKind.FACT, "foreign memory", null);
@@ -158,6 +168,7 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		}
 		HistoryUtils.updateSessionRevision();
 		ownedTask = store.tasksOf(ownedSession).get(0);
+		ownedTurn = store.turnsOf(ownedExecution).get(0);
 	}
 
 	/**
@@ -199,15 +210,34 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertEquals(ownedSession, evalAs(owner, RENAME, ownedSession));
 	}
 
-	/** The runs, the plan and the questions of a session are readable with the session. */
+	/** The runs, the plan, the turns and the questions of a session are readable with the session. */
 	public void testPartsFollowTheirSession() {
 		assertEquals(Set.of(ownedExecution), asSet(evalAs(owner, EXECUTIONS_OF, ownedSession)));
 		assertEquals(Set.of(ownedTask), asSet(evalAs(owner, TASKS_OF, ownedSession)));
 		assertEquals(Set.of(ownedInteraction), asSet(evalAs(owner, INTERACTIONS_OF, ownedExecution)));
+		assertEquals(Set.of(ownedTurn), asSet(evalAs(owner, TURNS_OF, ownedExecution)));
 
-		assertEquals(Set.of(), asSet(evalAs(stranger, EXECUTIONS_OF, ownedSession)));
-		assertEquals(Set.of(), asSet(evalAs(stranger, TASKS_OF, ownedSession)));
-		assertEquals(Set.of(), asSet(evalAs(stranger, INTERACTIONS_OF, ownedExecution)));
+		// A stranger may not read the session or the run, so their parts cannot be looked up.
+		assertReadDenied(EXECUTIONS_OF, ownedSession);
+		assertReadDenied(TASKS_OF, ownedSession);
+		assertReadDenied(INTERACTIONS_OF, ownedExecution);
+		assertReadDenied(TURNS_OF, ownedExecution);
+	}
+
+	private void assertReadDenied(String script, Object arg) {
+		try {
+			evalAs(stranger, script, arg);
+			fail("A stranger must not read the parts of a foreign session: " + script);
+		} catch (ReadDenied ex) {
+			// Expected: a denied read aborts the script.
+		}
+	}
+
+	/** An administrator reads the turns of every conversation, to evaluate the ratings. */
+	public void testAdministratorReadsTurns() {
+		assertEquals(Set.of(ownedTurn), asSet(evalAs(administrator, TURNS_OF, ownedExecution)));
+		assertTrue(rights(owner).canRead(ownedTurn));
+		assertFalse(rights(stranger).canRead(ownedTurn));
 	}
 
 	/** A memory is its owner's. */

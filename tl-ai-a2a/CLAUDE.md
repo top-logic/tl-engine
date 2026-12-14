@@ -8,7 +8,10 @@ The A2A v1.0 endpoint and the client tools - see `README.md` for what an applica
   references and sections. No KnowledgeBase access.
 - `server/` - the JSON-RPC binding and the task lifecycle (`A2ARequestHandler`, `A2ATask`), testable
   against a scripted `TaskBackend`; `AgentRunBackend` is the tl-ai side (runs, sessions, `askUser` as
-  `INPUT_REQUIRED`, persistence in the session metadata).
+  `INPUT_REQUIRED`, persistence of contexts and tasks as `tl.ai.a2a:ServedContext` and `ServedTask`).
+- `model/` - the generated wrappers of the model `tl.ai.a2a` (`WEB-INF/model/tl.ai.a2a.model.xml`,
+  regenerate with `mvn tl:generate-java@generate-binding -pl tl-ai-a2a`). A change of the model needs a
+  migration in `WEB-INF/kbase/migration/tl-ai-a2a/`.
 - `client/` - `A2AClient` (HTTP + SSE), `RemoteExchange` (one ask/reply/follow), `A2AClientTools` (the
   tools).
 

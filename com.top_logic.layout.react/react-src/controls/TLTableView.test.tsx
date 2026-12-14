@@ -572,6 +572,41 @@ describe('the marks in the header of a table', () => {
   });
 });
 
+describe('the menu of a column header', () => {
+  /** The labels of the entries in the menu of the header of the given column. */
+  function menuOf(column: string): string[] {
+    const header = document.querySelector<HTMLElement>(`.tl-table__header-cell[data-col="${column}"]`)!;
+    act(() => {
+      header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    });
+    return [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].map(item => item.textContent ?? '');
+  }
+
+  /** Mounts the table with the column "name" groupable and the column "info" not. */
+  function mountGroupable(): void {
+    mountTable({
+      columns: [
+        { name: COL_NAME, label: 'Name', width: 100, sortable: false, groupable: true },
+        { name: COL_INFO, label: 'Info', width: 100, sortable: false, groupable: false },
+      ],
+    });
+  }
+
+  it('offers the grouping by a column the rows can be grouped by', () => {
+    mountGroupable();
+
+    expect(menuOf(COL_NAME)).toContain('Group by this column');
+  });
+
+  it('offers no grouping by a column the rows cannot be grouped by', () => {
+    mountGroupable();
+
+    const entries = menuOf(COL_INFO);
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries).not.toContain('Group by this column');
+  });
+});
+
 /** The command moving the cursor and the selection by the keyboard (TableViewControl.CMD_MOVE_SELECTION). */
 const CMD_MOVE_SELECTION = 'moveSelection';
 
@@ -734,5 +769,65 @@ describe('the scroll padding of the body of a table', () => {
     mountTable({});
 
     expect(body().style.scrollPaddingInlineStart).toBe('');
+  });
+});
+
+/** The state key of how many selected rows the filter lets pass (TableViewControl.TRANSFER_TARGETS). */
+const TRANSFER_TARGETS = 'transferTargets';
+
+/** The command transferring the value of a cell (TableViewControl.CMD_TRANSFER_VALUE). */
+const CMD_TRANSFER_VALUE = 'transferValue';
+
+/** The argument of a {@link CMD_TRANSFER_VALUE} naming the column of the cell. */
+const ARG_COLUMN = 'column';
+
+/** A row whose editor cell transfers its value. */
+function transferRow(index: number): Record<string, unknown> {
+  return { ...row(index), transferCells: [COL_NAME] };
+}
+
+/** The transfer button of the cell of the given row and column, if the cell has one. */
+function transferButton(rowId: string, column: string): HTMLButtonElement | null {
+  return document.querySelector<HTMLButtonElement>(
+    `[data-row="${rowId}"][data-col="${column}"] .tl-table__transfer button`);
+}
+
+describe('a table transferring values', () => {
+  it('shows the button in the cells that transfer their value only', () => {
+    mountTable({ rows: [transferRow(0), transferRow(1), transferRow(2)], selectionMode: 'multi',
+      [TRANSFER_TARGETS]: 1, selectedRows: [1] });
+
+    expect(transferButton('r0', COL_NAME)).not.toBeNull();
+    expect(transferButton('r0', COL_INFO)).toBeNull();
+    expect(document.querySelectorAll('.tl-table__transfer').length).toBe(3);
+  });
+
+  it('shows no button outside the mode', () => {
+    mountTable({ selectedRows: [1] });
+
+    expect(document.querySelector('.tl-table__transfer')).toBeNull();
+  });
+
+  it('disables the button without a target row', () => {
+    mountTable({ rows: [transferRow(0), transferRow(1), transferRow(2)], selectionMode: 'multi',
+      [TRANSFER_TARGETS]: 1, selectedRows: [1] });
+
+    // The only selected row is the row of the cell itself.
+    expect(transferButton('r1', COL_NAME)!.disabled).toBe(true);
+    expect(transferButton('r0', COL_NAME)!.disabled).toBe(false);
+    expect(transferButton('r0', COL_NAME)!.getAttribute('aria-label')).toBe('Transfer the value to the selected rows (1)');
+
+    update({ [TRANSFER_TARGETS]: 0, selectedRows: [] });
+    expect(transferButton('r0', COL_NAME)!.disabled).toBe(true);
+    expect(transferButton('r0', COL_NAME)!.getAttribute('aria-label')).toBe('Select the rows to transfer the value to');
+  });
+
+  it('sends the transfer with row and column of the cell, without selecting the row', async () => {
+    mountTable({ rows: [transferRow(0), transferRow(1), transferRow(2)], selectionMode: 'multi',
+      [TRANSFER_TARGETS]: 2, selectedRows: [1, 2] });
+    act(() => transferButton('r0', COL_NAME)!.click());
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_TRANSFER_VALUE, args: { [ARG_ROW_ID]: 'r0', [ARG_COLUMN]: COL_NAME } }]);
   });
 });

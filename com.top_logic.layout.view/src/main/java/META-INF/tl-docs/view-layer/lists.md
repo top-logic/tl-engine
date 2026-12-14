@@ -85,7 +85,7 @@ Where an entry needs more than a value after its lines - a status in its colour 
 explaining it, a button of its own - `<trailing>` holds view content instead of `attribute` /
 `value`. The content is instantiated once per entry, with the row object on the local channel
 `element-channel` (default `element`), exactly as the item template of an `<object-list>` or the
-card of a `<kanban-board>`; an entry that stays in the list keeps its instance, a new entry gets
+card of a `<data-grid>`; an entry that stays in the list keeps its instance, a new entry gets
 one, and the instance of an entry that left the list is disposed.
 
 ```xml

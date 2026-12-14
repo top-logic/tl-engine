@@ -8,6 +8,8 @@ package com.top_logic.basic;
 import java.util.List;
 import java.util.Objects;
 
+import com.top_logic.basic.io.BinaryContent;
+
 /**
  * Description of a configured variable (alias) and the origin of its value.
  *
@@ -27,6 +29,8 @@ public final class AliasDefinition {
 	private final String _name;
 
 	private final String _definition;
+
+	private final BinaryContent _definitionSource;
 
 	private final List<String> _environmentNames;
 
@@ -51,6 +55,8 @@ public final class AliasDefinition {
 	 *        See {@link #getName()}.
 	 * @param definition
 	 *        See {@link #getDefinition()}.
+	 * @param definitionSource
+	 *        See {@link #getDefinitionSource()}.
 	 * @param environmentNames
 	 *        See {@link #getEnvironmentNames()}.
 	 * @param implicitEnvironmentName
@@ -68,11 +74,12 @@ public final class AliasDefinition {
 	 * @param effectiveValue
 	 *        See {@link #getEffectiveValue()}.
 	 */
-	public AliasDefinition(String name, String definition, List<String> environmentNames,
-			boolean implicitEnvironmentName, String defaultValue, AliasSource source, String sourceName, String value,
+	public AliasDefinition(String name, String definition, BinaryContent definitionSource,
+			List<String> environmentNames, boolean implicitEnvironmentName, String defaultValue, AliasSource source, String sourceName, String value,
 			String storedValue, String effectiveValue) {
 		_name = Objects.requireNonNull(name);
 		_definition = Objects.requireNonNull(definition);
+		_definitionSource = definitionSource;
 		_environmentNames = List.copyOf(environmentNames);
 		_implicitEnvironmentName = implicitEnvironmentName;
 		_defaultValue = Objects.requireNonNull(defaultValue);
@@ -97,6 +104,35 @@ public final class AliasDefinition {
 	 */
 	public String getDefinition() {
 		return _definition;
+	}
+
+	/**
+	 * The configuration content the {@link #getDefinition() definition} was read from,
+	 * <code>null</code> if the definition was not read from a configuration file.
+	 *
+	 * <p>
+	 * When several configuration files define the variable, this is the file whose definition is
+	 * effective.
+	 * </p>
+	 *
+	 * @see #getDefinitionFileName()
+	 */
+	public BinaryContent getDefinitionSource() {
+		return _definitionSource;
+	}
+
+	/**
+	 * The name of the {@link #getDefinitionSource() configuration file} of the definition without
+	 * its path, e.g. <code>top-logic.xml</code>, <code>null</code> if the definition was not read
+	 * from a configuration file.
+	 */
+	public String getDefinitionFileName() {
+		if (_definitionSource == null) {
+			return null;
+		}
+		String name = _definitionSource.getName();
+		int separator = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+		return name.substring(separator + 1);
 	}
 
 	/**

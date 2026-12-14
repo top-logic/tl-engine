@@ -29,6 +29,7 @@ import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.Column;
@@ -190,23 +191,30 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 	public Column<Object, ?> createColumn(ColumnSetup setup) {
 		Function<Object, Object> value = setup.value();
 		ColumnType type = setup.type();
+		ColumnProviderService service = ColumnProviderService.getInstance();
+		DefaultColumn.Builder<Object, ScriptedCell> builder = DefaultColumn.<Object, ScriptedCell> builder(setup.name(),
+			row -> new ScriptedCell(value.apply(row), row))
+			.label(setup.label())
+			.width(service.defaultWidth(type))
+			// The value is displayed as in a column without a scripted filter.
+			.renderer(cell -> ColumnProviderService.displayContent(type, type.ownerOf(cell.row()), cell.value()))
+			// The cell pairs the value with its row for the filter; an export writes the value.
+			.exportValue(ScriptedCell::value)
+			.filter(this);
+		if (service.isComputedContent(type)) {
+			// Content computed per row offers nothing to sort or search by.
+			return new ComputedContentColumn<>(builder.build());
+		}
 		BiFunction<Object, Object, String> cellText = ColumnProviderService.cellText(type);
 		// Without a comparator, the value is sorted as the column without a scripted filter sorts
 		// it: a label column by its text, a column of typed values by their type. That column
 		// reads the value from the cell.
-		Column<Object, ?> derived = ColumnProviderService.getInstance().createColumn(setup.name(), setup.label(),
+		Column<Object, ?> derived = service.createColumn(setup.name(), setup.label(),
 			type, cell -> ((ScriptedCell) cell).value(), setup.text());
-		return DefaultColumn.<Object, ScriptedCell> builder(setup.name(),
-			row -> new ScriptedCell(value.apply(row), row))
-			.label(setup.label())
-			.width(ColumnProviderService.getInstance().defaultWidth(type))
-			// The value is displayed and searched as in a column without a scripted filter.
-			.renderer(cell -> ColumnProviderService.displayContent(type, type.ownerOf(cell.row()), cell.value()))
+		return builder
+			// The value is searched as in a column without a scripted filter.
 			.searchText(cell -> cellText.apply(cell.row(), cell.value()))
-			// The cell pairs the value with its row for the filter; an export writes the value.
-			.exportValue(ScriptedCell::value)
 			.sort(sortBy(derived))
-			.filter(this)
 			.build();
 	}
 
@@ -287,6 +295,14 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 		return new FilterInput.Form();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A cell the user may not read matches no criterion, and neither does a cell on which the
+	 * match script reads a value the user must not read ({@link ReadDenied}).
+	 * </p>
+	 */
 	@Override
 	public Predicate<ScriptedCell> predicate(FilterState state) {
 		ScriptedFilterState scripted = (ScriptedFilterState) state;
@@ -294,8 +310,14 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 		Object params = scripted.params();
 		Config.Match match = _match;
 		// A cell the user may not read is not given to the filter script: it matches no criterion.
-		return cell -> !ColumnProviderService.isUnreadable(cell.value())
-			&& Boolean.TRUE.equals(match.matches(inputValues, params, cell.value(), cell.row()));
+		return cell -> {
+			if (ColumnProviderService.isUnreadable(cell.value())) {
+				return false;
+			}
+			return ReadDenied.orElse(
+				() -> Boolean.TRUE.equals(match.matches(inputValues, params, cell.value(), cell.row())),
+				false);
+		};
 	}
 
 }

@@ -131,6 +131,28 @@ describe('the explanation of a panel', () => {
     expect(icon.getAttribute('aria-label')).toBe(HELP_NAME);
   });
 
+  it('is shown through an info icon in the head of a panel without title but with a toolbar', async () => {
+    await mountPanel({
+      explanation: EXPLANATION,
+      explanationHelp: true,
+      toolbar: { controlId: 'toolbar', module: 'TLStack', state: { children: [] } },
+    });
+
+    expect(root().querySelector('.tl-titlebar__title')).toBeNull();
+    expect(root().querySelector('.tl-panel__explained')).toBeNull();
+    expect(root().querySelector('.tl-panel__info')).toBeNull();
+    const head = root().querySelector<HTMLElement>(':scope > .tl-titlebar')!;
+    const info = head.querySelector<HTMLElement>(':scope > .tl-titlebar__explanation')!;
+    expect(info.nextElementSibling!.classList.contains('tl-titlebar__actions')).toBe(true);
+    const icon = info.querySelector<HTMLElement>(':scope > .tl-titlebar__help')!;
+    expect(icon.getAttribute(TOOLTIP_ATTR)).toBe(`text:${EXPLANATION}`);
+    expect(helpText()!.hidden).toBe(true);
+
+    act(() => icon.click());
+
+    expect(helpText()!.hidden).toBe(false);
+  });
+
   it('discloses the help text from the info icon of a panel without title in edit mode', async () => {
     await mountPanel({ explanation: EXPLANATION, explanationHelp: true });
 

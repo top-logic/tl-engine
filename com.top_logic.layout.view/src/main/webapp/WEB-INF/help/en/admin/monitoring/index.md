@@ -12,7 +12,6 @@ capturing statements in [SQL](doc:admin/monitoring/sql).
 
 | Tab | What it shows |
 |-----|---------------|
-| [System environment](doc:admin/monitoring/system-environment) | The Java system properties and the start arguments of the server. |
 | [Application](doc:admin/monitoring/application) | The status of the application, its memory, the Java VM and the host. |
 | [Threads](doc:admin/monitoring/threads) | The threads of the server and what each of them is doing. |
 | [Sessions](doc:admin/monitoring/sessions) | Who logged in when, from where, and the log of each session. |

@@ -9,8 +9,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.annotation.TreeProperty;
@@ -31,6 +33,12 @@ import com.top_logic.layout.view.ViewRef;
  * and the property is the {@link DesignTreeNode#getChildContainer() child container} the structural
  * edit commands work on. This allows configuration authors to explicitly control which structural
  * properties appear as tree nodes vs. editable form fields.</li>
+ * <li>A {@link TreeProperty} ITEM property holding a configuration that is not polymorphic and whose
+ * only property is a {@link TreeProperty} itself - a mere container of a list, such as the columns of a
+ * table - stands for that inner property: its elements are the child nodes, and the inner property
+ * is the child container. The container itself gets no node, it would only repeat the label of the
+ * property holding it. An unset container - judged by the declared type of the property - is
+ * created with the first element added to it.</li>
  * <li>Every set plain property of type {@link ViewRef}. The view file it names is shown as a
  * {@link ViewLinkDesignTreeNode} leaf, through which the designer opens that file: the property
  * itself stays a field of the node's form, and no child container is bound to it.</li>
@@ -106,6 +114,8 @@ public class DesignTreeBuilder {
 
 			if (isViewReference(config, property)) {
 				addReferencedView(target, (ViewRef) config.value(property), source);
+			} else if (containedProperty(config, property) != null) {
+				addContainedElements(target, config, property, containedProperty(config, property), source);
 			} else {
 				addElements(target, config, property, source);
 			}
@@ -123,7 +133,28 @@ public class DesignTreeBuilder {
 		// edit commands can write through to the configuration. For an inlined property this is the
 		// config node itself; otherwise it is the group node.
 		target.setChildContainer(ConfigChildren.create(config, property));
+		addChildren(target, config, property, source);
+	}
 
+	/**
+	 * Adds the elements of the given inner property of the mere container the given ITEM property
+	 * holds as children of the given target node, which edits that inner property. An unset
+	 * container is created with the first element added, see
+	 * {@link ConfigChildren#createNested(ConfigurationItem, PropertyDescriptor, String)}.
+	 */
+	private void addContainedElements(DesignTreeNode target, ConfigurationItem config, PropertyDescriptor property,
+			PropertyDescriptor inner, DesignSource source) throws ConfigurationException {
+		target.setChildContainer(ConfigChildren.createNested(config, property, inner.getPropertyName()));
+		if (config.value(property) instanceof ConfigurationItem container) {
+			addChildren(target, container, container.descriptor().getProperty(inner.getPropertyName()), source);
+		}
+	}
+
+	/**
+	 * Adds the elements of the given tree property as children of the given target node.
+	 */
+	private void addChildren(DesignTreeNode target, ConfigurationItem config, PropertyDescriptor property,
+			DesignSource source) throws ConfigurationException {
 		if (property.kind() == PropertyKind.LIST) {
 			List<?> children = (List<?>) config.value(property);
 			if (children != null) {
@@ -157,6 +188,39 @@ public class DesignTreeBuilder {
 			return;
 		}
 		attach(target, new ViewLinkDesignTreeNode(source, ref));
+	}
+
+	/**
+	 * The single {@link TreeProperty} of the configuration the given ITEM tree property of the given
+	 * configuration holds, if that is a mere container of it: not polymorphic, and with no property
+	 * besides; {@code null} otherwise.
+	 *
+	 * <p>
+	 * A set container is judged by its own type, an unset one by the declared type of the property.
+	 * </p>
+	 */
+	private static PropertyDescriptor containedProperty(ConfigurationItem config, PropertyDescriptor property) {
+		if (property.kind() != PropertyKind.ITEM) {
+			return null;
+		}
+		ConfigurationDescriptor container = config.value(property) instanceof ConfigurationItem item
+			? item.descriptor() : property.getValueDescriptor();
+		if (container == null
+			|| PolymorphicConfiguration.class.isAssignableFrom(container.getConfigurationInterface())) {
+			return null;
+		}
+		PropertyDescriptor inner = null;
+		for (PropertyDescriptor candidate : container.getProperties()) {
+			if (ConfigurationItem.CONFIGURATION_INTERFACE_NAME.equals(candidate.getPropertyName())) {
+				// The type of the configuration, which every configuration states.
+				continue;
+			}
+			if (inner != null) {
+				return null;
+			}
+			inner = candidate;
+		}
+		return inner != null && isTreeProperty(inner) ? inner : null;
 	}
 
 	private DesignTreeNode createGroupNode(DesignTreeNode parent, PropertyDescriptor property, DesignSource source) {

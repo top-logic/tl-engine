@@ -173,6 +173,11 @@ public class ListRowArrangement implements RowArrangement {
 			_observer.detach();
 			_observer = null;
 		}
+		unbindSelection();
+	}
+
+	@Override
+	public void unbindSelection() {
 		if (_selectionBinding != null) {
 			_selectionBinding.dispose();
 			_selectionBinding = null;

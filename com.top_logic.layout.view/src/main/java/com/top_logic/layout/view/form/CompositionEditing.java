@@ -51,7 +51,7 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	/** Separates the labels of the parts in the preview. */
 	private static final String PREVIEW_SEPARATOR = ", ";
 
-	private final CompositionCellModel _model;
+	private final DialogCellModel _model;
 
 	/**
 	 * Creates a {@link CompositionEditing}.
@@ -59,7 +59,7 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	 * @param model
 	 *        The field of the composition.
 	 */
-	public CompositionEditing(CompositionCellModel model) {
+	public CompositionEditing(DialogCellModel model) {
 		_model = model;
 	}
 
@@ -74,7 +74,7 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	 * @param label
 	 *        The label of the composition, naming the dialog.
 	 */
-	public static ReactControl createControl(ReactContext context, CompositionCellModel model, String label) {
+	public static ReactControl createControl(ReactContext context, DialogCellModel model, String label) {
 		return new ReactCompactFieldControl(context, model, label, CompositionEditing::previewText,
 			Utils::isEmpty, new CompositionEditing(model));
 	}
@@ -152,27 +152,17 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	/**
 	 * The edit of the parts while the dialog is open.
 	 */
-	private static final class Session implements EditorSession {
-
-		private final CompositionCellModel _model;
+	private static final class Session extends DialogCellSession {
 
 		private final RowSetEditSession _session;
 
-		private Runnable _onDispose;
-
-		Session(CompositionCellModel model, RowSetEditSession session) {
-			_model = model;
+		Session(DialogCellModel model, RowSetEditSession session) {
+			super(model, session.isEditable());
 			_session = session;
 		}
 
 		@Override
-		public ReactControl createEditor(ReactContext context, Runnable closeDialog) {
-			_onDispose = () -> {
-				_session.end();
-				closeDialog.run();
-			};
-			_model.addDisposeAction(_onDispose);
-
+		protected ReactControl createContent(ReactContext context) {
 			RowSetTableControl table =
 				new RowSetTableControl(new DefaultViewContext(context), _session, List.of(), RowEditPolicy.ALL);
 			table.init();
@@ -180,38 +170,17 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 		}
 
 		@Override
-		public boolean apply() {
-			if (!_session.isEditable()) {
-				close();
-				return true;
-			}
+		protected void confirm() {
 			List<ResKey> errors = _session.checkErrors();
 			if (!errors.isEmpty()) {
 				throw ValidationErrors.refusal(I18NConstants.ERROR_EDIT_HAS_VALIDATION_ERRORS, errors);
 			}
 			_session.commit();
-			detach();
-			// The parts reached the row: the row's field and the owner of the rows show the change.
-			_model.refreshFromObject();
-			_model.getOwner().updateDirtyState();
-			return true;
 		}
 
 		@Override
-		public void revert() {
-			close();
-		}
-
-		private void close() {
+		protected void discard() {
 			_session.end();
-			detach();
-		}
-
-		private void detach() {
-			if (_onDispose != null) {
-				_model.removeDisposeAction(_onDispose);
-				_onDispose = null;
-			}
 		}
 
 	}

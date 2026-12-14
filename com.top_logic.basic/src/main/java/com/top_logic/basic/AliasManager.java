@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Properties;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,6 +40,7 @@ import jakarta.servlet.ServletContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.core.workspace.ModuleLayoutConstants;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.module.ModuleException;
@@ -312,7 +314,7 @@ public abstract class AliasManager extends ManagedClass implements Reloadable {
 	 *
 	 * <p>
 	 * An implementation that reads alias definitions from the configuration resolves them with
-	 * {@link #resolveDefinitions(Map)}.
+	 * {@link #resolveDefinitions(Map, Function)}.
 	 * </p>
 	 */
 	protected abstract Map<String, String> resolveConfiguredAliases();
@@ -332,8 +334,30 @@ public abstract class AliasManager extends ManagedClass implements Reloadable {
 	 * @return The values of the aliases, mapping the same names to the determined values.
 	 *
 	 * @see AliasManager Values of configured aliases.
+	 * @see #resolveDefinitions(Map, Function)
 	 */
 	protected final Map<String, String> resolveDefinitions(Map<String, String> definitions) {
+		return resolveDefinitions(definitions, name -> null);
+	}
+
+	/**
+	 * Determines the values of the given configured alias definitions and records how each value
+	 * was determined and which configuration file each definition was read from.
+	 *
+	 * @param definitions
+	 *        The alias definitions from the configuration, mapping alias names to their raw
+	 *        definition.
+	 * @param sources
+	 *        Function mapping an alias name of the given definitions to the configuration content
+	 *        its definition was read from, see {@link AliasDefinition#getDefinitionSource()}. The
+	 *        function returns <code>null</code> for a definition not read from a configuration
+	 *        file.
+	 * @return The values of the aliases, mapping the same names to the determined values.
+	 *
+	 * @see #resolveDefinitions(Map)
+	 */
+	protected final Map<String, String> resolveDefinitions(Map<String, String> definitions,
+			Function<String, ? extends BinaryContent> sources) {
 		Properties storedValues = readStoredValues();
 		Map<String, AliasDefinition> descriptions = new TreeMap<>();
 		Map<String, String> result = new HashMap<>();
@@ -425,7 +449,8 @@ public abstract class AliasManager extends ManagedClass implements Reloadable {
 			}
 
 			result.put(name, value);
-			descriptions.put(key, new AliasDefinition(aliasName, definition, environmentNames, !explicit,
+			descriptions.put(key, new AliasDefinition(aliasName, definition, sources.apply(name), environmentNames,
+				!explicit,
 				defaultValue.toString(), source, sourceName, value, storedValue, null));
 		}
 		_definitions = descriptions;
@@ -542,7 +567,8 @@ public abstract class AliasManager extends ManagedClass implements Reloadable {
 
 	private AliasDefinition current(AliasDefinition definition, Properties storedValues) {
 		String name = definition.getName();
-		return new AliasDefinition(name, definition.getDefinition(), definition.getEnvironmentNames(),
+		return new AliasDefinition(name, definition.getDefinition(), definition.getDefinitionSource(),
+			definition.getEnvironmentNames(),
 			definition.isImplicitEnvironmentName(), definition.getDefaultValue(), definition.getSource(),
 			definition.getSourceName(), definition.getValue(), storedValues.getProperty(name),
 			_expander.getValue(stripSpecial(name)));

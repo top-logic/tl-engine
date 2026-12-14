@@ -74,6 +74,16 @@ public class TestDynamicViewElement extends AbstractModelAccessTest {
 
 	private static final String VIEW_WITH_STACK = """
 		<view>
+			<channels>
+				<channel name="item"/>
+			</channels>
+			<stack/>
+		</view>
+		""";
+
+	/** A view declaring no channel, the bound one neither. */
+	private static final String VIEW_WITHOUT_CHANNELS = """
+		<view>
 			<stack/>
 		</view>
 		""";
@@ -170,6 +180,25 @@ public class TestDynamicViewElement extends AbstractModelAccessTest {
 		ReactControl control = (ReactControl) dynamicView().createControl(context);
 		assertNotNull("A defective view renders the error placeholder.",
 			find(content(control), ReactAlertControl.class));
+	}
+
+	/**
+	 * Tests that a view not declaring a channel the {@code <dynamic-view>} binds is shown as error
+	 * placeholder.
+	 */
+	public void testUndeclaredBoundChannel() throws Exception {
+		ViewContext context = createContext();
+		DefaultViewChannel value = new DefaultViewChannel("value");
+		context.registerChannel("value", value);
+		context.registerChannel("item", new DefaultViewChannel("item"));
+		value.set(parseView(VIEW_WITHOUT_CHANNELS));
+
+		ReactControl control = (ReactControl) dynamicView().createControl(context);
+		assertNotNull("A view not declaring the bound channel renders the error placeholder.",
+			find(content(control), ReactAlertControl.class));
+
+		value.set(parseView(VIEW_WITH_STACK));
+		assertNull("A view declaring the bound channel is shown.", find(content(control), ReactAlertControl.class));
 	}
 
 	/**

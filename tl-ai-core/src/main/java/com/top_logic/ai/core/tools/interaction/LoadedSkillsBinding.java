@@ -14,7 +14,8 @@ import com.top_logic.basic.thread.ThreadLocalBinding;
  *
  * <p>
  * Skill IDs are added by {@link SkillTool#loadSkill} during agent execution and read by the chat
- * layer after the run to persist them in session metadata.
+ * layer after the run to persist them in the session
+ * ({@link com.top_logic.ai.core.execution.model.AgentSession#getLoadedSkills()}).
  * </p>
  *
  * <p>

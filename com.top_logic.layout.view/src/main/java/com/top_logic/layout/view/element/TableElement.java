@@ -15,6 +15,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -40,7 +41,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
-import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.QueryRowSetBinding;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetTableControl;
@@ -381,7 +382,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 */
 	private IReactControl createEditableControl(ViewContext context, List<ViewChannel> inputChannels,
 			Object[] inputValues, RowTypes types, RowsResult initialRows) {
-		FormControl formControl = rowEditForm(context);
+		FormModel formModel = rowEditForm(context);
 
 		TLClass createType = createType(inputValues);
 		List<TLStructuredType> rowTypes = resolveRowTypes(types, initialRows.rows());
@@ -396,7 +397,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			createType == null ? List.of() : List.copyOf(ModelAccessPolicy.concreteTypes(createType)),
 			_config.getOnRemove());
 
-		RowSetTableControl control = createRowEditControl(context, formControl, binding, types, rowTypes,
+		RowSetTableControl control = createRowEditControl(context, formModel, binding, types, rowTypes,
 			inputChannels, _rowClass.bind(inputChannels), _rowRole.bind(inputChannels), initialGrouping());
 		diagnosticsTarget[0] = control;
 		applyRowDiagnostics(control, initialRows.securityReport());
@@ -407,7 +408,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			roles.cellIndependent(), roles.columnOnly());
 		control.init();
 
-		contributeRowCommands(context, formControl, binding, control, !binding.getCreateTypes().isEmpty());
+		contributeRowCommands(context, formModel, binding, control, !binding.getCreateTypes().isEmpty());
 		contributeExportCommand(context, control, () -> control.getTableControl().getView(),
 			control::getExportRenderers, inputChannels);
 
@@ -422,13 +423,16 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 * @param inputValues
 	 *        The values of the {@link Config#getInputs() input channels}, in declaration order;
 	 *        not consulted by a table with a fixed create type.
-	 * @return The create type, {@code null} for a table offering no row creation.
+	 * @return The create type, {@code null} for a table offering no row creation - also where
+	 *         {@link Config#getCreateTypeExpr()} reads a value the user must not read.
 	 * @throws IllegalStateException
 	 *         If {@link Config#getCreateTypeExpr()} computes something else than a model class.
 	 */
 	public TLClass createType(Object[] inputValues) {
 		if (_createTypeExpr != null) {
-			Object result = _createTypeExpr.compute(inputValues(inputValues));
+			// A denied read offers no row creation (null), never another type, see
+			// InputScript.valueOrNone(...).
+			Object result = InputScript.valueOrNone(_createTypeExpr, inputValues(inputValues));
 			if (result == null || result instanceof TLClass) {
 				return (TLClass) result;
 			}
@@ -486,7 +490,9 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 */
 	private static RowsResult executeRows(Function<Object[], Object> rowsExecutor, Object[] channelValues) {
 		SecurityFilterReport securityReport = new SecurityFilterReport();
-		Object result = SecurityFilterReport.collect(securityReport, () -> rowsExecutor.apply(channelValues));
+		// A denied read shows no rows, see InputScript.valueOrNone(...).
+		Object result = SecurityFilterReport.collect(securityReport,
+			() -> InputScript.valueOrNone(() -> rowsExecutor.apply(channelValues)));
 		return new RowsResult(toRows(result), securityReport);
 	}
 

@@ -36,6 +36,7 @@ import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.script.ScriptWithoutSecurity;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -65,6 +66,7 @@ import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
 import com.top_logic.layout.view.security.UnitHiding;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.TLContext;
 
 /**
@@ -364,9 +366,39 @@ public class DashboardElement implements UIElement {
 		 * under the key of the dashboard alone. Not used with an {@link #getArrangement()
 		 * arrangement} stored by the application.
 		 * </p>
+		 *
+		 * <p>
+		 * The expression is computed without the access rights of the current user: the key
+		 * identifies the arrangement, which must not change with the rights of the user.
+		 * </p>
 		 */
 		@Name(PERSONALIZE_BY)
-		PolymorphicConfiguration<? extends InputFunction> getPersonalizeBy();
+		PolymorphicConfiguration<? extends PersonalizationKey> getPersonalizeBy();
+
+		/**
+		 * The function computing the addition to the key the arrangement of a user is stored under.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the inputs as variables,
+		 * see {@link InputEnvironment}. The script is evaluated without the access rights of the
+		 * current user.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface PersonalizationKey {
+
+			/**
+			 * Computes the addition to the key of the arrangement.
+			 *
+			 * @param inputs
+			 *        The current values of the inputs.
+			 * @return A persistent object, added by its id, any other value, added by its text, or
+			 *         {@code null} for the key of the dashboard alone.
+			 */
+			@ScriptWithoutSecurity
+			Object key(@ScriptEnvironment(InputEnvironment.class) InputValues inputs);
+
+		}
 
 		/**
 		 * The checks of the {@link #getArrangementAccess() arrangement access} see the values of the
@@ -409,7 +441,7 @@ public class DashboardElement implements UIElement {
 	private final Config.ArrangementStore _storeArrangement;
 
 	/** The {@link Config#getPersonalizeBy() key addition}, {@code null} for none. */
-	private final InputFunction _personalizeBy;
+	private final Config.PersonalizationKey _personalizeBy;
 
 	/**
 	 * Creates a new {@link DashboardElement} from configuration.
@@ -640,13 +672,20 @@ public class DashboardElement implements UIElement {
 
 		/**
 		 * Reads the stored arrangement for the current values of the inputs.
+		 *
+		 * <p>
+		 * Where the arrangement function reads a value the user must not read ({@link ReadDenied}),
+		 * the dashboard is arranged as without a stored arrangement.
+		 * </p>
 		 */
 		private void loadArrangement() {
 			_inputValues = inputValues();
 			_order = List.of();
 			_visibility = new HashMap<>();
 			if (_arrangement != null) {
-				if (_arrangement.compute(InputValues.of(_inputNames, _inputValues)) instanceof Map<?, ?> stored) {
+				Object arrangement = ReadDenied.orElse(
+					() -> _arrangement.compute(InputValues.of(_inputNames, _inputValues)), null);
+				if (arrangement instanceof Map<?, ?> stored) {
 					_order = ids(stored.get(Config.ORDER));
 					for (String id : _order) {
 						_visibility.put(id, Boolean.TRUE);
@@ -669,7 +708,7 @@ public class DashboardElement implements UIElement {
 			if (_personalizeBy == null) {
 				return null;
 			}
-			Object value = _personalizeBy.compute(InputValues.of(_inputNames, _inputValues));
+			Object value = _personalizeBy.key(InputValues.of(_inputNames, _inputValues));
 			return value == null ? null : TileListElement.objectKey(value);
 		}
 

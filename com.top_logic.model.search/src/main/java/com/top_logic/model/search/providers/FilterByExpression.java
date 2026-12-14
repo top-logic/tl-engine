@@ -15,6 +15,7 @@ import com.top_logic.element.config.annotation.TLConstraint;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.kbbased.filtergen.AttributedValueFilter;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -66,10 +67,18 @@ public class FilterByExpression extends AbstractConfiguredInstance<FilterByExpre
 		_function = QueryExecutor.compile(config.getPredicate());
 	}
 
+	/**
+	 * Evaluates the configured predicate on the edited object and the given option.
+	 *
+	 * <p>
+	 * If the predicate reads a value the user must not read ({@link ReadDenied}), the option is not
+	 * accepted.
+	 * </p>
+	 */
 	@Override
 	public boolean accept(Object value, EditContext editContext) {
 		TLObject object = editContext.getOverlay();
-		return SearchExpression.asBoolean(_function.execute(object, value));
+		return SearchExpression.asBoolean(_function.executeOr(object, value, false));
 	}
 
 }

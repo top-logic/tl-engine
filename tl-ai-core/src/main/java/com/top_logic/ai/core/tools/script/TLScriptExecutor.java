@@ -13,9 +13,12 @@ import com.top_logic.ai.core.tools.script.messages.ValidationError;
 import com.top_logic.ai.core.tools.script.messages.ValidationResult;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.db2.I18NConstants;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
 import com.top_logic.model.search.expr.query.Args;
@@ -60,6 +63,22 @@ public class TLScriptExecutor {
 	public static final String NOT_READ_ONLY = "The expression changes data: '%s' creates, sets, deletes or has"
 		+ " another side effect, and this tool only reads. Remove the writing part. To change data, use"
 		+ " updateObject, createObject or deleteObject for one known object, or changeData.";
+
+	/**
+	 * The message {@link #executeTransient(String)} refuses a script with that acts outside the
+	 * database, a {@link String#format(String, Object...) format} filled with the name of the
+	 * function.
+	 */
+	public static final String OUTSIDE_KNOWLEDGE_BASE = "The expression calls '%s', which has an effect outside"
+		+ " the database, and this tool changes nothing. Remove that call.";
+
+	/**
+	 * The message {@link #executeTransient(String)} refuses a script with that creates or changes
+	 * stored data.
+	 */
+	public static final String CHANGES_STORED_DATA = "The expression creates or changes stored data, and this"
+		+ " tool changes nothing. Create only transient objects, new(`module:Type`, transient: true), and"
+		+ " set attributes only on them. To change stored data, use changeData.";
 
 	/**
 	 * Result of TLScript execution.
@@ -178,6 +197,23 @@ public class TLScriptExecutor {
 		 */
 		public String getFunction() {
 			return _function;
+		}
+	}
+
+	/**
+	 * Thrown by {@link #compileTransient(String)} for an expression with an effect outside the
+	 * knowledge base, which running it without modifications would not stop.
+	 */
+	public static final class OutsideKnowledgeBase extends IllegalArgumentException {
+
+		/**
+		 * Creates a {@link OutsideKnowledgeBase}.
+		 *
+		 * @param function
+		 *        The name of the first function with an effect outside the knowledge base.
+		 */
+		OutsideKnowledgeBase(String function) {
+			super(String.format(OUTSIDE_KNOWLEDGE_BASE, function));
 		}
 	}
 
@@ -340,6 +376,119 @@ public class TLScriptExecutor {
 		} catch (RuntimeException ex) {
 			return ExecutionResult.error(messageOf(ex));
 		}
+	}
+
+	/**
+	 * Evaluates TLScript code that may create and change transient objects, but no stored data.
+	 *
+	 * <p>
+	 * For a tool that shows what a script computes and is classified {@code READ}: {@code present},
+	 * whose script may build the rows of a table that is not to be stored. Unlike
+	 * {@link #executeReadOnly(String)}, creating and setting is not refused before the script runs. A
+	 * write to the knowledge base cannot happen anyway: the script runs
+	 * {@link KnowledgeBase#withoutModifications(ComputationEx2) without modifications}, where every
+	 * write to the knowledge base fails at once, and a transient object is no part of the knowledge
+	 * base. Refused before it runs is still a script whose effect lies outside the knowledge base
+	 * ({@link SideEffects#outsideKnowledgeBase(SearchExpression)}), which nothing would stop.
+	 * </p>
+	 *
+	 * @return The result; an error result for code that does not compile or fails while it runs, a
+	 *         {@link ExecutionResult#isRefusal() refusal} for code that acts outside the knowledge
+	 *         base or writes to it.
+	 */
+	public static ExecutionResult executeTransient(String script) {
+		QueryExecutor executor;
+		try {
+			executor = compileTransient(script);
+		} catch (OutsideKnowledgeBase ex) {
+			return ExecutionResult.refused(ex.getMessage());
+		} catch (RuntimeException ex) {
+			return ExecutionResult.error(messageOf(ex));
+		}
+		try {
+			return ExecutionResult.success(evaluateTransient(executor));
+		} catch (StoredDataChange ex) {
+			return ExecutionResult.refused(ex.getMessage());
+		} catch (RuntimeException ex) {
+			return ExecutionResult.error(messageOf(ex));
+		}
+	}
+
+	/**
+	 * Compiles a script that may create and change transient objects, but no stored data, see
+	 * {@link #executeTransient(String)}.
+	 *
+	 * <p>
+	 * Only an effect outside the knowledge base is refused here; a write to stored data is refused
+	 * when the script runs, see {@link #evaluateTransient(QueryExecutor, Object...)}.
+	 * </p>
+	 *
+	 * @throws OutsideKnowledgeBase
+	 *         For an expression with an effect outside the knowledge base; it names the function.
+	 * @throws IllegalArgumentException
+	 *         As {@link #compile(String)}.
+	 */
+	public static QueryExecutor compileTransient(String script) {
+		SearchExpression expression = expression(script);
+		String outside = SideEffects.outsideKnowledgeBase(expression);
+		if (outside != null) {
+			throw new OutsideKnowledgeBase(outside);
+		}
+		return executor(expression);
+	}
+
+	/**
+	 * Evaluates a script compiled by {@link #compileTransient(String)} with the given arguments,
+	 * {@link KnowledgeBase#withoutModifications(ComputationEx2) without modifications}: it may create
+	 * and change transient objects, but no stored data.
+	 *
+	 * @throws StoredDataChange
+	 *         If the script writes to the knowledge base; its message is
+	 *         {@link #CHANGES_STORED_DATA}.
+	 * @throws RuntimeException
+	 *         Whatever else the script throws; {@link #messageOf(RuntimeException)} says it.
+	 */
+	public static Object evaluateTransient(QueryExecutor executor, Object... args) {
+		try {
+			return evaluate(executor, args);
+		} catch (RuntimeException ex) {
+			if (isStoredDataChange(ex)) {
+				throw new StoredDataChange(ex);
+			}
+			throw ex;
+		}
+	}
+
+	/**
+	 * Thrown by {@link #evaluateTransient(QueryExecutor, Object...)} for a script that writes to the
+	 * knowledge base.
+	 */
+	public static final class StoredDataChange extends IllegalArgumentException {
+
+		/**
+		 * Creates a {@link StoredDataChange}.
+		 *
+		 * @param cause
+		 *        The refused write.
+		 */
+		StoredDataChange(Throwable cause) {
+			super(CHANGES_STORED_DATA, cause);
+		}
+	}
+
+	/**
+	 * Whether the given failure is a write to the knowledge base, refused because the script runs
+	 * {@link KnowledgeBase#withoutModifications(ComputationEx2) without modifications}.
+	 */
+	private static boolean isStoredDataChange(Throwable failure) {
+		String refused = I18NConstants.ACCESS_TO_IMMUTABLE_CONTEXT__ARGS.getKey();
+		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+			if (cause instanceof I18NRuntimeException i18n && i18n.getErrorKey() != null
+				&& refused.equals(i18n.getErrorKey().plain().getKey())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

@@ -1,0 +1,431 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A turn of a conversation is an object of its own, tl.ai.execution:Turn, with the user's rating
+	of its answer; the settings of a session are typed attributes of tl.ai.execution:AgentSession,
+	and a task of the plan carries its active form, its owner and the tasks blocking it (Ticket
+	#30801). A run keeps its turns only as Turn objects, so its attribute transcript and the column
+	behind it are dropped, and the derived attribute transcriptHtml renders the turns instead. The
+	JSON attribute metadata of a session is dropped with its column as well: the settings and the
+	plan are attributes and objects of their own, and tl-ai-a2a keeps its contexts in the model
+	tl.ai.a2a.
+
+	The processors create these model elements and set the definition of transcriptHtml, so that an
+	application without the automatic model upgrade gets them as well; they skip what the upgrade
+	already created, and the dropping steps skip what is gone already. The recorded sessions are not
+	carried over: the post-processors delete every session with its runs, turns, questions, tasks
+	and screenshots. Memories, research runs and archived pages stay; their reference to a deleted
+	session or run is cleared. Repeated, the migration finds nothing left to delete.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30801_turn_objects"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30696_access_token_secrets"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30039_delete_password_reset_input"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_30513_full_text_annotations"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30681_create_sign_in_interaction"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<create-enumeration name="tl.ai.execution:ApprovalMode"/>
+		<create-classifier name="tl.ai.execution:ApprovalMode#MANUAL"/>
+		<create-classifier name="tl.ai.execution:ApprovalMode#AUTO_APPROVE"/>
+		<create-enumeration name="tl.ai.execution:TurnRating"/>
+		<create-classifier name="tl.ai.execution:TurnRating#UP"/>
+		<create-classifier name="tl.ai.execution:TurnRating#DOWN"/>
+		<create-class name="tl.ai.execution:Turn"
+			abstract="false"
+			final="false"
+			without-primary-generalization="true"
+		>
+			<annotations>
+				<table name="AgentTurn"/>
+				<id-column value="displayName"/>
+				<main-properties properties="turnNumber,startedAt,model,rating"/>
+			</annotations>
+		</create-class>
+		<add-class-generalizations name="tl.ai.execution:Turn">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-property name="tl.ai.execution:Turn#displayName"
+			type="tl.core:String"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query>
+						<expr><![CDATA[
+										t -> {
+											number = $t.get(`tl.ai.execution:Turn#turnNumber`);
+											question = regex("\\s+").regexReplace($t.get(`tl.ai.execution:Turn#question`), " ");
+											excerpt = ifElse(length($question) > 60, $question.subString(0, 60) + "...", $question);
+											ifElse(isEmpty($number), "", $number + ". ") + ifElse(isEmpty($excerpt), "", $excerpt);
+										}
+									]]></expr>
+					</query>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-reference name="tl.ai.execution:Turn#execution"
+			deletion-policy="delete-referer"
+			mandatory="true"
+			type="tl.ai.execution:AgentExecution"
+		/>
+		<create-property name="tl.ai.execution:Turn#turnId"
+			mandatory="true"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:Turn#turnNumber"
+			type="tl.core:Integer"
+		/>
+		<create-property name="tl.ai.execution:Turn#startedAt"
+			type="tl.core:DateTime"
+		/>
+		<create-property name="tl.ai.execution:Turn#model"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:Turn#provider"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:Turn#inputTokens"
+			type="tl.core:Long"
+		/>
+		<create-property name="tl.ai.execution:Turn#outputTokens"
+			type="tl.core:Long"
+		/>
+		<create-property name="tl.ai.execution:Turn#thinkingTokens"
+			type="tl.core:Long"
+		/>
+		<create-property name="tl.ai.execution:Turn#cacheReadTokens"
+			type="tl.core:Long"
+		/>
+		<create-property name="tl.ai.execution:Turn#cacheWriteTokens"
+			type="tl.core:Long"
+		/>
+		<create-property name="tl.ai.execution:Turn#question"
+			type="tl.core:Text"
+		/>
+		<create-property name="tl.ai.execution:Turn#answer"
+			type="tl.core:Text"
+		/>
+		<create-reference name="tl.ai.execution:Turn#rating"
+			type="tl.ai.execution:TurnRating"
+		/>
+		<create-property name="tl.ai.execution:Turn#ratingNote"
+			type="tl.core:Text"
+		/>
+		<create-property name="tl.ai.execution:Turn#ratedAt"
+			type="tl.core:DateTime"
+		/>
+		<create-property name="tl.ai.execution:Turn#content"
+			type="tl.core:Text"
+		/>
+		<create-reference name="tl.ai.execution:AgentSession#approvalMode"
+			type="tl.ai.execution:ApprovalMode"
+		/>
+		<create-property name="tl.ai.execution:AgentSession#lastEffort"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:AgentSession#approvedTools"
+			multiple="true"
+			ordered="true"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:AgentSession#loadedSkills"
+			multiple="true"
+			ordered="true"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:AgentSession#newsSeen"
+			type="tl.core:DateTime"
+		/>
+		<create-property name="tl.ai.execution:AgentSession#lastTaskId"
+			type="tl.core:Integer"
+		/>
+		<reorder-part name="tl.ai.execution:AgentSession#screenshots"/>
+		<create-property name="tl.ai.execution:AgentTask#activeForm"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:AgentTask#owner"
+			type="tl.core:String"
+		/>
+		<create-reference name="tl.ai.execution:AgentTask#blockedBy"
+			multiple="true"
+			ordered="true"
+			type="tl.ai.execution:AgentTask"
+		/>
+		<drop-column table="AgentExecution"
+			column="transcript"
+		/>
+		<update-annotations name="tl.ai.execution:AgentExecution#transcriptHtml">
+			<annotations>
+				<storage-algorithm>
+					<macro>
+						<expr><![CDATA[
+										e -> {
+											rows = $e.referers(`tl.ai.execution:Turn#execution`)
+												.sort(comparator(r -> $r.get(`tl.ai.execution:Turn#turnNumber`)));
+											maxChars = 500000;
+											time = dateFormat("HH:mm:ss");
+											stamp = ms -> ifElse(isEmpty($ms), "", $time.format($ms.toDate()));
+
+											// The discriminator of a part is a JSON token; the panel names the kind.
+											kindLabels = {
+												'text': #('Text'@en, 'Text'@de),
+												'thinking': #('Thinking'@en, 'Denken'@de),
+												'tool_call': #('Tool call'@en, 'Tool-Aufruf'@de),
+												'approval': #('Approval'@en, 'Freigabe'@de),
+												'interaction': #('Question'@en, 'Rückfrage'@de),
+												'compaction': #('Compaction'@en, 'Verdichtung'@de),
+												'error': #('Error'@en, 'Fehler'@de),
+												'transaction': #('Transaction'@en, 'Transaktion'@de),
+												'delegation': #('Delegation'@en, 'Delegation'@de),
+												'system': #('System'@en, 'System'@de)
+											};
+											kind = t -> ifElse(isEmpty($kindLabels[$t]), $t, $kindLabels[$t]);
+
+											// One expression per class attribute rather than literal text plus an embedding: the macro
+											// writer separates the parts of an attribute value with a space, which would break the
+											// modifier class in two.
+											stateClass = v -> 'aiTrState aiTrState-' + ifElse(isEmpty($v), 'UNKNOWN', $v);
+
+											// Everything a part can carry except the nested parts of a delegation.
+											// Shared by the top-level renderer and the renderer for a sub-agent's
+											// parts, so a tool call looks the same wherever it appears.
+											body = p -> {
+												text = $p['textData'];
+												thinking = $p['thinkingData'];
+												call = $p['toolCallData'];
+												approval = $p['approvalData'];
+												ask = $p['interactionData'];
+												compaction = $p['compactionData'];
+												error = $p['errorData'];
+												transaction = $p['transactionData'];
+												delegation = $p['delegationData'];
+												system = $p['systemData'];
+												{{{
+													<div class="aiTrHead">
+														<span class="aiTrKind">{$kind($p['type'])}</span>
+														<span class="aiTrTime">{$stamp($p['timestamp'])}</span>
+													</div>
+													{ isEmpty($text) ? "" : {{{
+														<div class="aiTrText">{$text['text']}</div>
+													}}} }
+													{ isEmpty($thinking) ? "" : {{{
+														<div class="aiTrThinking">{$thinking['text']}</div>
+													}}} }
+													{ isEmpty($system) ? "" : {{{
+														<div class="aiTrLine"><b>{$system['eventType']}</b> {$system['details']}</div>
+													}}} }
+													{ isEmpty($call) ? "" : {{{
+														<div class="aiTrLine">
+															<code class="aiTrName">{$call['toolName']}</code>
+															<span class="{$stateClass($call['status'])}">{$call['status']}</span>
+															<span class="aiTrTime">{$call['durationMs']} ms</span>
+														</div>
+														{ isEmpty($call['argsJson']) ? "" : {{{
+															<pre class="aiTrCode">{$call['argsJson']}</pre>
+														}}} }
+														{ isEmpty($call['result']) ? "" : {{{
+															<pre class="aiTrCode">{$call['result']}</pre>
+														}}} }
+														{ isEmpty($call['resultRef']) ? "" : {{{
+															<div class="aiTrLine">{$call['resultRef']}</div>
+														}}} }
+														{ isEmpty($call['errorMessage']) ? "" : {{{
+															<div class="aiTrAlert">{$call['errorMessage']}</div>
+														}}} }
+														{ isEmpty($call['denyReason']) ? "" : {{{
+															<div class="aiTrWarn">{$call['denyReason']}</div>
+														}}} }
+													}}} }
+													{ isEmpty($approval) ? "" : {{{
+														<div class="aiTrLine">
+															<code class="aiTrName">{$approval['toolName']}</code>
+															<span class="{$stateClass($approval['decision'])}">{$approval['decision']}</span>
+														</div>
+														{ isEmpty($approval['displayReason']) ? "" : {{{
+															<div class="aiTrText">{$approval['displayReason']}</div>
+														}}} }
+														{ isEmpty($approval['argsJson']) ? "" : {{{
+															<pre class="aiTrCode">{$approval['argsJson']}</pre>
+														}}} }
+														{ isEmpty($approval['userComment']) ? "" : {{{
+															<div class="aiTrAnswer">{$approval['userComment']}</div>
+														}}} }
+													}}} }
+													{ isEmpty($ask) ? "" : {{{
+														<div class="aiTrLine">
+															<b>{$ask['header']}</b>
+															<span class="aiTrState">{$ask['interactionType']}</span>
+														</div>
+														<div class="aiTrText">{$ask['question']}</div>
+														{ isEmpty($ask['options']) ? "" : {{{
+															<div class="aiTrLine">{foreach($ask['options'], o -> {{{ <span class="aiTrOption">{$o}</span> }}})}</div>
+														}}} }
+														{ isEmpty($ask['userResponse']) ? "" : {{{
+															<div class="aiTrAnswer">{$ask['userResponse']}</div>
+														}}} }
+													}}} }
+													{ isEmpty($transaction) ? "" : {{{
+														<div class="aiTrLine">
+															<span class="{$stateClass($transaction['type'])}">{$transaction['type']}</span>
+															<span class="aiTrTime">r{$transaction['revisionNumber']}</span>
+															{$transaction['reason']}
+														</div>
+													}}} }
+													{ isEmpty($compaction) ? "" : {{{
+														<div class="aiTrLine">
+															{$compaction['tokensBefore']} → {$compaction['tokensAfter']} Token
+															<span class="aiTrState">{$compaction['trigger']}</span>
+														</div>
+													}}} }
+													{ isEmpty($error) ? "" : {{{
+														<div class="aiTrAlert"><b>{$error['kind']}</b> {$error['errorMessage']}</div>
+													}}} }
+													{ isEmpty($delegation) ? "" : {{{
+														<div class="aiTrLine">
+															<code class="aiTrName">{$delegation['fromAgent']}</code>
+															→
+															<code class="aiTrName">{$delegation['toAgent']}</code>
+															<span class="{$stateClass($delegation['stopReason'])}">{$delegation['stopReason']}</span>
+														</div>
+														{ isEmpty($delegation['inputSummary']) ? "" : {{{
+															<div class="aiTrText">{$delegation['inputSummary']}</div>
+														}}} }
+														{ isEmpty($delegation['resultSummary']) ? "" : {{{
+															<div class="aiTrAnswer">{$delegation['resultSummary']}</div>
+														}}} }
+													}}} }
+												}}};
+											};
+
+											// A sub-agent's own parts. A delegation nested inside one of them is
+											// only announced by its header line: rendering it in full would need a
+											// self-referencing function, and a TL-Script closure captures its
+											// context before the name it would refer to is bound.
+											nested = p -> {{{
+												<div class="aiTrPart aiTrNested">{$body($p)}</div>
+											}}};
+
+											part = p -> {
+												children = ifElse(isEmpty($p['delegationData']), list(), $p['delegationData']['childParts']);
+												{{{
+													<div class="aiTrPart">
+														{$body($p)}
+														{ isEmpty($children) ? "" : {{{
+															<details class="aiTrChildren">
+																<summary>{#('{0} nested parts of the sub-agent'@en, '{0} verschachtelte Teile des Teilagenten'@de).fill($children.size())}</summary>
+																{foreach($children, c -> $nested($c))}
+															</details>
+														}}} }
+													</div>
+												}}};
+											};
+
+											turn = r -> {
+												raw = $r.get(`tl.ai.execution:Turn#content`);
+												t = isEmpty($raw) || length($raw) > $maxChars ? null : parseJson($raw);
+												started = $r.get(`tl.ai.execution:Turn#startedAt`);
+												input = $r.get(`tl.ai.execution:Turn#inputTokens`);
+												output = $r.get(`tl.ai.execution:Turn#outputTokens`);
+												// What the host stated about this turn. Shown with the turn and not with the
+												// user's parts, because it is not the user's text: it travels beside it.
+												context = isEmpty($t) ? null : $t['turnContext'];
+												{{{
+													<details class="aiTrTurn" open="open">
+														<summary>
+															<span class="aiTrTurnNo">{#('Turn {0}'@en, 'Turn {0}'@de).fill($r.get(`tl.ai.execution:Turn#turnNumber`))}</span>
+															<span class="aiTrTime">{ifElse(isEmpty($started), "", $time.format($started))}</span>
+															<span class="aiTrTime">{$r.get(`tl.ai.execution:Turn#model`)}</span>
+															{ isEmpty($input) && isEmpty($output) ? "" : {{{
+																<span class="aiTrTime">{ifElse(isEmpty($input), 0, $input) + ifElse(isEmpty($output), 0, $output)} Token</span>
+															}}} }
+														</summary>
+														{ isEmpty($context) ? "" : {{{
+															<div class="aiTrContext">
+																<div class="aiTrHead">
+																	<span class="aiTrKind">{#('Turn context'@en, 'Turn-Kontext'@de)}</span>
+																</div>
+																<pre class="aiTrCode">{$context}</pre>
+															</div>
+														}}} }
+														{ isEmpty($raw) || !isEmpty($t) ? "" : {{{
+															<div class="aiTrNote aiTrWarn">{#('The content of this turn is {0} characters long and is not rendered here.'@en, 'Der Inhalt dieses Turns ist {0} Zeichen lang und wird hier nicht dargestellt.'@de).fill(length($raw))}</div>
+														}}} }
+														{ isEmpty($t) ? "" : {{{
+															{foreach($t['userParts'], p -> {{{ <div class="aiTrUser">{$part($p)}</div> }}})}
+															{foreach($t['assistantParts'], p -> $part($p))}
+														}}} }
+													</details>
+												}}};
+											};
+
+											isEmpty($rows) ? {{{
+												<div class="aiTrNote">{#('No turns recorded. A run records its turns when it starts, whenever it waits for a person, and when it finishes.'@en, 'Keine Turns aufgezeichnet. Ein Lauf zeichnet seine Turns auf, wenn er beginnt, wenn er auf eine Person wartet und wenn er endet.'@de)}</div>
+											}}} : {{{
+												<div class="aiTr">
+													<div class="aiTrNote">{#('Recorded turns: {0}'@en, 'Aufgezeichnete Turns: {0}'@de).fill($rows.size())}</div>
+													{foreach($rows, r -> $turn($r))}
+												</div>
+											}}};
+										}
+									]]></expr>
+					</macro>
+				</storage-algorithm>
+			</annotations>
+		</update-annotations>
+		<delete-property name="tl.ai.execution:AgentExecution#transcript"/>
+		<drop-column table="AgentSession"
+			column="metadata"
+		/>
+		<delete-property name="tl.ai.execution:AgentSession#metadata"/>
+	</processors>
+	<post-processors>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="AgentTurn"
+		/>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="AgentInteractionRequest"
+		/>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="AgentTask"
+		/>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="Screenshot"
+		/>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="AgentExecution"
+		/>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="AgentSession"
+		/>
+	</post-processors>
+</migration>

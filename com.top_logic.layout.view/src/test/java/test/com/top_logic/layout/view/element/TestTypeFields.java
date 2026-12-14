@@ -40,6 +40,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewFunctions;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.layout.view.element.FieldsElement;
 import com.top_logic.layout.view.element.FormElement;
@@ -71,6 +72,9 @@ import com.top_logic.model.util.TLModelUtil;
  * its subtype <code>Specific</code> with the attribute <code>code</code>, naming the view
  * <code>test/type-fields/specific.view.xml</code> (a field for <code>code</code>).</li>
  * <li><code>Undocumented</code>, naming a view file that does not exist.</li>
+ * <li><code>Tracked</code> with the attribute <code>name</code>, naming the view
+ * <code>test/type-fields/self.view.xml</code> (a field for <code>name</code>) as its form, which
+ * gets the object of the form in its channel <code>self</code>.</li>
  * </ul>
  */
 public class TestTypeFields extends AbstractModelAccessTest {
@@ -88,6 +92,11 @@ public class TestTypeFields extends AbstractModelAccessTest {
 	private static final String UNDOCUMENTED = "Undocumented";
 
 	private static final String EXTRA = "extra";
+
+	private static final String TRACKED = "Tracked";
+
+	/** The channel the form view of {@link #TRACKED} binds to the object of the form. */
+	private static final String SELF = "self";
 
 	private static final String REMARK = "remark";
 
@@ -277,6 +286,31 @@ public class TestTypeFields extends AbstractModelAccessTest {
 
 		assertEquals("after", object.tValueByName(NAME));
 		assertEquals("more", object.tValueByName(EXTRA));
+	}
+
+	/**
+	 * The self channel of a <code>&lt;form-view&gt;</code> holds the object of the form: the stored
+	 * object also while the form is edited, and the other object when the form shows another one
+	 * of the same type, whose content stays.
+	 */
+	public void testSelfChannel() throws Exception {
+		TLObject first = newObject(qualifiedTypeFields(TRACKED), "first");
+		TLObject second = newObject(qualifiedTypeFields(TRACKED), "second");
+		_input.set(first);
+		FormControl form = display();
+		TypeFieldsControl typeFields = typeFields(form);
+
+		ViewChannel self = TestAttributeView.embeddedChannel(typeFields, SELF);
+		assertSame("The channel holds the object of the form.", first, self.get());
+		assertFalse("The view cannot write the object of the form.", self.isWritable());
+
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		assertSame("The stored object, not the buffer of the edit.", first, self.get());
+		form.executeCommand(FormControl.CMD_CANCEL, Map.of());
+
+		_input.set(second);
+		assertSame("The content of the same type stays.", self, TestAttributeView.embeddedChannel(typeFields, SELF));
+		assertSame("The channel follows the object of the form.", second, self.get());
 	}
 
 	/**

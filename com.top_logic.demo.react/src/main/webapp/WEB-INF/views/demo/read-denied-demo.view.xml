@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	What a script does with a value the user may not read. The budget of a project is read by the
+	administrators of the project only (see the part grant of ProjectScope#budget in the
+	security-config), a member of the project sees the project but not its budget.
+
+	For a member, the budget column shows the placeholder, and so do the two computed columns,
+	because their scripts read the budget: a value computed from a denied read is not empty, it is
+	not known. "Show budget" reads the budget and fails with the message that the user may not read
+	the value. "Copy budget into description" first writes the description and then reads the
+	budget; the denied read aborts the command and rolls the transaction back, so the description
+	is left unchanged. An administrator of the project sees and copies the budget.
+-->
+<view>
+	<channels>
+		<channel name="project"
+			type="tl.demo.projectManagement:ProjectScope"
+		/>
+	</channels>
+
+	<panel>
+		<title>
+			<en>Read permission in scripts</en>
+			<de>Leserecht in Skripten</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-info-circle"
+				inputs="project as p"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Show budget</en>
+					<de>Budget anzeigen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<execute-script function="info(#('Budget of {0}: {1}'@en, 'Budget von {0}: {1}'@de).fill($p.get(`tl.demo.projectManagement:ProjectScope#name`), $p.get(`tl.demo.projectManagement:ProjectScope#budget`)))"/>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-pencil"
+				inputs="project as p"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Copy budget into description</en>
+					<de>Budget in Beschreibung übernehmen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<with-transaction>
+					<execute-script function="{ $p.set(`tl.demo.projectManagement:ProjectScope#description`, 'Copying the budget'); $p.set(`tl.demo.projectManagement:ProjectScope#description`, toString('Budget: ', $p.get(`tl.demo.projectManagement:ProjectScope#budget`))); }"/>
+				</with-transaction>
+			</generic-command>
+		</commands>
+		<table
+			observed-types="tl.demo.projectManagement:ProjectScope"
+			selection="project"
+			types="tl.demo.projectManagement:ProjectScope"
+		>
+			<columns>
+				<column attribute="name"/>
+				<column attribute="description"/>
+				<column attribute="budget"/>
+				<computed-column name="budgetInThousands"
+					type="tl.core:Double"
+				>
+					<label>
+						<en>Budget in thousands</en>
+						<de>Budget in Tausend</de>
+					</label>
+					<value><![CDATA[$row.get(`tl.demo.projectManagement:ProjectScope#budget`) / 1000]]></value>
+				</computed-column>
+				<computed-column name="budgetMissing"
+					type="tl.core:Boolean"
+				>
+					<label>
+						<en>Without budget</en>
+						<de>Ohne Budget</de>
+					</label>
+					<value><![CDATA[$row.get(`tl.demo.projectManagement:ProjectScope#budget`) == null]]></value>
+				</computed-column>
+			</columns>
+			<rows>all(`tl.demo.projectManagement:ProjectScope`)</rows>
+		</table>
+	</panel>
+</view>

@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
 
 import junit.framework.Test;
 
@@ -44,6 +45,9 @@ import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.instance.importer.schema.ObjectsConf;
+import com.top_logic.model.search.expr.Filter;
+import com.top_logic.model.search.expr.KBQuery;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -304,8 +308,77 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 		return execute(null, null, executor, args);
 	}
 
+
+	/**
+	 * Whether the given secured filter script compiles to a database query with a condition of its
+	 * own.
+	 *
+	 * <p>
+	 * The condition is either part of the {@link KBQuery#getQuery() query} (the table query of
+	 * {@link com.top_logic.model.search.expr.compile.transform.CreateTableAccess} is a filter on
+	 * the table, an injected condition filters this filter once more) or one of its
+	 * {@link KBQuery#getDynamicFilters() dynamic filters}.
+	 * </p>
+	 *
+	 * <p>
+	 * A secured filter with a database condition must evaluate its whole function on the database
+	 * hits once more, since the database does not check read rights. The check fails, if the
+	 * condition is not followed by such a filter in memory: either a {@link Filter} around the
+	 * {@link KBQuery} or one of the {@link KBQuery#getFilters() filters} of the {@link KBQuery}.
+	 * </p>
+	 */
+	protected static boolean hasDatabaseCondition(String script) throws ParseException {
+		SearchExpression compiled = compileExpr(kb(), model(), search(script));
+		KBQuery query;
+		SearchExpression recheck;
+		if (compiled instanceof Filter filter && filter.getBase() instanceof KBQuery base) {
+			query = base;
+			recheck = filter.getFunction();
+		} else if (compiled instanceof KBQuery kbQuery) {
+			query = kbQuery;
+			List<SearchExpression> filters = kbQuery.getFilters();
+			recheck = filters.isEmpty() ? null : filters.get(filters.size() - 1);
+		} else {
+			return false;
+		}
+		boolean condition = !query.getDynamicFilters().isEmpty()
+			|| (query.getQuery() instanceof com.top_logic.knowledge.search.Filter dbFilter
+				&& dbFilter.getSource() instanceof com.top_logic.knowledge.search.Filter);
+		if (condition) {
+			assertNotNull("A database condition of a secured filter requires a re-check in memory: " + compiled,
+				recheck);
+			assertEquals("The re-check in memory must evaluate the whole filter function: " + compiled,
+				filterFunction(script), recheck.toString());
+		}
+		return condition;
+	}
+
+	/**
+	 * The function of the outermost filter of the given script, in the form the compiler produces
+	 * (resolved, but not compiled into a database query).
+	 */
+	private static String filterFunction(String script) throws ParseException {
+		SearchExpression resolved = resolve(model(), search(script));
+		return ((Filter) resolved).getFunction().toString();
+	}
+
 	protected static Object execute(DisplayContext displayContext, TagWriter out, QueryExecutor executor, Object... args) {
 		return executor.executeWith(displayContext, out, Args.some(args));
+	}
+
+	/**
+	 * Asserts that the given computation throws the {@link ReadDenied} signal, because it reads a
+	 * value the current user must not read.
+	 */
+	protected static void assertReadDenied(Callable<?> computation) {
+		try {
+			Object result = computation.call();
+			fail("A denied read must throw the read-denied signal, got: " + result);
+		} catch (ReadDenied ex) {
+			assertSame(ReadDenied.INSTANCE, ex);
+		} catch (Exception ex) {
+			throw new AssertionError("Expected the read-denied signal, got: " + ex, ex);
+		}
 	}
 
 	protected static Set<?> asSet(Object result) {

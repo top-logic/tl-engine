@@ -171,9 +171,6 @@
 					<column name="cost"
 						columnWidth="100px"
 					/>
-					<column name="transcript"
-						visibility="excluded"
-					/>
 					<column name="transcriptHtml"
 						visibility="excluded"
 					/>

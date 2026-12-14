@@ -33,7 +33,7 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSession;
 import com.top_logic.layout.view.form.BoundFieldModel;
-import com.top_logic.layout.view.form.CompositionCellModel;
+import com.top_logic.layout.view.form.DialogCellModel;
 import com.top_logic.layout.view.form.CompositionEditing;
 import com.top_logic.layout.view.form.CompositionRowModel;
 import com.top_logic.layout.view.form.FieldControlService;
@@ -166,7 +166,7 @@ public class TestRowSetTableEditedValues extends AbstractModelAccessTest {
 		String stepCell = cellText(view, stepRow, SUBSTEPS);
 		assertTrue(stepCell, stepCell.contains(NEW_NAME));
 		assertFalse(stepCell, stepCell.contains(OLD_NAME));
-		CompositionCellModel substeps = compositionCell(table.session().findRowModel(stepRow));
+		DialogCellModel substeps = compositionCell(table.session().findRowModel(stepRow));
 		assertEquals(List.of(substepRow), substeps.getValue());
 
 		// The dialog of the substeps edits on top of the buffer of the substep row.
@@ -192,9 +192,9 @@ public class TestRowSetTableEditedValues extends AbstractModelAccessTest {
 		assertEquals(List.of(_substep), _step.tValueByName(SUBSTEPS));
 	}
 
-	private static CompositionCellModel compositionCell(CompositionRowModel row) {
+	private static DialogCellModel compositionCell(CompositionRowModel row) {
 		for (BoundFieldModel model : row.getColumnModels().values()) {
-			if (model instanceof CompositionCellModel composition) {
+			if (model instanceof DialogCellModel composition) {
 				return composition;
 			}
 		}

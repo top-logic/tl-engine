@@ -35,6 +35,7 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -327,14 +328,30 @@ public class ListModelByExpression<C extends ListModelByExpression.Config<?>>
 		return (Collection<?>) _elements.execute(businessModel);
 	}
 
+	/**
+	 * Evaluates the configured model check.
+	 *
+	 * <p>
+	 * If the check reads a value the user must not read ({@link ReadDenied}), the model is not
+	 * supported.
+	 * </p>
+	 */
 	@Override
 	public boolean supportsModel(Object aModel, LayoutComponent aComponent) {
 		if (!ComponentUtil.isValid(aModel)) {
 			return false;
 		}
-		return (Boolean) _supportsModel.execute(aModel);
+		return (Boolean) _supportsModel.executeOr(aModel, false);
 	}
 
+	/**
+	 * Evaluates the configured element check.
+	 *
+	 * <p>
+	 * If the check reads a value the user must not read ({@link ReadDenied}), the element is
+	 * {@link ElementUpdate#REMOVE removed} from the list.
+	 * </p>
+	 */
 	@Override
 	public ElementUpdate supportsListElement(LayoutComponent aComponent, Object element) {
 		if (!ComponentUtil.isValid(element)) {
@@ -343,7 +360,12 @@ public class ListModelByExpression<C extends ListModelByExpression.Config<?>>
 		if (_supportsElement == null) {
 			return ElementUpdate.UNKNOWN;
 		}
-		Object result = _supportsElement.execute(element, aComponent.getModel());
+		Object result;
+		try {
+			result = _supportsElement.execute(element, aComponent.getModel());
+		} catch (ReadDenied ex) {
+			return ElementUpdate.REMOVE;
+		}
 		if (result instanceof CharSequence updateString) {
 			try {
 				return ConfigUtil.getEnum(ElementUpdate.class, updateString.toString());

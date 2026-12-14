@@ -2,7 +2,7 @@ import { React, isInteractiveWithin, ATTR_LONG_PRESS, LONG_PRESS_EVENT } from 't
 
 /**
  * The selection among the options of a list box - the items of a selectable container, the cards of
- * a Kanban column.
+ * a column of a data grid.
  *
  * The user selects an option by a click (with Ctrl or Cmd toggling, with Shift extending the
  * selection), by a long press on a touch screen (toggling, where several options may be selected),

@@ -71,11 +71,18 @@ public final class TreeFunctions {
 	/**
 	 * The object the tree is built from for the given input values.
 	 *
+	 * <p>
+	 * The functions of the tree compute view state: a function reading a value the user must not
+	 * read yields no root, no children, no parent, see
+	 * {@link InputScript#valueOrNone(InputFunction, InputValues)}.
+	 * </p>
+	 *
 	 * @param inputValues
 	 *        The values of the input channels, in declaration order.
 	 */
 	public Object root(Object[] inputValues) {
-		return _rootExecutor.compute(InputValues.of(InputRef.names(_inputs), inputValues));
+		// A denied read shows no tree, see InputScript.valueOrNone(...).
+		return InputScript.valueOrNone(_rootExecutor, InputValues.of(InputRef.names(_inputs), inputValues));
 	}
 
 	/**
@@ -114,7 +121,7 @@ public final class TreeFunctions {
 		InputValues inputValues = ChannelInputs.values(_inputs, inputChannels);
 		Function<Object, Collection<?>> function =
 			businessObject -> toCollection(
-				_childrenExecutor.apply(inputValues, businessObject));
+				InputScript.valueOrNone(() -> _childrenExecutor.apply(inputValues, businessObject)));
 		return new TreeBuilder<>() {
 
 			@Override
@@ -181,7 +188,7 @@ public final class TreeFunctions {
 		}
 		InputValues inputValues = ChannelInputs.values(_inputs, inputChannels);
 		return businessObject -> singleObject(
-			_parentsExecutor.apply(inputValues, businessObject));
+			InputScript.valueOrNone(() -> _parentsExecutor.apply(inputValues, businessObject)));
 	}
 
 	/**

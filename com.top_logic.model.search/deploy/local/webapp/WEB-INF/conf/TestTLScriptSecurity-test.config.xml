@@ -302,6 +302,12 @@
 						<grant operation="Read"/>
 						<grant operation="Write"/>
 					</part>
+					<part name="TestTLScriptSecurity:Project#confidential">
+						<!-- Present read grant with no roles: reading this attribute is denied for every
+							role (only a bypassing super-user is unaffected). In contrast to secret, the
+							application layer does not revoke it. Writing follows the class decision. -->
+						<grant operation="Read"/>
+					</part>
 					<class name="TestTLScriptSecurity:PathC">
 						<!-- The reader of a C reads it completely. -->
 						<grant

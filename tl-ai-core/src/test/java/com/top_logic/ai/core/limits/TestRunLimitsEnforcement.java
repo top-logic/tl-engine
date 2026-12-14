@@ -606,7 +606,7 @@ public class TestRunLimitsEnforcement extends BasicTestCase {
 		AgentExecution execution = _store.beginExecution(session,
 			"run-" + agent + "-" + usage.totalTokens() + "-" + (++_runs),
 			agent, "test-model", "test-provider", parent);
-		_store.finishExecutionWithLatestTranscript(execution, ExecutionStatus.COMPLETE, null, null, usage, cost,
+		_store.finishExecutionWithLatestTurns(execution, ExecutionStatus.COMPLETE, null, null, usage, cost,
 			() -> null, null);
 		return execution;
 	}

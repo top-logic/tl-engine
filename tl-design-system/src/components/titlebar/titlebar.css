@@ -105,6 +105,12 @@
   margin-inline-end: auto;
 }
 
+/* Ohne Titel steht der Hilfeknopf der Erklärung als erstes Kind am Ende, unmittelbar vor den Aktionen: die Regel des
+   ersten Kinds schiebt ihn dorthin, und er schiebt die Aktionen nicht von sich weg. */
+.tl-titlebar > .tl-titlebar__explanation:first-child {
+  margin-inline-end: 0;
+}
+
 .tl-titlebar__help {
   color: var(--tl-icon-secondary);
 }

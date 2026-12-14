@@ -9,7 +9,6 @@ import java.util.Map;
 
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayContext;
@@ -40,7 +39,7 @@ import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.CommandSecurity;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
-import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.error.ErrorHandlingHelper;
 
 /**
  * The {@link CommandDispatcher} executes {@link CommandHandler}s after checking their
@@ -214,9 +213,7 @@ public class CommandDispatcher {
 			return error;
 		} catch (Throwable ex) {
 			HandlerResult error = new HandlerResult();
-			TopLogicException tlEx = new TopLogicException(com.top_logic.util.I18NConstants.INTERNAL_ERROR, ex);
-			tlEx.initSeverity(ErrorSeverity.SYSTEM_FAILURE);
-			error.setException(tlEx);
+			error.setException(ErrorHandlingHelper.toReportable(ex));
 			return error;
         }
         finally {

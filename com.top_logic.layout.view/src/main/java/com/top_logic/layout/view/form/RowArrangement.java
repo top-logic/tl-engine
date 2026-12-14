@@ -79,6 +79,18 @@ public interface RowArrangement {
 	void bindSelection(TableViewControl<TLObject> table, ViewChannel channel);
 
 	/**
+	 * Drops the {@link #bindSelection(TableViewControl, ViewChannel) selection binding}, leaving the
+	 * selection of the table and the value of the channel as they are; the observation of the rows
+	 * goes on.
+	 *
+	 * <p>
+	 * The selection can be bound again by {@link #bindSelection(TableViewControl, ViewChannel)},
+	 * which displays the value the channel holds then.
+	 * </p>
+	 */
+	void unbindSelection();
+
+	/**
 	 * Begins to follow the model and the inputs with the rows of the source
 	 * {@link #createSource(List, RowSetEditSession, List) created} last, telling the given display
 	 * about every change.

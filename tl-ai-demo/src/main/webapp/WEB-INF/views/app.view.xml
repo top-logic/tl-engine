@@ -7,8 +7,8 @@
 	engine brings the app bar with its development and user menus (designer, login, logout, theme,
 	language), the system notices and the Administration item; this file adds what the demo is
 	about. That is the agent chat, the start item, the event-management domain the agent works on
-	(events, venues, invoices of the demo.events model), the user's settings for the agent, and the
-	chat dock in the footer.
+	(events, venues, invoices of the demo.events model), the user's settings for the agent, the task
+	page of the process engine, and the chat dock in the footer.
 	
 	Everything here is built from the standard view elements, the chat included, so the demo shows
 	what an application gets for free rather than what this module wrote itself.
@@ -182,6 +182,21 @@
 						</label>
 						<visibility expr="!currentUser().accountIsAnonymous()"/>
 						<view-ref view="tl-ai-demo/messenger/messages.view.xml"/>
+					</nav-item>
+
+					<!--
+						The task page of the process engine (tl-bpe-view): the user's own tasks, and
+						starting a process of a released workflow.
+					-->
+					<nav-item id="tasks"
+						icon="css:bi bi-list-check"
+					>
+						<label>
+							<en>Tasks</en>
+							<de>Aufgaben</de>
+						</label>
+						<visibility expr="!currentUser().accountIsAnonymous()"/>
+						<view-ref view="bpe/tasks.view.xml"/>
 					</nav-item>
 				</section>
 			</sidebar>

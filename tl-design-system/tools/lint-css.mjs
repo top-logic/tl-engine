@@ -92,7 +92,7 @@ const MODIFIERS = {
   'tl-field': new Set(['multiline', 'preformatted']), // Fehler, Warnung, Schreibschutz sind Attribute bzw. ein anderes Element.
   'tl-field-group': new Set([]),
   'tl-field-value': new Set(['multiline', 'preformatted']),
-  'tl-checkbox': new Set(['switch']),
+  'tl-checkbox': new Set(['switch', 'outlined']), // Umrandet: angekreuzt und gemischt ohne Fläche (#30811).
   'tl-radio': new Set([]),
   'tl-choice': new Set([]),
   'tl-choice-group': new Set(['vertical']), // Untereinander (TLChoiceGroup, #29654).
@@ -144,7 +144,7 @@ const MODIFIERS = {
   'tl-accordion': new Set([]), // Offen: aria-expanded am Auslöser.
   'tl-stack': new Set(['row', 'column', 'gap-compact', 'gap-default', 'gap-loose', 'align-start', 'align-center',
     'align-end', 'align-stretch', 'justify-start', 'justify-center', 'justify-end', 'justify-space-between',
-    'justify-space-around', 'justify-space-evenly', 'wrap', 'grow-first']),
+    'justify-space-around', 'justify-space-evenly', 'wrap', 'grow-first', 'full-line']),
   'tl-grid': new Set(['gap-compact', 'gap-default', 'gap-loose']),
   'tl-inset': new Set(['panel', 'card']), // Ohne Modifier: die Seite.
   'tl-bounded': new Set([]),
@@ -169,7 +169,7 @@ const MODIFIERS = {
   'tl-steps': new Set(['vertical']), // Erledigt: data-tl-state; aktuell: aria-current.
   'tl-job-status': new Set([]),
   'tl-calendar': new Set([]), // Heute, arbeitsfrei, anderer Monat, Termintag, Vorschau, gewählt: Attribute; Kategorie: data-tl-role.
-  'tl-board': new Set([]), // Gewählt: aria-selected am tl-item; Ziehen und Ablegen: data-tl-state (drag.css).
+  'tl-data-grid': new Set([]), // Gewählt: aria-selected am tl-item; Ziehen und Ablegen: data-tl-state (drag.css).
   'tl-dashboard': new Set([]), // Bearbeiten: data-tl-state~="edit"; Aktion deaktiviert: disabled/aria-disabled am Knopf.
   'tl-value-list': new Set(['block']), // Untereinander statt in einer Zeile: eine Form, kein Zustand.
   'tl-drop-hint': new Set([]),

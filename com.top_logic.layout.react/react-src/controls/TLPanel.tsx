@@ -45,7 +45,7 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  * State:
  * - title: string
  * - explanation: string (what the panel shows, may be absent: the tooltip of the title; a panel without title shows
- *     it through an info icon beside its content)
+ *     it through an info icon in its head before the toolbar, or beside its content when it has no head)
  * - explanationHelp: boolean (the explanation is offered as help text as well, e.g. in edit mode: an icon beside the
  *     title - or the info icon - shows and hides it below the head)
  * - titleContent: ChildDescriptor (rendered in the title area, may be absent)
@@ -177,9 +177,11 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const hasButtons = (showMinimize && !isMaximized) || (showMaximize && !isMinimized) || showPopOut;
   const hasHeader = hasTitle || !!state.titleContent || !!state.toolbar || hasButtons;
 
-  // The explanation stands at the title; without title, an info icon beside the content carries it.
+  // The explanation stands at the title. Without title, an info icon carries it: in the head beside the toolbar and
+  // the buttons, where the panel has a head, otherwise beside the content.
   const explanationDeclaration = explanationTooltip(false, explanation);
-  const showInfo = !hasTitle && explanationDeclaration !== null;
+  const headInfo = !hasTitle && hasHeader && explanationDeclaration !== null;
+  const showInfo = !hasHeader && explanationDeclaration !== null;
   const explanationIcon = (className: string) => explanationDeclaration !== null && (
     <FieldExplanation tooltip={explanationDeclaration} className={className}
       helpId={explanationHelp ? helpId : undefined} helpVisible={helpVisible} onToggleHelp={toggleHelp} />
@@ -221,7 +223,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
       {hasHeader && (
         <div className="tl-titlebar" onDoubleClick={handleHeadDoubleClick} onClick={handleHeadClick}>
           {hasTitle && <h2 className="tl-titlebar__title tl-type-heading-sm" {...tooltipProps(explanation)}>{title}</h2>}
-          {hasTitle && explanationHelp && (
+          {((hasTitle && explanationHelp) || headInfo) && (
             <span className="tl-titlebar__explanation">{explanationIcon('tl-titlebar__help')}</span>
           )}
           {!!state.titleContent && (

@@ -130,6 +130,11 @@ public class IMAPMail extends AbstractContainerWrapper implements Mail, Attribut
         }
     }
 
+	@Override
+	public String getMailURL() {
+		return tGetDataString(MAIL_URL);
+	}
+
     @Override
 	public boolean hasAttachments() {
 		return Utils.isTrue((Boolean) this.tValueByName(Mail.HAS_ATTACHMENT));

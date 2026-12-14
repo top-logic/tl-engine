@@ -70,7 +70,7 @@ import de.haumacher.msgbuf.data.DataObject;
  * every multi-valued field whose provider edits one value at a time.
  * </p>
  */
-public class ReactValueListControl extends ReactFormFieldControl implements UploadHandler {
+public class ReactValueListControl extends ReactFormFieldControl implements UploadHandler, OwnerDependentDisplay {
 
 	private static final String REACT_MODULE = "TLValueList";
 
@@ -213,6 +213,18 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 		putState(ELEMENTS, new ArrayList<>(_elementControls));
 		for (ReactControl control : dropped) {
 			control.cleanupTree();
+		}
+	}
+
+	/**
+	 * Hands the object on to the control of each value, and describes the values created later as
+	 * belonging to it.
+	 */
+	@Override
+	public void ownerChanged(Object owner) {
+		_elementSpec.setOwner(owner);
+		for (ReactControl control : _elementControls) {
+			OwnerDependentDisplay.notifyOwner(control, owner);
 		}
 	}
 

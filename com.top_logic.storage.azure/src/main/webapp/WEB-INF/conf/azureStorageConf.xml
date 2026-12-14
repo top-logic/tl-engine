@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<!-- Main configuration file -->
+<!-- Settings of Azure blob stores, overridable through environment variables. -->
 <root>
 	<alias>
-        <entry name="%BLOB_CONTAINER%"  value="${env:blob_container:[Container]}" />
-        <entry name="%BLOB_ROOT%"       value="${env:blob_root:[Directory]}" />
-        <entry name="%BLOB_REPOSITORY%" value="${env:blob_repository:repository}" />
-        <entry name="%BLOB_ATTIC%"      value="${env:blob_attic:attic}" />
-    </alias>
+		<!-- URL of the blob service; empty for the default endpoint of the account in the Azure cloud. -->
+		<entry name="%AZURE_BLOB_ENDPOINT%"          value="${env:tl_azure_blob_endpoint:}" />
+		<entry name="%AZURE_BLOB_ACCOUNT_NAME%"      value="${env:tl_azure_blob_account_name:}" />
+
+		<entry name="%AZURE_BLOB_CONTAINER%"         value="${env:tl_azure_blob_container:}" />
+		<entry name="%AZURE_BLOB_PREFIX%"            value="${env:tl_azure_blob_prefix:}" />
+	</alias>
 
 	<properties>
 	</properties>

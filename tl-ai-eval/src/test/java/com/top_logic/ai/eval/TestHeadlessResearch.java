@@ -51,6 +51,7 @@ import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
 import com.top_logic.ai.core.scripting.AIScriptFunctions;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.tools.web.WebSearchHit;
 import com.top_logic.ai.core.tools.web.WebToolsService;
 import com.top_logic.util.model.ModelService;
@@ -128,6 +129,8 @@ public class TestHeadlessResearch extends BasicTestCase {
 		assertEquals("A chat, so that it appears in the owner's chat list.",
 			TlAiExecutionFactory.getCHATSessionKindClassifier(), session.getKind());
 		assertTrue(session.getTitle(), session.getTitle().contains("Which heat pump subsidy"));
+		assertEquals("The research runs unattended and stores so.",
+			TlAiExecutionFactory.getAUTOAPPROVEApprovalModeClassifier(), session.getApprovalMode());
 
 		assertEquals(run.getErrorMessage(), ExecutionStatus.COMPLETE.name(), run.getStatus().getName());
 		assertEquals(1, LEAD_PROMPTS.size());
@@ -141,8 +144,8 @@ public class TestHeadlessResearch extends BasicTestCase {
 		assertTrue("The link to the page the worker read becomes a footnote: " + report,
 			report.contains(FACT + "[1]"));
 		assertTrue("The footnote names the page, for the chat to show.",
-			run.getTranscript().contains("\"citations\":[{\"index\":1") && run.getTranscript().contains(URL));
-		assertTrue("The question is on record in the chat.", run.getTranscript().contains("Which heat pump"));
+			transcript(run).contains("\"citations\":[{\"index\":1") && transcript(run).contains(URL));
+		assertTrue("The question is on record in the chat.", transcript(run).contains("Which heat pump"));
 		assertEquals("The report is what the handle answers.", report,
 			AIScriptFunctions.agentRunResult(handle, false));
 
@@ -178,7 +181,12 @@ public class TestHeadlessResearch extends BasicTestCase {
 		assertTrue("The answer is the refusal, naming the window: " + run.getResponse(),
 			run.getResponse().contains("24"));
 		assertTrue("The question and the refusal are on record in the chat.",
-			run.getTranscript().contains("Which heat pump") && run.getTranscript().contains("24"));
+			transcript(run).contains("Which heat pump") && transcript(run).contains("24"));
+	}
+
+	/** The recorded turns of the given run, as JSON. */
+	private static String transcript(AgentExecution run) {
+		return ConversationLogSerializer.dtosToJson(AgentExecutionStore.getInstance().readTurns(run));
 	}
 
 	private String startInSystemContext(String question, String effort, String owner) throws Exception {

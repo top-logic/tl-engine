@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.table;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,12 +22,14 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.NonNegative;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.view.I18NConstants;
@@ -44,6 +47,7 @@ import com.top_logic.mig.html.HTMLUtil;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.AnnotatedConfig;
+import com.top_logic.model.annotate.AnnotationContainer;
 import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
 import com.top_logic.model.annotate.ui.AnnotationValueColorProvider;
@@ -51,6 +55,7 @@ import com.top_logic.model.annotate.ui.TLColor;
 import com.top_logic.model.annotate.ui.TLCssClass;
 import com.top_logic.model.annotate.ui.ToCssClass;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.table.CellExistence;
 import com.top_logic.table.ColumnAlignment;
@@ -104,6 +109,20 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 
 		/** Configuration name for {@link #getLabel()}. */
 		String LABEL = "label";
+
+		/**
+		 * The display annotations of the column, taking precedence over the ones of the attribute
+		 * or type holding its values, e.g. a {@link com.top_logic.layout.view.form.TLAttributeView}
+		 * naming the view a cell of the column opens.
+		 *
+		 * <p>
+		 * The annotations are parts of the column in the view designer, so that a view an
+		 * annotation names is reached from the column.
+		 * </p>
+		 */
+		@Override
+		@TreeProperty
+		Collection<TLAttributeAnnotation> getAnnotations();
 
 		/** Configuration name for {@link #getFilter()}. */
 		String FILTER = "filter";
@@ -378,6 +397,12 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		 * The class comes on top of the one the model annotates to the attribute of the column, see
 		 * {@link TLCssClass}: a cell carries both.
 		 * </p>
+		 *
+		 * <p>
+		 * The script is evaluated with the rights of the user, like the value it styles: a class computed
+		 * from data the user may not read would reveal that data. Where the script reads such a value,
+		 * the cell gets no class.
+		 * </p>
 		 */
 		@Name(CELL_CLASS)
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
@@ -423,6 +448,12 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		 * <pre>
 		 * $value != null &amp;&amp; $value &lt; today() ? "error" : null
 		 * </pre>
+		 *
+		 * <p>
+		 * The script is evaluated with the rights of the user, like the value it styles: a role computed
+		 * from data the user may not read would reveal that data. Where the script reads such a value,
+		 * the cell gets no role.
+		 * </p>
 		 */
 		@Name(CELL_ROLE)
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
@@ -733,6 +764,14 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		return _label;
 	}
 
+	/**
+	 * The display annotations the declaration states, taking precedence over the ones of the
+	 * attribute or type holding the values of its columns; empty where it states none.
+	 */
+	protected final AnnotationLookup declaredAnnotations() {
+		return _annotations == null ? AnnotationContainer.EMPTY : _annotations;
+	}
+
 	@Override
 	public List<String> hiddenWhenCompact() {
 		return _hiddenWhenCompact ? declaredNames() : List.of();
@@ -801,7 +840,8 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	/**
 	 * How a cell of a column of this declaration is edited: as its kind offers, restricted to the
 	 * rows the {@link Config#getCanUpdate() edit condition} accepts, and not at all for a column
-	 * declared {@link Config#getReadonly() read-only}.
+	 * declared {@link Config#getReadonly() read-only}. A row on which the condition reads a value
+	 * the user must not read ({@link ReadDenied}) is not edited.
 	 *
 	 * @param editing
 	 *        How the kind of the column edits a cell, {@code null} for no edit.
@@ -816,7 +856,8 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		if (canUpdate == null) {
 			return editing;
 		}
-		Predicate<Object> rows = row -> SearchExpression.isTrue(canUpdate.apply(inputs, row));
+		Predicate<Object> rows =
+			row -> SearchExpression.isTrue(ReadDenied.orElse(() -> canUpdate.apply(inputs, row), false));
 		return editing.restrictedTo(rows);
 	}
 
@@ -883,7 +924,8 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 
 	/**
 	 * The function computing the column's group cell, {@code null} for a column that aggregates
-	 * nothing.
+	 * nothing. Where the aggregation reads a value the user must not read ({@link ReadDenied}), the
+	 * group cell holds the {@link ColumnProviderService#UNREADABLE} marker.
 	 *
 	 * @param executor
 	 *        The {@link Config#getAggregate()}, applied to the member rows of every group.
@@ -894,7 +936,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		if (executor == null) {
 			return null;
 		}
-		return members -> executor.apply(inputs, members);
+		return members -> ReadDenied.orElse(() -> executor.apply(inputs, members), ColumnProviderService.UNREADABLE);
 	}
 
 	/**
@@ -915,7 +957,8 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 
 	/**
 	 * The function computing the tooltip of a cell from its row and its value, {@code null} for a
-	 * column whose cells have none.
+	 * column whose cells have none. Where the script reads a value the user must not read
+	 * ({@link ReadDenied}), the tooltip is the {@link MaskedValues#placeholder()}.
 	 *
 	 * @param executor
 	 *        The {@link Config#getTooltip()}.
@@ -926,12 +969,14 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		if (executor == null) {
 			return null;
 		}
-		return (row, value) -> tooltipText(executor.apply(inputs, row, value));
+		return (row, value) -> ReadDenied.orElseGet(() -> tooltipText(executor.apply(inputs, row, value)),
+			MaskedValues::placeholder);
 	}
 
 	/**
 	 * The function computing the CSS class of a cell from its row and its value, {@code null} for a
-	 * column whose cells have none. The function answers {@code null} for a cell without a class.
+	 * column whose cells have none. The function answers {@code null} for a cell without a class,
+	 * also where the script reads a value the user must not read ({@link ReadDenied}).
 	 *
 	 * @param executor
 	 *        The {@link Config#getCellClass()}.
@@ -942,7 +987,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		if (executor == null) {
 			return null;
 		}
-		return (row, value) -> cssClass(executor.apply(inputs, row, value));
+		return (row, value) -> ReadDenied.orElse(() -> cssClass(executor.apply(inputs, row, value)), null);
 	}
 
 	/**
@@ -963,7 +1008,8 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 
 	/**
 	 * The function computing the color role of a cell from its row and its value, {@code null} for
-	 * a column whose cells have none. The function answers {@code null} for a cell without a role.
+	 * a column whose cells have none. The function answers {@code null} for a cell without a role,
+	 * also where the script reads a value the user must not read ({@link ReadDenied}).
 	 *
 	 * @param executor
 	 *        The {@link Config#getCellRole()}.
@@ -974,7 +1020,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		if (executor == null) {
 			return null;
 		}
-		return (row, value) -> valueColor(executor.apply(inputs, row, value));
+		return (row, value) -> ReadDenied.orElse(() -> valueColor(executor.apply(inputs, row, value)), null);
 	}
 
 	/**
@@ -1057,14 +1103,15 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	/**
 	 * The order a TL-Script comparison establishes, in the contract of TL-Script's
 	 * <code>compare</code> function: the number it yields, taken as an integer, decides, and no
-	 * result counts as equal.
+	 * result counts as equal. So does a comparison reading a value the user must not read
+	 * ({@link ReadDenied}).
 	 *
 	 * @param comparison
 	 *        Applies the comparison to two values.
 	 */
 	static Comparator<Object> order(BiFunction<Object, Object, Object> comparison) {
 		return (value1, value2) -> {
-			Object result = comparison.apply(value1, value2);
+			Object result = ReadDenied.orElse(() -> comparison.apply(value1, value2), null);
 			if (result == null) {
 				return 0;
 			}

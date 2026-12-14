@@ -38,6 +38,7 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SortColumn;
@@ -567,7 +568,15 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		return holding != null ? holding : scope.rowType();
 	}
 
-	/** The object the declared function computes, of the declared type. */
+	/**
+	 * The object the declared function computes, of the declared type.
+	 *
+	 * <p>
+	 * Where the function reads a value the user must not read ({@link ReadDenied}), the target is
+	 * the {@link ColumnProviderService#UNREADABLE} marker, so that the embedded cells show the
+	 * placeholder, as behind a reference the user may not read.
+	 * </p>
+	 */
 	private Target computedTarget(ColumnResolution scope) {
 		TLType type = _typeRef == null ? null : _typeRef.resolveType(scope.model());
 		if (type != null && !(type instanceof TLStructuredType)) {
@@ -577,7 +586,8 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		List<ViewChannel> inputs = ChannelInputs.resolve(scope.context(), _inputs);
 		InputValues values = ChannelInputs.values(_inputs, inputs);
 		ItemFunction object = _object;
-		Function<Object, Object> navigation = object == null ? row -> null : row -> object.apply(values, row);
+		Function<Object, Object> navigation = object == null ? row -> null
+			: row -> ReadDenied.orElse(() -> object.apply(values, row), ColumnProviderService.UNREADABLE);
 		return new Target((TLStructuredType) type, navigation, _multiple, _label);
 	}
 

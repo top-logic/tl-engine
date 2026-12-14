@@ -44,6 +44,12 @@ public class DropArguments {
 	/** Name of the item inserted {@link DropReference#BEFORE before} when no other name is given. */
 	public static final String BEFORE = "before";
 
+	/** Name of the {@link DropReference#COLUMN column value} when no other name is given. */
+	public static final String COLUMN = "column";
+
+	/** Name of the {@link DropReference#ROW row value} when no other name is given. */
+	public static final String ROW = "row";
+
 	/** Name of the {@link DropReference#X horizontal coordinate} when no other name is given. */
 	public static final String X = "x";
 

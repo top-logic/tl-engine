@@ -35,10 +35,11 @@ import com.top_logic.model.search.expr.config.dom.Expr;
  * does.
  *
  * <p>
- * What a drop is made on - the element as a whole, a single item of it, or a place in the order of
- * its items - is decided by the element, and so are the objects the drop refers to there: the item
- * dropped onto as its target, the object the dropped objects are inserted under as their parent (in
- * a tree), the item the dropped objects are inserted before. A drop is restricted in three stages, each asked only after the previous one accepted:
+ * What a drop is made on - the element as a whole, a single item of it, a cell of a grid, or a
+ * place in the order of its items - is decided by the element, and so are the objects the drop
+ * refers to there: the item dropped onto as its target, the column and row values of the cell
+ * dropped onto, the object the dropped objects are inserted under as their parent (in a tree), the
+ * item the dropped objects are inserted before. A drop is restricted in three stages, each asked only after the previous one accepted:
  * the {@link #getExecutability() executability} rules decide for the element as a whole over the
  * value of the {@link #getInput() input} channel, and are followed live - while they refuse, the
  * drop is not offered at all; the {@link #getTargetExecutability() target executability} rules
@@ -74,6 +75,12 @@ public interface DropConfig extends InputExecutabilityConfig, ConfigPart {
 	/** Configuration name for {@link #getBeforeChannel()}. */
 	String BEFORE_CHANNEL = "before-channel";
 
+	/** Configuration name for {@link #getColumnChannel()}. */
+	String COLUMN_CHANNEL = "column-channel";
+
+	/** Configuration name for {@link #getRowChannel()}. */
+	String ROW_CHANNEL = "row-channel";
+
 	/** Configuration name for {@link #getTargetExecutability()}. */
 	String TARGET_EXECUTABILITY = "target-executability";
 
@@ -94,6 +101,12 @@ public interface DropConfig extends InputExecutabilityConfig, ConfigPart {
 
 	/** Configuration name for {@link #getBeforeAs()}. */
 	String BEFORE_AS = "before-as";
+
+	/** Configuration name for {@link #getColumnAs()}. */
+	String COLUMN_AS = "column-as";
+
+	/** Configuration name for {@link #getRowAs()}. */
+	String ROW_AS = "row-as";
 
 	/** Configuration name for {@link #getXAs()}. */
 	String X_AS = "x-as";
@@ -154,6 +167,31 @@ public interface DropConfig extends InputExecutabilityConfig, ConfigPart {
 	String getBeforeAs();
 
 	/**
+	 * The name of the argument holding the column value of the cell the drop is made onto.
+	 *
+	 * <p>
+	 * Without a name, the argument is called {@value DropArguments#COLUMN}. Only a drop onto a cell
+	 * of a grid has a column value; naming it for any other drop is a configuration error.
+	 * </p>
+	 */
+	@Name(COLUMN_AS)
+	@Nullable
+	String getColumnAs();
+
+	/**
+	 * The name of the argument holding the row value of the cell the drop is made onto.
+	 *
+	 * <p>
+	 * Without a name, the argument is called {@value DropArguments#ROW}. Only a drop onto a cell of
+	 * a grid has a row value, which is {@code null} in a grid without rows; naming it for any other
+	 * drop is a configuration error.
+	 * </p>
+	 */
+	@Name(ROW_AS)
+	@Nullable
+	String getRowAs();
+
+	/**
 	 * The name of the argument holding the horizontal coordinate of the point the drop is made at.
 	 *
 	 * <p>
@@ -161,7 +199,7 @@ public interface DropConfig extends InputExecutabilityConfig, ConfigPart {
 	 * items on a surface - a diagram - reports the point in the coordinate system of the target:
 	 * relative to the upper left corner of the item dropped onto, or to the origin of the surface
 	 * for a drop on the element as a whole, in the units of the surface, independent of zoom and
-	 * scrolling. An element without a surface - a table, a tree, a board - reports no point; the
+	 * scrolling. An element without a surface - a table, a tree, a data grid - reports no point; the
 	 * argument is {@code null} there. Only a drop on the element as a whole or onto a single item
 	 * has a point; naming it for any other drop is a configuration error.
 	 * </p>
@@ -252,14 +290,46 @@ public interface DropConfig extends InputExecutabilityConfig, ConfigPart {
 	ChannelRef getBeforeChannel();
 
 	/**
+	 * A {@link ViewChannel} the column value of the cell the drop is made onto is written to before
+	 * the {@link #getActions() actions} run.
+	 *
+	 * <p>
+	 * The actions see the column value as an argument (see {@link #getColumnAs()}); the channel
+	 * publishes it as the state of the view. Only a drop onto a cell of a grid has a column value;
+	 * declaring this channel for any other drop is a configuration error. Unset (default) leaves the
+	 * column value unpublished.
+	 * </p>
+	 */
+	@Name(COLUMN_CHANNEL)
+	@Format(ChannelRefFormat.class)
+	@Nullable
+	ChannelRef getColumnChannel();
+
+	/**
+	 * A {@link ViewChannel} the row value of the cell the drop is made onto is written to before the
+	 * {@link #getActions() actions} run.
+	 *
+	 * <p>
+	 * The actions see the row value as an argument (see {@link #getRowAs()}); the channel publishes
+	 * it as the state of the view. Only a drop onto a cell of a grid has a row value, which is
+	 * {@code null} in a grid without rows; declaring this channel for any other drop is a
+	 * configuration error. Unset (default) leaves the row value unpublished.
+	 * </p>
+	 */
+	@Name(ROW_CHANNEL)
+	@Format(ChannelRefFormat.class)
+	@Nullable
+	ChannelRef getRowChannel();
+
+	/**
 	 * Rules deciding on which items the drop may be made, each target item being the input they
 	 * decide over.
 	 *
 	 * <p>
 	 * A script rule sees the target item as the variable {@value DropArguments#TARGET}, or by the
 	 * name given with {@link #getTargetAs()}. Only a drop onto a single item has a target to decide
-	 * over; declaring rules here for any other drop is a configuration error. Empty (default)
-	 * accepts every item.
+	 * over; declaring rules here for any other drop, including a drop onto a cell of a grid, is a
+	 * configuration error. Empty (default) accepts every item.
 	 * </p>
 	 */
 	@Name(TARGET_EXECUTABILITY)
@@ -280,8 +350,10 @@ public interface DropConfig extends InputExecutabilityConfig, ConfigPart {
 	 * list has the item the objects are inserted before ({@value DropArguments#BEFORE}, see
 	 * {@link #getBeforeAs()}), which is {@code null} for an insertion at the end; an insertion into
 	 * a tree has in addition the object the objects are inserted under ({@value DropArguments#PARENT},
-	 * see {@link #getParentAs()}). A drop on the element as a whole or onto a single item has in
-	 * addition the coordinates of the point it is made at ({@value DropArguments#X} and
+	 * see {@link #getParentAs()}). A drop onto a cell of a grid has instead of a target the column
+	 * value ({@value DropArguments#COLUMN}, see {@link #getColumnAs()}) and the row value
+	 * ({@value DropArguments#ROW}, see {@link #getRowAs()}) of the cell. A drop on the element as a
+	 * whole, onto a single item or onto a cell has in addition the coordinates of the point it is made at ({@value DropArguments#X} and
 	 * {@value DropArguments#Y}, see {@link #getXAs()} and {@link #getYAs()}), which are {@code null}
 	 * where the element reports no point. A drop with an {@link #getInput() input} has in addition
 	 * the value of the input channel, under the name of the input.

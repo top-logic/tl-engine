@@ -123,16 +123,35 @@ public class ConfigVariableFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * The definition of the given variable as given in the configuration, including all
+	 * <code>${env:...}</code> references.
+	 *
+	 * @param variable
+	 *        The description of the variable.
+	 * @return The definition, or the replacement text for a protected variable, <code>null</code>
+	 *         without a variable.
+	 *
+	 * @see AliasDefinition#getDefinition()
+	 */
+	@Label("Definition of a configuration variable")
+	@SideEffectFree
+	public static String definition(AliasDefinition variable) {
+		return variable == null ? null : mask(variable, variable.getDefinition());
+	}
+
+	/**
 	 * Where the value of the running configuration came from, with the environment name that
-	 * delivered it.
+	 * delivered it, or the configuration file of the definition.
 	 *
 	 * @param variable
 	 *        The description of the variable.
 	 * @return The label of the {@link AliasSource}, followed by the environment name for a value
-	 *         from the environment, <code>null</code> without a variable.
+	 *         from the environment, or by the name of the configuration file for a value of the
+	 *         definition, <code>null</code> without a variable.
 	 *
 	 * @see AliasDefinition#getSource()
 	 * @see AliasDefinition#getSourceName()
+	 * @see AliasDefinition#getDefinitionFileName()
 	 */
 	@Label("Source of a configuration variable")
 	@SideEffectFree
@@ -140,10 +159,18 @@ public class ConfigVariableFunctions extends TLScriptFunctions {
 		if (variable == null) {
 			return null;
 		}
-		ResKey source = ResKey.forEnum(variable.getSource());
+		AliasSource source = variable.getSource();
+		ResKey sourceLabel = ResKey.forEnum(source);
 		String sourceName = variable.getSourceName();
-		ResKey text =
-			sourceName == null ? source : I18NConstants.CONFIG_VARIABLE_SOURCE_NAME__SOURCE_NAME.fill(source, sourceName);
+		String fileName = variable.getDefinitionFileName();
+		ResKey text;
+		if (sourceName != null) {
+			text = I18NConstants.CONFIG_VARIABLE_SOURCE_NAME__SOURCE_NAME.fill(sourceLabel, sourceName);
+		} else if (source == AliasSource.DEFINITION && fileName != null) {
+			text = I18NConstants.CONFIG_VARIABLE_SOURCE_FILE__SOURCE_FILE.fill(sourceLabel, fileName);
+		} else {
+			text = sourceLabel;
+		}
 		return Resources.getInstance().getString(text);
 	}
 

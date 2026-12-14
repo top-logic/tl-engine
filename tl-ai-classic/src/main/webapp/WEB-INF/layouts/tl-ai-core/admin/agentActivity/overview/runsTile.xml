@@ -116,9 +116,6 @@
 					<column name="parentExecution"
 						columnWidth="260px"
 					/>
-					<column name="transcript"
-						visibility="excluded"
-					/>
 					<column name="transcriptHtml"
 						visibility="excluded"
 					/>

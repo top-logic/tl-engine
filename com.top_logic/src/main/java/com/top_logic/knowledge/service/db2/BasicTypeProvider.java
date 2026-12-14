@@ -52,6 +52,10 @@ public class BasicTypeProvider implements TypeProvider {
 				AbstractFlexDataManager.createFlexDataType(AbstractFlexDataManager.FLEX_DATA,
 					AbstractFlexDataManager.FLEX_DATA_DB_NAME, moRepository.multipleBranches(),
 					moRepository.branchLast()));
+			moRepository.addMetaObject(
+				AbstractFlexDataManager.createFlexBinaryDataType(AbstractFlexDataManager.FLEX_BINARY_DATA,
+					AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME, moRepository.multipleBranches(),
+					moRepository.branchLast()));
 		} catch (DataObjectException ex) {
 			log.error("Creating basic types failed.", ex);
 		}

@@ -83,7 +83,7 @@
 }
 
 /* Warum das Ziel unter dem Zeiger ablehnt (Spec 5c §8): ein tl-popover (Lage aus bridge/popover.ts) an Tabelle, Baum
-   und Board, Text und Rand in Fehlerfarbe; der Zeiger geht hindurch. Vorher tl-table__hint. Am tl-popover, weil
+   und Raster, Text und Rand in Fehlerfarbe; der Zeiger geht hindurch. Vorher tl-table__hint. Am tl-popover, weil
    popover.css im Bundle nach drag.css steht und seinen Rand sonst über diesen legte. Er liegt auf layer-drag und steht
    im DOM nach dem Zieh-Bild: beim Ziehen mit dem Finger verdeckt das Bild den Grund nicht (Spec 5d §4). */
 .tl-popover.tl-drop-hint {

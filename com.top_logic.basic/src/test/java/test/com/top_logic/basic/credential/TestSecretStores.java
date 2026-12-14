@@ -43,7 +43,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.credential.ChainSecretStore;
 import com.top_logic.basic.credential.DirectorySecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
-import com.top_logic.basic.credential.EnvironmentOrDirectorySecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.I18NConstants;
 import com.top_logic.basic.credential.NamedSecretSource;
@@ -109,7 +108,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		_savedOverrides = new LinkedHashMap<>(global.getOverrides());
 
 		// The test configuration delivers the passwords of the test databases through a chain
-		// with defaults; the tests start from the environment store the engine configures.
+		// with defaults; the tests start from the plain environment store.
 		global.setStore(TypedConfiguration.createConfigItemForImplementationClass(EnvironmentSecretStore.class));
 		global.getOverrides().clear();
 		restartService();
@@ -404,7 +403,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 
 		SecretStoreService.Config engineOnly =
 			serviceConfig(Collections.singletonList(FileManager.getInstance().getData(ENGINE_CONFIG)));
-		assertTrue("Engine store: " + engineOnly.getStore(), engineOnly.getStore() instanceof EnvironmentOrDirectorySecretStore.Config);
+		assertStores(engineOnly, EnvironmentSecretStore.Config.class, DirectorySecretStore.Config.class);
 
 		BinaryContent base = fragment("base.config.xml",
 			"<store class='" + EnvironmentSecretStore.class.getName() + "'/>"
@@ -433,71 +432,31 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 	}
 
 	/**
-	 * A {@link ChainSecretStore} configured by an installation replaces the store of the engine, no
-	 * store of the engine is left in the chain.
+	 * A {@link ChainSecretStore} of an installation is appended to the chain of the engine, with
+	 * <code>config:override</code> it replaces that chain.
 	 */
-	public void testOverlayChainReplacesEngineStore() throws ConfigurationException, IOException {
-		BinaryContent overlay = fragment("overlay.config.xml",
-			"<store class='" + ChainSecretStore.class.getName() + "'><stores>"
-				+ "<" + DirectorySecretStore.Config.TAG_NAME + " directory='" + _dir + "'/>"
-				+ "<" + EnvironmentSecretStore.Config.TAG_NAME + "/>"
-				+ "</stores></store>");
+	public void testOverlayChain() throws ConfigurationException, IOException {
+		BinaryContent engine = FileManager.getInstance().getData(ENGINE_CONFIG);
+		String stores = "<stores><" + DirectorySecretStore.Config.TAG_NAME + " directory='" + _dir + "'/><"
+			+ EnvironmentSecretStore.Config.TAG_NAME + "/></stores></store>";
+		String store = "<store class='" + ChainSecretStore.class.getName() + "'";
 
-		SecretStoreService.Config merged =
-			serviceConfig(Arrays.asList(FileManager.getInstance().getData(ENGINE_CONFIG), overlay));
+		assertStores(serviceConfig(Arrays.asList(engine, fragment("append.config.xml", store + ">" + stores))),
+			EnvironmentSecretStore.Config.class, DirectorySecretStore.Config.class,
+			DirectorySecretStore.Config.class, EnvironmentSecretStore.Config.class);
+		assertStores(
+			serviceConfig(
+				Arrays.asList(engine, fragment("replace.config.xml", store + " config:override='true'>" + stores))),
+			DirectorySecretStore.Config.class, EnvironmentSecretStore.Config.class);
+	}
 
+	private static void assertStores(SecretStoreService.Config config, Class<?>... expected) {
 		List<PolymorphicConfiguration<? extends SecretStore>> stores =
-			((ChainSecretStore.Config) merged.getStore()).getStores();
-		assertEquals(2, stores.size());
-		assertTrue(stores.get(0) instanceof DirectorySecretStore.Config);
-		assertTrue(stores.get(1) instanceof EnvironmentSecretStore.Config);
-	}
-
-	/**
-	 * Without a directory, the {@link EnvironmentOrDirectorySecretStore} reads only variables and is
-	 * not writable.
-	 */
-	public void testEnvironmentOrDirectoryWithoutDirectory() throws Exception {
-		install("<store class='" + EnvironmentOrDirectorySecretStore.class.getName() + "' directory='' prefix='"
-			+ PREFIX + "'/>");
-
-		assertFailure(I18NConstants.ERROR_SECRET_VARIABLE_UNDEFINED__NAME.fill(PREFIX + SECRET), named(SECRET));
-		System.setProperty(PREFIX + SECRET, "from-env");
-		assertEquals("from-env", named(SECRET).getSecret());
-		assertNull(SecretStoreService.writableSecretStore());
-	}
-
-	/**
-	 * With a directory, the {@link EnvironmentOrDirectorySecretStore} reads the variable first, then
-	 * the file, and writes secrets for which there is no variable to the directory.
-	 */
-	public void testEnvironmentOrDirectory() throws Exception {
-		install("<store class='" + EnvironmentOrDirectorySecretStore.class.getName() + "' directory='" + _dir
-			+ "' prefix='" + PREFIX + "'/>");
-
-		assertTrue(SecretStoreService.canStoreSecret(SECRET));
-		SecretStoreService.storeSecret(SECRET, "written");
-		assertEquals("written", Files.readString(_dir.resolve(PREFIX + SECRET)));
-		assertEquals("written", named(SECRET).getSecret());
-
-		System.setProperty(PREFIX + SECRET, "from-env");
-		assertEquals("from-env", named(SECRET).getSecret());
-		assertFalse("A variable takes precedence.", SecretStoreService.canStoreSecret(SECRET));
-
-		System.clearProperty(PREFIX + SECRET);
-		assertTrue(SecretStoreService.removeSecret(SECRET));
-		assertNull(named(SECRET).lookup());
-	}
-
-	/**
-	 * A configured directory that does not exist holds no secrets and is not writable.
-	 */
-	public void testEnvironmentOrDirectoryMissingDirectory() throws Exception {
-		install("<store class='" + EnvironmentOrDirectorySecretStore.class.getName() + "' directory='"
-			+ _dir.resolve("missing") + "'/>");
-
-		assertNull(named(SECRET).lookup());
-		assertNull(SecretStoreService.writableSecretStore());
+			((ChainSecretStore.Config) config.getStore()).getStores();
+		assertEquals(expected.length, stores.size());
+		for (int n = 0; n < expected.length; n++) {
+			assertTrue("Store " + n + ": " + stores.get(n), expected[n].isInstance(stores.get(n)));
+		}
 	}
 
 	/**

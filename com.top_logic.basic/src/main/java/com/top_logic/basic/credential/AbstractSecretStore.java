@@ -36,7 +36,7 @@ public abstract class AbstractSecretStore<C extends AbstractSecretStore.Config<?
 	 *        The store type.
 	 */
 	@Abstract
-	public interface Config<I extends SecretStore> extends PolymorphicConfiguration<I> {
+	public interface Config<I extends AbstractSecretStore<?>> extends PolymorphicConfiguration<I> {
 
 		/**
 		 * @see #getPrefix()

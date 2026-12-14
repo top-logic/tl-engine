@@ -11,7 +11,7 @@
 		<!-- Secrets of the tests: the passwords of the test databases (test-with-*.xml) and the secrets the scripted tests configure by name. A variable of the same name, e.g. set by the build server, takes precedence. -->
 		<config service-class="com.top_logic.basic.credential.SecretStoreService">
 			<instance class="com.top_logic.basic.credential.SecretStoreService">
-				<store class="com.top_logic.basic.credential.ChainSecretStore">
+				<store class="com.top_logic.basic.credential.ChainSecretStore" config:override="true">
 					<stores>
 						<env-store/>
 						<memory-store>

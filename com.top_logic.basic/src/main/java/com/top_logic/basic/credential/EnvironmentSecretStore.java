@@ -39,9 +39,9 @@ import com.top_logic.basic.util.ResKey;
  * </p>
  *
  * <p>
- * The secret <code>&lt;api-key name="tl_openai_api_key"/&gt;</code> is read from the variable
- * <code>tl_openai_api_key</code>. The store the engine configures for an installation, the
- * {@link EnvironmentOrDirectorySecretStore}, reads the variables the same way.
+ * It is the first store the engine configures for an installation, so that the secret
+ * <code>&lt;api-key name="tl_openai_api_key"/&gt;</code> is read from the variable
+ * <code>tl_openai_api_key</code> unless the {@link SecretStoreService} configures another store.
  * </p>
  *
  * @see Environment#getSystemPropertyOrEnvironmentVariable(String, String)

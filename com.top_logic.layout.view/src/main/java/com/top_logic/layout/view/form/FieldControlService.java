@@ -1427,7 +1427,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		}
 		TLType type = columnType.type();
 		if (type == null) {
-			return new ReactTextControl(context, MetaLabelProvider.INSTANCE.getLabel(value));
+			return new ReactTextControl(context, ColumnProviderService.label(value));
 		}
 		AbstractFieldModel model = displayModel(type, multiple, value);
 		FieldSpec field =

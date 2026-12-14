@@ -29,6 +29,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
@@ -42,6 +43,7 @@ import com.top_logic.layout.react.state.ControlState;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.listen.ObservedObjects;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.tool.execution.ExecutableState;
 
 import de.haumacher.msgbuf.data.DataObject;
@@ -1835,6 +1837,16 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		writer.endObject();
 	}
 
+	/**
+	 * Writes a single value of the state of a control.
+	 *
+	 * <p>
+	 * A value that has no JSON representation of its own is written as its technical string
+	 * representation. That of an object names the object, so an object the current user may not
+	 * discover is written as {@link MaskedValues#placeholder()}, see
+	 * {@link DiscoverRight#isMasked(Object)}.
+	 * </p>
+	 */
 	@SuppressWarnings("unchecked")
 	static void writeJsonValue(ReactContext context, JsonWriter writer,
 			Object value) throws IOException {
@@ -1859,7 +1871,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			}
 			writer.endArray();
 		} else {
-			writer.value(value.toString());
+			writer.value(DiscoverRight.isMasked(value) ? MaskedValues.placeholder() : value.toString());
 		}
 	}
 

@@ -1705,6 +1705,30 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	}
 
 	/**
+	 * The given cell value, with the placeholder text {@link #label(Object)} writes in place of each
+	 * value the user may not see: the value itself, or the elements of a collection of values.
+	 *
+	 * <p>
+	 * For a consumer that labels the values itself, an export for instance. Every other value is
+	 * kept, so a collection without such elements is returned as it is.
+	 * </p>
+	 */
+	static Object maskedValue(Object value) {
+		if (isPlaceholder(value)) {
+			return MaskedValues.placeholder();
+		}
+		if (value instanceof Collection<?> collection
+			&& collection.stream().anyMatch(ColumnProviderService::isPlaceholder)) {
+			List<Object> result = new ArrayList<>(collection.size());
+			for (Object element : collection) {
+				result.add(maskedValue(element));
+			}
+			return result;
+		}
+		return value;
+	}
+
+	/**
 	 * Whether the given value is shown by the placeholder
 	 * {@link com.top_logic.model.security.I18NConstants#MASKED_VALUE}: a value the user may not read
 	 * ({@link #UNREADABLE}) or an object the user may not discover

@@ -15,7 +15,9 @@ import java.util.Map;
 import com.top_logic.basic.format.configured.Formatter;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.image.gallery.GalleryImage;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
@@ -104,7 +106,8 @@ public class FieldControlRegistry {
 	 * value by its technical string representation and would hand a typed text back as the value,
 	 * which is no value of the field's type. The value is therefore shown read-only, by its label
 	 * (see {@link MetaLabelProvider}), the labels of several values separated by
-	 * {@value #PREVIEW_SEPARATOR}.
+	 * {@value #PREVIEW_SEPARATOR}. An object the current user may not discover is shown by the
+	 * {@link MaskedValues#placeholder()}.
 	 * </p>
 	 *
 	 * @implNote Declared before {@link #getInstance() the shared registry}, as the other providers
@@ -688,6 +691,7 @@ public class FieldControlRegistry {
 			if (value == null) {
 				return null;
 			}
+			LabelProvider labels = MaskedValues.labels(MetaLabelProvider.INSTANCE);
 			if (value instanceof Collection<?> values) {
 				if (values.isEmpty()) {
 					return null;
@@ -700,11 +704,11 @@ public class FieldControlRegistry {
 					if (result.length() > 0) {
 						result.append(PREVIEW_SEPARATOR);
 					}
-					result.append(MetaLabelProvider.INSTANCE.getLabel(element));
+					result.append(labels.getLabel(element));
 				}
 				return result.toString();
 			}
-			return MetaLabelProvider.INSTANCE.getLabel(value);
+			return labels.getLabel(value);
 		}
 	}
 }

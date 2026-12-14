@@ -688,16 +688,9 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 		return super.formatValue(value instanceof Collection<?> values ? displayOrder(values) : value);
 	}
 
-	/**
-	 * A {@link #isMasked(Object) masked} value is written as its placeholder, as it is shown as value
-	 * of the field.
-	 */
 	@Override
 	protected String formatElement(Object value) {
-		if (value == null) {
-			return null;
-		}
-		return isMasked(value) ? MaskedValues.placeholder() : _labelProvider.getLabel(value);
+		return value == null ? null : _labelProvider.getLabel(value);
 	}
 
 	/**

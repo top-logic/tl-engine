@@ -21,9 +21,11 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.CollectionLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
@@ -33,6 +35,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.table.Aggregator;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.CellExistence;
@@ -535,7 +538,9 @@ public record ColumnSetup(
 		if (cellRole != null) {
 			result = withCellRole(result, cellValue, cellRole);
 		}
-		if (!export.exported()) {
+		if (export.exported()) {
+			result = withMaskedExport(result);
+		} else {
 			result = DelegatingColumn.notExportable(result);
 		}
 		if (cellExists != null) {
@@ -545,6 +550,20 @@ public record ColumnSetup(
 			result = DelegatingColumn.withEmptyGroupLabel(result, emptyGroupLabel);
 		}
 		return header.decorate(result);
+	}
+
+	/**
+	 * The given column exporting the values its cells show a placeholder for as that placeholder, see
+	 * {@link ColumnProviderService#maskedValue(Object)}: the renderer of an export writes an object by
+	 * its label.
+	 */
+	private static <V> Column<Object, V> withMaskedExport(Column<Object, V> column) {
+		return new DelegatingColumn<>(column) {
+			@Override
+			public Object exportValue(Object row) {
+				return ColumnProviderService.maskedValue(super.exportValue(row));
+			}
+		};
 	}
 
 	/**
@@ -622,6 +641,11 @@ public record ColumnSetup(
 	 * ends with an ellipsis where it does not fit.
 	 * </p>
 	 *
+	 * <p>
+	 * An object the current user may not discover (see {@link DiscoverRight#isMasked(Object)}) is not
+	 * given to the display, the {@link MaskedValues#placeholder()} is shown in its place.
+	 * </p>
+	 *
 	 * @param context
 	 *        The context to create the controls in.
 	 * @param display
@@ -632,25 +656,34 @@ public record ColumnSetup(
 	public static ReactControl displayControl(ReactContext context, ReactControlProvider display,
 			Object cellValue) {
 		if (!(cellValue instanceof Collection<?> values)) {
-			return display.createControl(context, cellValue);
+			return valueControl(context, display, cellValue);
 		}
 		AbstractFieldModel model = new AbstractFieldModel(new ArrayList<>(values));
 		model.setEditable(false);
 		FieldSpec field = FieldSpec.of(Object.class, null).setMultiple(true);
 		return new ReactValueListControl(context, model, field,
-			(elementContext, elementField, element) -> display.createControl(elementContext, element.getValue()));
+			(elementContext, elementField, element) -> valueControl(elementContext, display, element.getValue()));
+	}
+
+	/** The control showing a single value, see {@link #displayControl(ReactContext, ReactControlProvider, Object)}. */
+	private static ReactControl valueControl(ReactContext context, ReactControlProvider display, Object value) {
+		return DiscoverRight.isMasked(value) ? new ReactTextControl(context, MaskedValues.placeholder())
+			: display.createControl(context, value);
 	}
 
 	/**
 	 * The text the free-text search finds a cell holding the given value by, as the given labels
 	 * write it: a collection of values as the labels of its values, joined with
-	 * {@link ColumnProviderService#VALUE_SEPARATOR} as for any cell holding several values.
+	 * {@link ColumnProviderService#VALUE_SEPARATOR} as for any cell holding several values. An
+	 * object the current user may not discover is written as the {@link MaskedValues#placeholder()},
+	 * as {@link #displayControl(ReactContext, ReactControlProvider, Object)} shows it.
 	 */
 	private static String labelText(LabelProvider labels, Object cellValue) {
+		LabelProvider masked = MaskedValues.labels(labels);
 		if (cellValue instanceof Collection<?>) {
-			return new CollectionLabelProvider(labels, ColumnProviderService.VALUE_SEPARATOR).getLabel(cellValue);
+			return new CollectionLabelProvider(masked, ColumnProviderService.VALUE_SEPARATOR).getLabel(cellValue);
 		}
-		return labels.getLabel(cellValue);
+		return masked.getLabel(cellValue);
 	}
 
 	/**

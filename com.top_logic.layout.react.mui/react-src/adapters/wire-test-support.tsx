@@ -233,9 +233,9 @@ export async function settle() {
   }
 }
 
-/** Fakes the timers a field debounces its value with, leaving the ones {@link settle} waits for. */
+/** Fakes the timers a field debounces its value with and the clock, leaving the timers {@link settle} waits for. */
 export function fakeDebounceTimers() {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 }
 
 /**

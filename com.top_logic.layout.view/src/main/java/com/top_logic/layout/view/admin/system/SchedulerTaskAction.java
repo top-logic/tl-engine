@@ -6,7 +6,6 @@
 package com.top_logic.layout.view.admin.system;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -14,11 +13,11 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.WithResultActions;
-import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.task.Task;
 
@@ -177,12 +176,9 @@ public class SchedulerTaskAction implements ViewAction {
 				case REFRESH:
 					break;
 			}
-		} catch (TopLogicException ex) {
-			ViewMessages.error(context, I18NConstants.ERROR_SCHEDULER_TASK__NAME.fill(label(task)),
-				ex.getErrorKey());
 		} catch (RuntimeException ex) {
-			ViewMessages.error(context, I18NConstants.ERROR_SCHEDULER_TASK__NAME.fill(label(task)),
-				ExceptionUtil.reasonKey(ex));
+			CommandErrors.report(context.getErrorSink(), I18NConstants.ERROR_SCHEDULER_TASK__NAME.fill(label(task)), ex,
+				"Operation '" + _mode + "' on task '" + task.getName() + "'", SchedulerTaskAction.class);
 		}
 	}
 

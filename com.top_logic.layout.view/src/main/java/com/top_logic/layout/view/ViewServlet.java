@@ -45,6 +45,7 @@ import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
@@ -1423,7 +1424,7 @@ public class ViewServlet extends TopLogicServlet {
 				veto = ex;
 				refused = true;
 			} catch (RuntimeException ex) {
-				Logger.info("Page load failed to take up url '" + address + "': " + ex.getMessage(),
+				Logger.info("Page load failed to take up url '" + address + "': " + CommandErrors.logText(ex),
 					ViewServlet.class);
 				refused = true;
 			}

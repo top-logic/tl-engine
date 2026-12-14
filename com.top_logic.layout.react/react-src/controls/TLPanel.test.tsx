@@ -218,3 +218,56 @@ describe('maximizing a panel', () => {
     expect(headButton(RESTORE_NAME)).not.toBeNull();
   });
 });
+
+/** The name of the button opening the panel in a window of its own, the fallback of its translation. */
+const POP_OUT_NAME = 'Open in a window of its own';
+
+/** The name of the button bringing the panel back to the main window, the fallback of its translation. */
+const DOCK_NAME = 'Bring back to the main window';
+
+describe('opening a panel in a window of its own', () => {
+  afterEach(() => displayClass(false));
+
+  it('is offered in the regular display class', async () => {
+    displayClass(false);
+    await mountPanel({ title: 'Preview', showPopOut: true });
+
+    expect(headButton(POP_OUT_NAME)).not.toBeNull();
+  });
+
+  it('is not offered in the compact display class, where a window would cover the application', async () => {
+    displayClass(true);
+    await mountPanel({ title: 'Preview', showPopOut: true });
+
+    expect(headButton(POP_OUT_NAME)).toBeNull();
+  });
+
+  it('is not offered while the panel is minimized', async () => {
+    displayClass(false);
+    await mountPanel({ title: 'Preview', showPopOut: true, showMinimize: true, expansionState: 'MINIMIZED' });
+
+    expect(headButton(POP_OUT_NAME)).toBeNull();
+  });
+
+  it('is undone by the button of the panel in its window', async () => {
+    displayClass(false);
+    await mountPanel({ title: 'Preview', showDock: true });
+
+    expect(headButton(DOCK_NAME)).not.toBeNull();
+    expect(headButton(POP_OUT_NAME)).toBeNull();
+  });
+
+  it('renders a panel whose content is gone without failing', async () => {
+    displayClass(false);
+    await mountPanel({ title: 'Preview', showPopOut: true, child: null });
+
+    expect(title()?.textContent).toBe('Preview');
+  });
+
+  it('leaves no trace of the panel in its place', async () => {
+    displayClass(false);
+    await mountPanel({ title: 'Preview', showPopOut: true, expansionState: 'HIDDEN' });
+
+    expect(document.querySelector('.tl-panel')).toBeNull();
+  });
+});

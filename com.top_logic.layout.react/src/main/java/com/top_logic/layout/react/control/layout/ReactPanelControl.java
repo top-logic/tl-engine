@@ -5,10 +5,13 @@
  */
 package com.top_logic.layout.react.control.layout;
 
+import java.util.Map;
+
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.ToolbarControl;
 
 /**
@@ -31,7 +34,10 @@ import com.top_logic.layout.react.control.ToolbarControl;
  * <li>{@code expansionState} - one of "NORMALIZED", "MINIMIZED", "MAXIMIZED", "HIDDEN"</li>
  * <li>{@code showMinimize} - whether the minimize button is shown</li>
  * <li>{@code showMaximize} - whether the maximize button is shown</li>
- * <li>{@code showPopOut} - whether the pop-out button is shown</li>
+ * <li>{@code showPopOut} - whether the button opening the panel in a browser window of its own is
+ * shown, see {@link #setPopOutHandler(PopOutHandler)}</li>
+ * <li>{@code showDock} - whether the button bringing the panel back from a browser window of its own
+ * is shown, see {@link #setDockHandler(Runnable)}</li>
  * <li>{@code fill} - whether the panel fills its container's bounded height instead of growing
  * with its content</li>
  * <li>{@code width} - a width of the panel's own (optional), instead of the width its container
@@ -77,8 +83,11 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	/** @see #ReactPanelControl(ReactContext, String, ReactControl, ReactToolbarControl, ReactToolbarControl, boolean, boolean, boolean) */
 	private static final String SHOW_MAXIMIZE = "showMaximize";
 
-	/** @see #ReactPanelControl(ReactContext, String, ReactControl, ReactToolbarControl, ReactToolbarControl, boolean, boolean, boolean) */
+	/** @see #setPopOutHandler(PopOutHandler) */
 	private static final String SHOW_POP_OUT = "showPopOut";
+
+	/** @see #setDockHandler(Runnable) */
+	private static final String SHOW_DOCK = "showDock";
 
 	/**
 	 * State of the {@link #getToolbar() toolbar}, present only while the toolbar is not
@@ -111,6 +120,32 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 * @see #handleToggleMaximize()
 	 */
 	public static final String TOGGLE_MAXIMIZE_COMMAND = "toggleMaximize";
+
+	/**
+	 * Command the client sends when the button opening the panel in a browser window of its own is
+	 * clicked.
+	 *
+	 * @see #handlePopOut(Map)
+	 */
+	public static final String POP_OUT_COMMAND = "popOut";
+
+	/**
+	 * Argument of {@link #POP_OUT_COMMAND}: the width of the panel in pixels, as it is displayed.
+	 */
+	public static final String POP_OUT_WIDTH_ARG = "width";
+
+	/**
+	 * Argument of {@link #POP_OUT_COMMAND}: the height of the panel in pixels, as it is displayed.
+	 */
+	public static final String POP_OUT_HEIGHT_ARG = "height";
+
+	/**
+	 * Command the client sends when the button bringing the panel back from a browser window of its
+	 * own is clicked.
+	 *
+	 * @see #handleDock()
+	 */
+	public static final String DOCK_COMMAND = "dock";
 
 	/** @see #setWidth(String) */
 	private static final String WIDTH = "width";
@@ -150,7 +185,7 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	/** Default collapsed size in pixels (toolbar header height). */
 	private static final float COLLAPSED_SIZE = 36f;
 
-	private final ReactControl _child;
+	private ReactControl _child;
 
 	private ReactControl _titleContent;
 
@@ -169,6 +204,10 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	private CollapseContainer _container;
 
 	private ReactMaximizeRootControl _maximizeRoot;
+
+	private PopOutHandler _popOutHandler;
+
+	private Runnable _dockHandler;
 
 	/**
 	 * Publishes the {@link #getToolbar() toolbar} or {@link #getButtonBar() button bar} while it
@@ -194,7 +233,8 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 * @param showMaximize
 	 *        Whether the maximize button is shown.
 	 * @param showPopOut
-	 *        Whether the pop-out button is shown.
+	 *        Whether the pop-out button is shown. The button does something only with a
+	 *        {@link #setPopOutHandler(PopOutHandler) handler}, which shows it as well.
 	 */
 	public ReactPanelControl(ReactContext context, String title, ReactControl child,
 			ReactToolbarControl toolbar, ReactToolbarControl buttonBar,
@@ -210,6 +250,7 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		putState(SHOW_MINIMIZE, Boolean.valueOf(showMinimize));
 		putState(SHOW_MAXIMIZE, Boolean.valueOf(showMaximize));
 		putState(SHOW_POP_OUT, Boolean.valueOf(showPopOut));
+		putState(SHOW_DOCK, Boolean.FALSE);
 		if (toolbar != null) {
 			toolbar.addListener(ReactToolbarControl.EMPTY_PROPERTY, _barListener);
 			publishBar(toolbar);
@@ -283,6 +324,31 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	public void setExpansionState(ExpansionState state) {
 		_expansionState = state;
 		putState(EXPANSION_STATE, state.name());
+	}
+
+	/**
+	 * The content child control, {@code null} for none.
+	 */
+	public ReactControl getChild() {
+		return _child;
+	}
+
+	/**
+	 * Exchanges the content child control.
+	 *
+	 * <p>
+	 * The previous content is not disposed: the caller decides what becomes of it.
+	 * </p>
+	 *
+	 * @param child
+	 *        The new content, {@code null} for none.
+	 */
+	public void setChild(ReactControl child) {
+		_child = child;
+		putState(CHILD, child);
+		if (child != null && isAttached()) {
+			child.attach();
+		}
 	}
 
 	/**
@@ -383,6 +449,10 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	@Override
 	public void setCollapseContainer(CollapseContainer container) {
 		_container = container;
+		if (container != null && _expansionState == ExpansionState.HIDDEN) {
+			container.hidden(true);
+			return;
+		}
 		if (container != null && container.isCollapsed()) {
 			if (_canMinimize) {
 				setExpansionState(ExpansionState.MINIMIZED);
@@ -408,6 +478,89 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	}
 
 	/**
+	 * Sets what happens when the user asks to open the panel in a browser window of its own.
+	 *
+	 * <p>
+	 * With a handler, the panel offers the button for it; without one, it does not.
+	 * </p>
+	 *
+	 * @param handler
+	 *        The handler, {@code null} for none.
+	 */
+	public void setPopOutHandler(PopOutHandler handler) {
+		_popOutHandler = handler;
+		putState(SHOW_POP_OUT, Boolean.valueOf(handler != null));
+	}
+
+	/**
+	 * Sets what happens when the user asks to bring the panel back from the browser window of its
+	 * own it is shown in.
+	 *
+	 * <p>
+	 * With a handler, the panel offers the button for it; without one, it does not.
+	 * </p>
+	 *
+	 * @param handler
+	 *        The handler, {@code null} for none.
+	 */
+	public void setDockHandler(Runnable handler) {
+		_dockHandler = handler;
+		putState(SHOW_DOCK, Boolean.valueOf(handler != null));
+	}
+
+	/**
+	 * Whether the panel is shown elsewhere, see {@link #setDetached(boolean)}.
+	 */
+	public boolean isDetached() {
+		return _expansionState == ExpansionState.HIDDEN;
+	}
+
+	/**
+	 * Sets whether the panel is shown elsewhere, e.g. in a browser window of its own.
+	 *
+	 * <p>
+	 * A panel shown elsewhere is {@link ExpansionState#HIDDEN hidden} and leaves the layout of its
+	 * container, so that the content around it gets its room. A maximized panel is restored first.
+	 * When the panel comes back, it is shown as it was before, open.
+	 * </p>
+	 */
+	public void setDetached(boolean detached) {
+		if (detached == isDetached()) {
+			return;
+		}
+		if (detached) {
+			if (_expansionState == ExpansionState.MAXIMIZED && _maximizeRoot != null) {
+				_maximizeRoot.normalize();
+			}
+			setExpansionState(ExpansionState.HIDDEN);
+		} else {
+			setExpansionState(ExpansionState.NORMALIZED);
+		}
+		if (_container != null) {
+			_container.hidden(detached);
+		}
+	}
+
+	/**
+	 * Handler of the button opening a panel in a browser window of its own.
+	 *
+	 * @see ReactPanelControl#setPopOutHandler(PopOutHandler)
+	 */
+	public interface PopOutHandler {
+
+		/**
+		 * Opens the panel in a browser window of its own.
+		 *
+		 * @param width
+		 *        The width of the panel in pixels as it is displayed, {@code 0} if unknown.
+		 * @param height
+		 *        The height of the panel in pixels as it is displayed, {@code 0} if unknown.
+		 */
+		void popOut(int width, int height);
+
+	}
+
+	/**
 	 * Expansion states for a panel.
 	 */
 	public enum ExpansionState {
@@ -421,7 +574,7 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		/** Filling the maximize root area. */
 		MAXIMIZED,
 
-		/** Hidden (e.g. popped out to external window). */
+		/** Shown elsewhere, e.g. in a browser window of its own. */
 		HIDDEN
 	}
 
@@ -436,7 +589,7 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 */
 	@ReactCommandHandler(value = TOGGLE_MINIMIZE_COMMAND, technical = true)
 	void handleToggleMinimize() {
-		if (_expansionState == ExpansionState.MAXIMIZED) {
+		if (_expansionState == ExpansionState.MAXIMIZED || _expansionState == ExpansionState.HIDDEN) {
 			return;
 		}
 		boolean wasMinimized = _expansionState == ExpansionState.MINIMIZED;
@@ -468,6 +621,9 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 */
 	@ReactCommandHandler(value = TOGGLE_MAXIMIZE_COMMAND, technical = true)
 	void handleToggleMaximize() {
+		if (_expansionState == ExpansionState.HIDDEN) {
+			return;
+		}
 		if (_expansionState == ExpansionState.MAXIMIZED) {
 			setExpansionState(ExpansionState.NORMALIZED);
 			if (_maximizeRoot != null) {
@@ -480,10 +636,39 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	}
 
 	/**
-	 * Handles the popOut command sent by the React client when the pop-out button is clicked.
+	 * Handles the {@link #POP_OUT_COMMAND} sent by the React client when the pop-out button is
+	 * clicked.
+	 *
+	 * <p>
+	 * A panel without {@link #setPopOutHandler(PopOutHandler) handler} is not popped out, neither
+	 * is a {@link ExpansionState#MINIMIZED minimized} one or one shown elsewhere already.
+	 * </p>
 	 */
-	@ReactCommandHandler(value = "popOut", technical = true)
-	void handlePopOut() {
-		setExpansionState(ExpansionState.HIDDEN);
+	@ReactCommandHandler(value = POP_OUT_COMMAND, technical = true, params = {
+		@ReactParam(name = POP_OUT_WIDTH_ARG, type = "number",
+			description = "The width of the panel in pixels, as it is displayed."),
+		@ReactParam(name = POP_OUT_HEIGHT_ARG, type = "number",
+			description = "The height of the panel in pixels, as it is displayed.") })
+	void handlePopOut(Map<String, Object> arguments) {
+		if (_popOutHandler == null || _expansionState == ExpansionState.MINIMIZED
+			|| _expansionState == ExpansionState.HIDDEN) {
+			return;
+		}
+		_popOutHandler.popOut(pixels(arguments.get(POP_OUT_WIDTH_ARG)), pixels(arguments.get(POP_OUT_HEIGHT_ARG)));
+	}
+
+	private static int pixels(Object value) {
+		return value instanceof Number number ? Math.max(0, Math.round(number.floatValue())) : 0;
+	}
+
+	/**
+	 * Handles the {@link #DOCK_COMMAND} sent by the React client when the button bringing the panel
+	 * back is clicked.
+	 */
+	@ReactCommandHandler(value = DOCK_COMMAND, technical = true)
+	void handleDock() {
+		if (_dockHandler != null) {
+			_dockHandler.run();
+		}
 	}
 }

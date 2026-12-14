@@ -326,6 +326,12 @@ otherwise reveal the budget to a user who may not read it. Where such a script r
 the row or cell gets no class or role. A script that should treat a denied attribute as empty checks the right
 explicitly: `` if($x.canReadAttribute(`my.module:Named#name`), $x.get(`my.module:Named#name`), null) ``.
 
+An object being edited in a form is read like the object it stands for: the values are those of the
+form, the right is the one on the edited object. So a script of a form - an options expression, a
+`dynamic-visibility`, a column of a table being edited - gets no value the user may not read on the
+stored object, and `canReadAttribute(...)` answers accordingly. The attributes of an object being
+created can be read.
+
 Java code executing a secured script through a `QueryExecutor` receives the abort as the
 `RuntimeException` `ReadDenied` (module `tl-model-search`): a display catches it and shows
 `*****`, a condition catches it and answers `false`, any other caller lets it propagate to the

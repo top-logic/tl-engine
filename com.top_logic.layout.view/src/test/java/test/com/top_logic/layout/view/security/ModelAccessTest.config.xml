@@ -277,6 +277,17 @@
 							roles="TestViewModelAccess.Reader"
 						/>
 					</part>
+					<part name="TestViewModelAccess:Category#valuation">
+						<!-- The reader of a category may write its valuation without reading it. -->
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Viewer"
+						/>
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Reader"
+						/>
+					</part>
 					<part name="TestViewModelAccess:Category#attachments">
 						<!-- The reader of a category may also change the set of its attachments. -->
 						<grant

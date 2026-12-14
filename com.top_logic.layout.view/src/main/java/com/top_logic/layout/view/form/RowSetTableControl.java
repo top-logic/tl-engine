@@ -22,6 +22,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import org.apache.commons.collections4.MultiSet;
 import org.apache.commons.collections4.multiset.HashMultiSet;
@@ -1704,8 +1705,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			_declaredFilters == null ? List.of() : _declaredFilters.apply(columns, existence.withheldColumns());
 		DefaultTableView<TLObject> view = new DefaultTableView<>(columns, source, initialState, _store,
 			_tableId, _hiddenByDefault, declaredFilters, _filterStore, _initialFilter);
-		view.setRowCssClass(_rowCssClass);
-		view.setRowColor(_rowColor);
+		view.setRowCssClass(rowStyle(_rowCssClass, record -> record._cssClasses));
+		view.setRowColor(rowStyle(_rowColor, record -> record._colors));
 		view.setAbsentColumns(existence.absentColumns());
 
 		disposeExistence();
@@ -2249,13 +2250,32 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
-	 * Computes the CSS class or the color role of a cell of the given row of the edited table as the
-	 * objects are currently edited, so that it follows the values it is computed from, see
-	 * {@link #updateCells()}.
+	 * Computes the CSS class or the color role of a row of the edited table, or of one of its cells, as the
+	 * objects are currently edited, so that it follows the values it is computed from and the rights
+	 * of the user to read them, see {@link #updateCells()}.
+	 *
+	 * @param styles
+	 *        Where the style is recorded.
+	 * @param column
+	 *        The name of the column of the cell, {@link RowRecord#WHOLE_ROW} for the row itself.
 	 */
-	private <T> T styleAsEdited(TLObject row, Supplier<T> style) {
+	private <T> T styleAsEdited(TLObject row, Function<RowRecord, Map<String, Decision>> styles, String column,
+			Supplier<T> style) {
 		RowRecord record = record(row);
-		return record == null ? style.get() : record._styling.trace(style);
+		return record == null ? style.get() : record.style(styles.apply(record), column).take(style);
+	}
+
+	/**
+	 * The given function computing the CSS class or the color role of a row, following the edits of
+	 * the form, see {@link #styleAsEdited(TLObject, Function, String, Supplier)}.
+	 *
+	 * @param style
+	 *        The function, {@code null} for none.
+	 */
+	private <T> Function<TLObject, T> rowStyle(Function<? super TLObject, T> style,
+			Function<RowRecord, Map<String, Decision>> styles) {
+		return style == null ? null
+			: row -> styleAsEdited(row, styles, RowRecord.WHOLE_ROW, () -> style.apply(row));
 	}
 
 	/**
@@ -2401,20 +2421,35 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 */
 	private static class RowRecord {
 
+		/** Stands for the row itself where its cells are recorded by the name of their column. */
+		static final String WHOLE_ROW = "";
+
 		private final OverlayLookup _overlays;
 
 		final Map<String, CellRecord> _cells = new HashMap<>();
 
-		/** Read for the CSS classes and the color roles of the cells. */
-		Reads _styling;
+		/** The CSS classes of the cells, by the name of their column, and of the {@link #WHOLE_ROW row}. */
+		final Map<String, Decision> _cssClasses = new HashMap<>();
+
+		/** The color roles of the cells, by the name of their column, and of the {@link #WHOLE_ROW row}. */
+		final Map<String, Decision> _colors = new HashMap<>();
 
 		RowRecord(OverlayLookup overlays) {
 			_overlays = overlays;
-			resetStyling();
 		}
 
-		void resetStyling() {
-			_styling = new Reads(_overlays);
+		/** The record of a CSS class or color role in the given ones. */
+		Decision style(Map<String, Decision> styles, String column) {
+			return styles.computeIfAbsent(column, x -> new Decision(_overlays));
+		}
+
+		/**
+		 * Whether the row or a cell would get another CSS class or color role now, see
+		 * {@link #staleColumns(Predicate, boolean)}.
+		 */
+		boolean isStylingStale(Predicate<Reads> changed, boolean decideAgain) {
+			return Stream.concat(_cssClasses.values().stream(), _colors.values().stream())
+				.anyMatch(style -> style.isOutdated(changed, decideAgain));
 		}
 
 		CellRecord cell(String column) {
@@ -2724,10 +2759,11 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * it, and those cells that are edited now and were not before, or the other way round.
 	 *
 	 * <p>
-	 * All other cells of a row being edited are kept, so its inputs stay as they are. The CSS classes
-	 * and the color roles of its cells are computed again if a value of the row, or a value they were
-	 * computed from, has changed. A row that is not edited is built again as a whole. In the header
-	 * row of a group, the subtotals and the value of the group follow like read-only cells.
+	 * All other cells of a row being edited are kept, so its inputs stay as they are. The CSS
+	 * classes and the color roles of the row and its cells are computed again if a value of the row,
+	 * a value they were computed from, or the right of the user to read it has changed. A row that
+	 * is not edited is built again as a whole. In the header row of a group, the subtotals and the
+	 * value of the group follow like read-only cells.
 	 * </p>
 	 */
 	private void updateCells() {
@@ -2767,14 +2803,10 @@ public class RowSetTableControl extends AbstractCompositionControl {
 				}
 			} else if (!columns.isEmpty()) {
 				record._cells.keySet().removeAll(columns);
-				record.resetStyling();
 				staleCells.put(key, columns);
 				continue;
 			}
-			if (changedRows.contains(row) || (record != null && changed.test(record._styling))) {
-				if (record != null) {
-					record.resetStyling();
-				}
+			if (changedRows.contains(row) || (record != null && record.isStylingStale(changed, all))) {
 				restyled.add(key);
 			}
 		}
@@ -3024,12 +3056,16 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		@Override
 		public String cssClass(TLObject row) {
-			return _edited && row != null ? styleAsEdited(row, () -> _inner.cssClass(row)) : _inner.cssClass(row);
+			return _edited && row != null
+				? styleAsEdited(row, record -> record._cssClasses, name(), () -> _inner.cssClass(row))
+				: _inner.cssClass(row);
 		}
 
 		@Override
 		public ValueColor color(TLObject row) {
-			return _edited && row != null ? styleAsEdited(row, () -> _inner.color(row)) : _inner.color(row);
+			return _edited && row != null
+				? styleAsEdited(row, record -> record._colors, name(), () -> _inner.color(row))
+				: _inner.color(row);
 		}
 
 		@Override

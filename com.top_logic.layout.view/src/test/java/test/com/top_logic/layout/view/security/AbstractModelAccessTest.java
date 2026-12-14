@@ -81,7 +81,9 @@ import com.top_logic.util.error.TopLogicException;
  * (multiple, unordered) of a project. The account in {@value #READER} holds the role
  * {@value #ROLE_READER}, which grants read on the category and, by a grant of the attribute, writing
  * its {@value #NAME} and its composition <code>attachments</code>. The {@value #VIEWER} of a project referencing a category in {@value #CATEGORY_REF}
- * holds {@value #ROLE_VIEWER} on the category, which grants Discover only.</li>
+ * holds {@value #ROLE_VIEWER} on the category, which grants Discover, and by a grant of the attribute
+ * reading its <code>valuation</code>. The {@value #READER} may only write the <code>valuation</code>, and
+ * reads the attribute <code>valuationSummary</code> derived from it.</li>
  * <li>{@value #MILESTONE}: the type of the composition {@value #MILESTONES} of a project,
  * {@value #NOTE}: the type of the composition {@value #NOTES} of a category. Both are decided by
  * their container, configured as their access parent. Further compositions of milestones of a project carry display annotations:

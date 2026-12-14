@@ -904,7 +904,7 @@ A derived field follows everything its computation reads, in view mode and in ed
 
 Only values that change are sent to the client, and a computation runs again only if a value it has read has changed.
 
-The same holds for whatever a form computes for its fields, see the scripts below, and for a table edited in the form: a read-only cell, the CSS class of a cell, and the subtotals and the value in the header row of a group follow the inputs in all rows, while the inputs of the row being edited stay as they are.
+The same holds for whatever a form computes for its fields, see the scripts below, and for a table edited in the form: a read-only cell, the CSS class and the color role of a row or a cell, and the subtotals and the value in the header row of a group follow the inputs in all rows, while the inputs of the row being edited stay as they are.
 
 An update of a derived field is no input of the user: it neither reveals a validation error nor marks the field as changed. An input of the user stays when someone else stores another value, as long as the user may still write the attribute.
 

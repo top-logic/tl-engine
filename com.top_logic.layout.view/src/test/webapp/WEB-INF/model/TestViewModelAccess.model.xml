@@ -466,6 +466,20 @@
 						<reference name="reader"
 							type="tl.accounts:Person"
 						/>
+						<property name="valuation"
+							type="tl.core:String"
+						/>
+						<property name="valuationSummary"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[category -> $category.get(`TestViewModelAccess:Category#valuation`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
 						<reference name="notes"
 							composite="true"
 							multiple="true"

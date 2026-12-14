@@ -26,6 +26,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
@@ -40,6 +41,7 @@ import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.ReactValueColor;
 import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSession;
@@ -55,6 +57,7 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.element.AttributeViewEditing;
+import com.top_logic.layout.view.element.CompositionTableElement;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.view.form.AttributeModeTracker;
@@ -80,6 +83,7 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.layout.view.table.ComputedColumn;
+import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -123,6 +127,18 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 	private static final String PLACE = "place";
 
 	private static final String ENTERED = "entered";
+
+	/** Attribute of a category its reader may write, but not read. */
+	private static final String VALUATION_NAME = "valuation";
+
+	/** The {@link #VALUATION_NAME} attribute in a script. */
+	private static final String VALUATION = "`" + qualified(CATEGORY) + "#" + VALUATION_NAME + "`";
+
+	/** The {@link #OWN_CATEGORIES} of a project in a script. */
+	private static final String PARTS = "`" + qualified(PROJECT) + "#" + OWN_CATEGORIES + "`";
+
+	/** The stored {@link #VALUATION_NAME}. */
+	private static final String STORED = "confidential";
 
 	/** The error of an input whose text is no value of the field. */
 	private static final ResKey REJECTED = com.top_logic.layout.react.I18NConstants.ERROR_COMMAND_FAILED;
@@ -929,12 +945,196 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		assertTrue(state(cells(table, null).get(1)), state(cells(table, null).get(1)).contains("first"));
 	}
 
+	/**
+	 * A column script reading an attribute the user may not read delivers the placeholder for the row
+	 * being edited, as it does for the stored object, whether the script reads the row itself or gets
+	 * to it from another object.
+	 */
+	public void testScriptDeniedOnEditedRow() throws ConfigurationException {
+		checkScriptDenied(true);
+	}
+
+	/** Like {@link #testScriptDeniedOnEditedRow()} for a row that is displayed only. */
+	public void testScriptDeniedOnReadOnlyRow() throws ConfigurationException {
+		checkScriptDenied(false);
+	}
+
+	private void checkScriptDenied(boolean editable) throws ConfigurationException {
+		TLObject stored = newValuedCategory();
+		editProject();
+		RowSetTableControl table = table(new AttributeRowSetBinding(OWN_CATEGORIES), GroupSpec.NONE, editable,
+			computedColumn("direct", null, "", "$row.get(" + VALUATION + ")"),
+			computedColumn("navigated", null, "", "$row.container().get(" + PARTS + ").firstElement().get(" + VALUATION + ")"));
+		TLObject row = row(table, stored);
+		for (ReactControl cell : cells(table, row).subList(0, 2)) {
+			assertTrue(state(cell), state(cell).contains(MaskedValues.placeholder()));
+			assertFalse(state(cell), state(cell).contains(STORED));
+		}
+
+		row.tUpdateByName(VALUATION_NAME, ENTERED);
+		grantValuation(stored);
+		for (ReactControl cell : cells(table, row(table, stored)).subList(0, 2)) {
+			assertTrue("The value of the form is shown: " + state(cell), state(cell).contains(ENTERED));
+		}
+
+		setRoles(_responsible, null);
+		for (ReactControl cell : cells(table, row(table, stored)).subList(0, 2)) {
+			assertTrue(state(cell), state(cell).contains(MaskedValues.placeholder()));
+			assertFalse(state(cell), state(cell).contains(ENTERED));
+		}
+	}
+
+	/**
+	 * A subtotal computed from an attribute the user may not read is withheld, whether the aggregate
+	 * reads the rows itself or gets to them from another object.
+	 */
+	public void testAggregateDenied() throws ConfigurationException {
+		TLObject stored = newValuedCategory();
+		editProject();
+		RowSetTableControl table = table(OWN_CATEGORIES, new GroupSpec(List.of("group")),
+			computedColumn("group", null, "", "'group'"),
+			computedColumn("direct", null, "aggregate=\"$members.firstElement().get(" + VALUATION + ")\"", "''"),
+			computedColumn("navigated", null, "aggregate=\"$members.firstElement().container().get(" + PARTS
+				+ ").firstElement().get(" + VALUATION + ")\"", "''"));
+		for (ReactControl subtotal : cells(table, null).subList(1, 3)) {
+			assertTrue(state(subtotal), state(subtotal).contains(MaskedValues.placeholder()));
+			assertFalse(state(subtotal), state(subtotal).contains(STORED));
+		}
+
+		grantValuation(stored);
+		for (ReactControl subtotal : cells(table, null).subList(1, 3)) {
+			assertTrue(state(subtotal), state(subtotal).contains(STORED));
+		}
+	}
+
+	/**
+	 * A cell whose class or color role is computed from an attribute the user may not read has none,
+	 * and is displayed without an error.
+	 */
+	public void testCellClassAndRoleDenied() throws ConfigurationException {
+		TLObject stored = newValuedCategory();
+		editProject();
+		String direct = "$row.get(" + VALUATION + ")";
+		String navigated = "$row.container().get(" + PARTS + ").firstElement().get(" + VALUATION + ")";
+		RowSetTableControl table = table(OWN_CATEGORIES, GroupSpec.NONE,
+			computedColumn("directClass", null, "cell-class=\"" + direct + "\"", "'shown'"),
+			computedColumn("navigatedClass", null, "cell-class=\"" + navigated + "\"", "'shown'"),
+			computedColumn("directRole", null, "cell-role=\"" + direct + " == null ? null : 'warning'\"", "'shown'"),
+			computedColumn("navigatedRole", null, "cell-role=\"" + navigated + " == null ? null : 'warning'\"", "'shown'"));
+		assertStyles(table, Map.of(), Map.of());
+		for (ReactControl cell : cells(table, row(table, stored)).subList(0, 4)) {
+			assertTrue(state(cell), state(cell).contains("shown"));
+		}
+
+		grantValuation(stored);
+		assertStyles(table, Map.of("directClass", STORED, "navigatedClass", STORED),
+			Map.of("directRole", "warning", "navigatedRole", "warning"));
+	}
+
+	/**
+	 * The class and the color role of a row follow the rights and the inputs like those of a cell,
+	 * also where they are computed from an object the script gets to from the row.
+	 */
+	public void testRowClassAndRoleDenied() throws ConfigurationException {
+		TLObject stored = newValuedCategory();
+		editProject();
+		String valuation = "$row.container().get(" + PARTS + ").firstElement().get(" + VALUATION + ")";
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestInputsFollowRights.class);
+		CompositionTableElement.Config config = (CompositionTableElement.Config) read(context,
+			CompositionTableElement.Config.TAG_NAME, CompositionTableElement.Config.class,
+			"<" + CompositionTableElement.Config.TAG_NAME + " row-class=\"" + valuation + "\" row-role=\"" + valuation
+				+ " == null ? null : 'warning'\" attribute='" + OWN_CATEGORIES + "'/>");
+		RowSetTableControl table = new RowSetTableControl(new DefaultViewContext(_reactContext), _form,
+			new AttributeRowSetBinding(OWN_CATEGORIES), List.of(computedColumn("text", null, "", "'shown'")),
+			RowEditPolicy.ALL);
+		table.setRowCssClass(RowFunction.rowClass(context, config).bind(List.of()));
+		table.setRowColor(RowFunction.rowRole(context, config).bind(List.of()));
+		table.init();
+		table.attach();
+		_controls.add(table);
+		assertRowStyle(table, null, null);
+
+		grantValuation(stored);
+		assertRowStyle(table, STORED, "warning");
+
+		row(table, stored).tUpdateByName(VALUATION_NAME, ENTERED);
+		assertRowStyle(table, ENTERED, "warning");
+
+		setRoles(_responsible, null);
+		assertRowStyle(table, null, null);
+	}
+
+	private static void assertRowStyle(RowSetTableControl table, String cssClass, String role) {
+		Map<?, ?> row = onlyRow(table);
+		assertEquals(cssClass, row.get("cssClass"));
+		assertEquals(role, row.get(ReactValueColor.ROLE));
+	}
+
+	private static void assertStyles(RowSetTableControl table, Map<?, ?> classes, Map<?, ?> roles) {
+		Map<?, ?> row = onlyRow(table);
+		assertEquals(classes, row.get("cellClasses") == null ? Map.of() : row.get("cellClasses"));
+		assertEquals(roles, row.get("cellRoles") == null ? Map.of() : row.get("cellRoles"));
+	}
+
+	/** The state of the only row sent to the client. */
+	private static Map<?, ?> onlyRow(RowSetTableControl table) {
+		String json = table.getTableControl().stateAsJSON();
+		try {
+			List<?> rows = (List<?>) ((Map<?, ?>) JSON.fromString(json)).get("rows");
+			assertEquals(json, 1, rows.size());
+			return (Map<?, ?>) rows.get(0);
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError("Not the JSON state of a control: " + json, ex);
+		}
+	}
+
+	/**
+	 * An attribute derived from one the user may not read is computed with the rights of its
+	 * definition and keeps showing its value, also the one computed from the input of the form.
+	 */
+	public void testDerivedAttributeNotDenied() throws ConfigurationException {
+		TLObject stored = newValuedCategory();
+		editProject();
+		RowSetTableControl table = table(OWN_CATEGORIES, GroupSpec.NONE,
+			computedColumn("script", null, "", "$row.get(`" + qualified(CATEGORY) + "#valuationSummary`)"),
+			column("column", AttributeColumn.Config.class, "<column attribute='valuationSummary'/>"));
+		TLObject row = row(table, stored);
+		for (ReactControl cell : cells(table, row).subList(0, 2)) {
+			assertTrue(state(cell), state(cell).contains(STORED));
+		}
+
+		row.tUpdateByName(VALUATION_NAME, ENTERED);
+		for (ReactControl cell : cells(table, row).subList(0, 2)) {
+			assertTrue(state(cell), state(cell).contains(ENTERED));
+		}
+	}
+
+	/** The only category of the project's composition, with a valuation the user may not read. */
+	private TLObject newValuedCategory() {
+		TLObject result = newCategory(OWN_CATEGORIES);
+		set(result, VALUATION_NAME, STORED);
+		return result;
+	}
+
+	/** Lets the user read the valuation of the given category, as viewer of the project. */
+	private void grantValuation(TLObject category) {
+		set(_project, CATEGORY_REF, category);
+		setRoles(_responsible, _responsible);
+	}
+
 	private RowSetTableControl table(String reference, GroupSpec grouping, ColumnDeclaration... columns) {
 		return table(new AttributeRowSetBinding(reference), grouping, columns);
 	}
 
 	private RowSetTableControl table(RowSetBinding binding, GroupSpec grouping, ColumnDeclaration... columns) {
-		RowSetTableControl result = new RowSetTableControl(new DefaultViewContext(_reactContext), _form, binding, List.of(columns), RowEditPolicy.ALL);
+		return table(binding, grouping, true, columns);
+	}
+
+	private RowSetTableControl table(RowSetBinding binding, GroupSpec grouping, boolean editable,
+			ColumnDeclaration... columns) {
+		RowSetTableControl result = new RowSetTableControl(new DefaultViewContext(_reactContext), _form, binding,
+			List.of(columns), RowEditPolicy.ALL);
+		result.setRowEditable(row -> editable);
 		result.setGrouping(x -> grouping);
 		result.init();
 		result.attach();
@@ -975,12 +1175,18 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 	private static ColumnDeclaration column(String tag, Class<? extends ConfigurationItem> type, String xml)
 			throws ConfigurationException {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestInputsFollowRights.class);
+		ColumnDeclaration result =
+			(ColumnDeclaration) context.getInstance((PolymorphicConfiguration<?>) read(context, tag, type, xml));
+		context.checkErrors();
+		return result;
+	}
+
+	private static ConfigurationItem read(DefaultInstantiationContext context, String tag,
+			Class<? extends ConfigurationItem> type, String xml) throws ConfigurationException {
 		ConfigurationReader reader = new ConfigurationReader(context,
 			Collections.singletonMap(tag, TypedConfiguration.getConfigurationDescriptor(type)));
 		reader.setSource(CharacterContents.newContent(xml));
-		ColumnDeclaration result = (ColumnDeclaration) context.getInstance((PolymorphicConfiguration<?>) reader.read());
-		context.checkErrors();
-		return result;
+		return reader.read();
 	}
 
 	/**

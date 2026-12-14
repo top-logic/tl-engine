@@ -292,21 +292,31 @@ public class TreeOptionsByExpression extends AbstractConfiguredInstance<TreeOpti
 			}
 		}
 
+		/**
+		 * The tree of options.
+		 *
+		 * <p>
+		 * A function reading a value the user must not read ({@link ReadDenied}) delivers nothing: no
+		 * root, no children, or no parents.
+		 * </p>
+		 */
 		private BusinessObjectTreeModel<Object> createTreeModel(TLObject currentObject) {
 			Function<Object, Collection<?>> childrenByNode = createChildrenByNode(currentObject);
 			Function<Object, Collection<?>> parentsByNode = createParentsByNode(currentObject);
 
 			return new BusinessObjectTreeModel<>(
-				_root.execute(this, _updateContainer, currentObject), childrenByNode, parentsByNode, _finite);
+				ReadDenied.orElse(() -> _root.execute(this, _updateContainer, currentObject), null), childrenByNode,
+				parentsByNode, _finite);
 		}
 
 		private Function<Object, Collection<?>> createParentsByNode(TLObject currentObject) {
-			return node -> SearchExpression.asCollection(_parents.execute(this, _updateContainer, node, currentObject));
+			return node -> SearchExpression.asCollection(
+				ReadDenied.orElse(() -> _parents.execute(this, _updateContainer, node, currentObject), null));
 		}
 
 		private Function<Object, Collection<?>> createChildrenByNode(TLObject currentObject) {
-			return node -> SearchExpression
-				.asCollection(_children.execute(this, _updateContainer, node, currentObject));
+			return node -> SearchExpression.asCollection(
+				ReadDenied.orElse(() -> _children.execute(this, _updateContainer, node, currentObject), null));
 		}
 	}
 		

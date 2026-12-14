@@ -22,9 +22,12 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.element.meta.kbbased.storage.mappings.DoubleMapping;
 import com.top_logic.element.meta.kbbased.storage.mappings.LongMapping;
+import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.react.control.select.OptionOrder;
+import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive.Kind;
@@ -144,6 +147,52 @@ public class TestAttributeOptionsOrder extends TestCase {
 		return AttributeOptions.optionsFor(null, part, null, dependency -> {
 			// The expressions read no attribute.
 		});
+	}
+
+	/**
+	 * The classifiers chosen as values follow the position in their enumeration, also where the
+	 * options are computed in an order of their own.
+	 */
+	public void testTheValuesOfAnEnumerationFollowItsOrder() throws Exception {
+		TLEnumeration status = _model.addEnumeration(_module, _module, "Status");
+		TLClassifier open = TLModelUtil.addClassifier(status, "open");
+		TLClassifier closed = TLModelUtil.addClassifier(status, "closed");
+		TLStructuredTypePart part = _model.addClassProperty(_row, "status", status);
+		List<TLClassifier> expected = List.of(open, closed);
+
+		assertEquals(expected, ValueOrder.sorted(List.of(closed, open), AttributeOptions.valueOrderFor(status)));
+		assertEquals(expected, ValueOrder.sorted(List.of(closed, open), AttributeOptions.valueOrderFor(part)));
+
+		part.setAnnotation(options(OPTIONS_FUNCTION, false));
+		assertEquals(expected, ValueOrder.sorted(List.of(closed, open), AttributeOptions.valueOrderFor(part)));
+	}
+
+	/**
+	 * Options sorted alphabetically by default only do not state an order for the values, while an
+	 * alphabetical order asked for explicitly applies to classifiers as well.
+	 */
+	public void testOnlyAnExplicitOrderOfTheOptionsAppliesToTheValues() throws Exception {
+		TLEnumeration status = _model.addEnumeration(_module, _module, "Status");
+		TLClassifier open = TLModelUtil.addClassifier(status, "open");
+		TLClassifier closed = TLModelUtil.addClassifier(status, "closed");
+		TLStructuredTypePart byDefault = _model.addClassProperty(_row, "byDefault", status);
+		byDefault.setAnnotation(options(OPTIONS_FUNCTION, null));
+		TLStructuredTypePart explicit = _model.addClassProperty(_row, "explicit", status);
+		explicit.setAnnotation(options(OPTIONS_FUNCTION, true));
+
+		assertNotNull("The options are sorted.", AttributeOptions.orderFor(byDefault));
+		assertEquals(List.of(open, closed),
+			ValueOrder.sorted(List.of(closed, open), AttributeOptions.valueOrderFor(byDefault)));
+		assertEquals(List.of(closed, open),
+			ValueOrder.sorted(List.of(open, closed), AttributeOptions.valueOrderFor(explicit)));
+	}
+
+	/** An order the options expression is asked for also applies to the values. */
+	public void testAStatedOrderOfTheOptionsAppliesToTheValues() throws Exception {
+		TLStructuredTypePart part = _model.addClassProperty(_row, "sorted", _row);
+		part.setAnnotation(options(OPTIONS_FUNCTION, true));
+
+		assertTrue(AttributeOptions.valueOrderFor(part) instanceof LabelComparator);
 	}
 
 	/**

@@ -40,7 +40,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactDashboardControl.TileContent;
 import com.top_logic.layout.react.control.layout.TileWidth;
@@ -464,7 +463,7 @@ public class TileListElement implements TileDeclaration {
 			if (value instanceof String text) {
 				return text;
 			}
-			return MetaLabelProvider.INSTANCE.getLabel(value);
+			return ValueLabel.labelOrNone(value);
 		}
 
 		@Override

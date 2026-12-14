@@ -106,7 +106,7 @@ public class TestMaskedReferenceField extends AbstractModelAccessTest {
 				masked.get(DropdownSelectState.Option.VALUE__PROP));
 			assertNull("The projection names no id of the masked element.", masked.get(ScriptingModelKey.ID));
 			assertNull("The projection names no identity of the masked element.", masked.get(ScriptingModelKey.KEY));
-			assertEquals(Boolean.TRUE, masked.get(ReactDropdownSelectControl.SCRIPTING_MASKED));
+			assertEquals(Boolean.TRUE, masked.get(ScriptingModelKey.MASKED));
 		}
 		for (Map<String, Object> masked : clientValueDescriptors().subList(1, 3)) {
 			assertNotNull("The client keeps an id to write the masked element back by.",
@@ -117,6 +117,23 @@ public class TestMaskedReferenceField extends AbstractModelAccessTest {
 		assertFalse(json, json.contains("aHiddenCategory"));
 		assertEquals(MASKED, Resources.getInstance().getString(
 			com.top_logic.model.security.I18NConstants.MASKED_VALUE));
+	}
+
+	/**
+	 * An inherited value is shown in the empty field by the same texts as a value of the field: an
+	 * undiscoverable element by the placeholder, after the discoverable ones.
+	 */
+	public void testMaskedInheritedValue() {
+		becomeUser(_responsible);
+		createField(_project, INHERITED_CATEGORIES);
+		assertTrue(_form.enterEditMode());
+
+		assertEquals(List.of(), valueDescriptors());
+		assertEquals("category, " + MASKED + ", " + MASKED,
+			input().scriptingScalarState().get(DropdownSelectState.EMPTY_OPTION_LABEL__PROP));
+		String json = input().stateAsJSON();
+		assertFalse(json, json.contains("hiddenCategory"));
+		assertFalse(json, json.contains("aHiddenCategory"));
 	}
 
 	/**
@@ -264,18 +281,30 @@ public class TestMaskedReferenceField extends AbstractModelAccessTest {
 		Object parts = _project.tValue(tasks);
 
 		becomeUser(_responsible);
-		assertEquals("undiscoverableTask", CompositionEditing.previewText(parts));
+		assertEquals("undiscoverableTask", CompositionEditing.previewText(tasks, parts));
 		assertEquals(List.of(_task), CompositionEditing.visibleParts(parts));
 
 		// The viewer of the project may read it, but holds no role on its tasks.
 		becomeUser(_roleless);
-		assertEquals("", CompositionEditing.previewText(parts));
-		assertEquals("", CompositionEditing.previewText(_task));
+		assertEquals("", CompositionEditing.previewText(tasks, parts));
+		assertEquals("", CompositionEditing.previewText(tasks, _task));
 		assertEquals(List.of(), CompositionEditing.visibleParts(parts));
 		ReactControl display = CompositionEditing.createDisplayControl(new DefaultReactContext("", "test",
 			new SSEUpdateQueue(), new ReactWindowRegistry("test")), tasks, parts);
 		String json = display.stateAsJSON();
 		assertFalse(json, json.contains("undiscoverableTask"));
+	}
+
+	/** The parts of an unordered composition are named in the order of their labels. */
+	public void testCompositionPreviewOrder() {
+		TLStructuredTypePart composition = part(CATEGORY, "attachments");
+
+		// Any objects can stand for parts: the order depends on their labels only.
+		becomeUser(_root);
+		assertEquals("category, otherCategory",
+			CompositionEditing.previewText(composition, List.of(_otherCategory, _category)));
+		assertEquals("otherCategory, category",
+			CompositionEditing.previewText(part(PROJECT, TASKS), List.of(_otherCategory, _category)));
 	}
 
 	/**

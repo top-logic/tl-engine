@@ -26,7 +26,6 @@ import com.top_logic.ai.core.tools.model.ModelEditorTool;
 import com.top_logic.ai.core.tools.model.ObjectEditTool;
 import com.top_logic.ai.core.tools.script.ChangeDataTool;
 import com.top_logic.ai.core.tools.text.TextEditTool;
-import com.top_logic.ai.core.tools.util.PublishHtmlPageTool;
 
 /**
  * Every tool of this module that writes the application's state describes its calls for the
@@ -43,7 +42,7 @@ public class TestToolCommitMessages extends TestCase {
 		for (Object provider : List.of(new AgentAuthoringTool(), new FrameworkWiringTool(),
 			new ScriptToolAuthoringTool(), new LayoutTemplateTool(), new ApplicationContextTool(),
 			new UserMemoryTool(), new ModelAnnotationEditorTool(), new ModelEditorTool(), new ObjectEditTool(),
-			new ChangeDataTool(), new TextEditTool(), new PublishHtmlPageTool())) {
+			new ChangeDataTool(), new TextEditTool())) {
 			for (Tool tool : AnnotatedTools.from(provider)) {
 				if (!tool.mode().writesApplicationState()) {
 					continue;
@@ -55,6 +54,6 @@ public class TestToolCommitMessages extends TestCase {
 					I18NConstants.TOOL_CALL__TOOL.fill(tool.name()).equals(message));
 			}
 		}
-		assertTrue("Writing tools found: " + writing, writing >= 39);
+		assertTrue("Writing tools found: " + writing, writing >= 38);
 	}
 }

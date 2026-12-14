@@ -22,6 +22,7 @@ import com.azure.core.util.Configuration;
 import com.azure.core.util.SharedExecutorService;
 
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretStore;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.module.ModuleUtil;
@@ -102,7 +103,7 @@ public class TestAzureRuntimeShutdown extends AbstractAzureMockTest {
 	public void testShutdownEndsClientsAndPools() throws Exception {
 		Set<Thread> before = LiveThreads.httpClientSelectors().live();
 		SecretStore store = vault("");
-		assertEquals(SECRET_VALUE, store.getSecret(FIRST));
+		assertEquals(SECRET_VALUE, store.getSecret(FIRST, SecretPhase.RUNTIME));
 		Set<Thread> selectors = LiveThreads.httpClientSelectors()
 			.assertSomeStartedSince("The request is sent with a client of the service", before);
 		Thread worker = runOnBoundedElastic();
@@ -132,7 +133,7 @@ public class TestAzureRuntimeShutdown extends AbstractAzureMockTest {
 
 		ModuleUtil.INSTANCE.startUp(AzureRuntime.Module.INSTANCE);
 		assertEquals("The store sends with a client of the restarted service.", SECRET_VALUE,
-			store.getSecret(SECOND));
+			store.getSecret(SECOND, SecretPhase.RUNTIME));
 		assertTrue("Reactor works after a restart of the service.", runOnBoundedElastic().isAlive());
 	}
 
@@ -161,8 +162,8 @@ public class TestAzureRuntimeShutdown extends AbstractAzureMockTest {
 		SecretStore store = vault("");
 		CredentialProvider provider = managedIdentity();
 
-		assertNotRunning(() -> store.getSecret(FIRST));
-		assertNotRunning(() -> store.lookup(FIRST));
+		assertNotRunning(() -> store.getSecret(FIRST, SecretPhase.RUNTIME));
+		assertNotRunning(() -> store.lookup(FIRST, SecretPhase.RUNTIME));
 		assertNotRunning(() -> authenticate(provider));
 
 		assertEquals(0, requests(path(FIRST)).size());
@@ -176,11 +177,11 @@ public class TestAzureRuntimeShutdown extends AbstractAzureMockTest {
 	 */
 	public void testRequestAfterShutdownFails() throws Exception {
 		SecretStore store = vault("");
-		assertEquals(SECRET_VALUE, store.getSecret(FIRST));
+		assertEquals(SECRET_VALUE, store.getSecret(FIRST, SecretPhase.RUNTIME));
 
 		ModuleUtil.INSTANCE.shutDown(AzureRuntime.Module.INSTANCE);
 
-		assertNotRunning(() -> store.getSecret(SECOND));
+		assertNotRunning(() -> store.getSecret(SECOND, SecretPhase.RUNTIME));
 		assertEquals(0, requests(path(SECOND)).size());
 	}
 
@@ -190,7 +191,7 @@ public class TestAzureRuntimeShutdown extends AbstractAzureMockTest {
 	public void testRequestTimeout() throws Exception {
 		SecretStore store = vault("request-timeout='300ms'");
 		try {
-			store.getSecret(SLOW);
+			store.getSecret(SLOW, SecretPhase.RUNTIME);
 			fail("Request without response not ended.");
 		} catch (I18NRuntimeException ex) {
 			assertEquals(I18NConstants.ERROR_VAULT_UNREACHABLE__URL.fill(url("")), ex.getErrorKey());
@@ -211,8 +212,8 @@ public class TestAzureRuntimeShutdown extends AbstractAzureMockTest {
 		SecretStore store = vault("");
 
 		assertEquals("Creation takes no client from the provider.", before, RecordingHttpClientProvider.created());
-		assertEquals(SECRET_VALUE, store.getSecret(FIRST));
-		assertEquals(SECRET_VALUE, store.getSecret(SECOND));
+		assertEquals(SECRET_VALUE, store.getSecret(FIRST, SecretPhase.RUNTIME));
+		assertEquals(SECRET_VALUE, store.getSecret(SECOND, SecretPhase.RUNTIME));
 		assertEquals("The store has one client of the provider.", before + 1, RecordingHttpClientProvider.created());
 
 		ModuleUtil.INSTANCE.shutDown(AzureRuntime.Module.INSTANCE);
@@ -225,7 +226,7 @@ public class TestAzureRuntimeShutdown extends AbstractAzureMockTest {
 	public void testNoProviderWithoutSelection() throws Exception {
 		int before = RecordingHttpClientProvider.created();
 
-		assertEquals(SECRET_VALUE, vault("").getSecret(FIRST));
+		assertEquals(SECRET_VALUE, vault("").getSecret(FIRST, SecretPhase.RUNTIME));
 
 		assertEquals(before, RecordingHttpClientProvider.created());
 	}

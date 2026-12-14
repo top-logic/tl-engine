@@ -32,7 +32,7 @@ public abstract class BusinessObjectTableDrop implements TableDropTarget {
 	}
 
 	private TableDropAction record(TableDropEvent event, Object referenceRow) {
-		return TableDropAction.create(event.getTarget(), event.getSource(), referenceRow, event.getDragDataName());
+		return TableDropAction.create(event.getTarget(), event.getDndData(), referenceRow, getDropType());
 	}
 
 	@Override

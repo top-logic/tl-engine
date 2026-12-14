@@ -29,7 +29,12 @@
 		
 		<config service-class="com.top_logic.basic.credential.SecretStoreService">
 			<instance class="com.top_logic.basic.credential.SecretStoreService">
-				<store class="com.top_logic.basic.credential.EnvironmentSecretStore"/>
+				<store class="com.top_logic.basic.credential.ChainSecretStore">
+					<stores>
+						<env-store id="env"/>
+						<directory-store id="directory" directory="%SECRETS_DIR%"/>
+					</stores>
+				</store>
 			</instance>
 		</config>
 
@@ -134,6 +139,7 @@
 					<tag name="col" />
 					<tag name="colgroup" />
 					<tag name="dd" />
+					<tag name="del" />
 					<tag name="details" />
 					<tag name="div" />
 					<tag name="dl" />
@@ -148,6 +154,7 @@
 					<tag name="hr" />
 					<tag name="i" />
 					<tag name="img" />
+					<tag name="ins" />
 					<tag name="li" />
 					<tag name="ol" />
 					<tag name="p" />

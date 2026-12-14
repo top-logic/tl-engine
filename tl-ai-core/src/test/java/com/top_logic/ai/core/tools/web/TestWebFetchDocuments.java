@@ -14,6 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.top_logic.ai.core.junit.TestResources;
+import com.top_logic.ai.core.pdf.FixturePdf;
 import com.top_logic.ai.core.tools.web.FilteringProxy.Target;
 import com.top_logic.ai.core.tools.web.RecordingServer.Reply;
 
@@ -139,7 +140,7 @@ public class TestWebFetchDocuments extends TestCase {
 				FilteringProxy egress = egressTo(origin)) {
 			String answer = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress)).webFetch("http://fixture.invalid/s.pdf", null);
 
-			assertTrue(answer, answer.startsWith("Error: the PDF has 3 pages but no text layer"));
+			assertTrue(answer, answer.startsWith("Error: cannot extract text from the PDF at http://fixture.invalid/s.pdf: it has 3 pages but no text layer"));
 		}
 	}
 
@@ -150,7 +151,7 @@ public class TestWebFetchDocuments extends TestCase {
 				FilteringProxy egress = egressTo(origin)) {
 			String answer = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress)).webFetch("http://fixture.invalid/b.pdf", null);
 
-			assertTrue(answer, answer.startsWith("Error: the file is not a readable PDF"));
+			assertTrue(answer, answer.startsWith("Error: cannot extract text from the PDF at http://fixture.invalid/b.pdf: it is not a readable PDF"));
 		}
 	}
 

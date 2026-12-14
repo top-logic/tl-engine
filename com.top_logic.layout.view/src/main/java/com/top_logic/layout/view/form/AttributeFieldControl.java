@@ -810,8 +810,9 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 					validationModel.onValueChanged(overlay, _model.getPart());
 				}
 
-				// Let option-based fields recompute options that depend on this field.
-				if (_model != null) {
+				// Let option-based fields recompute options that depend on this field. The same values
+				// in another order are no change of an unordered attribute.
+				if (_model != null && TLObjectOverlay.isChange(_model.getPart(), newValue, oldValue)) {
 					_formControl.notifyFieldChanged(_model.getPart());
 				}
 			}

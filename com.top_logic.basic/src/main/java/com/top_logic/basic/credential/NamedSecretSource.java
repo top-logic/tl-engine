@@ -38,7 +38,7 @@ import com.top_logic.basic.util.ResKey;
  * secret cannot be read while that service is not started.
  * </p>
  *
- * @see SecretStoreService#getSecret(String)
+ * @see SecretStoreService#getSecret(String, SecretPhase)
  */
 @Label("Secret by name")
 public class NamedSecretSource extends AbstractConfiguredInstance<NamedSecretSource.Config>
@@ -87,13 +87,13 @@ public class NamedSecretSource extends AbstractConfiguredInstance<NamedSecretSou
 	}
 
 	@Override
-	public String getSecret() {
-		return SecretStoreService.secret(getConfig().getName());
+	public String getSecret(SecretPhase phase) {
+		return SecretStoreService.secret(getConfig().getName(), phase);
 	}
 
 	@Override
-	public String lookup() {
-		return SecretStoreService.lookupSecret(getConfig().getName());
+	public String lookup(SecretPhase phase) {
+		return SecretStoreService.lookupSecret(getConfig().getName(), phase);
 	}
 
 	@Override

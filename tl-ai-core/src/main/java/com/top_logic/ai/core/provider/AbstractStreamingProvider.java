@@ -14,10 +14,18 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 
+import com.top_logic.ai.core.message.ContentPartReplacer;
+import com.top_logic.ai.core.message.Message;
+import com.top_logic.ai.core.message.PdfContent;
+import com.top_logic.ai.core.pdf.PdfPages;
+import com.top_logic.ai.core.tools.perception.Modality;
+import com.top_logic.ai.core.tools.perception.ModelPerception;
+import com.top_logic.ai.core.tools.perception.PerceptionSupport;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.credential.ClientTLS;
@@ -58,6 +66,19 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 
 	/** Custom headers applied after all other headers, allowing overrides. */
 	private final Map<String, String> _customHeaders;
+
+	/**
+	 * How a PDF in a request reaches the model.
+	 *
+	 * @see LLMProviderConfig#pdfInput()
+	 */
+	private PdfInput _pdfInput = PdfInput.FILE;
+
+	/** The most pages of one PDF that are converted, see {@link PdfInput#CONVERT}. */
+	private int _pdfMaxPages = PdfPages.Options.DEFAULT_MAX_PAGES;
+
+	/** The converter of PDFs, see {@link #convertingWith(PdfPages)}. */
+	private PdfPages _pdfPages = new PdfPages();
 
 	/**
 	 * Creates a new {@link AbstractStreamingProvider} with default timeout (10 minutes) and no
@@ -127,10 +148,11 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	}
 
 	@Override
-	public final void stream(ProviderRequest request, StreamHandler handler) throws ProviderException {
-		Objects.requireNonNull(request, "Request must not be null.");
+	public final void stream(ProviderRequest originalRequest, StreamHandler handler) throws ProviderException {
+		Objects.requireNonNull(originalRequest, "Request must not be null.");
 		Objects.requireNonNull(handler, "Handler must not be null.");
 
+		ProviderRequest request = sentRequest(originalRequest);
 		String body = buildRequestJson(request);
 		validateRequest(body);
 
@@ -193,6 +215,90 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 			throw new ProviderException(ProviderException.Kind.UNKNOWN, 0,
 				"Stream read error: " + e.getMessage(), e);
 		}
+	}
+
+	/**
+	 * The request as it is sent with the {@link #pdfInput() PDF input} of this provider.
+	 *
+	 * <p>
+	 * With {@link PdfInput#CONVERT}, every PDF of a user message and of a tool result is replaced by
+	 * the {@link PdfPages pages} it has, each as text and image; for a model the model catalog knows
+	 * to read no images, as text only. The conversation of the caller is not changed.
+	 * </p>
+	 */
+	private ProviderRequest sentRequest(ProviderRequest request) {
+		if (pdfInput() != PdfInput.CONVERT) {
+			return request;
+		}
+		PdfPages pdfPages = _pdfPages;
+		PdfPages.Options options = new PdfPages.Options(_pdfMaxPages, PdfPages.Options.DEFAULT_TEXT_DPI,
+			PdfPages.Options.DEFAULT_SCAN_DPI, PdfPages.Options.DEFAULT_SCAN_TEXT_THRESHOLD,
+			PdfPages.Options.DEFAULT_MAX_IMAGE_EDGE, readsImages(request.model()));
+		List<Message> messages = ContentPartReplacer.replace(request.messages(), PdfContent.class,
+			pdf -> pdfPages.convert(pdf, options));
+		return messages == request.messages() ? request : request.withMessages(messages);
+	}
+
+	/**
+	 * Whether the given model may read images: unless the model catalog says it reads none.
+	 */
+	private static boolean readsImages(String model) {
+		ModelPerception perception = ModelPerception.forModel(model);
+		return perception == null || perception.support(Modality.IMAGE) != PerceptionSupport.UNSUPPORTED;
+	}
+
+	/**
+	 * How a PDF in a request reaches the model of this provider.
+	 *
+	 * @return The way {@link #withPdfInput(PdfInput, int) set}, {@link PdfInput#FILE} for a
+	 *         provider that is not set up from a configuration.
+	 */
+	public final PdfInput pdfInput() {
+		return _pdfInput;
+	}
+
+	/**
+	 * Sets how a PDF in a request reaches the model.
+	 *
+	 * <p>
+	 * Called before the provider is used.
+	 * </p>
+	 *
+	 * @param pdfInput
+	 *        The way; must not be <code>null</code>.
+	 * @param maxPages
+	 *        The most pages of one PDF that are converted with {@link PdfInput#CONVERT}.
+	 * @return This provider.
+	 *
+	 * @see LLMProviderConfig#pdfInput()
+	 * @see LLMProviderConfig.Config#getPdfMaxPages()
+	 */
+	public AbstractStreamingProvider withPdfInput(PdfInput pdfInput, int maxPages) {
+		if (maxPages < 1) {
+			throw new IllegalArgumentException("The most pages of a PDF must be positive: " + maxPages);
+		}
+		_pdfInput = Objects.requireNonNull(pdfInput, "PDF input must not be null.");
+		_pdfMaxPages = maxPages;
+		return this;
+	}
+
+	/**
+	 * Lets this provider convert PDFs with the given converter.
+	 *
+	 * <p>
+	 * A provider is created per run, while its conversions are needed again in every turn and every
+	 * following run on the same conversation. The given converter outlives the provider and keeps
+	 * them; without it, the provider converts with a converter of its own. Called before the provider
+	 * is used.
+	 * </p>
+	 *
+	 * @param pdfPages
+	 *        The converter shared by the providers of its owner.
+	 * @return This provider.
+	 */
+	public AbstractStreamingProvider convertingWith(PdfPages pdfPages) {
+		_pdfPages = Objects.requireNonNull(pdfPages, "PDF converter must not be null.");
+		return this;
 	}
 
 	/**

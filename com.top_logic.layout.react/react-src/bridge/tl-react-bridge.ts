@@ -10,7 +10,7 @@ import { createScope, registerScope, addBinding, pageScope, isCompositionKey, ty
 import { pushTrap, firstFocusable } from './focus-trap';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
 import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, parseResponse, registerPendingFlush, unregisterPendingFlush } from './command-channel';
-import type { CommandOptions, CommandResponse } from './command-channel';
+import type { CommandArguments, CommandOptions, CommandResponse } from './command-channel';
 import type { ChildControlJson } from '../state/control-state';
 
 /**
@@ -583,7 +583,7 @@ export function useTLState<T extends object = Record<string, unknown>>(): T {
  */
 export function useTLCommand(): (
   command: string,
-  args?: Record<string, unknown>,
+  args?: CommandArguments,
   options?: CommandOptions,
 ) => Promise<CommandResponse | undefined> {
   const ctx = useContext(TLControlContext);
@@ -594,7 +594,7 @@ export function useTLCommand(): (
   const windowName = ctx.windowName;
 
   return useCallback(
-    (command: string, args?: Record<string, unknown>, options?: CommandOptions) => {
+    (command: string, args?: CommandArguments, options?: CommandOptions) => {
       return enqueueCommand(getApiBase() + 'react-api/command', {
         controlId,
         command,

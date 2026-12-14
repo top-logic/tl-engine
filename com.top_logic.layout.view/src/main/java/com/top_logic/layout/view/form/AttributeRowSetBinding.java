@@ -87,13 +87,20 @@ public class AttributeRowSetBinding implements RowSetBinding {
 	 * The rows are displayed in a table, which shows no object the user may not discover. Writing
 	 * the rows back keeps the ones left out here, see {@link #updateMembership(TLObject, List)}.
 	 * </p>
+	 *
+	 * <p>
+	 * The rows of an {@link TLStructuredTypePart#isOrdered() ordered} reference stand in their stored
+	 * order, those of any other reference in the
+	 * {@link AttributeOptions#valueOrderFor(TLStructuredTypePart) order its values are displayed in}.
+	 * So a table shows the rows in the same order whether they are edited or not.
+	 * </p>
 	 */
 	@Override
 	public List<TLObject> readRows(TLObject object) {
 		if (_part == null || object == null) {
 			return new ArrayList<>();
 		}
-		List<?> values = SearchExpression.asList(SearchExpression.filterSecurity(object.tValue(_part)));
+		List<?> values = CompositionEditing.displayedParts(_part, object.tValue(_part));
 		List<TLObject> result = new ArrayList<>(values.size());
 		for (Object entry : values) {
 			if (entry instanceof TLObject row) {

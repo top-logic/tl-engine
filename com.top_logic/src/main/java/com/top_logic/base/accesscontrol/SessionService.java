@@ -12,10 +12,12 @@ import java.util.Enumeration;
 import java.util.EventListener;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import jakarta.servlet.SessionCookieConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -164,6 +166,20 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 * the caller can use this reason to generate more detailed error messages.
 	 */
 	public static final String ERROR = "SessionValidationError";
+
+	/** Name of the session cookie of an application that configures none, the one of the servlet specification. */
+	static final String DEFAULT_SESSION_COOKIE_NAME = "JSESSIONID";
+
+	private static final String SET_COOKIE_HEADER = "Set-Cookie";
+
+	/**
+	 * The attributes of the session cookie, in lower case, that
+	 * {@link #secureSessionCookie(HttpServletRequest, String)} writes from their own getters of
+	 * {@link SessionCookieConfig}, or not at all (the comment, which browsers ignore). Every other
+	 * configured attribute is written as it is.
+	 */
+	private static final Set<String> WRITTEN_COOKIE_ATTRIBUTES =
+		Set.of("path", "domain", "max-age", "httponly", "secure", "comment", "expires");
 
 	/**
 	 * The registered sessions indexed by their session IDs.
@@ -917,25 +933,101 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		if (!getSecureSessionCookie()) {
 			return;
 		}
-		boolean secure = "https".equalsIgnoreCase(request.getScheme());
+		setSessionCookie(request, response, session.getId());
+	}
+
+	/**
+	 * Sends the {@link #secureSessionCookie(HttpServletRequest, String) secured cookie} of the
+	 * session with the given ID in place of a session cookie the response already sends; the other
+	 * cookies of the response stay.
+	 */
+	static void setSessionCookie(HttpServletRequest request, HttpServletResponse response, String sessionId) {
+		String prefix = sessionCookieName(request.getServletContext().getSessionCookieConfig()) + "=";
+		List<String> others = new ArrayList<>();
+		for (String header : response.getHeaders(SET_COOKIE_HEADER)) {
+			if (!header.stripLeading().startsWith(prefix)) {
+				others.add(header);
+			}
+		}
+		response.setHeader(SET_COOKIE_HEADER, secureSessionCookie(request, sessionId));
+		for (String other : others) {
+			response.addHeader(SET_COOKIE_HEADER, other);
+		}
+	}
+
+	/**
+	 * The value of the header <code>Set-Cookie</code> that sends the cookie of the session with the
+	 * given ID with the <code>HttpOnly</code> option, and the <code>Secure</code> option if HTTPS is
+	 * used or the application configures its session cookie as secure
+	 * (<code>session-config/cookie-config/secure</code> in <code>web.xml</code>, for a server behind a
+	 * proxy that ends HTTPS).
+	 *
+	 * <p>
+	 * The cookie has the name the application configures for its session cookie
+	 * (<code>session-config/cookie-config/name</code> in <code>web.xml</code>), else
+	 * {@value #DEFAULT_SESSION_COOKIE_NAME}. Several applications on one host share the cookies of
+	 * the browser for that host; with names of their own, the login of one does not replace the
+	 * session cookie of another.
+	 * </p>
+	 *
+	 * <p>
+	 * The path, the domain, the maximum age and any further attribute the application configures for
+	 * its session cookie (such as <code>SameSite</code>, <code>cookie-config/attribute</code>) are
+	 * sent as configured. Without a configured path, the cookie is sent for the context path.
+	 * <code>HttpOnly</code> is always sent: it is what this cookie is for.
+	 * </p>
+	 */
+	static String secureSessionCookie(HttpServletRequest request, String sessionId) {
+		SessionCookieConfig cookieConfig = request.getServletContext().getSessionCookieConfig();
+		boolean secure = "https".equalsIgnoreCase(request.getScheme()) || cookieConfig.isSecure();
 
 		// Ticket #8127: Workaround for pre Servlet 3.0 applications: Ensure that the session
 		// cookie cannot be stolen with injected JavaScript. Note: The HttpOnly flag seems only
 		// to be honored, if combined with the path attribute.
 		StringBuilder cookieBuffer = new StringBuilder();
-		cookieBuffer.append("JSESSIONID=");
-		cookieBuffer.append(session.getId());
+		cookieBuffer.append(sessionCookieName(cookieConfig));
+		cookieBuffer.append('=');
+		cookieBuffer.append(sessionId);
 		cookieBuffer.append("; Path=");
-		// An application at the root of the server has the empty context path. An empty Path
-		// attribute is the folder of the requested page for the browser, which would not send
-		// the cookie to the other paths of the application.
-		String contextPath = request.getContextPath();
-		cookieBuffer.append(contextPath.isEmpty() ? "/" : contextPath);
+		String path = cookieConfig.getPath();
+		if (path != null) {
+			cookieBuffer.append(path);
+		} else {
+			// An application at the root of the server has the empty context path. An empty Path
+			// attribute is the folder of the requested page for the browser, which would not send
+			// the cookie to the other paths of the application.
+			String contextPath = request.getContextPath();
+			cookieBuffer.append(contextPath.isEmpty() ? "/" : contextPath);
+		}
+		String domain = cookieConfig.getDomain();
+		if (domain != null) {
+			cookieBuffer.append("; Domain=").append(domain);
+		}
+		int maxAge = cookieConfig.getMaxAge();
+		if (maxAge >= 0) {
+			cookieBuffer.append("; Max-Age=").append(maxAge);
+		}
 		cookieBuffer.append("; HttpOnly");
 		if (secure) {
 			cookieBuffer.append("; Secure");
 		}
-		response.setHeader("SET-COOKIE", cookieBuffer.toString());
+		for (Map.Entry<String, String> attribute : cookieConfig.getAttributes().entrySet()) {
+			String attributeName = attribute.getKey();
+			if (WRITTEN_COOKIE_ATTRIBUTES.contains(attributeName.toLowerCase(Locale.ROOT))) {
+				continue;
+			}
+			cookieBuffer.append("; ").append(attributeName);
+			String value = attribute.getValue();
+			if (value != null && !value.isEmpty()) {
+				cookieBuffer.append('=').append(value);
+			}
+		}
+		return cookieBuffer.toString();
+	}
+
+	private static String sessionCookieName(SessionCookieConfig cookieConfig) {
+		String name = cookieConfig.getName();
+		return name == null ? DEFAULT_SESSION_COOKIE_NAME : name;
 	}
 
 	/**

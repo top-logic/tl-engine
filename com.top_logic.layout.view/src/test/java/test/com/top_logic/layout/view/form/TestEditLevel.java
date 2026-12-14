@@ -6,6 +6,10 @@
 package test.com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 
 import junit.framework.Test;
@@ -395,6 +399,39 @@ public class TestEditLevel extends AbstractModelAccessTest {
 		}
 		assertEquals("s1", _s1.tValueByName(NAME));
 		assertEquals(RENAMED, s1.tValueByName(NAME));
+	}
+
+	/**
+	 * The values of an unordered reference in another order are not stored: the save creates no
+	 * revision. Other values are stored.
+	 */
+	public void testAnotherOrderOfAnUnorderedReferenceIsNotStored() {
+		becomeUser(_root);
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(CATEGORIES, List.of(_category, _otherCategory));
+			tx.commit();
+		}
+		TLStructuredTypePart categories = part(PROJECT, CATEGORIES);
+		List<Object> reordered = new ArrayList<>((Collection<?>) _project.tValue(categories));
+		Collections.reverse(reordered);
+		long projectUpdate = lastUpdate(_project);
+		long revision = kb().getHistoryManager().getLastRevision();
+
+		TLObjectOverlay project = (TLObjectOverlay) new EditLevel().buffer(_project);
+		project.tUpdate(categories, reordered);
+		assertFalse(project.isModified(categories));
+		save(project);
+
+		assertEquals(revision, kb().getHistoryManager().getLastRevision());
+		assertEquals(projectUpdate, lastUpdate(_project));
+
+		project = (TLObjectOverlay) new EditLevel().buffer(_project);
+		project.tUpdate(categories, List.of(_category));
+		assertTrue(project.isModified(categories));
+		save(project);
+
+		assertTrue(kb().getHistoryManager().getLastRevision() > revision);
+		assertEquals(Set.of(_category), new HashSet<>((Collection<?>) _project.tValue(categories)));
 	}
 
 	private static void save(TLObject buffer) {

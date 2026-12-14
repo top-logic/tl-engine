@@ -139,12 +139,54 @@ export const DATA_SESSION = 'session'
 /** First part of the data key of a subagent's transcript. Must match `ChatControl#DATA_SUBAGENT`. */
 export const DATA_SUBAGENT = 'subagent'
 
+/** First part of the data key of a screenshot. Must match `ChatControl#DATA_SCREENSHOT`. */
+export const DATA_SCREENSHOT = 'screenshot'
+
+/** First part of the data key of an archived web page. Must match `ChatControl#DATA_ARCHIVED_PAGE`. */
+export const DATA_ARCHIVED_PAGE = 'archived-page'
+
 /** Separator of the parts of a data key. Must match `ChatControl#DATA_KEY_SEPARATOR`. */
 export const DATA_KEY_SEPARATOR = '/'
 
 /** The data key of the given kind for the given ids; every id is URL-encoded. */
 export function dataKey(kind: string, ...ids: string[]): string {
   return [kind, ...ids.map((id) => encodeURIComponent(id))].join(DATA_KEY_SEPARATOR)
+}
+
+/** The address of one data item of a chat control, from the bridge's data URL of the element. */
+export function dataHref(dataUrl: string, key: string): string {
+  return `${dataUrl}&key=${encodeURIComponent(key)}`
+}
+
+/**
+ * The reference of a screenshot a tool writes (`ScreenshotService#reference`): `/screenshot/<id>`.
+ * Matched at the end of an image's address, so the absolute address an older answer carries counts
+ * too.
+ */
+const SCREENSHOT_REFERENCE = /\/screenshot\/([A-Za-z0-9_-]+)$/
+
+/**
+ * Where the chat element reads the screenshot an image's address refers to, or `null` for an
+ * address that is no screenshot reference, or no element to read from.
+ */
+export function screenshotHref(dataUrl: string, src: string): string | null {
+  const id = SCREENSHOT_REFERENCE.exec(src)?.[1]
+  return id && dataUrl ? dataHref(dataUrl, dataKey(DATA_SCREENSHOT, id)) : null
+}
+
+/** The start of the reference of an archived copy (`PageArchive#reference`). */
+const ARCHIVE_REFERENCE = '/archived-page/'
+
+/**
+ * Where the chat element reads the archived copy a citation refers to (`archiveUrl`), or `null` for
+ * a citation without one, or no element to read from. An older citation carries the reference with
+ * host and context path in front, which names the same handle.
+ */
+export function archivedPageHref(dataUrl: string, archiveUrl: string | undefined): string | null {
+  const at = archiveUrl?.indexOf(ARCHIVE_REFERENCE) ?? -1
+  if (!archiveUrl || at < 0 || !dataUrl) return null
+  const handle = archiveUrl.slice(at + ARCHIVE_REFERENCE.length).split('?')[0]
+  return handle ? dataHref(dataUrl, dataKey(DATA_ARCHIVED_PAGE, handle)) : null
 }
 
 /**
@@ -173,7 +215,7 @@ export async function deleteSession(command: ChatCommand, id: string): Promise<v
  */
 async function readData<T>(dataUrl: string, key: string): Promise<T> {
   if (!dataUrl) throw new Error('no chat element to read from')
-  const res = await fetch(`${dataUrl}&key=${encodeURIComponent(key)}`, { credentials: 'include' })
+  const res = await fetch(dataHref(dataUrl, key), { credentials: 'include' })
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
   return (await res.json()) as T
 }
@@ -521,6 +563,11 @@ export interface PendingInteraction {
    */
   toolMode: string
   /**
+   * For an approval still being waited on, what the call changes, in the user's language and
+   * naming objects by their labels. Empty when the tool's commit message is the same for every call.
+   */
+  summary: string
+  /**
    * For a question of type `choice`, whether it takes more than one answer. Read off the waiting
    * run, like `toolMode`: a rebuilt card that turned a multi-select question into a single-select
    * one would ask something the agent did not (#466).
@@ -612,6 +659,7 @@ export function readRunState(data: unknown): RunState {
       prompt: item.prompt ?? '',
       payload: item.payload ?? '',
       toolMode: item.toolMode ?? '',
+      summary: item.summary ?? '',
       multiSelect: item.multiSelect === true,
       options: item.options ?? [],
       signIn: readSignIn(item.signIn),
@@ -1034,6 +1082,8 @@ interface PersistedPart {
     displayReason: string
     /** The `ToolMode` the approval was asked for; empty for a turn recorded before #512. */
     mode?: string
+    /** What the call changes, in the language of the user who was asked; empty for none. */
+    summary?: string
     decision: string
   }
   interactionData?: {
@@ -1358,6 +1408,7 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
             // What lets the recorded entry be phrased in the reader's language, the way the live
             // card is: the reason the security context wrote is English for everyone (#512).
             toolMode: d.mode ? d.mode : undefined,
+            summary: d.summary ? d.summary : undefined,
             outcome: mapApprovalDecision(d.decision),
             timestamp: part.timestamp,
           })

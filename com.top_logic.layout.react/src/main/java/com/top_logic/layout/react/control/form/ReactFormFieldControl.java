@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.model.FormFieldAdapter;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
@@ -25,6 +26,7 @@ import com.top_logic.layout.react.state.ClearableFieldState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.state.TextInputState;
 import com.top_logic.layout.react.state.TypingFieldState;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -377,6 +379,12 @@ public class ReactFormFieldControl extends ReactControl {
 	 * collection is formatted by {@link #formatElement(Object)}, the texts are separated by commas.
 	 * </p>
 	 *
+	 * <p>
+	 * An object the current user may not discover is written as the
+	 * {@link MaskedValues#placeholder() placeholder} of a masked value, see
+	 * {@link DiscoverRight#isMasked(Object)}.
+	 * </p>
+	 *
 	 * @param value
 	 *        The value to format, may be {@code null}.
 	 * @return The text, {@code null} for an empty value.
@@ -388,7 +396,7 @@ public class ReactFormFieldControl extends ReactControl {
 			}
 			StringBuilder result = new StringBuilder();
 			for (Object element : values) {
-				String text = formatElement(element);
+				String text = maskedElement(element);
 				if (text == null || text.isEmpty()) {
 					continue;
 				}
@@ -399,11 +407,16 @@ public class ReactFormFieldControl extends ReactControl {
 			}
 			return result.length() == 0 ? null : result.toString();
 		}
-		return formatElement(value);
+		return maskedElement(value);
+	}
+
+	private String maskedElement(Object value) {
+		return DiscoverRight.isMasked(value) ? MaskedValues.placeholder() : formatElement(value);
 	}
 
 	/**
-	 * The text by which this control displays a single value, see {@link #formatValue(Object)}.
+	 * The text by which this control displays a single value, see {@link #formatValue(Object)},
+	 * which calls this method only for a value the current user may discover.
 	 *
 	 * <p>
 	 * By default the label of the value, see {@link MetaLabelProvider}.
@@ -427,7 +440,8 @@ public class ReactFormFieldControl extends ReactControl {
 	 * Set from the {@link com.top_logic.layout.react.field.FieldSpec#isCompact() compact} flag of
 	 * the specification describing the field. A compact field keeps to the height of a single line
 	 * of text where its value allows and reduces its spacing; a control drawing several parts - the
-	 * chips of several files, for instance - lets them wrap within the room it has. A control that
+	 * chips of several files, for instance - lets them wrap within the room it has, and a list choosing
+	 * several options shows them as one line of text and their chips where it opens. A control that
 	 * needs more room than that is not created compact but opened from a preview, see
 	 * {@link ReactCompactFieldControl}.
 	 * </p>

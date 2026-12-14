@@ -8,8 +8,8 @@ package com.top_logic.basic.credential;
 import java.util.List;
 
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
@@ -27,23 +27,41 @@ import com.top_logic.basic.util.ResKey;
  * <pre>
  * &lt;store class="com.top_logic.basic.credential.ChainSecretStore"&gt;
  *   &lt;stores&gt;
- *     &lt;directory-store directory="/run/secrets"/&gt;
- *     &lt;env-store/&gt;
+ *     &lt;env-store id="env"/&gt;
+ *     &lt;directory-store id="directory" directory="/run/secrets"/&gt;
  *   &lt;/stores&gt;
  * &lt;/store&gt;
  * </pre>
  *
  * <p>
  * Secrets are written to the first of the stores that is currently writable, with the
- * {@link Config#getPrefix() prefix} of this store. A writable store is therefore placed at the end
- * of the chain: the read-only stores in front of it take precedence for the names they hold, and a
- * secret the application writes cannot shadow them. Such a name cannot be written, because a
- * written secret would not be delivered. A store in front of the writable store that fails to
- * look the name up counts as holding it.
+ * {@link Config#getPrefix() prefix} of this store. Only the order of the stores decides, so a store
+ * the application writes to is placed in front of every other store that is writable as well. A
+ * {@link DirectorySecretStore} is also writable while its directory is missing but can be created.
  * </p>
  *
+ * <p>
+ * The stores in front of the writable store take precedence for the names they hold, and a secret
+ * the application writes cannot shadow them. Such a name cannot be written, because a written
+ * secret would not be delivered. A store in front of the writable store that fails to look the name
+ * up counts as holding it.
+ * </p>
+ *
+ * <p>
+ * The {@link AbstractSecretStore.Config#getId() id} of a store lets another configuration file
+ * change the store or place a store next to it, without repeating the list:
+ * </p>
+ *
+ * <pre>
+ * &lt;stores&gt;
+ *   &lt;directory-store id="mounted" directory="/run/secrets"
+ *     config:position="before" config:reference="directory"
+ *   /&gt;
+ * &lt;/stores&gt;
+ * </pre>
+ *
  * @see #getWritableStore()
- * @see WritableSecretStore#storeProblem(String)
+ * @see WritableSecretStore#storeProblem(String, SecretPhase)
  */
 @Label("Several secret stores")
 public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Config> {
@@ -69,11 +87,12 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 		 *
 		 * <p>
 		 * Each store gets the name of the secret with the {@link #getPrefix() prefix} of this
-		 * store.
+		 * store. A secret is written to the first store that is writable.
 		 * </p>
 		 */
 		@Name(STORES)
-		List<PolymorphicConfiguration<? extends SecretStore>> getStores();
+		@Key(AbstractSecretStore.Config.ID)
+		List<AbstractSecretStore.Config<?>> getStores();
 
 	}
 
@@ -97,8 +116,8 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 	 * one, with the {@link Config#getPrefix() prefix} of this store put in front of each name.
 	 *
 	 * <p>
-	 * {@link WritableSecretStore#storeProblem(String)} of the result reports a name one of the
-	 * stores in front of the writable store holds.
+	 * {@link WritableSecretStore#storeProblem(String, SecretPhase)} of the result reports a name
+	 * one of the stores in front of the writable store holds.
 	 * </p>
 	 */
 	@Override
@@ -113,9 +132,9 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 	}
 
 	@Override
-	protected String lookupKey(String key) {
+	protected String lookupKey(String key, SecretPhase phase) {
 		for (SecretStore store : _stores) {
-			String secret = store.lookup(key);
+			String secret = store.lookup(key, phase);
 			if (secret != null) {
 				return secret;
 			}
@@ -152,33 +171,33 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 		}
 
 		@Override
-		public String lookup(String name) {
-			return _inner.lookup(key(name));
+		public String lookup(String name, SecretPhase phase) {
+			return _inner.lookup(key(name), phase);
 		}
 
 		@Override
-		public String getSecret(String name) {
-			return _inner.getSecret(key(name));
+		public String getSecret(String name, SecretPhase phase) {
+			return _inner.getSecret(key(name), phase);
 		}
 
 		/**
 		 * {@link I18NConstants#ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME}, if a store in front of
-		 * the writable store holds the name, otherwise the reason of the writable store.
+		 * the writable store holds the name in the given phase, otherwise the reason of the writable store.
 		 */
 		@Override
-		public ResKey storeProblem(String name) {
+		public ResKey storeProblem(String name, SecretPhase phase) {
 			String key = key(name);
 			for (SecretStore store : _preceding) {
-				if (holds(store, key)) {
+				if (holds(store, key, phase)) {
 					return I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME.fill(name);
 				}
 			}
-			return _inner.storeProblem(key);
+			return _inner.storeProblem(key, phase);
 		}
 
-		private boolean holds(SecretStore store, String key) {
+		private boolean holds(SecretStore store, String key, SecretPhase phase) {
 			try {
-				return store.lookup(key) != null;
+				return store.lookup(key, phase) != null;
 			} catch (RuntimeException ex) {
 				// The store holds the secret but cannot deliver it, it still takes precedence.
 				return true;

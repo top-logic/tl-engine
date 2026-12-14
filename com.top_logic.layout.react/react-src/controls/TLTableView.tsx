@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
 import { ButtonDefaults } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
 import type { TLCellProps, TLDropZone, TLDropMarker, TLRunningDrag } from 'tl-react-bridge';
@@ -445,6 +445,11 @@ const STATE_GROUPING = 'grouping';
 /** The grouping of a table whose rows are not grouped, shared so that it keeps its identity. */
 const NO_GROUPING: string[] = [];
 
+/** The columns the rows are grouped by, outermost group level first. */
+function groupingOf(state: Record<string, unknown>): string[] {
+  return (state[STATE_GROUPING] as string[] | undefined) ?? NO_GROUPING;
+}
+
 /**
  * State key (TableViewControl.SELECT_ON_EDITOR_FOCUS) telling whether the focus of a control in a
  * cell selects the row the control stands in.
@@ -695,7 +700,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const frozenColumnCount = shownCount(allColumns, columns, (state.frozenColumnCount as number) ?? 0);
   const treeMode = (state.treeMode as boolean) ?? false;
   /** The columns the rows are grouped by, outermost group level first, empty when they are not grouped. */
-  const grouping = (state[STATE_GROUPING] as string[] | undefined) ?? NO_GROUPING;
+  const grouping = groupingOf(state);
+  // What the commands of the user lead to; the rows and the headings follow the grouping the server has applied.
+  const { value: chosenGrouping, edit: editGrouping } = usePendingValue(groupingOf);
   const columnSelect = (state.columnSelect as boolean) ?? false;
   /** Whether the table keeps its state (columns, order, widths, sorting): the arrangement can then be reset. */
   const canReset = (state.viewOptions as boolean) ?? false;
@@ -1821,20 +1828,20 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     }
     // Grouping by a further column adds it as the innermost group level; removing the grouping by a column removes
     // its level alone, the other levels stay.
-    if (column?.groupable && !grouping.includes(column.name)) {
+    if (column?.groupable && !chosenGrouping.includes(column.name)) {
       entries.push({
-        key: 'groupBy', label: i18n[grouping.length > 0 ? 'js.table.groupByAlso' : 'js.table.groupBy'],
-        onSelect: () => handleGroup([...grouping, column.name]),
+        key: 'groupBy', label: i18n[chosenGrouping.length > 0 ? 'js.table.groupByAlso' : 'js.table.groupBy'],
+        onSelect: () => handleGroup((columns) => [...columns.filter((name) => name !== column.name), column.name]),
       });
     }
-    if (column && grouping.includes(column.name)) {
+    if (column && chosenGrouping.includes(column.name)) {
       entries.push({
         key: 'ungroupColumn', label: i18n['js.table.ungroupColumn'],
-        onSelect: () => handleGroup(grouping.filter((name) => name !== column.name)),
+        onSelect: () => handleGroup((columns) => columns.filter((name) => name !== column.name)),
       });
     }
-    if (grouping.length > 0) {
-      entries.push({ key: 'ungroup', label: i18n['js.table.ungroup'], onSelect: () => handleGroup(NO_GROUPING) });
+    if (chosenGrouping.length > 0) {
+      entries.push({ key: 'ungroup', label: i18n['js.table.ungroup'], onSelect: () => handleGroup(() => NO_GROUPING) });
     }
     return entries;
   };
@@ -1850,11 +1857,11 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     setContextMenu(null);
   }, [sendCommand]);
 
-  /** Groups the rows by the given columns, outermost group level first, or shows them ungrouped. */
-  const handleGroup = React.useCallback((columns: string[]) => {
-    sendCommand(CMD_GROUP, { [ARG_COLUMNS]: columns });
+  /** Changes the columns the rows are grouped by, outermost group level first; none shows them ungrouped. */
+  const handleGroup = React.useCallback((change: (columns: string[]) => string[]) => {
+    editGrouping(CMD_GROUP, change, (columns) => ({ [ARG_COLUMNS]: columns }));
     setContextMenu(null);
-  }, [sendCommand]);
+  }, [editGrouping]);
 
   // -- Frozen column splitter: drag the boundary of the frozen area onto another column border. --
   const handleFrozenSplitStart = React.useCallback((event: React.PointerEvent) => {

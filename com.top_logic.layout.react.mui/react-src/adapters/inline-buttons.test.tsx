@@ -379,7 +379,7 @@ describe('the buttons of a value list as MUI icon buttons', () => {
     await userEvent.click(add);
     await settle();
 
-    expect(sent).toHaveBeenCalledWith(CMD_REMOVE_ELEMENT, { index: 0 });
+    expect(sent).toHaveBeenCalledWith(CMD_REMOVE_ELEMENT, { key: 'v1' });
     expect(sent).toHaveBeenCalledWith(CMD_ADD_ELEMENT, expect.anything());
   });
 

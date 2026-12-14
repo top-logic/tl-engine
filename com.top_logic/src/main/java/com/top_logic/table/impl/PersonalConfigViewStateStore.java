@@ -5,8 +5,14 @@
  */
 package com.top_logic.table.impl;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Map;
 
+import com.top_logic.basic.io.HashingInputStream;
+import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.table.FilterCodec;
 import com.top_logic.table.TableId;
@@ -54,8 +60,31 @@ public class PersonalConfigViewStateStore implements ViewStateStore {
 		config.setJSONValue(key(id), TableViewStateCodec.toJson(state, filters));
 	}
 
-	private static String key(TableId id) {
-		return KEY_PREFIX + id.value();
+	/**
+	 * The key the settings of the given table are stored under.
+	 *
+	 * <p>
+	 * The {@link TableId} of a table without a configured key lists its columns. A key that would be
+	 * longer than the {@link AbstractFlexDataManager#MAX_ATTRIBUTE_NAME_LENGTH storage} accepts ends
+	 * with a hash of the whole key instead, so that it still identifies the table.
+	 * </p>
+	 */
+	static String key(TableId id) {
+		String key = KEY_PREFIX + id.value();
+		if (key.length() <= AbstractFlexDataManager.MAX_ATTRIBUTE_NAME_LENGTH) {
+			return key;
+		}
+		String suffix = "#" + hash(key);
+		return key.substring(0, AbstractFlexDataManager.MAX_ATTRIBUTE_NAME_LENGTH - suffix.length()) + suffix;
+	}
+
+	private static String hash(String value) {
+		try {
+			MessageDigest digest = MessageDigest.getInstance(HashingInputStream.SHA_256);
+			return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+		} catch (NoSuchAlgorithmException ex) {
+			throw new IllegalStateException("Every Java platform provides " + HashingInputStream.SHA_256 + ".", ex);
+		}
 	}
 
 }

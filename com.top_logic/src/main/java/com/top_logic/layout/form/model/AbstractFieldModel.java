@@ -182,7 +182,20 @@ public class AbstractFieldModel implements FieldModel {
 
 	@Override
 	public boolean isDirty() {
-		return !Objects.equals(_value, _defaultValue);
+		return !isSameValue(_value, _defaultValue);
+	}
+
+	/**
+	 * Whether the given values are the same value of this field, so that a field holding the one
+	 * instead of the other is not {@link #isDirty() dirty}.
+	 *
+	 * @param value
+	 *        The value of the field.
+	 * @param defaultValue
+	 *        The value the field is compared with.
+	 */
+	protected boolean isSameValue(Object value, Object defaultValue) {
+		return Objects.equals(value, defaultValue);
 	}
 
 	/**

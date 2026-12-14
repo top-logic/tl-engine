@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model>
+	<module name="TestFlowChartDropRecording">
+		<class name="Node">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<reference name="target"
+					type="tl.accounts:Person"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

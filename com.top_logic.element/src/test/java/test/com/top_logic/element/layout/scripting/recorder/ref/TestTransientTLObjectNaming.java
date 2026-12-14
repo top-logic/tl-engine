@@ -7,6 +7,7 @@ package test.com.top_logic.element.layout.scripting.recorder.ref;
 
 import java.util.Date;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -17,14 +18,18 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.element.meta.TestWithModelExtension;
 
 import com.top_logic.basic.col.Maybe;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.ModelNamingScheme;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
+import com.top_logic.layout.scripting.recorder.ref.TransientTLObjectMatcher;
 import com.top_logic.layout.scripting.recorder.ref.TransientTLObjectNaming;
 import com.top_logic.layout.scripting.recorder.ref.TransientTLObjectNaming.Name;
+import com.top_logic.layout.scripting.recorder.ref.value.object.GlobalVariableNaming;
+import com.top_logic.layout.scripting.runtime.GlobalVariableStore;
 import com.top_logic.layout.scripting.runtime.LiveActionContext;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
@@ -170,6 +175,175 @@ public class TestTransientTLObjectNaming extends TestWithModelExtension {
 		}
 		assertSameName(expected, createName(aObj));
 		assertFalse(ModelResolver.buildModelNameIfAvailable(aObj).hasValue());
+	}
+
+	/**
+	 * Finding the described object among existing ones.
+	 */
+	public void testMatch() {
+		TLObject aObj = newCycle();
+		aObj.tUpdateByName("persistentRef", getAType());
+		TransientTLObjectMatcher matcher = matcher(createName(aObj));
+
+		assertTrue(matcher.matches(aObj));
+
+		TLObject sameDescription = newCycle();
+		sameDescription.tUpdateByName("persistentRef", getAType());
+		assertTrue(matcher.matches(sameDescription));
+
+		TLObject otherString = newCycle();
+		otherString.tUpdateByName("persistentRef", getAType());
+		otherString.tUpdateByName("stringProp", "other");
+		assertFalse(matcher.matches(otherString));
+
+		TLObject otherReference = newCycle();
+		otherReference.tUpdateByName("persistentRef", getBType());
+		assertFalse(matcher.matches(otherReference));
+
+		assertFalse("Value missing.", matcher.matches(newCycle()));
+
+		TLObject otherNested = newCycle();
+		otherNested.tUpdateByName("persistentRef", getAType());
+		((TLObject) otherNested.tValueByName("transientRef")).tUpdateByName("name", "other");
+		assertFalse(matcher.matches(otherNested));
+
+		assertFalse(matcher.matches(aObj.tValueByName("transientRef")));
+		assertFalse("Not a transient object.", matcher.matches(getAType()));
+		assertFalse(matcher.matches(null));
+		assertTrue(matcher.getProblems().isEmpty());
+	}
+
+	/**
+	 * References to enclosing objects are compared by structure.
+	 */
+	public void testMatchCycle() {
+		TLObject aObj = newCycle();
+		aObj.tUpdateByName("multipleTransientRef", new LinkedHashSet<>(list(newB("b2", aObj), newB("b3", null))));
+		TransientTLObjectMatcher matcher = matcher(createName(aObj));
+
+		TLObject same = newCycle();
+		same.tUpdateByName("multipleTransientRef", new LinkedHashSet<>(list(newB("b3", null), newB("b2", same))));
+		assertFalse("Test expects that the names differ.",
+			ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(createName(aObj), createName(same)));
+		assertTrue(matcher.matches(same));
+
+		TLObject otherTarget = newCycle();
+		TLObject unrelated = TransientModelFactory.createTransientObject(getAType());
+		otherTarget.tUpdateByName("multipleTransientRef", set(newB("b3", null), newB("b2", unrelated)));
+		assertFalse("Refers to another object instead of the enclosing one.", matcher.matches(otherTarget));
+	}
+
+	/**
+	 * The order of an unordered reference is irrelevant.
+	 */
+	public void testMatchUnordered() {
+		TLObject aObj = TransientModelFactory.createTransientObject(getAType());
+		List<TLObject> entries = list(newB("b1", null), newB("b2", null), newB("b3", null));
+		aObj.tUpdateByName("multipleTransientRef", new LinkedHashSet<>(entries));
+		aObj.tUpdateByName("multiplePersistentRef", new LinkedHashSet<>(list(getAType(), getBType())));
+		Name name = (Name) createName(aObj);
+
+		TLObject reordered = TransientModelFactory.createTransientObject(getAType());
+		reordered.tUpdateByName("multipleTransientRef",
+			new LinkedHashSet<>(list(newB("b3", null), newB("b1", null), newB("b2", null))));
+		reordered.tUpdateByName("multiplePersistentRef", new LinkedHashSet<>(list(getBType(), getAType())));
+
+		assertFalse("Test expects that the names differ.",
+			ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(name, createName(reordered)));
+		assertTrue(matcher(name).matches(reordered));
+
+		reordered.tUpdateByName("multiplePersistentRef", set(getBType()));
+		assertFalse(matcher(name).matches(reordered));
+
+		reordered.tUpdateByName("multiplePersistentRef", set(getAType(), getBType()));
+		reordered.tUpdateByName("multipleTransientRef", set(newB("b1", null), newB("b2", null), newB("b2", null)));
+		assertFalse(matcher(name).matches(reordered));
+	}
+
+	/**
+	 * Entries with equal descriptions are not exchangeable, if one of them is referenced elsewhere.
+	 */
+	public void testMatchSharedEntry() {
+		for (boolean sharedFirst : new boolean[] { true, false }) {
+			TLObject aObj = newShared(sharedFirst);
+			TransientTLObjectMatcher matcher = matcher(createName(aObj));
+
+			assertTrue(matcher.matches(newShared(true)));
+			assertTrue(matcher.matches(newShared(false)));
+
+			TLObject notShared = newShared(true);
+			notShared.tUpdateByName("transientRef", newB("b", null));
+			assertFalse(matcher.matches(notShared));
+		}
+	}
+
+	private TLObject newShared(boolean sharedFirst) {
+		TLObject shared = newB("b", null);
+		TLObject other = newB("b", null);
+		TLObject result = TransientModelFactory.createTransientObject(getAType());
+		result.tUpdateByName("transientRef", shared);
+		result.tUpdateByName("multipleTransientRef",
+			new LinkedHashSet<>(sharedFirst ? list(shared, other) : list(other, shared)));
+		return result;
+	}
+
+	/**
+	 * An object stored in a global variable is found, also if its description was created without
+	 * the variable.
+	 */
+	public void testMatchWithGlobalVariable() {
+		TLObject aObj = newCycle();
+		aObj.tUpdateByName("persistentRef", getAType());
+		Name name = (Name) createName(aObj);
+
+		GlobalVariableStore variables = GlobalVariableStore.getElseCreateFromSession();
+		variables.set("type", getAType());
+		try {
+			Name nameWithVariable = (Name) createName(aObj);
+			assertFalse("Test expects that the names differ.",
+				ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(name, nameWithVariable));
+
+			assertTrue(matcher(name).matches(aObj));
+			assertTrue(matcher(nameWithVariable).matches(aObj));
+			aObj.tUpdateByName("persistentRef", getBType());
+			assertFalse(matcher(name).matches(aObj));
+			assertFalse(matcher(nameWithVariable).matches(aObj));
+		} finally {
+			variables.del("type");
+		}
+	}
+
+	/**
+	 * A value that cannot be resolved is only reported, if it is the only obstacle.
+	 */
+	public void testMatchUnresolvable() {
+		TLObject aObj = newCycle();
+		aObj.tUpdateByName("persistentRef", getAType());
+		Name name = (Name) createName(aObj);
+		GlobalVariableNaming.GlobalVariableName undefined =
+			TypedConfiguration.newConfigItem(GlobalVariableNaming.GlobalVariableName.class);
+		undefined.setName("undefinedVariable");
+		name.getAttributes().get("persistentRef").setValue(undefined);
+
+		TransientTLObjectMatcher matcher = matcher(name);
+		assertFalse(matcher.matches(aObj));
+		assertEquals(1, matcher.getProblems().size());
+
+		aObj.tUpdateByName("stringProp", "other");
+		matcher = matcher(name);
+		assertFalse(matcher.matches(aObj));
+		assertTrue(matcher.getProblems().isEmpty());
+	}
+
+	private TransientTLObjectMatcher matcher(ModelName name) {
+		return new TransientTLObjectMatcher(actionContext(), (Name) name);
+	}
+
+	private TLObject newB(String name, TLObject a) {
+		TLObject result = TransientModelFactory.createTransientObject(getBType());
+		result.tUpdateByName("name", name);
+		result.tUpdateByName("a", a);
+		return result;
 	}
 
 	private TLObject newCycle() {

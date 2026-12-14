@@ -36,6 +36,9 @@ import com.top_logic.graphic.flow.data.DropRegion;
 import com.top_logic.graphic.flow.data.MouseButton;
 import com.top_logic.graphic.flow.data.SelectableBox;
 import com.top_logic.graphic.flow.data.Widget;
+import com.top_logic.graphic.flow.server.scripting.DiagramElementType;
+import com.top_logic.graphic.flow.server.scripting.FlowChartDropActionOp.FlowChartDropAction;
+import com.top_logic.graphic.flow.server.ui.FlowChartComponent;
 import com.top_logic.graphic.flow.server.ui.handler.DiagramContextMenuProviderSPI;
 import com.top_logic.graphic.flow.server.ui.handler.ServerDropHandler;
 import com.top_logic.layout.ContentHandler;
@@ -52,6 +55,7 @@ import com.top_logic.layout.basic.contextmenu.control.ContextMenuOwner;
 import com.top_logic.layout.basic.contextmenu.menu.Menu;
 import com.top_logic.layout.dnd.DnD;
 import com.top_logic.layout.dnd.DndData;
+import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.tool.boundsec.HandlerResult;
 
 import de.haumacher.msgbuf.graph.DefaultScope;
@@ -74,6 +78,8 @@ public class DiagramControl extends AbstractControlBase
 		DispatchClickCommand.INSTANCE,
 		DispatchDropCommand.INSTANCE);
 
+	private final FlowChartComponent _component;
+
 	private Diagram _diagram;
 
 	private DefaultScope _graphScope;
@@ -83,9 +89,14 @@ public class DiagramControl extends AbstractControlBase
 
 	/**
 	 * Creates a {@link DiagramControl}.
+	 * 
+	 * @param component
+	 *        The component displaying this control. Interactions with the diagram are recorded in the
+	 *        context of this component.
 	 */
-	public DiagramControl() {
+	public DiagramControl(FlowChartComponent component) {
 		super(COMMANDS);
+		_component = component;
 	}
 
 	@Override
@@ -266,7 +277,28 @@ public class DiagramControl extends AbstractControlBase
 	 * Processing drop events sent from the client-side.
 	 */
 	public void processDrop(int nodeId, DndData data) {
-		DropRegion node = (DropRegion) _graphScope.resolveOrFail(nodeId);
+		processDrop((DropRegion) _graphScope.resolveOrFail(nodeId), data);
+	}
+
+	/**
+	 * Records and performs a drop of the user.
+	 */
+	void processDrop(DropRegion node, DndData data) {
+		if (ScriptingRecorder.isRecordingActive() && DiagramElementType.of(node) != null) {
+			ScriptingRecorder.recordAction(() -> FlowChartDropAction.create(_component, node, data));
+		}
+		performDrop(node, data);
+	}
+
+	/**
+	 * Performs a drop on the given diagram element.
+	 * 
+	 * @param node
+	 *        The diagram element on which the objects are dropped.
+	 * @param data
+	 *        The dropped objects.
+	 */
+	public static void performDrop(DropRegion node, DndData data) {
 		DropHandler dropHandler = node.getDropHandler();
 		if (dropHandler instanceof ServerDropHandler serverDrop) {
 			serverDrop.onDrop(node, data);

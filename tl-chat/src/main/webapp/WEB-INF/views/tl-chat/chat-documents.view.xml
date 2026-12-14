@@ -16,7 +16,7 @@
 		<channel name="paneObject"/>
 		<channel name="documentsBadge"/>
 	</channels>
-	<data-list
+	<data-list id="documents"
 		count="documentsBadge"
 		observed-types="tl.ai.execution:GeneratedDocument"
 		row-actions="hover"

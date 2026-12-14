@@ -10,6 +10,14 @@
 				<reference name="target"
 					type="tl.accounts:Person"
 				/>
+				<reference name="targets"
+					multiple="true"
+					ordered="true"
+					type="tl.accounts:Person"
+				/>
+				<reference name="next"
+					type="Node"
+				/>
 			</attributes>
 		</class>
 	</module>

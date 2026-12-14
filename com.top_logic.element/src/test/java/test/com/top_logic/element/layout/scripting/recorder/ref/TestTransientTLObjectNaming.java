@@ -9,7 +9,9 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -34,8 +36,11 @@ import com.top_logic.layout.scripting.runtime.LiveActionContext;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TransientObject;
 import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Test for {@link TransientTLObjectNaming}.
@@ -178,6 +183,93 @@ public class TestTransientTLObjectNaming extends TestWithModelExtension {
 	}
 
 	/**
+	 * The name of an object without undescribable values is the same as the one created without check.
+	 */
+	public void testCompleteName() {
+		TLObject aObj = newCycle();
+		aObj.tUpdateByName("multiplePersistentRef", set(getAType(), getBType()));
+		aObj.tUpdateByName("multipleTransientRef", set(newB("b2", aObj)));
+
+		Name name = TransientTLObjectNaming.buildCompleteName(aObj);
+		assertSameName(createName(aObj), name);
+
+		TLObject located = (TLObject) ModelResolver.locateModel(actionContext(), name);
+		assertEquals(set(getAType(), getBType()), located.tValueByName("multiplePersistentRef"));
+		TLObject locatedB = (TLObject) located.tValueByName("transientRef");
+		assertEquals(set(located), locatedB.tValueByName("users"));
+	}
+
+	/**
+	 * A value without name is only left out, if no complete name is requested.
+	 */
+	public void testValueWithoutName() {
+		TLObject aObj = newCycle();
+		TLObject bObj = (TLObject) aObj.tValueByName("transientRef");
+		TLObject listed = newB("b2", aObj);
+		aObj.tUpdateByName("multipleTransientRef", set(newB("b3", null), listed));
+
+		for (TLObject incomplete : list(bObj, listed)) {
+			incomplete.tUpdateByName("persistentRef", newUnnamed());
+			createName(aObj);
+			createName(incomplete);
+			assertIncomplete("The value", aObj);
+			assertIncomplete("The value", incomplete);
+			incomplete.tUpdateByName("persistentRef", null);
+		}
+
+		aObj.tUpdateByName("multiplePersistentRef", set(getAType(), newUnnamed()));
+		createName(aObj);
+		assertIncomplete("The value", aObj);
+		assertIncomplete("The value", bObj);
+
+		aObj.tUpdateByName("multiplePersistentRef", null);
+		TransientTLObjectNaming.buildCompleteName(aObj);
+	}
+
+	/**
+	 * The value of a reverse reference is only available, if the referring object is described.
+	 */
+	public void testRefererNotDescribed() {
+		TLObject bObj = newB("b", null);
+		TLObject aObj = TransientModelFactory.createTransientObject(getAType());
+		aObj.tUpdateByName("transientRef", bObj);
+
+		createName(bObj);
+		assertIncomplete("in its reverse reference", bObj);
+
+		bObj.tUpdateByName("a", aObj);
+		TLObject located =
+			(TLObject) ModelResolver.locateModel(actionContext(), TransientTLObjectNaming.buildCompleteName(bObj));
+		assertEquals(set(located.tValueByName("a")), located.tValueByName("users"));
+	}
+
+	/**
+	 * An object of a type that is not part of the model cannot be created from its name.
+	 */
+	public void testTypeNotInModel() {
+		TLClass type = TransientModelFactory.createTransientClass(getAType().getModel(), "LocalType");
+		assertIncomplete("its type", TransientModelFactory.createTransientObject(type));
+	}
+
+	/** Creates an object that can neither be referenced nor described. */
+	private static TLObject newUnnamed() {
+		return new TransientObject() {
+			// No type.
+		};
+	}
+
+	private static void assertIncomplete(String reason, TLObject object) {
+		try {
+			TransientTLObjectNaming.buildCompleteName(object);
+		} catch (TopLogicException ex) {
+			String message = Resources.getInstance(Locale.ENGLISH).getString(ex.getErrorKey());
+			assertTrue(message, message.contains(reason));
+			return;
+		}
+		fail("The name must not be created.");
+	}
+
+	/**
 	 * Finding the described object among existing ones.
 	 */
 	public void testMatch() {
@@ -221,10 +313,11 @@ public class TestTransientTLObjectNaming extends TestWithModelExtension {
 		aObj.tUpdateByName("multipleTransientRef", new LinkedHashSet<>(list(newB("b2", aObj), newB("b3", null))));
 		TransientTLObjectMatcher matcher = matcher(createName(aObj));
 
-		TLObject same = newCycle();
-		same.tUpdateByName("multipleTransientRef", new LinkedHashSet<>(list(newB("b3", null), newB("b2", same))));
-		assertFalse("Test expects that the names differ.",
-			ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(createName(aObj), createName(same)));
+		TLObject same = newWithOtherName(createName(aObj), () -> {
+			TLObject result = newCycle();
+			result.tUpdateByName("multipleTransientRef", set(newB("b3", null), newB("b2", result)));
+			return result;
+		});
 		assertTrue(matcher.matches(same));
 
 		TLObject otherTarget = newCycle();
@@ -243,13 +336,12 @@ public class TestTransientTLObjectNaming extends TestWithModelExtension {
 		aObj.tUpdateByName("multiplePersistentRef", new LinkedHashSet<>(list(getAType(), getBType())));
 		Name name = (Name) createName(aObj);
 
-		TLObject reordered = TransientModelFactory.createTransientObject(getAType());
-		reordered.tUpdateByName("multipleTransientRef",
-			new LinkedHashSet<>(list(newB("b3", null), newB("b1", null), newB("b2", null))));
-		reordered.tUpdateByName("multiplePersistentRef", new LinkedHashSet<>(list(getBType(), getAType())));
-
-		assertFalse("Test expects that the names differ.",
-			ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(name, createName(reordered)));
+		TLObject reordered = newWithOtherName(name, () -> {
+			TLObject result = TransientModelFactory.createTransientObject(getAType());
+			result.tUpdateByName("multipleTransientRef", set(newB("b3", null), newB("b1", null), newB("b2", null)));
+			result.tUpdateByName("multiplePersistentRef", set(getBType(), getAType()));
+			return result;
+		});
 		assertTrue(matcher(name).matches(reordered));
 
 		reordered.tUpdateByName("multiplePersistentRef", set(getBType()));
@@ -258,6 +350,24 @@ public class TestTransientTLObjectNaming extends TestWithModelExtension {
 		reordered.tUpdateByName("multiplePersistentRef", set(getAType(), getBType()));
 		reordered.tUpdateByName("multipleTransientRef", set(newB("b1", null), newB("b2", null), newB("b2", null)));
 		assertFalse(matcher(name).matches(reordered));
+	}
+
+	/**
+	 * Creates objects until one has another name than the given one.
+	 * 
+	 * <p>
+	 * The order of the values of an unordered reference depends on the identity of the values and is
+	 * therefore arbitrary.
+	 * </p>
+	 */
+	private static TLObject newWithOtherName(ModelName name, Supplier<TLObject> factory) {
+		for (int n = 0; n < 1000; n++) {
+			TLObject result = factory.get();
+			if (!ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(name, createName(result))) {
+				return result;
+			}
+		}
+		throw fail("All objects have the same name.", null);
 	}
 
 	/**

@@ -37,6 +37,15 @@
 				<reference name="a"
 					type="A"
 				/>
+				<reference name="persistentRef"
+					type="tl.model:TLClass"
+				/>
+				<reference name="users"
+					inverse-reference="transientRef"
+					kind="backwards"
+					multiple="true"
+					type="A"
+				/>
 			</attributes>
 		</class>
 	</module>

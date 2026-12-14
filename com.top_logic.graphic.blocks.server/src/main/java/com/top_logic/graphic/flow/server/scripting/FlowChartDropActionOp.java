@@ -23,9 +23,11 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.scripting.action.ApplicationAction;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
+import com.top_logic.layout.scripting.recorder.ref.TransientTLObjectNaming;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.action.AbstractApplicationActionOp;
 import com.top_logic.layout.scripting.runtime.action.ApplicationActionOp;
+import com.top_logic.model.TLObject;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -52,6 +54,19 @@ public class FlowChartDropActionOp extends DropActionOp<FlowChartDropActionOp.Fl
 		ModelName getDropPosition();
 
 		/**
+		 * The model of the drag source, see {@link DragSourceSPI#getDragSourceModel()}.
+		 * 
+		 * <p>
+		 * A transient object is described by its type and its attribute values. The handler receives
+		 * an object with the same values.
+		 * </p>
+		 * 
+		 * @see TransientTLObjectNaming#buildCompleteName(TLObject)
+		 */
+		@Override
+		ModelName getDragView();
+
+		/**
 		 * Builds a {@link FlowChartDropAction}.
 		 * 
 		 * @param component
@@ -69,14 +84,29 @@ public class FlowChartDropActionOp extends DropActionOp<FlowChartDropActionOp.Fl
 			DiagramElementNaming.createElementName(component, region);
 
 			Object dragSource = data.getSource().getDragSourceModel();
-			if (!ModelResolver.buildModelNameIfAvailable(dragSource).hasValue()) {
-				throw new TopLogicException(I18NConstants.ERROR_DRAG_SOURCE_WITHOUT_NAME__MODEL
-					.fill(MetaLabelProvider.INSTANCE.getLabel(dragSource)));
-			}
+			ModelName dragSourceName = createDragSourceName(dragSource);
 
 			FlowChartDropAction action = TypedConfiguration.newConfigItem(FlowChartDropAction.class);
 			DropActionOp.DropAction.fill(action, component, dragSource, region, data.getDragDataName());
+			action.setDragView(dragSourceName);
 			return action;
+		}
+
+		private static ModelName createDragSourceName(Object dragSource) throws TopLogicException {
+			Maybe<? extends ModelName> regularName = ModelResolver.buildModelNameIfAvailable(dragSource);
+			if (regularName.hasValue()) {
+				return regularName.get();
+			}
+			String label = MetaLabelProvider.INSTANCE.getLabel(dragSource);
+			if (dragSource instanceof TLObject object && object.tTransient()) {
+				try {
+					return TransientTLObjectNaming.buildCompleteName(object);
+				} catch (TopLogicException ex) {
+					throw new TopLogicException(
+						I18NConstants.ERROR_DRAG_SOURCE_NOT_DESCRIBABLE__MODEL_REASON.fill(label, ex.getErrorKey()), ex);
+				}
+			}
+			throw new TopLogicException(I18NConstants.ERROR_DRAG_SOURCE_WITHOUT_NAME__MODEL.fill(label));
 		}
 
 	}

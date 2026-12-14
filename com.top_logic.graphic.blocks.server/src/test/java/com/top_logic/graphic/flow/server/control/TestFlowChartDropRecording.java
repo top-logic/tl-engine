@@ -49,6 +49,7 @@ import com.top_logic.layout.tree.dnd.DefaultTreeDrag;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.LayoutContainer;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TransientObject;
 import com.top_logic.model.search.providers.TableDragSourceByExpression;
 import com.top_logic.model.search.providers.TreeDragSourceByExpression;
 import com.top_logic.tool.boundsec.HandlerResult;
@@ -189,7 +190,7 @@ public class TestFlowChartDropRecording extends AbstractFlowChartRecordingTest {
 	}
 
 	/**
-	 * The drag source of a table or tree can be recorded, unless it is a transient object.
+	 * The drag source of a table or tree can be recorded, also if it is a transient object.
 	 */
 	public void testDragSourcesOfComponents() throws Throwable {
 		display(() -> region("first", _allowed));
@@ -198,19 +199,22 @@ public class TestFlowChartDropRecording extends AbstractFlowChartRecordingTest {
 		assertInstanceof(table.getTableData().getDragSource(), TableDragSourceByExpression.class);
 		assertInstanceof(tree.getTreeData().getDragSource(), TreeDragSourceByExpression.class);
 
-		for (Object model : new Object[] { null, _allowed, node("n", null) }) {
+		TLObject described = node("n", _denied);
+		described.tUpdateByName("targets", list(_vetoed, _allowed));
+
+		for (Object model : new Object[] { null, _allowed, described }) {
 			table.setModel(model);
 			tree.setModel(model);
 			tree.validateModel(DefaultDisplayContext.getDisplayContext());
-			boolean recordable = !(model instanceof TLObject object && object.tTransient());
 
+			// The only object the table displays to the user.
 			TableData tableData = table.getTableData();
-			assertDragSource(recordable, model, tableData.getDragSource().getDragSourceModel(tableData));
-			assertDragSource(true, tableData, DefaultTableDrag.INSTANCE.getDragSourceModel(tableData));
+			assertDragSource(model, tableData.getDragSource().getDragSourceModel(tableData), _user);
+			assertDragSource(tableData, DefaultTableDrag.INSTANCE.getDragSourceModel(tableData), _user);
 
 			TreeData treeData = tree.getTreeData();
-			assertDragSource(recordable, model, treeData.getDragSource().getDragSourceModel(treeData));
-			assertDragSource(true, treeData, DefaultTreeDrag.INSTANCE.getDragSourceModel(treeData));
+			assertDragSource(model, treeData.getDragSource().getDragSourceModel(treeData), _user);
+			assertDragSource(treeData, DefaultTreeDrag.INSTANCE.getDragSourceModel(treeData), _user);
 		}
 	}
 
@@ -218,17 +222,86 @@ public class TestFlowChartDropRecording extends AbstractFlowChartRecordingTest {
 		return ((LayoutContainer) _component.getParent()).getChildList().get(index);
 	}
 
-	private void assertDragSource(boolean recordable, Object expected, Object dragSource) {
+	private void assertDragSource(Object expected, Object dragSource, Object dragged) {
 		assertSame(expected, dragSource);
-		// The only object the table displays to the user.
-		ApplicationAction action = drop(region(0), dndData(dragSource, _user));
-		if (recordable) {
-			assertInstanceof(action, FlowChartDropAction.class);
-			replay(action);
-			assertSame(dragSource, _drops.get(0).data().getSource().getDragSourceModel());
-			assertEquals(list(_user), new ArrayList<>(_drops.get(0).data().getDragData()));
+		ApplicationAction action = drop(region(0), dndData(dragSource, dragged));
+		assertInstanceof(action, FlowChartDropAction.class);
+		replay(action);
+
+		Object actual = replayedDragSource();
+		if (dragSource instanceof TLObject object && object.tTransient()) {
+			assertNotSame(dragSource, actual);
+			assertSameValues(object, actual);
 		} else {
-			assertFailed(action, "drag source");
+			assertSame(dragSource, actual);
+		}
+		assertEquals(list(dragged), new ArrayList<>(_drops.get(0).data().getDragData()));
+	}
+
+	private static Object replayedDragSource() {
+		assertEquals(1, _drops.size());
+		return _drops.get(0).data().getSource().getDragSourceModel();
+	}
+
+	private static void assertSameValues(TLObject expected, Object actual) {
+		TLObject object = (TLObject) actual;
+		assertEquals(expected.tType(), object.tType());
+		for (String attribute : List.of("name", "target", "targets")) {
+			assertEquals(expected.tValueByName(attribute), object.tValueByName(attribute));
+		}
+	}
+
+	/**
+	 * The handler must not receive a drag source that lacks a value.
+	 */
+	public void testDragSourceWithUndescribableValue() throws Throwable {
+		display(() -> region("first", _allowed));
+
+		TLObject incomplete = node("n", new TransientObject() {
+			// No type.
+		});
+		TLObject nested = node("parent", _allowed);
+		nested.tUpdateByName("next", incomplete);
+		TLObject cycle = node("cycle", _allowed);
+		cycle.tUpdateByName("next", incomplete);
+
+		for (TLObject source : list(incomplete, nested)) {
+			assertNotDescribable(source);
+		}
+		incomplete.tUpdateByName("next", cycle);
+		assertNotDescribable(cycle);
+	}
+
+	private void assertNotDescribable(TLObject source) {
+		_drops.clear();
+		ApplicationAction action = drop(region(0), dndData(source, _vetoed));
+		assertFailed(action, "can neither be referenced nor described");
+		assertSame("The drop is performed.", source, replayedDragSource());
+	}
+
+	/**
+	 * The names of the element's object and of the drag source do not depend on each other.
+	 */
+	public void testSharedTransientObject() throws Throwable {
+		TLObject first = node("first", _allowed);
+		TLObject second = node("second", _denied);
+		first.tUpdateByName("next", second);
+		second.tUpdateByName("next", first);
+		display(() -> row(region("first", second), region("first", first)));
+
+		for (TLObject source : list(first, second)) {
+			_drops.clear();
+			FlowChartDropAction action =
+				(FlowChartDropAction) drop(region(1), dndData(source, _vetoed));
+
+			rebuild();
+			replay(action);
+			assertSame(region(1), _drops.get(0).region());
+			TLObject actual = (TLObject) replayedDragSource();
+			assertSameValues(source, actual);
+			TLObject next = (TLObject) actual.tValueByName("next");
+			assertSameValues((TLObject) source.tValueByName("next"), next);
+			assertSame(actual, next.tValueByName("next"));
 		}
 	}
 

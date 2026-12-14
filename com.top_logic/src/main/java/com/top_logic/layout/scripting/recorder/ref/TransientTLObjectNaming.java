@@ -8,9 +8,11 @@ package com.top_logic.layout.scripting.recorder.ref;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.basic.col.TypedAnnotatable;
@@ -20,18 +22,22 @@ import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.util.Utils;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.action.ApplicationAssertions;
 import com.top_logic.model.StorageDetail;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TransientObject;
 import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.util.TLModelPartRef;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * {@link ModelNamingScheme} of transient {@link TLObject} values.
@@ -281,6 +287,87 @@ public class TransientTLObjectNaming extends AbstractGlobalModelNamingScheme<TLO
 	}
 
 	/**
+	 * Creates a {@link Name} that describes the given {@link TLObject} completely.
+	 * 
+	 * <p>
+	 * In contrast to {@link #forceBuildName(TLObject)}, which leaves out values that have no name,
+	 * the {@link #locateModel(ActionContext, Name) object located} with the resulting name has the
+	 * values of the given one. This also applies to the transient objects it refers to.
+	 * </p>
+	 * 
+	 * @param model
+	 *        A {@link TLObject#tTransient() transient} {@link TLObject} to create model name for.
+	 *        Must not be <code>null</code>.
+	 * @return Model name for the given transient {@link TLObject}.
+	 * @throws TopLogicException
+	 *         If the object has a value that cannot be described, with the reason.
+	 */
+	public static Name buildCompleteName(TLObject model) throws TopLogicException {
+		checkType(model);
+		return inNamingScope(() -> {
+			Name result = forceBuildName(model).getElseError();
+			context().get(BUILT_NAMES)
+				.forEach((described, name) -> checkComplete((TLObject) described, name));
+			return result;
+		});
+	}
+
+	private static void checkType(TLObject model) throws TopLogicException {
+		TLStructuredType type = model.tType();
+		if (!isResolvable(type)) {
+			throw new TopLogicException(
+				I18NConstants.ERROR_TYPE_NOT_RESOLVABLE__OBJECT_TYPE.fill(label(model), label(type)));
+		}
+	}
+
+	private static boolean isResolvable(TLStructuredType type) {
+		if (!(type instanceof TLClass)) {
+			return false;
+		}
+		try {
+			return type.equals(TLModelPartRef.ref(type).resolveClass());
+		} catch (ConfigurationException | RuntimeException ex) {
+			// For example a class that is only known to the object.
+			return false;
+		}
+	}
+
+	private static void checkComplete(TLObject model, Name name) throws TopLogicException {
+		checkType(model);
+		for (TLStructuredTypePart part : model.tType().getAllParts()) {
+			if (part.getStorageImplementation().isReadOnly()) {
+				checkReferers(model, part);
+			} else if (!name.getAttributes().containsKey(part.getName())) {
+				Object value = model.tValue(part);
+				if (!Utils.isEmpty(value)) {
+					throw new TopLogicException(I18NConstants.ERROR_VALUE_WITHOUT_NAME__OBJECT_ATTRIBUTE_VALUE
+						.fill(label(model), label(part), label(value)));
+				}
+			}
+		}
+	}
+
+	/**
+	 * Checks that the value of a reverse reference results from the described objects.
+	 */
+	private static void checkReferers(TLObject model, TLStructuredTypePart part) throws TopLogicException {
+		if (!(part instanceof TLReference reference) || !reference.isBackwards()) {
+			return;
+		}
+		Map<Object, Name> described = context().get(BUILT_NAMES);
+		for (Object referer : CollectionUtil.asCollection(model.tValue(part))) {
+			if (!described.containsKey(referer)) {
+				throw new TopLogicException(I18NConstants.ERROR_REFERER_NOT_DESCRIBED__OBJECT_ATTRIBUTE_REFERER
+					.fill(label(model), label(part), label(referer)));
+			}
+		}
+	}
+
+	private static String label(Object object) {
+		return MetaLabelProvider.INSTANCE.getLabel(object);
+	}
+
+	/**
 	 * Executes the given computation in a scope in which all names created by
 	 * {@link #forceBuildName(TLObject)} share their identifiers.
 	 * 
@@ -304,7 +391,7 @@ public class TransientTLObjectNaming extends AbstractGlobalModelNamingScheme<TLO
 		if (context.isSet(BUILT_NAMES)) {
 			return computation.get();
 		}
-		context.set(BUILT_NAMES, new HashMap<>());
+		context.set(BUILT_NAMES, new LinkedHashMap<>());
 		try {
 			return computation.get();
 		} finally {

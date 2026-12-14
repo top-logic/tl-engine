@@ -50,6 +50,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_DRAG_SOURCE_WITHOUT_NAME__MODEL;
 
+	/**
+	 * @en The drop cannot be recorded, because the model "{0}" of the drag source cannot be
+	 *     described: {1}
+	 */
+	public static ResKey2 ERROR_DRAG_SOURCE_NOT_DESCRIBABLE__MODEL_REASON;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

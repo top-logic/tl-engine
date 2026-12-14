@@ -60,7 +60,7 @@ public interface TreeConnectionOperations extends Drawable {
 		double fromY = parent.getLogicalY();
 		double barX = orientation.main(self().getBarPosition());
 		double scale = actualThickness() / 2;
-		double childX = child.getLogicalX() - inset(child.getSymbol()) * scale;
+		double childX = child.getLogicalX() - symbolLength(child);
 		double childY = child.getLogicalY();
 
 		out.beginPath();
@@ -153,6 +153,26 @@ public interface TreeConnectionOperations extends Drawable {
 				return -height / 2;
 		}
 		throw new IllegalArgumentException("No such position: " + offsetPosition);
+	}
+
+	/**
+	 * The length of the drawn symbol of the given connector in front of the anchor, measured along
+	 * the line.
+	 *
+	 * <p>
+	 * At least {@link #symbolLength(TreeConnector)}; longer, if the line is drawn into the symbol.
+	 * </p>
+	 */
+	default double symbolExtent(TreeConnector connector) {
+		return ConnectorSymbolRenderer.extent(connector.getSymbol(), 1) * (actualThickness() / 2);
+	}
+
+	/**
+	 * The length by which the line of this connection ends before the anchor of the given
+	 * connector, to leave space for the connector's symbol.
+	 */
+	default double symbolLength(TreeConnector connector) {
+		return inset(connector.getSymbol()) * (actualThickness() / 2);
 	}
 
 	/**

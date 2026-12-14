@@ -142,7 +142,8 @@ public interface TreeLayout extends com.top_logic.graphic.flow.data.FloatingLayo
 	 * Gap between nodes in a tree column if they belong to the same parent, across the
 	 * {@link #getDirection()} of the tree: vertical for {@link DiagramDirection#LTR} and
 	 * {@link DiagramDirection#RTL}, horizontal for {@link DiagramDirection#TOPDOWN} and
-	 * {@link DiagramDirection#BOTTOMUP}.
+	 * {@link DiagramDirection#BOTTOMUP}. The {@link TreeConnection#getDecorations()} of the connection
+	 * to a node count as a part of the node.
 	 */
 	double getSibblingGapY();
 

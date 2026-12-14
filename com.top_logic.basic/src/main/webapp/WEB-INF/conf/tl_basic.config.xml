@@ -31,8 +31,8 @@
 			<instance class="com.top_logic.basic.credential.SecretStoreService">
 				<store class="com.top_logic.basic.credential.ChainSecretStore">
 					<stores>
-						<env-store/>
-						<directory-store directory="%SECRETS_DIR%"/>
+						<env-store id="env"/>
+						<directory-store id="directory" directory="%SECRETS_DIR%"/>
 					</stores>
 				</store>
 			</instance>

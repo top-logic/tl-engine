@@ -26,6 +26,8 @@ import com.top_logic.basic.config.annotation.Subtypes;
 import com.top_logic.basic.config.annotation.Subtypes.Subtype;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.credential.NeededFor;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 
@@ -189,6 +191,7 @@ public abstract class AbstractConfiguredConnectionPoolBase extends AbstractConne
 			 */
 			@Name(VALUE)
 			@Format(SecretSourceFormat.class)
+			@NeededFor(SecretPhase.STARTUP)
 			PolymorphicConfiguration<? extends SecretSource> getValue();
 
 			/**

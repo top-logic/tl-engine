@@ -5,11 +5,11 @@ order: 82
 
 # The policy editor
 
-The [tool access policy](doc:ai/security/tool-access-configuration) is configuration, and it can be written in the running application in two places: the raw service editor, and the *Agent security* view of the administration, which is the recommended one. Both store exactly the XML the configuration articles describe: a policy written by hand parses unchanged, and opening an editor and applying changes nothing.
+The [tool access policy](doc:ai/security/tool-access-configuration) is configuration, and it can be written in the running application in two places: the configuration of the service `AiToolAccessService` in the administration of both UIs, and the *Agent security* view in the administration of the classic UI, which is the recommended one there. Both refuse a policy that would stop the next application start, and both store exactly the XML the configuration articles describe: a policy written by hand parses unchanged, and opening an editor and applying changes nothing.
 
 ## The service editor
 
-*Administration → Development → Service Editor → AiToolAccessService* renders the stored format directly. The names a policy refers to are **selection lists**, not text fields:
+*Administration → Development → Service Editor → AiToolAccessService* in the classic UI and *Administration → System → Services → AiToolAccessService* in the React UI render the stored format directly. The names a policy refers to are **selection lists**, not text fields:
 
 | Field | In the editor |
 |---|---|
@@ -76,11 +76,17 @@ The role search and the row filter (only restricted, only not named) narrow the 
 
 Above the matrix, the tab lists what this policy does that its author probably did not mean - one sentence per combination, computed from the whole policy: `script` without `data.write` (and with it), `data.read` together with `egress`, `agent.authoring` at all, a role with data capabilities and no model access rights, a limit for unattended runs that carries `script`, and an entry for a role the framework only uses internally. These never block anything.
 
-**Apply checks before it saves.** It refuses everything that would stop the next application start, with the sentence the start would log: a role that does not exist, a name the application does not have, an entry that names neither a group nor a tool, and a missing limit for unattended runs. Nothing that can be saved here can take down the next start. *Discard* throws the unsaved changes away.
+**Apply checks before it saves.** It refuses everything that would stop the next application start, with the sentence the start would log, and lists the reasons above the matrix: a role that does not exist, a name the application does not have, an entry that names neither a group nor a tool, and a missing limit for unattended runs. The service editor refuses the same policies with the same sentences when it saves. *Discard* throws the unsaved changes away.
 
-**Applying is not yet enforcing.** A successful apply writes `WEB-INF/autoconf/com.top_logic.ai.core.security.AiToolAccessService.config.xml` and reloads the application configuration - the same file, with the same `config:override="true"`, that the raw service editor writes. The running service applies the policy of its last start until it is restarted, so the tab shows a banner saying so and a *Restart the service now* button next to it.
+**Applying is not yet enforcing.** A successful apply writes `WEB-INF/autoconf/com.top_logic.ai.core.security.AiToolAccessService.config.xml` and reloads the application configuration - the same file, in the same form, that the service editor writes. The running service applies the policy of its last start until it is restarted, so the tab shows a banner saying so and a *Restart the service now* button next to it.
 
-> ⚠️ **What is saved overwrites the whole policy of the configuration files.** The written file replaces - not extends - the `<tool-access>`, `<baseline>`, `<background-allowlist>` and `<tool-groups>` of every other configuration file, an aspect's included. From then on, editing those files has no effect until the written one is deleted. The confirmation of the apply says so; it is how the engine's service editor behaves.
+**What is saved are the changes compared to the configuration files**, not a copy of the policy. Whatever was not changed in the application keeps following the files, also when they change later on:
+
+- `<tool-access>`, `<tool-groups>` and the roles of `<agent-access>`, `<model-access>` and `<mcp-access>` are stored entry by entry. A role or group the application did not touch follows the files, and one added to a file later appears. A role or group removed in the application stays removed, also when a file still lists it.
+- Within an entry, only the changed settings are stored. A single value - the `default` of a section, the `tools` of a `<group>` - is stored as a whole.
+- The lists of `<grant>` and `<deny>` have no key to compare their entries by, so a changed list is stored as a whole: those of a role (its `<grants>` and its `<denies>` separately), of `<baseline>` and of `<background-allowlist>`. From then on, an entry added to or removed from that list in a file has no effect.
+
+To follow the files again in everything, remove the configuration stored in the application: in the service configuration of `AiToolAccessService`, or by deleting the written file.
 
 **Group assignments** is the one place `<tool-groups>` is edited: one row per capability group, with the tools in it and a *Remove* action; *Add an assignment* starts another one. A group that already has a row is not offered to a second one. Removing the last tool of a row removes the row, because an entry naming no tool assigns nothing and would be refused. After an apply, the catalog's *Group source* reports the change. The basic permissions and the limit for unattended runs accept **single tools** next to whole capability groups, because the stored format uses the same `<grant>` entry there as in a role.
 

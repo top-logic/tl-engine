@@ -96,7 +96,7 @@ public class TestPolicyEditSession extends TestCase {
 	public void testResetForgetsTheHistory() {
 		PolicyEditSession session = session();
 		session.edit(() -> matrix(session).setRowState(ROLE, RowState.NAMED));
-		session.setRefusals(List.of(I18NConstants.REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED));
+		session.setRefusals(List.of(com.top_logic.ai.core.security.I18NConstants.REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED));
 
 		session.reset(draft());
 

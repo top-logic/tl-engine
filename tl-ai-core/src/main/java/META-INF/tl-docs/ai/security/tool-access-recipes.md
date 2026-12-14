@@ -121,12 +121,11 @@ The element is a sibling of `<tool-access>` in the policy. It is a **ceiling**, 
 
 **`script` on this list does not admit writes.** Making a change with `changeData` needs `data.write`, and the ceiling applies to that capability exactly as to a tool - so a list carrying `script` without `data.write` lets an unattended run *try* a change in a dry run and refuses to let it persist, administrators included.
 
-**The allowlist has to be declared.** As soon as `<tool-access>` names a role, a policy with no `<background-allowlist>` element is a configuration error and the application refuses to start - and the policy editor refuses to save it:
+**The allowlist has to be declared.** As soon as `<tool-access>` names a role, a policy with no `<background-allowlist>` element is a configuration error and the application refuses to start - and neither the policy editor nor the service configuration saves it. The log of the refused start says:
 
 ```
-The agent tool access policy names roles but declares no <background-allowlist>. Unattended
-agent runs approve every tool call themselves, so the allowlist is what bounds them and it has
-to be stated. Write <background-allowlist> with the groups such runs may use, or
+No limit is stated for runs where nobody can confirm a call. A policy that names roles has to
+state one. Write <background-allowlist> with the groups such runs may use, or
 <background-allowlist/> to forbid them every tool, or <background-allowlist all="true"/> to
 accept unattended runs bounded only by the acting user's grants.
 ```

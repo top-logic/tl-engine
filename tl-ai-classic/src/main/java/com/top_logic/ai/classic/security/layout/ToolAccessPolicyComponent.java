@@ -1260,16 +1260,15 @@ public class ToolAccessPolicyComponent extends FormComponent {
 	 * Checks the draft and, if nothing would stop the next start, writes it.
 	 *
 	 * <p>
-	 * The refusal is the whole point: the raw editor accepts a policy that makes the next application
-	 * start fail, hours later and for somebody else.
+	 * Storing a policy refuses the same problems. Asking for them first lets the view list them above
+	 * the matrix and keep the draft for correcting it.
 	 * </p>
 	 *
 	 * @return Always successful; a refused policy leaves the reasons in the view.
 	 */
 	public HandlerResult applyPolicy() {
 		PolicyEditSession session = session();
-		List<ResKey> refusals =
-			PolicyChecks.refusals(session.draft().config(), ToolAccessPolicyComponent::roleExists);
+		List<ResKey> refusals = AiToolAccessService.refusals(session.draft().config());
 		if (!refusals.isEmpty()) {
 			session.setRefusals(refusals);
 			_shownRevision = session.revision();
@@ -1296,10 +1295,6 @@ public class ToolAccessPolicyComponent extends FormComponent {
 		session().reset(PolicyDraft.ofSavedPolicy());
 		InfoService.showInfo(I18NConstants.RESTART_DONE);
 		return rebuild();
-	}
-
-	static boolean roleExists(String roleName) {
-		return BoundedRole.getRoleByName(PersistencyLayer.getKnowledgeBase(), roleName) != null;
 	}
 
 	// ------------------------------------------------------- group assignments

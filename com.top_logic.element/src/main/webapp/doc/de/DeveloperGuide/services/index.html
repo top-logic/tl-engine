@@ -108,4 +108,25 @@ public class MinimalService extends ConfiguredManagedClass&lt;MinimalService.Con
 	&lt;/services&gt;
 &lt;/application&gt;
 </code></pre>
+<h2>Prüfen einer bearbeiteten Konfiguration</h2>
+<p>Eine Konfiguration, die in der laufenden Anwendung bearbeitet wird, wirkt erst mit dem nächsten Start des Service. Ein Service, der mit bestimmten Konfigurationen den Start verweigert, sollte diese daher schon beim Speichern ablehnen:</p>
+<ul>
+<li>Was sich allein aus der Konfiguration entscheiden lässt, wird als <code class="hljs inlineCode">@Constraint</code> an der Konfigurationseigenschaft annotiert. Constraints werden auch beim Start der Anwendung geprüft, bevor andere Services verfügbar sind.</li>
+<li>Was von der laufenden Anwendung abhängt, z.B. ob eine konfigurierte Rolle oder ein konfigurierter Typ existiert, prüft die Deskriptor-Klasse des Service. Hierfür implementiert sie das Interface <code class="hljs inlineCode">com.top_logic.util.autoconf.ServiceConfigurationCheck</code> und liefert für jedes Problem eine internationalisierte Meldung. Gibt es Probleme, wird die Konfiguration nicht gespeichert, und die Meldungen werden angezeigt.</li>
+</ul>
+<pre><code class="language-java">public static class Module extends TypedRuntimeModule&lt;MinimalService&gt; implements ServiceConfigurationCheck {
+
+	...
+
+	@Override
+	public List&lt;ResKey&gt; getConfigurationProblems(ServiceConfiguration&lt;?&gt; config) {
+		// Example for a configuration option holding the name of a role.
+		String role = ((Config&lt;?&gt;) config).getRole();
+		if (PersistencyLayer.Module.INSTANCE.isActive() &amp;&amp; BoundedRole.getRoleByName(role) == null) {
+			return List.of(I18NConstants.ERROR_UNKNOWN_ROLE__NAME.fill(role));
+		}
+		return List.of();
+	}
+}</code></pre>
+<p>Die Prüfung wird auch aufgerufen, wenn der Service gestoppt ist. Eine Prüfung, die einen anderen, nicht laufenden Service benötigt, muss übersprungen werden. Der Service selbst führt dieselben Prüfungen in <code class="hljs inlineCode">startUp()</code> durch, da eine Konfigurationsdatei auch außerhalb der Anwendung geändert werden kann.</p>
 <p></p>

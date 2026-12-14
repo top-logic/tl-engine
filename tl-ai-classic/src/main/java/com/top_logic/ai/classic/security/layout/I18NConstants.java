@@ -469,75 +469,6 @@ public class I18NConstants extends I18NConstantsBase {
 
 
 	/**
-	 * Refusal: the policy names a role the application does not have.
-	 *
-	 * @en The role {0} does not exist. The next application start would be refused.
-	 * @de Die Rolle {0} existiert nicht. Der nächste Anwendungsstart würde abgewiesen.
-	 */
-	public static ResKey1 REFUSE_UNKNOWN_ROLE__ROLE;
-
-	/**
-	 * Refusal: an entry names neither a capability group nor tools.
-	 *
-	 * @en {0}, entry {1} names nothing. An entry names either a whole capability or single tools.
-	 * @de {0}, Eintrag {1} benennt nichts. Ein Eintrag nennt entweder eine ganze Tool-Gruppe oder einzelne
-	 *     Tools.
-	 */
-	public static ResKey2 REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION;
-
-	/**
-	 * Refusal: an entry names a capability group and tools at once.
-	 *
-	 * @en {0}, entry {1} names a capability and single tools at once. An entry names exactly one of the
-	 *     two.
-	 * @de {0}, Eintrag {1} benennt eine Tool-Gruppe und einzelne Tools zugleich. Ein Eintrag nennt genau
-	 *     eines von beiden.
-	 */
-	public static ResKey2 REFUSE_ENTRY_NAMES_BOTH__WHERE_POSITION;
-
-	/**
-	 * Refusal: the policy names roles and says nothing about unattended runs.
-	 *
-	 * @en No limit is stated for runs where nobody can confirm a call. A policy that names roles has to
-	 *     state one.
-	 * @de Für Läufe, in denen niemand einen Aufruf bestätigen kann, ist keine Obergrenze festgelegt. Eine
-	 *     Richtlinie, die Rollen nennt, muss eine festlegen.
-	 */
-	public static ResKey REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED;
-
-	/**
-	 * Names the baseline inside a message about one of its entries.
-	 *
-	 * @en Basic permissions
-	 * @de Grundberechtigungen
-	 */
-	public static ResKey WHERE_BASELINE;
-
-	/**
-	 * Names the background limit inside a message about one of its entries.
-	 *
-	 * @en Background allow list
-	 * @de Hintergrund-Zulassungsliste
-	 */
-	public static ResKey WHERE_BACKGROUND_ALLOWLIST;
-
-	/**
-	 * Names a role's permissions inside a message about one of its entries.
-	 *
-	 * @en Role {0}, permissions
-	 * @de Rolle {0}, Berechtigungen
-	 */
-	public static ResKey1 WHERE_ROLE_GRANTS__ROLE;
-
-	/**
-	 * Names a role's refusals inside a message about one of its entries.
-	 *
-	 * @en Role {0}, refusals
-	 * @de Rolle {0}, Verbote
-	 */
-	public static ResKey1 WHERE_ROLE_DENIES__ROLE;
-
-	/**
 	 * Warning: a role may run TL-Script and change data, which together express every change.
 	 *
 	 * @en Role {0} may run TL-Script and change data: every data change is expressible as a script.
@@ -712,12 +643,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey DIRTY_UNSAVED;
 
 	/**
-	 * The confirmation of a successful apply, which also says what was overwritten.
+	 * The confirmation of a successful apply, which also says what was stored.
 	 *
-	 * @en Policy checked and saved. It overwrites the whole tool access policy of the configuration
-	 *     files and takes effect when the service is restarted.
-	 * @de Richtlinie geprüft und gespeichert. Sie überschreibt die gesamte Richtlinie der
-	 *     Konfigurationsdateien und wird mit dem Neustart des Dienstes wirksam.
+	 * @en Policy checked and saved, as changes compared to the configuration files. It takes effect
+	 *     when the service is restarted.
+	 * @de Richtlinie geprüft und gespeichert, als Änderungen gegenüber den Konfigurationsdateien. Sie
+	 *     wird mit dem Neustart des Dienstes wirksam.
 	 */
 	public static ResKey APPLY_SAVED;
 
@@ -1316,14 +1247,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 SECTION_COUNT__COUNT;
 
 
-
-	/**
-	 * Refusal of a policy naming an agent, a model or an MCP server the application does not have.
-	 *
-	 * @en {0} does not exist. The next start would be refused over it.
-	 * @de {0} gibt es nicht. Der nächste Start würde deswegen abgelehnt.
-	 */
-	public static ResKey1 REFUSE_UNKNOWN_NAME__NAME;
 
 
 

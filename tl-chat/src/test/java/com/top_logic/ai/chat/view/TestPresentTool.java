@@ -46,8 +46,11 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.impl.TransientModelFactory;
+import com.top_logic.model.search.expr.config.operations.TransientModuleFunctions;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
@@ -554,6 +557,49 @@ public class TestPresentTool extends BasicTestCase {
 	}
 
 	/**
+	 * Objects of a class of a transient module (see {@link TransientModuleFunctions}), which no name
+	 * resolves in the application model, are shown as a table whose columns are the attributes of
+	 * the class.
+	 */
+	public void testThePaneShowsObjectsOfATransientModule() throws Exception {
+		withWindow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "transientWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		DefaultViewContext view = new DefaultViewContext(react);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPane pane = new PresentationPane(view, input, new ReactControl(react, null, "TLTest"), () -> {
+			// Nothing to tell a browser.
+		});
+		try {
+			TLModule module = TransientModuleFunctions.module("<module name=\"tmp.figures\">"
+				+ "<class name=\"Figure\"><attributes>"
+				+ "<property name=\"figureName\" type=\"tl.core:String\"/>"
+				+ "<property name=\"figureNumber\" type=\"tl.core:Double\"/>"
+				+ "</attributes></class></module>");
+			TLClass type = (TLClass) module.getType("Figure");
+			assertFalse(PresentationPane.isApplicationType(type));
+			List<TLObject> rows = new ArrayList<>();
+			for (int n = 1; n <= 3; n++) {
+				TLObject row = TransientModelFactory.createTransientObject(type);
+				row.tUpdateByName("figureName", "Entry " + n);
+				row.tUpdateByName("figureNumber", Double.valueOf(n * 1.5));
+				rows.add(row);
+			}
+			input.set(rows);
+
+			List<Map<String, Object>> steps = pane.state();
+			assertEquals("The table of a transient module's class is built.", 1, steps.size());
+			assertEquals("table", steps.get(0).get("kind"));
+			String table = ((ReactControl) steps.get(0).get("control")).stateAsJSON();
+			assertTrue("No column for the first attribute: " + table, table.contains("figureName"));
+			assertTrue("No column for the second attribute: " + table, table.contains("figureNumber"));
+		} finally {
+			pane.dispose();
+		}
+	}
+
+	/**
 	 * The {@code <presentation-pane>} shows the steps of its channel; its back button returns to the
 	 * step below and writes its value back, its close button empties the channel and the pane.
 	 */
@@ -790,6 +836,57 @@ public class TestPresentTool extends BasicTestCase {
 			List<?> columns = PresentationPane.treeColumns(null, List.of(first, user)).getColumns();
 			assertEquals(1, columns.size());
 			assertEquals("label", ((ComputedColumn.Config) columns.get(0)).getName());
+		} finally {
+			pane.dispose();
+		}
+	}
+
+	/**
+	 * The pane shows a tree table whose levels are classes of a transient module, which no name
+	 * resolves in the application model: the agent names them in 'types', and the rows below an
+	 * object follow a reference between them.
+	 */
+	public void testThePaneShowsATreeTableOfATransientModule() throws Exception {
+		withWindow();
+		allow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "paneTransientTreeWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPane pane = new PresentationPane(new DefaultViewContext(react), input,
+			new ReactControl(react, null, "TLTest"), () -> {
+				// Nothing to tell a browser.
+			});
+		try {
+			String query = "{m = instantiateModule('<module name=\"tmp.report\">"
+				+ "<class name=\"Month\"><attributes><property name=\"monthName\" type=\"tl.core:String\"/>"
+				+ "<reference name=\"entries\" type=\"Entry\" multiple=\"true\" ordered=\"true\"/>"
+				+ "</attributes></class>"
+				+ "<class name=\"Entry\"><attributes><property name=\"entryAmount\" type=\"tl.core:Double\"/>"
+				+ "</attributes></class></module>'); "
+				+ "t = $m.get(`tl.model:TLModule#types`).indexBy(x -> $x.get(`tl.model:TLType#name`)); "
+				+ "list('2026-06', '2026-07').map(n -> {o = new($t['Month'], transient: true); "
+				+ "$o.set($t['Month'].attribute('monthName'), $n); "
+				+ "$o.set($t['Month'].attribute('entries'), list(1, 2).map(i -> {"
+				+ "e = new($t['Entry'], transient: true); $e.set($t['Entry'].attribute('entryAmount'), $i * 1.5); $e;}));"
+				+ " $o;})}";
+			assertSays("a tree table of 2 top-level objects", _tool.present(query, null, PresentAs.TREE_TABLE, null,
+				"o -> $o.get($o.type().attribute('entries'))", List.of("tmp.report:Month", "tmp.report:Entry"), null,
+				"", context(ModelSecurity.UNCHECKED)));
+			Presentation presented = (Presentation) _channel.get();
+			assertFalse(presented.types().stream().anyMatch(PresentationPane::isApplicationType));
+			input.set(presented);
+
+			List<Map<String, Object>> steps = pane.state();
+			assertEquals(1, steps.size());
+			assertEquals("tree_table", steps.get(0).get("kind"));
+			assertNotNull(((ReactControl) steps.get(0).get("control")).stateAsJSON());
+
+			PaneTreeChildren children = new PaneTreeChildren();
+			InputValues inputs = InputValues.of(List.of(PaneTreeChildren.PRESENTATION), new Object[] { presented });
+			List<?> entries = (List<?>) children.apply(inputs, presented.objects().get(0));
+			assertEquals(2, entries.size());
+			assertEquals("Entry", ((TLObject) entries.get(0)).tType().getName());
 		} finally {
 			pane.dispose();
 		}

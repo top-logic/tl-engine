@@ -23,7 +23,7 @@ derselbe Wert.
 |---|---|
 | `activate` | Klick auf eine Kachel mit Aktion (nicht auf bedienbaren Inhalt, nicht am Ende einer Textmarkierung); Enter oder Leertaste am Knopf `tl-activatable__action`. Nicht im Bearbeiten, nicht bei `disabled` |
 | `hide` | der Ausblenden-Knopf im Bearbeiten |
-| `reorder` | Ziehen einer Kachel im Bearbeiten; Alt+Pfeil links, rechts an der fokussierten Kachel (`useListReorder`, `axis: 'horizontal'`) |
+| `reorder` | Ziehen einer Kachel im Bearbeiten; Alt+Pfeiltaste an der fokussierten Kachel (`useListReorder`, `axis: 'horizontal'`, `wraps`) |
 
 ## Tastatur
 
@@ -31,7 +31,7 @@ derselbe Wert.
 |---|---|
 | `Tab` | je Kachel mit Aktion ihr Knopf (außer Sicht, der Ring liegt an der Kachel); im Bearbeiten jede Kachel und ihr Ausblenden-Knopf |
 | `Enter`, Leertaste am Knopf der Kachel | führt die Aktion aus (`activate`) |
-| Alt+Pfeil links, rechts an einer Kachel im Bearbeiten | schiebt sie eine Stelle früher bzw. später (`reorder`); die Ansage nennt die neue Position („Position n von m“), der Fokus bleibt an der Kachel |
+| Alt+Pfeil links, hoch bzw. rechts, runter an einer Kachel im Bearbeiten | schiebt sie eine Stelle früher bzw. später (`reorder`); die Ansage nennt die neue Position („Position n von m“), der Fokus bleibt an der Kachel |
 
 ## Semantik
 

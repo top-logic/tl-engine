@@ -1,10 +1,8 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, CMD_VALUE_CHANGED, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useFocusAfterRemove, usePart, OptionValues, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
+import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useFocusAfterRemove, usePart, OptionValues, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
   isCompositionKey } from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole } from 'tl-react-bridge';
 import {
   ARG_OPTION,
-  ARG_TEXT,
-  CMD_ENTER_TEXT,
   CMD_GOTO,
   OptionLabel,
 } from './selectOptions';
@@ -238,7 +236,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const sendCommand = useTLCommand();
 
   // Server state
-  const value = (state.value ?? []) as OptionDescriptor[];
+  const { value, current, choose, move, enterText } = useChoiceValue();
   const multiSelect = state.multiSelect === true;
   const customOrder = state.customOrder === true;
   const disabled = state.disabled === true;
@@ -289,11 +287,6 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const searchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const listChipsRef = useRef<HTMLDivElement>(null);
-
-  // Tracks the latest selection to avoid stale closures when the user
-  // selects multiple options faster than the SSE round-trip.
-  const valueRef = useRef(value);
-  valueRef.current = value;
 
   // Type-ahead in a list without a search field. A prefix typed before the options have arrived
   // waits for them in pendingPrefixRef.
@@ -369,29 +362,18 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [isOpen, optionsLoaded, freeEntry, value]);
 
-  // A chip vanishes with its focused remove button once the server has dropped its value: the focus
-  // goes to the neighbour (same place, else the one before), see chipFocusTargets; without any to the
-  // field.
+  // A chip vanishes with its focused remove button: the focus goes to the neighbour (same place, else
+  // the one before), see chipFocusTargets; without any to the field.
   const noteRemoval = useFocusAfterRemove(
     value,
     () => chipFocusTargets(chipsInList ? listChipsRef.current : containerRef.current, VALUE_CHIP_ATTR),
     () => containerRef.current,
   );
 
-  /** Sends the given text as a free entry; a blank one is not sent. */
-  const sendText = useCallback(
-    (text: string) => {
-      const entered = text.trim();
-      if (entered === '') return;
-      sendCommand(CMD_ENTER_TEXT, { [ARG_TEXT]: entered });
-    },
-    [sendCommand]
-  );
-
   // Close the dropdown on a press outside the control and its (portalled) list, taking the text of a
   // free entry.
   useCloseOnOutsidePress(isOpen, [containerRef, dropdownRef], () => {
-    if (freeEntry) sendText(searchTerm);
+    if (freeEntry) enterText(searchTerm);
     setIsOpen(false);
     setSearchTerm('');
   });
@@ -428,39 +410,20 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   const selectOption = useCallback(
     (optionValue: string) => {
-      let newValue: OptionDescriptor[];
+      const opt = allOptions.find((o) => o.value === optionValue);
+      if (!opt) return;
       if (multiSelect) {
-        const opt = allOptions.find((o) => o.value === optionValue);
-        if (opt) {
-          newValue = [...valueRef.current, opt];
-        } else {
-          return;
-        }
-      } else {
-        if (valueRef.current.length === 1 && valueRef.current[0].value === optionValue) {
-          // The chosen option again: nothing changes.
-          closeDropdown();
-          return;
-        }
-        const opt = allOptions.find((o) => o.value === optionValue);
-        if (opt) {
-          newValue = [opt];
-        } else {
-          return;
-        }
-      }
-
-      valueRef.current = newValue;
-      sendCommand(CMD_VALUE_CHANGED, { value: newValue.map((v) => v.value) });
-
-      if (!multiSelect) {
-        closeDropdown();
-      } else {
+        choose([...current(), opt]);
         setSearchTerm('');
         setHighlightedIndex(-1);
+        return;
       }
+      if (current()[0]?.value !== optionValue) {
+        choose([opt]);
+      }
+      closeDropdown();
     },
-    [multiSelect, allOptions, sendCommand, closeDropdown]
+    [multiSelect, allOptions, choose, current, closeDropdown]
   );
 
   /**
@@ -468,23 +431,21 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
    * keeps it open for the next entry, with the search cleared.
    */
   const takeText = useCallback(() => {
-    sendText(searchTerm);
+    enterText(searchTerm);
     if (!multiSelect) {
       closeDropdown();
     } else {
       setSearchTerm('');
       setHighlightedIndex(-1);
     }
-  }, [sendText, searchTerm, multiSelect, closeDropdown]);
+  }, [enterText, searchTerm, multiSelect, closeDropdown]);
 
   const removeOption = useCallback(
     (optionValue: string, removed: Element | null = null) => {
-      noteRemoval(valueRef.current.findIndex((v) => v.value === optionValue), removed);
-      const newValue = valueRef.current.filter((v) => v.value !== optionValue);
-      valueRef.current = newValue;
-      sendCommand(CMD_VALUE_CHANGED, { value: newValue.map((v) => v.value) });
+      noteRemoval(current().findIndex((v) => v.value === optionValue), removed);
+      choose(current().filter((v) => v.value !== optionValue));
     },
-    [sendCommand, noteRemoval]
+    [choose, current, noteRemoval]
   );
 
   // A click anywhere on the field toggles the list. Clicks inside the list bubble up here as well,
@@ -493,22 +454,22 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     (e: React.MouseEvent) => {
       if (!containerRef.current?.contains(e.target as Node)) return;
       if (isOpen) {
-        if (freeEntry) sendText(searchTerm);
+        if (freeEntry) enterText(searchTerm);
         closeDropdown();
       } else {
         openDropdown();
       }
     },
-    [isOpen, openDropdown, closeDropdown, freeEntry, sendText, searchTerm]
+    [isOpen, openDropdown, closeDropdown, freeEntry, enterText, searchTerm]
   );
 
   const clearAll = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      sendCommand(CMD_VALUE_CHANGED, { value: [] });
+      choose([]);
       closeDropdown();
     },
-    [sendCommand, closeDropdown]
+    [choose, closeDropdown]
   );
 
   /** Leads to the place the given option is displayed at. */
@@ -600,7 +561,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
               break;
             }
           }
-          if (freeEntry) sendText(searchTerm);
+          if (freeEntry) enterText(searchTerm);
           closeDropdown();
           // Let Tab propagate naturally for focus management.
           break;
@@ -627,7 +588,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       entryText,
       takeText,
       freeEntry,
-      sendText,
+      enterText,
       searchTerm,
       multiSelect,
       value,
@@ -652,12 +613,12 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
           ? e.target === buttons[0]
           : e.target === buttons[buttons.length - 1] && searchRef.current === null;
         if (leaves) {
-          if (freeEntry) sendText(searchTerm);
+          if (freeEntry) enterText(searchTerm);
           closeDropdown();
         }
       }
     },
-    [closeDropdown, freeEntry, sendText, searchTerm]
+    [closeDropdown, freeEntry, enterText, searchTerm]
   );
 
   const handleRetry = useCallback(
@@ -675,22 +636,11 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   // -- Reordering the chips: the common gesture (useListReorder), along the row of chips --
 
-  const moveChip = useCallback(
-    (from: number, to: number) => {
-      const reordered = [...valueRef.current];
-      const [moved] = reordered.splice(from, 1);
-      reordered.splice(to, 0, moved);
-      valueRef.current = reordered;
-      sendCommand(CMD_VALUE_CHANGED, { value: reordered.map((v) => v.value) });
-    },
-    [sendCommand]
-  );
-
-  // The chips are keyed by value: after Alt + arrow the hook gives the focus back to the moved chip's
-  // handle once the server's new order has arrived.
+  // The chips are keyed by value: after Alt + arrow the focus stays on the handle of the moved chip.
   const reorder = useListReorder({
     axis: 'horizontal',
-    onMove: moveChip,
+    wraps: true,
+    onMove: move,
     enabled: dragEnabled,
     count: value.length,
     labelOf: (i) => value[i]?.label ?? '',

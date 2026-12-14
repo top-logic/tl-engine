@@ -203,6 +203,7 @@ function createEventSource(url: string): void {
     const seq = Number(event.lastEventId);
     if (seq > _lastSeq) _lastSeq = seq;
     dispatchMessage(event.data);
+    releaseDelivered();
   };
 
   source.onerror = () => {
@@ -340,6 +341,7 @@ async function pollLoop(): Promise<void> {
         if (isPageLeaving()) return;
         dispatch(event);
       }
+      releaseDelivered();
     } catch (e) {
       reportUnreachable();
       backoff = Math.min(backoff ? backoff * 2 : MIN_RETRY_BACKOFF_MS, MAX_RETRY_BACKOFF_MS);
@@ -358,6 +360,29 @@ let _deliveryCheck: ReturnType<typeof setTimeout> | null = null;
  */
 export function lastEventSeq(): number {
   return _lastSeq;
+}
+
+/** Those waiting for an event to arrive, see {@link eventsDelivered}. */
+const _deliveryWaiters = new Set<{ seq: number; resolve: () => void }>();
+
+/**
+ * Waits until the event with the given number and all before it have been dispatched, so that the
+ * controls hold the state they bring. Resolves at once where they have been, and on a page that
+ * receives no events.
+ */
+export function eventsDelivered(seq: number): Promise<void> {
+  if (!_url || seq <= _lastSeq) return Promise.resolve();
+  return new Promise((resolve) => _deliveryWaiters.add({ seq, resolve }));
+}
+
+/** Resolves the waits of {@link eventsDelivered} for the events dispatched so far. */
+function releaseDelivered(): void {
+  for (const waiter of _deliveryWaiters) {
+    if (waiter.seq <= _lastSeq) {
+      _deliveryWaiters.delete(waiter);
+      waiter.resolve();
+    }
+  }
 }
 
 /** The highest event number a check has to see arrive, from the answers of commands. */

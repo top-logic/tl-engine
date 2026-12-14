@@ -47,8 +47,7 @@ import TextInputPart from './form/TextInputPart';
 import ProgressBarPart from './progress/ProgressBarPart';
 import ChipPart from './chip/ChipPart';
 import FieldValuePart from './form/FieldValuePart';
-import { ARG_TEXT, CMD_ENTER_TEXT } from './selectOptions';
-import { ANCHORED_OVERLAY_ATTR, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR } from 'tl-react-bridge';
+import { ARG_TEXT, CMD_ENTER_TEXT, ANCHORED_OVERLAY_ATTR, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR } from 'tl-react-bridge';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -446,12 +445,12 @@ describe('a multi select in little room', () => {
     expect(document.activeElement).toBe(search());
   });
 
-  it('moves a value with its handle in the list, which keeps the focus', async () => {
+  it.each(['ArrowRight', 'ArrowDown'])('moves a value with Alt + %s on its handle in the list, which keeps the focus', async (arrow) => {
     mountSelect({ ...COMPACT, customOrder: true });
     open();
     const handle = listChips()!.querySelector<HTMLElement>('.tl-select__drag-handle')!;
     act(() => handle.focus());
-    press('ArrowRight', { altKey: true });
+    press(arrow, { altKey: true });
     await settle();
     expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b', 'a'] } }]);
 

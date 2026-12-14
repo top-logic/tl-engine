@@ -152,7 +152,8 @@ public class TestReactValueListControl extends TestCase {
 		assertEquals("T2", list.valueOf(0));
 		assertEquals("T3", list.valueOf(1));
 		assertEquals("T1", list.valueOf(2));
-		assertControlsInPlace(before, list);
+		assertEquals("Each value keeps its control", List.of(before.get(1), before.get(2), before.get(0)),
+			list.elements());
 	}
 
 	/**
@@ -168,7 +169,8 @@ public class TestReactValueListControl extends TestCase {
 		assertEquals("T3", list.valueOf(0));
 		assertEquals("T1", list.valueOf(1));
 		assertEquals("T2", list.valueOf(2));
-		assertControlsInPlace(before, list);
+		assertEquals("Each value keeps its control", List.of(before.get(2), before.get(0), before.get(1)),
+			list.elements());
 	}
 
 	/**
@@ -195,7 +197,99 @@ public class TestReactValueListControl extends TestCase {
 		list.move(1, 1);
 
 		assertEquals(Arrays.asList("T1", "T2"), list.getFieldModel().getValue());
-		assertControlsInPlace(before, list);
+		assertEquals(before, list.elements());
+	}
+
+	/**
+	 * A command naming a value by its key reaches this value wherever it stands by then, and no
+	 * other one once the value is gone.
+	 */
+	public void testValueNamedByKey() {
+		ValueList list = list(Arrays.asList("T1", "T2", "T3", "T4"), ordered());
+		String key2 = list.key(1);
+		String key3 = list.key(2);
+
+		list.remove(0);
+		list.removeKey(key3);
+		assertEquals(Arrays.asList("T2", "T4"), list.getFieldModel().getValue());
+
+		list.removeKey(key3);
+		list.moveKey(key3, 0);
+		assertEquals("A value that is gone names no other one", Arrays.asList("T2", "T4"),
+			list.getFieldModel().getValue());
+
+		list.moveKey(key2, 1);
+		assertEquals(Arrays.asList("T4", "T2"), list.getFieldModel().getValue());
+	}
+
+	/**
+	 * A value keeps its key when the collection is changed from elsewhere, and the key of a value
+	 * that is gone names none of those that took its place.
+	 */
+	public void testKeysAfterExternalChange() {
+		ValueList list = list(Arrays.asList("T1", "T2"), FieldSpec.of(String.class, "Texts"));
+		String key1 = list.key(0);
+		String key2 = list.key(1);
+
+		list.getFieldModel().setValue(Arrays.asList("T0", "T2", "T3"));
+
+		assertEquals(key2, list.key(1));
+		list.removeKey(key1);
+		assertEquals(Arrays.asList("T0", "T2", "T3"), list.getFieldModel().getValue());
+		list.removeKey(key2);
+		assertEquals(Arrays.asList("T0", "T3"), list.getFieldModel().getValue());
+	}
+
+	/**
+	 * Of equal values, each has a key of its own, also after one of them has been moved or removed.
+	 */
+	public void testKeysOfEqualValues() {
+		ValueList list = list(Arrays.asList("T1", "T2", "T1", null, null), ordered());
+		String first = list.key(0);
+		String last = list.key(2);
+
+		list.moveKey(first, 3);
+		assertEquals(Arrays.asList("T2", "T1", null, "T1", null), list.getFieldModel().getValue());
+		assertEquals(last, list.key(1));
+		assertEquals(first, list.key(3));
+
+		list.removeKey(last);
+		list.removeKey(first);
+		assertEquals(Arrays.asList("T2", null, null), list.getFieldModel().getValue());
+	}
+
+	/**
+	 * A value typed into the control of a value reaches it, though another one was removed before.
+	 */
+	public void testTypingAfterRemoval() {
+		ValueList list = list(Arrays.asList("T1", "T2", "T3"), FieldSpec.of(String.class, "Texts"));
+		ReactControl second = list.elements().get(1);
+
+		list.remove(0);
+		second.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of(FieldValueArguments.VALUE, "X"));
+
+		assertEquals(Arrays.asList("X", "T3"), list.getFieldModel().getValue());
+	}
+
+	/**
+	 * A key holds only for the control that issued it, so a recorded step names the value by its
+	 * position.
+	 */
+	public void testRecordedByPosition() {
+		ValueList list = list(Arrays.asList("T1", "T2", "T3"), ordered());
+
+		RemoveElementArguments removal = (RemoveElementArguments) list.recordCommand(
+			ReactValueListControl.CMD_REMOVE_ELEMENT, Map.of(RemoveElementArguments.KEY, list.key(1))).command();
+		assertNull(removal.getKey());
+		assertEquals(1, removal.getIndex());
+
+		MoveElementArguments move = (MoveElementArguments) list.recordCommand(
+			ReactValueListControl.CMD_MOVE_ELEMENT, Map.of(
+				MoveElementArguments.KEY, list.key(2), MoveElementArguments.TARGET_INDEX, Integer.valueOf(0)))
+			.command();
+		assertNull(move.getKey());
+		assertEquals(2, move.getIndex());
+		assertEquals(0, move.getTargetIndex());
 	}
 
 	/**
@@ -651,14 +745,6 @@ public class TestReactValueListControl extends TestCase {
 		return FieldSpec.of(String.class, "Texts").setOrdered(true);
 	}
 
-	private static void assertControlsInPlace(List<ReactControl> before, ValueList list) {
-		assertEquals("Arranging the values creates no control", before.size(), list.elements().size());
-		for (int n = 0; n < before.size(); n++) {
-			assertSame("The control at position " + n + " stays where it is", before.get(n),
-				list.elements().get(n));
-		}
-	}
-
 	private static ValueList list(Object value, FieldSpec spec) {
 		return list(new AbstractFieldModel(value), spec);
 	}
@@ -739,13 +825,29 @@ public class TestReactValueListControl extends TestCase {
 			executeClientCommand(CMD_ADD_ELEMENT, Map.of());
 		}
 
-		/** Drops the value at the given position, as the client's remove button does. */
+		/** Drops the value at the given position, as a recorded step does. */
 		void remove(int index) {
 			executeClientCommand(CMD_REMOVE_ELEMENT,
 				Map.of(RemoveElementArguments.INDEX, Integer.valueOf(index)));
 		}
 
-		/** Moves the value at the given position to the given one, as the client's gesture does. */
+		/** The key the client names the value at the given position by. */
+		String key(int index) {
+			return elements().get(index).getID();
+		}
+
+		/** Drops the value with the given key, as the client's remove button does. */
+		void removeKey(String key) {
+			executeClientCommand(CMD_REMOVE_ELEMENT, Map.of(RemoveElementArguments.KEY, key));
+		}
+
+		/** Moves the value with the given key to the given position, as the client's gesture does. */
+		void moveKey(String key, int targetIndex) {
+			executeClientCommand(CMD_MOVE_ELEMENT, Map.of(MoveElementArguments.KEY, key,
+				MoveElementArguments.TARGET_INDEX, Integer.valueOf(targetIndex)));
+		}
+
+		/** Moves the value at the given position to the given one, as a recorded step does. */
 		void move(int index, int targetIndex) {
 			executeClientCommand(CMD_MOVE_ELEMENT,
 				Map.of(MoveElementArguments.INDEX, Integer.valueOf(index),

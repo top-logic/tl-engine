@@ -13,6 +13,8 @@
 <style>
   /* Im Specimen steht das Popup im Fluss unter seiner Wurzel; im Control schwebt es (tl-popover, position: fixed). */
   .specimen__popup { position: static; }
+  /* 160 px: die Breite eines Felds in einer schmalen Tabellenzelle. */
+  .specimen__cell { inline-size: 160px; }
 </style>
 </head>
 <body>
@@ -151,9 +153,9 @@
     </div>
     <div class="specimen__row specimen__row--narrow specimen__row--top specimen__row--label-control">
       <span class="tl-type-label">mehrfach, kompakt</span>
-      <div class="specimen__stack specimen__stack--tight">
+      <div class="specimen__stack specimen__stack--tight specimen__cell" data-test="kompakt">
         <div class="tl-field tl-select tl-type-body" role="combobox" tabindex="0" aria-expanded="true" aria-haspopup="listbox" aria-controls="list-compact" aria-label="Beteiligte">
-          <span class="tl-select__values tl-select__values--line"><span class="tl-field-value"><span class="tl-field-value__text">Anna Berger</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Jonas Weber</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Maria Schneider-Lindenberg</span></span></span>
+          <span class="tl-select__values tl-select__values--line"><span class="tl-field-value"><span class="tl-field-value__text">Anna Berger</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Jonas Weber</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Maria Schneider-Lindenberg</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Peter Krause</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Uwe Lang</span></span></span>
           <span class="tl-select__controls"><span class="tl-select__arrow" aria-hidden="true"><i class="tl-icon-sm bi bi-chevron-up"></i></span></span>
         </div>
         <div class="tl-popover tl-select__popup specimen__popup">
@@ -161,12 +163,14 @@
             <span class="tl-pill tl-type-label tl-select__chip"><span class="tl-pill__label">Anna Berger</span><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Anna Berger entfernen"><i class="tl-icon-sm bi bi-x" aria-hidden="true"></i></button></span>
             <span class="tl-pill tl-type-label tl-select__chip"><span class="tl-pill__label">Jonas Weber</span><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Jonas Weber entfernen"><i class="tl-icon-sm bi bi-x" aria-hidden="true"></i></button></span>
             <span class="tl-pill tl-type-label tl-select__chip"><span class="tl-pill__label">Maria Schneider-Lindenberg</span><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Maria Schneider-Lindenberg entfernen"><i class="tl-icon-sm bi bi-x" aria-hidden="true"></i></button></span>
+            <span class="tl-pill tl-type-label tl-select__chip"><span class="tl-pill__label">Peter Krause</span><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Peter Krause entfernen"><i class="tl-icon-sm bi bi-x" aria-hidden="true"></i></button></span>
+            <span class="tl-pill tl-type-label tl-select__chip"><span class="tl-pill__label">Uwe Lang</span><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Uwe Lang entfernen"><i class="tl-icon-sm bi bi-x" aria-hidden="true"></i></button></span>
           </div>
           <span class="tl-field-group tl-select__search-group"><span class="tl-field-group__icon" aria-hidden="true"><i class="tl-icon-sm bi bi-search"></i></span>
             <input class="tl-field tl-select__search tl-type-body" aria-label="Optionen filtern" aria-controls="list-compact">
           </span>
           <div class="tl-select__list tl-type-body" role="listbox" id="list-compact" aria-label="Beteiligte">
-            <div class="tl-select__option" role="option" id="opt-compact-1" aria-selected="false"><span>Peter Krause</span></div>
+            <div class="tl-select__option" role="option" id="opt-compact-1" aria-selected="false"><span>Eva Roth</span></div>
           </div>
         </div>
       </div>

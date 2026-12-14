@@ -8,7 +8,7 @@ import type {
   AutocompleteChangeReason, AutocompleteInputChangeReason, FilterOptionsState,
 } from '@mui/material/useAutocomplete';
 import TextField from '@mui/material/TextField';
-import { ARG_TEXT, CMD_ENTER_TEXT, OptionContent, useChoice } from './choice';
+import { OptionContent, useChoice } from './choice';
 import type { OptionDescriptor } from './choice';
 import { FIELD_ROOT_STYLE, fieldAriaProps, fieldColor, showsValueOnly } from './field';
 
@@ -94,7 +94,7 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * Not used: label, errorMessage, tooltip, placeholder, nullable, submitOnEnter, orientation.</p>
  */
 const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
-  const { state, value, options, send, goto } = useChoice();
+  const { state, value, options, choose, enterText, goto } = useChoice();
   const sendCommand = useTLCommand();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
@@ -121,10 +121,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   /** Sends the given text as a free entry; a blank one is not sent. */
   const sendText = (text: string) => {
     typedRef.current = '';
-    const entered = text.trim();
-    if (entered !== '') {
-      sendCommand(CMD_ENTER_TEXT, { [ARG_TEXT]: entered });
-    }
+    enterText(text);
   };
 
   /** The text shown in the input while nothing is typed: the label of a single chosen option. */
@@ -194,7 +191,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
       return;
     }
     typedRef.current = '';
-    send(chosen as OptionDescriptor[]);
+    choose(chosen as OptionDescriptor[]);
   };
 
   // The list of a single-line field holds every chosen option, also one the server no longer offers.

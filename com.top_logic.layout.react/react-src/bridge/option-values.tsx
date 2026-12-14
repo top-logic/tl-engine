@@ -59,8 +59,8 @@ const SEPARATOR_CLASS = 'tl-select__separator';
  * in a customer component library, which draws the parts.</p>
  *
  * <p>In a single line (`singleLine`), the values are one text that ends with an ellipsis where the
- * room ends, as the list of values of a table cell does; the tooltip of a text cut off shows all of
- * it.</p>
+ * room ends. The list directly in a table cell always stands in a single line, by the rules of the
+ * design system.</p>
  *
  * @param id the ID of the list, the control ID of the field
  * @param className further classes, e.g. the result of rootClassName

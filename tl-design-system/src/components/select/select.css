@@ -38,30 +38,36 @@
   margin-inline-start: calc(-1 * var(--tl-space-2xs));
 }
 
-/* Die Werte in einer Zeile (Mehrfachwahl im kompakten Feld, etwa in der Tabellenzelle): ein Text, der mit Ellipse
-   endet, wie die Werteliste in der Zelle (table.css). Text und Trenner stehen im Fluss; eine Pill bleibt ganz oder
-   fällt in die Ellipse. */
-.tl-select__values--line {
+/* Die Werte in einer Zeile — die Lesewert-Liste in der Tabellenzelle und die Mehrfachwahl im kompakten Feld, eine
+   Regel, zwei Leser: ein Text, der mit Ellipse endet, wie die Werteliste in der Zelle (table.css). Text, Links und
+   Trenner stehen im Fluss; eine Pill bleibt ganz oder fällt in die Ellipse, die erste kürzt ihre Beschriftung. */
+.tl-select__values--line,
+.tl-table__cell > .tl-select__values {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.tl-select__values--line > .tl-field-value:not(:has(> .tl-pill)) {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:not(:has(> .tl-pill)) {
   display: inline;
 }
 
-.tl-select__values--line > .tl-field-value > .tl-icon-sm:not(:last-child),
-.tl-select__values--line > .tl-field-value:has(> .tl-pill):not(:last-child) {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value > .tl-icon-sm:not(:last-child),
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:has(> .tl-pill):not(:last-child) {
   margin-inline-end: var(--tl-space-2xs);
 }
 
-.tl-select__values--line > .tl-field-value:has(> .tl-pill) {
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:has(> .tl-pill) {
   vertical-align: middle;
 }
 
-.tl-select__values--line > .tl-select__separator {
+/* Die Zeile schneidet ab: der Fokusring eines Links liegt nach innen, wie der des Felds in der Zelle (table.css). */
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-field-value:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+}
+
+:is(.tl-select__values--line, .tl-table__cell > .tl-select__values) > .tl-select__separator {
   margin-inline-start: 0;
 }
 
@@ -203,8 +209,9 @@
   margin-bottom: var(--tl-space-xs);
 }
 
-/* Die Wert-Chips des kompakten Felds stehen im Popup vor dem Suchfeld: höchstens drei Optionszeilen hoch, dann rollen
-   sie. Die 3 ist eine Anzahl Zeilen, einheitenlos, kein Maß. Der Innenabstand lässt dem Fokusring der Knöpfe und der
+/* Die Wert-Chips des kompakten Felds stehen im Popup vor dem Suchfeld: vier Chip-Reihen passen ganz, bei mehr ist von
+   der fünften die Hälfte zu sehen, damit man sieht, dass der Bereich rollt. 4.5 und 5 sind Anzahlen (Reihen; vier
+   Lücken und der Innenabstand oben), einheitenlos, kein Maß. Der Innenabstand lässt dem Fokusring der Knöpfe und der
    Einfügemarke (drag.css) Platz, die der rollende Behälter sonst abschneidet. */
 .tl-select__chosen {
   display: flex;
@@ -212,7 +219,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--tl-space-2xs);
-  max-height: calc(3 * var(--tl-size-row));
+  box-sizing: border-box;
+  max-height: calc(4.5 * var(--tl-size-control-sm) + 5 * var(--tl-space-2xs));
+  scroll-padding-block: var(--tl-space-2xs);
   overflow-y: auto;
   padding: var(--tl-space-2xs);
   margin-bottom: var(--tl-space-2xs);

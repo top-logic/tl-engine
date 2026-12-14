@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.command;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonTone;
 
@@ -30,6 +31,7 @@ import com.top_logic.layout.react.control.button.ButtonTone;
  * action working on all arguments extends {@link ArgumentsViewAction}.
  * </p>
  */
+@NoScriptImplementation
 public interface ViewAction {
 
 	/**

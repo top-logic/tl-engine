@@ -97,7 +97,6 @@ public class KBUtils {
         Set<String> set = new HashSet<>();
         set.addAll(LifecycleAttributes.LSANAMES);
         set.add(KOAttributes.IDENTIFIER);
-        set.add(KOAttributes.PHYSICAL_RESOURCE);
 		set.add(BasicTypes.BRANCH_ATTRIBUTE_NAME);
 		set.add(BasicTypes.IDENTIFIER_ATTRIBUTE_NAME);
 		set.add(BasicTypes.REV_CREATE_ATTRIBUTE_NAME);
@@ -444,6 +443,12 @@ public class KBUtils {
 	 * be applied to the {@code startBranch} at {@link Revision#CURRENT_REV} (e.g. if {@code
 	 * startRevision} is {@link Revision#CURRENT}).
 	 * 
+	 * <p>
+	 * The recorded changes are applied in a {@link KnowledgeBase#beginReplay() replay section}:
+	 * Objects whose deletion is reverted get their state from the recorded changes, the
+	 * initializers of newly created objects do not run for them.
+	 * </p>
+	 * 
 	 * @see KnowledgeBase#getDiffReader(Revision, Branch, Revision, Branch, boolean)
 	 */
 	public static void revert(KnowledgeBase kb, Revision startRevision, Branch startBranch, Revision stopRevision,
@@ -452,7 +457,7 @@ public class KBUtils {
 		long targetBranchId = startBranch.getBranchId();
 		TargetBranchConverter converter = new TargetBranchConverter(targetBranchId);
 		try (ChangeSetReader reader = kb.getDiffReader(startRevision, startBranch, stopRevision, stopBranch, false);
-				EventWriter writer = new DefaultEventWriter(kb)) {
+				EventWriter writer = new DefaultEventWriter(kb, true)) {
 			while (true) {
 				ChangeSet currentCS = reader.read();
 				if (currentCS == null) {

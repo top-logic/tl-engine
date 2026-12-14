@@ -35,12 +35,12 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[value -> obj -> $value != null || 
+							<constraint>
+								<check><![CDATA[obj -> attribute -> $obj.get($attribute) != null || 
     !$obj.get(`test.commandApproval:StatefulElement#stop`) || 
     #("Für den Abbruch muss ein Grund angegeben werden"@de, 
       "Canceling the process requires a reason."@en)]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>

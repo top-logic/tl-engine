@@ -23,7 +23,9 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.model.AgentSession;
@@ -115,6 +117,22 @@ public class TestChatConversationSubject extends BasicTestCase {
 		binding.withdrawSubject(new DefaultViewChannel("another element's"));
 		assertSame("Another element's withdrawal is not this one's.", second, binding.subject());
 		binding.withdrawSubject(channel);
+		assertNull(binding.subject());
+	}
+
+	/**
+	 * A transient object on the channel - the row of an evaluation the presentation pane shows - is
+	 * no subject: a stored conversation cannot refer to it.
+	 */
+	public void testATransientObjectIsNoSubject() {
+		TLObject stored = session("type of the transient row");
+		TLObject row = TransientObjectFactory.INSTANCE.createObject((TLClass) stored.tType(), null);
+		ChatViewBinding binding = ChatViewBinding.bind(new LazyTypedAnnotatable(), CHAT);
+		ViewChannel channel = new DefaultViewChannel("project");
+		binding.offerSubject(channel);
+
+		channel.set(row);
+
 		assertNull(binding.subject());
 	}
 

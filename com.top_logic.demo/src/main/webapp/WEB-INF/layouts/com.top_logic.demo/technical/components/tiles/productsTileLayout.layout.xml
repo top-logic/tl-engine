@@ -20,12 +20,8 @@
 			supportsModel="true"
 		/>
 		<preview class="com.top_logic.model.search.tiles.ModelBasedTilePreview">
-			<label class="com.top_logic.model.search.tiles.DynamicTilePreviewText"
-				text="x -> $x.toString()"
-			/>
-			<description class="com.top_logic.model.search.tiles.DynamicTilePreviewText"
-				text="x -> $x.get(`test.tiles:Product#description`)"
-			/>
+			<label>x -&gt; $x.toString()</label>
+			<description>x -&gt; $x.get(`test.tiles:Product#description`)</description>
 			<content-preview class="com.top_logic.model.search.form.GalleryPreview"
 				gallery-attribute="image"
 				icon=""

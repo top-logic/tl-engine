@@ -49,6 +49,7 @@ import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
 import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
+import com.top_logic.knowledge.service.migration.processors.MoveFlexBinaryDataProcessor;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.migration.Util;
 import com.top_logic.model.migration.data.MigrationException;
@@ -655,7 +656,7 @@ public class MergeDuplicateObjectsProcessor
 				return false;
 			}
 			byte type = ((Number) dataType).byteValue();
-			return type == AbstractFlexDataManager.CLOB_TYPE || type == AbstractFlexDataManager.BLOB_TYPE;
+			return type == AbstractFlexDataManager.CLOB_TYPE || type == MoveFlexBinaryDataProcessor.BLOB_TYPE;
 		}
 
 		/**

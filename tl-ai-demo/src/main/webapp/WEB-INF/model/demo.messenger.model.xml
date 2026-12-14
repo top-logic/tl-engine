@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The demo's own way to the person: an inbox of messages, standing in for a messaging system an
+	application connects. A run started without a chat window (MessengerFunctions#check) puts every
+	approval and question it waits for into a message here, and marks the message when the request
+	ended (MessengerListener). The person answers on the page "Messages", which gives the answer to
+	the run with AccountRuns.respond.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="demo.messenger">
+		<enum name="MessageKind">
+			<classifier name="APPROVAL"/>
+			<classifier name="QUESTION"/>
+		</enum>
+		<enum name="MessageStatus">
+			<classifier name="OPEN"/>
+			<classifier name="ANSWERED"/>
+			<classifier name="TIMED_OUT"/>
+			<classifier name="STOPPED"/>
+		</enum>
+		<class name="Message">
+			<annotations>
+				<label>
+					<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression">
+						<label><![CDATA[m -> $m.get(`demo.messenger:Message#title`)]]></label>
+					</label-provider>
+				</label>
+			</annotations>
+			<attributes>
+				<reference name="recipient"
+					kind="forwards"
+					mandatory="true"
+					navigate="true"
+					type="tl.accounts:Person"
+				/>
+				<reference name="invoice"
+					kind="forwards"
+					navigate="true"
+					type="demo.events:Invoice"
+				/>
+				<reference name="kind"
+					kind="forwards"
+					mandatory="true"
+					navigate="true"
+					type="MessageKind"
+				/>
+				<reference name="status"
+					kind="forwards"
+					mandatory="true"
+					navigate="true"
+					type="MessageStatus"
+				/>
+				<property name="title"
+					mandatory="true"
+					type="tl.core:String"
+				/>
+				<property name="text"
+					type="tl.core:Text"
+				/>
+				<property name="details"
+					type="tl.core:Text"
+				/>
+				<property name="options"
+					type="tl.core:Text"
+				/>
+				<property name="requestId"
+					mandatory="true"
+					type="tl.core:String"
+				/>
+				<property name="askedAt"
+					type="tl.core:DateTime"
+				/>
+				<property name="endedAt"
+					type="tl.core:DateTime"
+				/>
+				<property name="answer"
+					type="tl.core:String"
+				/>
+				<property name="comment"
+					type="tl.core:String"
+				/>
+				<property name="answeredVia"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

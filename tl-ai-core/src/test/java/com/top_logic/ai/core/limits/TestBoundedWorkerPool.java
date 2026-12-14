@@ -7,8 +7,10 @@ package com.top_logic.ai.core.limits;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.TestCase;
 
@@ -35,6 +37,85 @@ public class TestBoundedWorkerPool extends TestCase {
 	protected void tearDown() throws Exception {
 		_pool.reset();
 		super.tearDown();
+	}
+
+	/**
+	 * A closed pool ends its idle worker, which lived before (negative case), and refuses every
+	 * later task without starting a worker.
+	 */
+	public void testCloseEndsTheWorkersAndRefusesLaterTasks() throws Exception {
+		AtomicReference<Thread> worker = new AtomicReference<>();
+		_pool.submit(() -> worker.set(Thread.currentThread())).get(10, TimeUnit.SECONDS);
+		assertTrue("The idle worker lives while the pool is open.", worker.get().isAlive());
+		assertFalse(_pool.isClosed());
+
+		assertTrue(_pool.close(10, TimeUnit.SECONDS));
+
+		assertTrue(_pool.isClosed());
+		worker.get().join(TimeUnit.SECONDS.toMillis(10));
+		assertFalse("The worker ends with the pool.", worker.get().isAlive());
+		try {
+			_pool.submit(() -> fail("A closed pool ran a task."));
+			fail("A closed pool took a task.");
+		} catch (RejectedExecutionException ex) {
+			// Expected.
+		}
+		try {
+			_pool.hasRoom();
+			fail("A closed pool was asked for room.");
+		} catch (RejectedExecutionException ex) {
+			// Expected.
+		}
+	}
+
+	/**
+	 * A task that does not end in the time it is given is interrupted, and a task still waiting is
+	 * cancelled, so that nobody waits for it.
+	 */
+	public void testCloseInterruptsWhatRunsAndCancelsWhatWaits() throws Exception {
+		_ceiling.set(1);
+		CountDownLatch never = new CountDownLatch(1);
+		CountDownLatch started = new CountDownLatch(1);
+		AtomicReference<Thread> worker = new AtomicReference<>();
+		Future<?> running = _pool.submit(() -> {
+			worker.set(Thread.currentThread());
+			started.countDown();
+			await(never);
+		});
+		assertTrue(started.await(10, TimeUnit.SECONDS));
+		Future<String> waiting = _pool.submit(() -> "waiting");
+
+		assertTrue("The interrupted task ends.", _pool.close(100, TimeUnit.MILLISECONDS));
+
+		running.get(10, TimeUnit.SECONDS);
+		assertTrue("The waiting task is cancelled.", waiting.isCancelled());
+		worker.get().join(TimeUnit.SECONDS.toMillis(10));
+		assertFalse(worker.get().isAlive());
+	}
+
+	/**
+	 * Closing also ends the pool of a former configuration that still runs a task.
+	 */
+	public void testCloseEndsThePoolOfAFormerConfiguration() throws Exception {
+		_ceiling.set(1);
+		CountDownLatch never = new CountDownLatch(1);
+		CountDownLatch started = new CountDownLatch(1);
+		AtomicReference<Thread> worker = new AtomicReference<>();
+		Future<?> running = _pool.submit(() -> {
+			worker.set(Thread.currentThread());
+			started.countDown();
+			await(never);
+		});
+		assertTrue(started.await(10, TimeUnit.SECONDS));
+		_ceiling.set(2);
+		assertEquals(2, _pool.workers());
+		assertTrue("The task of the former pool still runs.", worker.get().isAlive());
+
+		assertTrue(_pool.close(100, TimeUnit.MILLISECONDS));
+
+		running.get(10, TimeUnit.SECONDS);
+		worker.get().join(TimeUnit.SECONDS.toMillis(10));
+		assertFalse("The worker of the former pool ends with the close.", worker.get().isAlive());
 	}
 
 	/** A changed configuration builds a new pool on the next use. */

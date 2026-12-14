@@ -83,6 +83,9 @@
 						<property name="secret"
 							type="tl.core:String"
 						/>
+						<property name="confidential"
+							type="tl.core:String"
+						/>
 						<reference name="responsible"
 							type="Employee"
 						>

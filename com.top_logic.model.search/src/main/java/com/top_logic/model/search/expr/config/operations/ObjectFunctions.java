@@ -39,6 +39,7 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.AccessLike;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.CompatibilityService;
@@ -388,7 +389,13 @@ public class ObjectFunctions extends TLScriptFunctions {
 				compositeReferences.computeIfAbsent(current.tType(), ObjectFunctions::compositeReferences);
 			List<Object> parts = new ArrayList<>();
 			for (TLReference reference : references) {
-				Object value = AccessLike.lookupValue(current, reference, usesSecurity);
+				Object value;
+				try {
+					value = AccessLike.lookupValue(current, reference, usesSecurity);
+				} catch (ReadDenied ex) {
+					// A composite reference the user must not read is not followed.
+					continue;
+				}
 				if (value instanceof Collection<?> values) {
 					for (Object part : values) {
 						if (part instanceof TLObject) {

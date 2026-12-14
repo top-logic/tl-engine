@@ -7,7 +7,6 @@ package com.top_logic.ai.core.tools.web;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
@@ -23,6 +22,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.LazyHttpClient;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 
@@ -63,7 +63,7 @@ import com.top_logic.ai.core.agent.RunCancellationBinding;
  * expired or been revoked - and the request is sent once more with fresh ones.
  * </p>
  */
-final class SearchHttp {
+final class SearchHttp implements AutoCloseable {
 
 	/** How often a refused request is sent again. */
 	static final int MAX_RETRIES = 3;
@@ -89,7 +89,7 @@ final class SearchHttp {
 
 	private final String _engine;
 
-	private final HttpClient _client;
+	private final LazyHttpClient _client;
 
 	private final CredentialProvider _credentials;
 
@@ -109,7 +109,7 @@ final class SearchHttp {
 	 * @param engine
 	 *        The name of the engine, for the messages.
 	 * @param client
-	 *        The client that sends the requests.
+	 *        The client that sends the requests, created with the first one.
 	 * @param credentials
 	 *        Authenticates each request.
 	 * @param sleeper
@@ -117,12 +117,20 @@ final class SearchHttp {
 	 * @param clock
 	 *        The clock a {@code Retry-After} date is compared with.
 	 */
-	SearchHttp(String engine, HttpClient client, CredentialProvider credentials, Sleeper sleeper, Clock clock) {
+	SearchHttp(String engine, LazyHttpClient client, CredentialProvider credentials, Sleeper sleeper, Clock clock) {
 		_engine = engine;
 		_client = client;
 		_credentials = credentials;
 		_sleeper = sleeper;
 		_clock = clock;
+	}
+
+	/**
+	 * Ends the client of the requests, aborting the ones that run.
+	 */
+	@Override
+	public void close() {
+		_client.close();
 	}
 
 	/**
@@ -164,7 +172,7 @@ final class SearchHttp {
 			}
 			HttpRequest authenticated = authenticate(request);
 			HttpResponse<String> response =
-				RunCancellationBinding.whileBlocked(() -> _client.send(authenticated, BodyHandlers.ofString()));
+				RunCancellationBinding.whileBlocked(() -> _client.get().send(authenticated, BodyHandlers.ofString()));
 			learnPace(response);
 			int status = response.statusCode();
 			if (status == HttpURLConnection.HTTP_UNAUTHORIZED) {

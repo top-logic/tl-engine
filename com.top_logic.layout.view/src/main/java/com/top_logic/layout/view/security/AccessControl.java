@@ -5,14 +5,16 @@
  */
 package com.top_logic.layout.view.security;
 
+import com.top_logic.basic.config.script.ScriptWithoutSecurity;
+import com.top_logic.model.search.script.ScriptEnvironment;
+import com.top_logic.layout.view.channel.InputEnvironment;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.element.WithVisibility;
 import com.top_logic.layout.view.channel.Inputs;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 
@@ -91,8 +93,32 @@ public interface AccessControl extends Inputs {
 	 */
 	@Name(OBJECT)
 	@Nullable
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getObject();
+	PolymorphicConfiguration<? extends CheckedObject> getObject();
+
+	/**
+	 * The function computing the object(s) the access to a unit is checked on.
+	 *
+	 * <p>
+	 * Implemented by a TL-Script, the function is an expression using the inputs as variables, see
+	 * {@link InputEnvironment}. The script is evaluated without the access rights of the current
+	 * user: the checked objects are decided by the check, not filtered before, so that an object the
+	 * user may not even discover is refused instead of vanishing.
+	 * </p>
+	 */
+	@FunctionalInterface
+	interface CheckedObject {
+
+		/**
+		 * Computes the checked object(s).
+		 *
+		 * @param inputs
+		 *        The current values of the inputs.
+		 * @return A single object, a collection of objects, or {@code null} for no object.
+		 */
+		@ScriptWithoutSecurity
+		Object object(@ScriptEnvironment(InputEnvironment.class) InputValues inputs);
+
+	}
 
 	/**
 	 * The qualified name of the type of the checked object(s).

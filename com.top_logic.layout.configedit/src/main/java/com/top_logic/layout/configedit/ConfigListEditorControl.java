@@ -13,13 +13,10 @@ import java.util.Set;
 import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationListener;
-import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.config.copy.ConfigCopier;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.configedit.ConfigPendingEntries.PendingEntry;
 import com.top_logic.layout.form.model.AbstractFieldModel;
@@ -132,7 +129,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 */
 	public ConfigListEditorControl(ReactContext context, ConfigurationItem parentConfig,
 			PropertyDescriptor property) {
-		this(context, parentConfig, property, null);
+		this(context, parentConfig, property, new ConfigFieldIndex());
 	}
 
 	/**
@@ -150,8 +147,8 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 * @param property
 	 *        The LIST property descriptor.
 	 * @param index
-	 *        The {@link ConfigFieldIndex} to report every built field to, or {@code null} if
-	 *        nobody is collecting.
+	 *        The {@link ConfigFieldIndex} to report every built field to, the one all editors of
+	 *        the configuration share.
 	 */
 	public ConfigListEditorControl(ReactContext context, ConfigurationItem parentConfig,
 			PropertyDescriptor property, ConfigFieldIndex index) {
@@ -169,8 +166,8 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 * @param property
 	 *        The LIST property descriptor.
 	 * @param index
-	 *        The {@link ConfigFieldIndex} to report every built field to, or {@code null} if
-	 *        nobody is collecting.
+	 *        The {@link ConfigFieldIndex} to report every built field to, the one all editors of
+	 *        the configuration share.
 	 * @param editable
 	 *        Whether add/remove/reorder are offered, and every entry's own fields accept input -
 	 *        see {@link #_editable}.
@@ -211,8 +208,8 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 *        The types an entry may be given, or {@link PolymorphicOptions.Choices#NONE} if the
 	 *        collection is not polymorphic.
 	 * @param index
-	 *        The {@link ConfigFieldIndex} to report every built field to, or {@code null} if
-	 *        nobody is collecting.
+	 *        The {@link ConfigFieldIndex} to report every built field to, the one all editors of
+	 *        the configuration share.
 	 * @param editable
 	 *        Whether add/remove/reorder are offered, and every entry's own fields accept input -
 	 *        see {@link #_editable}.
@@ -240,7 +237,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		_formModel = formModel;
 		_value = value;
 		_choices = choices;
-		_pending = new ConfigPendingEntries(_value, this::rebuild);
+		_pending = new ConfigPendingEntries(_value, _index, this::rebuild);
 
 		rebuild(null);
 	}
@@ -512,13 +509,11 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 
 		registerTitleListener(entry, group, header instanceof ReactTextControl);
 
-		if (_index != null) {
-			// The form above cannot see a pending entry - it is not in the configuration - so it is
-			// told here, and untold when this group goes away, whether because the entry was
-			// confirmed, discarded, or merely re-rendered.
-			_index.registerPending(pending);
-			group.addCleanupAction(() -> _index.unregisterPending(pending));
-		}
+		// The form above cannot see a pending entry - it is not in the configuration - so it is
+		// told here, and untold when this group goes away, whether because the entry was
+		// confirmed, discarded, or merely re-rendered.
+		_index.registerPending(pending);
+		group.addCleanupAction(() -> _index.unregisterPending(pending));
 
 		return group;
 	}
@@ -630,9 +625,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		chrome.addCleanupAction(model::detach);
 		// ... and take the index registration back with it, so a discarded key field (an entry
 		// removed, a pending entry given up on) stops answering for a row that is gone.
-		if (_index != null) {
-			chrome.addCleanupAction(() -> _index.unregister(entry, keyProperty));
-		}
+		chrome.addCleanupAction(() -> _index.unregister(entry, keyProperty));
 
 		String tooltip = Resources.getInstance().getString(keyProperty.labelKey(null).tooltip(), null);
 		if (tooltip != null && !tooltip.isEmpty()) {
@@ -642,15 +635,13 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	}
 
 	/**
-	 * Reports a field to the {@link ConfigFieldIndex} this editor was given, if it was given one -
+	 * Reports a field to the {@link ConfigFieldIndex} this editor was given -
 	 * the counterpart of {@link ConfigEditorControl}'s own registration point, used here for the
 	 * key field, which {@link ConfigEditorControl} never sees since it is rendered by this class
 	 * and hidden from the nested editor over the entry's own properties.
 	 */
 	private void index(ConfigurationItem item, PropertyDescriptor property, ConfigFieldModel model) {
-		if (_index != null) {
-			_index.register(item, property, model);
-		}
+		_index.register(item, property, model);
 	}
 
 	/**
@@ -754,7 +745,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 
 		ReactDropdownSelectControl typeSelect = new ReactDropdownSelectControl(_context,
 			new FixedOptionsFieldModel(typeModel, keys), labelProvider,
-			LabelComparator.newCachingInstance(labelProvider), false);
+			PolymorphicOptions.keyOrder(options, _choices.mapping(), labelProvider), false);
 		ReactFormFieldChromeControl result = new ReactFormFieldChromeControl(_context,
 			Resources.getInstance().getString(I18NConstants.TYPE_SELECTOR), false, false, null, null,
 			inHeader ? LabelPosition.HIDDEN : null, false, true, typeSelect);
@@ -778,8 +769,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 			return;
 		}
 		ConfigurationItem replacement = (ConfigurationItem) _choices.mapping().toSelection(selected);
-		ConfigCopier.copyContent(new DefaultInstantiationContext(ConfigListEditorControl.class),
-			oldItem, replacement, true);
+		PolymorphicOptions.carryOver(oldItem, replacement);
 
 		if (pending != null) {
 			_pending.replaceEntry(pending, replacement);
@@ -905,9 +895,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 * {@link ConfigFieldIndex#reportChange()}.
 	 */
 	private void reportChange() {
-		if (_index != null) {
-			_index.reportChange();
-		}
+		_index.reportChange();
 	}
 
 	// --- Label resolution ---

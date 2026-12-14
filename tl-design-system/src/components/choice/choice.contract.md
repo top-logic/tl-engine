@@ -52,6 +52,7 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier unverändert. Zu
 | Halo (Kästchen, Radio, Schalter) | beim Zeigen `--tl-surface-state-hover`, beim Drücken `--tl-surface-state-active` — durchscheinende Schichten, was darunter liegt bleibt sichtbar; angekreuzt wie leer; als `box-shadow` ohne Versatz und Unschärfe, Ausdehnung (`--tl-size-control` − `--tl-size-choice`) / 2, folgt der Form der Marke (Quadrat mit der Ecke des Kästchens, Kreis, Pille um die Spur); Übergang `--tl-duration-fast`, `--tl-easing-standard` |
 | Fläche | `--tl-surface-field` |
 | Angekreuzt, gemischt, gewähltes Radio | Fläche und Rand `--tl-surface-brand`; Haken, Strich, Punkt `--tl-text-on-brand`, Strichstärke `--tl-border-width-md` |
+| Angekreuzt und gemischt, umrandet (`tl-checkbox--outlined`) | keine Fläche: Fläche `--tl-surface-field`, Rand `--tl-surface-brand`; Haken und Strich `--tl-surface-brand`. Deaktiviert: Fläche `--tl-surface-disabled`, Haken und Strich `--tl-text-disabled`. Schreibgeschützt wie ohne den Modifier |
 | Schalter | Spur `--tl-size-switch` × `--tl-size-choice`, Ecke `--tl-radius-full`; Knopf `--tl-size-switch-knob`, rund `--tl-radius-round`, aus `--tl-icon-secondary`, an `--tl-text-on-brand`; Bewegung `--tl-duration-fast`, `--tl-easing-standard` (Reduced Motion über den globalen Schalter) |
 | Trefferfläche `tl-choice` | Höhe `--tl-size-control` (folgt der Dichte), als `min-height`; Abstand zum Label `--tl-space-xs`; Text `--tl-text-primary` |
 | Gruppe `tl-choice-group` | Abstand `--tl-space-control-gap` |
@@ -65,7 +66,7 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier unverändert. Zu
 | Fehler | Rand `--tl-status-error-border` |
 | Warnung | Rand `--tl-status-warning-border` |
 | schreibgeschütztes Kästchen und schreibgeschützter Schalter (`aria-readonly="true"`) | ein Wert, kein Bedienelement: kein Rand, keine Fläche, keine Spur, kein Knopf; Maß `--tl-size-choice` wie das Kästchen. Angekreuzt bzw. an: der Haken des Kästchens in `--tl-text-primary`; nicht angekreuzt bzw. aus: Gedankenstrich (½ `--tl-size-choice` × `--tl-border-width-md`) in `--tl-text-secondary`; ohne Wert (gemischt, `triState`): nichts, wie ein leerer Lesewert. Haken und Strich halten auf jedem Grund eines Lesewerts in beiden Modi den Kontrast (`choice.test.mjs`) |
-| deaktiviert (vom Kontrast-Gate ausgenommen) | Fläche `--tl-surface-disabled`, Text `--tl-text-disabled`, Rand `--tl-border-disabled`; angekreuzt deaktiviert und gewählter Chip deaktiviert: Fläche `--tl-border-disabled` |
+| deaktiviert (vom Kontrast-Gate ausgenommen) | Fläche `--tl-surface-disabled`, Text `--tl-text-disabled`, Rand `--tl-border-disabled`; angekreuzt oder gemischt deaktiviert und gewählter Chip deaktiviert: Fläche `--tl-border-disabled` |
 
 Schrift: Klasse `.tl-type-body` am `tl-choice`, `.tl-type-label` an Segment und Chip, von außen
 gesetzt; die Auswahl hat keine Schriftregel.
@@ -116,6 +117,7 @@ Klassen:
 |---|---|
 | `tl-checkbox` | das `input type="checkbox"` |
 | `tl-checkbox--switch` | dasselbe `input` bei `display: switch`, mit `role="switch"` |
+| `tl-checkbox--outlined` | dasselbe `input`, angekreuzt oder gemischt ohne Fläche gezeichnet: Haken oder Strich und Rand in der Markenfarbe. Ein Kästchen trägt so zwei Aussagen: die Marke die eine, die Fläche die andere (etwa die Zeile eines Baums, die selbst gewählt ist, und ob ihr ganzer Teilbaum gewählt ist). Nie am Schalter |
 | `tl-radio` | das `input type="radio"` |
 | `tl-choice` | das `label` um `input` und Text — Trefferfläche |
 | `tl-choice-group` | die Gruppe mehrerer `tl-choice`; bei Radios mit `role="radiogroup"` |

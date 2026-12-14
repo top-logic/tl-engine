@@ -121,6 +121,8 @@ public class OpenDialogCommand implements ViewCommand {
 
 		/**
 		 * Dialog channel name to receive the command's main argument.
+		 *
+		 * @see OpenDialogAction.Config#getBindInputTo()
 		 */
 		@Name(BIND_INPUT_TO)
 		@Nullable

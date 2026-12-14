@@ -37,6 +37,11 @@ public final class InteractionType {
 	public static final String QUESTION_CLASSIFIER = "QUESTION";
 
 	/**
+	 * Name of the classifier <code>SIGN_IN</code> in enumeration {@value #TYPE_NAME}.
+	 */
+	public static final String SIGN_IN_CLASSIFIER = "SIGN_IN";
+
+	/**
 	 * Lookup the enumeration {@value #TYPE_NAME}.
 	 */
 	public static com.top_logic.model.TLEnumeration type() {
@@ -62,6 +67,13 @@ public final class InteractionType {
 	 */
 	public static com.top_logic.model.TLClassifier questionClassifier() {
 		return type().getClassifier(QUESTION_CLASSIFIER);
+	}
+
+	/**
+	 * Lookup the classifier {@value #SIGN_IN_CLASSIFIER} of enumeration {@value #TYPE_NAME}.
+	 */
+	public static com.top_logic.model.TLClassifier signinClassifier() {
+		return type().getClassifier(SIGN_IN_CLASSIFIER);
 	}
 
 	/**

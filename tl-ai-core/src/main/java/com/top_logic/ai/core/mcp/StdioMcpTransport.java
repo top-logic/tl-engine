@@ -10,12 +10,12 @@ import java.util.List;
 import java.util.Map;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 
@@ -31,8 +31,13 @@ import io.modelcontextprotocol.spec.McpClientTransport;
  * The MCP server is started as a child process. Communication happens via stdin/stdout using
  * JSON-RPC. Environment variables can be used to pass API keys or other secrets.
  * </p>
+ *
+ * <p>
+ * Not offered in the service editor: a program on the application server is started only from a
+ * configuration file, never from the browser.
+ * </p>
  */
-@InApp
+@Hidden
 public class StdioMcpTransport implements McpTransportConfig {
 
 	/**
@@ -110,7 +115,7 @@ public class StdioMcpTransport implements McpTransportConfig {
 	}
 
 	@Override
-	public McpClientTransport createTransport() {
+	public McpClientTransport createTransport(Connection connection) {
 		ServerParameters.Builder builder = ServerParameters.builder(_command);
 
 		if (_args != null && !_args.isEmpty()) {

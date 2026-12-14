@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.execution;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -23,6 +24,7 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 
 /**
  * {@link AgentEventListener} decorator that records an agent run as an {@link AgentExecution}.
@@ -32,8 +34,8 @@ import com.top_logic.ai.core.provider.LLMProviderService;
  * {@link ExecutionStatus#RUNNING} — capturing the loop-generated run id — and publishes it via
  * the run's {@link ExecutionHandle}. On {@code RunCompleted} it captures the terminal
  * {@link AgentResult}. The caller finalizes the row by invoking
- * {@link #complete(String, Throwable)} after the loop returns (or throws), supplying the
- * serialized transcript. A run that failed before its {@code RunStarted} gets its row created
+ * {@link #complete(List, Throwable)} after the loop returns (or throws), supplying the
+ * turns of its transcript. A run that failed before its {@code RunStarted} gets its row created
  * there, under the run id of its {@link AgentEvent.ProviderError} if one was seen.
  * {@link RunRecording} does that wiring for a run that keeps its transcript in a
  * {@link com.top_logic.ai.core.session.ConversationLog}.
@@ -45,11 +47,11 @@ import com.top_logic.ai.core.provider.LLMProviderService;
  * is about to wait for a person - see {@link ExecutionHandle#checkpoint()}, which it installs. A
  * process that ends while the run waits then leaves the turn behind as far as the user saw it,
  * and the startup sweep closes it as interrupted. See
- * {@link AgentExecutionStore#checkpointTranscript(AgentExecution, Supplier)}.
+ * {@link AgentExecutionStore#checkpointTurns(AgentExecution, Supplier)}.
  * </p>
  *
  * <p>
- * Deliberately not at every step: every write of the row keeps a version of it, transcript
+ * Deliberately not at every step: every write of a turn keeps a version of it, the turn's parts
  * included, and a run that is not waiting is minutes from writing its final transcript anyway.
  * </p>
  *
@@ -70,7 +72,7 @@ public final class ExecutionRecorder implements AgentEventListener {
 
 	private final ExecutionHandle _handle;
 
-	private final Supplier<String> _transcript;
+	private final Supplier<List<PersistedTurn>> _transcript;
 
 	/**
 	 * Whether a checkpoint is queued and has not yet taken the transcript.
@@ -122,7 +124,7 @@ public final class ExecutionRecorder implements AgentEventListener {
 	 * Creates an {@link ExecutionRecorder} that also checkpoints the run's transcript while it runs.
 	 *
 	 * @param transcript
-	 *        The run's transcript as it stands, the same text {@link #complete(String, Throwable)}
+	 *        The run's turns as they stand, the same turns {@link #complete(List, Throwable)}
 	 *        is given at the end; <code>null</code> for a run without one, which then is written only
 	 *        when it ends. Asked on the store's writer thread, so it must be safe to call while the
 	 *        run goes on.
@@ -131,7 +133,7 @@ public final class ExecutionRecorder implements AgentEventListener {
 	 *      AgentEventListener)
 	 */
 	public ExecutionRecorder(AgentSession session, String agentName, AgentExecution parent,
-			ExecutionHandle handle, AgentEventListener delegate, Supplier<String> transcript) {
+			ExecutionHandle handle, AgentEventListener delegate, Supplier<List<PersistedTurn>> transcript) {
 		_session = session;
 		_agentName = agentName;
 		_parent = parent;
@@ -231,7 +233,7 @@ public final class ExecutionRecorder implements AgentEventListener {
 		if (execution == null || _transcript == null || !_checkpointQueued.compareAndSet(false, true)) {
 			return;
 		}
-		boolean queued = AgentExecutionStore.getInstance().checkpointTranscript(execution, () -> {
+		boolean queued = AgentExecutionStore.getInstance().checkpointTurns(execution, () -> {
 			// Cleared before the transcript is taken: a boundary reached from here on is not in it,
 			// and must queue a checkpoint of its own.
 			_checkpointQueued.set(false);
@@ -335,9 +337,9 @@ public final class ExecutionRecorder implements AgentEventListener {
 	/**
 	 * Finalizes the execution row after the loop returned or threw, without a final answer.
 	 *
-	 * @see #complete(String, String, Throwable)
+	 * @see #complete(List, String, Throwable)
 	 */
-	public void complete(String transcript, Throwable failure) {
+	public void complete(List<PersistedTurn> transcript, Throwable failure) {
 		complete(transcript, null, failure);
 	}
 
@@ -350,14 +352,14 @@ public final class ExecutionRecorder implements AgentEventListener {
 	 * </p>
 	 *
 	 * @param transcript
-	 *        The serialized transcript of this run's turns; may be <code>null</code>.
+	 *        The turns of this run; may be <code>null</code>.
 	 * @param response
 	 *        The agent's final answer text (the value the synchronous entry points return); may be
 	 *        <code>null</code> when the run produced no answer.
 	 * @param failure
 	 *        The exception the loop threw, or <code>null</code> if it returned normally.
 	 */
-	public void complete(String transcript, String response, Throwable failure) {
+	public void complete(List<PersistedTurn> transcript, String response, Throwable failure) {
 		completeWithLatestTranscript(() -> transcript, response, failure);
 	}
 
@@ -367,11 +369,12 @@ public final class ExecutionRecorder implements AgentEventListener {
 	 * @param transcript
 	 *        The run's transcript, asked on the store's writer thread.
 	 *
-	 * @see #complete(String, String, Throwable)
-	 * @see AgentExecutionStore#finishExecutionWithLatestTranscript(AgentExecution, ExecutionStatus,
+	 * @see #complete(List, String, Throwable)
+	 * @see AgentExecutionStore#finishExecutionWithLatestTurns(AgentExecution, ExecutionStatus,
 	 *      StopReason, String, TokenUsage, Money, Supplier, String)
 	 */
-	public void completeWithLatestTranscript(Supplier<String> transcript, String response, Throwable failure) {
+	public void completeWithLatestTranscript(Supplier<List<PersistedTurn>> transcript, String response,
+			Throwable failure) {
 		AgentExecution execution = _execution;
 		if (execution == null && failure != null && !_started) {
 			execution = beginFailedRun();
@@ -385,7 +388,7 @@ public final class ExecutionRecorder implements AgentEventListener {
 				: (failure != null ? StopReason.ERROR : null);
 			TokenUsage usage = result != null ? result.totalUsage() : TokenUsage.EMPTY;
 			Money cost = result != null ? _cost : null;
-			AgentExecutionStore.getInstance().finishExecutionWithLatestTranscript(execution,
+			AgentExecutionStore.getInstance().finishExecutionWithLatestTurns(execution,
 				statusFor(stopReason, failure), stopReason, errorMessage(failure), usage, cost, transcript,
 				response);
 		} catch (RuntimeException ex) {

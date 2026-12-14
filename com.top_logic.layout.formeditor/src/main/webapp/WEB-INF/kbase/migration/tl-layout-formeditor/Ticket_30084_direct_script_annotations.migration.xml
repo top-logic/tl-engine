@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Writes the annotations that configure a TL-Script directly as implementation (Ticket #30084) to
+	the model elements declaring them. Without this migration they reach an existing database only
+	through the automatic model upgrade, which an application may prevent.
+	
+	An annotation replaces an existing one of the same kind; a model element that does not exist is
+	skipped.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30084_direct_script_annotations"
+		module="tl-layout-formeditor"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30740_internationalize_role_description"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_instance_resolvers_and_admin_visibility"
+			module="tl-layout-formeditor"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="Contacts:PersonContact">
+			<annotations>
+				<dynamic-icon>
+					<icon-provider>contact -&gt; if ($contact.get(`Contacts:PersonContact#account`) == null, icon("css:far fa-user"))</icon-provider>
+				</dynamic-icon>
+				<instance-resolver>
+					<impl>
+						<build-id><![CDATA[contact -> {
+    account = $contact.get(`Contacts:PersonContact#account`);
+    $account == null 
+    ? "name:" + $contact.get(`Contacts:PersonContact#fullName`)
+    : "account:" + $account.get(`tl.accounts:Person#name`)
+}]]></build-id>
+						<resolve><![CDATA[context -> kind -> id -> switch {
+    $id.stringStartsWith("account:"): {
+        login = $id.subString("account:".length());
+        all(`tl.accounts:Person`)
+            .filter(p -> $p.get(`tl.accounts:Person#name`) == $login)
+            .singleElement()
+            .get(`tl.accounts:Person#contact`)
+    };
+    
+    $id.stringStartsWith("name:"): {
+        fullName = $id.subString("name:".length());
+        all(`Contacts:PersonContact`)
+            .filter(p -> $p.get(`Contacts:PersonContact#fullName`) == $fullName)
+            .singleElement()
+    };
+    
+    default: throw("Invalid contact ID: " + $id);
+}]]></resolve>
+					</impl>
+				</instance-resolver>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.contact.ui:CreateLogin#login">
+			<annotations>
+				<constraints>
+					<constraint>
+						<check><![CDATA[object -> attribute -> {
+    existingNames = all(`tl.accounts:Person`).get(`tl.accounts:Person#name`);
+    $existingNames.containsElement($object.get($attribute))
+        ? #("Der Zugang ''{0}'' ist bereits vergeben."@de, "The login ''{0}'' is already used."@en).fill($object.get($attribute))
+        : null;
+}]]></check>
+					</constraint>
+				</constraints>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<migration>
+		<type-mapping class=""/>
+	</migration>
+	<post-processors/>
+</migration>

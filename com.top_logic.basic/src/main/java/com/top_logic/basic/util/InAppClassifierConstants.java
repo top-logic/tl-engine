@@ -21,4 +21,9 @@ public interface InAppClassifierConstants {
 	 */
 	public static final String FORM_RELEVANT = "formRelevant";
 
+	/**
+	 * Classifier of an implementation that is only meaningful for a column of a table.
+	 */
+	public static final String TABLE_COLUMN = "tableColumn";
+
 }

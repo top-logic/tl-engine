@@ -5,6 +5,7 @@
  */
 package com.top_logic.element.meta.kbbased.filtergen;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import java.util.Comparator;
 
 import com.top_logic.element.config.annotation.TLOptions;
@@ -19,6 +20,7 @@ import com.top_logic.model.TLStructuredTypePart;
  * 
  * @see TLOptions
  */
+@NoScriptImplementation
 public interface Generator {
     
     /**

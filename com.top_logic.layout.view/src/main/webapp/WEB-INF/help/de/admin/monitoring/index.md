@@ -1,7 +1,7 @@
 ---
 description: Der Bereich Überwachung der Administration - Ansichten, die zeigen, wie es dem Server, seinen Benutzern und seiner Datenbank geht.
 order: 20
-translated-from: 250ac8fbd668fa5ffa2d46d77427391c912ef23a67e66fc49764dcafe35ef923
+translated-from: 3b93a06a4929c141b102cba881157e90358bfe51c105742da5847c0bc1575adb
 ---
 
 # Überwachung
@@ -10,7 +10,6 @@ Der Bereich *Überwachung* ist das Armaturenbrett des Maschinenraums: Er zeigt, 
 
 | Reiter | Was er zeigt |
 |-----|---------------|
-| [Systemumgebung](doc:admin/monitoring/system-environment) | Die Java-Systemeigenschaften und die Startargumente des Servers. |
 | [Anwendung](doc:admin/monitoring/application) | Den Status der Anwendung, ihren Speicher, die Java-VM und den Host. |
 | [Threads](doc:admin/monitoring/threads) | Die Threads des Servers und was jeder von ihnen gerade tut. |
 | [Sitzungen](doc:admin/monitoring/sessions) | Wer sich wann und von wo angemeldet hat, und das Protokoll jeder Sitzung. |

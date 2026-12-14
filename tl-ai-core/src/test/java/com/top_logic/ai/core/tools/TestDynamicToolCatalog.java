@@ -213,6 +213,50 @@ public class TestDynamicToolCatalog extends TestCase {
 		assertNotNull(catalog.getTool("alphaTool"));
 	}
 
+	/**
+	 * The tools of an MCP server the person signed in at during the run come after the stable
+	 * prefix, in the order of the sign-ins, and stay: they are no skill and are never evicted.
+	 */
+	public void testServerToolsFollowTheStablePrefixAndStay() {
+		DynamicToolCatalog catalog = new DynamicToolCatalog(catalogWith("baseTool"), 1);
+		catalog.addOverlay(catalogWith("mcp__gitea"));
+		catalog.addServerOverlay("gitea", catalogWith("mcp__gitea__list_issues"));
+		catalog.addSkillOverlay("alpha", catalogWith("alphaTool"));
+		catalog.addSkillOverlay("beta", catalogWith("betaTool"));
+
+		assertEquals(List.of("baseTool", "mcp__gitea", "mcp__gitea__list_issues", "betaTool"), names(catalog));
+		assertEquals(2, catalog.stableToolCount(t -> true));
+		assertEquals(List.of("beta"), catalog.loadedSkills());
+		assertNotNull(catalog.getTool("mcp__gitea__list_issues"));
+	}
+
+	/** A second sign-in at the same server replaces its tools rather than adding them twice. */
+	public void testASecondSignInReplacesTheToolsOfTheServer() {
+		DynamicToolCatalog catalog = catalogWithBase("baseTool");
+		catalog.addServerOverlay("gitea", catalogWith("mcp__gitea__list_issues"));
+		catalog.addServerOverlay("gitea", catalogWith("mcp__gitea__create_issue"));
+
+		assertEquals(List.of("baseTool", "mcp__gitea__create_issue"), names(catalog));
+		assertNull(catalog.getTool("mcp__gitea__list_issues"));
+	}
+
+	/**
+	 * A later turn appends only the tools of a server that the catalog lacks, and keeps those the
+	 * server appended before.
+	 */
+	public void testMissingServerToolsAreAppended() {
+		DynamicToolCatalog catalog = catalogWithBase("mcp__gitea__list_issues");
+		catalog.addServerOverlay("gitea", catalogWith("mcp__gitea__create_issue"));
+
+		assertEquals(List.of(), catalog.addMissingServerTools("gitea",
+			List.of(stubTool("mcp__gitea__list_issues"), stubTool("mcp__gitea__create_issue"))));
+		assertEquals(List.of("mcp__gitea__close_issue"), catalog.addMissingServerTools("gitea",
+			List.of(stubTool("mcp__gitea__list_issues"), stubTool("mcp__gitea__close_issue"))));
+
+		assertEquals(List.of("mcp__gitea__list_issues", "mcp__gitea__create_issue", "mcp__gitea__close_issue"),
+			names(catalog));
+	}
+
 	private static List<String> names(DynamicToolCatalog catalog) {
 		return catalog.toolSchemas(t -> true).stream().map(ToolSchema::name).toList();
 	}

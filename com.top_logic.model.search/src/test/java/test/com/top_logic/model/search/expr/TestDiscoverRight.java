@@ -16,16 +16,28 @@ import java.util.Map;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.AssertProtocol;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.Protocol;
+import com.top_logic.basic.config.ConfigurationDescriptor;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.func.IFunction1;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocator;
+import com.top_logic.element.meta.kbbased.storage.DocumentStorage;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -35,21 +47,32 @@ import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.Flavor;
+import com.top_logic.layout.LabelProvider;
+import com.top_logic.layout.ScriptFunction1;
+import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.TLLabel;
 import com.top_logic.model.search.constraint.DeleteConstraintByExpression;
+import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.providers.ConstraintCheckByExpression;
+import com.top_logic.model.search.form.WithExpression;
+import com.top_logic.model.search.providers.AttributeValueLocatorByExpression;
 import com.top_logic.model.search.providers.DynamicColumnProviderByExpression;
-import com.top_logic.model.search.providers.I18NConstants;
+import com.top_logic.model.search.providers.IconProviderByExpression;
+import com.top_logic.model.annotate.util.I18NConstants;
+import com.top_logic.model.annotate.util.ToConstraintMessage;
 import com.top_logic.model.search.providers.LabelByExpression;
 import com.top_logic.model.search.providers.LabelProviderByExpression;
 import com.top_logic.model.search.providers.TitleByExpression;
 import com.top_logic.model.search.providers.TooltipProviderByExpression;
+import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -330,7 +353,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_pathUser);
 		assertEquals(Arrays.asList("a1"),
 			eval("r -> $r.get(`TestTLScriptSecurity:PathRoot#as`).map(a -> toString($a))", _root));
-		assertNull(eval("a -> $a.get(`TestTLScriptSecurity:PathNode#name`)", _a1));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> eval("a -> $a.get(`TestTLScriptSecurity:PathNode#name`)", _a1));
 	}
 
 	public void testReferersFiltered() throws Exception {
@@ -408,19 +432,13 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		"all(`TestTLScriptSecurity:PathA`).filter(a -> $a.get(`TestTLScriptSecurity:PathNode#name`) == \"a1\")";
 
 	/**
-	 * A filter on an attribute that discover-only objects must not read stays interpreted in the
-	 * secured query, but is compiled into the database query of its unrestricted variant (ticket
-	 * #30673).
+	 * A filter on an attribute that discover-only objects must not read is compiled into the
+	 * database query and evaluated on the database hits once more, so that no variant without read
+	 * checks is needed (ticket #30682).
 	 */
-	public void testFilterVariantCompiledToDatabase() throws Exception {
-		QueryExecutor executor = QueryExecutor.compile(search(NAME_FILTER));
-		KBQuery query = query(executor);
-		assertTrue("With read checks, the name comparison must stay interpreted: " + query,
-			filters(query).contains("name"));
-		KBQuery unrestricted = query.getUnrestricted();
-		assertNotNull("Expected a variant without read checks: " + query, unrestricted);
-		assertEquals("Without read checks, the filter must be compiled into the database query: " + query,
-			"[]", filters(unrestricted));
+	public void testFilterOnRestrictedAttributeCompiledToDatabase() throws Exception {
+		assertTrue(hasDatabaseCondition(NAME_FILTER));
+		assertNull("No variant expected: " + compiledQuery(NAME_FILTER), compiledQuery(NAME_FILTER).getUnrestricted());
 	}
 
 	/**
@@ -503,13 +521,11 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A filter on an outer variable is evaluated correctly in both variants (ticket #30673).
+	 * A filter on an outer variable is evaluated correctly for a user and an administrator.
 	 */
-	public void testFilterVariantWithOuterVariable() throws Exception {
+	public void testFilterWithOuterVariable() throws Exception {
 		QueryExecutor executor = QueryExecutor.compile(
 			search("n -> all(`TestTLScriptSecurity:PathA`).filter(a -> $a.get(`TestTLScriptSecurity:PathNode#name`) == $n)"));
-		assertTrue("Expected a variant without read checks: " + executor.getSearch(),
-			executor.getSearch().toString().contains("unrestricted"));
 
 		becomeUser(PersonManager.getManager().getRoot());
 		assertEquals(set(_a2), asSet(executor.execute("a2")));
@@ -521,11 +537,24 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 * Without a read check preventing a compilation, no variant is created (ticket #30673).
 	 */
 	public void testNoVariantWithoutPreventedCompilation() throws Exception {
-		QueryExecutor executor = QueryExecutor.compile(
-			search("all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)"));
-		KBQuery query = query(executor);
+		String script =
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)";
+		assertTrue(hasDatabaseCondition(script));
+		KBQuery query = compiledQuery(script);
 		assertNull("No variant expected: " + query, query.getUnrestricted());
-		assertEquals("[]", filters(query));
+	}
+
+	/**
+	 * The {@link KBQuery} of the compiled filter script, also if a {@link Filter} evaluating the
+	 * filter function once more surrounds it.
+	 */
+	private static KBQuery compiledQuery(String script) throws Exception {
+		SearchExpression search = QueryExecutor.compile(search(script)).getSearch();
+		if (search instanceof Filter filter) {
+			search = filter.getBase();
+		}
+		assertTrue("Expected a database query: " + search, search instanceof KBQuery);
+		return (KBQuery) search;
 	}
 
 	private static KBQuery query(QueryExecutor executor) {
@@ -563,7 +592,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 */
 	public void testAttributeOfUndiscoverableInputNotReadable() throws Exception {
 		becomeUser(_pathUser);
-		assertNull(eval("x -> $x.get(`TestTLScriptSecurity:PathNode#name`)", _a2));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> eval("x -> $x.get(`TestTLScriptSecurity:PathNode#name`)", _a2));
 	}
 
 	/**
@@ -1044,7 +1074,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		TooltipProviderByExpression<?> provider =
 			new TooltipProviderByExpression<>(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 		becomeUser(_pathUser);
-		assertNull(provider.getTooltip(_a1));
+		// The denied read shows the placeholder (it formerly delivered no tooltip).
+		assertEquals(TagUtil.encodeXML(MaskedValues.placeholder()), provider.getTooltip(_a1));
 	}
 
 	/**
@@ -1060,7 +1091,146 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		QueryExecutor tooltipExpr = (QueryExecutor) privateField(LabelByExpression.class, "_tooltipExpr", provider);
 		becomeUser(_pathUser);
 		assertEquals("a1", provider.getLabel(_a1));
-		assertNull(tooltipExpr.execute(_a1));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> tooltipExpr.execute(_a1));
+	}
+
+	/**
+	 * R12: Like the label, an icon script is evaluated unsecured: a user holding only Discover on
+	 * an object gets the same icon as a user who may read the attribute the icon is computed from.
+	 */
+	public void testIconScriptUnsecured() throws Exception {
+		IconProviderByExpression.Config config =
+			TypedConfiguration.newConfigItem(IconProviderByExpression.Config.class);
+		config.update(config.descriptor().getProperty("icon"),
+			parse("x -> if($x.get(`TestTLScriptSecurity:PathNode#name`) == 'a1', 'css:fas fa-check', 'css:fas fa-times')"));
+		IconProviderByExpression provider =
+			new IconProviderByExpression(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+
+		becomeUser(PersonManager.getManager().getRoot());
+		ThemeImage readerIcon = provider.getIcon(_a1, Flavor.DEFAULT);
+		assertEquals(ThemeImage.cssIcon("fas fa-check"), readerIcon);
+
+		becomeUser(_pathUser);
+		// Precondition: the path user holds only Discover on a1.
+		assertReadDenied(() -> eval(NAME_SCRIPT, _a1));
+		assertEquals(readerIcon, provider.getIcon(_a1, Flavor.DEFAULT));
+	}
+
+	/**
+	 * R12: A tooltip script reading the same attribute as the icon script of
+	 * {@link #testIconScriptUnsecured()} stays secured and shows the placeholder to a user holding
+	 * only Discover.
+	 */
+	public void testTooltipBesideIconScriptSecured() throws Exception {
+		TooltipProviderByExpression.Config<?> config =
+			TypedConfiguration.newConfigItem(TooltipProviderByExpression.Config.class);
+		config.update(config.descriptor().getProperty("tooltip"), parse(NAME_SCRIPT));
+		TooltipProviderByExpression<?> provider =
+			new TooltipProviderByExpression<>(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+
+		becomeUser(PersonManager.getManager().getRoot());
+		assertEquals("a1", provider.getTooltip(_a1));
+
+		becomeUser(_pathUser);
+		assertEquals(TagUtil.encodeXML(MaskedValues.placeholder()), provider.getTooltip(_a1));
+	}
+
+	private static final String BS_SCRIPT = "x -> $x.get(`TestTLScriptSecurity:PathA#bs`)";
+
+	/**
+	 * Configuration with a function property implemented by a script.
+	 */
+	public interface WithFunction extends ConfigurationItem {
+		/** Configuration name of {@link #getFunction()}. */
+		String FUNCTION = "function";
+
+		@Name(FUNCTION)
+		ScriptFunction1<Object, Object> getFunction();
+	}
+
+	/**
+	 * A label script configured directly at a property is evaluated without security, whatever its
+	 * configuration says, like the label adapter: it reads the attribute of a discover-only object.
+	 * A script function reading the same attribute is evaluated secured and is aborted.
+	 */
+	public void testDirectLabelScriptWithoutSecurity() throws Exception {
+		LabelProvider secured = instance(read(TLLabel.class,
+			"<config label-provider=\"" + TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/>").getLabelProvider());
+		LabelProvider explicitlySecured = instance(read(TLLabel.class,
+			"<config><label-provider " + WithScriptSecurity.WITHOUT_SECURITY + "=\"false\" get-label=\""
+				+ TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/></config>").getLabelProvider());
+		LabelProvider unsecured = instance(read(TLLabel.class,
+			"<config><label-provider " + WithScriptSecurity.WITHOUT_SECURITY + "=\"true\" get-label=\""
+				+ TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/></config>").getLabelProvider());
+
+		LabelProviderByExpression.Config<?> config =
+			TypedConfiguration.newConfigItem(LabelProviderByExpression.Config.class);
+		config.update(config.descriptor().getProperty(LabelProviderByExpression.Config.LABEL), parse(NAME_SCRIPT));
+		LabelProvider adapter = instance(config);
+
+		IFunction1<Object, Object> function = read(WithFunction.class,
+			"<config function=\"" + TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/>").getFunction().impl();
+
+		becomeUser(_pathUser);
+		assertEquals("a1", secured.getLabel(_a1));
+		assertEquals("a1", explicitlySecured.getLabel(_a1));
+		assertEquals("a1", unsecured.getLabel(_a1));
+		assertEquals("a1", adapter.getLabel(_a1));
+		assertReadDenied(() -> function.apply(_a1));
+	}
+
+	/**
+	 * The result of a script configured directly at a property is filtered for the objects the
+	 * current user may discover, unless its configuration switches the security off.
+	 */
+	public void testDirectScriptResultFilter() throws Exception {
+		AttributeValueLocator secured = instance(read(DocumentStorage.TLFolderLocation.class,
+			"<config><value>" + TagUtil.encodeXML(BS_SCRIPT) + "</value></config>").getValue());
+		AttributeValueLocator unsecured = instance(read(DocumentStorage.TLFolderLocation.class,
+			"<config><value " + WithScriptSecurity.WITHOUT_SECURITY + "=\"true\"><locate-attribute-value>"
+				+ TagUtil.encodeXML(BS_SCRIPT) + "</locate-attribute-value></value></config>").getValue());
+
+		AttributeValueLocatorByExpression.Config<?> config =
+			TypedConfiguration.newConfigItem(AttributeValueLocatorByExpression.Config.class);
+		config.update(config.descriptor().getProperty("expr"), parse(BS_SCRIPT));
+		AttributeValueLocator adapter = instance(config);
+
+		becomeUser(_pathUser);
+		assertEquals(Arrays.asList(_b1), asList(secured.locateAttributeValue(_a1)));
+		assertEquals(Arrays.asList(_b1, _b2), asList(unsecured.locateAttributeValue(_a1)));
+		assertEquals(asList(adapter.locateAttributeValue(_a1)), asList(unsecured.locateAttributeValue(_a1)));
+	}
+
+	/**
+	 * A script function is evaluated secured, unless its configuration switches the security off.
+	 */
+	public void testScriptFunctionWithoutSecurity() throws Exception {
+		IFunction1<Object, Object> secured = read(WithFunction.class,
+			"<config function=\"" + TagUtil.encodeXMLAttribute(BS_SCRIPT) + "\"/>").getFunction().impl();
+		IFunction1<Object, Object> unsecured = read(WithFunction.class,
+			"<config><function " + WithScriptSecurity.WITHOUT_SECURITY + "=\"true\" " + WithExpression.EXPRESSION
+				+ "=\"" + TagUtil.encodeXMLAttribute(BS_SCRIPT) + "\"/></config>").getFunction().impl();
+
+		becomeUser(_pathUser);
+		assertEquals(Arrays.asList(_b1), asList(secured.apply(_a1)));
+		assertEquals(Arrays.asList(_b1, _b2), asList(unsecured.apply(_a1)));
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T extends ConfigurationItem> T read(Class<T> type, String xml) throws Exception {
+		Map<String, ConfigurationDescriptor> descriptors =
+			Collections.singletonMap("config", TypedConfiguration.getConfigurationDescriptor(type));
+		Protocol log = new AssertProtocol();
+		ConfigurationItem result = new ConfigurationReader(new DefaultInstantiationContext(log), descriptors)
+			.setSource(CharacterContents.newContent(xml)).read();
+		log.checkErrors();
+		return (T) result;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T> T instance(PolymorphicConfiguration<?> config) {
+		return (T) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
 	}
 
 	/**
@@ -1073,7 +1243,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 			new TitleByExpression<>(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 		QueryExecutor titleExpr = (QueryExecutor) privateField(TitleByExpression.class, "_expr", provider);
 		becomeUser(_pathUser);
-		assertNull(titleExpr.execute(_a1));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> titleExpr.execute(_a1));
 	}
 
 	/**
@@ -1092,7 +1263,9 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_pathUser);
 		assertEquals("The path user discovers a1 only.", Arrays.asList(_a1), asList(columns.execute(_root)));
 		assertEquals("The label of a discover-only column object is filled.", "a1", label.invoke(provider, _a1, _root));
-		assertNull("The cell value is read secured.", accessor.execute(_root, _a1, _root));
+		// The cell value is read secured: the denied read throws the read-denied signal (it formerly
+		// delivered null).
+		assertReadDenied(() -> accessor.execute(_root, _a1, _root));
 
 		becomeUser(_stranger);
 		assertEquals("Without Discover, there is no column.", Arrays.asList(), asList(columns.execute(_root)));
@@ -1139,7 +1312,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	public void testConstraintMessageMasksUndiscoverable() {
 		ResKey message = ResKey.forTest("test.masking.two").asResKey2().fill(_a2, _a1);
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		assertSame(I18NConstants.MASKED_OBJECT, masked.arguments()[0]);
 		assertSame(_a1, masked.arguments()[1]);
 		assertEquals(message.plain(), masked.plain());
@@ -1149,7 +1322,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		ResKey inner = ResKey.forTest("test.masking.inner").asResKey1().fill(_a2);
 		ResKey message = ResKey.forTest("test.masking.outer").asResKey1().fill(inner);
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		ResKey maskedInner = (ResKey) masked.arguments()[0];
 		assertSame(I18NConstants.MASKED_OBJECT, maskedInner.arguments()[0]);
 	}
@@ -1157,20 +1330,20 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	public void testConstraintMessageUnchangedForDiscoverable() {
 		ResKey message = ResKey.forTest("test.masking.one").asResKey1().fill(_a1);
 		becomeUser(_pathUser);
-		assertSame(message, ConstraintCheckByExpression.maskUndiscoverable(message));
+		assertSame(message, ToConstraintMessage.maskUndiscoverable(message));
 	}
 
 	public void testConstraintMessageMasksCollectionElements() {
 		ResKey message = ResKey.forTest("test.masking.list").asResKey1().fill(Arrays.asList(_a1, _a2));
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		assertEquals(Arrays.asList(_a1, I18NConstants.MASKED_OBJECT), masked.arguments()[0]);
 	}
 
 	public void testConstraintMessageMasksArrayElements() {
 		ResKey message = ResKey.forTest("test.masking.array").asResKey1().fill((Object) new Object[] { _a2, _a1 });
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		assertTrue(Arrays.equals(new Object[] { I18NConstants.MASKED_OBJECT, _a1 }, (Object[]) masked.arguments()[0]));
 	}
 

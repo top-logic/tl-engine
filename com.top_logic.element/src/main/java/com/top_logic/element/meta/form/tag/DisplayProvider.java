@@ -5,6 +5,7 @@
  */
 package com.top_logic.element.meta.form.tag;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.form.FieldProvider;
 import com.top_logic.layout.Control;
@@ -15,9 +16,15 @@ import com.top_logic.layout.form.template.FormTemplateConstants;
 
 /**
  * Factory for the concrete display of an edit location.
+ *
+ * <p>
+ * The interface is implemented in Java only: its result is a control, which a script cannot
+ * create.
+ * </p>
  * 
  * @see #createDisplay(EditContext, FormMember)
  */
+@NoScriptImplementation
 public interface DisplayProvider {
 
 	/**

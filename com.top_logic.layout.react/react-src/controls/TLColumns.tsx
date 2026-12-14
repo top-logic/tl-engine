@@ -1,9 +1,8 @@
 import { React, useTLState, rootClassName } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import { useItems } from './items';
+import { GAPS, useItems } from './items';
 
 /** The gaps the design system has a modifier for (columns.css); anything else is the default. */
-const GAPS = new Set(['compact', 'default', 'loose']);
 
 /**
  * A page layout of columns whose widths follow a weight, and that stack below a breakpoint (design

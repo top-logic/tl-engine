@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.security;
 
+import java.util.List;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -17,12 +19,9 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ActionScript;
-import com.top_logic.layout.view.command.ActionScriptVariables;
 import com.top_logic.layout.view.command.CommandArguments;
 import com.top_logic.layout.view.command.VisibleIf;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.CommandGroupReference;
@@ -121,8 +120,7 @@ public class OperationAccess implements AccessCheck {
 		 */
 		@Name(OBJECT)
 		@Nullable
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getObject();
+		PolymorphicConfiguration<? extends CheckedObjectsFunction> getObject();
 
 		/**
 		 * The qualified name of the type of the {@link #getObject() checked object(s)}.
@@ -160,9 +158,9 @@ public class OperationAccess implements AccessCheck {
 		_scope = ActionScope.of(context);
 		_check = new OperationCheck("the access operation '" + config.getName().id() + "' at " + config.location(),
 			config.getName(), config.getType(), REMEDY);
-		Expr object = config.getObject();
-		_valid = _check.checkDeclaration(context, object != null, Config.OBJECT, Config.TYPE);
-		_object = object == null ? null : ActionScript.compileWithoutSecurity(object, _scope);
+		CheckedObjectsFunction object = context.getInstance(config.getObject());
+		_valid = _check.checkDeclaration(context, config.getObject() != null, Config.OBJECT, Config.TYPE);
+		_object = object == null ? null : ActionScript.of(object, List.of());
 	}
 
 	@Override

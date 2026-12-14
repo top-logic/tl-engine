@@ -32,6 +32,12 @@ final class SecuredCalls {
 	/** Role granted to read and to change the invitations and registrations. */
 	static final String WRITER_ROLE = "test.selfservice.Writer";
 
+	/** Role granted to read an account, assigned on the account. */
+	static final String ACCOUNT_READER_ROLE = "test.selfservice.AccountReader";
+
+	/** Role granted to delete an account, assigned on the account. */
+	static final String ACCOUNT_DELETER_ROLE = "test.selfservice.AccountDeleter";
+
 	private SecuredCalls() {
 		// Utility class.
 	}
@@ -41,11 +47,7 @@ final class SecuredCalls {
 	 * registrations take their roles.
 	 */
 	static void assignRole(Person account, String role) {
-		try (Transaction tx =
-			PersistencyLayer.getKnowledgeBase().beginTransaction(ResKey.text("Assign test role"))) {
-			BoundedRole.assignRole(securityRoot(), account, BoundedRole.getRoleByName(role));
-			tx.commit();
-		}
+		assignRole(securityRoot(), account, role);
 	}
 
 	/**
@@ -55,6 +57,17 @@ final class SecuredCalls {
 		try (Transaction tx =
 			PersistencyLayer.getKnowledgeBase().beginTransaction(ResKey.text("Remove test role"))) {
 			BoundedRole.removeRoleForPerson(securityRoot(), account, BoundedRole.getRoleByName(role));
+			tx.commit();
+		}
+	}
+
+	/**
+	 * Gives the given account the given role on the given object.
+	 */
+	static void assignRole(TLObject context, Person account, String role) {
+		try (Transaction tx =
+			PersistencyLayer.getKnowledgeBase().beginTransaction(ResKey.text("Assign test role"))) {
+			BoundedRole.assignRole(context, account, BoundedRole.getRoleByName(role));
 			tx.commit();
 		}
 	}

@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.table;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import java.io.IOException;
 
 import com.top_logic.basic.xml.TagWriter;
@@ -30,6 +31,7 @@ import com.top_logic.layout.table.control.TableControl;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
+@NoScriptImplementation
 public interface CellRenderer {
 
 	/**

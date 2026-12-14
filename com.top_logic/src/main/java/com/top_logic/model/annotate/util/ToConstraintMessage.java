@@ -1,0 +1,130 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.model.annotate.util;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+
+import com.top_logic.basic.annotation.FrameworkInternal;
+import com.top_logic.basic.col.TupleFactory;
+import com.top_logic.basic.config.script.ScriptConversion;
+import com.top_logic.basic.config.script.ValueConverter;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.security.ModelAccessRights;
+
+/**
+ * {@link ValueConverter} converting a script value to the message of a failed
+ * {@link ConstraintCheck}.
+ *
+ * <ul>
+ * <li><code>null</code> and <code>true</code> report success (no message).</li>
+ * <li>A {@link ResKey} is the internationalized reason of the failure.</li>
+ * <li>A text is used as reason that is not internationalized.</li>
+ * <li>Every other value (e.g. <code>false</code>) reports a failure with a general reason.</li>
+ * </ul>
+ *
+ * <p>
+ * Since a check sees all objects, the arguments of the message that the current user may not
+ * discover are replaced by a placeholder, see {@link #maskUndiscoverable(ResKey)}. A message
+ * rendered to a text inside the script is not masked.
+ * </p>
+ *
+ * @see ScriptConversion
+ * @see ConstraintCheck#check(TLObject, com.top_logic.model.TLStructuredTypePart)
+ */
+public final class ToConstraintMessage implements ValueConverter {
+
+	/** Singleton {@link ToConstraintMessage} instance. */
+	public static final ToConstraintMessage INSTANCE = new ToConstraintMessage();
+
+	private ToConstraintMessage() {
+		// Singleton constructor.
+	}
+
+	@Override
+	public ResKey fromScript(Object scriptValue) {
+		return maskUndiscoverable(toMessage(scriptValue));
+	}
+
+	private static ResKey toMessage(Object result) {
+		if (result == null || Boolean.TRUE.equals(result)) {
+			return null;
+		}
+		if (result instanceof ResKey) {
+			return (ResKey) result;
+		} else if (result instanceof String) {
+			return ResKey.text((String) result);
+		} else {
+			return I18NConstants.ERROR_INVALID_VALUE;
+		}
+	}
+
+	/**
+	 * Replaces every argument of the given message that the current user may not discover by
+	 * {@link I18NConstants#MASKED_OBJECT}, also in nested messages.
+	 * 
+	 * @param message
+	 *        The message to mask, may be <code>null</code>.
+	 * @return The given message, if nothing had to be masked, otherwise a copy with masked
+	 *         arguments.
+	 */
+	@FrameworkInternal
+	public static ResKey maskUndiscoverable(ResKey message) {
+		if (message == null) {
+			return null;
+		}
+		Object[] arguments = message.arguments();
+		if (arguments == null || arguments.length == 0) {
+			return message;
+		}
+		Object[] masked = new Object[arguments.length];
+		boolean changed = false;
+		for (int n = 0; n < arguments.length; n++) {
+			Object argument = arguments[n];
+			masked[n] = maskArgument(argument);
+			changed |= masked[n] != argument;
+		}
+		return changed ? message.plain().asResKeyN().fill(masked) : message;
+	}
+
+	private static Object maskArgument(Object argument) {
+		if (argument instanceof TLObject object) {
+			return ModelAccessRights.getInstance().isDiscoverAllowed(object) ? argument
+				: I18NConstants.MASKED_OBJECT;
+		} else if (argument instanceof ResKey nested) {
+			return maskUndiscoverable(nested);
+		} else if (argument instanceof Collection<?> collection) {
+			return maskElements(argument, collection);
+		} else if (argument instanceof TupleFactory.Tuple tuple) {
+			// Rendered element-wise like a collection.
+			return maskElements(argument, Arrays.asList(TupleFactory.toArray(tuple)));
+		} else if (argument instanceof Object[] array) {
+			Object[] result = new Object[array.length];
+			boolean changed = false;
+			for (int n = 0; n < array.length; n++) {
+				result[n] = maskArgument(array[n]);
+				changed |= result[n] != array[n];
+			}
+			return changed ? result : argument;
+		}
+		return argument;
+	}
+
+	private static Object maskElements(Object original, Collection<?> elements) {
+		List<Object> result = new ArrayList<>(elements.size());
+		boolean changed = false;
+		for (Object element : elements) {
+			Object maskedElement = maskArgument(element);
+			changed |= maskedElement != element;
+			result.add(maskedElement);
+		}
+		return changed ? result : original;
+	}
+
+}

@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import com.top_logic.model.search.script.ScriptImplementationType;
+import com.top_logic.model.search.script.ImplicitVariables;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -41,7 +43,6 @@ import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ResourceDisplayByExpression;
 import com.top_logic.layout.view.element.TreeElement;
@@ -306,8 +307,10 @@ public class TestTreeElement extends BasicTestCase {
 		PolymorphicConfiguration<?> nodeContent = tree.getNodeContent();
 		assertTrue("Node content: " + nodeContent, nodeContent instanceof ResourceDisplayByExpression.Config);
 		ResourceDisplayByExpression.Config display = (ResourceDisplayByExpression.Config) nodeContent;
-		assertEquals(List.of(ValueAsConfig.DEFAULT_VALUE_AS), InputScript.variables(display,
-			display.descriptor().getProperty(ResourceDisplayByExpression.Config.LABEL)));
+		PolymorphicConfiguration<?> label = display.getLabel();
+		ScriptImplementationType labelType = ScriptImplementationType.forDescriptor(label.descriptor());
+		assertEquals(List.of(ValueAsConfig.DEFAULT_VALUE_AS),
+			ImplicitVariables.variables(label, labelType.getProperty(labelType.getFunctionalMethod())));
 
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestTreeElement.class);
 		assertNotNull(context.getInstance(tree));

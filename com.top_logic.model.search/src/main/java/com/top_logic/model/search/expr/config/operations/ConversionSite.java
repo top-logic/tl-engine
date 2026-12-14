@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr.config.operations;
 
 import java.lang.reflect.Method;
 
+import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.util.ResKey;
 
 /**

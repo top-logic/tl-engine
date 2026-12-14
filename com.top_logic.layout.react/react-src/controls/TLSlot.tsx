@@ -17,7 +17,7 @@ const TLSlot: React.FC<TLCellProps> = ({ controlId }) => {
   const children = (state.children as unknown[]) ?? [];
 
   return (
-    <div id={controlId} className={rootClassName(state, 'tlSlot')}>
+    <div id={controlId} className={rootClassName(state)}>
       {children.map((child, i) => (
         <TLChild key={i} control={child} />
       ))}

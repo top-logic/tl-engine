@@ -259,7 +259,7 @@ public class TestObjectFunctions extends AbstractSearchExpressionTest {
 
 		SearchExpression expr = search(RESOLVES);
 		UpdateSecurityVisitor.disableSecurity(expr);
-		assertEquals(Boolean.TRUE, executeCompiled(expr, EMPLOYEE_TABLE, id));
+		assertEquals(Boolean.TRUE, execute(expr, EMPLOYEE_TABLE, id));
 
 		QueryExecutor executor = QueryExecutor.compile(kb(), model(), search(RESOLVE));
 		executor.disableSecurity();
@@ -337,7 +337,7 @@ public class TestObjectFunctions extends AbstractSearchExpressionTest {
 
 		SearchExpression expr = search(RESOLVES_KEY);
 		UpdateSecurityVisitor.disableSecurity(expr);
-		assertEquals(Boolean.TRUE, executeCompiled(expr, key));
+		assertEquals(Boolean.TRUE, execute(expr, key));
 
 		QueryExecutor executor = QueryExecutor.compile(kb(), model(), search(RESOLVE_KEY));
 		executor.disableSecurity();

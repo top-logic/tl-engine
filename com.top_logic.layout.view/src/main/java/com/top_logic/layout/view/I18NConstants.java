@@ -76,6 +76,18 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey TABLE_REMOVE_SELECTED_ROWS;
 
 	/**
+	 * @en Transfer values
+	 * @tooltip Shows a button in each editable cell that sets the value of the cell in the same
+	 *          column of the selected rows. Several rows can be selected while the mode is on.
+	 */
+	public static ResKey TABLE_TRANSFER_VALUES;
+
+	/**
+	 * @en {0} cells set, {1} skipped.
+	 */
+	public static ResKey2 TABLE_VALUES_TRANSFERRED__SET_SKIPPED;
+
+	/**
 	 * @en Save row
 	 * @tooltip Saves the changes of the edited row.
 	 */
@@ -133,6 +145,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en This view could not be loaded.
 	 */
 	public static ResKey ERROR_VIEW_NOT_LOADED;
+
+	/**
+	 * @en The channel "{0}" is bound, but the view "{1}" declares no channel of that name. Declare
+	 *     the channel in the view or remove the binding.
+	 */
+	public static ResKey2 ERROR_UNDECLARED_CHANNEL__CHANNEL_VIEW;
 
 	/**
 	 * @en This view could not be displayed.
@@ -292,6 +310,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     to a channel, at {1}.
 	 */
 	public static ResKey2 ERROR_RESERVED_QUERY_PARAM__NAME_LOCATION;
+
+	/**
+	 * @en A value input has no object the view of a "{0}" annotation could edit. Remove the
+	 *     annotation from the input at {1}.
+	 */
+	public static ResKey2 ERROR_ATTRIBUTE_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION;
 
 	static {
 		initConstants(I18NConstants.class);

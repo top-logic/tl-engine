@@ -117,6 +117,12 @@ export type {
 export { INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, operableSelector } from './bridge/interactive';
 export { ATTR_LONG_PRESS, LONG_PRESS_EVENT } from './bridge/touch-drag';
 export type { PointerDragOptions } from './bridge/pointer-drag';
+export { useResizeGesture, RESIZE_EDGES, RESIZE_EDGE_ATTR, RESIZE_CURSORS } from './bridge/resize-gesture';
+export { useViewportSize, viewportLength } from './bridge/viewport-size';
+export type { ViewportSize } from './bridge/viewport-size';
+export type {
+  ResizeEdge, ResizeSize, ResizeOffset, ResizeAnchor, ResizeGestureOptions, ResizeHandleProps, ResizeGesture,
+} from './bridge/resize-gesture';
 export { useCloseOnOutsidePress, pressClosedSurface } from './bridge/outside-press';
 export type { InsideRef } from './bridge/outside-press';
 export { usePopover } from './bridge/popover';

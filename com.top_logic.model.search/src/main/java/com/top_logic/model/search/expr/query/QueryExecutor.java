@@ -14,6 +14,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SecurityFilterReport;
 import com.top_logic.model.search.expr.compile.SearchExpressionCompiler;
@@ -414,6 +415,140 @@ public abstract class QueryExecutor {
 	 */
 	public final Object executeWith(Args args) {
 		return executeWith(context(), args);
+	}
+
+	/**
+	 * Executes the expression without arguments, with a substitute for a read the user must not read.
+	 *
+	 * <p>
+	 * Uses the {@link QueryExecutor#context() evaluation context}.
+	 * </p>
+	 *
+	 * @param denied
+	 *        The result where the evaluation reads a value the user must not read
+	 *        ({@link ReadDenied}).
+	 * @return The result of the expression, or the given substitute.
+	 *
+	 * @see ReadDenied#orElse(java.util.function.Supplier, Object)
+	 */
+	public final Object executeOr(Object denied) {
+		return executeWithOr(Args.none(), denied);
+	}
+
+	/**
+	 * Executes the expression with the given single argument, with a substitute for a read the user must not read.
+	 *
+	 * <p>
+	 * Uses the {@link QueryExecutor#context() evaluation context}.
+	 * </p>
+	 *
+	 * @param arg
+	 *        The single argument to pass to the expression evaluation.
+	 * @param denied
+	 *        The result where the evaluation reads a value the user must not read
+	 *        ({@link ReadDenied}).
+	 * @return The result of the expression, or the given substitute.
+	 *
+	 * @see ReadDenied#orElse(java.util.function.Supplier, Object)
+	 */
+	public final Object executeOr(Object arg, Object denied) {
+		return executeWithOr(Args.some(arg), denied);
+	}
+
+	/**
+	 * Executes the expression with the given arguments, with a substitute for a read the user must not read.
+	 *
+	 * <p>
+	 * Uses the {@link QueryExecutor#context() evaluation context}.
+	 * </p>
+	 *
+	 * @param arg1
+	 *        The first argument to pass to the expression evaluation.
+	 * @param arg2
+	 *        The second argument to pass to the expression evaluation.
+	 * @param denied
+	 *        The result where the evaluation reads a value the user must not read
+	 *        ({@link ReadDenied}).
+	 * @return The result of the expression, or the given substitute.
+	 *
+	 * @see ReadDenied#orElse(java.util.function.Supplier, Object)
+	 */
+	public final Object executeOr(Object arg1, Object arg2, Object denied) {
+		return executeWithOr(Args.some(arg1, arg2), denied);
+	}
+
+	/**
+	 * Executes the expression with the given arguments, with a substitute for a read the user must not read.
+	 *
+	 * <p>
+	 * Uses the {@link QueryExecutor#context() evaluation context}.
+	 * </p>
+	 *
+	 * @param arg1
+	 *        The first argument to pass to the expression evaluation.
+	 * @param arg2
+	 *        The second argument to pass to the expression evaluation.
+	 * @param arg3
+	 *        The third argument to pass to the expression evaluation.
+	 * @param denied
+	 *        The result where the evaluation reads a value the user must not read
+	 *        ({@link ReadDenied}).
+	 * @return The result of the expression, or the given substitute.
+	 *
+	 * @see ReadDenied#orElse(java.util.function.Supplier, Object)
+	 */
+	public final Object executeOr(Object arg1, Object arg2, Object arg3, Object denied) {
+		return executeWithOr(Args.some(arg1, arg2, arg3), denied);
+	}
+
+	/**
+	 * Executes the expression with the given arguments, with a substitute for a read the user must not read.
+	 *
+	 * <p>
+	 * Uses the {@link QueryExecutor#context() evaluation context}.
+	 * </p>
+	 *
+	 * @param arg1
+	 *        The first argument to pass to the expression evaluation.
+	 * @param arg2
+	 *        The second argument to pass to the expression evaluation.
+	 * @param arg3
+	 *        The third argument to pass to the expression evaluation.
+	 * @param arg4
+	 *        The fourth argument to pass to the expression evaluation.
+	 * @param denied
+	 *        The result where the evaluation reads a value the user must not read
+	 *        ({@link ReadDenied}).
+	 * @return The result of the expression, or the given substitute.
+	 *
+	 * @see ReadDenied#orElse(java.util.function.Supplier, Object)
+	 */
+	public final Object executeOr(Object arg1, Object arg2, Object arg3, Object arg4, Object denied) {
+		return executeWithOr(Args.some(arg1, arg2, arg3, arg4), denied);
+	}
+
+	/**
+	 * Executes the expression with the given arguments, with a substitute for a read the user must not read.
+	 *
+	 * <p>
+	 * Uses the {@link QueryExecutor#context() evaluation context}.
+	 * </p>
+	 *
+	 * @param args
+	 *        The arguments to pass to the expression evaluation.
+	 * @param denied
+	 *        The result where the evaluation reads a value the user must not read
+	 *        ({@link ReadDenied}).
+	 * @return The result of the expression, or the given substitute.
+	 *
+	 * @see ReadDenied#orElse(java.util.function.Supplier, Object)
+	 */
+	public final Object executeWithOr(Args args, Object denied) {
+		try {
+			return executeWith(args);
+		} catch (ReadDenied ex) {
+			return denied;
+		}
 	}
 
 	/**

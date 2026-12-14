@@ -15,6 +15,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.layout.view.table.TableExportCommand;
 import com.top_logic.mig.html.HTMLFormatter;
@@ -110,7 +111,7 @@ public class MonitorTables {
 		if (export == null) {
 			return;
 		}
-		new TableExportCommand(export).contribute(context, control, () -> view, Map::of, () -> new Object[0]);
+		new TableExportCommand(export).contribute(context, control, () -> view, Map::of, () -> InputValues.NONE);
 	}
 
 	/**

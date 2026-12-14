@@ -10,9 +10,10 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.table.FilterState;
 import com.top_logic.table.filter.BooleanFilterState;
 import com.top_logic.table.filter.OptionsFilterState;
@@ -46,37 +47,41 @@ public interface FilterStateTemplate {
 	 * yields no criterion.
 	 * </p>
 	 *
-	 * @param arguments
-	 *        The values of the inputs of the table, in declaration order, see
-	 *        {@link InputScript}.
+	 * @param inputs
+	 *        The values of the inputs of the table.
 	 */
-	FilterState evaluate(Object[] arguments);
+	FilterState evaluate(InputValues inputs);
 
 	/**
-	 * Compiles the value expressions of the given declaration.
+	 * Creates the value functions of the given declaration.
+	 *
+	 * @param context
+	 *        The context creating the configured functions.
+	 * @param config
+	 *        The declaration of the criterion.
 	 */
-	static FilterStateTemplate compile(FilterStateConfig config) {
+	static FilterStateTemplate compile(InstantiationContext context, FilterStateConfig config) {
 		if (config instanceof FilterStateConfig.TextConfig text) {
-			QueryExecutor pattern = InputScript.compile(text, FilterStateConfig.TextConfig.PATTERN);
+			InputFunction pattern = context.getInstance(text.getPattern());
 			boolean caseSensitive = text.getCaseSensitive();
 			TextMatchMode mode = text.getRegexp() ? TextMatchMode.REGEXP : TextMatchMode.CONTAINS;
 			boolean wholeField = text.getWholeField();
-			return arguments -> new TextFilterState(SearchExpression.asString(pattern.execute(arguments)),
+			return inputs -> new TextFilterState(SearchExpression.asString(pattern.compute(inputs)),
 				caseSensitive, mode, wholeField);
 		}
 		if (config instanceof FilterStateConfig.RangeConfig range) {
-			QueryExecutor primary = InputScript.compile(range, FilterStateConfig.RangeConfig.PRIMARY);
-			QueryExecutor secondary = InputScript.compile(range, FilterStateConfig.RangeConfig.SECONDARY);
-			return arguments -> new RangeFilterState<>(range.getOperator(), primary.execute(arguments),
-				secondary == null ? null : secondary.execute(arguments));
+			InputFunction primary = context.getInstance(range.getPrimary());
+			InputFunction secondary = context.getInstance(range.getSecondary());
+			return inputs -> new RangeFilterState<>(range.getOperator(), primary.compute(inputs),
+				secondary == null ? null : secondary.compute(inputs));
 		}
 		if (config instanceof FilterStateConfig.OptionsConfig options) {
-			QueryExecutor selected = InputScript.compile(options, FilterStateConfig.OptionsConfig.SELECTED);
-			return arguments -> new OptionsFilterState(values(selected.execute(arguments)));
+			InputFunction selected = context.getInstance(options.getSelected());
+			return inputs -> new OptionsFilterState(values(selected.compute(inputs)));
 		}
 		if (config instanceof FilterStateConfig.BooleanConfig bool) {
-			QueryExecutor accept = InputScript.compile(bool, FilterStateConfig.BooleanConfig.ACCEPT);
-			return arguments -> booleanState(accept.execute(arguments));
+			InputFunction accept = context.getInstance(bool.getAccept());
+			return inputs -> booleanState(accept.compute(inputs));
 		}
 		throw new IllegalArgumentException("No filter criterion for declaration: " + config);
 	}

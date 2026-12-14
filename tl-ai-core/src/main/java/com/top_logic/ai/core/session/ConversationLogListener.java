@@ -436,6 +436,14 @@ public class ConversationLogListener implements AgentEventListener {
 		}
 	}
 
+	/**
+	 * Records how the approval ended, with the comment of a rejection and the way the decision came.
+	 *
+	 * <p>
+	 * The only place a decision is written into the log: whoever answers ends the request in the
+	 * store, and the run reports the end through this event.
+	 * </p>
+	 */
 	private void handleApprovalResolved(AgentEvent.ApprovalResolved e) {
 		Turn turn = _log.currentTurn();
 		if (turn != null) {
@@ -443,7 +451,7 @@ public class ConversationLogListener implements AgentEventListener {
 			if (existing instanceof Part.ApprovalPart ap) {
 				Part.ApprovalDecision decision = mapOutcome(e.outcome());
 				turn.updatePart(ap.id(),
-					ap.resolve(decision, null, Instant.now()));
+					ap.resolve(decision, e.comment(), e.answeredVia(), Instant.now()));
 			}
 		}
 	}
@@ -678,21 +686,6 @@ public class ConversationLogListener implements AgentEventListener {
 	}
 
 	/**
-	 * Resolve an approval with a user comment.
-	 */
-	public void resolveApproval(String approvalRequestId,
-			Part.ApprovalDecision decision, String userComment) {
-		Turn turn = _log.currentTurn();
-		if (turn != null) {
-			Part existing = turn.findPart(approvalRequestId);
-			if (existing instanceof Part.ApprovalPart ap) {
-				turn.updatePart(ap.id(),
-					ap.resolve(decision, userComment, Instant.now()));
-			}
-		}
-	}
-
-	/**
 	 * Records what the turn-start injection told the model about its finished subagents.
 	 *
 	 * <p>
@@ -920,7 +913,7 @@ public class ConversationLogListener implements AgentEventListener {
 	 * <p>
 	 * Its part says {@code RUNNING} from now on, in the turn that started it and in the recorded
 	 * transcript of that turn's run - once that run has written it, see
-	 * {@link AgentExecutionStore#replaceTranscriptPart(AgentExecution, Part)} - so that a reloaded card
+	 * {@link AgentExecutionStore#replaceTurnPart(AgentExecution, Part)} - so that a reloaded card
 	 * shows it at work rather than waiting. The part is written before the event is sent, so a window
 	 * that is told and reads the conversation back finds it. A subagent that started at once is left
 	 * as it is and announced no second time: its start already said it runs.
@@ -1060,7 +1053,7 @@ public class ConversationLogListener implements AgentEventListener {
 	private static void replaceSubagentPart(SubagentPlace place, Part.SubagentPart replacement) {
 		place.turn().updatePart(place.partId(), replacement);
 		if (place.leadExecution() != null && AgentExecutionStore.Module.INSTANCE.isActive()) {
-			AgentExecutionStore.getInstance().replaceTranscriptPart(place.leadExecution(), replacement);
+			AgentExecutionStore.getInstance().replaceTurnPart(place.leadExecution(), replacement);
 		}
 	}
 
@@ -1305,6 +1298,8 @@ public class ConversationLogListener implements AgentEventListener {
 				return Part.ApprovalDecision.DENIED;
 			case TIMED_OUT:
 				return Part.ApprovalDecision.TIMED_OUT;
+			case CANCELLED:
+				return Part.ApprovalDecision.CANCELLED;
 			default:
 				throw new IllegalArgumentException("Unknown outcome: " + outcome);
 		}

@@ -144,7 +144,7 @@ public class TestChatSubagentLiveTranscript extends BasicTestCase {
 		log.startTurn().addAssistantPart(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), answer));
 		log.completeTurn();
 		store.finishExecution(execution, AgentExecutionStore.ExecutionStatus.COMPLETE, StopReason.COMPLETE, null,
-			TokenUsage.EMPTY, ConversationLogSerializer.toJson(log));
+			TokenUsage.EMPTY, ConversationLogSerializer.toDtos(log.turns()));
 		HistoryUtils.updateSessionRevision();
 		return runId;
 	}

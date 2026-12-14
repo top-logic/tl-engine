@@ -31,10 +31,10 @@
 				input="model(admin/security/accounts/detailsForm.layout.xml#Form)"
 			/>
 			<executability>
-				<rule-by-expression decision="account -> $account != null"/>
-				<rule-by-expression show-disabled="true">
-					<decision>account -&gt; $account.get(`tl.accounts:Person#authDeviceID`) != "dbSecurity" ? #("Ein Passwort kann nur für lokale Zugänge gesetzt werden"@de, "Passwords can be managed only for local accounts."@en) : null</decision>
-				</rule-by-expression>
+				<rule is-executable="account -> $account != null"/>
+				<rule>
+					<is-executable>account -&gt; $account.get(`tl.accounts:Person#authDeviceID`) != "dbSecurity" ? #("Ein Passwort kann nur für lokale Zugänge gesetzt werden"@de, "Passwords can be managed only for local accounts."@en) : null</is-executable>
+				</rule>
 			</executability>
 		</open-handler>
 		<components>

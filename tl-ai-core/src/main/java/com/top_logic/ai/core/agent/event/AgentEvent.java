@@ -378,9 +378,14 @@ public sealed interface AgentEvent {
 	 * @param toolCallId tool call identifier
 	 * @param approvalRequestId approval request identifier
 	 * @param outcome the approval outcome
+	 * @param comment why the user rejected the call; <code>null</code> for every other outcome and
+	 *        for a rejection without a reason
+	 * @param answeredVia the way the decision came, for example a chat window; <code>null</code>
+	 *        when nobody answered or the approval callback knows no such way
 	 */
 	record ApprovalResolved(String runId, int turnNumber, Instant timestamp,
-			String toolCallId, String approvalRequestId, ApprovalOutcome outcome)
+			String toolCallId, String approvalRequestId, ApprovalOutcome outcome, String comment,
+			String answeredVia)
 			implements AgentEvent {}
 
 	// ---------- Transactions ----------

@@ -143,6 +143,8 @@ public final class KeyVaultClient {
 	 * @return The secret, or the absence of the secret with the error reporting it.
 	 */
 	private Snapshot fetch(String name, String version) {
+		// Reported as it is, not as a failure of the request.
+		AzureRuntime.running();
 		KeyVaultSecret secret;
 		try {
 			secret = _client.getSecret(name, version);

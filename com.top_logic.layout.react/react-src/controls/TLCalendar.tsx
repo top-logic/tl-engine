@@ -20,6 +20,9 @@ const { useState, useRef, useCallback, useMemo, useEffect } = React;
  * in its category (`data-tl-role="category-N"`, categoryOf), in the brand without one, or in the
  * color the server sends with the text readable on it (textOn). The days are buttons named by their
  * full date; today is `aria-current="date"`, every other state of a day a word of `data-tl-state`.
+ * The days of the month and of a mini month are one tab stop each, the arrows move from day to day
+ * and from week to week. In the month the events lie in a layer of their own over the days, so that
+ * the list box holds nothing but events.
  * Moving, resizing and creating events is done with the pointer.
  */
 
@@ -57,6 +60,10 @@ interface Ev {
 }
 
 const HOUR_HEIGHT = 44;
+
+/** An event of the time grid narrower than this share of the grid is narrow: its title keeps one line. */
+const NARROW_SHARE = 20;
+
 const SNAP_MIN = 15;
 const MS_MIN = 60000;
 const MS_HOUR = 3600000;
@@ -174,6 +181,12 @@ interface Ctx {
   now: number;
   events: Ev[];
   send: (command: string, args?: Record<string, unknown>) => void;
+  /**
+   * Gives an event a new time and reports it to the server (`moveEvent`, or `resizeEvent` where
+   * only the end changes). The event shows the new time at once and keeps it until the events of
+   * the server arrive; a command the server does not carry out puts it back.
+   */
+  place: (id: string, start: number, end: number) => void;
   i18n: Record<string, string>;
   paint: (ev: Ev) => Paint;
 }
@@ -404,10 +417,13 @@ function offsetsOf(groups: readonly unknown[][]): number[] {
 const TIMED_OPTIONS = ':scope > .tl-calendar__column > [role="option"]';
 
 /** Selects the events of the row of whole days, evaluated on its list box. */
-const ALL_DAY_OPTIONS = ':scope > .tl-calendar__all-day-cell > [role="option"]';
+const ALL_DAY_OPTIONS = ':scope > [role="option"]';
 
 /** Selects the events of the month, evaluated on its list box. */
-const MONTH_OPTIONS = ':scope > .tl-calendar__week > .tl-calendar__overlay > [role="option"]';
+const MONTH_OPTIONS = ':scope > .tl-calendar__overlay > [role="option"]';
+
+/** Selects the day numbers of the month, evaluated on its days. */
+const MONTH_DAYS = ':scope > .tl-calendar__day > .tl-calendar__day-number';
 
 /** Selects the days of a mini month, evaluated on its grid. */
 const MINI_DAYS = ':scope > .tl-calendar__mini-day';
@@ -447,7 +463,7 @@ const CreateStub: React.FC<{
     settled.current = true;
     end();
   };
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   useStandaloneKeyboardScope(true, {
     ESCAPE: () => {
       settle(onDiscard);
@@ -467,9 +483,11 @@ const CreateStub: React.FC<{
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => e.stopPropagation()}
     >
-      <input
+      {/* A text area: a long title wraps in the box of the event instead of scrolling out of it. */}
+      <textarea
         ref={inputRef}
         className="tl-field tl-calendar__create tl-type-label"
+        rows={1}
         autoFocus
         placeholder={placeholder}
         aria-label={placeholder}
@@ -485,6 +503,8 @@ const CreateStub: React.FC<{
           e.stopPropagation();
           // The Enter that ends a composition is the input method's: the title is not finished yet.
           if (e.key === 'Enter' && !isCompositionKey(e.nativeEvent)) {
+            // The title is one line: Enter commits it, it never adds a line break.
+            e.preventDefault();
             const title = e.currentTarget.value;
             settle(() => onCommit(title));
           }
@@ -559,6 +579,9 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
   const allDayListRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<TimeDrag | null>(null);
   const dragRef = useRef<TimeDrag | null>(null);
+  // The event a click of the pointer gesture just selected; its click event, if it reaches the
+  // event at all, selects nothing a second time.
+  const clickedRef = useRef<string | null>(null);
   dragRef.current = drag;
 
   const [tick, setTick] = useState(Date.now());
@@ -614,11 +637,19 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
         }
       },
 
-      onEnd: () => {
+      onEnd: (_, dragged) => {
         const d = dragRef.current;
         dragRef.current = null;
         setDrag(null);
         if (!d) {
+          return;
+        }
+        if (!dragged && d.mode !== 'create') {
+          // A click on the event: it selects it here, since the capture on the grid aims the
+          // browser's click at the grid, not at the event.
+          clickedRef.current = d.id;
+          setTimeout(() => { clickedRef.current = null; });
+          send('selectEvent', { eventId: d.id });
           return;
         }
         if (d.mode === 'move') {
@@ -626,12 +657,12 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
           // Only a real move (pointer actually shifted the event) writes back; a plain click falls
           // through to selection without a no-op transaction.
           if (start !== d.origStartMs) {
-            send('moveEvent', { eventId: d.id, start, end: start + d.dur * MS_MIN });
+            ctx.place(d.id, start, start + d.dur * MS_MIN);
           }
         } else if (d.mode === 'resize') {
           const end = d.dayStart + d.endMin * MS_MIN;
           if (end !== d.origEndMs) {
-            send('resizeEvent', { eventId: d.id, end });
+            ctx.place(d.id, events.find((ev) => ev.id === d.id)!.start, end);
           }
         } else {
           const from = Math.min(d.fromMin, d.toMin);
@@ -727,6 +758,11 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
   const allDayRoving = useRovingFocus(
     allDayListRef, ALL_DAY_OPTIONS, allDayOrder.length, allDayOrder.findIndex((ev) => ev.selected), { linear: true });
 
+  const columnsTemplate = `repeat(${days.length}, 1fr)`;
+  // The day of the field for a new event: of the row of whole days, of the time grid; -1 for none.
+  const allDayStub = create.pending && create.pending.allDay ? days.indexOf(create.pending.start) : -1;
+  const timedStub = create.pending && !create.pending.allDay ? days.indexOf(startOfDay(create.pending.start)) : -1;
+
   const workTop = dayStartHour * HOUR_HEIGHT;
   const workBot = dayEndHour * HOUR_HEIGHT;
 
@@ -756,45 +792,51 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
 
       <div className="tl-calendar__all-day">
         <div className="tl-calendar__gutter tl-calendar__all-day-label tl-type-label">{i18n['js.calendar.allDay']}</div>
-        <div
-          ref={allDayListRef}
-          className="tl-calendar__events"
-          role="listbox"
-          aria-label={i18n['js.calendar.events'] + ', ' + i18n['js.calendar.allDay']}
-          onKeyDown={allDayRoving.onKeyDown}
-          onFocus={allDayRoving.onFocus}
-        >
-          {days.map((day, di) => (
-            <div
-              key={day}
-              className="tl-calendar__all-day-cell"
-              onClick={(e) => {
-                if (editable && !isInteractiveWithin(e.target, e.currentTarget)) {
-                  create.open({ start: day, end: day + MS_DAY, allDay: true });
-                }
-              }}
-            >
-              {create.pending && create.pending.allDay && create.pending.start === day && (
-                <CreateStub
-                  placeholder={i18n['js.calendar.newEventTitle']}
-                  onCommit={create.commit}
-                  onDiscard={create.discard}
-                  onLeave={create.leave}
-                  onTitle={create.setTitle}
-                />
-              )}
-              {allDayByDay[di].map((ev, k) => (
-                <div
-                  key={ev.id}
-                  className="tl-calendar__event tl-type-label"
-                  {...filledProps(ctx.paint(ev))}
-                  {...optionProps(ctx, ev, allDayRoving.tabIndexOf(allDayOffsets[di] + k))}
-                >
-                  {ev.title}
-                </div>
-              ))}
-            </div>
-          ))}
+        {/* One grid for the whole row: the cells as a layer underneath, the events and the field for a new event
+            placed in it by day and row, so that the list box holds nothing but events. */}
+        <div className="tl-calendar__all-day-days" style={{ gridTemplateColumns: columnsTemplate }}>
+          <div className="tl-calendar__layer" style={{ gridTemplateColumns: columnsTemplate }}>
+            {days.map((day) => (
+              <div
+                key={day}
+                className="tl-calendar__all-day-cell"
+                onClick={() => {
+                  if (editable) {
+                    create.open({ start: day, end: day + MS_DAY, allDay: true });
+                  }
+                }}
+              />
+            ))}
+          </div>
+          {allDayStub >= 0 && (
+            <CreateStub
+              placeholder={i18n['js.calendar.newEventTitle']}
+              style={{ gridColumn: allDayStub + 1, gridRow: 1 }}
+              onCommit={create.commit}
+              onDiscard={create.discard}
+              onLeave={create.leave}
+              onTitle={create.setTitle}
+            />
+          )}
+          <div
+            ref={allDayListRef}
+            className="tl-calendar__events"
+            role="listbox"
+            aria-label={i18n['js.calendar.events'] + ', ' + i18n['js.calendar.allDay']}
+            onKeyDown={allDayRoving.onKeyDown}
+            onFocus={allDayRoving.onFocus}
+          >
+            {days.flatMap((day, di) => allDayByDay[di].map((ev, k) => (
+              <div
+                key={day + ':' + ev.id}
+                className="tl-calendar__event tl-type-label"
+                {...filledProps(ctx.paint(ev), { gridColumn: di + 1, gridRow: k + 1 + (di === allDayStub ? 1 : 0) })}
+                {...optionProps(ctx, ev, allDayRoving.tabIndexOf(allDayOffsets[di] + k))}
+              >
+                {ev.title}
+              </div>
+            )))}
+          </div>
         </div>
       </div>
 
@@ -807,7 +849,7 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
               </div>
             ))}
           </div>
-          <div className="tl-calendar__columns" ref={colsRef} style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}>
+          <div className="tl-calendar__columns" ref={colsRef} style={{ gridTemplateColumns: columnsTemplate }}>
             <div
               ref={timedListRef}
               className="tl-calendar__events"
@@ -843,11 +885,14 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
                       const top = (p.topMin / 60) * HOUR_HEIGHT;
                       const height = ((p.botMin - p.topMin) / 60) * HOUR_HEIGHT;
                       const widthPct = 100 / p.cols;
+                      // Narrower than a twentieth of the grid (in a week: three events side by side), a
+                      // wrapped title would break inside its words: it keeps one line, cut off with an ellipsis.
+                      const narrow = p.cols * days.length > NARROW_SHARE;
                       return (
                         <div
                           key={p.ev.id}
                           className="tl-calendar__event tl-type-label"
-                          data-tl-state={stateAttr(dragging && 'dragging')}
+                          data-tl-state={stateAttr(dragging && 'dragging', narrow && 'narrow')}
                           {...filledProps(ctx.paint(p.ev), {
                             top,
                             height,
@@ -855,6 +900,12 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
                             width: `calc(${widthPct}% - 2px)`,
                           })}
                           {...optionProps(ctx, p.ev, timedRoving.tabIndexOf(timedOffsets[di] + k))}
+                          onClick={() => {
+                            // Selected already by the pointer gesture it ends (see beginDrag).
+                            if (clickedRef.current !== p.ev.id) {
+                              send('selectEvent', { eventId: p.ev.id });
+                            }
+                          }}
                           onPointerDown={(e) => startMove(e, p.ev, day)}
                         >
                           <span className="tl-calendar__event-time tl-type-label">{timeRange(locale, p.ev)}</span>
@@ -865,22 +916,6 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
                         </div>
                       );
                     })}
-
-                    {create.pending && !create.pending.allDay && startOfDay(create.pending.start) === day && (
-                      <CreateStub
-                        placeholder={i18n['js.calendar.newEventTitle']}
-                        style={{
-                          top: (minutesOfDay(create.pending.start) / 60) * HOUR_HEIGHT,
-                          height: ((create.pending.end - create.pending.start) / MS_MIN / 60) * HOUR_HEIGHT,
-                          left: 0,
-                          width: 'calc(100% - 2px)',
-                        }}
-                        onCommit={create.commit}
-                        onDiscard={create.discard}
-                        onLeave={create.leave}
-                        onTitle={create.setTitle}
-                      />
-                    )}
 
                     {preview && preview.mode === 'create' && (
                       <div
@@ -898,6 +933,26 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
                 );
               })}
             </div>
+            {/* The field for a new event, in a layer of its own over the columns: not in the list box. */}
+            {timedStub >= 0 && create.pending && (
+              <div className="tl-calendar__layer" style={{ gridTemplateColumns: columnsTemplate }}>
+                <div className="tl-calendar__lane" style={{ gridColumn: timedStub + 1 }}>
+                  <CreateStub
+                    placeholder={i18n['js.calendar.newEventTitle']}
+                    style={{
+                      top: (minutesOfDay(create.pending.start) / 60) * HOUR_HEIGHT,
+                      height: ((create.pending.end - create.pending.start) / MS_MIN / 60) * HOUR_HEIGHT,
+                      left: 0,
+                      width: 'calc(100% - 2px)',
+                    }}
+                    onCommit={create.commit}
+                    onDiscard={create.discard}
+                    onLeave={create.leave}
+                    onTitle={create.setTitle}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -927,6 +982,7 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
   const { events, locale, nonWorkingDays, send, editable, now, i18n } = ctx;
 
   const create = usePendingCreate(send);
+  const daysRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   // The event dragged from this month, and the day it is dragged over.
@@ -986,6 +1042,13 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
   const order = layout.flatMap((week) => week.entries);
   const roving = useRovingFocus(listRef, MONTH_OPTIONS, order.length, order.findIndex((entry) => entry.ev.selected));
 
+  // The tab stop of the days: today where it is shown, else the first of the month.
+  const days = weeks.flat();
+  const todayIndex = days.findIndex((day) => isSameDay(day, now));
+  const firstIndex = days.findIndex((day) =>
+    new Date(day).getDate() === 1 && new Date(day).getMonth() === new Date(anchorMonth).getMonth());
+  const dayRoving = useRovingFocus(daysRef, MONTH_DAYS, days.length, todayIndex >= 0 ? todayIndex : firstIndex);
+
   const draggedEvent = dragged === null ? undefined : events.find((ev) => ev.id === dragged);
 
   const startDrag = (e: React.DragEvent, ev: Ev) => {
@@ -1022,8 +1085,15 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
       return;
     }
     const delta = day - startOfDay(ev.start);
-    send('moveEvent', { eventId: id, start: ev.start + delta, end: ev.end + delta });
+    if (delta !== 0) {
+      ctx.place(id, ev.start + delta, ev.end + delta);
+    }
   };
+
+  // The overlay of a week: its own rows below the day number, the entries placed inline.
+  const overlay = (ri: number, children: React.ReactNode) => (
+    <div key={ri} className="tl-calendar__overlay">{children}</div>
+  );
 
   return (
     <div className="tl-calendar__month">
@@ -1033,101 +1103,106 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
         ))}
       </div>
       <div className="tl-calendar__month-body">
+        {/* The days: full-height cells with borders, backgrounds and day numbers; one tab stop. */}
+        <div
+          ref={daysRef}
+          className="tl-calendar__days"
+          role="group"
+          aria-label={fmt(locale, { month: 'long', year: 'numeric' }, anchorMonth)}
+          onKeyDown={dayRoving.onKeyDown}
+          onFocus={dayRoving.onFocus}
+        >
+          {days.map((day, index) => {
+            const inMonth = new Date(day).getMonth() === new Date(anchorMonth).getMonth();
+            const weekend = nonWorkingDays.includes(new Date(day).getDay());
+            const today = isSameDay(day, now);
+            return (
+              <div
+                key={day}
+                className="tl-calendar__day"
+                data-tl-state={stateAttr(!inMonth && 'other', weekend && 'nonworking', dropDay === day && 'drop-onto')}
+                onDragOver={(e) => onDragOverDay(e, day)}
+                onDragLeave={(e) => onDragLeaveDay(e, day)}
+                onDrop={(e) => onDropDay(e, day)}
+                onClick={(e) => {
+                  if (editable && !isInteractiveWithin(e.target, e.currentTarget)) {
+                    create.open({ start: day, end: day + MS_DAY, allDay: true });
+                  }
+                }}
+              >
+                <button
+                  type="button"
+                  className="tl-calendar__day-number tl-type-heading-sm"
+                  aria-label={fullDate(locale, day)}
+                  aria-current={today ? 'date' : undefined}
+                  tabIndex={dayRoving.tabIndexOf(index)}
+                  onClick={() => send('goto', { date: day, granularity: 'DAY' })}
+                >
+                  {new Date(day).getDate()}
+                </button>
+                {create.pending && create.pending.start === day && (
+                  <CreateStub
+                    placeholder={i18n['js.calendar.newEventTitle']}
+                    onCommit={create.commit}
+                    onDiscard={create.discard}
+                    onLeave={create.leave}
+                    onTitle={create.setTitle}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {/* The events over the days: multi-day bars and per-day timed chips, one list box. */}
         <div
           ref={listRef}
-          className="tl-calendar__events"
+          className="tl-calendar__layer"
           role="listbox"
           aria-label={i18n['js.calendar.events']}
           onKeyDown={roving.onKeyDown}
           onFocus={roving.onFocus}
         >
-          {weeks.map((row, ri) => (
-            <div key={ri} className="tl-calendar__week">
-              {/* Base layer: full-height day cells providing borders, backgrounds and day numbers. */}
-              <div className="tl-calendar__days">
-                {row.map((day) => {
-                  const inMonth = new Date(day).getMonth() === new Date(anchorMonth).getMonth();
-                  const weekend = nonWorkingDays.includes(new Date(day).getDay());
-                  const today = isSameDay(day, now);
-                  return (
-                    <div
-                      key={day}
-                      className="tl-calendar__day"
-                      aria-current={today ? 'date' : undefined}
-                      data-tl-state={stateAttr(!inMonth && 'other', weekend && 'nonworking', dropDay === day && 'drop-onto')}
-                      onDragOver={(e) => onDragOverDay(e, day)}
-                      onDragLeave={(e) => onDragLeaveDay(e, day)}
-                      onDrop={(e) => onDropDay(e, day)}
-                      onClick={(e) => {
-                        if (editable && !isInteractiveWithin(e.target, e.currentTarget)) {
-                          create.open({ start: day, end: day + MS_DAY, allDay: true });
-                        }
-                      }}
-                    >
-                      <button
-                        type="button"
-                        className="tl-calendar__day-number tl-type-heading-sm"
-                        aria-label={fullDate(locale, day)}
-                        onClick={() => send('goto', { date: day, granularity: 'DAY' })}
-                      >
-                        {new Date(day).getDate()}
-                      </button>
-                      {create.pending && create.pending.start === day && (
-                        <CreateStub
-                          placeholder={i18n['js.calendar.newEventTitle']}
-                          onCommit={create.commit}
-                          onDiscard={create.discard}
-                          onLeave={create.leave}
-                          onTitle={create.setTitle}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+          {layout.map((week, ri) => overlay(ri, week.entries.map(({ ev, bar, placement }, k) => {
+            const paint = ctx.paint(ev);
+            const common = {
+              ...optionProps(ctx, ev, roving.tabIndexOf(offsets[ri] + k)),
+              'data-tl-state': stateAttr(dragged === ev.id && 'dragging'),
+              draggable: editable && ev.movable,
+              onDragStart: (e: React.DragEvent) => startDrag(e, ev),
+              onDragEnd: endDrag,
+            };
+            return bar ? (
+              <div key={ev.id} className="tl-calendar__event tl-type-label" {...filledProps(paint, placement)} {...common}>
+                {ev.title}
               </div>
-              {/* Overlay layer: multi-day bars and per-day timed chips, placed explicitly. */}
-              <div className="tl-calendar__overlay">
-                {layout[ri].entries.map(({ ev, bar, placement }, k) => {
-                  const paint = ctx.paint(ev);
-                  const common = {
-                    ...optionProps(ctx, ev, roving.tabIndexOf(offsets[ri] + k)),
-                    'data-tl-state': stateAttr(dragged === ev.id && 'dragging'),
-                    draggable: editable && ev.movable,
-                    onDragStart: (e: React.DragEvent) => startDrag(e, ev),
-                    onDragEnd: endDrag,
-                  };
-                  return bar ? (
-                    <div key={ev.id} className="tl-calendar__event tl-type-label" {...filledProps(paint, placement)} {...common}>
-                      {ev.title}
-                    </div>
-                  ) : (
-                    <div key={ev.id} className="tl-calendar__chip tl-type-label" style={placement} {...common}>
-                      <span className="tl-calendar__chip-dot" {...dotProps(paint)} />
-                      <span className="tl-calendar__event-time tl-type-label">
-                        {fmt(locale, { hour: 'numeric', minute: '2-digit' }, ev.start)}
-                      </span>
-                      <span className="tl-calendar__event-title tl-type-label">{ev.title}</span>
-                    </div>
-                  );
-                })}
-                {layout[ri].more.map(({ day, count, placement }) => {
-                  const text = '+' + count + ' ' + i18n['js.calendar.more'];
-                  return (
-                    <button
-                      key={'more-' + day}
-                      type="button"
-                      className="tl-calendar__more tl-type-label"
-                      style={placement}
-                      aria-label={text + ', ' + fullDate(locale, day)}
-                      onClick={() => send('goto', { date: day, granularity: 'DAY' })}
-                    >
-                      {text}
-                    </button>
-                  );
-                })}
+            ) : (
+              <div key={ev.id} className="tl-calendar__chip tl-type-label" style={placement} {...common}>
+                <span className="tl-calendar__chip-dot" {...dotProps(paint)} />
+                <span className="tl-calendar__event-time tl-type-label">
+                  {fmt(locale, { hour: 'numeric', minute: '2-digit' }, ev.start)}
+                </span>
+                <span className="tl-calendar__event-title tl-type-label">{ev.title}</span>
               </div>
-            </div>
-          ))}
+            );
+          })))}
+        </div>
+        {/* The "+n more" of the days whose timed events do not all fit, below their last chip. */}
+        <div className="tl-calendar__layer">
+          {layout.map((week, ri) => overlay(ri, week.more.map(({ day, count, placement }) => {
+            const text = '+' + count + ' ' + i18n['js.calendar.more'];
+            return (
+              <button
+                key={'more-' + day}
+                type="button"
+                className="tl-calendar__more tl-type-label"
+                style={placement}
+                aria-label={text + ', ' + fullDate(locale, day)}
+                onClick={() => send('goto', { date: day, granularity: 'DAY' })}
+              >
+                {text}
+              </button>
+            );
+          })))}
         </div>
       </div>
     </div>
@@ -1263,6 +1338,28 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
     return readable.get(color)!;
   };
 
+  // The times given by a drag that the server has not answered yet, by event id. Its events end
+  // them: a new list of events is the answer to every move before it.
+  const [placed, setPlaced] = useState<Record<string, { start: number; end: number }>>({});
+  useEffect(() => setPlaced({}), [state.events]);
+  const unplace = (id: string) => setPlaced(({ [id]: _, ...rest }) => rest);
+  const events = parseEvents(state.events).map((ev) => (placed[ev.id] ? { ...ev, ...placed[ev.id] } : ev));
+  const place = (id: string, start: number, end: number) => {
+    const ev = events.find((x) => x.id === id);
+    if (!ev) {
+      return;
+    }
+    setPlaced((current) => ({ ...current, [id]: { start, end } }));
+    const answer = start === ev.start
+      ? send('resizeEvent', { eventId: id, end })
+      : send('moveEvent', { eventId: id, start, end });
+    void answer.then((result) => {
+      if (!result || result.success === false) {
+        unplace(id);
+      }
+    });
+  };
+
   const ctx: Ctx = {
     locale: (state.locale as string) ?? 'en',
     firstDayOfWeek: (state.firstDayOfWeek as number) ?? 0,
@@ -1271,8 +1368,9 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
     dayEndHour: (state.dayEndHour as number) ?? 18,
     editable: state.editable !== false,
     now: (state.now as number) ?? Date.now(),
-    events: parseEvents(state.events),
+    events,
     send,
+    place,
     i18n,
     paint: (ev) => paintOf(ev, readableOn),
   };
@@ -1282,7 +1380,7 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
       <Toolbar title={title} granularity={granularity} i18n={i18n} send={send} />
       <div className="tl-calendar__body">
         {granularity === 'MONTH' ? (
-          <MonthGrid ctx={ctx} rangeStart={rangeStart} anchorMonth={anchor} />
+          <MonthGrid key={rangeStart} ctx={ctx} rangeStart={rangeStart} anchorMonth={anchor} />
         ) : granularity === 'YEAR' ? (
           <YearGrid ctx={ctx} rangeStart={rangeStart} />
         ) : (

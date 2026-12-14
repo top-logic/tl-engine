@@ -212,7 +212,7 @@ public class TileElement implements TileDeclaration {
 		_width = config.getWidth();
 		_rowSpan = Math.max(1, config.getRowSpan());
 		_access = UnitAccess.create(context, config.getAccessControl());
-		_visibility = UnitVisibility.create(config.getVisibility());
+		_visibility = UnitVisibility.create(context, config.getVisibility());
 		_content = context.getInstance(config.getContent());
 		_cssClass = config.getCssClass();
 		PolymorphicConfiguration<? extends ViewCommand> actionConfig = config.getAction();

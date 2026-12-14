@@ -99,7 +99,7 @@ public class TestSubagentEndInEveryWindow extends BasicTestCase {
 		_lead = lead;
 		log.completeTurn();
 		store.finishExecution(lead, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, TokenUsage.EMPTY,
-			ConversationLogSerializer.toJson(List.of(turn)));
+			ConversationLogSerializer.toDtos(List.of(turn)));
 		HistoryUtils.updateSessionRevision();
 
 		_windowB = new TaskProgressTracker();

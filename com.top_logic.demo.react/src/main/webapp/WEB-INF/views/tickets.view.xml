@@ -780,8 +780,9 @@
 							<field attribute="estimate"/>
 							<field attribute="channel">
 								<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
-									<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
-										label="key -> switch ($key) { 'email': #('Mail'@en, 'Mail'@de); 'phone': #('Call'@en, 'Anruf'@de); 'portal': #('Web'@en, 'Web'@de); default: $key; }"
+									<option-labels
+										get-label="key -> switch ($key) { 'email': #('Mail'@en, 'Mail'@de); 'phone': #('Call'@en, 'Anruf'@de); 'portal': #('Web'@en, 'Web'@de); default: $key; }"
+										without-security="true"
 									/>
 								</input-control>
 							</field>

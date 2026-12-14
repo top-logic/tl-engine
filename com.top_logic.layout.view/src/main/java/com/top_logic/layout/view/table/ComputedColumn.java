@@ -10,8 +10,12 @@ import java.util.function.Function;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.ConfigurationError;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -24,10 +28,12 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.script.ScriptImplementation;
+import com.top_logic.model.search.script.ScriptImplementationType;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -136,8 +142,7 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		@Mandatory
 		@NonNullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getValue();
+		PolymorphicConfiguration<? extends ItemFunction> getValue();
 
 		/**
 		 * The expression writing an edited cell value.
@@ -157,8 +162,7 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		@Nullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getUpdate();
+		PolymorphicConfiguration<? extends CellFunction> getUpdate();
 
 		/**
 		 * The values an edited cell value of a row is chosen from.
@@ -178,8 +182,7 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		@Name(OPTIONS)
 		@Nullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getOptions();
+		PolymorphicConfiguration<? extends ItemFunction> getOptions();
 
 	}
 
@@ -200,8 +203,9 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		_name = config.getName();
 		_typeRef = config.getType();
 		_multiple = config.getMultiple();
-		_functions =
-			ColumnFunctions.compile(config, Config.VALUE, Config.UPDATE, null, Config.OPTIONS);
+		_functions = ColumnFunctions.ofRow(context.getInstance(config.getValue()),
+			context.getInstance(config.getUpdate()), null, context.getInstance(config.getOptions()),
+			InputScript.inputs(config, config.descriptor().getProperty(Config.VALUE)));
 
 		if (_functions.updates() && _typeRef == null) {
 			context.error("An edited column must declare the type of its values, so that it is known"
@@ -224,7 +228,16 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		Expr.Var row = TypedConfiguration.newConfigItem(Expr.Var.class);
 		row.setName(RowAsConfig.DEFAULT_ROW_AS);
 		config.update(config.descriptor().getProperty(Config.NAME), name);
-		config.update(config.descriptor().getProperty(Config.VALUE), row);
+		PropertyDescriptor valueProperty = config.descriptor().getProperty(Config.VALUE);
+		ScriptImplementation.Config<?> value;
+		try {
+			value = ScriptImplementationType.of(ItemFunction.class).newConfig();
+		} catch (ConfigurationException ex) {
+			throw new ConfigurationError(ex);
+		}
+		ScriptImplementationType valueType = ScriptImplementationType.forDescriptor(value.descriptor());
+		value.update(valueType.getProperty(valueType.getFunctionalMethod()), row);
+		config.update(valueProperty, value);
 		config.update(config.descriptor().getProperty(AbstractColumnDeclaration.Config.LABEL), label);
 		return new ComputedColumn(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 	}

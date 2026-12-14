@@ -28,12 +28,16 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.chartjs.ChartElement;
 import com.top_logic.layout.react.chartjs.ClickHandlerConfig;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.ButtonDisplayMode;
+import com.top_logic.layout.react.control.button.CommandPlacement;
+import com.top_logic.layout.react.controlprovider.MetaResourceControlProvider;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
@@ -41,8 +45,12 @@ import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
+import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.GenericViewCommand;
+import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.WriteChannelAction;
+import com.top_logic.layout.view.element.AbstractTableElement;
 import com.top_logic.layout.view.element.CompositionTableElement;
 import com.top_logic.layout.view.element.ContentControls;
 import com.top_logic.layout.view.element.FieldElement;
@@ -52,20 +60,22 @@ import com.top_logic.layout.view.element.GroupElement;
 import com.top_logic.layout.view.element.HtmlDisplay;
 import com.top_logic.layout.view.element.HtmlElement;
 import com.top_logic.layout.view.element.TableElement;
+import com.top_logic.layout.view.element.TreeStructureConfig;
+import com.top_logic.layout.view.element.TreeTableElement;
 import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnsConfig;
 import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.layout.view.table.RowAsConfig;
+import com.top_logic.layout.view.table.TableExportCommand;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.search.expr.config.ExprFormat;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.ai.core.display.CollapsedDisplay;
 import com.top_logic.ai.core.tools.present.ChartData;
 import com.top_logic.ai.core.tools.present.PresentAs;
@@ -78,8 +88,8 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * <b>What it shows.</b> One object as its form, several as a table with the columns of their type,
- * and a {@link Presentation} - what the agent's {@code present} tool writes - as the table, chart or
- * form it names. Nothing here knows a type: the form shows the attributes of the object's type, the
+ * and a {@link Presentation} - what the agent's {@code present} tool writes - as the table, tree
+ * table, chart or form it names. Nothing here knows a type: the form shows the attributes of the object's type, the
  * table the main properties of the rows' common type with the rest offered in its column selection
  * (see {@link TableElement}), and the chart the Chart.js configuration the presentation draws (see
  * {@link PaneCharts}). Data a query computed - a count per group, several series - is a chart over
@@ -115,7 +125,7 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * Every step is built from the engine's own elements - {@code <form>}, {@code <table>},
- * {@code <chart>} - with channels of its own, so two steps never share a selection.
+ * {@code <tree-table>}, {@code <chart>} - with channels of its own, so two steps never share a selection.
  * </p>
  */
 final class PresentationPane {
@@ -128,6 +138,12 @@ final class PresentationPane {
 
 	/** The variable under which the rows script of a step's table reads its {@link #ROWS} channel. */
 	private static final String ROWS_VARIABLE = "rows";
+
+	/**
+	 * The step's own channel holding the {@link Presentation} a tree table is built from, read by
+	 * {@link PaneTreeChildren}.
+	 */
+	private static final String TREE = "chatPaneTree";
 
 	/** The step's own channel holding the Chart.js configuration a chart draws. */
 	private static final String CHART = "chatPaneChart";
@@ -164,6 +180,9 @@ final class PresentationPane {
 	/** The prefix of the keys a data row holds its cells under, and of its table's column names. */
 	private static final String CELL = "c";
 
+	/** The name of the column of a tree table showing the object of each row. */
+	private static final String TREE_LABEL = "label";
+
 	/** The qualified name of the type a column of whole numbers is declared with. */
 	private static final String WHOLE_NUMBERS = "tl.core:Long";
 
@@ -191,6 +210,8 @@ final class PresentationPane {
 
 		private final ReactControl _control;
 
+		private final ReactControl _toolbar;
+
 		private final ViewChannel _open;
 
 		private final ViewChannel.ChannelListener _openListener;
@@ -200,11 +221,17 @@ final class PresentationPane {
 		};
 
 		Step(int id, Object value, PresentAs kind, String title, ReactControl control, ViewChannel open) {
+			this(id, value, kind, title, control, null, open);
+		}
+
+		Step(int id, Object value, PresentAs kind, String title, ReactControl control, ReactControl toolbar,
+				ViewChannel open) {
 			_id = id;
 			_value = value;
 			_kind = kind;
 			_title = title;
 			_control = control;
+			_toolbar = toolbar;
 			_open = open;
 			if (open == null) {
 				_openListener = null;
@@ -231,6 +258,16 @@ final class PresentationPane {
 				_open.removeListener(_openListener);
 			}
 			ContentControls.retire(_control);
+			if (_toolbar != null) {
+				ContentControls.retire(_toolbar);
+			}
+		}
+
+		void attach() {
+			_control.attach();
+			if (_toolbar != null) {
+				_toolbar.attach();
+			}
 		}
 
 		Map<String, Object> state() {
@@ -239,6 +276,9 @@ final class PresentationPane {
 			state.put("kind", _kind.name().toLowerCase());
 			state.put("title", _title);
 			state.put("control", _control);
+			if (_toolbar != null) {
+				state.put("toolbar", _toolbar);
+			}
 			return state;
 		}
 	}
@@ -370,7 +410,7 @@ final class PresentationPane {
 			_history.remove(0).retire();
 		}
 		if (_owner.isAttached()) {
-			step._control.attach();
+			step.attach();
 		}
 		_changed.run();
 	}
@@ -413,6 +453,8 @@ final class PresentationPane {
 					return form(value, presentation.objects().get(0));
 				case CHART:
 					return chart(value, presentation);
+				case TREE_TABLE:
+					return treeTable(value, presentation);
 				default:
 					return presentation.isData()
 						? dataTable(value, presentation)
@@ -572,7 +614,7 @@ final class PresentationPane {
 		TLStructuredType type = commonType(rows);
 		TableElement.Config table = TypedConfiguration.newConfigItem(TableElement.Config.class);
 		set(table, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(ROWS), ROWS_VARIABLE)));
-		set(table, TableElement.Config.ROWS, expr(TableElement.Config.ROWS, "$" + ROWS_VARIABLE));
+		set(table, TableElement.Config.ROWS, function(table, TableElement.Config.ROWS, "$" + ROWS_VARIABLE));
 		set(table, TableElement.Config.SELECTION, new ChannelRef(OPEN));
 		if (type != null) {
 			set(table, TableElement.Config.TYPES, List.of(TLModelPartRef.ref(type)));
@@ -585,8 +627,140 @@ final class PresentationPane {
 			set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane:" + TLModelUtil.qualifiedName(type));
 		}
 
+		String heading = title(title, type, rows.size());
+		CommandScope commands = new CommandScope(List.of());
+		context = exported(table, heading, context, commands);
 		ReactControl control = control(table, context);
-		return new Step(id, value, PresentAs.TABLE, title(title, type, rows.size()), control, open);
+		return new Step(id, value, PresentAs.TABLE, heading, control, toolbar(context, commands), open);
+	}
+
+	/**
+	 * A tree table: the presented objects are its top-level rows, opened to their children, and a
+	 * row's children are computed by the presentation when the row is opened (see
+	 * {@link PaneTreeChildren}).
+	 */
+	private Step treeTable(Object value, Presentation presentation) {
+		int id = _nextId++;
+		ViewChannel tree = new DefaultViewChannel(TREE);
+		tree.set(presentation);
+		ViewChannel open = new DefaultViewChannel(OPEN);
+		ViewContext context = stepContext(id).withLocalChannel(TREE, tree).withLocalChannel(OPEN, open);
+
+		List<TLObject> rows = presentation.objects();
+		List<TLObject> sample = firstLevels(presentation);
+		// The types of every level, as the agent named them - or the types of the levels shown at
+		// first: the column selection offers the attributes of all of them.
+		Set<TLClass> types = presentation.types().isEmpty() ? classesOf(sample) : new LinkedHashSet<>(presentation.types());
+		TLStructuredType type = commonType(types);
+		TreeTableElement.Config table = TypedConfiguration.newConfigItem(TreeTableElement.Config.class);
+		set(table, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(TREE), PaneTreeChildren.PRESENTATION)));
+		set(table, TreeStructureConfig.ROOT,
+			function(table, TreeStructureConfig.ROOT, "$" + PaneTreeChildren.PRESENTATION));
+		set(table, TreeStructureConfig.CHILDREN, childrenFunction());
+		set(table, TreeTableElement.Config.SELECTION, new ChannelRef(OPEN));
+		set(table, TreeTableElement.Config.COLUMNS, treeColumns(type, sample));
+		if (!types.isEmpty()) {
+			List<TLModelPartRef> refs = new ArrayList<>();
+			List<String> names = new ArrayList<>();
+			for (TLClass levelType : types) {
+				refs.add(TLModelPartRef.ref(levelType));
+				names.add(TLModelUtil.qualifiedName(levelType));
+			}
+			set(table, TreeTableElement.Config.TYPES, refs);
+			// A personalization of its own, per set of types: the first column of a tree table carries
+			// the tree, so the columns a user arranged for a flat table of a type do not fit it.
+			names.sort(null);
+			set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane-tree:" + String.join(",", names));
+		}
+
+		String heading = title(presentation.title(), type, rows.size());
+		CommandScope commands = new CommandScope(List.of());
+		context = exported(table, heading, context, commands);
+		ReactControl control = control(table, context);
+		return new Step(id, value, PresentAs.TREE_TABLE, heading, control, toolbar(context, commands), open);
+	}
+
+	/**
+	 * The columns of a tree table: first the object of each row, by its icon and label, then the
+	 * attributes of the given type.
+	 *
+	 * <p>
+	 * The levels of a tree are often of different types - an event, its sessions, their speakers -
+	 * and the columns shown at first are the attributes these types share: the type given here. A row
+	 * that is no instance of it would show nothing but empty cells, so the column carrying the tree
+	 * shows the row's object itself, as a tree shows its nodes. The other attributes of the types are offered in the
+	 * column selection. An attribute that only repeats that label on
+	 * every row - a name, as a rule - is left out.
+	 * </p>
+	 */
+	static ColumnsConfig treeColumns(TLStructuredType type, List<TLObject> sample) {
+		// The row's object itself, by its icon and label as a tree shows a node - not as a link, so
+		// that a click selects the row rather than leaving the pane.
+		MetaResourceControlProvider.Config display =
+			TypedConfiguration.newConfigItem(MetaResourceControlProvider.Config.class);
+		set(display, MetaResourceControlProvider.Config.LINK, Boolean.FALSE);
+		ComputedColumn.Config label = TypedConfiguration.newConfigItem(ComputedColumn.Config.class);
+		set(label, ComputedColumn.Config.NAME, TREE_LABEL);
+		set(label, ComputedColumn.Config.LABEL, I18NConstants.PANE_COLUMN_LABEL);
+		set(label, ComputedColumn.Config.VALUE,
+			function(label, ComputedColumn.Config.VALUE, "$" + RowAsConfig.DEFAULT_ROW_AS));
+		set(label, ComputedColumn.Config.DISPLAY, display);
+		List<PolymorphicConfiguration<? extends ColumnDeclaration>> declared = new ArrayList<>();
+		declared.add(label);
+		if (type != null) {
+			List<String> mainProperties = DisplayAnnotations.getMainProperties(type);
+			List<String> attributes = mainProperties.isEmpty() ? PaneLayouts.chosenColumns(type) : mainProperties;
+			for (String attribute : attributes) {
+				TLStructuredTypePart part = type.getPart(attribute);
+				if (part != null && repeatsLabel(part, sample)) {
+					continue;
+				}
+				AttributeColumn.Config column = TypedConfiguration.newConfigItem(AttributeColumn.Config.class);
+				set(column, AttributeColumn.Config.ATTRIBUTE, attribute);
+				declared.add(column);
+			}
+		}
+		ColumnsConfig columns = TypedConfiguration.newConfigItem(ColumnsConfig.class);
+		set(columns, ColumnsConfig.COLUMNS, declared);
+		return columns;
+	}
+
+	/** Whether the given attribute holds the label of every given row that has it. */
+	private static boolean repeatsLabel(TLStructuredTypePart part, List<TLObject> rows) {
+		for (TLObject row : rows) {
+			if (!TLModelUtil.isCompatibleInstance(part.getOwner(), row)) {
+				continue;
+			}
+			Object value = row.tValue(part);
+			if (value == null || !MetaLabelProvider.INSTANCE.getLabel(row).equals(MetaLabelProvider.INSTANCE.getLabel(value))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static PolymorphicConfiguration<PaneTreeChildren> childrenFunction() {
+		try {
+			return TypedConfiguration.createConfigItemForImplementationClass(PaneTreeChildren.class);
+		} catch (ConfigurationException ex) {
+			throw new IllegalStateException("The pane's own children function cannot be configured.", ex);
+		}
+	}
+
+	/**
+	 * The top-level objects of a tree table and their children - the rows it shows when it is
+	 * displayed, whose common type gives its columns.
+	 */
+	private static List<TLObject> firstLevels(Presentation presentation) {
+		List<TLObject> result = new ArrayList<>(presentation.objects());
+		for (TLObject object : presentation.objects()) {
+			try {
+				result.addAll(presentation.children(object));
+			} catch (IllegalArgumentException ex) {
+				// The tree shows the row without children; its type is decided by the rows there are.
+			}
+		}
+		return result;
 	}
 
 	private Step chart(Object value, Presentation presentation) {
@@ -606,7 +780,7 @@ final class PresentationPane {
 
 		ChartElement.Config chart = TypedConfiguration.newConfigItem(ChartElement.Config.class);
 		set(chart, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(CHART), CHART_VARIABLE)));
-		set(chart, ChartElement.Config.DATA, expr(ChartElement.Config.DATA, "$" + CHART_VARIABLE));
+		set(chart, ChartElement.Config.DATA, function(chart, ChartElement.Config.DATA, "$" + CHART_VARIABLE));
 		set(chart, ChartElement.Config.HANDLERS, List.of(handler));
 
 		ReactControl control = control(chart, context);
@@ -670,11 +844,14 @@ final class PresentationPane {
 
 		TableElement.Config table = TypedConfiguration.newConfigItem(TableElement.Config.class);
 		set(table, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(ROWS), ROWS_VARIABLE)));
-		set(table, TableElement.Config.ROWS, expr(TableElement.Config.ROWS, "$" + ROWS_VARIABLE));
+		set(table, TableElement.Config.ROWS, function(table, TableElement.Config.ROWS, "$" + ROWS_VARIABLE));
 		set(table, TableElement.Config.COLUMNS, columnsConfig);
 
+		String heading = dataTitle(presentation.title());
+		CommandScope commands = new CommandScope(List.of());
+		context = exported(table, heading, context, commands);
 		ReactControl control = control(table, context);
-		return new Step(id, value, PresentAs.TABLE, dataTitle(presentation.title()), control, null);
+		return new Step(id, value, PresentAs.TABLE, heading, control, toolbar(context, commands), null);
 	}
 
 	/** The column showing a data row's cell of the given index. */
@@ -682,7 +859,8 @@ final class PresentationPane {
 		ComputedColumn.Config column = TypedConfiguration.newConfigItem(ComputedColumn.Config.class);
 		set(column, ComputedColumn.Config.NAME, CELL + index);
 		set(column, ComputedColumn.Config.LABEL, ResKey.text(header));
-		set(column, ComputedColumn.Config.VALUE, expr(ComputedColumn.Config.VALUE, "$" + RowAsConfig.DEFAULT_ROW_AS + "['" + CELL + index + "']"));
+		set(column, ComputedColumn.Config.VALUE,
+			function(column, ComputedColumn.Config.VALUE, "$" + RowAsConfig.DEFAULT_ROW_AS + "['" + CELL + index + "']"));
 		if (type != null) {
 			set(column, ComputedColumn.Config.TYPE, type);
 			// A number column starts as narrow as its numbers, which cuts even a header such as
@@ -729,6 +907,52 @@ final class PresentationPane {
 		return _context.childContext("pane").withChildSlotPath("pane-" + id);
 	}
 
+	/**
+	 * Lets the given table offer its export to Excel - what the user sees of it, a tree as an outline -
+	 * in the given command scope, the toolbar of its step in the pane's header.
+	 *
+	 * @return The context to build the table in.
+	 */
+	private static ViewContext exported(AbstractTableElement.Config table, String heading, ViewContext context,
+			CommandScope commands) {
+		TableExportCommand.Config export = TypedConfiguration.newConfigItem(TableExportCommand.Config.class);
+		set(export, TableExportCommand.Config.DOWNLOAD_NAME,
+			function(export, TableExportCommand.Config.DOWNLOAD_NAME, literal(fileName(heading))));
+		set(export, TableExportCommand.Config.SHEET_NAME, ResKey.text(heading));
+		set(table, AbstractTableElement.Config.EXPORT, export);
+		return context.withScope(CommandScope.class, commands);
+	}
+
+	/**
+	 * The buttons of the given command scope, as compact icons in the pane's header; they follow the
+	 * scope, so the export the table adds once it is attached shows up.
+	 */
+	private static ReactControl toolbar(ViewContext context, CommandScope commands) {
+		return ToolbarBuilder.buildLive(context, commands, CommandPlacement.TOOLBAR,
+			CommandCliqueService.getInstance(), ButtonDisplayMode.ICON_ONLY);
+	}
+
+	/** The given title as the name of a file: without the characters a file system forbids. */
+	static String fileName(String title) {
+		return title.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", "_").strip();
+	}
+
+	/** A TL-Script string literal of the given text. */
+	static String literal(String text) {
+		StringBuilder result = new StringBuilder("'");
+		for (char c : text.toCharArray()) {
+			switch (c) {
+				case '\\' -> result.append("\\\\");
+				case '\'' -> result.append("\\'");
+				case '\n' -> result.append("\\n");
+				case '\r' -> result.append("\\r");
+				case '\t' -> result.append("\\t");
+				default -> result.append(c);
+			}
+		}
+		return result.append('\'').toString();
+	}
+
 	private static ReactControl control(PolymorphicConfiguration<? extends UIElement> config, ViewContext context) {
 		UIElement element = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
 		return ContentControls.toControl(List.of(element), context);
@@ -760,12 +984,25 @@ final class PresentationPane {
 	 * beyond the model's root.
 	 */
 	static TLStructuredType commonType(List<TLObject> rows) {
+		return commonType(classesOf(rows));
+	}
+
+	/** The classes of the given objects, each once, in the order of the objects. */
+	private static Set<TLClass> classesOf(List<TLObject> objects) {
 		Set<TLClass> types = new LinkedHashSet<>();
-		for (TLObject row : rows) {
-			if (row.tType() instanceof TLClass type) {
+		for (TLObject object : objects) {
+			if (object.tType() instanceof TLClass type) {
 				types.add(type);
 			}
 		}
+		return types;
+	}
+
+	/**
+	 * The most specific type every given type specializes, or {@code null} when they share none
+	 * beyond the model's root.
+	 */
+	static TLStructuredType commonType(Set<TLClass> types) {
 		if (types.isEmpty()) {
 			return null;
 		}
@@ -793,9 +1030,10 @@ final class PresentationPane {
 		return result;
 	}
 
-	private static Expr expr(String property, String source) {
+	/** The function of the given property of the given configuration that the given script implements. */
+	private static PolymorphicConfiguration<?> function(ConfigurationItem item, String property, String source) {
 		try {
-			return ExprFormat.INSTANCE.getValue(property, source);
+			return ScriptImplementations.getProvider().parse(item.descriptor().getProperty(property), source);
 		} catch (ConfigurationException ex) {
 			throw new IllegalStateException("The pane's own expression does not parse: " + source, ex);
 		}

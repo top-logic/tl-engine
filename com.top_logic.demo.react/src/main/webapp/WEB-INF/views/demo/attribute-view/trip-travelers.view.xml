@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The view of the travelers of a trip, named by the <attribute-view> annotation of the plain reference
+	demo.react:Trip#travelers: an attribute view is not restricted to compositions. It explains the
+	selection beside the input. Its <field attribute="travelers"/> shows the input of the attribute
+	itself, not this view again.
+	
+	The annotation binds the trip to the channel "trip" with self-channel="trip". The derived channel
+	"summary" computes from it a line with the name of the trip and the number of its stops, shown above
+	the input. It holds the stored trip: it changes when the trip is saved, not while it is edited. The
+	same holds in the dialog of a table cell, where the channel holds the trip of the row.
+-->
+<view>
+	<channels>
+		<channel name="trip"
+			type="demo.react:Trip"
+		/>
+		<derived-channel name="summary"
+			inputs="trip"
+		>
+			<expr><![CDATA[if($trip == null, null, {
+	name = $trip.get(`demo.react:Trip#name`);
+	#('Stops of the trip "{0}": {1}'@en, 'Stationen der Reise "{0}": {1}'@de).fill(
+		if($name == null, '-', $name),
+		$trip.get(`demo.react:Trip#stops`).size())
+})]]></expr>
+		</derived-channel>
+	</channels>
+	<stack>
+		<text>
+			<label>
+				<en>The accounts taking part in the trip. Each of them sees the trip in their own list.</en>
+				<de>Die Konten, die an der Reise teilnehmen. Jedes von ihnen sieht die Reise in seiner eigenen Liste.</de>
+			</label>
+		</text>
+		<text input="summary"/>
+		<fields>
+			<field attribute="travelers"/>
+		</fields>
+	</stack>
+</view>

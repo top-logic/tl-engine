@@ -74,6 +74,24 @@
 								</with-result>
 							</execute-script>
 						</generic-command>
+						<!--
+							Starts an agent check of the invoice without a chat window. Its approvals and
+							questions arrive on the page "Messages" (messenger/messages.view.xml).
+						-->
+						<generic-command
+							image="css:bi bi-clipboard-check"
+							inputs="selectedInvoice as invoice"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Check</en>
+								<de>Prüfen lassen</de>
+							</label>
+							<executability>
+								<null-input-disabled/>
+							</executability>
+							<execute-script function="demoMessengerCheck($invoice)"/>
+						</generic-command>
 						<generic-command
 							clique="more"
 							image="css:bi bi-trash"

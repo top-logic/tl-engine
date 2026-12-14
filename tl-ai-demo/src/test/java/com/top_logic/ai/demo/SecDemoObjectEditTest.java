@@ -127,11 +127,11 @@ public class SecDemoObjectEditTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * A ticket of Alpha relates to a ticket of Beta, which the partner of Alpha may not read. She
+	 * A ticket of Alpha relates to a ticket of Beta, which the partner of Alpha may not discover. She
 	 * relates it to the other ticket of Alpha with the list that she reads plus that ticket: the Beta
 	 * ticket stays, and no answer names it. The list that she reads, sent again, is no change.
 	 */
-	public void testARelatedTicketThatThePartnerMayNotReadStays() {
+	public void testARelatedTicketThatThePartnerMayNotSeeStays() {
 		List<TLObject> alpha = ticketsOf(ALPHA);
 		TLObject ticket = alpha.get(0);
 		TLObject other = alpha.get(1);
@@ -161,9 +161,9 @@ public class SecDemoObjectEditTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * A run that may read less than its person keeps what it does not read: a run of the partner
-	 * that may not read the other ticket of Alpha, which she herself may read, sees an empty value.
-	 * The empty list is no change for it, and the link stays.
+	 * A run that may see less than its person keeps what it does not see: a run of the partner that
+	 * may not discover the other ticket of Alpha, which she herself may read, sees it as a placeholder
+	 * only. The empty list is no change for it, and the link stays.
 	 */
 	public void testARunThatReadsLessThanItsPersonKeepsWhatItDoesNotRead() {
 		List<TLObject> alpha = ticketsOf(ALPHA);
@@ -172,7 +172,7 @@ public class SecDemoObjectEditTest extends SecDemoPersonaTest {
 		TLStructuredTypePart related = part("pm:Ticket#related");
 		setAsAdministrator(ticket, related, Set.of(other));
 		try {
-			Turn turn = runAs(ANNA, notReading(ANNA, other), UPDATE,
+			Turn turn = runAs(ANNA, notSeeing(ANNA, other), UPDATE,
 				"{\"id\": \"" + ReadFilter.idOf(ticket) + "\", \"values\": {\"related\": []}}");
 
 			assertTrue("The empty list is the value that the run reads: " + turn.answer(),
@@ -327,15 +327,20 @@ public class SecDemoObjectEditTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * The persona's real rights, except that the run may not read the given object: a model security
-	 * that is narrower than the rights of its person.
+	 * The persona's real rights, except that the run may neither discover nor read the given object: a
+	 * model security that is narrower than the rights of its person.
 	 */
-	private SecurityContext notReading(String login, TLObject unread) {
+	private SecurityContext notSeeing(String login, TLObject unseen) {
 		SecurityContext real = securityFor(login);
 		ModelSecurity narrower = new ModelAccessRightsSecurity(account(login)) {
 			@Override
+			public boolean canDiscover(TLObject obj) {
+				return !obj.equals(unseen) && super.canDiscover(obj);
+			}
+
+			@Override
 			public boolean canRead(TLObject obj) {
-				return !obj.equals(unread) && super.canRead(obj);
+				return !obj.equals(unseen) && super.canRead(obj);
 			}
 		};
 		return new SecurityContext() {
@@ -359,7 +364,7 @@ public class SecDemoObjectEditTest extends SecDemoPersonaTest {
 
 	/** Neither the identifier nor the title of the given ticket is in the answer of the turn. */
 	private static void assertNoSignOf(TLObject ticket, Turn turn) {
-		assertFalse("The answer must not name a ticket that the run may not read: " + turn.answer(),
+		assertFalse("The answer must not name a ticket that the run may not see: " + turn.answer(),
 			turn.answer().contains(ReadFilter.idOf(ticket))
 				|| turn.answer().contains((String) ticket.tValue(part("pm:Ticket#title"))));
 	}

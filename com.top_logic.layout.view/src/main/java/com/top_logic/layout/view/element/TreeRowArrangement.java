@@ -469,6 +469,11 @@ public class TreeRowArrangement implements RowArrangement {
 	public void release() {
 		_display = null;
 		_tree.detach();
+		unbindSelection();
+	}
+
+	@Override
+	public void unbindSelection() {
 		_tree.releaseSelection();
 	}
 

@@ -113,7 +113,7 @@ public class TestSessionSubject extends BasicTestCase {
 		assertEquals(Set.of(session), sessionsAbout(doomed));
 
 		// The plan the mirror writes is the plan the store is told; an empty one deletes the row.
-		store().syncTasks(owner, List.of(), null);
+		store().syncTasks(owner, List.of(), 1, null);
 		HistoryUtils.updateSessionRevision();
 
 		assertEquals("The subject is gone from the database.", 0, store().tasksOf(owner).size());
@@ -149,7 +149,7 @@ public class TestSessionSubject extends BasicTestCase {
 		assertTrue(store().setSubject(session, doomed));
 		HistoryUtils.updateSessionRevision();
 
-		store().syncTasks(owner, List.of(), null);
+		store().syncTasks(owner, List.of(), 1, null);
 		HistoryUtils.updateSessionRevision();
 
 		try {
@@ -177,7 +177,7 @@ public class TestSessionSubject extends BasicTestCase {
 		assertTrue(store().setSubject(session, doomed));
 		HistoryUtils.updateSessionRevision();
 
-		store().syncTasks(owner, List.of(), null);
+		store().syncTasks(owner, List.of(), 1, null);
 		HistoryUtils.updateSessionRevision();
 
 		assertNull("The reference is cleared, so no scan matches the deleted object.",
@@ -198,7 +198,8 @@ public class TestSessionSubject extends BasicTestCase {
 	}
 
 	private static AgentTask onlyTaskOf(AgentSession holder, String name) {
-		store().syncTasks(holder, List.of(new TaskState("1", name, null, TaskStore.STATUS_PENDING, 1)), null);
+		store().syncTasks(holder, List.of(
+			new TaskState("1", name, null, null, TaskStore.STATUS_PENDING, null, List.of(), 1)), 1, null);
 		HistoryUtils.updateSessionRevision();
 		return store().tasksOf(holder).get(0);
 	}

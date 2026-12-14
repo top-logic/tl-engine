@@ -64,8 +64,9 @@
 							<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
 								order="by-label"
 							>
-								<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
-									label="event -> bpeStartEventLabel($event)"
+								<option-labels
+									get-label="event -> bpeStartEventLabel($event)"
+									without-security="true"
 								/>
 							</input-control>
 						</value-input>

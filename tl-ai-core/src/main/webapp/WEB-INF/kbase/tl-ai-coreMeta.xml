@@ -111,13 +111,6 @@
 			db_size="255"
 			mandatory="false"
 		/>
-		<mo_attribute
-			att_name="metadata"
-			att_type="String"
-			db_size="1000000"
-			db_type="clob"
-			mandatory="false"
-		/>
 	</metaobject>
 
 	<metaobject
@@ -186,13 +179,6 @@
 			att_type="Long"
 			mandatory="false"
 		/>
-		<mo_attribute
-			att_name="transcript"
-			att_type="String"
-			db_size="10000000"
-			db_type="clob"
-			mandatory="false"
-		/>
 	</metaobject>
 
 	<metaobject
@@ -229,6 +215,91 @@
 			att_name="resolution"
 			att_type="String"
 			db_size="1000000"
+			db_type="clob"
+			mandatory="false"
+		/>
+	</metaobject>
+
+	<!-- The turns of a run (tl.ai.execution:Turn). The scalar values an evaluation filters by
+	     get columns; the reference to the run, the rating and the dates use generic
+	     flex/association storage like the rest of this module. -->
+	<metaobject
+		object_name="AgentTurn"
+		super_class="TLObject"
+	>
+		<mo_attribute
+			att_name="turnId"
+			att_type="String"
+			db_size="64"
+			mandatory="true"
+		/>
+		<mo_attribute
+			att_name="turnNumber"
+			att_type="Integer"
+			mandatory="false"
+		/>
+		<mo_attribute
+			att_name="model"
+			att_type="String"
+			db_size="255"
+			mandatory="false"
+		/>
+		<mo_attribute
+			att_name="provider"
+			att_type="String"
+			db_size="255"
+			mandatory="false"
+		/>
+		<mo_attribute
+			att_name="inputTokens"
+			att_type="Long"
+			mandatory="false"
+		/>
+		<mo_attribute
+			att_name="outputTokens"
+			att_type="Long"
+			mandatory="false"
+		/>
+		<mo_attribute
+			att_name="thinkingTokens"
+			att_type="Long"
+			mandatory="false"
+		/>
+		<mo_attribute
+			att_name="cacheReadTokens"
+			att_type="Long"
+			mandatory="false"
+		/>
+		<mo_attribute
+			att_name="cacheWriteTokens"
+			att_type="Long"
+			mandatory="false"
+		/>
+		<mo_attribute
+			att_name="question"
+			att_type="String"
+			db_size="1000000"
+			db_type="clob"
+			mandatory="false"
+		/>
+		<mo_attribute
+			att_name="answer"
+			att_type="String"
+			db_size="1000000"
+			db_type="clob"
+			mandatory="false"
+		/>
+		<mo_attribute
+			att_name="ratingNote"
+			att_type="String"
+			db_size="1000000"
+			db_type="clob"
+			mandatory="false"
+		/>
+		<mo_attribute
+			att_name="content"
+			att_type="String"
+			db_size="10000000"
 			db_type="clob"
 			mandatory="false"
 		/>

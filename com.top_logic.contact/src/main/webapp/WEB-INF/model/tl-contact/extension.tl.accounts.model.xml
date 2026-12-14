@@ -46,18 +46,18 @@ obj -> all(`tl.accounts:Person`)
 				<property name="restrictedUser">
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check>value -&gt; object -&gt; if ($value &amp;&amp; $object.get(`tl.accounts:Person#admin`) == true, #("Ein Nutzer kann nicht gleichzeitig Administrator und eingeschränkt sein."@de, "A user cannot be an administrator and restricted at the same time."@en))</check>
-							</constraint-by-expression>
+							<constraint>
+								<check>object -&gt; attribute -&gt; if ($object.get($attribute) &amp;&amp; $object.get(`tl.accounts:Person#admin`) == true, #("Ein Nutzer kann nicht gleichzeitig Administrator und eingeschränkt sein."@de, "A user cannot be an administrator and restricted at the same time."@en))</check>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>
 				<property name="admin">
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check>value -&gt; object -&gt; if ($value &amp;&amp; $object.get(`tl.accounts:Person#restrictedUser`) == true, #("Ein Nutzer kann nicht gleichzeitig Administrator und eingeschränkt sein."@de, "A user cannot be an administrator and restricted at the same time."@en))</check>
-							</constraint-by-expression>
+							<constraint>
+								<check>object -&gt; attribute -&gt; if ($object.get($attribute) &amp;&amp; $object.get(`tl.accounts:Person#restrictedUser`) == true, #("Ein Nutzer kann nicht gleichzeitig Administrator und eingeschränkt sein."@de, "A user cannot be an administrator and restricted at the same time."@en))</check>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>

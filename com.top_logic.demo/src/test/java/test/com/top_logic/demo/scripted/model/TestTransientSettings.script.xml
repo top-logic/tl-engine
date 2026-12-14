@@ -321,7 +321,7 @@
 					<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
 						<values>
 							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ClassNaming$Name"
-								value="com.top_logic.model.search.providers.ExecutabilityByExpression"
+								value="com.top_logic.model.search.script.ScriptImplementation"
 							/>
 						</values>
 					</value>
@@ -330,7 +330,7 @@
 					user-id="root"
 				>
 					<field config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-						label="Entscheidung"
+						label="Ist ausführbar"
 					>
 						<component config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
 					</field>

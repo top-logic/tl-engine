@@ -49,8 +49,8 @@
 				<class name="Request">
 					<annotations>
 						<object-initializers>
-							<init-by-expression>
-								<function><![CDATA[request -> {
+							<initializer>
+								<initialize-object><![CDATA[request -> {
   existing = all(`TestHandlersByExpression:Counter`)
     .filter(c -> $c.get(`TestHandlersByExpression:Counter#name`) == "existing")
     .size();
@@ -58,8 +58,8 @@
   $audit.set(`TestHandlersByExpression:Counter#name`, "audit");
   $request.set(`TestHandlersByExpression:Request#counter`, $audit);
   $request.set(`TestHandlersByExpression:Request#log`, toString("existing:", $existing));
-}]]></function>
-							</init-by-expression>
+}]]></initialize-object>
+							</initializer>
 						</object-initializers>
 					</annotations>
 					<attributes>

@@ -30,14 +30,17 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ScriptFunction1;
 import com.top_logic.layout.configedit.ConfigControlService;
 import com.top_logic.layout.configedit.ConfigEditorControl;
 import com.top_logic.layout.configedit.ConfigFieldIndex;
 import com.top_logic.layout.configedit.ConfigFieldModel;
+import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.PolymorphicItemControl;
 import com.top_logic.layout.configedit.PolymorphicOptions;
 import com.top_logic.layout.form.values.edit.Labels;
@@ -53,6 +56,7 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.form.ScriptFunction1Impl;
 import com.top_logic.model.search.script.ScriptImplementation;
 import com.top_logic.model.search.script.ScriptImplementationType;
+import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.model.search.form.WithExpression;
 import com.top_logic.model.search.react.TLScriptEditorReactControl;
 import com.top_logic.util.Resources;
@@ -195,7 +199,7 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		PolymorphicConfiguration<? extends Greeter> script = config.getGreeter();
 		assertNotNull(script);
 		assertNotNull("Script configuration.", ScriptImplementationType.forDescriptor(script.descriptor()));
-		assertEquals(List.of(Greeter.GREET), propertyNames(index, script));
+		assertEquals(Set.of(WithScriptSecurity.WITHOUT_SECURITY, Greeter.GREET), Set.copyOf(propertyNames(index, script)));
 		List<TLScriptEditorReactControl> greetEditors = scriptEditors(greeter.getNestedEditor());
 		assertEquals(1, greetEditors.size());
 		assertEquals("Skeleton with the arguments of the method.", "x -> null", value(greetEditors.get(0)));
@@ -203,8 +207,109 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		PolymorphicItemControl function = polymorphic(editor, function(config));
 		function.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptFunction1Impl.class));
 		assertTrue(config.getFunction() instanceof ScriptFunction1Impl.Config<?, ?>);
-		assertEquals(List.of(WithExpression.EXPRESSION), propertyNames(index, config.getFunction()));
+		assertEquals(Set.of(WithScriptSecurity.WITHOUT_SECURITY, WithExpression.EXPRESSION), Set.copyOf(propertyNames(index, config.getFunction())));
 		assertEquals(1, scriptEditors(function.getNestedEditor()).size());
+	}
+
+	/**
+	 * Static method implementing {@link Greeter}.
+	 */
+	public static String hello(Object x) {
+		return "hello " + x;
+	}
+
+	/**
+	 * Static method that does not implement {@link Greeter}.
+	 */
+	public static String helloTwo(Object x, Object y) {
+		return "hello " + x + y;
+	}
+
+	private static final String HELLO = TestScriptImplementationConfigEditor.class.getName() + "#hello";
+
+	public void testOptionsIncludeJavaMethod() {
+		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
+
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, greeter(config));
+		assertTrue(choices.options().contains(MethodReference.class));
+		LabelProvider labels = PolymorphicOptions.keyLabelProvider(choices.options(), choices.mapping());
+		assertEquals("Java method", labels.getLabel(PolymorphicOptions.keyFor(MethodReference.class)));
+
+		List<Object> functionOptions = PolymorphicOptions.compute(config, function(config)).options();
+		assertFalse("A script function is a configuration type of its own.",
+			functionOptions.contains(MethodReference.class));
+	}
+
+	public void testSelectJavaMethodAndEnterReference() throws Exception {
+		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		ConfigEditorControl editor = editor(config, index);
+
+		PolymorphicItemControl greeter = polymorphic(editor, greeter(config));
+		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(MethodReference.class));
+
+		PolymorphicConfiguration<? extends Greeter> reference = config.getGreeter();
+		assertTrue(reference instanceof MethodReference.Config<?>);
+		assertEquals(Greeter.class, ((MethodReference.Config<?>) reference).getImplementedType());
+		assertEquals("Only the reference is edited.", List.of(MethodReference.Config.METHOD),
+			propertyNames(index, reference));
+		assertEquals(0, scriptEditors(greeter.getNestedEditor()).size());
+
+		ConfigFieldModel method = methodField(index, reference);
+		method.setValue(HELLO);
+		assertEquals(HELLO, ((MethodReference.Config<?>) reference).getMethod());
+		assertEquals(List.of(), ConfigValidation.recheck(reference, index));
+		assertFalse(index.hasVisibleError());
+
+		String written = write(config);
+		assertTrue("Reference written as text: " + written, written.contains("greeter=\"" + HELLO + "\""));
+		assertEquals("hello x",
+			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(reference).greet("x"));
+	}
+
+	public void testInvalidJavaMethodIsReportedAtField() {
+		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		ConfigEditorControl editor = editor(config, index);
+		polymorphic(editor, greeter(config)).getTypeModel().setValue(PolymorphicOptions.keyFor(MethodReference.class));
+		PolymorphicConfiguration<? extends Greeter> reference = config.getGreeter();
+		ConfigFieldModel method = methodField(index, reference);
+
+		for (String invalid : List.of(HELLO + "Two", HELLO + "Missing", "no.such.Clazz#hello",
+			TestScriptImplementationConfigEditor.class.getName())) {
+			method.setValue(invalid);
+			List<ConfigValidation.Violation> violations = ConfigValidation.recheck(reference, index);
+			assertEquals(invalid, 1, violations.size());
+			assertSame(reference, violations.get(0).item());
+			assertEquals(MethodReference.Config.METHOD, violations.get(0).property().getPropertyName());
+			assertEquals("Reported at the field of the reference: " + invalid, List.of(method),
+				index.fieldsWithVisibleError(reference));
+		}
+
+		method.setValue(HELLO);
+		assertEquals(List.of(), ConfigValidation.recheck(reference, index));
+		assertEquals(List.of(), index.fieldsWithVisibleError(reference));
+	}
+
+	public void testMethodValueMapsToMethodOption() throws ConfigurationException {
+		ScriptProperties config = read("<a greeter=\"" + HELLO + "\" function=\"x -> $x\"/>");
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		ConfigEditorControl editor = editor(config, index);
+
+		PolymorphicItemControl greeter = polymorphic(editor, greeter(config));
+		assertNotNull(typeSelector(greeter));
+		assertEquals(PolymorphicOptions.keyFor(MethodReference.class), greeter.getTypeModel().getValue());
+		assertEquals(HELLO, methodField(index, config.getGreeter()).getValue());
+
+		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptImplementation.class));
+		assertNotNull(ScriptImplementationType.forDescriptor(config.getGreeter().descriptor()));
+	}
+
+	private static ConfigFieldModel methodField(ConfigFieldIndex index, ConfigurationItem reference) {
+		ConfigFieldModel result =
+			index.lookup(reference, reference.descriptor().getProperty(MethodReference.Config.METHOD));
+		assertNotNull("No field for the reference.", result);
+		return result;
 	}
 
 	public void testScriptValueMapsToScriptOption() throws ConfigurationException {
@@ -266,6 +371,66 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptImplementation.class));
 		assertNotNull(ScriptImplementationType.forDescriptor(config.getGreeter().descriptor()));
 		assertEquals(1, scriptEditors(greeter.getNestedEditor()).size());
+	}
+
+	/**
+	 * A static method or a script selected after a Java class is a value of the selected kind: the
+	 * implementation class of the replaced value is not carried over, so that a selector built
+	 * afterwards for the value shows the selected option.
+	 */
+	public void testSwitchFromJavaClassToMethodAndScript() {
+		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		PolymorphicItemControl greeter = polymorphic(editor(config, index), greeter(config));
+		String javaKey = PolymorphicOptions.keyFor(FixedGreeter.class);
+		String methodKey = PolymorphicOptions.keyFor(MethodReference.class);
+		String scriptKey = PolymorphicOptions.keyFor(ScriptImplementation.class);
+
+		greeter.getTypeModel().setValue(javaKey);
+		greeter.getTypeModel().setValue(methodKey);
+		assertEquals(MethodReference.class, config.getGreeter().getImplementationClass());
+		assertEquals(methodKey, selectedKey(config));
+
+		greeter.getTypeModel().setValue(javaKey);
+		assertEquals(javaKey, selectedKey(config));
+		greeter.getTypeModel().setValue(scriptKey);
+		assertEquals(ScriptImplementation.class, config.getGreeter().getImplementationClass());
+		assertEquals(scriptKey, selectedKey(config));
+
+		greeter.getTypeModel().setValue(methodKey);
+		assertEquals(methodKey, selectedKey(config));
+	}
+
+	/**
+	 * The key a type selector built for the greeter of the given configuration selects.
+	 */
+	private static String selectedKey(ScriptProperties config) {
+		PolymorphicItemControl rebuilt = polymorphic(editor(config, new ConfigFieldIndex()), greeter(config));
+		return (String) rebuilt.getTypeModel().getValue();
+	}
+
+	/**
+	 * The type selector offers the Java classes by label, then the static method, then the script.
+	 */
+	public void testMethodAndScriptOptionFollowTheClasses() {
+		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, greeter(config));
+		LabelProvider labels = PolymorphicOptions.keyLabelProvider(choices.options(), choices.mapping());
+		List<Object> keys = new ArrayList<>();
+		for (Object option : choices.options()) {
+			keys.add(PolymorphicOptions.keyFor(option));
+		}
+		Collections.reverse(keys);
+		keys.sort(PolymorphicOptions.keyOrder(choices.options(), choices.mapping(), labels));
+
+		int size = keys.size();
+		assertTrue(size > 2);
+		assertEquals(PolymorphicOptions.keyFor(MethodReference.class), keys.get(size - 2));
+		assertEquals(PolymorphicOptions.keyFor(ScriptImplementation.class), keys.get(size - 1));
+		List<Object> classes = keys.subList(0, size - 2);
+		List<Object> byLabel = new ArrayList<>(classes);
+		byLabel.sort(LabelComparator.newCachingInstance(labels));
+		assertEquals(byLabel, classes);
 	}
 
 	/**

@@ -6,6 +6,8 @@
 package com.top_logic.layout;
 
 import com.top_logic.basic.col.Mapping;
+import com.top_logic.basic.config.script.ScriptConversion;
+import com.top_logic.basic.config.script.ScriptWithoutSecurity;
 
 /**
  * A label provider knows about translating arbitrary application objects into
@@ -24,14 +26,26 @@ import com.top_logic.basic.col.Mapping;
 public interface LabelProvider extends Mapping<Object, String> {
 
 	/**
-	 * Computes a string representation of the given object. The returned string
-	 * string must be suitable for being displayed at the user interface.
+	 * Computes a string representation of the given object. The returned string must be suitable
+	 * for being displayed at the user interface.
+	 * 
+	 * <p>
+	 * A TL-Script implementing this method answers the value to display. A text is taken
+	 * literally, any other value is replaced with its own label. For <code>null</code>, the label
+	 * is empty.
+	 * </p>
+	 * 
+	 * @implNote The result of a script is converted by {@link ToLabel}. The script runs without
+	 *           access checks, like the label, icon and color the model computes for an object: it
+	 *           represents the object and must not abort the display for a value the user may not
+	 *           read.
 	 * 
 	 * @param object
-	 *     The application object, for which a string representation
-	 *     should be computed.
+	 *        The application object, for which a string representation should be computed.
 	 * @return The internationalized string representation of the given object.
 	 */
+	@ScriptConversion(ToLabel.class)
+	@ScriptWithoutSecurity
 	public String getLabel(Object object);
 
 	@Override

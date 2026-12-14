@@ -61,6 +61,7 @@ import com.nimbusds.oauth2.sdk.token.Tokens;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 
 import com.top_logic.base.discovery.DiscoveryContext;
+import com.top_logic.base.security.util.Secret;
 import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
@@ -962,7 +963,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		Instant now = Instant.now();
 		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_ISSUE_CODE)) {
 			OAuthAuthorizationCode stored = TlOauthServerFactory.getInstance().createOAuthAuthorizationCode();
-			stored.setCodeHash(SecretTokens.hash(code));
+			stored.setCodeHash(new Secret(SecretTokens.hash(code)));
 			stored.setOwner(owner);
 			stored.setClientId(authorization.client().clientId());
 			stored.setClientName(authorization.client().clientName());
@@ -995,7 +996,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		Instant now = Instant.now();
 		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_PENDING_AUTHORIZATION)) {
 			OAuthPendingAuthorization pending = TlOauthServerFactory.getInstance().createOAuthPendingAuthorization();
-			pending.setIdHash(SecretTokens.hash(id));
+			pending.setIdHash(new Secret(SecretTokens.hash(id)));
 			pending.setClientId(authorization.client().clientId());
 			pending.setClientName(authorization.client().clientName());
 			pending.setRedirectUri(authorization.redirectUri().toString());
@@ -1298,7 +1299,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			// The code hash is unique among the grants: of two exchanges of the same code running at
 			// the same time, the database refuses the commit of all but the first, see
 			// token(TokenRequest). A code yields at most one token pair.
-			grant.setCodeHash(codeHash);
+			grant.setCodeHash(new Secret(codeHash));
 			code.tDelete();
 			touchRegisteredClient(grant.getClientId(), now);
 			IssuedTokens result = issueTokens(grant, now, null);
@@ -1350,7 +1351,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			// The new refresh token names the old one as its predecessor, which is unique: of two
 			// exchanges of one refresh token at the same time, the database refuses the commit of all
 			// but the first.
-			IssuedTokens result = issueTokens(grant, now, token.getTokenHash());
+			IssuedTokens result = issueTokens(grant, now, token.getTokenHash().getValue());
 			tx.commit();
 			return result;
 		}
@@ -1388,11 +1389,11 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		OAuthToken token = TlOauthServerFactory.getInstance().createOAuthToken();
 		String hash = SecretTokens.hash(plain);
 		token.setGrant(grant);
-		token.setTokenHash(hash);
+		token.setTokenHash(new Secret(hash));
 		// A token without predecessor gets a random value that matches no token, so that the unique
 		// column holds no empty values, which some databases count as equal.
-		token.setPredecessorHash(
-			predecessorHash == null ? SecretTokens.hash(SecretTokens.newToken(NO_PREDECESSOR_PREFIX)) : predecessorHash);
+		token.setPredecessorHash(new Secret(
+			predecessorHash == null ? SecretTokens.hash(SecretTokens.newToken(NO_PREDECESSOR_PREFIX)) : predecessorHash));
 		token.setRefresh(refresh);
 		token.setRetired(false);
 		token.setExpiresAt(Date.from(expiresAt));

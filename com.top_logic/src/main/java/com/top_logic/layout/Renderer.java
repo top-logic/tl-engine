@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import java.io.IOException;
 
 import com.top_logic.basic.xml.TagWriter;
@@ -18,6 +19,7 @@ import com.top_logic.basic.xml.TagWriter;
  * @param <T>
  *        The type of values this {@link Renderer} can handle.
  */
+@NoScriptImplementation
 public interface Renderer<T> {
 
 	/**

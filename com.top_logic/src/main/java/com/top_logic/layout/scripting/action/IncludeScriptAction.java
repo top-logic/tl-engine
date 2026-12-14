@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.scripting.action;
 
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.scripting.recorder.ref.DataItemValue;
@@ -18,7 +19,11 @@ import com.top_logic.layout.scripting.runtime.action.IncludeScriptActionOp;
  */
 public interface IncludeScriptAction extends DynamicAction {
 
+	/** Configuration name of {@link #getScript()}. */
+	String SCRIPT = "script";
+
 	/** The script, probably a {@link DataItemValue}. */
+	@Name(SCRIPT)
 	@NonNullable
 	ModelName getScript();
 

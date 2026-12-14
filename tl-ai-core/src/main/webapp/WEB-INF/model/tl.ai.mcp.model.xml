@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="tl.ai.mcp">
+		<datatype name="McpSignInMethod"
+			db_type="string"
+			kind="Custom"
+		>
+			<annotations>
+				<config-type value="ENUM"/>
+			</annotations>
+			<enum-storage enum="com.top_logic.ai.core.mcp.McpSignInMethod"/>
+		</datatype>
+		<!--
+			The sign-in of a person at an MCP server that runs in the context of the person, see
+			com.top_logic.ai.core.mcp.McpSignInService. At most one per person and server.
+
+			It holds who signed in at which server, how and when, but not the token. The token is kept
+			encrypted in the table McpSignInSecret, which is no part of the model: no attribute of this
+			type leads to it. Deleting the person deletes the sign-in, and the sign-in takes its token
+			with it.
+		-->
+		<class name="McpSignIn">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+				<generalization type="tl.accounts:Connection"/>
+			</generalizations>
+			<annotations>
+				<implementation-binding class-name="com.top_logic.ai.core.mcp.McpSignInConnectionImpl"/>
+				<table name="McpSignIn"/>
+				<main-properties properties="person,server,method,createdAt"/>
+			</annotations>
+			<attributes>
+				<reference name="person"
+					deletion-policy="delete-referer"
+					mandatory="true"
+					type="tl.accounts:Person"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<foreign-key-storage
+								storage-attribute="person"
+								storage-type="McpSignIn"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<!-- The name of the server in the configuration of the McpServerRegistry. -->
+				<property name="server"
+					mandatory="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<property name="method"
+					mandatory="true"
+					type="McpSignInMethod"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<property name="createdAt"
+					mandatory="true"
+					type="tl.core:DateTime"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<property name="connectionName"
+					override="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#connectionName()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<reference name="connectionOwner"
+					kind="forwards"
+					override="true"
+					type="tl.accounts:Person"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#getPerson()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<property name="connectionCreated"
+					override="true"
+					type="tl.core:DateTime"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#getCreatedAt()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="connectionKind"
+					override="true"
+					type="tl.model.i18n:I18NString"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#connectionKind()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<!--
+					Empty: the sign-in lets this application act at the service, it grants no
+					permissions in this application.
+				-->
+				<property name="connectionPermissions"
+					override="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<query expr="s -> null"/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+			</attributes>
+		</class>
+		<!--
+			What a person enters in the dialog "Sign in to service" of the connected applications
+			(tl-ai-core/mcp-sign-in.view.xml): the server and, for a server whose sign-in takes a token,
+			the token. Only created transient, as the model of the form of that dialog, and never stored.
+			The token reaches the server only through com.top_logic.ai.core.mcp.McpSignInWithTokenAction,
+			which removes it from the object after the attempt. A server with OAuth takes no token: its
+			sign-in opens the page of the service (com.top_logic.ai.core.mcp.McpSignInWithOAuthAction).
+		-->
+		<class name="TokenEntry">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+			<attributes>
+				<!-- The name of a server at which the person is not signed in. -->
+				<property name="server"
+					mandatory="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<options>
+							<options-by-expression function="e -&gt; mcpSignInServers()"/>
+						</options>
+					</annotations>
+				</property>
+				<!--
+					The hint of the sign-in at the chosen server, e.g. where the person gets a token. Shown only
+					when the chosen server has one. Shown as a text of several lines, so that a long hint wraps
+					instead of being cut off at the end of one line.
+				-->
+				<property name="hint"
+					type="tl.model.i18n:I18NString"
+				>
+					<annotations>
+						<multi-line/>
+						<storage-algorithm>
+							<query expr="e -&gt; mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))"/>
+						</storage-algorithm>
+						<dynamic-visibility>
+							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+								function="e -&gt; if(isEmpty(mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))), 'hidden', 'default')"
+							/>
+						</dynamic-visibility>
+					</annotations>
+				</property>
+				<!--
+					Only for a server whose sign-in takes a token, and then mandatory. Hidden while no server is
+					chosen.
+				-->
+				<property name="token"
+					type="tl.core:String"
+				>
+					<annotations>
+						<dynamic-visibility>
+							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+								function="e -&gt; if(mcpSignInTakesToken($e.get(`tl.ai.mcp:TokenEntry#server`)), 'mandatory', 'hidden')"
+							/>
+						</dynamic-visibility>
+						<input-control>
+							<impl class="com.top_logic.ai.core.mcp.McpTokenInputControlProvider"/>
+						</input-control>
+					</annotations>
+				</property>
+			</attributes>
+		</class>
+	</module>
+</model>

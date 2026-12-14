@@ -1,0 +1,80 @@
+<h2>Syntax</h2>
+
+<pre>
+	<code>forceTransition($processInstance, $node)
+</code>
+</pre>
+
+<h2>Beschreibung</h2>
+
+<p>Erzwingt den Übergang einer Prozessinstanz zu einer bestimmten Aufgabenbeschreibung. Diese Methode ermöglicht eine direkte Manipulation des Workflow-Zustandes unter Umgehung der normalen Ablaufsteuerung. Sie sollte mit Bedacht verwendet werden.</p>
+
+<p>Mit Sicherheitsprüfung (z.&nbsp;B. in einer Ansicht, einem REST-Dienst oder einem KI-Agenten) darf nur ein Administrator einen Übergang erzwingen. Für jeden anderen Benutzer bricht die Funktion mit einer Fehlermeldung ab.</p>
+
+<h2>Parameter</h2>
+
+<table class="tlDocTable">
+	<thead>
+		<tr>
+			<th>Name</th>
+			<th>Typ</th>
+			<th>Beschreibung</th>
+			<th>Pflicht</th>
+			<th>Default</th>
+		</tr>
+	</thead>
+	<tbody>
+		<tr>
+			<td>processInstance</td>
+			<td>ProzessAusführung</td>
+			<td>Die Prozessinstanz, deren Zustand geändert werden soll.</td>
+			<td>ja</td>
+			<td>-</td>
+		</tr>
+		<tr>
+			<td>node</td>
+			<td>Aufgabenbeschreibung</td>
+			<td>Die Aufgabenbeschreibung, zu der die Prozessinstanz übergehen soll.</td>
+			<td>ja</td>
+			<td>-</td>
+		</tr>
+	</tbody>
+</table>
+
+<h2>Rückgabewert</h2>
+
+<p><strong>Typ:</strong> Boolean</p>
+
+<p>Gibt <code>true</code> zurück, wenn der erzwungene Übergang erfolgreich war. Gibt <code>false</code> zurück, wenn ein Argument fehlt.</p>
+
+<h2>Beispiele</h2>
+
+<pre>
+	<code>//lets say we have a process with 4 Tasks: Submitted, InProgress, Review, Closed
+//The normal flow would be:
+// Submitted -&gt; InProgress -&gt; Review -&gt; Closed
+//But sometimes we need to skip steps and force a processInstance directly to Closed
+//This example shows how to move a process from Submitted directly to Closed,
+//bypassing both InProgress and Review tasks.
+//Here's how we can do this: 
+
+// First create a process instance with a specific name
+processInstance = createProcessInstance($startEvent, "Process-001");
+
+// Find the Closed task in our workflow definition
+closedTask = all(`tl.bpe.bpml:Participant`)
+    // Find the matching participant (workflow)
+    .filter(p -&gt; $p.get(`tl.bpe.bpml:Participant#name`) == "MyWorkflow")
+    // Get the single matching participant
+    .singleElement()
+    // Get its process
+    .get(`tl.bpe.bpml:Participant#process`)
+    // Get all nodes
+    .get(`tl.bpe.bpml:Process#nodes`)
+    // Filter out the Closed task
+    .filter(n -&gt; $n.get(`tl.bpe.bpml:Node#name`) == "Closed")
+    .singleElement();
+
+// Force the process to move directly to the Closed task, skipping InProgress and Review
+forceTransition($processInstance, $closedTask)</code>
+</pre>

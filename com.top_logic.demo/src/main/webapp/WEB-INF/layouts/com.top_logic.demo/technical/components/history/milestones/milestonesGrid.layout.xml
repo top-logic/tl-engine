@@ -38,7 +38,7 @@
 					<de>Neuer Meilenstein</de>
 				</resourceKey>
 				<executability>
-					<rule-by-expression decision="project -> $project.revision() == currentRevision()"/>
+					<rule is-executable="project -> $project.revision() == currentRevision()"/>
 				</executability>
 				<checkScopeProvider/>
 				<type-options
@@ -68,7 +68,7 @@
 					<de>Aktuelle Version anzeigen</de>
 				</resourceKey>
 				<executability>
-					<rule-by-expression decision="model -> $model.revision() != currentRevision()"/>
+					<rule is-executable="model -> $model.revision() != currentRevision()"/>
 				</executability>
 				<postCreateActions>
 					<setModel target="model(self())"/>

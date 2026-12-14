@@ -17,6 +17,7 @@ import junit.framework.TestCase;
 
 import test.com.top_logic.basic.credential.FixedSecretSource;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -34,6 +35,12 @@ import com.top_logic.ai.core.provider.openai.OpenAIResponsesProvider;
  * Tests for xAI provider creation via {@link XAIProviderConfig}.
  */
 public class TestXAIProvider extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	/** */
 	public void testSimpleMessage() throws Exception {
@@ -70,7 +77,7 @@ public class TestXAIProvider extends TestCase {
 	/** */
 	public void testResponsesProtocolToolArgumentsFromOutputItemDone() throws Exception {
 		// Use an OpenAIResponsesProvider directly since that's what RESPONSES protocol produces.
-		OpenAIResponsesProvider provider = new OpenAIResponsesProvider(FixedCredentials.NONE, "https://api.x.ai");
+		OpenAIResponsesProvider provider = TestResources.closeAfterTest(new OpenAIResponsesProvider(FixedCredentials.NONE, "https://api.x.ai"));
 
 		String sse = ""
 			+ "event: message\n"

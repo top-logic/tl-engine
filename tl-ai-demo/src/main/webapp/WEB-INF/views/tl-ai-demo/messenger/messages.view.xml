@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Messages: the demo's own way to the person, standing in for a messaging system an application
+	connects (developer article ai/script-and-scheduled-runs, "The application's own way to the
+	person").
+	
+	"Check" on the Invoices page starts an agent run without a chat window (demoMessengerCheck). Every
+	approval and question of that run arrives here as a message of the current user, and the run
+	waits until it is answered here, answered in the chat, timed out or stopped. The buttons give the
+	answer to the run (demoMessengerRespond, the way "demo-messenger"); "Answered via" shows which way
+	came first.
+-->
+<view>
+	<channels>
+		<channel name="selectedMessage"/>
+	</channels>
+
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				min-size="360"
+				size="50"
+				unit="%"
+			>
+				<panel fill="true">
+					<title>
+						<en>Messages</en>
+						<de>Mitteilungen</de>
+					</title>
+					<table
+						observed-types="demo.messenger:Message"
+						selection="selectedMessage"
+						types="demo.messenger:Message"
+					>
+						<columns>
+							<column attribute="status"/>
+							<column attribute="kind"/>
+							<column attribute="title"/>
+							<column attribute="invoice"/>
+							<column
+								attribute="askedAt"
+								sort="DESC"
+							/>
+							<column attribute="answeredVia"/>
+						</columns>
+						<rows><![CDATA[all(`demo.messenger:Message`).filter(m -> $m.get(`demo.messenger:Message#recipient`) == currentUser())]]></rows>
+					</table>
+				</panel>
+			</pane>
+			<pane
+				size="50"
+				unit="%"
+			>
+				<panel fill="true">
+					<title>
+						<en>Message</en>
+						<de>Mitteilung</de>
+					</title>
+					<commands>
+						<generic-command
+							image="css:bi bi-check-lg"
+							inputs="selectedMessage as message"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Approve</en>
+								<de>Erlauben</de>
+							</label>
+							<executability>
+								<visible-if expr="$message != null &amp;&amp; $message.get(`demo.messenger:Message#kind`) == `demo.messenger:MessageKind#APPROVAL` &amp;&amp; $message.get(`demo.messenger:Message#status`) == `demo.messenger:MessageStatus#OPEN`"/>
+							</executability>
+							<execute-script function="demoMessengerRespond($message, 'APPROVED', null)"/>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-check-all"
+							inputs="selectedMessage as message"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Approve for this chat</en>
+								<de>In diesem Chat erlauben</de>
+							</label>
+							<executability>
+								<visible-if expr="$message != null &amp;&amp; $message.get(`demo.messenger:Message#kind`) == `demo.messenger:MessageKind#APPROVAL` &amp;&amp; $message.get(`demo.messenger:Message#status`) == `demo.messenger:MessageStatus#OPEN`"/>
+							</executability>
+							<execute-script function="demoMessengerRespond($message, 'APPROVED_FOR_SESSION', null)"/>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-x-lg"
+							inputs="selectedMessage as message"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Reject ...</en>
+								<de>Ablehnen ...</de>
+							</label>
+							<executability>
+								<visible-if expr="$message != null &amp;&amp; $message.get(`demo.messenger:Message#kind`) == `demo.messenger:MessageKind#APPROVAL` &amp;&amp; $message.get(`demo.messenger:Message#status`) == `demo.messenger:MessageStatus#OPEN`"/>
+							</executability>
+							<open-dialog
+								bind-input-to="model"
+								close-on-backdrop="false"
+								dialog-view="tl-ai-demo/messenger/reject-dialog.view.xml"
+							/>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-reply"
+							inputs="selectedMessage as message"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Answer ...</en>
+								<de>Antworten ...</de>
+							</label>
+							<executability>
+								<visible-if expr="$message != null &amp;&amp; $message.get(`demo.messenger:Message#kind`) == `demo.messenger:MessageKind#QUESTION` &amp;&amp; $message.get(`demo.messenger:Message#status`) == `demo.messenger:MessageStatus#OPEN`"/>
+							</executability>
+							<open-dialog
+								bind-input-to="model"
+								close-on-backdrop="false"
+								dialog-view="tl-ai-demo/messenger/answer-dialog.view.xml"
+							/>
+						</generic-command>
+					</commands>
+					<form
+						input="selectedMessage"
+						mode-switch="false"
+						with-inset="true"
+					>
+						<grid min-column-width="13rem">
+							<field attribute="status"/>
+							<field attribute="kind"/>
+							<field attribute="invoice"/>
+							<field attribute="askedAt"/>
+						</grid>
+						<field attribute="title"/>
+						<field attribute="text"/>
+						<field attribute="details"/>
+						<field attribute="options"/>
+						<grid min-column-width="13rem">
+							<field attribute="answer"/>
+							<field attribute="comment"/>
+							<field attribute="answeredVia"/>
+							<field attribute="endedAt"/>
+						</grid>
+					</form>
+				</panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

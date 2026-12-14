@@ -6,12 +6,9 @@
 package com.top_logic.knowledge.secret;
 
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Map;
-
-import javax.crypto.spec.SecretKeySpec;
 
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
@@ -144,17 +141,10 @@ public class DatabaseSecretStore extends AbstractSecretStore<DatabaseSecretStore
 	public static final String CIPHER_TEXT_ATTR = "cipherText";
 
 	/**
-	 * Algorithm of the encryption key.
-	 */
-	private static final String KEY_ALGORITHM = "AES";
-
-	/**
 	 * Separator between the name of the secret and the secret in the encrypted plain text, binding
 	 * the cipher text to the name.
 	 */
 	private static final char NAME_SEPARATOR = '\0';
-
-	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private final ThreadLocal<Boolean> _resolvingKey = new ThreadLocal<>();
 
@@ -289,42 +279,12 @@ public class DatabaseSecretStore extends AbstractSecretStore<DatabaseSecretStore
 	}
 
 	private AuthenticatedEncryption encryption() {
-		String keySecret = getConfig().getKeySecret();
-		if (StringServices.isEmpty(keySecret)) {
-			throw new I18NRuntimeException(I18NConstants.ERROR_DATABASE_SECRET_KEY_NOT_CONFIGURED);
-		}
-		String encodedKey;
 		_resolvingKey.set(Boolean.TRUE);
 		try {
-			encodedKey = SecretStoreService.lookupSecret(keySecret);
+			return EncryptionKeySecret.encryption(getConfig().getKeySecret());
 		} finally {
 			_resolvingKey.remove();
 		}
-		if (encodedKey == null) {
-			throw new I18NRuntimeException(I18NConstants.ERROR_DATABASE_SECRET_KEY_MISSING__KEY.fill(keySecret));
-		}
-		byte[] keyBytes;
-		try {
-			keyBytes = Base64.getDecoder().decode(encodedKey.trim());
-		} catch (IllegalArgumentException ex) {
-			throw invalidKey(keySecret);
-		}
-		try {
-			switch (keyBytes.length) {
-				case 16:
-				case 24:
-				case 32:
-					return new AuthenticatedEncryption(RANDOM, new SecretKeySpec(keyBytes, KEY_ALGORITHM));
-				default:
-					throw invalidKey(keySecret);
-			}
-		} finally {
-			Arrays.fill(keyBytes, (byte) 0);
-		}
-	}
-
-	private I18NRuntimeException invalidKey(String keySecret) {
-		return new I18NRuntimeException(I18NConstants.ERROR_DATABASE_SECRET_KEY_INVALID__KEY.fill(keySecret));
 	}
 
 }

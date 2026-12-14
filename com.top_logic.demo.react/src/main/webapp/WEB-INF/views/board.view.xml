@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Kanban board demo: the tickets in the columns of their status.
+	Kanban board demo, a <data-grid> without rows: the tickets in the columns of their status.
 	
 	The columns are the classifiers of the status enumeration, in their declaration order; the
 	tickets are sorted by name, which is their order within a column. Each card shows the name of
@@ -57,7 +57,7 @@
 						<en>Board</en>
 						<de>Board</de>
 					</title>
-					<kanban-board
+					<data-grid
 						column="$ticket.get(`demo.tickets:Ticket#status`)"
 						columns="all(`demo.tickets:TicketStatus`)"
 						element-as="ticket"
@@ -80,14 +80,13 @@
 						<drop
 							accept="ticket"
 							as="tickets"
-							target-as="column"
 						>
 							<refuse-if>if($column == `demo.tickets:TicketStatus#open` &amp;&amp; $tickets.filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`).size() &gt; 0, #('Closed tickets are reopened through "In progress".'@en, 'Geschlossene Tickets werden über "In Bearbeitung" wieder geöffnet.'@de), null)</refuse-if>
 							<with-transaction>
 								<execute-script function="$tickets.foreach(t -> $t.set(`demo.tickets:Ticket#status`, $column))"/>
 							</with-transaction>
 						</drop>
-					</kanban-board>
+					</data-grid>
 				</panel>
 			</pane>
 			<pane

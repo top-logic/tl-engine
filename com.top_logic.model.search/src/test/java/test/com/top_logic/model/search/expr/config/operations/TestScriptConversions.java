@@ -13,6 +13,8 @@ import java.util.Set;
 
 import junit.framework.TestCase;
 
+import com.top_logic.basic.config.script.ScriptConversion;
+import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKeyTemplate;
@@ -20,9 +22,7 @@ import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.operations.ConversionSite;
 import com.top_logic.model.search.expr.config.operations.I18NConstants;
-import com.top_logic.model.search.expr.config.operations.ScriptConversion;
 import com.top_logic.model.search.expr.config.operations.ScriptConversions;
-import com.top_logic.model.search.expr.config.operations.ValueConverter;
 import com.top_logic.util.error.TopLogicException;
 
 /**

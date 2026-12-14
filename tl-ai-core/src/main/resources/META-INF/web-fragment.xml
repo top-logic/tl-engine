@@ -59,4 +59,19 @@
 		<servlet-name>ArchivedPageServlet</servlet-name>
 		<url-pattern>/archived-page/*</url-pattern>
 	</servlet-mapping>
+
+	<!--
+		The return from the authorization server after a person signed in at an MCP server with OAuth
+		(redirect URI /mcp-sign-in/callback). Completes the sign-in only in the session of the person
+		who started it: see McpSignInServlet.
+	-->
+	<servlet>
+		<servlet-name>McpSignInServlet</servlet-name>
+		<servlet-class>com.top_logic.ai.core.mcp.McpSignInServlet</servlet-class>
+	</servlet>
+
+	<servlet-mapping>
+		<servlet-name>McpSignInServlet</servlet-name>
+		<url-pattern>/mcp-sign-in/*</url-pattern>
+	</servlet-mapping>
 </web-fragment>

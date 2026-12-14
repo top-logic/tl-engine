@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	First migration of the migration module tl-ai-a2a (Ticket #30801). It creates the model module
+	tl.ai.a2a, in which the A2A contexts this application serves and their tasks are kept as objects
+	of their own instead of in the JSON attribute metadata of their session, which
+	Ticket_30801_turn_objects of tl-ai-core drops together with the recorded sessions.
+
+	A module without a stored version counts as new and without data (MigrationUtil.getNewVersions):
+	on an existing database this migration only runs, if the application lists tl-ai-a2a in the
+	minimum-modules of the MigrationService. Otherwise its version is only stored, and the automatic
+	model upgrade creates the model elements. A database that already has them keeps them: the
+	processors skip what already exists.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30801_tl_ai_a2a_migration_module"
+		module="tl-ai-a2a"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30696_access_token_secrets"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_30039_delete_password_reset_input"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_30513_full_text_annotations"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30801_turn_objects"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<create-module name="tl.ai.a2a">
+			<annotations>
+				<package-binding
+					implementation-package="com.top_logic.ai.a2a.model.impl"
+					interface-package="com.top_logic.ai.a2a.model"
+				/>
+			</annotations>
+		</create-module>
+		<create-class name="tl.ai.a2a:ServedContext"
+			abstract="false"
+			final="false"
+			without-primary-generalization="true"
+		>
+			<annotations>
+				<table name="A2AServedContext"/>
+				<id-column value="contextId"/>
+				<main-properties properties="contextId,agent,peer,caller"/>
+			</annotations>
+		</create-class>
+		<add-class-generalizations name="tl.ai.a2a:ServedContext">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-reference name="tl.ai.a2a:ServedContext#session"
+			deletion-policy="delete-referer"
+			mandatory="true"
+			type="tl.ai.execution:AgentSession"
+		/>
+		<create-property name="tl.ai.a2a:ServedContext#contextId"
+			mandatory="true"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.a2a:ServedContext#agent"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.a2a:ServedContext#caller"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.a2a:ServedContext#peer"
+			type="tl.core:String"
+		/>
+		<create-reference name="tl.ai.a2a:ServedContext#subject"
+			type="tl.model:TLObject"
+		/>
+		<create-class name="tl.ai.a2a:ServedTask"
+			abstract="false"
+			final="false"
+			without-primary-generalization="true"
+		>
+			<annotations>
+				<table name="A2AServedTask"/>
+				<id-column value="taskId"/>
+				<main-properties properties="taskId,owner"/>
+			</annotations>
+		</create-class>
+		<add-class-generalizations name="tl.ai.a2a:ServedTask">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-reference name="tl.ai.a2a:ServedTask#context"
+			deletion-policy="delete-referer"
+			mandatory="true"
+			type="tl.ai.a2a:ServedContext"
+		/>
+		<create-property name="tl.ai.a2a:ServedTask#taskId"
+			mandatory="true"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.a2a:ServedTask#owner"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.a2a:ServedTask#task"
+			type="tl.core:Text"
+		/>
+	</processors>
+	<post-processors/>
+</migration>

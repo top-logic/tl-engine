@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.chat.layout;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -34,6 +35,8 @@ import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.AgentTask;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
@@ -96,6 +99,7 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 	 */
 	public void testASwitchWhileTheRunWorks() throws Exception {
 		TaskProgressTracker window = new TaskProgressTracker();
+		window.claim(_owner);
 		assertTrue(window.setActiveSessionId(_chatA, _owner));
 
 		CountDownLatch working = new CountDownLatch(1);
@@ -129,6 +133,7 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 	 */
 	public void testASwitchBeforeTheRunStarts() throws Exception {
 		SwitchingWindow window = new SwitchingWindow();
+		window.claim(_owner);
 		assertTrue(window.setActiveSessionId(_chatB, _owner));
 		ConversationLog logOfB = window.getSessionManager().getOrCreateConversationLog();
 		int turnsOfB = logOfB.turnCount();
@@ -158,30 +163,28 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 
 	/**
 	 * What a chat holds besides its transcript - its approval mode, the tools approved in it, its
-	 * skills, its ratings and its effort - is still there when the window comes back to it from
+	 * skills and its effort - is still there when the window comes back to it from
 	 * another chat it keeps in memory.
 	 */
 	public void testComingBackToAChatKeepsItsState() {
 		TaskProgressTracker window = new TaskProgressTracker();
+		window.claim(_owner);
 		assertTrue(window.setActiveSessionId(_chatA, _owner));
 		window.setApprovalMode(ApprovalMode.AUTO_APPROVE);
 		window.activeChat().addApprovedTool("object-edit.updateObject");
 		window.addLoadedSkill(SKILL);
-		window.setFeedback(0, "up", "good");
 		window.setEffort("high");
 
 		assertTrue(window.setActiveSessionId(_chatB, _owner));
 		assertEquals(ApprovalMode.MANUAL, window.getApprovalMode());
 		assertTrue(window.activeChat().approvedTools().isEmpty());
 		assertTrue(window.getLoadedSkills().isEmpty());
-		assertTrue(window.getFeedback().isEmpty());
 		assertNull(window.getEffort());
 
 		assertTrue(window.setActiveSessionId(_chatA, _owner));
 		assertEquals(ApprovalMode.AUTO_APPROVE, window.getApprovalMode());
 		assertEquals(java.util.Set.of("object-edit.updateObject"), window.activeChat().approvedTools());
 		assertEquals(java.util.Set.of(SKILL), window.getLoadedSkills());
-		assertEquals(1, window.getFeedback().size());
 		assertEquals("high", window.getEffort());
 	}
 
@@ -191,9 +194,10 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 		assertTrue("Chat B got the skills of A's run: " + window.getLoadedSkills(),
 			window.getLoadedSkills().isEmpty());
 		assertTrue("Chat B got the plan of A's run.", window.getActiveTaskStore().getAllTasks().isEmpty());
-		String stored = storedMetadata(_chatB);
-		assertFalse("Chat B's stored state names A's skill: " + stored, stored.contains(SKILL));
-		assertFalse("Chat B's stored state holds A's plan: " + stored, stored.contains(PLAN));
+		AgentSession stored = stored(_chatB);
+		assertFalse("Chat B's stored skills name A's skill.",
+			AgentExecutionStore.settingsOf(stored).loadedSkills().contains(SKILL));
+		assertTrue("Chat B's stored plan holds A's plan.", subjectsOf(stored).isEmpty());
 	}
 
 	/** The window shows chat A: the run's skill, plan and tool catalog are there, and stored. */
@@ -203,9 +207,10 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 		TaskStore plan = window.getActiveTaskStore();
 		assertEquals(1, plan.getAllTasks().size());
 		assertEquals(PLAN, plan.getAllTasks().get(0).getSubject());
-		String stored = storedMetadata(_chatA);
-		assertTrue("Chat A's stored state misses its skill: " + stored, stored.contains(SKILL));
-		assertTrue("Chat A's stored state misses its plan: " + stored, stored.contains(PLAN));
+		AgentSession stored = stored(_chatA);
+		assertEquals("Chat A's stored skills.", List.of(SKILL),
+			AgentExecutionStore.settingsOf(stored).loadedSkills());
+		assertEquals("Chat A's stored plan.", List.of(PLAN), subjectsOf(stored));
 	}
 
 	/**
@@ -230,9 +235,16 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 		}
 	}
 
-	private static String storedMetadata(String chat) {
-		String json = ChatHistoryService.getMetadataJson(ChatHistoryService.findAnySessionById(chat));
-		return json == null ? "" : json;
+	private static AgentSession stored(String chat) {
+		return (AgentSession) ChatHistoryService.findAnySessionById(chat);
+	}
+
+	private static List<String> subjectsOf(AgentSession chat) {
+		List<String> subjects = new ArrayList<>();
+		for (AgentTask task : AgentExecutionStore.getInstance().tasksOf(chat)) {
+			subjects.add(task.getSubject());
+		}
+		return subjects;
 	}
 
 	private static ToolCall loadSkill() {
@@ -337,6 +349,7 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE));
+				AgentPolicyService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

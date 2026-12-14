@@ -30,8 +30,8 @@ import com.top_logic.model.TLObject;
  * </p>
  *
  * <p>
- * An object the reader may not read is masked: the reference shows the placeholder of a masked value
- * and neither the label nor the identifier of the object.
+ * An object the reader may not discover is masked: the reference shows the placeholder of a masked
+ * value and neither the label nor the identifier of the object.
  * </p>
  */
 public final class AgentReference implements HTMLFragment, CharSequence {
@@ -52,7 +52,7 @@ public final class AgentReference implements HTMLFragment, CharSequence {
 	 * The reference to the given object as the given reader sees it.
 	 *
 	 * <p>
-	 * A readable object is put on the reading list of the run, so that the answer may cite it, see
+	 * A discoverable object is put on the reading list of the run, so that the answer may cite it, see
 	 * {@link ReadFilter#shown(TLObject, String...)}.
 	 * </p>
 	 *
@@ -60,11 +60,11 @@ public final class AgentReference implements HTMLFragment, CharSequence {
 	 *        The rights of the reader.
 	 * @param obj
 	 *        The object to refer to.
-	 * @return The reference; a masked reference if the reader may not read the object.
+	 * @return The reference; a masked reference if the reader may not discover the object.
 	 */
 	public static AgentReference of(ReadFilter reader, TLObject obj) {
 		String id = ReadFilter.idOf(obj);
-		if (id == null || !reader.canRead(obj)) {
+		if (id == null || !reader.canDiscover(obj)) {
 			return masked();
 		}
 		ReadFilter.shown(obj);
@@ -72,14 +72,14 @@ public final class AgentReference implements HTMLFragment, CharSequence {
 	}
 
 	/**
-	 * The reference to an object the reader may not read.
+	 * The reference to an object the reader may not discover.
 	 */
 	public static AgentReference masked() {
 		return new AgentReference(MaskedValues.placeholder(), null);
 	}
 
 	/**
-	 * Whether this reference stands for an object the reader may not read.
+	 * Whether this reference stands for an object the reader may not discover.
 	 */
 	public boolean isMasked() {
 		return _id == null;

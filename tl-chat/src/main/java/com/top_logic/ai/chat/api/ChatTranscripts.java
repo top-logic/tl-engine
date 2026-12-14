@@ -108,9 +108,9 @@ public final class ChatTranscripts {
 	 * </p>
 	 *
 	 * <p>
-	 * The ratings, the effort and the approval mode come from the chat's metadata bag as the window
-	 * holds it, and are therefore given only for the chat the window has open: the chat is opened
-	 * first (a command of the chat controls), and read afterwards.
+	 * The ratings are read from the chat's recorded turns. The effort and the approval mode come
+	 * from the chat as the window holds it, and are therefore given only for the chat the window has
+	 * open: the chat is opened first (a command of the chat controls), and read afterwards.
 	 * </p>
 	 *
 	 * @param tracker
@@ -171,10 +171,10 @@ public final class ChatTranscripts {
 			response.setContextWindow(backend.contextWindow());
 		}
 
+		for (MessageFeedbackDto entry : ChatHistoryService.feedback(session)) {
+			response.addFeedback(entry);
+		}
 		if (open) {
-			for (MessageFeedbackDto entry : tracker.getFeedback()) {
-				response.addFeedback(entry);
-			}
 			String effort = tracker.getEffort();
 			if (effort != null) {
 				response.setLastEffort(effort);
@@ -219,28 +219,26 @@ public final class ChatTranscripts {
 			return null;
 		}
 
-		String transcript;
+		List<PersistedTurn> turns;
 		ConversationLog liveLog = job == null ? null : job.liveLog();
 		if (job != null && !job.status().isTerminal() && liveLog != null) {
-			// While the child works its execution holds no transcript yet; what it has done so far
-			// is in its live log. The job came from this window's own registry, so it is the user's.
-			transcript = ConversationLogSerializer.toJson(liveLog.turns());
+			// While the child works its recorded turns lag behind; what it has done so far is in its
+			// live log. The job came from this window's own registry, so it is the user's.
+			turns = ConversationLogSerializer.toDtos(liveLog.turns());
 		} else {
 			AgentExecution execution = AgentExecutionStore.getInstance().findExecutionByRunId(childRun);
 			AgentSession session = execution == null ? null : execution.getSession();
 			if (execution == null || session == null || !ChatHistoryService.isAllowed(person, session, SimpleBoundCommandGroup.READ)) {
 				return null;
 			}
-			transcript = execution.getTranscript();
+			turns = AgentExecutionStore.getInstance().readTurns(execution);
 		}
 		ChatSessionDetailResponse response = ChatSessionDetailResponse.create().setId(subagentId);
-		if (transcript != null && !transcript.isEmpty()) {
-			PersistedConversationV2 conv = PersistedConversationV2.readPersistedConversationV2(
-				new JsonReader(new StringR(transcript)));
-			for (PersistedTurn turn : conv.getTurns()) {
+		if (!turns.isEmpty()) {
+			for (PersistedTurn turn : turns) {
 				computeContentHtml(turn);
 			}
-			response.setTurnsJson(serializeTurns(conv.getTurns()));
+			response.setTurnsJson(serializeTurns(turns));
 		}
 		return response;
 	}
@@ -334,8 +332,8 @@ public final class ChatTranscripts {
 
 	/**
 	 * Adds the recorded runs of the conversation, by the turn each of them ended with: when they
-	 * started and ended, and what they cost in the currency the chat shows costs in
-	 * ({@link CostConversion}).
+	 * started and ended, what they cost in the currency the chat shows costs in
+	 * ({@link CostConversion}), and the tokens they consumed.
 	 */
 	private static void describeRuns(ChatSessionDetailResponse response, TLObject session,
 			List<PersistedTurn> turns) {
@@ -356,6 +354,7 @@ public final class ChatTranscripts {
 				Money shown = CostConversion.shown(run.cost(), null);
 				dto.setCost(shown.amount()).setCurrency(shown.currency());
 			}
+			dto.setUsage(DtoMapper.mapTokenUsage(run.usage()));
 			response.addRun(dto);
 		}
 	}

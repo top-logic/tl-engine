@@ -35,6 +35,7 @@ import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.boxes.reactive_tag.AbstractGroupSettings;
 import com.top_logic.layout.form.control.Icons;
 import com.top_logic.layout.form.model.FormGroup;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.template.model.FieldSetBoxTemplate;
 import com.top_logic.layout.form.template.model.Member;
 import com.top_logic.layout.form.template.model.Templates;
@@ -49,6 +50,7 @@ import com.top_logic.model.form.ReactiveFormCSS;
 import com.top_logic.model.form.implementation.AbstractFormElementProvider;
 import com.top_logic.model.form.implementation.FormDefinitionTemplateProvider;
 import com.top_logic.model.form.implementation.FormEditorContext;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.util.css.CssUtil;
 import com.top_logic.util.error.TopLogicException;
@@ -135,7 +137,7 @@ public class ForeignObjectsTemplateProvider extends AbstractFormElementProvider<
 			innerGroup.setImmutable(displayReadOnly(item, model));
 			contentGroup.addMember(innerGroup);
 
-			HTMLTemplateFragment legend = text(StringServices.nonNull(_groupLabel.getLabel(item)));
+			HTMLTemplateFragment legend = text(groupLabel(item));
 			HTMLTemplateFragment contentTemplate;
 			FormEditorContext innerContext;
 			if (globalLayout != null) {
@@ -197,8 +199,32 @@ public class ForeignObjectsTemplateProvider extends AbstractFormElementProvider<
 		template.setMenu(menu);
 	}
 
+	/**
+	 * Whether the given item is displayed read-only.
+	 *
+	 * <p>
+	 * If the read-only condition reads a value the user must not read ({@link ReadDenied}), the
+	 * item is displayed read-only.
+	 * </p>
+	 */
 	private boolean displayReadOnly(TLObject item, TLObject baseModel) {
-		return _readOnly != null && _readOnly.isReadOnly(item, baseModel);
+		if (_readOnly == null) {
+			return false;
+		}
+		return ReadDenied.orElse(() -> _readOnly.isReadOnly(item, baseModel), true);
+	}
+
+	/**
+	 * The label of the group of the given item.
+	 *
+	 * <p>
+	 * If the label reads a value the user must not read ({@link ReadDenied}), the label is the
+	 * {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
+	private String groupLabel(TLObject item) {
+		return ReadDenied.orElseGet(() -> StringServices.nonNull(_groupLabel.getLabel(item)),
+			MaskedValues::placeholder);
 	}
 
 	@Override

@@ -8,7 +8,6 @@ package com.top_logic.model.search.providers;
 import java.util.Collection;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -20,8 +19,12 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * {@link DefaultSelectionProvider} that can be parameterized with a <i>TL-Script</i> expression.
+ *
+ * @deprecated Configure the property with a TL-Script directly, e.g.
+ *             <code>defaultSelectionProvider="model -&gt; lastSelection -&gt; ..."</code>, see
+ *             {@link com.top_logic.model.search.script.ScriptImplementation}.
  */
-@InApp
+@Deprecated
 public class DefaultSelectionProviderByExpression extends
 		AbstractConfiguredInstance<DefaultSelectionProviderByExpression.Config<?>> implements DefaultSelectionProvider {
 

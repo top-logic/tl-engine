@@ -185,13 +185,15 @@ public final class EvalContext {
 	 *
 	 * <p>
 	 * The value is <code>null</code> unless a caller {@link #setSecurityReport(SecurityFilterReport)
-	 * attaches} a report.
+	 * attaches} a report, or the execution is part of a computation
+	 * {@link SecurityFilterReport#collect(SecurityFilterReport, java.util.function.Supplier)
+	 * collecting} one.
 	 * </p>
 	 *
 	 * @see SecurityFilterReport
 	 */
 	public SecurityFilterReport getSecurityReport() {
-		return _securityReport;
+		return _securityReport != null ? _securityReport : SecurityFilterReport.current();
 	}
 
 	/**

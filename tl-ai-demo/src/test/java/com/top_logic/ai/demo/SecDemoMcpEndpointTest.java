@@ -787,14 +787,14 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 		AccessToken token = created.token();
 
 		assertTrue("A token is recognisable by its prefix.", created.plain().startsWith(AccessTokens.PREFIX));
-		assertFalse("The stored hash must not be the token.", created.plain().equals(token.getSecretHash()));
+		assertFalse("The stored hash must not be the token.", created.plain().equals(token.getSecretHash().getValue()));
 		assertFalse("The hint must not be the token.", created.plain().equals(token.getHint()));
 		assertTrue("The hint is the token's beginning, so a person can match it.",
 			created.plain().startsWith(token.getHint().replace("\u2026", "")));
 
 		Recording recording = requestWith(token.getHint());
 		assertEquals("The hint is no credential.", 401, recording.status);
-		recording = requestWith(token.getSecretHash());
+		recording = requestWith(token.getSecretHash().getValue());
 		assertEquals("The hash is no credential.", 401, recording.status);
 	}
 

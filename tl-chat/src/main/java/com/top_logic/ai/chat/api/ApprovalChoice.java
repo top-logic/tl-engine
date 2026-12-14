@@ -69,7 +69,7 @@ public final class ApprovalChoice {
 	}
 	/**
 	 * Sets the approval mode of the chat {@code sessionId}: on this window's copy, on the copies its
-	 * running runs hold, in its stored metadata, and on the account's other windows showing it.
+	 * running runs hold, in the stored chat, and on the account's other windows showing it.
 	 */
 	public static void applyToChat(TaskProgressTracker tracker, Person person, String sessionId,
 			ApprovalMode approvalMode) {
@@ -85,11 +85,11 @@ public final class ApprovalChoice {
 		for (ChatState running : PendingInteractionRegistry.chatsOf(person, sessionId)) {
 			running.setApprovalMode(approvalMode);
 		}
-		// Written on its own rather than with the tracker's whole bag: a persisted bag keeps the
-		// stored mode, so that no window writes back the one it opened the chat with.
-		ChatHistoryService.updateMetadata(
+		// Only the switch writes the mode: a window saving its chat's settings leaves it alone, so that
+		// no window writes back the one it opened the chat with (#658).
+		ChatHistoryService.setApprovalMode(
 			ChatHistoryService.findAccessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE),
-			stored -> DtoMapper.withApprovalMode(stored, approvalMode));
+			approvalMode);
 		for (ChatEventHandler other : ChatEventHandlerRegistry.findForSession(person, sessionId)) {
 			TaskProgressTracker window = other.getTracker();
 			if (window == tracker) {

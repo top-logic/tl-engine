@@ -150,7 +150,7 @@ Where the notation comes from is model knowledge, so it is an annotation of the 
 </property>
 ```
 
-The annotation is an application interface extending `TLAttributeAnnotation`, with a `@TagName` and a function property: a `PolymorphicConfiguration` of a small interface nested in the annotation, whose method takes the owning object. The attribute value is a TL-Script function taking the arguments of the method in their order, or the name of a Java class implementing the interface. It needs no registration: the annotations of a model part are resolved by tag name through the `TypeIndex`, which lists every subtype of `TLAttributeAnnotation` on the class path.
+The annotation is an application interface extending `TLAttributeAnnotation`, with a `@TagName` and a function property: a `PolymorphicConfiguration` of a small interface nested in the annotation, whose method takes the owning object. The attribute value is a TL-Script function taking the arguments of the method in their order, the name of a Java class implementing the interface, or a static method with the parameters of the method (`my.app.MyFunctions#myMethod`, see [a static method as implementation](doc:tl-script-properties#a-static-method-as-implementation)). It needs no registration: the annotations of a model part are resolved by tag name through the `TypeIndex`, which lists every subtype of `TLAttributeAnnotation` on the class path.
 
 ```java
 @TagName("temperature-unit")

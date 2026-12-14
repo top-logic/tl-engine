@@ -425,8 +425,10 @@
 			<!--
 				The applications connected to the account: access tokens and every other kind of
 				connection a module contributes (tl.accounts:Connection). A client acts as the account,
-				within the permissions the person granted it. Present only where a module offers a
-				permission, since otherwise no application can be granted anything.
+				within the permissions the person granted it; a sign-in at another service lets this
+				application act as the person there. Present only where a module offers a permission,
+				since otherwise no client can be granted anything. A module whose connections need no
+				permission widens the visibility by an overlay of this tab (see tl-ai-core).
 			-->
 			<tab id="connections"
 				icon="css:bi bi-plug"

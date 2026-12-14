@@ -7,6 +7,9 @@
  *  - Hex: '#RRGGBB' string
  */
 
+/** Color the mixer starts from while no color is chosen. */
+export const MIXER_START = '#000000';
+
 /** Clamps a number to the 0-255 byte range. */
 export function clampByte(n: number): number {
   return Math.max(0, Math.min(255, Math.round(n)));

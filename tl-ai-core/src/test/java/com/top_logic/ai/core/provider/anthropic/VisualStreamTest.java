@@ -14,6 +14,7 @@ import org.junit.Assume;
 import junit.framework.TestCase;
 
 import com.top_logic.ai.core.provider.FixedCredentials;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.junit.VisualHarness;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
@@ -39,6 +40,12 @@ import com.top_logic.ai.core.provider.StreamEvent;
  */
 public class VisualStreamTest extends TestCase {
 
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
+
 	/** */
 	public void testStreamToConsole() throws Exception {
 		VisualHarness.assumeEnabled();
@@ -46,7 +53,7 @@ public class VisualStreamTest extends TestCase {
 		Assume.assumeTrue("no ANTHROPIC_API_KEY in the environment (source env.sh)",
 			apiKey != null && !apiKey.isEmpty());
 
-		AnthropicMessagesProvider provider = new AnthropicMessagesProvider(FixedCredentials.anthropic(apiKey));
+		AnthropicMessagesProvider provider = TestResources.closeAfterTest(new AnthropicMessagesProvider(FixedCredentials.anthropic(apiKey)));
 
 		UserMessage msg = new UserMessage(
 			UUID.randomUUID().toString(),

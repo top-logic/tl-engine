@@ -19,6 +19,7 @@ import java.util.function.Function;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.math3.util.Pair;
 
+import com.top_logic.basic.ConcealedValue;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.Logger;
@@ -225,7 +226,7 @@ public class XMLInstanceExporter {
 
 	private void exportAttributes(List<AttributeValueConf> attributes, TLObject obj) {
 		for (TLStructuredTypePart part : obj.tType().getAllParts()) {
-			if (isExluded(part)) {
+			if (isConcealed(part) || isExluded(part)) {
 				continue;
 			}
 
@@ -235,6 +236,21 @@ public class XMLInstanceExporter {
 				Logger.error("Failed to export attribute '" + part + "'.", ex, XMLInstanceExporter.class);
 			}
 		}
+	}
+
+	/**
+	 * Whether the values of the given attribute never show their content, see {@link ConcealedValue}.
+	 *
+	 * <p>
+	 * Such an attribute is never exported: its stored value is what the value conceals.
+	 * </p>
+	 */
+	private static boolean isConcealed(TLStructuredTypePart part) {
+		if (!(part.getType() instanceof TLPrimitive primitive)) {
+			return false;
+		}
+		StorageMapping<?> storageMapping = primitive.getStorageMapping();
+		return storageMapping != null && ConcealedValue.isConcealed(storageMapping.getApplicationType());
 	}
 
 	private boolean isExluded(TLModelPart part) {

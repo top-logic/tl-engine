@@ -52,6 +52,7 @@ import com.top_logic.basic.config.annotation.defaults.ShortDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.copy.ConfigCopier;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.config.script.ScriptImplementationFormat;
 import com.top_logic.basic.io.Content;
 import com.top_logic.basic.io.character.CharacterContent;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -330,7 +331,8 @@ public class TypedConfiguration {
 			Object value;
 			String rawValue = entry.getValue();
 			final ConfigurationValueProvider<?> valueProvider = property.getValueProvider();
-			if (valueProvider == null) {
+			if (valueProvider == null || (property.isInstanceValued()
+				&& ScriptImplementationFormat.isImplementationClass(valueProvider, rawValue))) {
 				if (!property.isInstanceValued()) {
 					throw new ConfigurationException("Can not interpret '" + rawValue + "' as value for property '"
 						+ property + "', because the property has no @" + Format.class.getSimpleName() + " annotation.");
@@ -339,6 +341,9 @@ public class TypedConfiguration {
 				value = ConfigUtil.getInstanceWithInstanceDefault(Object.class, propertyName, rawValue, null);
 			} else {
 				value = valueProvider.getValue(propertyName, rawValue);
+				if (property.isInstanceValued() && value instanceof PolymorphicConfiguration<?> implementation) {
+					value = TypedConfigUtil.createInstance(implementation);
+				}
 			}
 			config.update(property, value);
 		}

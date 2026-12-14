@@ -18,6 +18,15 @@ public class SearchResponse extends de.haumacher.msgbuf.data.AbstractDataObject 
 	/** @see #getResultCount() */
 	public static final String RESULT_COUNT__PROP = "resultCount";
 
+	/** @see #getTotalCount() */
+	public static final String TOTAL_COUNT__PROP = "totalCount";
+
+	/** @see #isAllWordsMatched() */
+	public static final String ALL_WORDS_MATCHED__PROP = "allWordsMatched";
+
+	/** @see #getUnmatchedWords() */
+	public static final String UNMATCHED_WORDS__PROP = "unmatchedWords";
+
 	/** @see #getResults() */
 	public static final String RESULTS__PROP = "results";
 
@@ -25,6 +34,12 @@ public class SearchResponse extends de.haumacher.msgbuf.data.AbstractDataObject 
 	public static final String ERROR__PROP = "error";
 
 	private int _resultCount = 0;
+
+	private int _totalCount = 0;
+
+	private boolean _allWordsMatched = false;
+
+	private final java.util.List<String> _unmatchedWords = new java.util.ArrayList<>();
 
 	private final java.util.List<com.top_logic.ai.core.tools.model.messages.SearchResult> _results = new java.util.ArrayList<>();
 
@@ -57,6 +72,90 @@ public class SearchResponse extends de.haumacher.msgbuf.data.AbstractDataObject 
 	/** Internal setter for {@link #getResultCount()} without chain call utility. */
 	protected final void internalSetResultCount(int value) {
 		_resultCount = value;
+	}
+
+	/**
+	 * Number of elements that qualify as results. Is greater than {@link #getResultCount()} if more
+	 * elements matched than {@link #getResults()} holds.
+	 */
+	public final int getTotalCount() {
+		return _totalCount;
+	}
+
+	/**
+	 * @see #getTotalCount()
+	 */
+	public com.top_logic.ai.core.tools.model.messages.SearchResponse setTotalCount(int value) {
+		internalSetTotalCount(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getTotalCount()} without chain call utility. */
+	protected final void internalSetTotalCount(int value) {
+		_totalCount = value;
+	}
+
+	/**
+	 * Whether all words of the query count for each of the {@link #getResults()}. If no element
+	 * matches all words, the results are the elements that match at least one word, ordered by the
+	 * number of their {@link SearchResult#getMatchedWords()}.
+	 */
+	public final boolean isAllWordsMatched() {
+		return _allWordsMatched;
+	}
+
+	/**
+	 * @see #isAllWordsMatched()
+	 */
+	public com.top_logic.ai.core.tools.model.messages.SearchResponse setAllWordsMatched(boolean value) {
+		internalSetAllWordsMatched(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isAllWordsMatched()} without chain call utility. */
+	protected final void internalSetAllWordsMatched(boolean value) {
+		_allWordsMatched = value;
+	}
+
+	/**
+	 * The words of the query that match no element.
+	 */
+	public final java.util.List<String> getUnmatchedWords() {
+		return _unmatchedWords;
+	}
+
+	/**
+	 * @see #getUnmatchedWords()
+	 */
+	public com.top_logic.ai.core.tools.model.messages.SearchResponse setUnmatchedWords(java.util.List<? extends String> value) {
+		internalSetUnmatchedWords(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getUnmatchedWords()} without chain call utility. */
+	protected final void internalSetUnmatchedWords(java.util.List<? extends String> value) {
+		_unmatchedWords.clear();
+		_unmatchedWords.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getUnmatchedWords()} list.
+	 */
+	public com.top_logic.ai.core.tools.model.messages.SearchResponse addUnmatchedWord(String value) {
+		internalAddUnmatchedWord(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addUnmatchedWord(String)} without chain call utility. */
+	protected final void internalAddUnmatchedWord(String value) {
+		_unmatchedWords.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getUnmatchedWords()} list.
+	 */
+	public final void removeUnmatchedWord(String value) {
+		_unmatchedWords.remove(value);
 	}
 
 	/**
@@ -131,6 +230,9 @@ public class SearchResponse extends de.haumacher.msgbuf.data.AbstractDataObject 
 	static {
 		java.util.List<String> local = java.util.Arrays.asList(
 			RESULT_COUNT__PROP, 
+			TOTAL_COUNT__PROP, 
+			ALL_WORDS_MATCHED__PROP, 
+			UNMATCHED_WORDS__PROP, 
 			RESULTS__PROP, 
 			ERROR__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
@@ -158,6 +260,9 @@ public class SearchResponse extends de.haumacher.msgbuf.data.AbstractDataObject 
 	public Object get(String field) {
 		switch (field) {
 			case RESULT_COUNT__PROP: return getResultCount();
+			case TOTAL_COUNT__PROP: return getTotalCount();
+			case ALL_WORDS_MATCHED__PROP: return isAllWordsMatched();
+			case UNMATCHED_WORDS__PROP: return getUnmatchedWords();
 			case RESULTS__PROP: return getResults();
 			case ERROR__PROP: return getError();
 			default: return null;
@@ -168,6 +273,9 @@ public class SearchResponse extends de.haumacher.msgbuf.data.AbstractDataObject 
 	public void set(String field, Object value) {
 		switch (field) {
 			case RESULT_COUNT__PROP: internalSetResultCount((int) value); break;
+			case TOTAL_COUNT__PROP: internalSetTotalCount((int) value); break;
+			case ALL_WORDS_MATCHED__PROP: internalSetAllWordsMatched((boolean) value); break;
+			case UNMATCHED_WORDS__PROP: internalSetUnmatchedWords(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
 			case RESULTS__PROP: internalSetResults(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.core.tools.model.messages.SearchResult.class, value)); break;
 			case ERROR__PROP: internalSetError((String) value); break;
 		}
@@ -190,6 +298,16 @@ public class SearchResponse extends de.haumacher.msgbuf.data.AbstractDataObject 
 		super.writeFields(out);
 		out.name(RESULT_COUNT__PROP);
 		out.value(getResultCount());
+		out.name(TOTAL_COUNT__PROP);
+		out.value(getTotalCount());
+		out.name(ALL_WORDS_MATCHED__PROP);
+		out.value(isAllWordsMatched());
+		out.name(UNMATCHED_WORDS__PROP);
+		out.beginArray();
+		for (String x : getUnmatchedWords()) {
+			out.value(x);
+		}
+		out.endArray();
 		out.name(RESULTS__PROP);
 		out.beginArray();
 		for (com.top_logic.ai.core.tools.model.messages.SearchResult x : getResults()) {
@@ -204,6 +322,18 @@ public class SearchResponse extends de.haumacher.msgbuf.data.AbstractDataObject 
 	protected void readField(de.haumacher.msgbuf.json.JsonReader in, String field) throws java.io.IOException {
 		switch (field) {
 			case RESULT_COUNT__PROP: setResultCount(in.nextInt()); break;
+			case TOTAL_COUNT__PROP: setTotalCount(in.nextInt()); break;
+			case ALL_WORDS_MATCHED__PROP: setAllWordsMatched(in.nextBoolean()); break;
+			case UNMATCHED_WORDS__PROP: {
+				java.util.List<String> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in));
+				}
+				in.endArray();
+				setUnmatchedWords(newValue);
+			}
+			break;
 			case RESULTS__PROP: {
 				java.util.List<com.top_logic.ai.core.tools.model.messages.SearchResult> newValue = new java.util.ArrayList<>();
 				in.beginArray();

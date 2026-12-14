@@ -101,6 +101,8 @@ public final class FieldSpec {
 
 	private AnnotationLookup _annotations;
 
+	private Object _owner;
+
 	private FieldSpec(Class<?> valueType, String label) {
 		_valueType = valueType;
 		_label = label;
@@ -814,6 +816,41 @@ public final class FieldSpec {
 	}
 
 	/**
+	 * The object owning the edited value, {@code null} where it is not known.
+	 *
+	 * <p>
+	 * The same object wherever the value is shown: in a form field, in a table cell, and in the
+	 * dialog a {@link #isCompact() compact} field opens over a copy of the value, whose field model
+	 * knows nothing of the object. A {@link ReactFieldControlProvider} whose control needs the
+	 * surroundings of the value, the way an option function inside a configuration value looks at
+	 * the object it configures, or the way a value computed for its object is computed, reads the
+	 * object here.
+	 * </p>
+	 *
+	 * <p>
+	 * The owner is the object when the control is created. A form field keeps its control when it
+	 * is bound to another object, and when its object changes: a control whose display depends on
+	 * the object learns about these through
+	 * {@link com.top_logic.layout.react.control.form.OwnerDependentDisplay}, never by holding on to
+	 * this object. A preview or an empty check computed from the description is computed for the
+	 * owner the description is given with at that call.
+	 * </p>
+	 */
+	public Object getOwner() {
+		return _owner;
+	}
+
+	/**
+	 * Sets the {@link #getOwner() object owning} the edited value.
+	 *
+	 * @return This specification for call chaining.
+	 */
+	public FieldSpec setOwner(Object owner) {
+		_owner = owner;
+		return this;
+	}
+
+	/**
 	 * This specification describing a single one of the values of a
 	 * {@link #isMultiple() multi-valued} field.
 	 *
@@ -877,6 +914,7 @@ public final class FieldSpec {
 		result._width = _width;
 		result._height = _height;
 		result._annotations = _annotations;
+		result._owner = _owner;
 		return result;
 	}
 

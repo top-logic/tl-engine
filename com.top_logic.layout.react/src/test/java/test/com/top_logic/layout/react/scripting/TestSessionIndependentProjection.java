@@ -30,7 +30,7 @@ import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
 import com.top_logic.layout.react.control.layout.ReactGridControl;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl.Item;
@@ -132,23 +132,23 @@ public class TestSessionIndependentProjection extends TestCase {
 	}
 
 	/**
-	 * The cards and the selection of a board are projected by the keys of the cards' objects, and
-	 * the board offers the identities translating its card keys into these keys.
+	 * The cards and the selection of a grid are projected by the keys of the cards' objects, and
+	 * the grid offers the identities translating its card keys into these keys.
 	 */
-	public void testBoardProjectsKeys() {
-		ReactKanbanBoardControl first = board(firstSession());
-		ReactKanbanBoardControl second = board(secondSession());
+	public void testGridProjectsKeys() {
+		ReactDataGridControl first = dataGrid(firstSession());
+		ReactDataGridControl second = dataGrid(secondSession());
 
 		Map<String, Object> state = ScriptingTreeProjector.nodeState(first);
-		assertEquals(List.of(key("angle")), state.get(ReactKanbanBoardControl.SELECTED));
-		Map<String, Object> column = single(state.get(ReactKanbanBoardControl.COLUMNS));
+		assertEquals(List.of(key("angle")), state.get(ReactDataGridControl.SELECTED));
+		Map<String, Object> column = single(state.get(ReactDataGridControl.COLUMNS));
 		assertEquals(List.of(Map.of(ScriptingModelKey.KEY, key("percent")),
 			Map.of(ScriptingModelKey.KEY, key("scale")),
-			Map.of(ScriptingModelKey.KEY, key("angle"))), column.get(ReactKanbanBoardControl.COLUMN_CARDS));
+			Map.of(ScriptingModelKey.KEY, key("angle"))), column.get(ReactDataGridControl.COLUMN_CARDS));
 		assertEquals(key("todo"), column.get(ScriptingModelKey.KEY));
-		assertSameProjection(first, second, ReactKanbanBoardControl.SELECTED, ReactKanbanBoardControl.COLUMNS);
+		assertSameProjection(first, second, ReactDataGridControl.SELECTED, ReactDataGridControl.COLUMNS);
 		assertNotNull(first.objectIdentities());
-		assertTrue(first.scriptingCommands().contains(ReactKanbanBoardControl.CMD_SELECT_CARD));
+		assertTrue(first.scriptingCommands().contains(ReactDataGridControl.CMD_SELECT_CARD));
 	}
 
 	/**
@@ -200,11 +200,11 @@ public class TestSessionIndependentProjection extends TestCase {
 		return result;
 	}
 
-	private static ReactKanbanBoardControl board(ReactContext context) {
-		ReactKanbanBoardControl result = new ReactKanbanBoardControl(context);
+	private static ReactDataGridControl dataGrid(ReactContext context) {
+		ReactDataGridControl result = new ReactDataGridControl(context);
 		result.setSelectionMode(SelectionMode.MULTI);
-		result.setColumns(List.of(new ReactKanbanBoardControl.Column("todo", "To do",
-			OPTIONS.stream().map(option -> new ReactKanbanBoardControl.Card(option,
+		result.setColumns(List.of(new ReactDataGridControl.Column("todo", "To do",
+			OPTIONS.stream().map(option -> new ReactDataGridControl.Card(option,
 				new ReactTextControl(context, option))).toList())));
 		result.setSelection(Set.of("angle"));
 		return result;

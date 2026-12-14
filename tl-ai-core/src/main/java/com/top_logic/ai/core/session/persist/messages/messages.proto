@@ -375,6 +375,9 @@ message ApprovalPartDto {
 
 	/** Timestamp when the approval was resolved. */
 	long resolvedAt;
+
+	/** The way the decision came, for example a chat window; empty when it is not known. */
+	string answeredVia;
 }
 
 /** User interaction part for questions posed to the user. */

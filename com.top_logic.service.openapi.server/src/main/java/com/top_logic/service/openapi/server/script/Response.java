@@ -5,6 +5,10 @@
  */
 package com.top_logic.service.openapi.server.script;
 
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
@@ -20,8 +24,10 @@ public class Response {
 
 	private Object _result;
 
+	private Map<String, List<String>> _headers;
+
 	/**
-	 * Creates a new {@link Response}.
+	 * Creates a new {@link Response} without {@link #getHeaders() headers}.
 	 * 
 	 * @param status
 	 *        See {@link #getStatus()}.
@@ -31,9 +37,26 @@ public class Response {
 	 *        See {@link #getContentType()}.
 	 */
 	public Response(int status, Object result, String contentType) {
+		this(status, result, contentType, Collections.emptyMap());
+	}
+
+	/**
+	 * Creates a new {@link Response}.
+	 * 
+	 * @param status
+	 *        See {@link #getStatus()}.
+	 * @param result
+	 *        See {@link #getResult()}.
+	 * @param contentType
+	 *        See {@link #getContentType()}.
+	 * @param headers
+	 *        See {@link #getHeaders()}. Must not be modified afterwards.
+	 */
+	public Response(int status, Object result, String contentType, Map<String, List<String>> headers) {
 		_status = status;
 		_contentType = contentType;
 		_result = result;
+		_headers = Collections.unmodifiableMap(headers);
 	}
 
 	/**
@@ -64,8 +87,10 @@ public class Response {
 	 * </p>
 	 *
 	 * <p>
-	 * When the result is <code>null</code> the response is treated as error and the
-	 * container's default page for the error with code {@link #getStatus()} is delivered.
+	 * When the result is <code>null</code> and the {@link #getStatus() status} is below 400, the
+	 * response is sent with its status, its {@link #getHeaders() headers} and an empty body.
+	 * Otherwise, the response is treated as error and the container's default page for the error
+	 * with code {@link #getStatus()} is delivered.
 	 * </p>
 	 */
 	public Object getResult() {
@@ -88,5 +113,16 @@ public class Response {
 		return _contentType;
 	}
 
-}
+	/**
+	 * Additional headers of the response, indexed by the header name in the order given.
+	 *
+	 * <p>
+	 * Each value of the list results in a header line of its own. {@link #getStatus() Status} and
+	 * {@link #getContentType() content type} take precedence over a header of the same name.
+	 * </p>
+	 */
+	public Map<String, List<String>> getHeaders() {
+		return _headers;
+	}
 
+}

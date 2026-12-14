@@ -5,7 +5,7 @@
  */
 package com.top_logic.model.search.providers;
 
-import java.util.HashSet;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -21,18 +21,16 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLModel;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.AllClasses;
 import com.top_logic.model.util.TLModelPartRef;
-import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundChecker;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.SecurityObjectProvider;
+import com.top_logic.tool.boundsec.ToSecurityObjectTypes;
 import com.top_logic.util.error.TopLogicException;
-import com.top_logic.util.model.ModelService;
 
 /**
  * {@link SecurityObjectProvider} computing the security object by evaluating an {@link Expr} on the
@@ -94,7 +92,7 @@ public class SecurityObjectByExpression extends AbstractConfiguredInstance<Secur
 
 	private final QueryExecutor _function;
 
-	private final Set<TLClass> _securityObjectTypes = new HashSet<>();
+	private final Set<TLClass> _securityObjectTypes;
 
 	/**
 	 * Create a {@link SecurityObjectByExpression}.
@@ -112,18 +110,14 @@ public class SecurityObjectByExpression extends AbstractConfiguredInstance<Secur
 		 * object. A view with null security object is treated as technical view without security
 		 * and the view is visible for the user. */
 		_function.disableSecurity();
-		TLModel applicationModel = ModelService.getApplicationModel();
-		for (TLModelPartRef secObjectType : config.getSecurityObjectTypes()) {
-			try {
-				_securityObjectTypes.add(secObjectType.resolveClass(applicationModel));
-			} catch (ConfigurationException ex) {
-				context.error("Unable to resolve " + secObjectType.qualifiedName(), ex);
-			}
+		Set<TLClass> securityObjectTypes;
+		try {
+			securityObjectTypes = ToSecurityObjectTypes.resolve(config.getSecurityObjectTypes());
+		} catch (ConfigurationException ex) {
+			context.error("Unable to resolve security object types: " + ex.getMessage(), ex);
+			securityObjectTypes = Collections.emptySet();
 		}
-		if (_securityObjectTypes.isEmpty()) {
-			// Compatibility
-			_securityObjectTypes.add(TLModelUtil.tlObjectType(applicationModel));
-		}
+		_securityObjectTypes = securityObjectTypes;
 	}
 
 	@Override

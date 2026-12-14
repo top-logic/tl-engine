@@ -23,6 +23,7 @@ import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
 import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
@@ -172,12 +173,12 @@ public class TestChatReadAccess extends BasicTestCase {
 
 	/**
 	 * A reader's window stores nothing on the chat: neither that it was seen when it is opened, nor
-	 * the window's copy of its metadata when the window moves on to another chat.
+	 * the window's copy of its settings when the window moves on to another chat.
 	 */
 	public void testAReadersWindowStoresNothingOnTheChat() throws Exception {
 		TLObject bensOwn = ChatHistoryService.createSession("Bens eigener Chat", ben);
 		HistoryUtils.updateSessionRevision();
-		String before = ChatHistoryService.getMetadataJson(annasChat);
+		long before = annasChat.tHandle().getLastUpdate();
 		ChatCommandDriver driver = driver();
 		ChatCommandDriver.Conversation conversation = driver.conversation(ben);
 		try {
@@ -186,7 +187,7 @@ public class TestChatReadAccess extends BasicTestCase {
 				Map.of(ChatControl.ARG_SESSION_ID, ChatSessionIds.idOf(bensOwn))).get(SessionOpenReply.OPENED__PROP));
 			HistoryUtils.updateSessionRevision();
 
-			assertEquals(before, ChatHistoryService.getMetadataJson(annasChat));
+			assertEquals("The reader's window wrote on the chat.", before, annasChat.tHandle().getLastUpdate());
 		} finally {
 			conversation.cleanupTree();
 			driver.close();
@@ -609,6 +610,7 @@ public class TestChatReadAccess extends BasicTestCase {
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
-				Login.Module.INSTANCE));
+				Login.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

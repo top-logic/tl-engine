@@ -8,7 +8,7 @@ package com.top_logic.layout.view.model;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
 import com.top_logic.layout.react.control.selection.ItemSelector;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -16,7 +16,7 @@ import com.top_logic.table.SelectionMode;
 
 /**
  * {@link SelectionChannelBinding} for the selected items of an {@link ItemSelector}: the cards of a
- * {@link ReactKanbanBoardControl}, or the items of a {@link ReactLayoutControl#isSelectable()
+ * {@link ReactDataGridControl}, or the items of a {@link ReactLayoutControl#isSelectable()
  * selectable} {@link ReactLayoutControl} such as the elements of an object list.
  *
  * <p>

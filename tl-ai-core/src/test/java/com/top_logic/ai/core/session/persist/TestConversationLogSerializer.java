@@ -142,7 +142,7 @@ public class TestConversationLogSerializer extends TestCase {
 			Instant.ofEpochMilli(2001), "tc2", "deleteFile", "{\"path\":\"/tmp/test\"}",
 			"Delete file", ToolMode.DATA_WRITE);
 		turn2.addAssistantPart(approval.resolve(Part.ApprovalDecision.DENIED,
-			"too risky", Instant.ofEpochMilli(2002)));
+			"too risky", "chat-window", Instant.ofEpochMilli(2002)));
 		turn2.addAssistantPart(new Part.TextPart("p2", Instant.ofEpochMilli(2003),
 			"I won't delete that file."));
 		turn2.addUsage(new TokenUsage(120, 30, 0, 100, 0));
@@ -179,6 +179,69 @@ public class TestConversationLogSerializer extends TestCase {
 		Part.ApprovalPart rap = (Part.ApprovalPart) r2.assistantParts().get(0);
 		assertEquals(Part.ApprovalDecision.DENIED, rap.decision());
 		assertEquals("too risky", rap.userComment());
+		assertEquals("chat-window", rap.answeredVia());
+	}
+
+	/** Every decision survives a round trip, a stop ({@link Part.ApprovalDecision#CANCELLED}) included. */
+	public void testEveryApprovalDecisionRoundTrips() {
+		for (Part.ApprovalDecision decision : Part.ApprovalDecision.values()) {
+			Part.ApprovalPart restored = roundTrip(approval().resolve(decision, null, null, Instant.ofEpochMilli(2002)));
+
+			assertEquals(decision, restored.decision());
+			assertNull("Nobody answered, so no way is invented.", restored.answeredVia());
+		}
+	}
+
+	/** A pending approval reads back pending, without a way of answer. */
+	public void testPendingApprovalRoundTripsWithoutAnswer() {
+		Part.ApprovalPart restored = roundTrip(approval());
+
+		assertNull(restored.decision());
+		assertNull(restored.answeredVia());
+		assertNull(restored.resolvedAt());
+	}
+
+	/**
+	 * An approval read from a log that predates the way of answer restores without one.
+	 *
+	 * <p>
+	 * The literal is the shape such a log has on disk: {@code approvalData} has no
+	 * {@code answeredVia} member.
+	 * </p>
+	 */
+	public void testApprovalWithoutAnsweredViaFieldRestoresWithoutOne() {
+		String legacyJson = "{\"turns\":[{"
+			+ "\"id\":\"t1\",\"turnNumber\":1,\"timestamp\":1000,"
+			+ "\"assistantParts\":[{"
+			+ "\"id\":\"apr1\",\"timestamp\":1001,\"type\":\"approval\","
+			+ "\"approvalData\":{\"toolCallId\":\"tc1\",\"toolName\":\"deleteFile\",\"argsJson\":\"{}\","
+			+ "\"displayReason\":\"Delete file\",\"mode\":\"DATA_WRITE\",\"decision\":\"DENIED\","
+			+ "\"userComment\":\"too risky\",\"resolvedAt\":1002}"
+			+ "}]}]}";
+
+		Part.ApprovalPart restored =
+			(Part.ApprovalPart) ConversationLogSerializer.fromJson(legacyJson).turns().get(0).assistantParts().get(0);
+
+		assertEquals(Part.ApprovalDecision.DENIED, restored.decision());
+		assertEquals("too risky", restored.userComment());
+		assertNull("A log without the field must not claim to know the way.", restored.answeredVia());
+	}
+
+	private static Part.ApprovalPart approval() {
+		return Part.ApprovalPart.pending("apr1", Instant.ofEpochMilli(2001), "tc2", "deleteFile",
+			"{\"path\":\"/tmp/test\"}", "Delete file", ToolMode.DATA_WRITE);
+	}
+
+	private static Part.ApprovalPart roundTrip(Part.ApprovalPart approval) {
+		ConversationLog log = new ConversationLog();
+		Turn turn = log.startTurn();
+		turn.setUserParts(List.of(new Part.TextPart("u1", Instant.ofEpochMilli(2000), "Delete /tmp/test")));
+		turn.addAssistantPart(approval);
+		turn.addUsage(TokenUsage.EMPTY);
+		log.completeTurn();
+
+		ConversationLog restored = ConversationLogSerializer.fromJson(ConversationLogSerializer.toJson(log));
+		return (Part.ApprovalPart) restored.turns().get(0).assistantParts().get(0);
 	}
 
 	/**

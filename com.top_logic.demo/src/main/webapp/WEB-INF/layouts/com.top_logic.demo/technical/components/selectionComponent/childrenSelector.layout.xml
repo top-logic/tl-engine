@@ -17,14 +17,12 @@
 			elements="model -> $model.get(`DemoTypes:A#children`)"
 			modelForElement="x -> model -> $model.containsElement($x.container()) ? $model : $x.container().singleton()"
 		/>
-		<defaultSelectionProvider class="com.top_logic.model.search.providers.ListSelectionProviderByExpression">
-			<function><![CDATA[options -> model -> lastSelection -> {
+		<defaultSelectionProvider><![CDATA[model -> options -> lastSelection -> {
     name = $lastSelection.get(`DemoTypes:DemoTypes.All#name`);
     
     // Select option with same name as previously selected.
     $options.filter(x -> $x.get(`DemoTypes:DemoTypes.All#name`) == $name)
         .firstElement() || $options.firstElement()
-}]]></function>
-		</defaultSelectionProvider>
+}]]></defaultSelectionProvider>
 	</arguments>
 </config:template-call>

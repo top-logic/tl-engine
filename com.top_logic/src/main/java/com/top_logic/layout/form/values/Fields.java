@@ -805,15 +805,22 @@ public class Fields {
 
 	/**
 	 * The {@link Comparator} for the options of the given property.
+	 *
+	 * <p>
+	 * Options are ordered by label, unless the property {@link #hasCustomOptionOrder(PropertyDescriptor)
+	 * keeps their order}. The {@link ScriptImplOptionMapping#getAdditionalOptions() method and
+	 * script option} of a property follow its implementation classes, see
+	 * {@link ScriptImplOptionMapping#additionalOptionsLast(Comparator)}.
+	 * </p>
 	 */
 	public static Comparator<Object> getOptionComparator(PropertyDescriptor property, LabelProvider labelProvider) {
 		if (hasCustomOptionOrder(property)) {
 			return Equality.INSTANCE;
 		}
-		if (labelProvider == null) {
-			return LabelComparator.newCachingInstance();
-		}
-		return LabelComparator.newCachingInstance(labelProvider);
+		Comparator<Object> byLabel = labelProvider == null ? LabelComparator.newCachingInstance()
+			: LabelComparator.newCachingInstance(labelProvider);
+		ScriptImplOptionMapping scriptMapping = ScriptImplOptionMapping.forProperty(property);
+		return scriptMapping == null ? byLabel : scriptMapping.additionalOptionsLast(byLabel);
 	}
 
 	/**
@@ -839,8 +846,8 @@ public class Fields {
 	 * that are {@link JavaTypeUtil#isCompatibleImplementation(Class, Type) compatible} with the
 	 * {@link ConfigUtil#getGenericInstanceType(PropertyDescriptor) generic instance type} of the
 	 * property.
-	 * If the property accepts scripts, they additionally contain the
-	 * {@link ScriptImplOptionMapping#getScriptOption() script option}, and the
+	 * If the property accepts method references or scripts, they additionally contain the
+	 * {@link ScriptImplOptionMapping#getAdditionalOptions() method and script option}, and the
 	 * {@link #optionMapping(DerivedProperty) option mapping} is a {@link ScriptImplOptionMapping}.
 	 * The same holds for implementation classes an {@link Options} function computes for the
 	 * property, i.e. options with an {@link ImplOptionMapping}.
@@ -896,8 +903,8 @@ public class Fields {
 					};
 					optionMapping = ItemOptionMapping.INSTANCE;
 				} else {
-					// Instance configuration, options are implementation classes, and the script
-					// option, if the property accepts scripts.
+					// Instance configuration, options are implementation classes, and the method
+					// and script option, if the property accepts them.
 					ScriptImplOptionMapping scriptMapping = ScriptImplOptionMapping.forProperty(property);
 					Type genericInstanceType = ConfigUtil.getGenericInstanceType(property);
 					fun = new Function0<>() {
@@ -927,7 +934,10 @@ public class Fields {
 								implTypes.add(implType);
 							}
 							if (scriptMapping != null) {
-								implTypes.add(scriptMapping.getScriptOption());
+								@SuppressWarnings({ "unchecked", "rawtypes" })
+								OptionModel<Class<?>> withAdditional =
+									(OptionModel) scriptMapping.withAdditionalOptions(implTypes, null);
+								return withAdditional;
 							}
 
 							return new DefaultListOptionModel<>(implTypes);
@@ -960,11 +970,11 @@ public class Fields {
 			getInstance(options, IGenericFunction.class, functionClass);
 		OptionMapping optionMapping = getOptionMapping(optionsAnnotation, function, options);
 		if (optionMapping instanceof ImplOptionMapping) {
-			// The options are implementation classes. A property that accepts scripts additionally
-			// offers the script option, as for its generic options.
+			// The options are implementation classes. A property that accepts method references
+			// or scripts additionally offers their options, as for its generic options.
 			ScriptImplOptionMapping scriptMapping = ScriptImplOptionMapping.forProperty(property);
 			if (scriptMapping != null) {
-				function = new WithScriptOption(function, scriptMapping.getScriptOption());
+				function = new WithScriptOption(function, scriptMapping);
 				optionMapping = scriptMapping;
 			}
 		}
@@ -976,7 +986,7 @@ public class Fields {
 	}
 
 	/**
-	 * Option function adding the script option of a property that accepts scripts to the
+	 * Option function adding the method and script option of a property that accepts them to the
 	 * implementation classes an {@link Options} function computes for it.
 	 *
 	 * @see ScriptImplOptionMapping
@@ -985,11 +995,11 @@ public class Fields {
 
 		private final IGenericFunction<? extends Iterable<?>> _options;
 
-		private final Object _scriptOption;
+		private final ScriptImplOptionMapping _mapping;
 
-		WithScriptOption(IGenericFunction<? extends Iterable<?>> options, Object scriptOption) {
+		WithScriptOption(IGenericFunction<? extends Iterable<?>> options, ScriptImplOptionMapping mapping) {
 			_options = options;
-			_scriptOption = scriptOption;
+			_mapping = mapping;
 		}
 
 		@Override
@@ -1005,33 +1015,19 @@ public class Fields {
 		@Override
 		public Iterable<?> invoke(Object... args) {
 			Iterable<?> options = _options.invoke(args);
-			List<Object> result = new ArrayList<>();
-			if (options != null) {
-				for (Object option : options) {
-					result.add(option);
-				}
-			}
-			if (!result.contains(_scriptOption)) {
-				result.add(_scriptOption);
-			}
 			Object defaultValue = options instanceof OptionModel<?> model ? model.getDefaultValue() : null;
-			return new DefaultListOptionModel<>(result) {
-				@Override
-				public Object getDefaultValue() {
-					return defaultValue;
-				}
-			};
+			return _mapping.withAdditionalOptions(options, defaultValue);
 		}
 
 		@Override
 		public boolean equals(Object obj) {
 			return obj instanceof WithScriptOption other && other._options.equals(_options)
-				&& other._scriptOption.equals(_scriptOption);
+				&& other._mapping.getAdditionalOptions().equals(_mapping.getAdditionalOptions());
 		}
 
 		@Override
 		public int hashCode() {
-			return _options.hashCode() * 31 + _scriptOption.hashCode();
+			return _options.hashCode() * 31 + _mapping.getAdditionalOptions().hashCode();
 		}
 	}
 

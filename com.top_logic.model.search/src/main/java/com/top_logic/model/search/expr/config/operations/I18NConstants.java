@@ -143,6 +143,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_OPERATION_REQUIRED__FUNCTION_OPERATION;
 
+	/**
+	 * @en Invalid URL encoding "{0}": Each "%" must be followed by two hexadecimal digits, and the
+	 *     encoded characters must be valid UTF-8.
+	 */
+	public static ResKey1 ERROR_INVALID_URL_ENCODING__TEXT;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

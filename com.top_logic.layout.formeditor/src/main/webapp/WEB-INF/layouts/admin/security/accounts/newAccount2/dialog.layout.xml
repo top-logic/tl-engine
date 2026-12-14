@@ -28,7 +28,7 @@
 				</tooltip>
 			</resourceKey>
 			<executability>
-				<rule-by-expression decision="contact -> $contact.get(`Contacts:PersonContact#account`) == null"/>
+				<rule is-executable="contact -> $contact.get(`Contacts:PersonContact#account`) == null"/>
 			</executability>
 		</open-handler>
 		<initialization><![CDATA[login -> contact -> {

@@ -11,7 +11,7 @@ A running process is a `tl.bpe.execution:ProcessExecution`; each of its open ste
 
 The label of an execution is given by the `<label>` annotation of `tl.bpe.execution:ProcessExecution`
 (*workflow - participant*); the model type of a participant gives its processes a label of their own
-with a `<label>` annotation, e.g. a `LabelProviderByExpression` naming the data of the process.
+with a `<label>` annotation, e.g. a TL-Script label provider naming the data of the process.
 
 ## Transactions
 

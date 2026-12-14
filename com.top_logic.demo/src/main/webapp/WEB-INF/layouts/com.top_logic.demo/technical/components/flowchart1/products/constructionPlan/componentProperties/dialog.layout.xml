@@ -22,7 +22,7 @@
 				<de>Bauteileigenschaften</de>
 			</resourceKey>
 			<executability>
-				<rule-by-expression decision="model -> $model != null"/>
+				<rule is-executable="model -> $model != null"/>
 			</executability>
 		</open-handler>
 		<components>

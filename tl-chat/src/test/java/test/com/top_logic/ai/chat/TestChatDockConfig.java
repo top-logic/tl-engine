@@ -33,6 +33,15 @@ public class TestChatDockConfig extends TestCase {
 		assertNull("Without a label the browser names the assistant itself.", config.getLabel());
 		assertFalse("A dock starts closed: it exists so that the page stays visible.", config.getOpen());
 		assertEquals("TLChatDock", config.getReactElement());
+		assertNull("Without a width the panel takes the stylesheet's.", config.getWidth());
+		assertNull("Without a height the panel takes the stylesheet's.", config.getHeight());
+	}
+
+	/** The size of the panel, in pixels or in percent of the browser window. */
+	public void testSizeParses() throws Exception {
+		Config config = parse("<chat-dock %s width='800px' height='70%%'/>");
+		assertEquals("800px", config.getWidth().toString());
+		assertEquals("70%", config.getHeight().toString());
 	}
 
 	/** An empty dock is a legitimate configuration, not a parse failure. */

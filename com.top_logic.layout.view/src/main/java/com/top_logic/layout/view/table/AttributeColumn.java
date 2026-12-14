@@ -125,7 +125,7 @@ public class AttributeColumn extends AbstractColumnDeclaration {
 		TLStructuredTypePart part = scope.part(attribute);
 		return List.of(setup(attribute, derivedLabel(part), ColumnType.of(part),
 			row -> ColumnProviderService.attributeValue(row, attribute),
-			new AttributeCellEditing(attribute, alwaysRequired(scope, attribute)),
+			new AttributeCellEditing(attribute, alwaysRequired(scope, attribute), declaredAnnotations()),
 			row -> holdsAttribute(row, attribute), scope).releasedIf(readable(scope, part)));
 	}
 

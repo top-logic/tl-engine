@@ -8,7 +8,6 @@ package com.top_logic.ai.core.tools.web;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -35,6 +34,7 @@ import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.HttpClients;
+import com.top_logic.basic.credential.LazyHttpClient;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.tools.web.messages.BraveSearchResponse;
@@ -160,13 +160,19 @@ public final class BraveSearchEngine implements WebSearchEngine {
 			API_KEY_HEADER, null);
 		_baseUrl = config.getBaseUrl();
 		ClientTLS tls = context.getInstance(config.getTls());
-		HttpClient client = HttpClients.newBuilder(tls).connectTimeout(TIMEOUT).build();
+		// The TLS settings are those of now, the client is created with the first request.
+		LazyHttpClient client = new LazyHttpClient(HttpClients.newPinnedBuilder(tls).connectTimeout(TIMEOUT)::build);
 		_http = new SearchHttp(LABEL, client, _credentials, sleeper, Clock.systemUTC());
 	}
 
 	@Override
 	public boolean supportsFreshness() {
 		return true;
+	}
+
+	@Override
+	public void close() {
+		_http.close();
 	}
 
 	@Override

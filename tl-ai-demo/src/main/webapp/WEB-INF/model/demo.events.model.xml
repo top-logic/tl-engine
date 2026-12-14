@@ -59,8 +59,8 @@
 			</generalizations>
 			<annotations>
 				<label>
-					<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression">
-						<label><![CDATA[a -> ($a.get(`demo.events:Address#street`) + ", " + $a.get(`demo.events:Address#postalCode`) + " " + $a.get(`demo.events:Address#city`))]]></label>
+					<label-provider without-security="true">
+						<get-label><![CDATA[a -> ($a.get(`demo.events:Address#street`) + ", " + $a.get(`demo.events:Address#postalCode`) + " " + $a.get(`demo.events:Address#city`))]]></get-label>
 					</label-provider>
 				</label>
 			</annotations>
@@ -99,8 +99,8 @@
 			</generalizations>
 			<annotations>
 				<label>
-					<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression">
-						<label><![CDATA[i -> $i.get(`demo.events:Invoice#invoiceNumber`)]]></label>
+					<label-provider without-security="true">
+						<get-label><![CDATA[i -> $i.get(`demo.events:Invoice#invoiceNumber`)]]></get-label>
 					</label-provider>
 				</label>
 			</annotations>
@@ -208,8 +208,8 @@
 			</generalizations>
 			<annotations>
 				<label>
-					<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression">
-						<label><![CDATA[l -> $l.get(`demo.events:InvoiceLine#description`)]]></label>
+					<label-provider without-security="true">
+						<get-label><![CDATA[l -> $l.get(`demo.events:InvoiceLine#description`)]]></get-label>
 					</label-provider>
 				</label>
 			</annotations>
@@ -511,8 +511,8 @@
 			</generalizations>
 			<annotations>
 				<label>
-					<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression">
-						<label><![CDATA[r -> $r.get(`demo.events:Registration#participant`).label()]]></label>
+					<label-provider without-security="true">
+						<get-label><![CDATA[r -> $r.get(`demo.events:Registration#participant`).label()]]></get-label>
 					</label-provider>
 				</label>
 			</annotations>
@@ -546,8 +546,8 @@
 			</generalizations>
 			<annotations>
 				<label>
-					<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression">
-						<label><![CDATA[s -> $s.get(`demo.events:SpeakerAssignment#person`).label()]]></label>
+					<label-provider without-security="true">
+						<get-label><![CDATA[s -> $s.get(`demo.events:SpeakerAssignment#person`).label()]]></get-label>
 					</label-provider>
 				</label>
 			</annotations>
@@ -575,8 +575,8 @@
 			</generalizations>
 			<annotations>
 				<label>
-					<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression">
-						<label><![CDATA[s -> $s.get(`demo.events:Sponsorship#sponsor`).label()]]></label>
+					<label-provider without-security="true">
+						<get-label><![CDATA[s -> $s.get(`demo.events:Sponsorship#sponsor`).label()]]></get-label>
 					</label-provider>
 				</label>
 			</annotations>

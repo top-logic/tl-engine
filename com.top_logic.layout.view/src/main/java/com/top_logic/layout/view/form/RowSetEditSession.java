@@ -168,7 +168,17 @@ public class RowSetEditSession implements FormParticipant {
 	 * Shows the changes a dialog committed into the buffer of a row, see
 	 * {@link #onBufferChanged(TLObject, Collection)}.
 	 */
-	private final EditLevel.Listener _levelListener = this::onBufferChanged;
+	private final EditLevel.Listener _levelListener = new EditLevel.Listener() {
+		@Override
+		public void onBufferChanged(TLObject buffer, Collection<TLStructuredTypePart> parts) {
+			RowSetEditSession.this.onBufferChanged(buffer, parts);
+		}
+
+		@Override
+		public void onBufferAdded(TLObject buffer, TLObject with) {
+			RowSetEditSession.this.onBufferAdded(buffer, with);
+		}
+	};
 
 	/**
 	 * Follows a value written to the overlay of a row, see
@@ -224,6 +234,12 @@ public class RowSetEditSession implements FormParticipant {
 	 * owner.
 	 */
 	private final Set<TLObjectOverlay> _editedObjects = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
+	 * The row each {@link #_editedObjects object edited with the rows} belongs to that a dialog of
+	 * that row edited, see {@link #rowEditing(TLObject)}.
+	 */
+	private final Map<TLObjectOverlay, TLObject> _editedWith = new IdentityHashMap<>();
 
 	/**
 	 * The editing buffer of the owner while a session taking part in the save of the form runs,
@@ -459,14 +475,18 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * Each row is edited through a buffer of the session's {@link #level() level}; nothing below
-	 * the rows is copied.
+	 * the rows is copied. A nested session edits on a level of its own on top of the level of the
+	 * owner. A session taking part in the edit of the form buffers its rows on the
+	 * {@link RowSetOwner#level() level of the owner}, where the owner has one, otherwise on a root
+	 * level of its own.
 	 * </p>
 	 */
 	public void start() {
 		end();
 		_savedObjects.clear();
 
-		_level = isNested() ? _parentLevel.nested() : new EditLevel();
+		EditLevel ownerLevel = _owner.level();
+		_level = isNested() ? _parentLevel.nested() : ownerLevel != null ? ownerLevel : new EditLevel();
 		_level.addListener(_levelListener);
 		List<TLObject> rows;
 		if (isNested()) {
@@ -663,13 +683,62 @@ public class RowSetEditSession implements FormParticipant {
 			return ownerOverlay;
 		}
 		TLObject buffer = _level.buffer(object);
-		if (buffer instanceof TLObjectOverlay overlay && _editedObjects.add(overlay)) {
+		if (buffer instanceof TLObjectOverlay overlay) {
+			addEdited(overlay);
+		}
+		return buffer;
+	}
+
+	private void addEdited(TLObjectOverlay overlay) {
+		if (_editedObjects.add(overlay)) {
 			overlay.addValueChangeListener(_editedListener);
 			if (_validationModel != null) {
 				_validationModel.addOverlay(overlay, overlay.getBase());
 			}
 		}
-		return buffer;
+	}
+
+	/**
+	 * Takes a buffer a dialog of a row committed into the level of the session along with the row
+	 * as an object edited with that row: it is stored with the row.
+	 */
+	private void onBufferAdded(TLObject buffer, TLObject with) {
+		if (_fieldModel == null || !(buffer instanceof TLObjectOverlay overlay) || findRowModel(with) == null) {
+			// Not committed along with a row of this session.
+			return;
+		}
+		addEdited(overlay);
+		_editedWith.put(overlay, with);
+	}
+
+	/**
+	 * The row whose edit the given buffer belongs to.
+	 *
+	 * @param buffer
+	 *        A buffer of the session.
+	 * @return The buffer itself for a row, the row a dialog of which edited the given
+	 *         {@link #editObject(TLObject) object edited with the rows}, {@code null} for any other
+	 *         object.
+	 */
+	public TLObject rowEditing(TLObject buffer) {
+		if (findRowModel(buffer) != null) {
+			return buffer;
+		}
+		return buffer instanceof TLObjectOverlay overlay ? _editedWith.get(overlay) : null;
+	}
+
+	/**
+	 * The given row with the objects edited with it, which are stored with the row.
+	 */
+	private List<TLObject> withEditedObjects(TLObject row) {
+		List<TLObject> result = new ArrayList<>();
+		result.add(row);
+		for (Map.Entry<TLObjectOverlay, TLObject> entry : _editedWith.entrySet()) {
+			if (entry.getValue() == row && entry.getKey().isDirty()) {
+				result.add(entry.getKey());
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -687,7 +756,8 @@ public class RowSetEditSession implements FormParticipant {
 	 * owner, which the form stores.
 	 */
 	private boolean isOwnEditedObject(TLObjectOverlay buffer) {
-		return _level != null && _level.owns(buffer);
+		// On the level of the owner, the editing buffer of the owner is a buffer of the level.
+		return _level != null && _level.owns(buffer) && buffer != _owner.object();
 	}
 
 	/**
@@ -804,6 +874,7 @@ public class RowSetEditSession implements FormParticipant {
 			edited.removeValueChangeListener(_editedListener);
 		}
 		_editedObjects.clear();
+		_editedWith.clear();
 		if (_observedOwner != null) {
 			_observedOwner.removeValueChangeListener(_editedListener);
 			_observedOwner = null;
@@ -1213,7 +1284,9 @@ public class RowSetEditSession implements FormParticipant {
 		}
 		_binding.updateMembership(_owner.object(), bases);
 		for (TLObjectOverlay edited : _editedObjects) {
-			if (!isOwnEditedObject(edited)) {
+			if (isOwnEditedObject(edited)) {
+				_owner.form().storeAlong(edited);
+			} else {
 				// The editing buffer of the owner holds the new rows as the transient objects the
 				// owner takes along.
 				for (TLStructuredTypePart part : edited.getChangedParts()) {
@@ -1498,6 +1571,8 @@ public class RowSetEditSession implements FormParticipant {
 		} else {
 			overlay.checkApply();
 		}
+		List<TLObject> buffers = withEditedObjects(row);
+		BufferSave.checkApply(buffers.subList(1, buffers.size()));
 
 		// Storing transfers the values, which is no change the listeners react to.
 		TLObject stored = _owner.valueListenerDispatch().suspended(() -> {
@@ -1506,7 +1581,7 @@ public class RowSetEditSession implements FormParticipant {
 				com.top_logic.layout.form.component.I18NConstants.UPDATED__MODEL
 					.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
 			try {
-				TLObject result = BufferSave.save(List.of(row)).get(0);
+				TLObject result = BufferSave.save(buffers).get(0);
 				if (rowModel.isNew()) {
 					// The row is saved when the outermost transaction is committed.
 					TLObject newObject = baseObject(row);
@@ -1541,7 +1616,8 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * These are the types the current user may create in the owner of this session; empty while the
-	 * session's rows may not be changed.
+	 * session's rows may not be changed, and while the row set takes no further row, see
+	 * {@link RowSetBinding#acceptsNewRow(TLObject, List)}.
 	 * </p>
 	 *
 	 * @param candidates
@@ -1549,7 +1625,7 @@ public class RowSetEditSession implements FormParticipant {
 	 * @see #createTypes()
 	 */
 	public List<TLClass> createTypes(Collection<TLClass> candidates) {
-		if (!_editable) {
+		if (!_editable || !_binding.acceptsNewRow(_owner.object(), currentRows())) {
 			return List.of();
 		}
 		List<TLClass> result = new ArrayList<>();
@@ -2040,24 +2116,39 @@ public class RowSetEditSession implements FormParticipant {
 	}
 
 	/**
-	 * Makes the row whose buffer took the changes of a committed dialog show them: its cells read
-	 * the values again, its constraints are evaluated again, and the {@link Listener}s learn about
-	 * the change.
+	 * Takes the changes a committed dialog wrote into a row, or into an object edited with the
+	 * rows, as an input in it: the cells of a row read the values again, the constraints are
+	 * evaluated again, the session becomes dirty, and the {@link Listener}s learn about the change
+	 * and about the values written - a table editing its rows one by one starts the edit of the
+	 * row.
 	 */
 	private void onBufferChanged(TLObject buffer, Collection<TLStructuredTypePart> parts) {
 		CompositionRowModel rowModel = findRowModel(buffer);
-		if (rowModel == null) {
+		boolean edited = buffer instanceof TLObjectOverlay overlay && _editedObjects.contains(overlay)
+			&& isOwnEditedObject(overlay);
+		if (rowModel == null && !edited) {
 			return;
 		}
-		rowModel.refreshColumnModels();
+		if (rowModel != null) {
+			rowModel.refreshColumnModels();
+		}
 		FormValidationModel validationModel = _validationModel;
 		if (validationModel != null) {
 			for (TLStructuredTypePart part : parts) {
 				validationModel.onValueChanged(buffer, part);
 			}
 		}
-		for (Listener listener : new ArrayList<>(_listeners)) {
-			listener.onRowChanged(this, buffer, parts);
+		if (rowModel != null) {
+			for (Listener listener : new ArrayList<>(_listeners)) {
+				listener.onRowChanged(this, buffer, parts);
+			}
+		}
+		// The commit is an input in the buffer, also where its values stand for the same objects as
+		// before - a part changed without being added or removed -, which no listener of the values
+		// learns about.
+		_owner.updateDirtyState();
+		for (TLStructuredTypePart part : parts) {
+			fireValueWritten(buffer, part);
 		}
 	}
 

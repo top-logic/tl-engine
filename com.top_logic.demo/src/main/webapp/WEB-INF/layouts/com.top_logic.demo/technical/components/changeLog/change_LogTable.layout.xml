@@ -46,7 +46,7 @@
 					<de>Änderung zurücknehmen</de>
 				</resourceKey>
 				<executability>
-					<rule-by-expression decision="x -> $x != null"/>
+					<rule is-executable="x -> $x != null"/>
 				</executability>
 				<confirmation class="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"/>
 			</button>

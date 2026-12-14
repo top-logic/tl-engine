@@ -11,13 +11,11 @@ import java.util.Queue;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.FrameworkInternal;
-import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.mig.html.layout.Action;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.error.ErrorHandlingHelper;
-import com.top_logic.util.error.TopLogicException;
 
 /**
  * Default implementation of {@link ValidationQueue} storing the {@link ToBeValidated} and
@@ -69,25 +67,25 @@ public class DefaultValidationQueue implements ValidationQueue, ActionQueue<Acti
 	private void notifyException(String message, RuntimeException ex) {
 		if (_result == null) {
 			_result = new HandlerResult();
-			I18NRuntimeException tlEx;
-			if (ex instanceof I18NRuntimeException) {
-				tlEx = (I18NRuntimeException) ex;
-				logTLException(message, tlEx);
-			} else {
-				tlEx = new TopLogicException(I18NConstants.INTERNAL_ERROR, ex);
-				tlEx.initSeverity(ErrorSeverity.SYSTEM_FAILURE);
-				logError(message, ex);
-			}
+			I18NRuntimeException tlEx = ErrorHandlingHelper.toReportable(ex);
+			logProblem(message, tlEx, ex);
 			_result.setException(tlEx);
 		} else {
-			_result.addErrorText(message + ex.getLocalizedMessage());
-			logError(message, ex);
+			// The text comes from the reportable problem: the raw exception may have no message
+			// (e.g. the signal of a script reading a value the user must not read).
+			I18NRuntimeException reportable = ErrorHandlingHelper.toReportable(ex);
+			_result.addErrorText(message + Resources.getInstance().getString(reportable.getErrorKey()));
+			logProblem(message, reportable, ex);
 		}
 	}
 
-	private void logTLException(String message, I18NRuntimeException tlEx) {
-		if (ErrorHandlingHelper.isInternalError(tlEx)) {
-			logError(message, tlEx);
+	/**
+	 * Logs an internal error with its stack trace, a problem that can be explained to the user
+	 * (e.g. the signal of a script reading a value the user must not read) only at info level.
+	 */
+	private void logProblem(String message, I18NRuntimeException reportable, RuntimeException ex) {
+		if (ErrorHandlingHelper.isInternalError(reportable)) {
+			logError(message, ex);
 		} else {
 			Logger.info(message, DefaultValidationQueue.class);
 		}

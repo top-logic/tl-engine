@@ -54,7 +54,7 @@ public class TestUsesSecurity extends AbstractSearchExpressionTest {
 	public void testSecurityDisabledInExpression() throws Exception {
 		SearchExpression expr = search(CALL);
 		UpdateSecurityVisitor.disableSecurity(expr);
-		assertEquals("a:false:3", executeCompiled(expr));
+		assertEquals("a:false:3", execute(expr));
 	}
 
 	public void testSecurityDisabledInExecutor() throws Exception {
@@ -66,7 +66,7 @@ public class TestUsesSecurity extends AbstractSearchExpressionTest {
 	public void testSecurityDisabledInFunction() throws Exception {
 		SearchExpression expr = search("x -> " + FUNCTION + "($x, 3)");
 		UpdateSecurityVisitor.disableSecurity(expr);
-		assertEquals("b:false:3", executeCompiled(expr, "b"));
+		assertEquals("b:false:3", execute(expr, "b"));
 	}
 
 	public void testFlagIsNoScriptArgument() {

@@ -6,9 +6,12 @@
 package com.top_logic.model.annotate;
 
 import com.top_logic.basic.col.Sink;
+import com.top_logic.basic.config.script.ScriptConversion;
+import com.top_logic.basic.config.script.ScriptHidden;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.OverlayLookup;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.util.Pointer;
 
@@ -31,7 +34,12 @@ public interface ModeSelector {
 	 *        visibility such as hiding an empty value in view mode while keeping it visible for
 	 *        editing.
 	 * @return The field mode of the field.
+	 *
+	 * @implNote The result of a script implementing this method is converted by
+	 *           {@link ToFormVisibility}: <code>null</code> is the default mode, <code>true</code>
+	 *           is editable, <code>false</code> is hidden, a text names the mode.
 	 */
+	@ScriptConversion(ToFormVisibility.class)
 	FormVisibility getMode(TLObject object, TLStructuredTypePart attribute, boolean editMode);
 
 	/**
@@ -49,8 +57,16 @@ public interface ModeSelector {
 	 *        Callback for reporting all values, the field mode depends on.
 	 * @param overlays
 	 *        The overlay lookup, or <code>null</code> if not available.
+	 *
+	 * @implNote By default, the mode is computed in a {@link TracingScope}, which reports all model
+	 *           values the computation reads, also those read by Java code.
 	 */
-	void traceDependencies(TLObject object, TLStructuredTypePart attribute, boolean editMode, Sink<Pointer> trace,
-			OverlayLookup overlays);
+	@ScriptHidden
+	default void traceDependencies(TLObject object, TLStructuredTypePart attribute, boolean editMode,
+			Sink<Pointer> trace, OverlayLookup overlays) {
+		try (TracingScope scope = TracingScope.open(trace, overlays)) {
+			getMode(object, attribute, editMode);
+		}
+	}
 
 }

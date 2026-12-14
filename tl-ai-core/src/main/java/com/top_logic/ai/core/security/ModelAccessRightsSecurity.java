@@ -90,6 +90,11 @@ public class ModelAccessRightsSecurity implements ModelSecurity {
 	}
 
 	@Override
+	public boolean canDiscover(TLObject obj) {
+		return _rights.isDiscoverAllowed(_person, obj);
+	}
+
+	@Override
 	public boolean canRead(TLObject obj) {
 		return _rights.isAllowed(_person, obj, SimpleBoundCommandGroup.READ);
 	}

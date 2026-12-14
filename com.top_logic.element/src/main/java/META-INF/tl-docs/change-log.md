@@ -240,4 +240,7 @@ Options of undo and redo besides the `ChangeLogOptions`:
 
 In TL-Script, `revertChanges(changes)` reverts the given change sets (e.g. a result of
 `changeLog`) within the transaction of the calling script and returns the list of conflicts; an
-empty list means a clean revert.
+empty list means a clean revert. An object whose deletion is reverted gets its recorded state,
+including the objects and values its initializers produced when it was created originally; the
+`<object-initializers>` of its type do not run for it again. Objects the script creates itself in
+the same transaction are initialized as usual.

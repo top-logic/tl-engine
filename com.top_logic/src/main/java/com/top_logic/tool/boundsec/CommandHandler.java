@@ -39,6 +39,7 @@ import com.top_logic.basic.config.format.JavaIdentifier;
 import com.top_logic.basic.config.order.DisplayInherited;
 import com.top_logic.basic.config.order.DisplayInherited.DisplayStrategy;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.func.IFunction0;
@@ -81,6 +82,7 @@ import com.top_logic.util.Resources;
  * @author <a href="mailto:mga@top-logic.com">Michael G&auml;nsler</a>
  */
 @Label("Command")
+@NoScriptImplementation
 public interface CommandHandler
 		extends ConfiguredInstance<CommandHandler.ConfigBase<? extends CommandHandler>>, BoundCommand,
 		ExecutabilityRuleSPI {
@@ -96,12 +98,18 @@ public interface CommandHandler
 		String EXECUTABILITY_PROPERTY = "executability";
 
 		/**
+		 * Tag name of an {@link ExecutabilityRule} in a list of rules that is not named by a tag
+		 * of its own, e.g. a rule implemented by a script.
+		 */
+		String RULE_TAG = "rule";
+
+		/**
 		 * The configuration of the {@link ExecutabilityRule} to use.
 		 * 
 		 * @see CommandHandler#isExecutable(LayoutComponent, Object, Map)
 		 */
 		@Name(EXECUTABILITY_PROPERTY)
-		@EntryTag("rule")
+		@EntryTag(RULE_TAG)
 		@Format(SimplifiedFormat.class)
 		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();
 

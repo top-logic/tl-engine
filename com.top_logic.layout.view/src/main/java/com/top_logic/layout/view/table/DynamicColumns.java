@@ -24,20 +24,25 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.config.script.ScriptWithoutSecurity;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.view.channel.ChannelCondition;
+import com.top_logic.layout.view.channel.InputEnvironment;
+import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.ColumnFilter;
 
@@ -236,8 +241,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Name(COLUMN_TYPE)
 		@Nullable
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getColumnType();
+		PolymorphicConfiguration<? extends ItemFunction> getColumnType();
 
 		/**
 		 * The expression computing the default display width of one column, in pixels.
@@ -255,8 +259,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Name(WIDTH)
 		@Nullable
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getWidth();
+		PolymorphicConfiguration<? extends ItemFunction> getWidth();
 
 		/**
 		 * Whether the columns of this declaration stay read-only while the rows of the table are
@@ -279,8 +282,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Name(COLUMNS)
 		@Mandatory
 		@NonNullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getColumns();
+		PolymorphicConfiguration<? extends InputFunction> getColumns();
 
 		/**
 		 * The expression computing the name of one column.
@@ -290,12 +292,17 @@ public class DynamicColumns implements ColumnDeclaration {
 		 * is a text that stays the same across sessions, as the user's arrangement of a column is
 		 * remembered under its name. Unset, the display label of the object names its column.
 		 * </p>
+		 *
+		 * <p>
+		 * Like the {@link #getColumnLabel() header label}, the name is computed without the access
+		 * rights of the current user: it identifies the column, and a column must keep its name when
+		 * the rights of the user change.
+		 * </p>
 		 */
 		@Name(COLUMN_NAME)
 		@Nullable
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getColumnName();
+		PolymorphicConfiguration<? extends ColumnHeading> getColumnName();
 
 		/**
 		 * The expression computing the header label of one column.
@@ -316,8 +323,55 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Name(COLUMN_LABEL)
 		@Nullable
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getColumnLabel();
+		PolymorphicConfiguration<? extends ColumnLabel> getColumnLabel();
+
+		/**
+		 * A function computing a part of the heading of one column of a set of computed columns:
+		 * its {@link #getColumnName() name}, {@link #getHeaderRole() role} or
+		 * {@link #getHeaderClass() class}.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the column object and
+		 * the inputs as variables, see {@link InputEnvironment}. Like the {@link ColumnLabel label},
+		 * the script is evaluated without the access rights of the current user: the heading
+		 * identifies the column.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface ColumnHeading extends ItemFunction {
+
+			@Override
+			@ScriptWithoutSecurity
+			Object apply(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object column);
+
+		}
+
+		/**
+		 * The function computing the header label of one column of a set of computed columns.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the column object and
+		 * the inputs as variables, see {@link InputEnvironment}. The script is evaluated without
+		 * the access rights of the current user.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface ColumnLabel {
+
+			/**
+			 * Computes the header label of the given column.
+			 *
+			 * @param inputs
+			 *        The current values of the inputs.
+			 * @param column
+			 *        The object the column stands for.
+			 * @return The label: an internationalized text, a string, or an object shown by its
+			 *         display label.
+			 */
+			@ScriptWithoutSecurity
+			Object label(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object column);
+
+		}
 
 		/**
 		 * Whether one column is shown from the start: an expression yielding a boolean.
@@ -337,8 +391,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Name(COLUMN_VISIBLE)
 		@Nullable
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getColumnVisible();
+		PolymorphicConfiguration<? extends ItemFunction> getColumnVisible();
 
 		/**
 		 * The condition under which one column exists for the table: an expression yielding a
@@ -374,8 +427,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Name(COLUMN_EXISTS_IF)
 		@Nullable
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getColumnExistsIf();
+		PolymorphicConfiguration<? extends ItemFunction> getColumnExistsIf();
 
 		/**
 		 * The expression computing the cell value.
@@ -391,8 +443,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@NonNullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getValue();
+		PolymorphicConfiguration<? extends ColumnCellFunction> getValue();
 
 		/**
 		 * The expression writing an edited cell value.
@@ -408,8 +459,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getUpdate();
+		PolymorphicConfiguration<? extends ColumnCellValueFunction> getUpdate();
 
 		/**
 		 * Whether the cell of a row can be edited: an expression yielding whether the edit is
@@ -424,8 +474,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Nullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getCanUpdate();
+		PolymorphicConfiguration<? extends ColumnCellFunction> getCanUpdate();
 
 		/**
 		 * The values an edited cell value of a row is chosen from.
@@ -448,8 +497,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Nullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getOptions();
+		PolymorphicConfiguration<? extends ColumnCellFunction> getOptions();
 
 		/**
 		 * What a column shows for a group of rows: an expression whose result is displayed in the
@@ -466,8 +514,34 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Nullable
 		@Supplies(AbstractColumnDeclaration.Config.MEMBERS_VARIABLE)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getAggregate();
+		PolymorphicConfiguration<? extends ColumnAggregate> getAggregate();
+
+		/**
+		 * The function computing the group cell of one column of a set of computed columns.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the member rows of the
+		 * group, the column object and the inputs as variables, see {@link InputEnvironment}.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface ColumnAggregate {
+
+			/**
+			 * Computes the group cell of the given column.
+			 *
+			 * @param inputs
+			 *        The current values of the inputs.
+			 * @param members
+			 *        The member rows of the group.
+			 * @param column
+			 *        The object the column stands for.
+			 * @return The value of the group cell.
+			 */
+			Object aggregate(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object members,
+					Object column);
+
+		}
 
 		/**
 		 * The order of the values of every column: an expression comparing two cell values, by
@@ -490,8 +564,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Nullable
 		@Supplies(AbstractColumnDeclaration.Config.LEFT_VARIABLE)
 		@Supplies(AbstractColumnDeclaration.Config.RIGHT_VARIABLE)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getComparator();
+		PolymorphicConfiguration<? extends ValueComparator> getComparator();
 
 		/**
 		 * The tooltip of a cell of every column: an expression computing what the user reads when
@@ -510,8 +583,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTooltip();
+		PolymorphicConfiguration<? extends ColumnCellValueFunction> getTooltip();
 
 		/**
 		 * The CSS class of a cell of every column: an expression computing the class from the row,
@@ -531,8 +603,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getCellClass();
+		PolymorphicConfiguration<? extends ColumnCellValueFunction> getCellClass();
 
 		/**
 		 * The color role of a cell of every column: an expression computing the role the cell is
@@ -554,8 +625,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getCellRole();
+		PolymorphicConfiguration<? extends ColumnCellValueFunction> getCellRole();
 
 		/**
 		 * The color role of the heading of every column: an expression computing the role the
@@ -575,11 +645,15 @@ public class DynamicColumns implements ColumnDeclaration {
 		 * The role is put on the heading only, the data cells do not carry it. It follows the
 		 * inputs without the table being built again. Unset, the headings have no role.
 		 * </p>
+		 *
+		 * <p>
+		 * Like the {@link #getColumnLabel() header label}, the role is computed without the access
+		 * rights of the current user: it belongs to the heading that names the column.
+		 * </p>
 		 */
 		@Name(HEADER_ROLE)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getHeaderRole();
+		PolymorphicConfiguration<? extends ColumnHeading> getHeaderRole();
 
 		/**
 		 * The CSS class of the heading of every column: an expression computing the class from the
@@ -592,11 +666,15 @@ public class DynamicColumns implements ColumnDeclaration {
 		 * string gives the heading no class, a list all of its members, any other value its text.
 		 * The data cells do not carry it. Unset, the headings have no class of their own.
 		 * </p>
+		 *
+		 * <p>
+		 * Like the {@link #getColumnLabel() header label}, the class is computed without the access
+		 * rights of the current user.
+		 * </p>
 		 */
 		@Name(HEADER_CLASS)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getHeaderClass();
+		PolymorphicConfiguration<? extends ColumnHeading> getHeaderClass();
 
 		/**
 		 * How a cell of every column displays its value, in place of the display the type of the
@@ -816,7 +894,7 @@ public class DynamicColumns implements ColumnDeclaration {
 			context.error("Columns that are not '" + Config.SORTABLE + "' have no '" + Config.COMPARATOR
 				+ "': columns '" + config.getName() + "'.");
 		}
-		return new ScriptedColumns(config);
+		return new ScriptedColumns(context, config);
 	}
 
 	@Override
@@ -877,33 +955,33 @@ public class DynamicColumns implements ColumnDeclaration {
 	 */
 	private static class ScriptedColumns implements Function<ColumnResolution, DynamicColumnSet> {
 
-		private final QueryExecutor _columns;
+		private final InputFunction _columns;
 
-		private final QueryExecutor _columnName;
+		private final ItemFunction _columnName;
 
-		private final QueryExecutor _columnLabel;
+		private final Config.ColumnLabel _columnLabel;
 
-		private final QueryExecutor _columnType;
+		private final ItemFunction _columnType;
 
-		private final QueryExecutor _width;
+		private final ItemFunction _width;
 
-		private final QueryExecutor _columnVisible;
+		private final ItemFunction _columnVisible;
 
-		private final QueryExecutor _columnExists;
+		private final ItemFunction _columnExists;
 
-		private final QueryExecutor _aggregate;
+		private final Config.ColumnAggregate _aggregate;
 
-		private final QueryExecutor _comparator;
+		private final ValueComparator _comparator;
 
-		private final QueryExecutor _tooltip;
+		private final ColumnCellValueFunction _tooltip;
 
-		private final QueryExecutor _cellClass;
+		private final ColumnCellValueFunction _cellClass;
 
-		private final QueryExecutor _cellRole;
+		private final ColumnCellValueFunction _cellRole;
 
-		private final QueryExecutor _headerRole;
+		private final ItemFunction _headerRole;
 
-		private final QueryExecutor _headerClass;
+		private final ItemFunction _headerClass;
 
 		private final ColumnFunctions _functions;
 
@@ -916,28 +994,25 @@ public class DynamicColumns implements ColumnDeclaration {
 		/**
 		 * Creates a {@link ScriptedColumns} from the declared expressions.
 		 */
-		ScriptedColumns(Config config) {
-			_columns = InputScript.compile(config, Config.COLUMNS);
-			_columnName = InputScript.compile(config, Config.COLUMN_NAME);
-			_columnLabel = InputScript.compile(config, Config.COLUMN_LABEL);
-			if (_columnLabel != null) {
-				// Labels belong to Discover (R1/R12 of the Discover specification) and are computed
-				// unsecured. The columns, their values and tooltips stay secured.
-				_columnLabel.disableSecurity();
-			}
-			_columnType = InputScript.compile(config, Config.COLUMN_TYPE);
-			_width = InputScript.compile(config, Config.WIDTH);
-			_columnVisible = InputScript.compile(config, Config.COLUMN_VISIBLE);
-			_columnExists = InputScript.compile(config, Config.COLUMN_EXISTS_IF);
-			_aggregate = InputScript.compile(config, Config.AGGREGATE);
-			_comparator = InputScript.compile(config, Config.COMPARATOR);
-			_tooltip = InputScript.compile(config, Config.TOOLTIP);
-			_cellClass = InputScript.compile(config, Config.CELL_CLASS);
-			_cellRole = InputScript.compile(config, Config.CELL_ROLE);
-			_headerRole = InputScript.compile(config, Config.HEADER_ROLE);
-			_headerClass = InputScript.compile(config, Config.HEADER_CLASS);
-			_functions = ColumnFunctions.compile(config, Config.VALUE, Config.UPDATE, Config.CAN_UPDATE,
-				Config.OPTIONS);
+		ScriptedColumns(InstantiationContext context, Config config) {
+			_columns = context.getInstance(config.getColumns());
+			_columnName = context.getInstance(config.getColumnName());
+			_columnLabel = context.getInstance(config.getColumnLabel());
+			_columnType = context.getInstance(config.getColumnType());
+			_width = context.getInstance(config.getWidth());
+			_columnVisible = context.getInstance(config.getColumnVisible());
+			_columnExists = context.getInstance(config.getColumnExistsIf());
+			_aggregate = context.getInstance(config.getAggregate());
+			_comparator = context.getInstance(config.getComparator());
+			_tooltip = context.getInstance(config.getTooltip());
+			_cellClass = context.getInstance(config.getCellClass());
+			_cellRole = context.getInstance(config.getCellRole());
+			_headerRole = context.getInstance(config.getHeaderRole());
+			_headerClass = context.getInstance(config.getHeaderClass());
+			_functions = ColumnFunctions.ofColumn(context.getInstance(config.getValue()),
+				context.getInstance(config.getUpdate()), context.getInstance(config.getCanUpdate()),
+				context.getInstance(config.getOptions()),
+				InputScript.inputs(config, config.descriptor().getProperty(Config.VALUE)));
 			_typeRef = config.getType();
 			_multiple = config.getMultiple();
 			_name = config.getName();
@@ -965,7 +1040,8 @@ public class DynamicColumns implements ColumnDeclaration {
 			 */
 			Resolved(ColumnResolution scope) {
 				_cells = _functions.resolve(scope);
-				_objects = SearchExpression.asList(_columns.execute(_cells.inputs()));
+				// A denied read yields no dynamic columns, see InputScript.valueOrNone(...).
+				_objects = SearchExpression.asList(InputScript.valueOrNone(_columns, _cells.values()));
 				_declaredType = _typeRef == null ? ColumnType.UNRESOLVED
 					: ColumnType.of(_typeRef.resolveType(scope.model()), _multiple);
 			}
@@ -977,27 +1053,35 @@ public class DynamicColumns implements ColumnDeclaration {
 
 			@Override
 			public String name(Object column) {
-				if (_columnName == null) {
-					return MetaLabelProvider.INSTANCE.getLabel(column);
+				if (_columnName != null) {
+					return SearchExpression.asString(_columnName.apply(_cells.values(), column));
 				}
-				return SearchExpression.asString(_columnName.execute(_cells.inputs(column)));
+				return MetaLabelProvider.INSTANCE.getLabel(column);
 			}
 
 			@Override
 			public ResKey label(Object column) {
-				Object label = _columnLabel == null ? column : _columnLabel.execute(_cells.inputs(column));
+				Object label = _columnLabel == null ? column : _columnLabel.label(_cells.values(), column);
 				if (label instanceof ResKey key) {
 					return key;
 				}
 				return ResKey.text(MetaLabelProvider.INSTANCE.getLabel(label));
 			}
 
+			/**
+			 * {@inheritDoc}
+			 *
+			 * <p>
+			 * Where the type script reads a value the user must not read ({@link ReadDenied}), the
+			 * type is unresolved, as for a script computing none.
+			 * </p>
+			 */
 			@Override
 			public ColumnType type(Object column) {
 				if (_columnType == null) {
 					return _declaredType;
 				}
-				Object type = _columnType.execute(_cells.inputs(column));
+				Object type = ReadDenied.orElse(() -> _columnType.apply(_cells.values(), column), null);
 				if (type == null) {
 					return ColumnType.UNRESOLVED;
 				}
@@ -1008,12 +1092,20 @@ public class DynamicColumns implements ColumnDeclaration {
 				return ColumnType.of((TLType) type, _multiple);
 			}
 
+			/**
+			 * {@inheritDoc}
+			 *
+			 * <p>
+			 * Where the width script reads a value the user must not read ({@link ReadDenied}), the
+			 * column has no declared width, as for a script computing none.
+			 * </p>
+			 */
 			@Override
 			public int width(Object column) {
 				if (_width == null) {
 					return 0;
 				}
-				Object width = _width.execute(_cells.inputs(column));
+				Object width = ReadDenied.orElse(() -> _width.apply(_cells.values(), column), null);
 				if (width == null) {
 					return 0;
 				}
@@ -1024,18 +1116,31 @@ public class DynamicColumns implements ColumnDeclaration {
 				return number.intValue();
 			}
 
+			/**
+			 * {@inheritDoc}
+			 *
+			 * <p>
+			 * Where the visibility script reads a value the user must not read ({@link ReadDenied}),
+			 * the column is hidden.
+			 * </p>
+			 */
 			@Override
 			public boolean visible(Object column) {
 				if (_columnVisible == null) {
 					return true;
 				}
-				Object visible = _columnVisible.execute(_cells.inputs(column));
+				Object visible = ReadDenied.orElse(() -> _columnVisible.apply(_cells.values(), column), Boolean.FALSE);
 				return visible == null || SearchExpression.isTrue(visible);
 			}
 
 			@Override
 			public ChannelCondition exists(Object column) {
-				return ChannelCondition.of(_columnExists, _cells.channels(), column);
+				ItemFunction exists = _columnExists;
+				if (exists == null) {
+					return ChannelCondition.ALWAYS;
+				}
+				InputValues values = _cells.values();
+				return ChannelCondition.of(() -> exists.apply(values, column), _cells.channels());
 			}
 
 			@Override
@@ -1063,8 +1168,9 @@ public class DynamicColumns implements ColumnDeclaration {
 				if (_aggregate == null) {
 					return null;
 				}
-				QueryExecutor aggregate = _aggregate;
-				return members -> aggregate.execute(_cells.inputs(members, column));
+				Config.ColumnAggregate aggregate = _aggregate;
+				return members -> ReadDenied.orElse(() -> aggregate.aggregate(_cells.values(), members, column),
+					ColumnProviderService.UNREADABLE);
 			}
 
 			@Override
@@ -1072,9 +1178,9 @@ public class DynamicColumns implements ColumnDeclaration {
 				if (_comparator == null) {
 					return null;
 				}
-				QueryExecutor comparator = _comparator;
+				ValueComparator comparator = _comparator;
 				return AbstractColumnDeclaration
-					.order((value1, value2) -> comparator.execute(_cells.inputs(value1, value2)));
+					.order((value1, value2) -> comparator.compare(_cells.values(), value1, value2));
 			}
 
 			@Override
@@ -1082,9 +1188,10 @@ public class DynamicColumns implements ColumnDeclaration {
 				if (_tooltip == null) {
 					return null;
 				}
-				QueryExecutor tooltip = _tooltip;
-				return (row, value) -> AbstractColumnDeclaration
-					.tooltipText(tooltip.execute(_cells.inputs(row, column, value)));
+				ColumnCellValueFunction tooltip = _tooltip;
+				return (row, value) -> ReadDenied.orElseGet(
+					() -> AbstractColumnDeclaration.tooltipText(tooltip.apply(_cells.values(), row, column, value)),
+					MaskedValues::placeholder);
 			}
 
 			@Override
@@ -1092,9 +1199,10 @@ public class DynamicColumns implements ColumnDeclaration {
 				if (_cellClass == null) {
 					return null;
 				}
-				QueryExecutor cellClass = _cellClass;
-				return (row, value) -> AbstractColumnDeclaration
-					.cssClass(cellClass.execute(_cells.inputs(row, column, value)));
+				ColumnCellValueFunction cellClass = _cellClass;
+				return (row, value) -> ReadDenied.orElse(
+					() -> AbstractColumnDeclaration.cssClass(cellClass.apply(_cells.values(), row, column, value)),
+					null);
 			}
 
 			@Override
@@ -1102,14 +1210,19 @@ public class DynamicColumns implements ColumnDeclaration {
 				if (_cellRole == null) {
 					return null;
 				}
-				QueryExecutor cellRole = _cellRole;
-				return (row, value) -> AbstractColumnDeclaration
-					.valueColor(cellRole.execute(_cells.inputs(row, column, value)));
+				ColumnCellValueFunction cellRole = _cellRole;
+				return (row, value) -> ReadDenied.orElse(
+					() -> AbstractColumnDeclaration.valueColor(cellRole.apply(_cells.values(), row, column, value)),
+					null);
 			}
 
 			@Override
 			public ColumnHeader header(Object column) {
-				return ColumnHeader.of(_headerRole, _headerClass, _cells.channels(), column);
+				ItemFunction role = _headerRole;
+				ItemFunction cssClass = _headerClass;
+				InputValues values = _cells.values();
+				return ColumnHeader.of(role == null ? null : () -> role.apply(values, column),
+					cssClass == null ? null : () -> cssClass.apply(values, column), _cells.channels());
 			}
 
 		}

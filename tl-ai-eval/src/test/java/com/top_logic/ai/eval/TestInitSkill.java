@@ -204,7 +204,7 @@ public class TestInitSkill extends BasicTestCase {
 
 		Run run = run("Write the application context.", request -> {
 			approvals.add(request);
-			return new ApprovalResult.Approved();
+			return new ApprovalResult.Approved(null);
 		});
 
 		assertEquals(StopReason.COMPLETE, run.stopReason());
@@ -305,7 +305,7 @@ public class TestInitSkill extends BasicTestCase {
 
 		Run run = run("Write the application context.", request -> {
 			approvals.add(request);
-			return new ApprovalResult.Approved();
+			return new ApprovalResult.Approved(null);
 		});
 
 		assertTrue(offered.get(1).contains("readApplicationContext"));
@@ -328,7 +328,7 @@ public class TestInitSkill extends BasicTestCase {
 			default -> Reply.of(new TextContent("What shall I change?"));
 		});
 
-		run("Write the application context.", request -> new ApprovalResult.Rejected("Not yet."));
+		run("Write the application context.", request -> new ApprovalResult.Rejected("Not yet.", null));
 
 		assertEquals(before, read(file));
 	}

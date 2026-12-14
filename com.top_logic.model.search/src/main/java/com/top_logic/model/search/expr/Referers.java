@@ -101,7 +101,7 @@ public class Referers extends SearchExpressionWithSecurity implements WithFlatMa
 		}
 		if (usesSecurity && !ModelAccessRights.getInstance().isReadAllowed(self)) {
 			// No read access to the base object - cannot look up its referrers.
-			return Collections.emptySet();
+			throw ReadDenied.INSTANCE;
 		}
 		// Only discoverable referrers are delivered (R4 of the Discover specification).
 		@SuppressWarnings("unchecked")

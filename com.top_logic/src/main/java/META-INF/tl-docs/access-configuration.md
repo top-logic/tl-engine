@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in the view layer needs (a remove in TL-Script keeps the part, the classic layout UI does not check it), role rules of the AccessManager, the role PersonalProfile (what a user may write on the own account tl.accounts:Person and contact Contacts:PersonContact, the write-locked account attributes, locking own attributes of an application), the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
+description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, what a denied attribute read does in TL-Script (the ReadDenied abort, catch points of filter / map / try, `*****` in displays, restrictive conditions, rolled-back operations), access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in the view layer needs (a remove in TL-Script keeps the part, the classic layout UI does not check it), role rules of the AccessManager, the role PersonalProfile (what a user may write on the own account tl.accounts:Person and contact Contacts:PersonContact, the write-locked account attributes, locking own attributes of an application), the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
 order: 20
 ---
 
@@ -70,9 +70,9 @@ cannot (a plain knowledge item standing for itself) grants no role, so only the 
    altogether, while a restricted one is still decided by its own roles; another access parent of
    the object may still allow the operation.
 5. The roles granted the operation, or an operation implying it, on the object's type are looked
-   up (for a module singleton, the
-   singleton's own grants take precedence; `Discover` on such a singleton is implied by its own
-   grants and by the rights on the attributes and compositions of its type).
+   up (for a module singleton whose `<singleton>` entry names the operation, its own grants
+   **replace** those of its type for this operation, see
+   [Singleton rights](#singleton-rights-which-operations-a-singleton-decides)).
 6. `AccessManager.hasRole(person, object, roles)` decides whether the user holds one of them on the
    object.
 7. For an attribute value: the attribute rights in effect for the object's type and the attribute's
@@ -126,7 +126,7 @@ instead of replacing them.
 			<module name="tl.demo.projectManagement">
 				<grant inherit="true" operation="Read" roles="demo.react.ProjectMember, demo.react.ProjectAdmin"/>
 			</module>
-			<!-- Grants on a module singleton, taking precedence over the class grants. -->
+			<!-- Grants on a module singleton, replacing the class grants of the operations it names. -->
 			<singleton name="SecurityStructure#ROOT">
 				<grant operation="Read" roles="Viewer"/>
 			</singleton>
@@ -176,6 +176,12 @@ instead of replacing them.
   `<module>` the operation is then granted to nobody (including what the module and the
   generalizations contributed), on a `<part>` the attribute is no longer restricted and the class
   decision applies. A later `<grant>` may grant the operation again.
+- On a `<part>`, a `<revoke>` with `roles` needs a preceding `<grant>` of the operation on the same
+  attribute, in the same or an underlying configuration layer; otherwise the start fails with a
+  configuration error. Without such a grant the attribute is not restricted, and the class rights
+  apply, so there are no roles to take away. To deny an operation on an attribute to all roles,
+  write `<grant operation="Read" roles=""/>` on the `<part>`; to leave it to some roles only, name
+  these roles in the `<grant>` of the `<part>`.
 - `inherit="true"` passes the rule on to the specializations of the type. The rights of a type are
   computed as: what its generalizations pass on, plus the module rules of its module, plus its own
   rules. A module rule applies to every class of the module, also to specializations defined in
@@ -226,7 +232,7 @@ type explicitly with `ModelAccessRights.getAllowedRoles(TLClass, TLStructuredTyp
 `hasGrant(TLClass, TLStructuredTypePart, ...)`. The variants without a type refer to the owner of
 the given attribute, except that `hasGrant(TLStructuredTypePart, ...)` is conservative: it is true as
 soon as the owner or any of its specializations has an attribute right for the attribute's name, so
-that TL-Script never compiles an access into a query that skips the check a specialization needs.
+that a decision taken without a type never skips the check a specialization needs.
 
 The "Access rights…" dialog of a type shows and edits the attribute rights in effect for that type
 and stores a change as an entry of that type. When the type has no entry of its own for the
@@ -240,6 +246,92 @@ check it on with `<access-control>` and are decided by these grants as well (art
 `view-layer/access-control` of the module `com.top_logic.layout.view`). The operation `Administration` of the
 engine's administration views is declared on the security root (`<singleton
 name="SecurityStructure#ROOT">`) and granted there.
+
+### Singleton rights: which operations a `<singleton>` decides
+
+A `<singleton name="...">` entry grants operations on one module singleton. It replaces the grants
+of the singleton's type **per operation**, like an attribute right does for an attribute:
+
+- An operation the entry names in a `<grant>` or `<revoke>` is decided by the entry alone. The
+  grants of the type for this operation do not apply to the singleton. A `<revoke>` without roles
+  denies the operation to everyone on the singleton.
+- Every other operation is decided by the grants of the singleton's type (with its module and
+  inherited grants), as for any other object of the type.
+- `Discover` on the singleton is held by every role holding an operation on it, and by the rights on
+  the attributes and compositions of its type.
+- An operation granted on the singleton implies the operations declared `implied-by` it, as on a
+  type.
+
+```xml
+<singleton name="SecurityStructure#ROOT">
+	<grant operation="Read" roles="Viewer"/>
+	<grant operation="Administration" roles="Administrator"/>
+</singleton>
+<class name="SecurityStructure:Root">
+	<operations>
+		<operation name="MyOperation"/>
+	</operations>
+	<grant operation="Read" roles="Guest"/>
+	<grant operation="MyOperation" roles="Administrator"/>
+</class>
+```
+
+On `SecurityStructure#ROOT`, `Read` is granted to `Viewer` only (the singleton entry names it),
+`Administration` to `Administrator`, and `MyOperation` to `Administrator` by the class grant (the
+singleton entry does not name it). An entry with `<operations>` only, like the one of the engine
+declaring `Administration`, decides nothing: the singleton is decided by the grants of its type.
+
+The coverage check counts the rights of a singleton for its type: a type whose singleton is granted
+`Read` (or another operation) is not reported as having no read grant, and an operation the
+singleton grants is not reported as ungranted.
+
+### A denied read in TL-Script
+
+A secured TL-Script that reads an attribute the user may not read gets no value, not even the empty
+value: the evaluation is aborted with the message "You do not have the right to read this value."
+The access - and everything computed from it - is undefined, not empty. So
+`` $x.get(`my.module:Named#name`) == null `` is not `true` for a denied `name`, and neither are
+`isEmpty()` or a negation; `and` / `or` evaluate from left to right and stop as soon as the result
+is known, so a denied operand that is not reached does no harm.
+
+| Where the denied read happens | Result |
+|---|---|
+| predicate of `filter` | the element is dropped |
+| function of `map`, `flatMap`, key function of `groupBy`, key or value function of `indexBy` | the element is dropped |
+| mapping function of `groupBy` (applied to a whole group) | not caught, the abort propagates |
+| attribute access on a list (`` $list.get(`my.module:Named#name`) ``) | the element is dropped |
+| `try(...)` | its catch function is called with the message |
+| `{...}` part of an HTML template | the placeholder `*****` |
+| `foreach`, `set`, `new`, other side effects | not caught, the abort propagates |
+
+Where the script does not catch the abort, the engine reacts by the use of the script: a display
+(label, tooltip, template text, a script column of a table of a view) shows `*****`, a script column
+of a table of the classic user interface shows an empty cell; a channel of a view (the `init` of a
+`<channel>`, the `expr` of a `<derived-channel>`) holds no value; the rows of a table or list, the
+options of a select and the children of a tree node of a view are empty; a condition
+(executability, visibility, `accept`, ...) takes the restrictive outcome (not executable, hidden,
+`false`); an operation is aborted and its changes are rolled back. For a command started in the
+user interface, the user sees the message above; a REST request (OpenAPI server) is answered with
+status 403 and the message. A part of a view whose building is aborted nevertheless shows the
+message in place of its contents. Scripts that represent or identify an object are computed without
+the rights of the user and never abort: the label, icon and color the model computes for an object
+(`LabelProviderByExpression`, `IconProviderByExpression`, `ColorByExpression`, and a script
+implementing `LabelProvider`, `IconProvider` or `ValueColorProvider` directly), the name, label,
+heading role and heading class of a dynamic column of a view, and the personalization key of a
+dashboard. Scripts that style a row, a cell or an element of a view by its data - `cell-class`,
+`cell-role`, `row-class` and `row-role` of a table, `css-class` and `role` of a displayed object,
+`CellClassProviderByExpression` - are part of the display of that data and run with the rights of
+the user, like the cell value and its tooltip: a cell colored red because a budget is exceeded would
+otherwise reveal the budget to a user who may not read it. Where such a script reads a denied value,
+the row or cell gets no class or role. A script that should treat a denied attribute as empty checks the right
+explicitly: `` if($x.canReadAttribute(`my.module:Named#name`), $x.get(`my.module:Named#name`), null) ``.
+
+Java code executing a secured script through a `QueryExecutor` receives the abort as the
+`RuntimeException` `ReadDenied` (module `tl-model-search`): a display catches it and shows
+`*****`, a condition catches it and answers `false`, any other caller lets it propagate to the
+central error handling. A secured filter on a value attribute of the filtered object is still
+compiled into the database query; every database hit is evaluated in memory once more, so the
+result equals that of the interpreted evaluation.
 
 ### Discover attributes: what `Discover` makes readable
 
@@ -1209,7 +1301,7 @@ hooks, so that role rules contributed for data a startup hook creates are taken 
 | Finding | Meaning | Fix |
 |---|---|---|
 | no role source | neither a role rule nor a role parent rule applies and the type has no access parent, so no user can hold a role and every access is denied (direct assignments do not count as a definition); for a composition part, the message names the compositions holding it | access parent (`<container/>` for a composition part), role parent rule, role rule, or mark internal |
-| no read grant | no role is granted `Read` on the type (after module and inherited grants), so its objects are inaccessible to every user | grant on the type or its module, or mark internal |
+| no read grant | no role is granted `Read` on the type (after module and inherited grants) or an operation on a singleton of the type, so its objects are inaccessible to every user | grant on the type, its module or its singleton, or mark internal |
 | dead grant | an operation is granted to roles that no rule can deliver where the operation is checked; the grant never takes effect. `Create` is checked on the context the caller passes (`isAllowedCreate(person, type, context)`, the security root without context). As the context is not known statically, a role counts when it can be delivered on one of the plausible contexts or their role parents: the security root; a container, i.e. a concrete class whose composition - as in effect on that class, a narrowing override included - holds the type or one of its generalizations; a type the created type references (the targets of its references in effect, inverse references included, and their specializations; computed references and its own compositions left out). Every other operation is checked on the type or its role parents | add a rule delivering the role there, or grant a role delivered there |
 | shadowed rules | the type has a configured access parent, but role rules or role parent rules apply to it; they have no effect | delete the rules, or drop the access parent |
 | ignored grant | an operation is granted on the type (by the type or a generalization; a grant of a module entry only is not reported), but the access parent decides it alone; the grant has no effect | name the object itself as candidate (`<any-of><self/>...</any-of>`), or revoke the grant |

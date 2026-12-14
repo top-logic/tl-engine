@@ -5,19 +5,22 @@
  */
 package com.top_logic.layout.react.chartjs;
 
-import java.util.Arrays;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.layout.view.channel.InputFunction;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommands;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -46,16 +49,16 @@ public class ReactChartJsControl extends ReactControl {
 
 	private static final String TOOLTIP_CONTENT = "tooltipContent";
 
-	private final QueryExecutor _dataFun;
+	private final InputFunction _dataFun;
 
 	private final Map<String, ClickHandlerConfig> _handlers;
 
-	private final Map<String, QueryExecutor> _tooltips;
+	private final Map<String, ItemFunction> _tooltips;
 
 	private final ResKey _noDataMessage;
 
 	/** The values of the inputs the chart was last evaluated with. */
-	private Object[] _inputValues = new Object[0];
+	private InputValues _inputValues = InputValues.NONE;
 
 	/** Atomic snapshot of per-render metadata, handler and tooltip references. */
 	private volatile ChartDataSnapshot _snapshot = ChartDataSnapshot.EMPTY;
@@ -98,10 +101,10 @@ public class ReactChartJsControl extends ReactControl {
 	 * @param initialInputValues
 	 *        The initial input channel values to evaluate the data function with.
 	 */
-	public ReactChartJsControl(ReactContext context, QueryExecutor dataFun,
-			Map<String, ClickHandlerConfig> handlers, Map<String, QueryExecutor> tooltips,
+	public ReactChartJsControl(ReactContext context, InputFunction dataFun,
+			Map<String, ClickHandlerConfig> handlers, Map<String, ItemFunction> tooltips,
 			boolean zoomEnabled, String cssClass, ResKey noDataMessage,
-			Object[] initialInputValues) {
+			InputValues initialInputValues) {
 		super(context, null, "TLChart");
 
 		_dataFun = dataFun;
@@ -122,14 +125,14 @@ public class ReactChartJsControl extends ReactControl {
 	 * Called when input channels change.
 	 * </p>
 	 */
-	public void updateChartData(Object[] inputValues) {
+	public void updateChartData(InputValues inputValues) {
 		evaluateAndSetChartData(inputValues);
 	}
 
-	private void evaluateAndSetChartData(Object[] inputValues) {
+	private void evaluateAndSetChartData(InputValues inputValues) {
 		_inputValues = inputValues;
 		try {
-			Object rawConfig = _dataFun.execute(inputValues);
+			Object rawConfig = _dataFun.compute(inputValues);
 
 			ChartConfigExtractor extractor =
 				new ChartConfigExtractor(_handlers, _tooltips.keySet());
@@ -198,6 +201,11 @@ public class ReactChartJsControl extends ReactControl {
 	/**
 	 * Handles tooltip requests from the React component.
 	 *
+	 * <p>
+	 * Where the tooltip script reads a value the user must not read ({@link ReadDenied}), the
+	 * tooltip is the {@link MaskedValues#placeholder()}.
+	 * </p>
+	 *
 	 * @param arguments
 	 *        Contains {@code datasetIndex} (int) and {@code index} (int).
 	 */
@@ -216,16 +224,15 @@ public class ReactChartJsControl extends ReactControl {
 			return;
 		}
 
-		QueryExecutor tooltipExpr = _tooltips.get(tooltipName);
+		ItemFunction tooltipExpr = _tooltips.get(tooltipName);
 		if (tooltipExpr == null) {
 			return;
 		}
 
 		Object targetObject = resolveMetadata(snapshot, datasetIndex, index);
 
-		Object[] values = Arrays.copyOf(_inputValues, _inputValues.length + 1);
-		values[_inputValues.length] = targetObject;
-		Object html = tooltipExpr.execute(values);
+		Object html =
+			ReadDenied.orElseGet(() -> tooltipExpr.apply(_inputValues, targetObject), MaskedValues::placeholder);
 		if (html != null) {
 			putState(TOOLTIP_CONTENT, Map.of(
 				"html", html.toString(),

@@ -363,7 +363,7 @@ public class TestUnitHiding extends AbstractModelAccessTest {
 
 	private static UnitVisibility isProject() throws ConfigurationException {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestUnitHiding.class);
-		UnitVisibility result = UnitVisibility.create((VisibilityCondition) parse(context,
+		UnitVisibility result = UnitVisibility.create(context, (VisibilityCondition) parse(context,
 			WithVisibility.VISIBILITY, VisibilityCondition.class,
 			"<visibility inputs='object' expr='$object.instanceOf(`" + qualified(PROJECT) + "`)'/>"));
 		context.checkErrors();

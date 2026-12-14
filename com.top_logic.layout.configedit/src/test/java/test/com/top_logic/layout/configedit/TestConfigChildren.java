@@ -117,6 +117,18 @@ public class TestConfigChildren extends TestCase {
 		void setId(String value);
 	}
 
+	/**
+	 * A configuration keeping a {@link Container} that need not be set.
+	 */
+	public interface Holder extends ConfigurationItem {
+
+		/** Property name for {@link #getContainer()}. */
+		String CONTAINER = "container";
+
+		@Name(CONTAINER)
+		Container getContainer();
+	}
+
 	private Container _container;
 
 	private ConfigChildren _list;
@@ -358,6 +370,33 @@ public class TestConfigChildren extends TestCase {
 		assertEquals("named", named.getId());
 		assertEquals("", emptyKey.getId());
 		assertEquals(List.of(anonymous, named, emptyKey), container.getOptionallyKeyed());
+	}
+
+	/**
+	 * The elements of the configuration another one keeps are edited without that configuration
+	 * being set: the first element added creates it, of the declared type, and later accessors
+	 * edit the created one.
+	 */
+	public void testNestedCreatesContainerWithFirstElement() {
+		Holder holder = TypedConfiguration.newConfigItem(Holder.class);
+		PropertyDescriptor containerProperty = holder.descriptor().getProperty(Holder.CONTAINER);
+		ConfigChildren nested = ConfigChildren.createNested(holder, containerProperty, Container.ITEMS);
+		assertNotNull(nested);
+		assertNull("Nothing is created before an element is added.", holder.getContainer());
+		assertEquals(List.of(), nested.elements());
+
+		Item first = item("first");
+		assertTrue(nested.add(first));
+		assertNotNull("The container is created with the first element.", holder.getContainer());
+		assertSame(Container.class, holder.getContainer().descriptor().getConfigurationInterface());
+		assertEquals(List.of(first), holder.getContainer().getItems());
+
+		ConfigChildren again = ConfigChildren.createNested(holder, containerProperty, Container.ITEMS);
+		Item second = item("second");
+		assertTrue(again.add(second));
+		assertEquals(List.of(first, second), holder.getContainer().getItems());
+		assertNull("A property of another kind is not edited.",
+			ConfigChildren.createNested(holder, containerProperty, Container.LABEL));
 	}
 
 	/**

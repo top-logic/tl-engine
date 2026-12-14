@@ -7,6 +7,7 @@ package com.top_logic.layout.configedit;
 
 import java.lang.annotation.Annotation;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 
@@ -19,11 +20,17 @@ import com.top_logic.layout.react.control.ReactControl;
  * is registered for its annotation type in the configuration of the {@link ConfigControlService}.
  * </p>
  *
+ * <p>
+ * The interface is implemented in Java only: its result is a control, which a script cannot
+ * create.
+ * </p>
+ *
  * @param <A>
  *        The annotation type this provider is registered for.
  *
  * @see ConfigControlService.Config#getAnnotationControls()
  */
+@NoScriptImplementation
 public interface ConfigAnnotationControlProvider<A extends Annotation> {
 
 	/**

@@ -38,7 +38,6 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.form.values.edit.DefaultValueModel;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -50,7 +49,6 @@ import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.command.ViewExecutabilityRules;
 import com.top_logic.layout.view.command.ViewUploadCommandModel;
-import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
@@ -171,8 +169,7 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 				+ "<executability><disabled-if expr='$ticket == null'/></executability>"
 				+ "</upload-command>");
 		assertEquals(List.of("ticket"),
-			ScriptContextVariablesResolver.resolve(new DefaultValueModel(config.getExecutability().get(0),
-				config.getExecutability().get(0).descriptor().getProperty(DisabledIf.Config.EXPR))));
+			TestExecutabilityArguments.editorVariables(config.getExecutability().get(0), DisabledIf.Config.EXPR));
 
 		assertRuleError("<upload-command inputs='" + SELECTION + "'>"
 			+ "<executability><disabled-if expr='$" + UploadCommand.FILE_ARGUMENT + " == null'/></executability>"

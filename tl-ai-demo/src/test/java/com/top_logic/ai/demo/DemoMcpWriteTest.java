@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
@@ -174,16 +175,33 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 	/**
 	 * The tool access policy as the demo's regular configuration file declares it, on top of the
 	 * service declaration of {@code tl-ai-core}.
-	 *
-	 * <p>
-	 * Only the {@link AiToolAccessService} element of the file is read: its other service entries
-	 * extend declarations of other modules and cannot be read on their own.
-	 * </p>
 	 */
 	private static ToolAccessPolicy regularPolicy() throws Exception {
-		String base = application("<config service-class=\"" + AiToolAccessService.class.getName() + "\">"
-			+ "<instance class=\"" + AiToolAccessService.class.getName() + "\"/></config>");
-		String demo = application(policyElement());
+		return (ToolAccessPolicy) serviceConfig(DEMO_CONFIG, AiToolAccessService.class, UnaryOperator.identity());
+	}
+
+	/**
+	 * The configuration of the given service as the given configuration file of the demo declares it,
+	 * on top of an empty declaration of the service.
+	 *
+	 * <p>
+	 * Only the element of the service is read: the other service entries of the file extend
+	 * declarations of other modules and cannot be read on their own.
+	 * </p>
+	 *
+	 * @param resource
+	 *        The configuration file, e.g. {@link #DEMO_CONFIG}.
+	 * @param service
+	 *        The service whose configuration is read.
+	 * @param edit
+	 *        Changes the element of the service, as XML text, before it is read, e.g. to replace an
+	 *        alias the test defines no value for.
+	 */
+	static ConfigurationItem serviceConfig(String resource, Class<?> service, UnaryOperator<String> edit)
+			throws Exception {
+		String base = application("<config service-class=\"" + service.getName() + "\">"
+			+ "<instance class=\"" + service.getName() + "\"/></config>");
+		String demo = application(edit.apply(serviceElement(resource, service)));
 		ConfigurationReader reader = new ConfigurationReader(
 			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
 			Collections.singletonMap("application",
@@ -191,13 +209,13 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 		reader.setSources(new ArrayList<>(List.of(CharacterContents.newContent(base),
 			CharacterContents.newContent(demo))));
 		ApplicationConfig.Config application = (ApplicationConfig.Config) reader.read();
-		return (ToolAccessPolicy) application.getServices().get(AiToolAccessService.class).getInstance();
+		return application.getServices().get(service).getInstance();
 	}
 
-	/** The {@link AiToolAccessService} element of {@link #DEMO_CONFIG}, as XML text. */
-	private static String policyElement() throws Exception {
+	/** The element of the given service in the given configuration file, as XML text. */
+	private static String serviceElement(String resource, Class<?> service) throws Exception {
 		Document document;
-		try (InputStream in = FileManager.getInstance().getData(DEMO_CONFIG).getStream()) {
+		try (InputStream in = FileManager.getInstance().getData(resource).getStream()) {
 			DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
 			factory.setNamespaceAware(true);
 			document = factory.newDocumentBuilder().parse(in);
@@ -205,7 +223,7 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 		NodeList configs = document.getElementsByTagName("config");
 		for (int n = 0; n < configs.getLength(); n++) {
 			Element config = (Element) configs.item(n);
-			if (AiToolAccessService.class.getName().equals(config.getAttribute("service-class"))) {
+			if (service.getName().equals(config.getAttribute("service-class"))) {
 				StringWriter out = new StringWriter();
 				Transformer transformer = TransformerFactory.newInstance().newTransformer();
 				transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
@@ -213,7 +231,7 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 				return out.toString();
 			}
 		}
-		throw new AssertionError(DEMO_CONFIG + " declares no " + AiToolAccessService.class.getName() + ".");
+		throw new AssertionError(resource + " declares no " + service.getName() + ".");
 	}
 
 	private static String application(String services) {

@@ -123,6 +123,25 @@ public class TestReactRenderedTextControl extends TestCase {
 			state.get(ReactHtmlControl.HTML) == null ? "" : state.get(ReactHtmlControl.HTML));
 	}
 
+	/**
+	 * HTML computed for the object the value belongs to follows that object, whether the display
+	 * is built before or after the object changes.
+	 */
+	public void testDisplayFollowsTheOwner() {
+		AbstractFieldModel model = new AbstractFieldModel("text");
+		ReactContext context = createContext();
+		ReactRenderedTextControl control = ReactRenderedTextControl.displayingHtmlOf(context, model,
+			() -> new ReactTextInputControl(context, model), "first", (owner, value) -> "<p>" + owner + "</p>");
+
+		// The display is built only when it is shown: it takes the object given meanwhile.
+		control.ownerChanged("second");
+		model.setEditable(false);
+		assertEquals("<p>second</p>", display(control).get(ReactHtmlControl.HTML));
+
+		control.ownerChanged("third");
+		assertEquals("<p>third</p>", display(control).get(ReactHtmlControl.HTML));
+	}
+
 	private static Map<String, Object> display(ReactRenderedTextControl control) {
 		return control.getDisplay().scriptingScalarState();
 	}

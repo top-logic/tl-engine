@@ -189,8 +189,13 @@ export function useThemeDefaults(config: any): any {
 
       data.datasets = data.datasets.map((ds: any, i: number) => {
         const result = { ...ds };
+        const type = ds.type ?? merged.type;
+        // The seam between the segments, also where the server fills them: Chart.js draws it with `borderColor`
+        // (`borderWidth` 2 by default), white without one.
+        if (PIE_TYPES.includes(type) && !result.borderColor && layerColor !== undefined) {
+          result.borderColor = layerColor;
+        }
         if (!result.backgroundColor) {
-          const type = ds.type ?? merged.type;
           if (PIE_TYPES.includes(type)) {
             // Pie/doughnut/polarArea: one color per data point.
             const dataLen = Array.isArray(result.data) ? result.data.length : 0;
@@ -198,10 +203,6 @@ export function useThemeDefaults(config: any): any {
             // No colour at all for a point (no neutral colour either): the dataset is left alone, no array holds a gap.
             if (points.some(color => color === undefined)) return result;
             result.backgroundColor = points;
-            // The seam between the segments: Chart.js draws it with `borderColor` (`borderWidth` 2 by default).
-            if (!result.borderColor && layerColor !== undefined) {
-              result.borderColor = layerColor;
-            }
           } else {
             // Bar/line/etc.: one color per dataset.
             const color = categoryColor(i);

@@ -6,14 +6,18 @@
 package com.top_logic.basic.config.script;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.ServiceLoader;
+import java.util.Set;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.ConfigBuilder;
+import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -21,6 +25,9 @@ import com.top_logic.basic.config.DefaultConfigConstructorScheme;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyDescriptorImpl;
+import com.top_logic.basic.config.PropertyKind;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.reflect.JavaTypeUtil;
 
 /**
  * Access to the {@link ScriptImplementationProvider} and to the decisions the configuration
@@ -135,6 +142,184 @@ public final class ScriptImplementations {
 	}
 
 	/**
+	 * Whether the given property accepts a {@link MethodReference} as value.
+	 *
+	 * <p>
+	 * This is the case for a property whose values (or entries) are plain
+	 * {@link PolymorphicConfiguration}s of a functional interface, or instances created from them,
+	 * whether or not there is a {@link #getProvider() provider} and whether or not the property
+	 * {@link #acceptsScript(PropertyDescriptor) accepts scripts}.
+	 * </p>
+	 *
+	 * @param property
+	 *        The property to check, may be <code>null</code>.
+	 * @return Whether a static method can be configured as implementation of the given property.
+	 */
+	public static boolean acceptsMethodReference(PropertyDescriptor property) {
+		return property instanceof PropertyDescriptorImpl
+			&& ((PropertyDescriptorImpl) property).acceptsMethodReference();
+	}
+
+	/**
+	 * Reports a {@link MethodReference#isReference(CharSequence) method reference} configured for a
+	 * property that accepts none.
+	 *
+	 * @param property
+	 *        The property whose value is read.
+	 * @param text
+	 *        The configured text.
+	 * @throws ConfigurationException
+	 *         If the given text is a method reference and the given property does not
+	 *         {@link #acceptsMethodReference(PropertyDescriptor) accept method references}.
+	 */
+	public static void checkMethodReferenceAccepted(PropertyDescriptor property, CharSequence text)
+			throws ConfigurationException {
+		if (MethodReference.isReference(text) && !acceptsMethodReference(property)) {
+			String reference = text.toString().trim();
+			throw new ConfigurationException(I18NConstants.ERROR_NO_METHOD_REFERENCE_ACCEPTED__PROPERTY_REFERENCE
+				.fill(property.getPropertyName(), reference), property.getPropertyName(), reference);
+		}
+	}
+
+	/**
+	 * Whether the implementation of the given property is chosen among Java implementation classes
+	 * and other kinds of implementations (a script, a {@link MethodReference}).
+	 *
+	 * @param property
+	 *        The property to check, may be <code>null</code>.
+	 * @return Whether the property {@link #acceptsScript(PropertyDescriptor) accepts scripts} or
+	 *         {@link #acceptsMethodReference(PropertyDescriptor) method references}.
+	 */
+	public static boolean hasImplementationChoice(PropertyDescriptor property) {
+		return acceptsScript(property) || acceptsMethodReference(property);
+	}
+
+	/**
+	 * The interface implemented by a value of the given property, with the type arguments the
+	 * property gives.
+	 *
+	 * @param property
+	 *        A property whose values are polymorphic configurations of an interface, or instances
+	 *        created from them.
+	 * @return The {@link ConfigUtil#getGenericInstanceType(PropertyDescriptor) generic instance
+	 *         type} of the property (the type argument of {@link PolymorphicConfiguration} in the
+	 *         generic type of the property or of its entries, or the generic type of an
+	 *         instance-valued property), without wildcard and type variables, see
+	 *         {@link WithImplementedType#getImplementedType()}.
+	 */
+	public static Type getImplementedType(PropertyDescriptor property) {
+		Type type = JavaTypeUtil.upperBound(ConfigUtil.getGenericInstanceType(property));
+		type = JavaTypeUtil.eraseTypeVariables(type);
+		if (!JavaTypeUtil.getRawClass(type).isInterface()) {
+			return property.getInstanceType();
+		}
+		return type;
+	}
+
+	/**
+	 * Whether the given interface may be implemented by a script.
+	 *
+	 * @param type
+	 *        The interface to check.
+	 * @return <code>false</code>, if the given interface or one of its super interfaces is
+	 *         annotated {@link NoScriptImplementation}.
+	 */
+	public static boolean isScriptImplementable(Class<?> type) {
+		return getScriptExclusion(type) == null;
+	}
+
+	/**
+	 * The interface that excludes the given interface from being implemented by a script.
+	 *
+	 * @param type
+	 *        The interface to check.
+	 * @return The given interface or the super interface of it that is annotated
+	 *         {@link NoScriptImplementation}, <code>null</code> if there is none.
+	 */
+	public static Class<?> getScriptExclusion(Class<?> type) {
+		if (type.isAnnotationPresent(NoScriptImplementation.class)) {
+			return type;
+		}
+		for (Class<?> superInterface : type.getInterfaces()) {
+			Class<?> exclusion = getScriptExclusion(superInterface);
+			if (exclusion != null) {
+				return exclusion;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The explanation to add to the error reported for a value of the given property that is no
+	 * valid Java implementation, if a script is not an option for the property.
+	 *
+	 * @param property
+	 *        The property whose value is read, may be <code>null</code>.
+	 * @return The explanation, <code>null</code> if neither the property nor its interface is
+	 *         excluded from being implemented by a script. It names a static method as the other
+	 *         Java implementation, if the property
+	 *         {@link #acceptsMethodReference(PropertyDescriptor) accepts method references}.
+	 *
+	 * @see NoScriptImplementation
+	 */
+	public static String getScriptExclusionHint(PropertyDescriptor property) {
+		if (property == null) {
+			return null;
+		}
+		Class<?> instanceType = property.getInstanceType();
+		if (instanceType == null || !instanceType.isInterface()) {
+			return null;
+		}
+		StringBuilder result = new StringBuilder();
+		result.append("Property '");
+		result.append(property.getPropertyName());
+		result.append("' accepts no script, only an implementation class");
+		if (acceptsMethodReference(property)) {
+			result.append(" or a static method");
+		}
+		if (property.getAnnotation(NoScriptImplementation.class) != null) {
+			return result.toString();
+		}
+		Class<?> exclusion = getScriptExclusion(instanceType);
+		if (exclusion == null) {
+			return null;
+		}
+		result.append(": the interface '");
+		result.append(instanceType.getName());
+		result.append("' cannot be implemented by a script");
+		if (exclusion != instanceType) {
+			result.append(" (it extends '");
+			result.append(exclusion.getName());
+			result.append("')");
+		}
+		return result.toString();
+	}
+
+	/**
+	 * The configuration type of a single value of the given property.
+	 *
+	 * <p>
+	 * A script configuration for the given property must be an instance of this type: the
+	 * {@link PropertyDescriptor#getType() type} of a {@link PropertyKind#ITEM} property, the
+	 * {@link PropertyDescriptor#getElementType() element type} of a {@link PropertyKind#LIST} or
+	 * {@link PropertyKind#ARRAY} property, and {@link PolymorphicConfiguration} for a property
+	 * whose values are {@link PropertyDescriptor#isInstanceValued() instances}, since those are
+	 * created from a {@link PolymorphicConfiguration}.
+	 * </p>
+	 *
+	 * @param property
+	 *        A property whose values are polymorphic configurations or instances created from
+	 *        them.
+	 * @return The configuration type of a value of the property.
+	 */
+	public static Class<?> getValueConfigType(PropertyDescriptor property) {
+		if (property.isInstanceValued()) {
+			return PolymorphicConfiguration.class;
+		}
+		return property.getElementType();
+	}
+
+	/**
 	 * Creates the builder for a script implementation of the given property configured in element
 	 * form, i.e. by an element (or JSON object) without implementation class.
 	 *
@@ -167,6 +352,94 @@ public final class ScriptImplementations {
 			return null;
 		}
 		return getProvider().createScriptBuilder(property);
+	}
+
+	/**
+	 * Creates the builder for a {@link MethodReference} of the given property configured in element
+	 * form, i.e. by an element (or JSON object) without implementation class that gives a
+	 * {@link MethodReference.Config#METHOD method}.
+	 *
+	 * @param property
+	 *        The property whose value is read, may be <code>null</code>.
+	 * @param defaultDescriptor
+	 *        The descriptor that an element without implementation class is read into, if it is
+	 *        neither a script implementation nor a method reference.
+	 * @return The builder of the method reference, or <code>null</code>, if the given property does
+	 *         not {@link #acceptsMethodReference(PropertyDescriptor) accept method references}, or
+	 *         the configuration such an element is read into otherwise (the
+	 *         {@link #createScriptBuilder(PropertyDescriptor, ConfigurationDescriptor) script
+	 *         configuration} or the configuration of the default implementation class) has a
+	 *         property {@link MethodReference.Config#METHOD} itself.
+	 */
+	public static ConfigBuilder createMethodBuilder(PropertyDescriptor property,
+			ConfigurationDescriptor defaultDescriptor) {
+		if (!acceptsMethodReference(property)) {
+			return null;
+		}
+		try {
+			ConfigBuilder scriptBuilder = createScriptBuilder(property, defaultDescriptor);
+			ConfigurationDescriptor other =
+				scriptBuilder != null ? scriptBuilder.descriptor() : defaultImplementationDescriptor(defaultDescriptor);
+			if (other.getProperty(MethodReference.Config.METHOD) != null) {
+				return null;
+			}
+		} catch (ConfigurationException ex) {
+			// Neither a script nor a default implementation is an option.
+		}
+		return MethodReference.newBuilder(getImplementedType(property));
+	}
+
+	/**
+	 * The descriptor an element without implementation class is read into, see
+	 * {@link #createMethodBuilder(PropertyDescriptor, ConfigurationDescriptor)}.
+	 */
+	private static ConfigurationDescriptor defaultImplementationDescriptor(ConfigurationDescriptor defaultDescriptor)
+			throws ConfigurationException {
+		PropertyDescriptor classProperty =
+			defaultDescriptor.getProperty(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME);
+		Class<?> implementationClass = classProperty == null ? null : (Class<?>) classProperty.getDefaultValue();
+		if (implementationClass == null) {
+			return defaultDescriptor;
+		}
+		Class<?> configInterface =
+			DefaultConfigConstructorScheme.getFactory(implementationClass).getConfigurationInterface();
+		if (configInterface.isAssignableFrom(defaultDescriptor.getConfigurationInterface())) {
+			return defaultDescriptor;
+		}
+		return TypedConfiguration.getConfigurationDescriptor(configInterface);
+	}
+
+	/**
+	 * Creates a new {@link MethodReference} for the given property, as starting point for editing.
+	 *
+	 * @param property
+	 *        The property to create a value for, may be <code>null</code>.
+	 * @return The configuration without reference, or <code>null</code>, if the given property does
+	 *         not {@link #acceptsMethodReference(PropertyDescriptor) accept method references}.
+	 */
+	public static MethodReference.Config<?> createMethodConfig(PropertyDescriptor property) {
+		if (!acceptsMethodReference(property)) {
+			return null;
+		}
+		return MethodReference.newConfig(getImplementedType(property), null);
+	}
+
+	/**
+	 * Whether the given value is a {@link MethodReference} that is fully described by its
+	 * {@link MethodReference.Config#getMethod() reference} when configured for the given property.
+	 *
+	 * @param property
+	 *        The property holding the value.
+	 * @param value
+	 *        A value of the property.
+	 * @return Whether the given value is the configuration that reading its reference in text form
+	 *         for the given property creates.
+	 */
+	public static boolean isMethodReference(PropertyDescriptor property, Object value) {
+		return acceptsMethodReference(property) && value instanceof MethodReference.Config<?> config
+			&& config.descriptor().getConfigurationInterface() == MethodReference.Config.class
+			&& config.getImplementationClass() == MethodReference.class
+			&& getImplementedType(property).equals(config.getImplementedType());
 	}
 
 	/**
@@ -231,30 +504,68 @@ public final class ScriptImplementations {
 	 * @return Whether the type of the given value is implied by the property.
 	 */
 	public static boolean isImpliedScriptElement(PropertyDescriptor property, ConfigurationItem value) {
-		if (!(value instanceof PolymorphicConfiguration<?>) || !acceptsScript(property)) {
-			return false;
+		return getImpliedScriptProperties(property, value) != null;
+	}
+
+	/**
+	 * The properties of the given value of the given property that are not written, because the
+	 * reader derives their values from the property.
+	 *
+	 * @param property
+	 *        The property whose value is written.
+	 * @param value
+	 *        The value to write.
+	 * @return The names of the properties the
+	 *         {@link #createScriptBuilder(PropertyDescriptor, ConfigurationDescriptor) script
+	 *         builder} of the property sets. <code>null</code>, if the type of the given value is
+	 *         not {@link #isImpliedScriptElement(PropertyDescriptor, ConfigurationItem) implied by
+	 *         the property}.
+	 */
+	public static Set<String> getImpliedScriptProperties(PropertyDescriptor property, ConfigurationItem value) {
+		if (!(value instanceof PolymorphicConfiguration<?>)) {
+			return null;
+		}
+		if (value instanceof MethodReference.Config<?>) {
+			return impliedProperties(createMethodBuilder(property, property.getDefaultDescriptor()), value);
+		}
+		if (!acceptsScript(property)) {
+			return null;
 		}
 		ConfigBuilder builder;
 		try {
 			builder = createScriptBuilder(property, property.getDefaultDescriptor());
 		} catch (ConfigurationException ex) {
-			return false;
+			return null;
 		}
+		return impliedProperties(builder, value);
+	}
+
+	/**
+	 * The properties the given builder sets, if the given value has the type and the values of the
+	 * builder, <code>null</code> otherwise.
+	 */
+	private static Set<String> impliedProperties(ConfigBuilder builder, ConfigurationItem value) {
 		if (builder == null) {
-			return false;
+			return null;
 		}
 		ConfigurationDescriptor descriptor = value.descriptor();
 		if (builder.descriptor() != descriptor) {
-			return false;
+			return null;
 		}
+		Set<String> result = new HashSet<>();
 		for (PropertyDescriptor builderProperty : descriptor.getProperties()) {
-			if (builder.valueSet(builderProperty)
-				&& !Objects.equals(builder.value(builderProperty), value.value(builderProperty))) {
-				return false;
+			if (builder.valueSet(builderProperty)) {
+				if (!Objects.equals(builder.value(builderProperty), value.value(builderProperty))) {
+					return null;
+				}
+				result.add(builderProperty.getPropertyName());
 			}
 		}
 		PropertyDescriptor classProperty = descriptor.getProperty(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME);
-		return Objects.equals(value.value(classProperty), classProperty.getDefaultValue());
+		if (!Objects.equals(value.value(classProperty), classProperty.getDefaultValue())) {
+			return null;
+		}
+		return result;
 	}
 
 	/**
@@ -264,8 +575,9 @@ public final class ScriptImplementations {
 	 * A class name consists of at least two Java identifiers separated by dots, the last of them
 	 * possibly naming a nested class with <code>$</code>, e.g. <code>a.b.C</code> or
 	 * <code>a.b.C$D</code>. A segment does not start with <code>$</code>. Surrounding white space
-	 * is ignored. All other texts of a property that {@link #acceptsScript(PropertyDescriptor)
-	 * accepts scripts} are script sources.
+	 * is ignored. A class name followed by <code>#</code> and a method name is a
+	 * {@link MethodReference#isReference(CharSequence) method reference}. All other texts of a
+	 * property that {@link #acceptsScript(PropertyDescriptor) accepts scripts} are script sources.
 	 * </p>
 	 *
 	 * @param text

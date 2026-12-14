@@ -8,6 +8,7 @@ package test.com.top_logic.basic.format.configured;
 import static com.top_logic.basic.StringServices.*;
 import static com.top_logic.basic.util.RegExpUtil.*;
 
+import java.lang.ref.WeakReference;
 import java.text.DateFormat;
 import java.text.Format;
 import java.text.NumberFormat;
@@ -17,6 +18,9 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
 
@@ -572,6 +576,47 @@ public class TestFormatter extends BasicTestCase {
             }
         });
     }
+
+	/**
+	 * The shutdown of the {@link FormatterService} drops the {@link Formatter} of a thread that
+	 * used it and lives on, so that the thread keeps no object of the application alive.
+	 */
+	public void testShutdownDropsFormatterOfLivingThread() throws Exception {
+		CountDownLatch release = new CountDownLatch(1);
+		AtomicReference<WeakReference<Formatter>> used = new AtomicReference<>();
+		CountDownLatch ready = new CountDownLatch(1);
+		Thread worker = new Thread(() -> {
+			used.set(new WeakReference<>(FormatterService.getFormatter(_timeZone, Locale.GERMAN)));
+			ready.countDown();
+			try {
+				release.await();
+			} catch (InterruptedException ex) {
+				// End.
+			}
+		}, "TestFormatter-worker");
+		worker.start();
+		try {
+			assertTrue("The worker did not use a formatter.", ready.await(10, TimeUnit.SECONDS));
+			WeakReference<Formatter> formatter = used.get();
+			assertNotNull(formatter.get());
+
+			ModuleUtil.INSTANCE.shutDown(FormatterService.Module.INSTANCE);
+
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+			while (formatter.get() != null && System.nanoTime() - deadline < 0) {
+				System.gc();
+				Thread.sleep(20);
+			}
+			assertNull("The formatter of a living thread is still referenced after the shutdown.", formatter.get());
+			assertTrue(worker.isAlive());
+		} finally {
+			release.countDown();
+			worker.join(TimeUnit.SECONDS.toMillis(10));
+			if (!FormatterService.Module.INSTANCE.isActive()) {
+				ModuleUtil.INSTANCE.startUp(FormatterService.Module.INSTANCE);
+			}
+		}
+	}
 
 	protected Formatter getHTMLFormatterGerman() {
 		return FormatterService.getFormatter(Locale.GERMAN);

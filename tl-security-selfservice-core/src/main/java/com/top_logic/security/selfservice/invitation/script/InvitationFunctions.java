@@ -9,6 +9,7 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
@@ -41,6 +42,9 @@ public class InvitationFunctions extends TLScriptFunctions {
 
 	/** Name of the TL-Script function {@link #resend(Invitation, boolean)}. */
 	public static final String RESEND = PREFIX + "Resend";
+
+	/** Name of the TL-Script function {@link #existingAccount(String, boolean)}. */
+	public static final String EXISTING_ACCOUNT = PREFIX + "ExistingAccount";
 
 	/**
 	 * Gives an open or expired invitation a new link and a new expiry date, without sending it.
@@ -141,15 +145,23 @@ public class InvitationFunctions extends TLScriptFunctions {
 	 * is not its e-mail address.
 	 * </p>
 	 *
+	 * <p>
+	 * In a script evaluated with the access rights of the current user, the function answers only an
+	 * account the user may see, <code>null</code> otherwise. The constraint of the e-mail address of
+	 * an invitation is evaluated without access checks, so it detects every taken address.
+	 * </p>
+	 *
 	 * @param email
 	 *        The address to check.
+	 * @param usesSecurity
+	 *        Whether the call is evaluated with the access rights of the current user.
 	 * @return The account that has taken the address; <code>null</code> if the address is free.
 	 *
 	 * @implNote Calls {@link InvitationModule#existingAccount(String)}.
 	 */
 	@Label("Account of an e-mail address")
 	@SideEffectFree
-	public static Person existingAccount(String email) {
-		return InvitationModule.existingAccount(email);
+	public static Person existingAccount(String email, @UsesSecurity boolean usesSecurity) {
+		return (Person) SearchExpression.discoverable(InvitationModule.existingAccount(email), usesSecurity);
 	}
 }

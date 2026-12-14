@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.form;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
 import java.text.Format;
 import java.text.NumberFormat;
 import java.util.List;
@@ -25,6 +27,7 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.type.PrimitiveTypeUtil;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.NumberDisplay;
@@ -37,17 +40,14 @@ import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.NamedInputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.model.annotate.TLTypeKind;
 import com.top_logic.model.annotate.TargetType;
 import com.top_logic.model.annotate.ui.FormatBase;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * {@link ReactFieldControlProvider} for integer and floating-point attributes.
@@ -144,8 +144,7 @@ public class NumberInputControlProvider implements ReactFieldControlProvider {
 		 */
 		@Name(MIN)
 		@MandatoryIf(other = @Ref(DISPLAY), value = NumberDisplay.SLIDER_NAME)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getMin();
+		PolymorphicConfiguration<? extends InputFunction> getMin();
 
 		/**
 		 * The largest value a slider can set, which it must be given.
@@ -158,8 +157,7 @@ public class NumberInputControlProvider implements ReactFieldControlProvider {
 		 */
 		@Name(MAX)
 		@MandatoryIf(other = @Ref(DISPLAY), value = NumberDisplay.SLIDER_NAME)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getMax();
+		PolymorphicConfiguration<? extends InputFunction> getMax();
 
 		/**
 		 * The distance between two values a slider can set, whole numbers where nothing is stated.
@@ -172,8 +170,7 @@ public class NumberInputControlProvider implements ReactFieldControlProvider {
 		 * </p>
 		 */
 		@Name(STEP)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getStep();
+		PolymorphicConfiguration<? extends InputFunction> getStep();
 
 		/**
 		 * The unit of the value, written after the value of an input or a slider and after the
@@ -192,8 +189,7 @@ public class NumberInputControlProvider implements ReactFieldControlProvider {
 		 * </p>
 		 */
 		@Name(UNIT)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getUnit();
+		PolymorphicConfiguration<? extends InputFunction> getUnit();
 
 		/**
 		 * The format the value is displayed in and entered in, such as {@code <format><decimal
@@ -214,13 +210,13 @@ public class NumberInputControlProvider implements ReactFieldControlProvider {
 
 	private final List<InputRef> _inputs;
 
-	private final QueryExecutor _min;
+	private final InputFunction _min;
 
-	private final QueryExecutor _max;
+	private final InputFunction _max;
 
-	private final QueryExecutor _step;
+	private final InputFunction _step;
 
-	private final QueryExecutor _unit;
+	private final InputFunction _unit;
 
 	/**
 	 * The definition of the {@link Config#getFormat() format}, {@code null} for the format of the
@@ -254,14 +250,14 @@ public class NumberInputControlProvider implements ReactFieldControlProvider {
 	public NumberInputControlProvider(InstantiationContext context, Config config) {
 		_display = config.getDisplay();
 		_inputs = List.copyOf(config.getInputs());
-		_min = InputScript.compile(config, Config.MIN);
-		_max = InputScript.compile(config, Config.MAX);
-		_step = InputScript.compile(config, Config.STEP);
-		_unit = InputScript.compile(config, Config.UNIT);
+		_min = context.getInstance(config.getMin());
+		_max = context.getInstance(config.getMax());
+		_step = context.getInstance(config.getStep());
+		_unit = context.getInstance(config.getUnit());
 		FormatBase format = config.getFormat();
 		_format = format == null ? null : context.getInstance(format.getDefinition());
 		if (_display == NumberDisplay.SLIDER && _inputs.isEmpty()) {
-			_constantRange = range();
+			_constantRange = range(InputValues.NONE);
 			checkConstantRange(context, _constantRange);
 		} else {
 			_constantRange = SliderRange.NONE;
@@ -326,7 +322,7 @@ public class NumberInputControlProvider implements ReactFieldControlProvider {
 			return input;
 		}
 		if (_inputs.isEmpty()) {
-			input.setUnit(text(_unit, new Object[0]));
+			input.setUnit(text(_unit, InputValues.NONE));
 			return input;
 		}
 		List<ViewChannel> channels = channels(context, "number input whose unit");
@@ -389,32 +385,40 @@ public class NumberInputControlProvider implements ReactFieldControlProvider {
 		}
 	}
 
-	private static Object[] values(List<ViewChannel> channels) {
+	private InputValues values(List<ViewChannel> channels) {
 		Object[] result = ChannelInputs.arguments(channels);
 		for (int n = 0, cnt = result.length; n < cnt; n++) {
 			result[n] = SearchExpression.normalizeValue(result[n]);
 		}
-		return result;
+		return InputValues.of(InputRef.names(_inputs), result);
 	}
 
-	private SliderRange range(Object... inputValues) {
-		return new SliderRange(number(_min, inputValues), number(_max, inputValues),
-			number(_step, inputValues), text(_unit, inputValues));
+	private SliderRange range(InputValues inputs) {
+		return new SliderRange(number(_min, inputs), number(_max, inputs), number(_step, inputs), text(_unit, inputs));
 	}
 
-	private static Double number(QueryExecutor expr, Object[] inputValues) {
+	/**
+	 * The number the given expression computes, {@code null} for none and where it reads a value
+	 * the user must not read ({@link ReadDenied}).
+	 */
+	private static Double number(InputFunction expr, InputValues inputValues) {
 		if (expr == null) {
 			return null;
 		}
-		Object result = expr.execute(inputValues);
+		Object result = ReadDenied.orElse(() -> expr.compute(inputValues), null);
 		return result instanceof Number number ? Double.valueOf(number.doubleValue()) : null;
 	}
 
-	private static String text(QueryExecutor expr, Object[] inputValues) {
+	/**
+	 * The text the given expression computes, the {@link MaskedValues#placeholder()} where it reads
+	 * a value the user must not read ({@link ReadDenied}).
+	 */
+	private static String text(InputFunction expr, InputValues inputValues) {
 		if (expr == null) {
 			return null;
 		}
-		return FieldControlService.unitText(expr.execute(inputValues));
+		return ReadDenied.orElseGet(() -> FieldControlService.unitText(expr.compute(inputValues)),
+			MaskedValues::placeholder);
 	}
 
 }

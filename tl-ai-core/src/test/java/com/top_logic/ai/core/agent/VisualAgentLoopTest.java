@@ -22,6 +22,7 @@ import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.junit.VisualHarness;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
@@ -61,6 +62,12 @@ import com.top_logic.ai.core.tools.ToolStubs;
  * </pre>
  */
 public class VisualAgentLoopTest extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	/**
 	 * The agent loop resolves the acting sub-session, so the harness only produces its transcript
@@ -161,7 +168,7 @@ public class VisualAgentLoopTest extends TestCase {
 		System.out.println(ANSI_CYAN + "  Agent Loop — Live (Anthropic API)" + ANSI_RESET);
 		System.out.println(ANSI_CYAN + "═══════════════════════════════════════════" + ANSI_RESET);
 
-		AnthropicMessagesProvider provider = new AnthropicMessagesProvider(FixedCredentials.anthropic(apiKey));
+		AnthropicMessagesProvider provider = TestResources.closeAfterTest(new AnthropicMessagesProvider(FixedCredentials.anthropic(apiKey)));
 
 		ToolSchema toolSpec = new ToolSchema("get_current_time",
 			"Returns the current server time in ISO-8601 format.",

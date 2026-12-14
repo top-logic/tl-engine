@@ -57,7 +57,7 @@ public class TestDiagnosticLoggingListener extends TestCase {
 			new AgentEvent.ToolCallDenied(RUN, 1, T0, "tc4", "delete", "permission denied"),
 			new AgentEvent.ApprovalRequired(RUN, 1, T0, "tc5", "ar1", "delete", "{\"id\":1}", "confirm",
 				Duration.ofMinutes(30)),
-			new AgentEvent.ApprovalResolved(RUN, 1, T0, "tc5", "ar1", ApprovalOutcome.APPROVED),
+			new AgentEvent.ApprovalResolved(RUN, 1, T0, "tc5", "ar1", ApprovalOutcome.APPROVED, null, null),
 			new AgentEvent.TransactionBegan(RUN, 1, T0),
 			new AgentEvent.TransactionCommitted(RUN, 1, T0, 4711),
 			new AgentEvent.TransactionRolledBack(RUN, 1, T0, "tool failed"),

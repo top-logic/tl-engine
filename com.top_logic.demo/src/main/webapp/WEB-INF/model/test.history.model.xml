@@ -73,12 +73,14 @@
 							<options-by-expression function="m -> $m.container().get(`test.history:Project#milestones`)"/>
 						</options>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[ms -> m -> 
+							<constraint>
+								<check><![CDATA[m -> attribute -> {
+  ms = $m.get($attribute);
   $ms.recursion(m -> $m.get(`test.history:Milestone#dependsOn`), 0)
   .containsElement($m)
-  .ifElse(#("No recursive dependencies allowed"@en, "Keine Rekursive Abhängigkeit erlaubt"@de))]]></check>
-							</constraint-by-expression>
+  .ifElse(#("No recursive dependencies allowed"@en, "Keine Rekursive Abhängigkeit erlaubt"@de))
+}]]></check>
+							</constraint>
 						</constraints>
 					</annotations>
 				</reference>

@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,8 +23,18 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.CurrencySystem;
 import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.config.script.ScriptIntermediateResult;
+import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -37,9 +48,12 @@ import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.wrap.currency.Currency;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.basic.DummyDisplayContext;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
 import com.top_logic.model.search.expr.parser.ParseException;
@@ -51,9 +65,11 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.BoundRole;
+import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.util.error.ErrorHandlingHelper;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -299,8 +315,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	 *
 	 * <p>
 	 * The interpreted and the compiled evaluation (asserted to be equal by {@link #eval}) must both
-	 * exclude {@code p1}: reading the salary of the navigated employee is denied and yields
-	 * {@code null}, so the comparison fails.
+	 * exclude {@code p1}: the user must not discover the navigated employee, so the navigation yields
+	 * {@code null}, the salary is never read and the comparison fails.
 	 * </p>
 	 */
 	public void testNavigationLeakFixedForRestrictedUser() throws Exception {
@@ -402,6 +418,128 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * Functions computing a step of a technical processing, see {@link ScriptIntermediateResult}.
+	 */
+	public interface Steps {
+
+		/** A step whose result the caller processes further. */
+		@ScriptIntermediateResult
+		Object step(Object input);
+
+		/** A value handed to the user. */
+		Object result(Object input);
+
+	}
+
+	/**
+	 * A function a script returns.
+	 */
+	public interface Step {
+
+		/** Computes a value from the given input. */
+		Object apply(Object input);
+
+	}
+
+	/**
+	 * Functions producing {@link Step}s.
+	 */
+	public interface StepFactory {
+
+		/** A function computing a step whose result the caller processes further. */
+		@ScriptIntermediateResult
+		Step step(Object context);
+
+		/** A function computing a value handed to the user. */
+		Step result(Object context);
+
+	}
+
+	/**
+	 * Configuration with function properties.
+	 */
+	public interface StepsConfig extends ConfigurationItem {
+
+		/** Configuration name of {@link #getSteps()}. */
+		String STEPS = "steps";
+
+		/** Configuration name of {@link #getFactory()}. */
+		String FACTORY = "factory";
+
+		/** The configured {@link Steps}. */
+		@Name(STEPS)
+		PolymorphicConfiguration<? extends Steps> getSteps();
+
+		/** The configured {@link StepFactory}. */
+		@Name(FACTORY)
+		PolymorphicConfiguration<? extends StepFactory> getFactory();
+
+	}
+
+	/**
+	 * The result of a script implementing a method annotated {@link ScriptIntermediateResult} is
+	 * not filtered for the objects the user may discover, the result of every other script is.
+	 */
+	public void testIntermediateResultOfFunctionNotFiltered() throws Exception {
+		Steps steps = TypedConfigUtil.createInstance(
+			steps("<steps><steps step='e -> $e' result='e -> $e'/></steps>").getSteps());
+
+		becomeUser(_root);
+		assertEquals(_e1, steps.step(_e1));
+		assertEquals(_e1, steps.result(_e1));
+
+		becomeUser(_user);
+		assertEquals("An intermediate result keeps the object the caller computes with.", _e1, steps.step(_e1));
+		assertNull("The user must not discover the employee, the result is filtered.", steps.result(_e1));
+	}
+
+	/**
+	 * The access checks within a script computing an intermediate result stay active: an attribute
+	 * the user must not read stays inaccessible. Only a script evaluated without access checks
+	 * reads it.
+	 */
+	public void testIntermediateResultOfFunctionChecked() throws Exception {
+		String salary = "e -> $e.get(`TestTLScriptSecurity:Employee#salary`)";
+		Steps steps = TypedConfigUtil.createInstance(
+			steps("<steps><steps step='" + salary + "' result='" + salary + "'/></steps>").getSteps());
+		Steps unchecked = TypedConfigUtil.createInstance(
+			steps("<steps><steps without-security='true' step='" + salary + "' result='" + salary + "'/></steps>")
+				.getSteps());
+
+		becomeUser(_root);
+		assertEquals(2000, ((Number) steps.step(_e1)).intValue());
+
+		becomeUser(_user);
+		// The read access is denied in a script computing an intermediate result.
+		assertReadDenied(() -> steps.step(_e1));
+		assertReadDenied(() -> steps.result(_e1));
+		assertEquals("Without access checks, nothing is checked.", 2000, ((Number) unchecked.step(_e1)).intValue());
+		assertEquals(2000, ((Number) unchecked.result(_e1)).intValue());
+	}
+
+	/**
+	 * A function returned by a script computing an intermediate result delivers an intermediate
+	 * result, too.
+	 */
+	public void testIntermediateResultOfReturnedFunction() throws Exception {
+		StepFactory factory = TypedConfigUtil.createInstance(steps(
+			"<steps><factory step='context -> e -> $e' result='context -> e -> $e'/></steps>").getFactory());
+		String salary = "context -> e -> $e.get(`TestTLScriptSecurity:Employee#salary`)";
+		StepFactory reading = TypedConfigUtil.createInstance(steps(
+			"<steps><factory step='" + salary + "' result='" + salary + "'/></steps>").getFactory());
+
+		becomeUser(_user);
+		assertEquals(_e1, factory.step(null).apply(_e1));
+		assertNull(factory.result(null).apply(_e1));
+		// The access checks within the returned function stay active.
+		assertReadDenied(() -> reading.step(null).apply(_e1));
+	}
+
+	private static StepsConfig steps(String xml) throws ConfigurationException {
+		return (StepsConfig) TypedConfiguration.parse("steps", StepsConfig.class, CharacterContents.newContent(xml));
+	}
+
+	/**
 	 * A comparison on a reference of the query root is not compiled into the database query: the
 	 * interpreted navigation delivers only discoverable targets (R4 of the Discover specification),
 	 * so a comparison of the stored reference would disagree.
@@ -493,8 +631,9 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		// exercised here.
 		QueryExecutor salary =
 			QueryExecutor.compile(kb(), model(), search("e -> $e.get(`TestTLScriptSecurity:Employee#salary`)"));
-		assertNull("The attribute of an unreadable object stays inaccessible in a nested execution.",
-			salary.executeIntermediate(_e1));
+		// The attribute of an unreadable object stays inaccessible in a nested execution: the read
+		// throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> salary.executeIntermediate(_e1));
 	}
 
 	/**
@@ -537,10 +676,418 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		becomeUser(_root);
 		assertEquals(set(_p1), asSet(eval(mixed)));
 
-		// Restricted user: the SQL budget prefilter still runs, but the navigated salary access is
-		// denied (null), so no project remains.
+		// Restricted user: the SQL budget prefilter still runs, but the user must not discover the
+		// navigated employee, so the navigation yields null, the salary comparison fails and no
+		// project remains.
 		becomeUser(_user);
 		assertEquals(set(), asSet(eval(mixed)));
+	}
+
+	/**
+	 * Reading an attribute the user must not read throws the {@link ReadDenied} signal instead of
+	 * delivering the empty value.
+	 */
+	public void testDeniedReadThrows() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		try {
+			execute(search("p -> $p.get(`TestTLScriptSecurity:Project#confidential`)"), _p1);
+			fail("Reading a denied attribute must throw.");
+		} catch (ReadDenied ex) {
+			assertSame(ReadDenied.INSTANCE, ex);
+		}
+	}
+
+	/**
+	 * A filter whose function reads a denied attribute drops the element, even if the function
+	 * would be <code>true</code> for the empty value.
+	 */
+	public void testFilterOnDeniedIsNullDropsObject() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		// Was {p1, p2} with "empty when denied".
+		assertEquals(set(), asSet(eval(
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#confidential`) == null)")));
+	}
+
+	/**
+	 * A negation of a comparison with a denied attribute does not reveal the element.
+	 */
+	public void testFilterOnDeniedNegationDropsObject() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		assertEquals(set(), asSet(eval(
+			"all(`TestTLScriptSecurity:Project`).filter(p -> !($p.get(`TestTLScriptSecurity:Project#confidential`) == \"s1\"))")));
+	}
+
+	/**
+	 * An <code>or</code> evaluates left to right: a readable part that already decides the result
+	 * keeps the element, a denied read before it drops the element.
+	 */
+	public void testOrShortCircuitKeepsReadablePart() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		assertEquals(set(_p2), asSet(eval("all(`TestTLScriptSecurity:Project`).filter(p -> "
+			+ "$p.get(`TestTLScriptSecurity:Project#budget`) > 150 or $p.get(`TestTLScriptSecurity:Project#confidential`) == \"x\")")));
+		assertEquals(set(), asSet(eval("all(`TestTLScriptSecurity:Project`).filter(p -> "
+			+ "$p.get(`TestTLScriptSecurity:Project#confidential`) == \"x\" or $p.get(`TestTLScriptSecurity:Project#budget`) > 150)")));
+	}
+
+	/**
+	 * A bypassing super-user reads the attribute that is denied for every role.
+	 */
+	public void testSuperUserReadsConfidential() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_root);
+		assertEquals(set(_p1), asSet(eval(
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#confidential`) == \"s1\")")));
+	}
+
+	/**
+	 * Function on a project that reads the denied {@code Project#confidential} only for
+	 * {@code p1}, and the readable name for every other project.
+	 */
+	private static final String CONFIDENTIAL_OF_P1 =
+		"p -> if($p.get(`TestTLScriptSecurity:Project#name`) == 'p1', "
+			+ "$p.get(`TestTLScriptSecurity:Project#confidential`), $p.get(`TestTLScriptSecurity:Project#name`))";
+
+	/**
+	 * <code>map</code> drops an element whose function reads a denied value, and keeps the others.
+	 */
+	public void testMapDropsDeniedElement() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		assertEquals(list(), eval(
+			"all(`TestTLScriptSecurity:Project`).map(p -> $p.get(`TestTLScriptSecurity:Project#confidential`))"));
+		assertEquals(list("p2"), eval("all(`TestTLScriptSecurity:Project`).map(" + CONFIDENTIAL_OF_P1 + ")"));
+	}
+
+	/**
+	 * <code>foreach</code> is meant for side effects and must not silently skip an element: a denied
+	 * read propagates.
+	 */
+	public void testForeachPropagates() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		SearchExpression foreach = search(
+			"all(`TestTLScriptSecurity:Project`).foreach(p -> $p.get(`TestTLScriptSecurity:Project#confidential`))");
+		assertReadDenied(() -> execute(foreach));
+	}
+
+	/**
+	 * An attribute access on a collection (implicit flat-map) drops the elements whose attribute is
+	 * denied.
+	 */
+	public void testImplicitFlatMapAccessDropsDenied() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		assertEquals(list(), eval(
+			"all(`TestTLScriptSecurity:Project`).get(`TestTLScriptSecurity:Project#confidential`)"));
+		assertEquals(list(), eval("l -> $l.get(`TestTLScriptSecurity:Project#confidential`)", list(_p1, _p2)));
+		assertEquals(set("p1", "p2"),
+			asSet(eval("l -> $l.get(`TestTLScriptSecurity:Project#name`)", list(_p1, _p2))));
+	}
+
+	/**
+	 * <code>flatMap</code>, <code>groupBy</code> and <code>indexBy</code> drop an element whose
+	 * function reads a denied value, and keep the others.
+	 */
+	public void testFlatMapGroupByIndexByDropDenied() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		assertEquals(list(), eval("all(`TestTLScriptSecurity:Project`).flatMap(p -> "
+			+ "list($p.get(`TestTLScriptSecurity:Project#confidential`)))"));
+		assertEquals(Collections.emptyMap(), eval("all(`TestTLScriptSecurity:Project`).groupBy(p -> "
+			+ "$p.get(`TestTLScriptSecurity:Project#confidential`))"));
+		assertEquals(Collections.emptyMap(), eval("all(`TestTLScriptSecurity:Project`).indexBy(p -> "
+			+ "$p.get(`TestTLScriptSecurity:Project#confidential`))"));
+
+		assertEquals(list("p2"),
+			eval("all(`TestTLScriptSecurity:Project`).flatMap(p -> list((" + CONFIDENTIAL_OF_P1 + ")($p)))"));
+		assertEquals(Map.of("p2", list(_p2)),
+			eval("all(`TestTLScriptSecurity:Project`).groupBy(" + CONFIDENTIAL_OF_P1 + ")"));
+		assertEquals(Map.of("p2", _p2),
+			eval("all(`TestTLScriptSecurity:Project`).indexBy(" + CONFIDENTIAL_OF_P1 + ")"));
+	}
+
+	/**
+	 * An undefined sort key makes the whole sort undefined instead of silently losing elements.
+	 */
+	public void testSortPropagates() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		SearchExpression sort = search("all(`TestTLScriptSecurity:Project`).sort(comparator(p -> "
+			+ "$p.get(`TestTLScriptSecurity:Project#confidential`)))");
+		assertReadDenied(() -> execute(sort));
+	}
+
+	/**
+	 * <code>try()</code> catches the read-denied signal and passes its message key to the catch
+	 * function.
+	 */
+	public void testTryCatchesDenied() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		assertEquals("x", execute(
+			search("p -> try($p.get(`TestTLScriptSecurity:Project#confidential`), msg -> 'x')"), _p1));
+		assertEquals(com.top_logic.model.search.expr.I18NConstants.ERROR_READ_DENIED, execute(
+			search("p -> try($p.get(`TestTLScriptSecurity:Project#confidential`), msg -> $msg)"), _p1));
+	}
+
+	/**
+	 * A part of an HTML template that reads a denied value shows the placeholder, the rest of the
+	 * template (including literal text and tags after the denied part) is rendered.
+	 */
+	public void testHtmlPartShowsPlaceholder() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		String masked = MaskedValues.placeholder();
+		assertEquals("<span>p1 (" + masked + ")</span> more <b>" + masked + "</b> end",
+			render("p -> {{{<span>{$p.get(`TestTLScriptSecurity:Project#name`)} "
+				+ "({$p.get(`TestTLScriptSecurity:Project#confidential`)})</span> more "
+				+ "<b>{$p.get(`TestTLScriptSecurity:Project#confidential`)}</b> end}}}", _p1));
+	}
+
+	/**
+	 * A denied read in an attribute value of an HTML template writes the placeholder into that
+	 * attribute value; the rest of the template is rendered.
+	 */
+	public void testHtmlAttributeShowsPlaceholder() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		String masked = MaskedValues.placeholder();
+		assertEquals("<span title=\"" + masked + "\">p1</span> end",
+			render("p -> {{{<span title=\"{$p.get(`TestTLScriptSecurity:Project#confidential`)}\">"
+				+ "{$p.get(`TestTLScriptSecurity:Project#name`)}</span> end}}}", _p1));
+		assertEquals("<span title=\"a " + masked + " b\">p1</span>",
+			render("p -> {{{<span title=\"a {$p.get(`TestTLScriptSecurity:Project#confidential`)} b\">"
+				+ "{$p.get(`TestTLScriptSecurity:Project#name`)}</span>}}}", _p1));
+	}
+
+	/**
+	 * A CSS class computed from a denied read is left out like a missing value, since a class
+	 * cannot show the placeholder.
+	 */
+	public void testHtmlCssClassOmitsDenied() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		String withoutValue = render("p -> {{{<span class=\"a {null}\">"
+			+ "{$p.get(`TestTLScriptSecurity:Project#name`)}</span>}}}", _p1);
+		assertFalse(withoutValue, withoutValue.contains(MaskedValues.placeholder()));
+		assertEquals(withoutValue,
+			render("p -> {{{<span class=\"a {$p.get(`TestTLScriptSecurity:Project#confidential`)}\">"
+				+ "{$p.get(`TestTLScriptSecurity:Project#name`)}</span>}}}", _p1));
+	}
+
+	/**
+	 * A function implementation with a catch-all handler around its own work does not swallow the
+	 * signal raised while evaluating its arguments.
+	 */
+	public void testCatchAllInFunctionDoesNotSwallow() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		assertEquals(set(), asSet(eval("all(`TestTLScriptSecurity:Project`).filter(p -> "
+			+ "objectResolve($p.get(`TestTLScriptSecurity:Project#confidential`), `TestTLScriptSecurity:Project`) == null)")));
+	}
+
+	/**
+	 * <code>container()</code> on an object the user must not read throws the read-denied signal,
+	 * which a filter turns into dropping the element.
+	 */
+	public void testContainerOfUnreadableThrows() throws Exception {
+		becomeUser(_user);
+		QueryExecutor container = QueryExecutor.compile(kb(), model(), search("e -> $e.container()"));
+		assertReadDenied(() -> container.executeIntermediate(_e1));
+
+		QueryExecutor filter = QueryExecutor.compile(kb(), model(),
+			search("l -> $l.filter(e -> $e.container() == null)"));
+		assertEquals(list(), filter.executeIntermediate(list(_e1)));
+	}
+
+	private String render(String script, Object... args) throws ParseException {
+		TagWriter out = new TagWriter();
+		execute(DummyDisplayContext.newInstance(), out, search(script), args);
+		return out.toString();
+	}
+
+	/** Filter function reading the denied {@code Project#confidential}. */
+	private static final String CONFIDENTIAL = "$p.get(`TestTLScriptSecurity:Project#confidential`)";
+
+	/** Filter function reading the readable {@code Project#budget}. */
+	private static final String BUDGET = "$p.get(`TestTLScriptSecurity:Project#budget`)";
+
+	/** Filter function navigating to the salary of the responsible employee. */
+	private static final String RESPONSIBLE_SALARY =
+		"$p.get(`TestTLScriptSecurity:Project#responsible`).get(`TestTLScriptSecurity:Employee#salary`)";
+
+	/** Filter function reading the reference {@code Project#responsible}. */
+	private static final String RESPONSIBLE = "$p.get(`TestTLScriptSecurity:Project#responsible`)";
+
+	private static String filterProjects(String condition) {
+		return "all(`TestTLScriptSecurity:Project`).filter(p -> " + condition + ")";
+	}
+
+	/**
+	 * A filter on a value attribute the user must not read is compiled into the database query,
+	 * and the whole filter function is evaluated on the database hits once more, so that the denied
+	 * read drops the object.
+	 */
+	public void testDeniedRootAttributeCompiledWithRecheck() throws Exception {
+		String script = filterProjects(CONFIDENTIAL + " == null");
+		assertTrue(hasDatabaseCondition(script));
+
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		assertEquals(set(), evalInterpretedAndCompiled(script));
+		becomeUser(_root);
+		assertEquals(set(_p2, _sp1), evalInterpretedAndCompiled(script));
+	}
+
+	/**
+	 * An attribute access on a navigated object is not compiled into the database query, because
+	 * the navigation over the reference stays interpreted.
+	 *
+	 * <p>
+	 * The interpreted navigation delivers only discoverable targets. For a target that the user must
+	 * not discover, it delivers <code>null</code> without a denied read, so the database (which
+	 * sees the stored target) and the interpreter would disagree on {@code == null} or a negation:
+	 * the database would not deliver objects the interpreter keeps.
+	 * </p>
+	 */
+	public void testNavigatedValueAccessStaysInterpreted() throws Exception {
+		assertFalse(hasDatabaseCondition(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
+		assertFalse(hasDatabaseCondition(filterProjects(RESPONSIBLE_SALARY + " == null")));
+
+		becomeUser(_user);
+		assertEquals(set(), evalInterpretedAndCompiled(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
+		// The user may not discover the responsible employees, the navigation yields null.
+		assertEquals(set(_p1, _p2), evalInterpretedAndCompiled(filterProjects(RESPONSIBLE_SALARY + " == null")));
+		becomeUser(_root);
+		assertEquals(set(_p1), evalInterpretedAndCompiled(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
+	}
+
+	/**
+	 * A comparison on a reference is not compiled into the database query, since the interpreted
+	 * access hides targets the user must not discover.
+	 */
+	public void testReferenceAccessStaysInterpreted() throws Exception {
+		assertFalse(hasDatabaseCondition(filterProjects(RESPONSIBLE + " == null")));
+	}
+
+	/**
+	 * A filter combining a reference comparison (which stays interpreted) with a compiled value
+	 * access gets a variant without read checks; the variant with read checks evaluates the whole
+	 * filter function on the database hits once more.
+	 *
+	 * <p>
+	 * An administrator executes the variant without read checks, the restricted user the variant
+	 * with read checks; each sees a non-empty result in one of the two scripts, so that a database
+	 * condition delivering too few objects would be noticed in both variants.
+	 * </p>
+	 */
+	public void testVariantWithCompiledValueAccessRechecks() throws Exception {
+		setConfidential(_p1, "s1");
+
+		String withResponsible = filterProjects(RESPONSIBLE + " != null and " + CONFIDENTIAL + " == null");
+		assertTrue(hasDatabaseCondition(withResponsible));
+		becomeUser(_user);
+		// The user must not discover the responsible employees (null), the comparison is false.
+		assertEquals(set(), evalInterpretedAndCompiled(withResponsible));
+		becomeUser(_root);
+		assertEquals(set(_p2, _sp1), evalInterpretedAndCompiled(withResponsible));
+
+		String withoutResponsible = filterProjects(RESPONSIBLE + " == null and " + BUDGET + " > 150");
+		assertTrue(hasDatabaseCondition(withoutResponsible));
+		becomeUser(_user);
+		assertEquals(set(_p2), evalInterpretedAndCompiled(withoutResponsible));
+		becomeUser(_root);
+		assertEquals(set(), evalInterpretedAndCompiled(withoutResponsible));
+
+		becomeUser(_user);
+		// The denied read in the variant with read checks drops the object.
+		assertEquals(set(), evalInterpretedAndCompiled(
+			filterProjects(RESPONSIBLE + " == null and " + CONFIDENTIAL + " == null")));
+	}
+
+	/**
+	 * For a set of secured filters, the compiled and the purely interpreted evaluation deliver the
+	 * same result for users with different rights.
+	 */
+	public void testCompiledEqualsInterpreted() throws Exception {
+		setConfidential(_p1, "s1");
+		setConfidential(_sp1, "s2");
+		List<String> scripts = List.of(
+			filterProjects(CONFIDENTIAL + " == null"),
+			filterProjects(CONFIDENTIAL + " != null"),
+			filterProjects(CONFIDENTIAL + " == 's1'"),
+			filterProjects("!(" + CONFIDENTIAL + " == 's1')"),
+			filterProjects(BUDGET + " > 150 or " + CONFIDENTIAL + " == 'x'"),
+			filterProjects(CONFIDENTIAL + " == 'x' or " + BUDGET + " > 150"),
+			filterProjects(BUDGET + " > 150 and " + CONFIDENTIAL + " == null"),
+			filterProjects(CONFIDENTIAL + " == null and " + BUDGET + " > 150"),
+			filterProjects(BUDGET + " < 150 or !(" + CONFIDENTIAL + " == null)"),
+			filterProjects("(" + BUDGET + " > 500 and " + CONFIDENTIAL + " == 'x') or " + BUDGET + " > 50"),
+			filterProjects(BUDGET + " > 50 or (" + BUDGET + " > 500 and " + CONFIDENTIAL + " == 'x')"),
+			filterProjects(RESPONSIBLE_SALARY + " > 1000"),
+			filterProjects(RESPONSIBLE_SALARY + " == null"),
+			filterProjects("!(" + RESPONSIBLE_SALARY + " > 1000)"),
+			filterProjects(RESPONSIBLE + " == null and " + CONFIDENTIAL + " == null"),
+			filterProjects(RESPONSIBLE + " == null or " + CONFIDENTIAL + " == 's1'"),
+			filterProjects(BUDGET + " > 50") + ".filter(p -> " + CONFIDENTIAL + " == null)",
+			filterProjects(CONFIDENTIAL + " == null") + ".filter(p -> " + BUDGET + " > 150)");
+		for (Person person : List.of(_user, _reader, _other, _specResponsible, _root)) {
+			becomeUser(person);
+			for (String script : scripts) {
+				try {
+					evalInterpretedAndCompiled(script);
+				} catch (AssertionError ex) {
+					throw new AssertionError("User " + person.getName() + ": " + ex.getMessage(), ex);
+				}
+			}
+		}
+	}
+
+	/**
+	 * The optimization of a secured script keeps the short-circuit evaluation of <code>and</code>
+	 * and <code>or</code>: in {@code (b and c) or a} with {@code b == false}, the denied {@code c}
+	 * is never read, and {@code a == true} decides.
+	 *
+	 * <p>
+	 * Distributing the <code>or</code> over the <code>and</code> ({@code (b or a) and (c or a)})
+	 * would read the denied {@code c} and drop the element.
+	 * </p>
+	 */
+	public void testOrOfAndKeepsShortCircuit() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		String condition = "(" + BUDGET + " > 500 and " + CONFIDENTIAL + " == 'x') or " + BUDGET + " > 50";
+
+		assertEquals(Boolean.TRUE, executeInterpreted(search("p -> " + condition), _p1));
+		assertEquals(Boolean.TRUE, execute(search("p -> " + condition), _p1));
+
+		assertEquals(set(_p1, _p2), evalInterpretedAndCompiled(filterProjects(condition)));
+		assertEquals(set(_p1, _p2), asSet(eval(filterProjects(condition))));
+	}
+
+	/**
+	 * Evaluates the given script purely interpreted and compiled, asserts that both deliver the
+	 * same objects and returns them.
+	 */
+	private Set<?> evalInterpretedAndCompiled(String script) throws Exception {
+		Set<?> interpreted = asSet(executeInterpreted(search(script)));
+		Set<?> compiled = asSet(execute(search(script)));
+		assertEquals("Compiled and interpreted evaluation of '" + script + "' differ.", interpreted, compiled);
+		return compiled;
+	}
+
+	/**
+	 * Sets {@code Project#confidential} of the given project in a committed transaction of its own.
+	 */
+	private void setConfidential(TLObject project, String value) {
+		try (Transaction tx = beginTx()) {
+			project.tUpdateByName("confidential", value);
+			tx.commit();
+		}
 	}
 
 	private static final String UPDATE_BUDGET = "p -> $p.set(`TestTLScriptSecurity:Project#budget`, 999)";
@@ -562,6 +1109,38 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 			tx.commit();
 		}
 		assertEquals(999, ((Number) _p1.tValueByName("budget")).intValue());
+	}
+
+	/**
+	 * An operation that reads a denied value after it has already written is aborted by the
+	 * {@link ReadDenied} signal; rolling back the transaction discards the writes done so far.
+	 * The central error handling reports the signal as user error "no read permission", not as
+	 * internal error.
+	 */
+	public void testOperationRollsBackOnDenied() throws Exception {
+		setConfidential(_p1, "s1");
+		setConfidential(_p2, "s2");
+		becomeUser(_user);
+		SearchExpression operation = search("all(`TestTLScriptSecurity:Project`).foreach(p -> {"
+			+ "$p.set(`TestTLScriptSecurity:Project#budget`, 1); "
+			+ "$p.get(`TestTLScriptSecurity:Project#confidential`);})");
+		try (Transaction tx = beginTx()) {
+			assertReadDenied(() -> execute(operation));
+			// The project iterated first was written before the denied read aborted the operation.
+			assertTrue(((Number) _p1.tValueByName("budget")).intValue() == 1
+				|| ((Number) _p2.tValueByName("budget")).intValue() == 1);
+			tx.rollback();
+		}
+		assertEquals(100, ((Number) _p1.tValueByName("budget")).intValue());
+		assertEquals(200, ((Number) _p2.tValueByName("budget")).intValue());
+
+		assertFalse(ErrorHandlingHelper.isInternalError(ReadDenied.INSTANCE));
+		I18NRuntimeException reported = ErrorHandlingHelper.toReportable(ReadDenied.INSTANCE);
+		assertFalse(ErrorHandlingHelper.isInternalError(reported));
+		HandlerResult result = new HandlerResult();
+		result.setException(reported);
+		assertFalse(result.isSuccess());
+		assertEquals(com.top_logic.model.search.expr.I18NConstants.ERROR_READ_DENIED, result.getErrorTitle());
 	}
 
 	/**
@@ -718,15 +1297,16 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 
 	/**
 	 * {@code referers(...)} respects the read access to the base object: if the object is not
-	 * readable, no referrers are returned.
+	 * readable, looking up its referrers is a denied read and throws {@link ReadDenied}.
 	 */
 	public void testReferersRespectsReadAccess() throws Exception {
 		// e1 is the responsible of p1.
 		String referers = "e -> $e.referers(`TestTLScriptSecurity:Project#responsible`)";
 
-		// The user cannot read the employee, so its referrers are not disclosed.
+		// The user cannot read the employee, so its referrers are not disclosed: the lookup is a denied
+		// read and throws the read-denied signal (it formerly delivered the empty set).
 		becomeUser(_user);
-		assertEquals(set(), asSet(execute(search(referers), _e1)));
+		assertReadDenied(() -> execute(search(referers), _e1));
 
 		// An administrator sees the referrers.
 		becomeUser(_root);
@@ -1019,9 +1599,9 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	 * {@code Project#runningCosts} collects the responsible and all members into a set and sums
 	 * their salaries. Employees are not readable for non-administrative users, yet the responsible
 	 * (who may read the project) still obtains the total through the derived attribute &ndash; the
-	 * computation ignores the user's inability to read {@code Employee}. A user who may not read the
-	 * project at all gets the empty value (the read of the derived attribute is denied at the type
-	 * level).
+	 * computation ignores the user's inability to read {@code Employee}. For a user who may not read
+	 * the project at all, the read of the derived attribute is denied at the type level and throws
+	 * {@link ReadDenied}.
 	 * </p>
 	 */
 	public void testDerivedAttributeUsesDefinerRights() throws Exception {
@@ -1032,7 +1612,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertEquals(2300, ((Number) execute(search(script), _p1)).intValue());
 
 		becomeUser(_other);
-		assertNull(execute(search(script), _p1));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> execute(search(script), _p1));
 	}
 
 	/**
@@ -1453,7 +2034,8 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertTrue(accessRights.isReadAllowed(_other, revision, date));
 
 		becomeUser(_other);
-		assertNull(execute(search("r -> $r.get(`tl.core:Revision#author`)"), revision));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> execute(search("r -> $r.get(`tl.core:Revision#author`)"), revision));
 		assertNotNull(execute(search("r -> $r.get(`tl.core:Revision#date`)"), revision));
 
 		becomeUser(_root);

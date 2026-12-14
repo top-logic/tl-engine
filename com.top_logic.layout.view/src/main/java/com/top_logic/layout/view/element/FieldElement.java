@@ -15,12 +15,14 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TypeIcon;
+import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.view.UIElement;
@@ -28,8 +30,11 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
+import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.LabelPosition;
@@ -43,6 +48,22 @@ import com.top_logic.model.util.TLModelUtil;
  * <p>
  * Must be nested inside a {@link FormElement}. Resolves the enclosing {@link FormModel} from the
  * {@link ViewContext} and creates a chrome-wrapped field control for the configured attribute.
+ * </p>
+ *
+ * <p>
+ * An attribute of the form's object with a {@link TLAttributeView} is shown by the view it names
+ * instead, see {@link AttributeViewControl}. Inside that view, a field for the same attribute shows
+ * its input without label - the place of use names the attribute -, unless the field configures a
+ * label or a label position of its own.
+ * </p>
+ *
+ * <p>
+ * The field of a composition is the table of its parts, the same table a
+ * {@link CompositionTableElement <code>&lt;composition-table&gt;</code>} without column declaration
+ * shows, in a group titled with the label of the composition; inside the view of the composition,
+ * the table alone. The field follows the display mode of the composition as any field does. An
+ * input control chosen for the composition - by the field or by a {@link TLInputControl}
+ * annotation - edits it instead.
  * </p>
  */
 @InApp
@@ -80,6 +101,9 @@ public class FieldElement implements UIElement {
 		/** Configuration name for {@link #getInputControl()}. */
 		String INPUT_CONTROL = "input-control";
 
+		/** Configuration name for {@link #getFrame()}. */
+		String FRAME = "frame";
+
 		/**
 		 * The name of the model attribute to display.
 		 */
@@ -99,6 +123,10 @@ public class FieldElement implements UIElement {
 
 		/**
 		 * Whether the field should always be read-only regardless of form edit mode.
+		 *
+		 * <p>
+		 * An attribute with a {@link TLAttributeView} shows its view displaying the values only.
+		 * </p>
 		 */
 		@Name(READONLY)
 		boolean getReadonly();
@@ -167,7 +195,34 @@ public class FieldElement implements UIElement {
 		@Options(fun = AllInAppImplementations.class)
 		@TreeProperty
 		PolymorphicConfiguration<? extends ReactFieldControlProvider> getInputControl();
+
+		/**
+		 * Whether the view a {@link TLAttributeView} of the attribute names is framed by a group titled
+		 * with the label of the attribute.
+		 *
+		 * <p>
+		 * The view brings no frame of its own. Without a frame, it is embedded bare, so that the
+		 * view containing this field decorates it, e.g. with a panel of its own. The same holds for
+		 * the table of the parts of a composition without {@link TLAttributeView}. For any other
+		 * attribute without {@link TLAttributeView}, the setting has no effect.
+		 * </p>
+		 *
+		 * <p>
+		 * The title of the frame is the {@link #getLabel() label} of this field, if set. Whether
+		 * the frame takes a row of the form grid to itself follows {@link #getFullLine()}, a frame
+		 * takes a row by default.
+		 * </p>
+		 */
+		@Name(FRAME)
+		@BooleanDefault(true)
+		boolean getFrame();
 	}
+
+	/**
+	 * Segment of the {@link ViewContext#getPersonalizationKey() personalization key} under which
+	 * the table of the parts of a composition is built that displays the parts only.
+	 */
+	private static final String READ_ONLY_SEGMENT = "readOnly";
 
 	private final Config _config;
 
@@ -188,6 +243,71 @@ public class FieldElement implements UIElement {
 				"FieldElement must be nested inside a FormElement. No FormModel found in ViewContext.");
 		}
 
+		String attribute = _config.getAttribute();
+		if (AttributeViewControl.isInsideAttributeView(context, formModel, attribute)) {
+			if (showsPartsTable(formModel)) {
+				return createPartsTable(context, formModel);
+			}
+			// The place of use names the attribute: its input does not name it again, unless the
+			// view says otherwise.
+			LabelPosition labelPosition = _config.getLabelPosition();
+			if (labelPosition == null && _config.getLabel() == null) {
+				labelPosition = LabelPosition.HIDE_LABEL;
+			}
+			return createInput(context, formModel, labelPosition);
+		}
+		Boolean fullLine = _config.getFullLine();
+		return new AttributeViewControl(context, formModel, attribute,
+			inputContext -> createInput(inputContext, formModel, _config.getLabelPosition()), _config.getFrame(),
+			_config.getLabel(), fullLine == null || fullLine.booleanValue(), _config.getCssClass(),
+			_config.getReadonly(), _config.getInputControl() == null);
+	}
+
+	/**
+	 * Creates the table of the parts of the composition inside the view of the composition, where
+	 * the place of use names the composition: the table shows no title.
+	 */
+	private IReactControl createPartsTable(ViewContext context, FormModel formModel) {
+		String attribute = _config.getAttribute();
+		ViewContext tableContext = context;
+		if (_config.getReadonly()) {
+			FormModel viewOnly = new ViewOnlyFormModel(formModel);
+			tableContext = AttributeViewControl.markInsideAttributeView(context.childContext(READ_ONLY_SEGMENT), viewOnly,
+				attribute);
+			tableContext.setFormModel(viewOnly);
+		}
+		ReactControl table = (ReactControl) tableContext.createControl(CompositionTableElement.forAttribute(attribute));
+		table.setCssClass(_config.getCssClass());
+		return table;
+	}
+
+	/**
+	 * Whether the attribute of the object of the given form is shown by the table of its parts
+	 * inside its own view.
+	 *
+	 * <p>
+	 * The view of an attribute is built anew for another attribute (see {@link AttributeViewControl}),
+	 * so the attribute resolved for the current object is the one of the view.
+	 * </p>
+	 */
+	private boolean showsPartsTable(FormModel formModel) {
+		if (_config.getInputControl() != null) {
+			return false;
+		}
+		TLObject object = formModel.getCurrentObject();
+		if (object == null || !object.tValid()) {
+			return false;
+		}
+		return AttributeViewControl.showsPartsTable(object.tType().getPart(_config.getAttribute()));
+	}
+
+	/**
+	 * Creates the chrome-wrapped input of the attribute.
+	 *
+	 * @param labelPosition
+	 *        Where the label is shown, {@code null} to let the attribute decide.
+	 */
+	private IReactControl createInput(ViewContext context, FormModel formModel, LabelPosition labelPosition) {
 		// The form whose edit session the field takes part in - the model itself, or the form a
 		// nested model (e.g. the fields of a referenced object) belongs to.
 		FormControl formControl = formModel.getFormControl();
@@ -195,7 +315,7 @@ public class FieldElement implements UIElement {
 		// 2. Create AttributeFieldControl (self-registers as FormModelListener).
 		AttributeFieldControl fieldControl =
 			new AttributeFieldControl(context, formModel, formControl, _config.getAttribute(),
-				_config.getLabel(), _config.getReadonly(), _config.getLabelPosition(),
+				_config.getLabel(), _config.getReadonly(), labelPosition,
 				_config.getFullLine(), _config.getInputControl());
 
 		// 3. Create the chrome-wrapped control.

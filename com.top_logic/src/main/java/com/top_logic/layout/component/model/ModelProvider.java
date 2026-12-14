@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.component.model;
 
+import com.top_logic.basic.config.script.ScriptHidden;
 import com.top_logic.layout.channel.linking.Provider;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
@@ -26,7 +27,10 @@ public interface ModelProvider {
 	 * @param businessComponent
 	 *        The component to get the model for.
 	 * @return The requested model. May be <code>null</code> if this is a valid business model.
+	 * 
+	 * @implNote A TL-Script implementing this method is an expression without parameters, it does
+	 *           not receive the component.
 	 */
-	public Object getBusinessModel(LayoutComponent businessComponent);
+	public Object getBusinessModel(@ScriptHidden LayoutComponent businessComponent);
 
 }

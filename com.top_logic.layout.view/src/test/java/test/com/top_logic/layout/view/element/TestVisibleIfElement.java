@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import com.top_logic.basic.config.script.ScriptImplementations;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -41,9 +42,7 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.InsetElement;
 import com.top_logic.layout.view.element.VisibleIfElement;
-import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -240,9 +239,11 @@ public class TestVisibleIfElement extends BasicTestCase {
 	}
 
 	/** The given TL-Script source as the configuration reads it. */
-	private static Expr expr(String source) {
+	private static Object expr(String source) {
 		try {
-			return ExprFormat.INSTANCE.getValue(VisibleIfElement.Config.EXPR, source);
+			PropertyDescriptor property = TypedConfiguration.getConfigurationDescriptor(VisibleIfElement.Config.class)
+				.getProperty(VisibleIfElement.Config.EXPR);
+			return ScriptImplementations.getProvider().parse(property, source);
 		} catch (ConfigurationException ex) {
 			throw new AssertionError("Not a TL-Script expression: " + source, ex);
 		}

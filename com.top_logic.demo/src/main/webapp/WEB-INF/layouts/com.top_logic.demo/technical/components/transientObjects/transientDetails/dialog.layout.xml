@@ -25,7 +25,7 @@
 				input="selection(self())"
 			/>
 			<executability>
-				<rule-by-expression decision="target -> $target != null"/>
+				<rule is-executable="target -> $target != null"/>
 			</executability>
 		</open-handler>
 		<components>

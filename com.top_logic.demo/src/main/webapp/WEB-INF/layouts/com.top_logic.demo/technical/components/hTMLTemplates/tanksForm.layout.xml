@@ -9,9 +9,9 @@
 			<en>Tanks</en>
 			<de>Tanks</de>
 		</name>
-		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-			<script expr="`test.htmltemplate#TANKS`"/>
-		</model>
+		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+			impl="`test.htmltemplate#TANKS`"
+		/>
 		<buttons>
 			<button id="ID_2033cd00_1435_4a72_8ee2_7b5caf0e870b"
 				class="com.top_logic.layout.form.component.InvalidateCommand"
@@ -386,7 +386,7 @@
 												<de>Tank auffüllen</de>
 											</resourceKey>
 											<executability>
-												<rule-by-expression decision="tank -> $tank.get(`test.htmltemplate:Tank#maxLevel`) == null"/>
+												<rule is-executable="tank -> $tank.get(`test.htmltemplate:Tank#maxLevel`) == null"/>
 												<rule class="com.top_logic.tool.execution.EditorExecutabilityRule"
 													mode="EDIT_MODE"
 													visibility="HIDDEN"
@@ -403,7 +403,7 @@
 												<de>Tank leeren</de>
 											</resourceKey>
 											<executability>
-												<rule-by-expression decision="tank -> $tank.get(`test.htmltemplate:Tank#minLevel`) == null"/>
+												<rule is-executable="tank -> $tank.get(`test.htmltemplate:Tank#minLevel`) == null"/>
 												<rule class="com.top_logic.tool.execution.EditorExecutabilityRule"
 													mode="EDIT_MODE"
 													visibility="HIDDEN"

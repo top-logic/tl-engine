@@ -21,7 +21,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.tools.web.RecordingServer.Reply;
+import com.top_logic.basic.credential.LazyHttpClient;
 
 /**
  * A search that is not sent leaves the next searches the slot it had: a search refused because its
@@ -34,6 +36,12 @@ import com.top_logic.ai.core.tools.web.RecordingServer.Reply;
  * </p>
  */
 public class TestSearchHttpSlots extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	private static final Duration SPACING = Duration.ofMillis(1_100);
 
@@ -98,14 +106,14 @@ public class TestSearchHttpSlots extends TestCase {
 	}
 
 	private SearchHttp http() {
-		return new SearchHttp("Test", HttpClient.newHttpClient(), request -> {
+		return TestResources.closeAfterTest(new SearchHttp("Test", new LazyHttpClient(HttpClient::newHttpClient), request -> {
 			// The stub accepts every request.
 		}, duration -> {
 			_sleeps.add(duration);
 			if (_interruptNextSleep.getAndSet(false)) {
 				throw new InterruptedException();
 			}
-		}, _clock);
+		}, _clock));
 	}
 
 	private static RecordingServer paced() {

@@ -406,7 +406,6 @@
 		
 		<config service-class="com.top_logic.common.webfolder.ui.WebFolderUIFactory">
 			<instance class="com.top_logic.common.webfolder.ui.WebFolderUIFactory"
-				manual-locking="false"
 				max-upload-size="0"
 				provide-zip-download="true"
 				zip-download-file-name-provider="com.top_logic.common.webfolder.ui.commands.ZipDownloadLabelProvider"
@@ -453,9 +452,7 @@
 		</config>
 	
 		<config service-class="com.top_logic.knowledge.wrap.WebFolderFactory">
-			<instance class="com.top_logic.knowledge.wrap.WebFolderFactory"
-				create-physical-resource="immediate"
-			/>
+			<instance class="com.top_logic.knowledge.wrap.WebFolderFactory"/>
 		</config>
 	
 		<config service-class="com.top_logic.tool.export.ExportQueueManager">
@@ -563,13 +560,6 @@
 		<config service-class="com.top_logic.dsa.DataAccessService">
 			<instance>
 				<adaptors>
-					<adaptor name="repository">
-                        <config class="com.top_logic.dsa.repos.RepositoryDataSourceAdaptor">
-                            <repository class="com.top_logic.dsa.repos.file.FileRepository"
-								attic="%ATTIC_PATH%"
-								path="%REPOSITORY_PATH%" />
-						</config>
-					</adaptor>
 					<adaptor name="webinf">
 						<config class="com.top_logic.dsa.file.FileManagerDataSourceAdaptor"
 							base="/WEB-INF" />
@@ -691,7 +681,6 @@
 			<instance class="com.top_logic.util.monitor.ApplicationMonitor">
 				<components>
 					<component name="knowledgebase" class="com.top_logic.knowledge.service.monitor.DBKBMonitor" />
-					<component name="repository" class="com.top_logic.base.dsa.RepositoryMonitor" />
 				</components>
 			</instance>
 		</config>
@@ -755,6 +744,12 @@
 					</algorithm>
 				</password-hashing>
 			</instance>
+		</config>
+
+		<config service-class="com.top_logic.knowledge.service.FlexDataManagerFactory">
+			<instance class="com.top_logic.knowledge.service.FlexDataManagerFactory"
+				binary-storage-policy="com.top_logic.model.annotate.persistency.BinaryStorageAnnotationPolicy"
+			/>
 		</config>
 
 		<config service-class="com.top_logic.knowledge.service.KnowledgeBaseFactory">
@@ -1577,6 +1572,8 @@
 						com.top_logic.util.sched.CleanUpTask
 					 -->
 					<dependency key="com.top_logic.util.monitor.ApplicationMonitor$Module" value="true" />
+					<!-- Needed by com.top_logic.knowledge.service.blob.BlobGarbageCollectionTask -->
+					<dependency key="com.top_logic.basic.io.blob.BlobStoreService$Module" value="true" />
 				</dependencies>
 				<tasks>
 					<task class="com.top_logic.util.sched.CleanSysTmpTask" 
@@ -1634,6 +1631,13 @@
 							<daily
 								time-of-day="00:01"
 							/>
+						</schedules>
+					</task>
+					<task class="com.top_logic.knowledge.service.blob.BlobGarbageCollectionTask"
+						name="BlobGarbageCollectionTask"
+					>
+						<schedules>
+							<daily time-of-day="02:30" />
 						</schedules>
 					</task>
 				</tasks>
@@ -1804,6 +1808,14 @@
 	</services>
 	
 	<configs>
+		<!-- Input of the migration of document content: the document repository of former versions. -->
+		<config config:interface="com.top_logic.knowledge.service.migration.processors.DocumentRepositoryConfig">
+			<reader class="com.top_logic.knowledge.service.migration.processors.FileRepositoryContentReader"
+				attic="%ATTIC_PATH%"
+				path="%REPOSITORY_PATH%"
+			/>
+		</config>
+
 		<config config:interface="com.top_logic.knowledge.gui.layout.HttpSecureHeaderFilter$GlobalConfig">
 			<headers>
 				<header name="X-Content-Type-Options" values="nosniff"/>

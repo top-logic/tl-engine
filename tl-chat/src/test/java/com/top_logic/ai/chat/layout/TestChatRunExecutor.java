@@ -17,6 +17,7 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.limits.RunLimitSettings;
@@ -39,7 +40,8 @@ public class TestChatRunExecutor extends TestCase {
 
 	/** Reading the configuration asks {@code AgentRuntimeService} whether it runs, which needs the modules. */
 	public static Test suite() {
-		return ModuleTestSetup.setupModule(new TestSuite(TestChatRunExecutor.class));
+		return ModuleTestSetup.setupModule(
+			ServiceTestSetup.createSetup(new TestSuite(TestChatRunExecutor.class), ChatThreads.Module.INSTANCE));
 	}
 
 	@Override

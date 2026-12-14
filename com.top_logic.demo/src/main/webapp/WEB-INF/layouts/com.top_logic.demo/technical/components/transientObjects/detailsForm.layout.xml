@@ -22,7 +22,7 @@
 }]]></function>
 		</model>
 		<editExecutability>
-			<rule-by-expression decision="false"/>
+			<rule is-executable="false"/>
 		</editExecutability>
 	</arguments>
 </config:template-call>

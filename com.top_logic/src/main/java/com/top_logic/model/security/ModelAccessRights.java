@@ -204,9 +204,9 @@ public interface ModelAccessRights {
 	 * Whether a singleton of the given type or of one of its specializations has rights of its own.
 	 *
 	 * <p>
-	 * The rights of such a singleton take precedence over the rights of its type, therefore
-	 * {@link #getAllowedRoles(TLClass, BoundCommandGroup)} does not describe the access to all
-	 * instances of the type.
+	 * The rights of such a singleton replace the rights of its type for the operations they name,
+	 * therefore {@link #getAllowedRoles(TLClass, BoundCommandGroup)} does not describe the access to
+	 * all instances of the type.
 	 * </p>
 	 *
 	 * @param type
@@ -216,6 +216,29 @@ public interface ModelAccessRights {
 	 */
 	default boolean hasSingletonRights(TLClass type) {
 		return false;
+	}
+
+	/**
+	 * The roles holding the given operation on a singleton of the given type that has rights of its
+	 * own.
+	 *
+	 * <p>
+	 * Such a singleton decides the operations its rights name by these rights, every other one by
+	 * the rights of its type, see {@link #hasSingletonRights(TLClass)}. The result contains the
+	 * roles granted an operation implying the given one.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the singletons, not of a specialization.
+	 * @param commandGroup
+	 *        The operation to check.
+	 * @return The roles holding the operation on one of these singletons; empty when the type has
+	 *         no singleton with rights of its own.
+	 * @implSpec An implementation without a notion of singleton rights answers an empty set for
+	 *           every type.
+	 */
+	default Set<BoundedRole> getSingletonRoles(TLClass type, BoundCommandGroup commandGroup) {
+		return Collections.emptySet();
 	}
 
 	/**

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Types with labels in English and German, for TestModelSearchTool: a project with members, editors,
+	viewers and an owner, a team whose attribute has the same name and label as one of the project,
+	and a sheet with more attributes matching one word than a search returns.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="test.modelsearch">
+		<class name="Project">
+			<attributes>
+				<property name="members"
+					type="tl.core:String"
+				/>
+				<property name="editors"
+					type="tl.core:String"
+				/>
+				<property name="viewers"
+					type="tl.core:String"
+				/>
+				<property name="owner"
+					type="tl.core:String"
+				/>
+				<property name="budget"
+					type="tl.core:Double"
+				/>
+				<property name="budgetLimit"
+					type="tl.core:Double"
+				/>
+				<property name="totalBudget"
+					type="tl.core:Double"
+				/>
+				<property name="costs"
+					type="tl.core:Double"
+				/>
+			</attributes>
+		</class>
+		<class name="Team">
+			<attributes>
+				<property name="members"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+		<class name="Sheet">
+			<attributes>
+				<property name="note01"
+					type="tl.core:String"
+				/>
+				<property name="note02"
+					type="tl.core:String"
+				/>
+				<property name="note03"
+					type="tl.core:String"
+				/>
+				<property name="note04"
+					type="tl.core:String"
+				/>
+				<property name="note05"
+					type="tl.core:String"
+				/>
+				<property name="note06"
+					type="tl.core:String"
+				/>
+				<property name="note07"
+					type="tl.core:String"
+				/>
+				<property name="note08"
+					type="tl.core:String"
+				/>
+				<property name="note09"
+					type="tl.core:String"
+				/>
+				<property name="note10"
+					type="tl.core:String"
+				/>
+				<property name="note11"
+					type="tl.core:String"
+				/>
+				<property name="note12"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

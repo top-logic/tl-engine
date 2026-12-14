@@ -51,6 +51,7 @@ The start page is `/view/` - the React view layer. `WEB-INF/views/app.view.xml` 
 | **Veranstaltungen** | The events: a table on the left, the selected event on the right, on tabs - an overview with the figures the model computes (active registrations, free seats, revenue, expenses, balance) and the master data, then its programme, registrations, sponsors and invoices as `<composition-table>`s edited inside the event's form; a session and an invoice open a detail dialog for their speakers and lines. "Neu" creates an event, "Dazu fragen" writes a sentence about the selected event into the chat's composer - the chat being a *different* view on another nav item, which works because `app.view.xml` declares the `chatDraft` channel and hands the same one to both pages with `<bind>` (#440). `WEB-INF/views/tl-ai-demo/events/`. |
 | **Veranstaltungsorte** | The venues with their rooms (a composition) and their address (a composition of one object, so it has a form of its own). A tile stack: a double-click on a venue opens it as a frame over the list, and the breadcrumb leads back. `WEB-INF/views/tl-ai-demo/venues/`. |
 | **Rechnungen** | The invoices of all events: an invoice is part of its event, so the table shows the event as a column, and "Neu" asks which event the invoice belongs to, its direction and the scan - and has the model read the number, the dates, the tax rate, the counterparty and the lines off the image - try it with `src/test/samples/sample-invoice-scan.png`. `WEB-INF/views/tl-ai-demo/invoices/`. |
+| **Aufgaben** | The task page of the process engine, `bpe/tasks.view.xml` of `tl-bpe-view`: the user's own tasks, the task screen of the selected one, and *Start process* for a released workflow; every account that logged in starts processes and works on its tasks (role `processParticipant`, see [Roles](#roles)). The workflows themselves are edited in the section *Workflows* of the Administration. |
 | **Einstellungen - Assistent** (user menu) | What this account tells every agent about itself: one free-text field (`tl.accounts:Person#aiPreferences`, added by `tl-ai-core`), on the tab *Assistent* that `tl-ai-core` adds to the settings dialog. The harness renders it into the environment block of every run this user triggers, below what the application itself states; a text above the configured cap is refused there. |
 | **Gedächtnis** (rail section on the Albert page) | What Albert has kept about this account across conversations (#439): a `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`, newest first, with a count badge and a Forget command per row. Albert writes one only when the user asked it to in that turn, or after it asked with `askUser` and the user agreed - the `remember` tool refuses anything else, which is a Java check and not a line in its prompt. A new memory appears in this list at once and in Albert's system prompt in the *next* conversation, because that prompt has to stay byte-identical across the turns of one. |
 | **Administration** | The framework's own administration view; visible to accounts holding the `administration` scope. Its "Agent activity" run detail shows the filled environment block of each run, beside the transcript. The section *Entwicklung* holds the *Skript-Konsole* of `tl-model-search-react`: a TL-Script expression evaluated as the logged-in account, e.g. ``agentRepresentation(all(`demo.events:Event`).firstElement(), "full")`` for the representation an agent gets of an event. |
@@ -131,7 +132,9 @@ conversation, progress and sources), a conversation of its own beside the React 
 ## Roles
 
 Who may read, create, change and delete the objects of `demo.events` is configured in
-`WEB-INF/conf/demo.events.security.config.xml` (developer article `access-configuration`). The model
+`WEB-INF/conf/demo.events.security.config.xml`, the access to the workflows and processes of the
+process engine in `WEB-INF/conf/demo.bpe.security.config.xml` (developer article
+`access-configuration`). The model
 access rights decide in the views, in TL-Script, for Albert and over MCP alike:
 
 | Who | Mechanism | Role | May |
@@ -142,6 +145,7 @@ access rights decide in the views, in TL-Script, for Albert and over MCP alike:
 | the members of the organizing unit | a role rule from `Event#organizer` over the unit's members (`orgStructure:OrgUnit.base#member`) to their accounts (`tl.accounts:Person#contact`) | `eventOrganizer` | the same as the manager |
 | the members of the group `masterData` | a `<singleton-rule>` on the group | `masterDataManager` | create, change and delete venues (rooms, addresses) and contacts |
 | the members of the group `accounting` | a `<singleton-rule>` on the group | `accounting` | read, create, change and delete the invoices and their lines, also in every event |
+| every account that logged in | a `<singleton-rule>` on the group `user`; the workflows (`tl.bpe.bpml:Collaboration`, `tl.bpe.bpml:AnnotationAssociation`) and the process executions take the roles of the security root by a role parent rule | `processParticipant` | read the workflows and the processes, start processes of the released workflows and work on its tasks - which ones is decided by the lanes of the workflow; editing the workflows stays with the administrator |
 | `root` | administrator | - | everything |
 
 - The roles that do not depend on an object are held on the security root. Events, venues, invoices,
@@ -260,6 +264,37 @@ reads and changes data over MCP within its own access rights and within the tool
 for the client - on the consent page or when creating the token (developer article
 `ai/security/mcp-endpoint`). The `<background-allowlist>` there admits only reading; it bounds the
 unattended runs the demo starts itself, not an MCP call.
+
+## Sign-in of each person at an MCP server
+
+The demo can also be the MCP client of its own endpoint `/mcp`, as an MCP server that runs in the
+context of the person (developer article `ai/mcp-sign-in`). The agents *Veranstaltungen über MCP
+(Token)* and *Veranstaltungen über MCP (OAuth)* reach the data only through this server, and each
+person signs in with their own account. So the same question gets different answers: `root` counts
+the four invoices of the demo data, an account outside the group `accounting` sees none.
+
+1. The sign-in with a token is switched on in `metaConf.txt` (`mcp-sign-in-demo.xml` and
+   `mcp-sign-in-demo.config.xml`). Start with `tl_mcp_server_enabled=true`, with `tl_host=http://localhost:<port>` when the port is not 8080,
+   and with a key in `tl_secret_store_key` (`openssl rand -base64 32`, the same value at every start):
+   it encrypts the stored sign-ins.
+2. **Token.** Log in as `root`. In *Einstellungen › Verbundene Anwendungen*, *Neues Token* creates a
+   token with the preselected groups *Modell lesen* and *Daten lesen*. *Dienst anmelden*, service
+   *Veranstaltungen (Token)*, takes it. The chat asks for the same sign-in when the agent first needs
+   the server: start a chat with *Veranstaltungen über MCP (Token)* and ask "Wie viele Rechnungen gibt
+   es?".
+3. **OAuth.** Uncomment the line `mcp-sign-in-oauth-demo.config.xml` in `metaConf.txt` and start
+   again. The configuration names only the address and the scope: the application asks the server
+   for its authorization server and registers itself there at the first sign-in. *Dienst anmelden*,
+   service *Veranstaltungen (OAuth)*, opens the consent page of the demo in a new window; *Erlauben*
+   closes it again. The list then shows two new rows: the sign-in at the MCP server, and the grant of
+   the demo's authorization server to the client the application registered. *Widerrufen* of the
+   sign-in leaves the grant: the application does not revoke at the service.
+4. **A second person.** As `root`, create an account in *Administration › Zugriffskontrolle ›
+   Personen › Neue Person* with *Login erlauben* and no group. Log in as it, sign in with a token of
+   its own and ask the same question: no invoices.
+
+*Administration › MCP-Anmeldungen* lists the sign-ins of all persons and removes one; it shows no
+token.
 
 ## Layout of the module
 

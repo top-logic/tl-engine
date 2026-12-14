@@ -10,6 +10,7 @@
 			</enum>
 			<class name="Demo">
 				<annotations>
+					<table name="DemoReact"/>
 					<main-properties properties="name, string, priority, active, date, owner"/>
 				</annotations>
 				<attributes>
@@ -33,22 +34,14 @@
 						type="tl.core:String"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="multiLine"
 						type="tl.core:Text"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<multi-line rows="4"/>
 						</annotations>
 					</property>
@@ -72,11 +65,7 @@
 						type="tl.core:String"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<input-control>
 								<impl class="com.top_logic.layout.view.form.PasswordInputControlProvider"/>
 							</input-control>
@@ -90,11 +79,7 @@
 						type="tl.core:String"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="notes"
@@ -203,11 +188,7 @@
 						type="tl.core:Integer"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="size"
@@ -238,11 +219,7 @@
 						type="tl.core:Double"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<value-range
 								max="100.0"
 								min="0.0"
@@ -279,11 +256,7 @@
 						type="tl.core:Integer"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="ratios"
@@ -304,11 +277,7 @@
 						type="tl.core:Boolean"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="tri"
@@ -318,11 +287,7 @@
 						type="tl.core:Boolean"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<boolean-display presentation="radio"/>
 						</annotations>
 					</property>
@@ -330,11 +295,7 @@
 						type="tl.core:Boolean"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<boolean-display presentation="select"/>
 						</annotations>
 					</property>
@@ -342,11 +303,7 @@
 						type="tl.core:Boolean"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<boolean-display presentation="switch"/>
 						</annotations>
 					</property>
@@ -364,11 +321,7 @@
 						type="tl.core:String"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#rejected`), &quot;mandatory&quot;, &quot;hidden&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#rejected`), &quot;mandatory&quot;, &quot;hidden&quot;)"/>
 						</annotations>
 					</property>
 
@@ -384,11 +337,7 @@
 						type="tl.core:Date"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="dueDateRequired"
@@ -398,11 +347,7 @@
 						type="tl.core:Date"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#dueDateRequired`), &quot;mandatory&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#dueDateRequired`), &quot;mandatory&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="dateTime"
@@ -460,22 +405,14 @@
 						type="tl.core:Icon"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="color"
 						type="tl.util:Color"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<property name="country"
@@ -521,11 +458,7 @@
 						<annotations>
 							<accepted-types value="image/*"/>
 							<binary-display presentation="image-upload"/>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</property>
 					<!-- Several images stepped through one at a time, arranged by the user, on a lower stage. -->
@@ -572,6 +505,51 @@
 							<value-count max="3"/>
 						</annotations>
 					</property>
+					<!-- Stored in the column of the same name of the table DemoReact, always in the row. -->
+					<property name="binaryInline"
+						type="tl.core:Binary"
+					>
+						<annotations>
+							<dynamic-visibility>
+								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
+								/>
+							</dynamic-visibility>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.BinaryControlProvider"/>
+							</input-control>
+						</annotations>
+					</property>
+					<!-- Stored in the column of the same name of the table DemoReact, always in the default blob store. -->
+					<property name="binaryRef"
+						type="tl.core:Binary"
+					>
+						<annotations>
+							<dynamic-visibility>
+								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
+								/>
+							</dynamic-visibility>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.BinaryControlProvider"/>
+							</input-control>
+						</annotations>
+					</property>
+					<!-- Stored in the column of the same name of the table DemoReact, in the row up to 16 KB, in the default blob store above. -->
+					<property name="binaryHybrid"
+						type="tl.core:Binary"
+					>
+						<annotations>
+							<dynamic-visibility>
+								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
+								/>
+							</dynamic-visibility>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.BinaryControlProvider"/>
+							</input-control>
+						</annotations>
+					</property>
 
 					<!-- Enumeration / classification -->
 					<reference name="priority"
@@ -580,11 +558,7 @@
 						type="Priority"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<default-value>
 								<classifier value="medium"/>
 							</default-value>
@@ -596,11 +570,7 @@
 						type="Priority"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<classification-display value="checklist"/>
 						</annotations>
 					</reference>
@@ -609,11 +579,7 @@
 						type="Priority"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 							<classification-display value="radio-inline"/>
 						</annotations>
 					</reference>
@@ -629,11 +595,7 @@
 						type="tl.accounts:Person"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
 						</annotations>
 					</reference>
 					<reference name="related"
@@ -652,11 +614,7 @@
 						type="DemoPart"
 					>
 						<annotations>
-							<dynamic-visibility>
-								<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-									function="obj -> if($obj.get(`demo.react:Demo#partsHidden`), &quot;hidden&quot;, if($obj.get(`demo.react:Demo#locked`), &quot;read-only&quot;, &quot;default&quot;))"
-								/>
-							</dynamic-visibility>
+							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#partsHidden`), &quot;hidden&quot;, if($obj.get(`demo.react:Demo#locked`), &quot;read-only&quot;, &quot;default&quot;))"/>
 						</annotations>
 					</reference>
 				</attributes>
@@ -689,9 +647,7 @@
 			<class name="Symbol">
 				<annotations>
 					<instance-presentation icon="css:bi bi-bookmark-star"/>
-					<dynamic-icon>
-						<icon-by-expression icon="symbol -> $symbol.get(`demo.react:Symbol#icon`)"/>
-					</dynamic-icon>
+					<dynamic-icon icon-provider="symbol -> $symbol.get(`demo.react:Symbol#icon`)"/>
 					<lifecycle-handlers>
 						<script>
 							<created><![CDATA[symbol ->
@@ -709,10 +665,10 @@
 					>
 						<annotations>
 							<change-handlers>
-								<script>
-									<operation><![CDATA[symbol -> newValue -> oldValue -> attribute ->
-	$symbol.set(`demo.react:Symbol#icon`, $newValue.binaryScaleImage(32, 32))]]></operation>
-								</script>
+								<handler without-security="true">
+									<changed><![CDATA[symbol -> attribute -> oldValue -> newValue ->
+	$symbol.set(`demo.react:Symbol#icon`, $newValue.binaryScaleImage(32, 32))]]></changed>
+								</handler>
 							</change-handlers>
 						</annotations>
 					</property>
@@ -726,9 +682,51 @@
 				</attributes>
 			</class>
 			<!--
+				Postcard of the HTML attributes demo: the text of a card is a report, a template
+				evaluated for the card in view mode and edited as its source; the greeting is a template
+				shown and edited as source only; the headline is a macro computed from the recipient.
+			-->
+			<class name="Postcard">
+				<annotations>
+					<instance-presentation icon="css:bi bi-postcard"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="headline"
+						type="tl.model.search:Macro"
+					>
+						<annotations>
+							<storage-algorithm>
+								<macro>
+									<expr><![CDATA[card -> {{{<p>To <b>{$card.get(`demo.react:Postcard#name`).toUpperCase()}</b> ({$card.get(`demo.react:Postcard#name`).length()} letters)</p>}}}]]></expr>
+								</macro>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<property name="text"
+						type="tl.model.search:Report"
+					>
+						<annotations>
+							<multi-line rows="6"/>
+						</annotations>
+					</property>
+					<property name="greeting"
+						type="tl.model.search:Template"
+					>
+						<annotations>
+							<multi-line rows="3"/>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+			<!--
 				Catalog of the <type-fields/> demo: items of different types shown by one form. A book
 				names no form view, so the form shows a field for each of its attributes, the inherited
-				ones included. An article names its own view with a grouped layout as its form.
+				ones included. An article names its own view with a grouped layout as its form, which reads
+				the article through its self-channel.
 			-->
 			<class name="CatalogItem"
 				abstract="true"
@@ -769,7 +767,10 @@
 				</generalizations>
 				<annotations>
 					<instance-presentation icon="css:bi bi-newspaper"/>
-					<form-view view="demo/type-fields/article.view.xml"/>
+					<form-view
+						self-channel="article"
+						view="demo/type-fields/article.view.xml"
+					/>
 				</annotations>
 				<attributes>
 					<property name="journal"
@@ -777,6 +778,93 @@
 					/>
 					<property name="published"
 						type="tl.core:Date"
+					/>
+				</attributes>
+			</class>
+			<!--
+				Trip of the <attribute-view> demo: two of its attributes name a view displaying and editing
+				their value in a form. The stops, a composition, are shown by a composition table with
+				chosen columns. The travelers, a plain reference to accounts, are shown by a view that
+				explains the selection beside the input and reads the trip through its self-channel.
+			-->
+			<class name="Trip">
+				<annotations>
+					<instance-presentation icon="css:bi bi-signpost-split"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<reference name="stops"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="TripStop"
+					>
+						<annotations>
+							<attribute-view view="demo/attribute-view/trip-stops.view.xml"/>
+						</annotations>
+					</reference>
+					<reference name="travelers"
+						kind="forwards"
+						multiple="true"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<attribute-view
+								self-channel="trip"
+								view="demo/attribute-view/trip-travelers.view.xml"
+							/>
+						</annotations>
+					</reference>
+				</attributes>
+			</class>
+			<class name="TripStop">
+				<annotations>
+					<label>
+						<label-provider
+							get-label="stop -> $stop.get(`demo.react:TripStop#place`)"
+							without-security="true"
+						/>
+					</label>
+				</annotations>
+				<attributes>
+					<property name="place"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="arrival"
+						type="tl.core:Date"
+					/>
+					<property name="nights"
+						type="tl.core:Integer"
+					/>
+					<property name="note"
+						type="tl.core:String"
+					/>
+				</attributes>
+			</class>
+			<!--
+				Travel plan of the <attribute-view> demo: its trips are the rows of a composition table in a
+				form, whose cells of the stops and the travelers open the views of these attributes.
+			-->
+			<class name="TravelPlan">
+				<annotations>
+					<instance-presentation icon="css:bi bi-map"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<reference name="trips"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Trip"
 					/>
 				</attributes>
 			</class>

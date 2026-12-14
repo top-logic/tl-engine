@@ -16,12 +16,14 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.kbbased.storage.mappings.IntMapping;
@@ -50,7 +52,6 @@ import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.annotate.ui.Format;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
@@ -216,7 +217,7 @@ public class TestColumnDeclarations extends TestCase {
 			single(computedColumn("total", MODULE + ":Integer")).editing());
 
 		ComputedColumn.Config updating = computedColumn("total", MODULE + ":Integer");
-		set(updating, ComputedColumn.Config.UPDATE, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(updating, ComputedColumn.Config.UPDATE, script(updating, ComputedColumn.Config.UPDATE, "null"));
 
 		assertNotNull("The column writes an edited value through its update function.",
 			single(updating).editing());
@@ -234,7 +235,7 @@ public class TestColumnDeclarations extends TestCase {
 	 */
 	public void testEditedComputedColumnWithoutATypeIsReported() {
 		ComputedColumn.Config config = computedColumn("total", null);
-		set(config, ComputedColumn.Config.UPDATE, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(config, ComputedColumn.Config.UPDATE, script(config, ComputedColumn.Config.UPDATE, "null"));
 
 		ColumnsConfig columns = TypedConfiguration.newConfigItem(ColumnsConfig.class);
 		columns.getColumns().add(config);
@@ -309,7 +310,7 @@ public class TestColumnDeclarations extends TestCase {
 
 		ComputedColumn.Config compared = computedColumn("total", null);
 		set(compared, ComputedColumn.Config.SORTABLE, false);
-		set(compared, ComputedColumn.Config.COMPARATOR, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(compared, ComputedColumn.Config.COMPARATOR, script(compared, ComputedColumn.Config.COMPARATOR, "null"));
 		assertReported(compared);
 	}
 
@@ -594,7 +595,7 @@ public class TestColumnDeclarations extends TestCase {
 	private static ComputedColumn.Config computedColumn(String name, String type) {
 		ComputedColumn.Config config = TypedConfiguration.newConfigItem(ComputedColumn.Config.class);
 		set(config, ComputedColumn.Config.NAME, name);
-		set(config, ComputedColumn.Config.VALUE, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(config, ComputedColumn.Config.VALUE, script(config, ComputedColumn.Config.VALUE, "null"));
 		if (type != null) {
 			set(config, ComputedColumn.Config.TYPE, TLModelPartRef.ref(type));
 		}
@@ -609,6 +610,15 @@ public class TestColumnDeclarations extends TestCase {
 		Format format = TypedConfiguration.newConfigItem(Format.class);
 		set(format, Format.DEFINITION, definition);
 		return format;
+	}
+
+	/** The function of the given property that the given script implements. */
+	private static PolymorphicConfiguration<?> script(ConfigurationItem config, String property, String source) {
+		try {
+			return ScriptImplementations.getProvider().parse(config.descriptor().getProperty(property), source);
+		} catch (ConfigurationException ex) {
+			throw new AssertionError(ex);
+		}
 	}
 
 	private static void set(ConfigurationItem config, String property, Object value) {

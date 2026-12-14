@@ -223,7 +223,7 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 		store.store(SECRET, VALUE);
 
 		System.clearProperty(KEY_SECRET);
-		ResKey expected = I18NConstants.ERROR_DATABASE_SECRET_KEY_MISSING__KEY.fill(KEY_SECRET);
+		ResKey expected = I18NConstants.ERROR_ENCRYPTION_KEY_MISSING__KEY.fill(KEY_SECRET);
 		assertEquals(expected, failure(() -> store.store(OTHER, OTHER_VALUE)).getErrorKey());
 		assertEquals(expected, failure(() -> store.lookup(SECRET)).getErrorKey());
 		assertTrue(rows(OTHER).isEmpty());
@@ -234,7 +234,7 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 	 */
 	public void testInvalidKey() {
 		System.setProperty(KEY_SECRET, Base64.getEncoder().encodeToString(new byte[7]));
-		ResKey expected = I18NConstants.ERROR_DATABASE_SECRET_KEY_INVALID__KEY.fill(KEY_SECRET);
+		ResKey expected = I18NConstants.ERROR_ENCRYPTION_KEY_INVALID__KEY.fill(KEY_SECRET);
 		assertEquals(expected, failure(() -> newStore().store(SECRET, VALUE)).getErrorKey());
 
 		System.setProperty(KEY_SECRET, "not base64 !");

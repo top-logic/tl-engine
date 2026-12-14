@@ -91,6 +91,15 @@
 							<de>Board</de>
 						</label>
 					</nav-item>
+					<nav-item id="swimlanes"
+						icon="css:bi bi-grid-3x3-gap"
+					>
+						<view-ref view="demo/swimlane-demo.view.xml"/>
+						<label>
+							<en>Swimlanes</en>
+							<de>Schwimmbahnen</de>
+						</label>
+					</nav-item>
 					<nav-item id="keywords"
 						icon="css:bi bi-tags"
 					>
@@ -169,6 +178,15 @@
 							<de>Baum-Raster</de>
 						</label>
 					</nav-item>
+					<nav-item id="subtree-selection-demo"
+						icon="css:bi bi-check2-square"
+					>
+						<view-ref view="demo/subtree-selection-demo.view.xml"/>
+						<label>
+							<en>Subtree selection</en>
+							<de>Teilbaum-Auswahl</de>
+						</label>
+					</nav-item>
 					<nav-item id="tree-table-display-demo"
 						icon="css:bi bi-list-nested"
 					>
@@ -223,6 +241,33 @@
 							<de>Graph-Demo</de>
 						</label>
 					</nav-item>
+					<nav-item id="flow-tree-offset-demo"
+						icon="css:bi bi-diagram-2"
+					>
+						<view-ref view="demo/flow-tree-offset-demo.view.xml"/>
+						<label>
+							<en>Tree column offset</en>
+							<de>Spaltenversatz im Baum</de>
+						</label>
+					</nav-item>
+					<nav-item id="flow-tree-align-demo"
+						icon="css:bi bi-diagram-2"
+					>
+						<view-ref view="demo/flow-tree-align-demo.view.xml"/>
+						<label>
+							<en>Tree column alignment</en>
+							<de>Spaltenausrichtung im Baum</de>
+						</label>
+					</nav-item>
+					<nav-item id="flow-tree-direction-demo"
+						icon="css:bi bi-diagram-2"
+					>
+						<view-ref view="demo/flow-tree-direction-demo.view.xml"/>
+						<label>
+							<en>Tree directions</en>
+							<de>Richtungen im Baum</de>
+						</label>
+					</nav-item>
 					<nav-item id="flow-clip-demo"
 						icon="css:bi bi-crop"
 					>
@@ -257,6 +302,15 @@
 						<label>
 							<en>HTML content</en>
 							<de>HTML-Inhalte</de>
+						</label>
+					</nav-item>
+					<nav-item id="html-attributes"
+						icon="css:bi bi-postcard"
+					>
+						<view-ref view="demo/postcards-demo.view.xml"/>
+						<label>
+							<en>HTML attributes</en>
+							<de>HTML-Attribute</de>
 						</label>
 					</nav-item>
 					<nav-item id="alert-demo"
@@ -432,13 +486,13 @@
 							<de>Switch-Demo</de>
 						</label>
 					</nav-item>
-					<nav-item id="type-fields"
-						icon="css:bi bi-ui-checks-grid"
+					<nav-item id="model-views"
+						icon="css:bi bi-bounding-box"
 					>
-						<view-ref view="demo/type-fields-demo.view.xml"/>
+						<view-ref view="demo/model-views-demo.view.xml"/>
 						<label>
-							<en>Fields of the type</en>
-							<de>Felder des Typs</de>
+							<en>Views on the model</en>
+							<de>Views am Modell</de>
 						</label>
 					</nav-item>
 					<nav-item id="repeater"
@@ -475,6 +529,15 @@
 						<label>
 							<en>Icons from pictures</en>
 							<de>Icons aus Bildern</de>
+						</label>
+					</nav-item>
+					<nav-item id="read-denied"
+						icon="css:bi bi-eye-slash"
+					>
+						<view-ref view="demo/read-denied-demo.view.xml"/>
+						<label>
+							<en>Read permission in scripts</en>
+							<de>Leserecht in Skripten</de>
 						</label>
 					</nav-item>
 					<nav-item id="long-job"

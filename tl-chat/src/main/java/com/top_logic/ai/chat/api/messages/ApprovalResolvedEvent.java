@@ -80,7 +80,7 @@ public class ApprovalResolvedEvent extends de.haumacher.msgbuf.data.AbstractData
 	}
 
 	/**
-	 * Outcome: APPROVED, APPROVED_FOR_SESSION, REJECTED, TIMED_OUT.
+	 * Outcome: APPROVED, APPROVED_FOR_SESSION, REJECTED, TIMED_OUT, CANCELLED.
 	 */
 	public final String getOutcome() {
 		return _outcome;

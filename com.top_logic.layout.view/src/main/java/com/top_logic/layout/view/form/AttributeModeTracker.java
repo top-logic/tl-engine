@@ -9,11 +9,13 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
+import com.top_logic.base.security.util.Secret;
 import com.top_logic.basic.col.Sink;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
@@ -171,6 +173,11 @@ public class AttributeModeTracker {
 	 * does not let the attribute be edited anyway stays as it is.
 	 * </p>
 	 *
+	 * <p>
+	 * An attribute holding a {@link Secret} is never edited, see
+	 * {@link #isNeverEditable(TLStructuredTypePart)}.
+	 * </p>
+	 *
 	 * @param object
 	 *        The displayed object: the object of the form, the row of the table.
 	 * @param editMode
@@ -215,6 +222,11 @@ public class AttributeModeTracker {
 		}
 		visible = DynamicVisibility.isVisible(mode, object, part);
 		mandatory = DynamicVisibility.isMandatory(mode, object, part);
+		if (isNeverEditable(part)) {
+			// Also against a dynamic mode.
+			editable = false;
+			mandatory = false;
+		}
 		boolean editing = editMode && !readOnly;
 		if (editing && editable) {
 			// The access rights cap the mode of the model: a value the user may not write on this
@@ -262,10 +274,23 @@ public class AttributeModeTracker {
 	/**
 	 * Whether the attribute can be edited by its static visibility on the given object: its create
 	 * visibility on a {@link #isNewObject(TLObject) new object}. Without a visibility annotation, a
-	 * derived attribute cannot.
+	 * derived attribute cannot. An attribute that is {@link #isNeverEditable(TLStructuredTypePart)
+	 * never edited} cannot either.
 	 */
 	public static boolean isStaticallyEditable(TLObject object, TLStructuredTypePart part) {
+		if (isNeverEditable(part)) {
+			return false;
+		}
 		return isNewObject(object) ? DisplayAnnotations.isEditableInCreate(part) : DisplayAnnotations.isEditable(part);
+	}
+
+	/**
+	 * Whether the given attribute is never edited, whatever its visibility says: an attribute
+	 * holding a {@link Secret} (see {@link Secret#isSecretType(TLType)}). Nothing outside Java
+	 * creates a secret, so an input could only produce a value the attribute rejects.
+	 */
+	public static boolean isNeverEditable(TLStructuredTypePart part) {
+		return Secret.isSecretType(part.getType());
 	}
 
 	/**

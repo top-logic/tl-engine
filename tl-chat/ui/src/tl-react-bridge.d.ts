@@ -609,4 +609,74 @@ declare module 'tl-react-bridge' {
     setOpen: (open: boolean) => void,
     kind: 'menu' | 'dialog',
   ): { onClick: () => void; expanded: boolean; haspopup: 'menu' | 'dialog' }
+
+  /** An edge or corner of a surface, by compass direction (`n` is the top edge, `nw` the top left corner). */
+  export type ResizeEdge = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw'
+
+  /** A size in pixels. */
+  export interface ResizeSize {
+    width: number
+    height: number
+  }
+
+  /** How far the top left corner of a surface moved during a drag, in pixels. */
+  export interface ResizeOffset {
+    x: number
+    y: number
+  }
+
+  /** What stays in place while a surface is resized. */
+  export type ResizeAnchor = 'opposite' | 'center'
+
+  /** See `ResizeGestureOptions` of the real bridge. */
+  export interface ResizeGestureOptions {
+    surface: ReactTypes.RefObject<HTMLElement | null>
+    edges: readonly ResizeEdge[]
+    minSize: ResizeSize
+    maxSize: () => ResizeSize
+    anchor?: ResizeAnchor
+    onStart?: (rect: DOMRect, anchor: ResizeAnchor) => void
+    onMove?: (size: ResizeSize, offset: ResizeOffset) => void
+    onResize: (size: ResizeSize) => void
+    onCancel?: () => void
+    onReset: () => void
+  }
+
+  /** The props of the element that is the handle of one edge. */
+  export interface ResizeHandleProps {
+    'data-tl-edge': ResizeEdge
+    onPointerDown: (event: ReactTypes.PointerEvent) => void
+    onDoubleClick: () => void
+  }
+
+  /** What `useResizeGesture` hands back. */
+  export interface ResizeGesture {
+    size: ResizeSize | null
+    setSize: (size: ResizeSize | null) => void
+    handles: Array<{ edge: ResizeEdge; props: ResizeHandleProps }>
+  }
+
+  /**
+   * Lets the user resize a surface by dragging the handles of its edges and corners: the hook of the
+   * bridge that the engine's windows use as well.
+   */
+  export function useResizeGesture(options: ResizeGestureOptions): ResizeGesture
+
+  /** The display class of the browser window: `compact` on a small screen, `regular` otherwise. */
+  export function useDisplayClass(): 'compact' | 'regular'
+
+  /** The size of the browser window, updated when it is resized. */
+  export function useViewportSize(): { width: number; height: number }
+
+  /**
+   * The CSS value of a configured size: a size in percent is a share of the browser window, any
+   * other size is used as it is.
+   */
+  export function viewportLength(size: string, axis: 'width' | 'height'): string
+
+  /** Whether the content of the given element runs from right to left. */
+  export function isRightToLeft(element: Element): boolean
+
+  /** The pixel value of a length token at the given element, or the fallback without one. */
+  export function tokenPx(element: Element | null, name: string, fallback: number): number
 }

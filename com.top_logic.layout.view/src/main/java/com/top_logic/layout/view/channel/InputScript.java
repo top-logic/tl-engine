@@ -5,28 +5,24 @@
  */
 package com.top_logic.layout.view.channel;
 
+import com.top_logic.model.search.script.ImplicitVariables;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.NamedConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.container.ConfigPart;
-import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.form.values.edit.ValueModel;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
-import com.top_logic.model.search.ui.ScriptContextVariablesProvider;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
- * A TL-Script property of an element or channel whose script sees the {@link Inputs inputs} of
- * its configuration and the values the element {@link Supplies supplies} as variables.
+ * The names a function of an element or channel sees when it is implemented by a TL-Script: the
+ * {@link Inputs inputs} of its configuration and the values the element {@link Supplies supplies}.
  *
  * <p>
  * The variables of such a script are, in this order:
@@ -44,64 +40,25 @@ import com.top_logic.model.search.ui.ScriptContextVariablesProvider;
  *
  * <p>
  * The script uses the variables as <code>$name</code> without declaring them; a script declaring a
- * parameter is a configuration error, see {@link ViewScripts}. So is an input named like a supplied
- * value, or two supplied values of the same name: the script could not tell them apart. The input
- * is then renamed with {@value CommaSeparatedInputRefs#AS}, the supplied value with the property
- * {@link Supplies#renamedBy()} of its supplier.
+ * parameter is a configuration error, see {@link ImplicitVariables}. So is an input named like a
+ * supplied value, or two supplied values of the same name: the script could not tell them apart.
+ * The input is then renamed with {@value CommaSeparatedInputRefs#AS}, the supplied value with the
+ * property {@link Supplies#renamedBy()} of its supplier.
  * </p>
  *
  * <p>
- * To give a script property these variables, annotate it with
- * {@link ScriptContextVariables}({@link Variables}) for the script editor and one {@link Supplies}
- * per supplied value, compile it with {@link #compile(ConfigurationItem, String)}, and evaluate
- * the result with the values of {@link ChannelInputs#arguments(List, Object...)} - the current
- * values of the inputs followed by the supplied values.
+ * To give a property these variables, declare it as a function over the {@link InputValues} of the
+ * configuration ({@link InputFunction}, {@link ItemFunction} or an interface of its own whose
+ * method takes the values as its {@link InputEnvironment}), annotate one {@link Supplies} per
+ * supplied value, instantiate the function through the instantiation context and call it with the
+ * values of {@link ChannelInputs#values(List, List)} and the supplied values. The
+ * {@link InputEnvironment} names the variables for the runtime and the script editor alike.
  * </p>
  */
 public final class InputScript {
 
 	private InputScript() {
 		// Static utilities only.
-	}
-
-	/**
-	 * Compiles the script in the given property of the given configuration.
-	 *
-	 * @param config
-	 *        The configuration holding the script.
-	 * @param property
-	 *        The name of the script property.
-	 * @return The executor taking the values of the {@link #variables(ConfigurationItem, PropertyDescriptor)
-	 *         variables} in their order, {@code null} when the property holds no script.
-	 */
-	public static QueryExecutor compile(ConfigurationItem config, String property) {
-		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
-		if (descriptor == null) {
-			throw new IllegalArgumentException(
-				"No property '" + property + "' in '" + config.getConfigurationInterface().getName() + "'.");
-		}
-		Expr script = (Expr) config.value(descriptor);
-		if (script == null) {
-			return null;
-		}
-		try {
-			checkNames(config, descriptor);
-			return ViewScripts.compile(script, variables(config, descriptor));
-		} catch (ConfigurationError ex) {
-			throw new ConfigurationError(scriptError(config, property, ex.getErrorKey()), ex);
-		}
-	}
-
-	/**
-	 * The given problem of the script in the given property, naming the property and, for a
-	 * {@link NamedConfiguration}, the configured object.
-	 */
-	private static ResKey scriptError(ConfigurationItem config, String property, ResKey problem) {
-		if (config instanceof NamedConfiguration named && named.getName() != null) {
-			return I18NConstants.ERROR_INVALID_SCRIPT_OF__PROPERTY_NAME_PROBLEM.fill(property, named.getName(),
-				problem);
-		}
-		return I18NConstants.ERROR_INVALID_SCRIPT__PROPERTY_PROBLEM.fill(property, problem);
 	}
 
 	/**
@@ -171,24 +128,6 @@ public final class InputScript {
 	}
 
 	/**
-	 * The variables a script in the given property sees.
-	 *
-	 * @param config
-	 *        The configuration holding the script.
-	 * @param property
-	 *        The script property.
-	 * @return The names of the {@link #inputs(ConfigurationItem, PropertyDescriptor) inputs},
-	 *         followed by the names of the supplied values.
-	 */
-	public static List<String> variables(ConfigurationItem config, PropertyDescriptor property) {
-		List<String> result = new ArrayList<>(InputRef.names(inputs(config, property)));
-		for (Supplies supplied : supplies(property)) {
-			result.add(suppliedName(config, supplied));
-		}
-		return result;
-	}
-
-	/**
 	 * The inputs a script in the given property sees.
 	 *
 	 * @param config
@@ -234,6 +173,39 @@ public final class InputScript {
 	}
 
 	/**
+	 * The names of the variables holding the values supplied to the function of the given property.
+	 *
+	 * @param config
+	 *        The configuration holding the function.
+	 * @param property
+	 *        The property holding the function.
+	 * @param declaredNames
+	 *        The names of the parameters of the function taking the supplied values, in their
+	 *        order.
+	 * @return The {@link #suppliedName(ConfigurationItem, Supplies) name} of each {@link Supplies}
+	 *         declaration of the property, which name the arguments in their order. The given
+	 *         names for a property without such a declaration.
+	 * @throws ConfigurationError
+	 *         If the property declares another number of supplied values than the function takes.
+	 */
+	public static List<String> suppliedNames(ConfigurationItem config, PropertyDescriptor property,
+			List<String> declaredNames) {
+		List<Supplies> supplies = supplies(property);
+		if (supplies.isEmpty()) {
+			return declaredNames;
+		}
+		if (supplies.size() != declaredNames.size()) {
+			throw new ConfigurationError("The property '" + property + "' names " + supplies.size()
+				+ " supplied values, its function takes the arguments " + declaredNames + ".");
+		}
+		List<String> result = new ArrayList<>(supplies.size());
+		for (Supplies supplied : supplies) {
+			result.add(suppliedName(config, supplied));
+		}
+		return result;
+	}
+
+	/**
 	 * The name of the variable holding a supplied value.
 	 *
 	 * @param config
@@ -264,15 +236,46 @@ public final class InputScript {
 	}
 
 	/**
-	 * {@link ScriptContextVariablesProvider} offering the
-	 * {@link InputScript#variables(ConfigurationItem, PropertyDescriptor) variables} of an
-	 * {@link InputScript} property.
+	 * Computes view state with a function, with "no value" for a denied read.
+	 *
+	 * <p>
+	 * View state is the value of a channel (its <code>init</code> or derived expression) and the
+	 * objects a view element shows: the rows of a table or list, the children of a tree node, the
+	 * options of a select, the items of a calendar or tile list. "No value" is a normal state every
+	 * element and command handles: an empty channel, no rows, no options, no children. A function
+	 * implemented by a TL-Script that reads a value the user must not read ({@link ReadDenied})
+	 * therefore yields no value instead of failing the display of the view (and the rebuild of the
+	 * page). A command that reads the denied value itself is still aborted with the message that
+	 * the user must not read the value.
+	 * </p>
+	 *
+	 * @param function
+	 *        The function computing the value.
+	 * @param inputs
+	 *        The values of the inputs of the function.
+	 * @return The value of the function, {@code null} if it reads a value the user must not read.
+	 *
+	 * @see #valueOrNone(Supplier)
 	 */
-	public static class Variables implements ScriptContextVariablesProvider {
+	public static Object valueOrNone(InputFunction function, InputValues inputs) {
+		return ReadDenied.orElse(() -> function.compute(inputs), null);
+	}
 
-		@Override
-		public List<String> getVariables(ValueModel valueModel) {
-			return variables(valueModel.getModel(), valueModel.getProperty());
-		}
+	/**
+	 * Computes view state, with "no value" for a denied read.
+	 *
+	 * <p>
+	 * For a function called in another way than {@link InputFunction#compute(InputValues)}, e.g. a
+	 * function with supplied values of its own. See {@link #valueOrNone(InputFunction, InputValues)}
+	 * for when to use it.
+	 * </p>
+	 *
+	 * @param evaluation
+	 *        The evaluation of the function.
+	 * @return The value of the evaluation, {@code null} if it reads a value the user must not
+	 *         read.
+	 */
+	public static <T> T valueOrNone(Supplier<T> evaluation) {
+		return ReadDenied.orElse(evaluation, null);
 	}
 }

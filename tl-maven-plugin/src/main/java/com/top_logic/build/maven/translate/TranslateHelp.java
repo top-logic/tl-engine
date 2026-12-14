@@ -124,7 +124,7 @@ public class TranslateHelp extends AbstractTextTranslateMojo {
 	}
 
 	@Override
-	protected void initTranslator(DeepLTranslator.Builder builder) {
+	protected void initTranslator(DeepLTranslator.Builder builder) throws MojoExecutionException {
 		super.initTranslator(builder);
 		builder.setTagHandling(true);
 		builder.setOutlineDetection(false);

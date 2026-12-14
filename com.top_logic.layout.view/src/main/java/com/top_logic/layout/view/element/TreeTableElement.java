@@ -10,6 +10,10 @@ import java.util.function.Function;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.layout.view.channel.InputEnvironment;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -36,11 +40,10 @@ import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
-import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.QueryRowSetBinding;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetBinding;
@@ -53,15 +56,16 @@ import com.top_logic.layout.view.model.TreeSelectionBinding;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.DropTargetMode;
 import com.top_logic.layout.view.table.RowClassConfig;
+import com.top_logic.layout.view.table.RowAsConfig;
 import com.top_logic.layout.view.table.RowFunction;
 import com.top_logic.layout.view.table.RowRoleConfig;
 import com.top_logic.layout.view.table.TableDropConfig;
 import com.top_logic.model.annotate.ui.ValueColor;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.GroupSpec;
+import com.top_logic.table.SubtreeSelection;
 import com.top_logic.table.impl.TreeRowSource;
 import com.top_logic.util.Resources;
 
@@ -133,6 +137,12 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		/** Configuration name for {@link #getAddChild()}. */
 		String ADD_CHILD = "add-child";
 
+		/** Configuration name for {@link #getSubtreeSelectionFilter()}. */
+		String SUBTREE_SELECTION_FILTER = "subtree-selection-filter";
+
+		/** Configuration name for {@link #getSubtreeSelectionStop()}. */
+		String SUBTREE_SELECTION_STOP = "subtree-selection-stop";
+
 		/**
 		 * Optional TL-Script expression computing what holds an object in the tree.
 		 *
@@ -160,7 +170,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		 */
 		@Override
 		@Constraint(value = MandatoryIfSet.class, args = @Ref(OBSERVED_TYPES))
-		Expr getParents();
+		PolymorphicConfiguration<? extends ItemFunction> getParents();
 
 		/**
 		 * Types whose created or changed objects the tree table places even while it has no row for
@@ -209,6 +219,59 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		 */
 		@Name(ADD_CHILD)
 		AddChildConfig getAddChild();
+
+		/**
+		 * Which rows the checkbox of a row selects together with it: an expression over a row
+		 * yielding whether it is part of the subtree of a row above it.
+		 *
+		 * <p>
+		 * With {@link #getSelectionMode() selection-mode} <code>multi</code>, the checkbox of a row
+		 * cycles through selecting the row, its subtree, deselecting the row and deselecting its
+		 * subtree, and the checkbox of the header selects and deselects the subtrees of the
+		 * top-level rows. A row for which the expression does not yield <code>true</code> is
+		 * skipped by such a selection - it is not selected -, the rows below it are still
+		 * considered. It does not count for whether the subtree of a row above it is completely
+		 * selected, and it can still be selected on its own: by the first click on its checkbox, a
+		 * click into the row or the keyboard. Deselecting a subtree deselects it as well.
+		 * </p>
+		 *
+		 * <p>
+		 * The expression sees the row object as the variable {@value RowAsConfig#DEFAULT_ROW_AS},
+		 * or by the name the table gives it with {@value RowAsConfig#ROW_AS}, and the values of the
+		 * table's inputs. Unset (the default), every row counts.
+		 * </p>
+		 *
+		 * @see #getSubtreeSelectionStop()
+		 */
+		@Name(SUBTREE_SELECTION_FILTER)
+		@Nullable
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getSubtreeSelectionFilter();
+
+		/**
+		 * Below which rows the selection of a subtree does not descend: an expression over a row
+		 * yielding whether the subtree of a row above it ends there.
+		 *
+		 * <p>
+		 * A row for which the expression yields <code>true</code> is a stop row: a subtree selection
+		 * reaching it treats the row itself as any other row - as the
+		 * {@link #getSubtreeSelectionFilter() filter} says -, but does not select the rows below
+		 * it, and these do not count for whether the subtree of a row above it is completely
+		 * selected. Selecting the subtree of a stop row selects the row alone. Below a stop row a
+		 * subtree is selected as anywhere else, and deselecting a subtree deselects the rows below
+		 * stop rows as well.
+		 * </p>
+		 *
+		 * <p>
+		 * The expression sees the row object as the variable {@value RowAsConfig#DEFAULT_ROW_AS},
+		 * or by the name the table gives it with {@value RowAsConfig#ROW_AS}, and the values of the
+		 * table's inputs. Unset (the default), a subtree selection descends below every row.
+		 * </p>
+		 */
+		@Name(SUBTREE_SELECTION_STOP)
+		@Nullable
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getSubtreeSelectionStop();
 
 		/**
 		 * A {@link #getDrops() drop} runs its actions with the {@link DropArguments arguments} of
@@ -275,8 +338,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		@Name(CREATE_TYPE)
 		@Mandatory
 		@Supplies(value = DEFAULT_PARENT_AS, renamedBy = PARENT_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getCreateType();
+		PolymorphicConfiguration<? extends ItemFunction> getCreateType();
 
 		/**
 		 * TL-Script expression inserting the new row where the
@@ -298,8 +360,34 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 			@Supplies(value = DEFAULT_PARENT_AS, renamedBy = PARENT_AS),
 			@Supplies(value = DEFAULT_CHILD_AS, renamedBy = CHILD_AS),
 		})
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getInsert();
+		PolymorphicConfiguration<? extends Insert> getInsert();
+
+		/**
+		 * The function inserting a new row below its parent.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the parent, the new row
+		 * and the inputs of the table as variables, see {@link InputEnvironment}.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface Insert {
+
+			/**
+			 * Inserts the given new row below the given parent.
+			 *
+			 * @param inputs
+			 *        The current values of the inputs.
+			 * @param parent
+			 *        The object the new row is added to.
+			 * @param child
+			 *        The new row.
+			 * @return The result of the insertion, which is not used.
+			 */
+			Object insert(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object parent,
+					Object child);
+
+		}
 
 		/**
 		 * The name of the variable holding the parent in {@link #getCreateType()} and
@@ -339,11 +427,17 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 	/** The compiled {@link Config#getRowRole() row role function}. */
 	private final RowFunction<ValueColor> _rowRole;
 
+	/** The compiled {@link Config#getSubtreeSelectionFilter()}. */
+	private final RowFunction<Boolean> _subtreeFilter;
+
+	/** The compiled {@link Config#getSubtreeSelectionStop()}. */
+	private final RowFunction<Boolean> _subtreeStop;
+
 	/** The compiled {@link AddChildConfig#getCreateType()}, {@code null} without {@link Config#getAddChild()}. */
-	private final QueryExecutor _createType;
+	private final ItemFunction _createType;
 
 	/** The compiled {@link AddChildConfig#getInsert()}, {@code null} without {@link Config#getAddChild()}. */
-	private final QueryExecutor _insert;
+	private final AddChildConfig.Insert _insert;
 
 	/**
 	 * Creates a {@link TreeTableElement} from configuration.
@@ -351,14 +445,17 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 	@CalledByReflection
 	public TreeTableElement(InstantiationContext context, Config config) {
 		super(context, config);
-		_functions = new TreeFunctions(config);
+		_functions = new TreeFunctions(context, config);
 		_drops = compileDrops(context, config.getDrops(), dropConfig -> dropConfig.getTarget().treeSignature());
-		_rowClass = RowFunction.rowClass(config);
-		_rowRole = RowFunction.rowRole(config);
+		_rowClass = RowFunction.rowClass(context, config);
+		_rowRole = RowFunction.rowRole(context, config);
+		_subtreeFilter =
+			RowFunction.compile(context, config, Config.SUBTREE_SELECTION_FILTER, SearchExpression::isTrue);
+		_subtreeStop = RowFunction.compile(context, config, Config.SUBTREE_SELECTION_STOP, SearchExpression::isTrue);
 		checkRowEdit(context, _drops);
 		AddChildConfig addChild = config.getAddChild();
-		_createType = addChild == null ? null : InputScript.compile(addChild, AddChildConfig.CREATE_TYPE);
-		_insert = addChild == null ? null : InputScript.compile(addChild, AddChildConfig.INSERT);
+		_createType = addChild == null ? null : context.getInstance(addChild.getCreateType());
+		_insert = addChild == null ? null : context.getInstance(addChild.getInsert());
 		checkRowChanges(context);
 	}
 
@@ -398,6 +495,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 			tree::createSource, true, GroupSpec.NONE, _drops, rowCssClass, rowColor,
 			tree::bindSelection);
 		TableViewControl<Object> control = table.control();
+		control.setSubtreeSelection(subtreeSelection(inputChannels));
 		TreeRowSource<DefaultTreeUINode, Object> source = table.source();
 
 		contributeExportCommand(context, control, table::view,
@@ -436,7 +534,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 				if (refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels))) {
 					control.refreshFilters();
 				}
-				if (rowCssClass != null || rowColor != null) {
+				if (rowCssClass != null || rowColor != null || readsInputsForSubtrees()) {
 					control.repaintRows();
 				}
 			}
@@ -447,6 +545,29 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		control.addDetachListener(tree::detach);
 
 		return control;
+	}
+
+	/**
+	 * The rules of the selection of a subtree, with the {@link Config#getSubtreeSelectionFilter()
+	 * filter} and the {@link Config#getSubtreeSelectionStop() stop rows} of the configuration, which
+	 * see the values of the given inputs.
+	 */
+	private <R> SubtreeSelection<R> subtreeSelection(List<ViewChannel> inputChannels) {
+		Function<Object, Boolean> filter = _subtreeFilter.bind(inputChannels);
+		Function<Object, Boolean> stop = _subtreeStop.bind(inputChannels);
+		if (filter == null && stop == null) {
+			return SubtreeSelection.everyRow();
+		}
+		return new SubtreeSelection<>(filter == null ? null : row -> filter.apply(row).booleanValue(),
+			stop == null ? null : row -> stop.apply(row).booleanValue());
+	}
+
+	/**
+	 * Whether the rules of the selection of a subtree read the inputs: whether a change of an
+	 * input can change which rows a subtree selects.
+	 */
+	private boolean readsInputsForSubtrees() {
+		return _subtreeFilter.isDefined() || _subtreeStop.isDefined();
 	}
 
 	/**
@@ -461,7 +582,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 	 */
 	private IReactControl createEditableControl(ViewContext context, List<ViewChannel> inputChannels,
 			RowTree tree) {
-		FormControl formControl = rowEditForm(context);
+		FormModel formModel = rowEditForm(context);
 
 		RowTypes types = types(ChannelInputs.arguments(inputChannels));
 		List<TLStructuredType> rowTypes = resolveRowTypes(types, tree.topLevelObjects());
@@ -473,19 +594,23 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 			rowType instanceof TLClass rowClass ? rowClass : null, List.of(),
 			onRemove == null ? RowSetBinding.RemoveMode.NONE : onRemove);
 
-		RowSetTableControl control = createRowEditControl(context, formControl, binding, types, rowTypes,
+		RowSetTableControl control = createRowEditControl(context, formModel, binding, types, rowTypes,
 			inputChannels, _rowClass.bind(inputChannels), _rowRole.bind(inputChannels), GroupSpec.NONE);
+		if (readsInputsForSubtrees()) {
+			control.setSubtreeSelection(subtreeSelection(inputChannels));
+		}
 		InputRoles roles = inputRoles(context, inputChannels);
 		TreeRowArrangement arrangement = new TreeRowArrangement(tree,
 			ObservedTypes.resolve(_config.getObservedTypes()), roles.rowIndependent(), roles.columnOnly());
 		control.setRowArrangement(arrangement);
 		boolean createsRows = _createType != null;
 		if (createsRows) {
-			control.setRowCreation(new ChildRowCreation(_createType, _insert, inputChannels, arrangement));
+			control.setRowCreation(new ChildRowCreation(_createType, _insert,
+				ChannelInputs.values(_config.getInputs(), inputChannels), arrangement));
 		}
 		control.init();
 
-		contributeRowCommands(context, formControl, binding, control, createsRows);
+		contributeRowCommands(context, formModel, binding, control, createsRows);
 		contributeExportCommand(context, control, () -> control.getTableControl().getView(),
 			control::getExportRenderers, inputChannels);
 

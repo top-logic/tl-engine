@@ -7,6 +7,7 @@ package com.top_logic.layout.form.template;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.base.services.simpleajax.HTMLFragmentProvider;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.basic.FragmentControlProvider;
 import com.top_logic.layout.form.FormField;
@@ -22,6 +23,7 @@ import com.top_logic.layout.form.FormField;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
+@NoScriptImplementation
 public interface ControlProvider extends HTMLFragmentProvider {
 
 	/**

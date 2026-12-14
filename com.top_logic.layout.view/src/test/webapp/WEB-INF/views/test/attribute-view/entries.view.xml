@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The view of Basket#viewEntries: the field of the composition itself and a field of the basket. -->
+<view>
+	<fields>
+		<field attribute="viewEntries"/>
+		<field attribute="name"/>
+	</fields>
+</view>

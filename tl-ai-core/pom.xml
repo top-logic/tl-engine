@@ -51,6 +51,13 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-server</artifactId>
     </dependency>
+    <!-- The sign-in of a person at an MCP server with OAuth (OAuthSignIn): the client, the
+         discovery of the authorization server and the authorization code grant. Declared
+         explicitly rather than relying on the transitive path through the OpenAPI modules. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-credential-oauth</artifactId>
+    </dependency>
     <!-- The views that create, list and revoke personal access tokens extend the engine's
          settings dialog and administration by same-path overlays, which the ViewLoader merges in
          dependency order - so this module has to come after the one that declares them. -->

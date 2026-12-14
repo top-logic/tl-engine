@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +39,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.ExpandArguments;
+import com.top_logic.layout.react.control.table.SelectSubtreeArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -463,6 +465,90 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 			table.getTableControl().getSelectedKeys().contains(_stepB));
 		table.getTableControl().selectRow(_stepA);
 		assertSame("In view mode the channel holds the stored object.", _stepA, _selected.get());
+	}
+
+	/**
+	 * In edit mode the checkbox of a row selects its subtree under the filter and the stop rows of
+	 * the tree table, also below a closed row: the subtree of a step leaves out its items, which the filter rejects, and the
+	 * rows below the substep it stops at; the channel holds the rows the session edits, and the step
+	 * is completely selected. Deselecting the subtree takes everything below the step out of the
+	 * selection.
+	 */
+	public void testSubtreeSelectionInEditMode() throws Exception {
+		TLObject itemA1;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			itemA1 = newNamed(ITEM, "item of A1");
+			_substepA1.tUpdateByName(ITEMS, List.of(itemA1));
+			tx.commit();
+		}
+		becomeUser(_root);
+		FormControl form = newForm();
+		String scripts = "<subtree-selection-filter>!$row.instanceOf(`" + qualified(ITEM)
+			+ "`)</subtree-selection-filter>"
+			+ "<subtree-selection-stop>if($row.instanceOf(`" + qualified(STEP) + "`), $row.get(`"
+			+ qualified(STEP) + "#" + NAME + "`) == \"" + SUBSTEP_A1 + "\", false)</subtree-selection-stop>";
+		RowSetTableControl table =
+			editableTable(form, RowEditPolicy.ALL, " selection-mode='multi'", scripts);
+		assertTrue(form.enterEditMode());
+		assertEquals("The step is closed.", List.of(_stepA, _stepB), rowKeys(table));
+
+		TableViewControl<TLObject> control = table.getTableControl();
+		assertTrue(control.hasSubtreeSelection());
+		control.executeCommand(TableViewControl.CMD_SELECT_SUBTREE,
+			Map.of(SelectSubtreeArguments.ROW_ID, control.rowIdAt(0),
+				SelectSubtreeArguments.SELECTED, Boolean.TRUE));
+
+		assertEquals(Set.of(_stepA, _substepA1), control.getSelectedKeys());
+		Object selected = _selected.get();
+		assertTrue("Several rows selected: " + selected, selected instanceof Set<?>);
+		Set<Object> stored = new HashSet<>();
+		for (Object row : (Set<?>) selected) {
+			assertTrue("The channel holds the edited rows: " + row, row instanceof TLObjectOverlay);
+			stored.add(((TLObjectOverlay) row).getBase());
+		}
+		assertEquals(Set.of(_stepA, _substepA1), stored);
+		assertSubtreeState(control, 0, true, "all");
+		assertSubtreeState(control, 1, false, "none");
+
+		expand(table, _stepA);
+		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB), rowKeys(table));
+		assertSubtreeState(control, 0, true, "all");
+		assertSubtreeState(control, 1, true, "all");
+		assertSubtreeState(control, 2, false, "none");
+
+		control.executeCommand(TableViewControl.CMD_SELECT_SUBTREE,
+			Map.of(SelectSubtreeArguments.ROW_ID, control.rowIdAt(0),
+				SelectSubtreeArguments.SELECTED, Boolean.FALSE));
+		assertEquals(Set.of(), control.getSelectedKeys());
+		assertNull(_selected.get());
+		assertSubtreeState(control, 0, false, "none");
+	}
+
+	/**
+	 * Asserts what the client learns about the row at the given index to draw its checkbox: whether
+	 * the row is selected itself, and how completely the rows of its subtree below it are selected.
+	 *
+	 * @implNote The state keys are restated here because {@link TableViewControl} keeps them
+	 *           private.
+	 */
+	private static void assertSubtreeState(TableViewControl<TLObject> control, int index, boolean selected,
+			String descendants) {
+		Map<?, ?> state;
+		try {
+			state = (Map<?, ?>) JSON.fromString(control.stateAsJSON());
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError("Not the JSON state of a control.", ex);
+		}
+		assertEquals("Selection of row " + index, selected,
+			((List<?>) state.get("selectedRows")).stream().anyMatch(row -> ((Number) row).intValue() == index));
+		for (Object entry : (List<?>) state.get("subtreeSelection")) {
+			Map<?, ?> map = (Map<?, ?>) entry;
+			if (((Number) map.get("index")).intValue() == index) {
+				assertEquals("Descendants of row " + index, descendants, map.get("descendants"));
+				return;
+			}
+		}
+		fail("No subtree selection state of row " + index);
 	}
 
 	/**

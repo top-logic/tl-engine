@@ -5,14 +5,21 @@
  */
 package com.top_logic.layout.structure;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.mig.html.layout.LayoutComponent;
 
 /**
  * The class {@link LayoutControlProvider} creates {@link LayoutControl}s for
  * {@link LayoutComponent}s.
+ *
+ * <p>
+ * The interface is implemented in Java only: its result is a control, which a script cannot
+ * create.
+ * </p>
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
+@NoScriptImplementation
 public interface LayoutControlProvider {
 	
 	/**

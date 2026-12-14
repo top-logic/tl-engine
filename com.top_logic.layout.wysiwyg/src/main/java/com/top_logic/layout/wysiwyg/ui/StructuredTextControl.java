@@ -28,6 +28,7 @@ import jakarta.servlet.http.Part;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.CDataNode;
+import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.DocumentType;
 import org.jsoup.nodes.Element;
@@ -95,8 +96,10 @@ import com.top_logic.util.error.TopLogicException;
  * reaches the client as a placeholder without label, link, identity and type icon, see
  * {@link TLObjectLinkUtil#maskLinks(Document, String, java.util.function.Function)}. The
  * placeholder holds a token of this editor. A text received from the client gets back the link of
- * each token it holds, so that saving keeps each hidden link that the user did not delete. The read-only display offers
- * a link only if a click can open its object, see {@link OpenTLObjectLink#opener(DisplayContext,
+ * each token it holds, so that saving keeps each hidden link that the user did not delete. Each
+ * object link that the client sends as a link is kept only if the current user may discover its
+ * object, see {@link TLObjectLinkUtil#checkClientLinks(Document)}. The read-only display offers a
+ * link only if a click can open its object, see {@link OpenTLObjectLink#opener(DisplayContext,
  * com.top_logic.layout.Control)}.
  * </p>
  * 
@@ -750,6 +753,35 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		return document.html();
 	}
 
+	/**
+	 * The given text of the client as the HTML parser reads it, in the form of
+	 * {@link #parseDocument(String)}.
+	 *
+	 * <p>
+	 * The browser and the React editor read a text as HTML. The XML parser of
+	 * {@link #parseDocument(String)} reads some texts in another form, for example a CDATA section
+	 * or a comment in a style element. So the editor reads the text of the client as HTML and
+	 * works on and stores this form. A stored text that the two parsers read in different forms
+	 * therefore changes its form at its next save in this editor.
+	 * </p>
+	 *
+	 * <p>
+	 * The content of a script or a style element becomes text with its character references
+	 * resolved, as the XML parser reads it, so that a stored script or style keeps its form.
+	 * </p>
+	 */
+	static Document parseClientText(String html) {
+		Document read = Jsoup.parseBodyFragment(html);
+		for (Element element : read.body().getAllElements()) {
+			for (DataNode data : new ArrayList<>(element.dataNodes())) {
+				data.replaceWith(new TextNode(Parser.unescapeEntities(data.getWholeData(), false)));
+			}
+		}
+		Document result = parseDocument("");
+		result.appendChildren(new ArrayList<>(read.body().childNodes()));
+		return result;
+	}
+
 	private static Set<String> linkImageSources(String urlPrefix, Elements localImages) {
 		Set<String> linkedImageIDs = new HashSet<>();
 
@@ -889,7 +921,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 
 	/**
 	 * {@link com.top_logic.layout.form.control.AbstractFormFieldControlBase.ValueChanged} that
-	 * additionally checks the transmitted HTML for safety.
+	 * additionally checks the transmitted HTML for safety and checks its object links.
 	 */
 	protected static class DataChanged extends ValueChanged {
 
@@ -916,24 +948,27 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		 * The value to store for the given text of the client.
 		 *
 		 * <p>
-		 * The text of the client is checked in the form in which the browser reads it, and the
-		 * stored form is checked as well, with the masked object links taken back. The links are
-		 * taken back in the parsed text, so that the text is not written and parsed again in
-		 * another syntax.
+		 * The text is read once, with the HTML parser, see
+		 * {@link StructuredTextControl#parseClientText(String)}. The link check, the safety check
+		 * and the stored value work on these elements.
+		 * </p>
+		 *
+		 * <p>
+		 * The object links of the client are checked before the masked object links are taken
+		 * back, so that a link of a placeholder, which comes from the stored text, is not checked.
+		 * The safety check runs after the masked links are taken back, so that it sees the elements
+		 * that are stored.
 		 * </p>
 		 */
 		private Object transformClientVlaue(AbstractFormFieldControlBase formFieldControl, Object newValue) {
-			String newHtml = (String) newValue;
-			checkHtml(newHtml);
-			Document newGUIValue = parseDocument(newHtml);
+			Document newGUIValue = parseClientText((String) newValue);
+			TLObjectLinkUtil.checkClientLinks(newGUIValue);
 			((StructuredTextControl) formFieldControl)._maskedLinks.restore(newGUIValue);
+			checkHtml(newGUIValue);
 			FormField fieldModel = formFieldControl.getFieldModel();
 
 			StructuredText structuredText =
 				getUpdatedStructuredText(formFieldControl, newGUIValue, fieldModel);
-			// The text is stored in the form that the XML parser builds, which can have other
-			// elements than the browser reads from the client text. So the stored form is checked.
-			checkHtml(structuredText.getSourceCode());
 			Object clientValue;
 			if (((StructuredTextControl) formFieldControl).containsTextOnly()) {
 				clientValue = structuredText.getSourceCode();
@@ -943,7 +978,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 			return clientValue;
 		}
 
-		private static void checkHtml(String html) {
+		private static void checkHtml(Document html) {
 			try {
 				SafeHTML.getInstance().check(html);
 			} catch (I18NException ex) {

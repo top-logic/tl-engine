@@ -6,7 +6,6 @@
 package com.top_logic.model.search.providers;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -23,8 +22,15 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * @see Config#getExpr()
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the model provider with a TL-Script directly, e.g.
+ *             <code>&lt;model class="com.top_logic.layout.channel.linking.impl.ProviderLinking" impl="`my.module#ROOT`"/&gt;</code>,
+ *             see {@link com.top_logic.model.search.script.ScriptImplementation}. The script is an
+ *             expression without parameters, like the expression of this adapter: the component
+ *             is not passed to a script implementing
+ *             {@link ModelProvider#getBusinessModel(LayoutComponent)}.
  */
-@InApp
+@Deprecated
 public class ModelProviderByExpression extends AbstractConfiguredInstance<ModelProviderByExpression.Config<?>>
 		implements ModelProvider {
 

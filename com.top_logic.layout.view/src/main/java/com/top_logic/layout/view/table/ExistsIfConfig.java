@@ -6,10 +6,9 @@
 package com.top_logic.layout.view.table;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.layout.view.channel.InputScript;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.layout.view.channel.InputFunction;
 
 /**
  * Configuration of a column declaration whose columns exist only while a condition holds.
@@ -59,7 +58,6 @@ public interface ExistsIfConfig extends ConfigurationItem {
 	 * </pre>
 	 */
 	@Name(EXISTS_IF)
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getExistsIf();
+	PolymorphicConfiguration<? extends InputFunction> getExistsIf();
 
 }

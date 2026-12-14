@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
@@ -22,9 +23,15 @@ import com.top_logic.ai.core.provider.ProviderRequest;
  */
 public class TestOpenAIProviderCaching extends TestCase {
 
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
+
 	/** */
 	public void testRequestIncludesStoreTrue() throws Exception {
-		OpenAIResponsesProvider provider = new OpenAIResponsesProvider(FixedCredentials.NONE);
+		OpenAIResponsesProvider provider = TestResources.closeAfterTest(new OpenAIResponsesProvider(FixedCredentials.NONE));
 
 		UserMessage msg = new UserMessage(
 			UUID.randomUUID().toString(),

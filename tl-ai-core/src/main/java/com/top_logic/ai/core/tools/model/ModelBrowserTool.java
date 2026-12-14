@@ -502,6 +502,18 @@ public class ModelBrowserTool {
 	}
 
 	/**
+	 * The name of the tool method {@link #outlineModel(Boolean, List, ToolExecutionContext)}, as the
+	 * agent calls it.
+	 */
+	public static final String OUTLINE_MODEL = "outlineModel";
+
+	/**
+	 * The name of the parameter of {@link #outlineModel(Boolean, List, ToolExecutionContext)} that
+	 * selects modules, as the agent passes it.
+	 */
+	public static final String MODULES = "modules";
+
+	/**
 	 * Returns a compact structural overview of the application model the acting principal may read.
 	 *
 	 * <p>
@@ -514,6 +526,12 @@ public class ModelBrowserTool {
 	 * </p>
 	 *
 	 * <p>
+	 * The overview fits the {@link ToolExecutionContext#maxResultChars() character budget} of the
+	 * result: the largest modules keep only their type names, and a closing section names them and
+	 * the call with {@link #MODULES} that delivers them in full - see {@link ModelDigestGenerator}.
+	 * </p>
+	 *
+	 * <p>
 	 * The digest is a read surface, so it is scoped to the types the run's principal may read - see
 	 * {@link ModelDigestGenerator} for what that covers and what it deliberately does not. A principal
 	 * who may read no type at all is told there is nothing, which is the same answer an application
@@ -522,11 +540,15 @@ public class ModelBrowserTool {
 	 *
 	 * @param includeFramework
 	 *        Whether to include framework/platform modules (tl.*, tl5.*). Default: {@code false}.
+	 * @param modules
+	 *        The names of the modules to describe, or {@code null} for all. A name selects its module
+	 *        also if it is a framework module. The Java parameter name is {@link #MODULES}.
 	 * @param context
-	 *        Injected execution context, supplying the rights of the run.
+	 *        Injected execution context, supplying the rights of the run and the character budget of
+	 *        the result.
 	 * @return The compact model overview, or a short note if no module of the model is readable.
 	 */
-	@ToolMethod(description = "Returns a compact structural overview of the entire application model in a "
+	@ToolMethod(description = "Returns a compact structural overview of the application model in a "
 		+ "single call: all application modules, their types (classes, interfaces, enums), and for each "
 		+ "type its parts with target types, multiplicity, inheritance, and derived/composite/mandatory "
 		+ "markers. Each application module, type, part and enum value that has a description (what it "
@@ -535,15 +557,23 @@ public class ModelBrowserTool {
 		+ "Only the types you may read are listed. Use this FIRST for any question about model "
 		+ "structure — it replaces enumerating with "
 		+ "listModules + listTypes + listTypeParts. Framework modules and runtime instance data are "
-		+ "excluded; for annotations, instances, or usages use the dedicated tools.", mode = ToolMode.READ, group = ToolGroups.MODEL_READ)
+		+ "excluded; for annotations, instances, or usages use the dedicated tools. "
+		+ "For a large model the overview lists the largest modules with their type names only, so that "
+		+ "it fits the size limit of a tool result; a closing section 'Shortened modules' names them. "
+		+ "Pass their names as 'modules' to get their parts and descriptions.", mode = ToolMode.READ, group = ToolGroups.MODEL_READ)
 	public String outlineModel(
 			@P("Set to true to include framework/platform modules (tl.*, tl5.*). Default: false.")
 			Boolean includeFramework,
+			@P(value = "Names of the modules to describe, e.g. [\"my.module\"]; only these are returned. "
+				+ "A name selects its module also if it is a framework module. Default: all modules.",
+				required = false)
+			List<String> modules,
 			ToolExecutionContext context) {
 		try {
 			TLModel model = ModelService.getApplicationModel();
 			String overview = ModelDigestGenerator.generate(model, Boolean.TRUE.equals(includeFramework),
-				ReadFilter.of(context).security(), RunEnvironment.runLocale());
+				modules, context.maxResultChars(), ReadFilter.of(context).security(),
+				RunEnvironment.runLocale());
 			if (overview.isEmpty()) {
 				return "No application modules found in the model.";
 			}

@@ -34,6 +34,7 @@ import com.top_logic.basic.config.format.MillisFormatInt;
 import com.top_logic.basic.config.order.DisplayInherited;
 import com.top_logic.basic.config.order.DisplayInherited.DisplayStrategy;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.tools.NameBuilder;
 import com.top_logic.kafka.serialization.StringSerializer;
 import com.top_logic.kafka.services.common.CommonClientConfig;
@@ -362,6 +363,7 @@ public class TLKafkaProducer<K, V> extends ProducerProxy<K, V>
 		 */
 		@ItemDefault(StringSerializer.class)
 		@Name(KEY_SERIALIZER_TYPED_CONFIG)
+		@NoScriptImplementation
 		@Options(fun = AllInAppImplementations.class)
 		PolymorphicConfiguration<? extends Serializer<K>> getKeySerializer();
 
@@ -492,6 +494,7 @@ public class TLKafkaProducer<K, V> extends ProducerProxy<K, V>
 		 */
 		@ItemDefault(StringSerializer.class)
 		@Name(VALUE_SERIALIZER_TYPED_CONFIG)
+		@NoScriptImplementation
 		@Options(fun = AllInAppImplementations.class)
 		PolymorphicConfiguration<? extends Serializer<V>> getValueSerializer();
 

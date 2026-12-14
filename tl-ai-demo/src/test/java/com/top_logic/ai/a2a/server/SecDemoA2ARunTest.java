@@ -109,8 +109,8 @@ public class SecDemoA2ARunTest extends SecDemoPersonaTest {
 	 *
 	 * <p>
 	 * The question parks the thread of the run until the answer arrives. So it is asked on a second
-	 * thread, in the person context of the account and with an {@link A2AInteractionStore} bound, as
-	 * {@link AgentRunBackend} runs it.
+	 * thread, in the person context of the account and with the store of
+	 * {@link A2AInteractionListener} bound, as {@link AgentRunBackend} runs it.
 	 * </p>
 	 */
 	public void testAQuestionOfTheRunGoesToTheCallingAgent() throws Exception {
@@ -125,7 +125,7 @@ public class SecDemoA2ARunTest extends SecDemoPersonaTest {
 				() -> TLContextManager.<String, RuntimeException, RuntimeException> inPersonContext(account, () -> {
 					try (AgentEnvironment env = AgentEnvironment.open(
 						new ConversationLogListener(new ConversationLog()), new TaskStore(),
-						new A2AInteractionStore(task, () -> {
+						A2AInteractionListener.storeFor(task, () -> {
 							// Nothing to persist.
 						}), Collections.synchronizedSet(new LinkedHashSet<>()), run.cancellationToken())) {
 						return ToolExecutions.execute(tool(ASK_USER_TOOL),

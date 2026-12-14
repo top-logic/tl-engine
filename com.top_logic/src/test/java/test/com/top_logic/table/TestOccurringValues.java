@@ -134,14 +134,19 @@ public class TestOccurringValues extends TestCase {
 		assertEquals(0, counts.count("Hamburg"));
 	}
 
-	/** The list of values is offered up to the maximum number of distinct values. */
+	/**
+	 * The list of values is offered also beyond the maximum number of distinct values, then with a
+	 * search.
+	 */
 	public void testMaximum() {
 		ListRowSource<Person> source = new ListRowSource<>(people(), columns(MAX_VALUES));
 		OptionsColumnFilter<Object> atMaximum = values(3);
-		assertTrue("The cells without a value are no value of their own.",
-			atMaximum.offered(source.matchCounts(CITY, ColumnFilter.KIND_VALUES)));
-		assertFalse(values(2).offered(source.matchCounts(CITY, ColumnFilter.KIND_VALUES)));
-		assertFalse("Without counts, there are no values to offer.", atMaximum.offered(MatchCounts.NONE));
+		MatchCounts counts = source.matchCounts(CITY, ColumnFilter.KIND_VALUES);
+		assertTrue(atMaximum.offered(counts));
+		assertFalse("The cells without a value are no value of their own.", atMaximum.needsSearch(counts));
+		assertTrue(values(2).offered(counts));
+		assertTrue(values(2).needsSearch(counts));
+		assertTrue("Without counts, no value is offered.", atMaximum.offered(MatchCounts.NONE));
 		assertTrue("Fixed options are always offered.",
 			new OptionsColumnFilter<>(List.of(new Option("a", null))).offered(MatchCounts.NONE));
 	}
@@ -178,20 +183,23 @@ public class TestOccurringValues extends TestCase {
 		assertEquals(new OptionsFilterState(Set.of("Bern")), editor.read());
 	}
 
-	/** An editor of a column not filtered starts with the first kind offered. */
+	/**
+	 * An editor of a column not filtered starts with the first kind offered, of a filtered column
+	 * with the kind of its state.
+	 */
 	public void testEditorStartsWithOfferedKind() {
 		List<Column<Person, ?>> columns = columns(2);
 		ListRowSource<Person> source = new ListRowSource<>(people(), columns);
 		ColumnFilterEditor editor =
 			FilterEditors.create(columns.get(0).filters(), null, kind -> source.matchCounts(CITY, kind));
-		assertFalse(editor.offered(ColumnFilter.KIND_VALUES));
+		assertTrue("The values are offered beyond the maximum.", editor.offered(ColumnFilter.KIND_VALUES));
 		assertTrue(editor.offered(ColumnFilter.KIND_TEXT));
-		assertEquals(ColumnFilter.KIND_TEXT, editor.activeKind());
+		assertEquals(ColumnFilter.KIND_VALUES, editor.activeKind());
 
 		ColumnFilterEditor current = FilterEditors.create(columns.get(0).filters(),
-			new OptionsFilterState(Set.of("Bern")), kind -> source.matchCounts(CITY, kind));
-		assertEquals("A state of a kind not offered is still edited.", ColumnFilter.KIND_VALUES,
-			current.activeKind());
+			new ColumnFilterState(ColumnFilter.KIND_TEXT, TextFilterState.contains("e"), false),
+			kind -> source.matchCounts(CITY, kind));
+		assertEquals(ColumnFilter.KIND_TEXT, current.activeKind());
 	}
 
 	/**
@@ -241,17 +249,17 @@ public class TestOccurringValues extends TestCase {
 		assertEquals(List.of("Hamburg", "Bern", "Aachen", Option.NO_VALUE), counts.values());
 	}
 
-	/** A column without empty cells offers no "no value" option. */
-	public void testNoValueOptionOnlyForEmptyCells() {
+	/** A column without empty cells offers the "no value" option, too. */
+	public void testNoValueOptionWithoutEmptyCells() {
 		List<Person> full = List.of(new Person("Anna", "Bern", List.of("x")));
 		List<Column<Person, ?>> columns = columns(MAX_VALUES);
 		MatchCounts counts = new ListRowSource<>(full, columns).matchCounts(CITY, ColumnFilter.KIND_VALUES);
 		assertEquals(List.of("Bern"), counts.values());
-		assertEquals(List.of("Bern"),
+		assertEquals(List.of("Bern", Option.NO_VALUE),
 			values(MAX_VALUES).options(counts, null).stream().map(Option::value).toList());
 	}
 
-	/** A filter over fixed options offers "no value" after its options while a cell is empty. */
+	/** A filter over fixed options offers "no value" after its options. */
 	public void testNoValueOptionOfFixedOptions() {
 		OptionsColumnFilter<Object> fixed = new OptionsColumnFilter<>(
 			List.of(new Option("Bern", ResKey.text("Bern")), new Option("Hamburg", ResKey.text("Hamburg"))));
@@ -260,7 +268,7 @@ public class TestOccurringValues extends TestCase {
 		MatchCounts counts = source.matchCounts(CITY);
 		assertEquals(List.of("Bern", "Hamburg", Option.NO_VALUE),
 			fixed.options(counts, null).stream().map(Option::value).toList());
-		assertEquals(List.of("Bern", "Hamburg"),
+		assertEquals("Also without counts.", List.of("Bern", "Hamburg", Option.NO_VALUE),
 			fixed.options(MatchCounts.NONE, null).stream().map(Option::value).toList());
 
 		TableView<Person> view = DefaultTableView.create(List.of(city), source);

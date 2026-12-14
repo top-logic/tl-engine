@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Tab "In composition tables" of the demo "Views on the model": the attribute annotation
+	<attribute-view> in the cells of a composition table inside a form. A travel plan holds its trips in
+	a composition; the form of the selected plan edits them in a <composition-table> with chosen
+	columns. The cells of the stops and the travelers open the views these attributes name in a dialog:
+	OK writes into the row, the form saves the plan with its trips, their stops and their travelers.
+	The view of the travelers gets the trip of the row through its self-channel and shows a line about
+	its stops. A new plan is created in the dialog demo/create-travel-plan.view.xml.
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="plan"
+			type="demo.react:TravelPlan"
+		/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				min-size="200"
+				size="25"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Travel plans</en>
+						<de>Reisepläne</de>
+					</title>
+					<commands>
+						<generic-command
+							image="css:bi bi-plus-lg"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>New travel plan</en>
+								<de>Neuer Reiseplan</de>
+							</label>
+							<create-transient type="demo.react:TravelPlan">
+								<with-result>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/create-travel-plan.view.xml"
+									>
+										<bind
+											channel="selection"
+											to="plan"
+										/>
+									</open-dialog>
+								</with-result>
+							</create-transient>
+						</generic-command>
+						<generic-command
+							clique="more"
+							image="css:bi bi-trash"
+							inputs="plan"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<delete-object/>
+							<write-channel name="plan"
+								clear="true"
+							/>
+						</generic-command>
+					</commands>
+					<table
+						observed-types="demo.react:TravelPlan"
+						selection="plan"
+						types="demo.react:TravelPlan"
+					>
+						<columns>
+							<column attribute="name"/>
+						</columns>
+						<rows><![CDATA[all(`demo.react:TravelPlan`)]]></rows>
+					</table>
+				</panel>
+			</pane>
+			<pane
+				size="75"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Trips of the plan</en>
+						<de>Reisen des Plans</de>
+					</title>
+					<inset>
+						<text>
+							<label>
+								<en>The trips are the rows of a composition table in the form of the plan; the cells of their stops and travelers open the view the attribute names with &lt;attribute-view&gt;. OK in the dialog writes into the row; the form saves the plan with its trips.</en>
+								<de>Die Reisen sind die Zeilen einer Kompositionstabelle im Formular des Plans; die Zellen ihrer Stationen und Reisenden öffnen die View, die das Attribut mit &lt;attribute-view&gt; nennt. OK im Dialog schreibt in die Zeile; das Formular speichert den Plan mit seinen Reisen.</de>
+							</label>
+						</text>
+					</inset>
+					<form
+						input="plan"
+						with-inset="true"
+					>
+						<field attribute="name"/>
+						<composition-table attribute="trips">
+							<columns>
+								<column attribute="name"/>
+								<column
+									attribute="stops"
+									width="280"
+								/>
+								<column
+									attribute="travelers"
+									width="220"
+								/>
+							</columns>
+						</composition-table>
+					</form>
+				</panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

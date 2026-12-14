@@ -7,6 +7,7 @@ package com.top_logic.layout.react.field;
 
 import java.util.Collection;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.util.WithEmptiness;
 import com.top_logic.layout.form.model.FieldModel;
@@ -24,7 +25,13 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
  * receives the value through a {@link FieldModel} and its display hints through a {@link FieldSpec},
  * and thus serves both model attributes and configuration properties.
  * </p>
+ *
+ * <p>
+ * The interface is implemented in Java only: its result is a control, which a script cannot
+ * create.
+ * </p>
  */
+@NoScriptImplementation
 @FunctionalInterface
 public interface ReactFieldControlProvider {
 

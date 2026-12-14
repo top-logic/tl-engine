@@ -22,11 +22,11 @@
 				<de>Verwendung anlegen</de>
 			</resourceKey>
 			<executability>
-				<rule-by-expression>
-					<decision><![CDATA[selection -> 
+				<rule>
+					<is-executable><![CDATA[selection -> 
     $selection != null &&
-    $selection.get(`test.flowchart:FlowNode#usedIn`).isEmpty()]]></decision>
-				</rule-by-expression>
+    $selection.get(`test.flowchart:FlowNode#usedIn`).isEmpty()]]></is-executable>
+				</rule>
 			</executability>
 		</open-handler>
 		<typeOptions type="test.flowchart:FlowNode"/>

@@ -128,6 +128,11 @@ public final class SearchFixture {
 		}
 
 		@Override
+		public boolean canDiscover(TLObject obj) {
+			return canRead(obj);
+		}
+
+		@Override
 		public boolean canRead(TLObject obj) {
 			return _readable.contains(obj);
 		}

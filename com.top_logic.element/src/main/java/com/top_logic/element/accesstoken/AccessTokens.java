@@ -17,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.top_logic.base.security.util.Secret;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -160,10 +161,10 @@ public final class AccessTokens {
 			token.setOwner(owner);
 			token.setName(name.strip());
 			token.setHint(hint(plain));
-			token.setSecretHash(hash(plain));
+			token.setSecretHash(new Secret(hash(plain)));
 			token.setPermissions(String.join(PERMISSION_SEPARATOR, granted));
 			if (bindsSession) {
-				token.setSessionKey(sessionKey);
+				token.setSessionKey(new Secret(sessionKey));
 			}
 			token.setCreatedAt(Date.from(now));
 			if (validForDays != null) {

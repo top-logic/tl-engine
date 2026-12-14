@@ -5,10 +5,14 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.annotation.InApp;
@@ -38,15 +42,12 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.CommaSeparatedChannelRefs;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputsOf;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ReactAdaptiveDetailControl.Level;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -224,8 +225,7 @@ public class AdaptiveDetailElement implements UIElement {
 		@Name(LABEL)
 		@Supplies(ENTRY)
 		@InputsOf(Config.class)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getLabel();
+		PolymorphicConfiguration<? extends ItemFunction> getLabel();
 	}
 
 	/**
@@ -346,7 +346,7 @@ public class AdaptiveDetailElement implements UIElement {
 
 	private final String _cssClass;
 
-	private final QueryExecutor _label;
+	private final ItemFunction _label;
 
 	/**
 	 * Creates a new {@link AdaptiveDetailElement} from configuration.
@@ -370,7 +370,7 @@ public class AdaptiveDetailElement implements UIElement {
 			nested._nested = true;
 		}
 		_cssClass = config.getCssClass();
-		_label = InputScript.compile(config, Config.LABEL);
+		_label = context.getInstance(config.getLabel());
 	}
 
 	/**
@@ -379,11 +379,13 @@ public class AdaptiveDetailElement implements UIElement {
 	 * @param selected
 	 *        The object selected at the level of this element.
 	 * @return The name in the link back to it on a narrow viewport and the title of the drawer
-	 *         showing its detail.
+	 *         showing its detail. If the label script reads a value the user must not read
+	 *         ({@link ReadDenied}), the {@link MaskedValues#placeholder()}.
 	 */
 	public String label(Object selected) {
 		if (_label != null && selected != null) {
-			Object result = _label.execute(selected);
+			Object result =
+				ReadDenied.orElseGet(() -> _label.apply(InputValues.NONE, selected), MaskedValues::placeholder);
 			if (result != null) {
 				return result instanceof ResKey key ? Resources.getInstance().getString(key)
 					: SearchExpression.asString(result);

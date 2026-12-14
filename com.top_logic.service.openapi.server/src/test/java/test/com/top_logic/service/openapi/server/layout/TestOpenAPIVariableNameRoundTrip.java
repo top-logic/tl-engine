@@ -51,7 +51,7 @@ import com.top_logic.service.openapi.server.parameter.RequestParameter;
  */
 public class TestOpenAPIVariableNameRoundTrip extends BasicTestCase {
 
-	private static final String PATH = "/hook";
+	static final String PATH = "/hook";
 
 	/**
 	 * Explicit variable names survive an export and a subsequent import, a parameter without
@@ -141,7 +141,7 @@ public class TestOpenAPIVariableNameRoundTrip extends BasicTestCase {
 		assertTrue(ValidVariableName.isScriptIdentifier(ValidVariableName.toScriptIdentifier("9-x y")));
 	}
 
-	private static OpenApiServer.Config<?> server() {
+	static OpenApiServer.Config<?> server() {
 		OpenApiServer.Config<?> server = TypedConfiguration.newConfigItem(OpenApiServer.Config.class);
 		Information information = TypedConfiguration.newConfigItem(Information.class);
 		information.setTitle("Hooks");
@@ -150,7 +150,7 @@ public class TestOpenAPIVariableNameRoundTrip extends BasicTestCase {
 		return server;
 	}
 
-	private static OperationByMethod operation(OpenApiServer.Config<?> server) {
+	static OperationByMethod operation(OpenApiServer.Config<?> server) {
 		PathItem pathItem = TypedConfiguration.newConfigItem(PathItem.class);
 		pathItem.setPath(PATH);
 		server.getPaths().add(pathItem);
@@ -170,7 +170,7 @@ public class TestOpenAPIVariableNameRoundTrip extends BasicTestCase {
 		return config;
 	}
 
-	private static String export(OpenApiServer.Config<?> server) {
+	static String export(OpenApiServer.Config<?> server) {
 		OpenAPIExporter exporter = new OpenAPIExporter(server);
 		exporter.createDocument("http://localhost/api");
 		ByteArrayStream out = new ByteArrayStream();
@@ -182,7 +182,7 @@ public class TestOpenAPIVariableNameRoundTrip extends BasicTestCase {
 		return new String(out.toByteArray(), StandardCharsets.UTF_8);
 	}
 
-	private static OpenapiDocument parse(String json) throws ConfigurationException {
+	static OpenapiDocument parse(String json) throws ConfigurationException {
 		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(OpenapiDocument.class);
 		JsonConfigurationReader reader =
 			new JsonConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, descriptor);
@@ -191,13 +191,24 @@ public class TestOpenAPIVariableNameRoundTrip extends BasicTestCase {
 		return (OpenapiDocument) reader.read();
 	}
 
-	private static OperationByMethod importedOperation(OpenapiDocument document) {
+	static OperationByMethod importedOperation(OpenapiDocument document) {
+		List<ResKey> warnings = new ArrayList<>();
+		OperationByMethod operation = importedOperation(document, warnings);
+		assertEquals(List.of(), warnings);
+		return operation;
+	}
+
+	/**
+	 * Imports the given document and delivers the operation of {@link #PATH}.
+	 *
+	 * @param warnings
+	 *        The list to add the warnings of the import to.
+	 */
+	static OperationByMethod importedOperation(OpenapiDocument document, List<ResKey> warnings) {
 		ImportOpenAPIServer importer = new ImportOpenAPIServer(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
 			TypedConfiguration.newConfigItem(ImportOpenAPIConfiguration.Config.class));
 		OpenApiServer.Config<?> server = TypedConfiguration.newConfigItem(OpenApiServer.Config.class);
-		List<ResKey> warnings = new ArrayList<>();
 		importer.importDocument(document, server, warnings);
-		assertEquals(List.of(), warnings);
 
 		PathItem pathItem = server.getPaths().stream()
 			.filter(item -> PATH.equals(item.getPath()))
@@ -208,7 +219,7 @@ public class TestOpenAPIVariableNameRoundTrip extends BasicTestCase {
 		return operation;
 	}
 
-	private static ConcreteRequestParameter.Config<?> parameter(OperationByMethod operation, String name) {
+	static ConcreteRequestParameter.Config<?> parameter(OperationByMethod operation, String name) {
 		for (RequestParameter.Config<?> parameter : operation.getParameters()) {
 			if (name.equals(parameter.getName())) {
 				return (ConcreteRequestParameter.Config<?>) parameter;

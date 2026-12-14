@@ -6,18 +6,17 @@
 package com.top_logic.layout.view.table;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * Configuration of a table whose rows are values computed anew with every update, identified by a
  * key computed from the row's object.
  *
- * @implNote {@link RowFunction#rowKey(RowKeyConfig)} compiles the configured expression, and
+ * @implNote {@link RowFunction#rowKey(com.top_logic.basic.config.InstantiationContext, RowKeyConfig)} compiles the configured expression, and
  *           {@link RowKeys#follow(com.top_logic.layout.view.channel.ViewChannel, java.util.Collection, java.util.function.Function)}
  *           moves the selection to the rows of the same key.
  */
@@ -51,7 +50,6 @@ public interface RowKeyConfig extends ConfigurationItem {
 	@Name(ROW_KEY)
 	@Nullable
 	@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getRowKey();
+	PolymorphicConfiguration<? extends ItemFunction> getRowKey();
 
 }

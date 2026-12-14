@@ -27,11 +27,13 @@ import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.state.DropdownSelectState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.table.AttributeCellEditing;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLClass;
@@ -45,7 +47,7 @@ import com.top_logic.model.util.TLModelUtil;
  * offers, with the labels they have now - in the form while they are edited there, in the database
  * otherwise - and in the order of these labels, although the value itself does not change.
  *
- * @see FormModelDisplay
+ * @see EditedModelDisplay
  */
 public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 
@@ -79,6 +81,9 @@ public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 
 	/** The reference of a part to another part. */
 	private static final String SUCCESSOR = "successor";
+
+	/** The unordered composition of a part. */
+	private static final String SUB_PARTS = "subParts";
 
 	private static final String DONE = "done";
 
@@ -175,6 +180,36 @@ public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 		assertEquals(List.of("Bolt", "Nut"), values(open));
 	}
 
+	/**
+	 * The preview of a composition edited in a dialog shows a part by the name entered for it in
+	 * another table, and by a name someone else has stored.
+	 */
+	public void testPreviewOfParts() {
+		TLObject washer = newObject(PART_TYPE, "Washer");
+		TLObject pin = newObject(PART_TYPE, "Pin");
+		commit(_bolt, SUB_PARTS, List.of(washer, pin));
+		commit(_order, SPARE_PARTS, List.of(washer));
+		assertTrue(_form.enterEditMode());
+		RowSetTableControl parts = table();
+		RowSetTableControl spare = table(SPARE_PARTS);
+		TLObject row = parts.session().findRow(_bolt);
+		AttributeCellEditing editing = new AttributeCellEditing(SUB_PARTS, false);
+		BoundFieldModel model = editing.createModel(row, parts.session().owner(), parts.session().level());
+		ReactCompactFieldControl preview = (ReactCompactFieldControl) editing.createControl(_context, row, model);
+		preview.attach();
+		_controls.add(preview);
+		assertEquals("Pin, Washer", preview.getPreviewText());
+
+		cell(spare, spare.session().findRow(washer)).setValue("Disc");
+		assertEquals("Disc, Pin", preview.getPreviewText());
+		assertFalse(model.isDirty());
+
+		update(pin, NAME, "Axle");
+		assertEquals("Axle, Disc", preview.getPreviewText());
+
+		_form.executeCancel();
+	}
+
 	/** A cancelled edit of a displayed object shows its stored label again. */
 	public void testRenameCancelled() {
 		commit(_order, SPARE_PARTS, List.of(_bolt, _nut));
@@ -231,7 +266,7 @@ public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 		SimpleSelectFieldModel model = new SimpleSelectFieldModel(List.of(_bolt, _nut), List.of(), true);
 		ReactDropdownSelectControl control = new ReactDropdownSelectControl(_context, model,
 			MetaLabelProvider.INSTANCE, AttributeOptions.byLabel(), false);
-		control.setModelDisplay(new FormModelDisplay(_form, () -> true));
+		control.setModelDisplay(new EditedModelDisplay(AttributeChanges.of(_form), () -> true));
 		_controls.add(control);
 		control.attach();
 		assertEquals(List.of("Bolt", "Nut"), labels(control, FieldState.VALUE__PROP));
@@ -370,7 +405,7 @@ public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 		TLObject place = newPlace();
 		ReactControl control = field(PLACE).getChromeControl();
 		List<String> shown = new ArrayList<>();
-		new FormModelDisplay(_form, () -> true)
+		new EditedModelDisplay(AttributeChanges.of(_form), () -> true)
 			.observe(control, () -> MetaLabelProvider.INSTANCE.getLabel(place), shown::add).run();
 		assertTrue(_form.enterEditMode());
 		RowSetTableControl table = table();
@@ -394,7 +429,7 @@ public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 	public void testNotAllowed() {
 		boolean[] allowed = { true };
 		List<String> shown = new ArrayList<>();
-		new FormModelDisplay(_form, () -> allowed[0])
+		new EditedModelDisplay(AttributeChanges.of(_form), () -> allowed[0])
 			.observe(field(PLACE).getChromeControl(), () -> MetaLabelProvider.INSTANCE.getLabel(_bolt), shown::add)
 			.run();
 		shown.clear();

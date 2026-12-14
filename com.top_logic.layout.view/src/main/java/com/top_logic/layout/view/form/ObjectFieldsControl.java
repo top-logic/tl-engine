@@ -423,7 +423,6 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 					participant.onObjectChanged();
 				}
 			}
-			_form.updateDirtyState();
 			_form.fireValidityChanged();
 		} else {
 			for (FormModelListener listener : new ArrayList<>(_listeners)) {

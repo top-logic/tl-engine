@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 
+import com.top_logic.layout.react.control.form.ModelDisplay;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -68,13 +69,16 @@ import com.top_logic.model.form.TracingScope;
  * write, the field shows the value written last, after announcing its own.
  * </p>
  */
-public class AttributeFieldModel extends BoundFieldModel {
+public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay.Provider {
 
 	private TLObject _object;
 
 	private TLStructuredTypePart _part;
 
 	private final FormControl _form;
+
+	/** See {@link #getModelDisplay()}. */
+	private ModelDisplay _modelDisplay;
 
 	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
 
@@ -138,6 +142,9 @@ public class AttributeFieldModel extends BoundFieldModel {
 		_object = object;
 		_part = part;
 		_form = form;
+		if (form != null) {
+			followLabels(AttributeChanges.of(form));
+		}
 		setNormalizer(ValueNormalizer.annotated(part));
 		setMandatory(part.isMandatory());
 		if (isTraced()) {
@@ -418,8 +425,7 @@ public class AttributeFieldModel extends BoundFieldModel {
 	 * taken back.
 	 */
 	private boolean isEdited() {
-		return isDirty() || getInputError() != null
-			|| (_object instanceof TLObjectOverlay overlay && overlay.isChanged(_part));
+		return isDirty() || (_object instanceof TLObjectOverlay overlay && overlay.isChanged(_part));
 	}
 
 	/**
@@ -539,6 +545,20 @@ public class AttributeFieldModel extends BoundFieldModel {
 	}
 
 	/**
+	 * Drops an {@link #getInputError() input that was rejected}: the control of the field shows the
+	 * value again.
+	 */
+	final void discardRejectedInput() {
+		if (getInputError() == null) {
+			return;
+		}
+		setError(null);
+		// Only the control holds the rejected text, the value has not changed.
+		Object value = getCachedValue();
+		fireStoredValue(value, value);
+	}
+
+	/**
 	 * The value the field is dirty against: the one of the object being edited where the bound
 	 * object holds an input, made in this field before it was bound again, or in a field that was
 	 * hidden meanwhile.
@@ -555,10 +575,21 @@ public class AttributeFieldModel extends BoundFieldModel {
 	}
 
 	/**
-	 * The form the field is displayed in, {@code null} for a field outside of a form.
+	 * Makes the controls of the field show the objects in its value as they are edited in the given
+	 * edit, and follow the changes of what they show of them.
+	 *
+	 * <p>
+	 * To be called before the control of the field is created. A field of a form follows the edit of
+	 * its form.
+	 * </p>
 	 */
-	final FormControl getForm() {
-		return _form;
+	final void followLabels(AttributeChanges changes) {
+		_modelDisplay = new EditedModelDisplay(changes, this::isReadable);
+	}
+
+	@Override
+	public ModelDisplay getModelDisplay() {
+		return _modelDisplay;
 	}
 
 	/**

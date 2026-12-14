@@ -173,7 +173,7 @@ public abstract class BoundFieldModel extends AbstractFieldModel {
 	 * </p>
 	 */
 	public final void followObject() {
-		if (isObjectDeleted() || isDirty() || getInputError() != null) {
+		if (isObjectDeleted() || isDirty()) {
 			return;
 		}
 		Object shownValue = getCachedValue();

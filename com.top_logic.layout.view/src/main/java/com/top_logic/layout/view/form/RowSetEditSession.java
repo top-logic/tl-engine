@@ -123,6 +123,21 @@ public class RowSetEditSession implements FormParticipant {
 		}
 
 		/**
+		 * Called after an input in a cell of a row was rejected: the row holds an unsaved change,
+		 * although no value has changed.
+		 *
+		 * @param session
+		 *        The session the row belongs to.
+		 * @param row
+		 *        The row of the cell.
+		 *
+		 * @see BoundFieldModel#getInputError()
+		 */
+		default void onInputRejected(RowSetEditSession session, TLObject row) {
+			// No reaction by default.
+		}
+
+		/**
 		 * Called after values of a row were changed without passing its cells: a dialog editing
 		 * the parts of another row wrote its changes into the buffer of a part that is a row of
 		 * this session as well.
@@ -375,6 +390,41 @@ public class RowSetEditSession implements FormParticipant {
 	 */
 	public void removeListener(Listener listener) {
 		_listeners.remove(listener);
+	}
+
+	/**
+	 * The edit of the rows: the changes of all rows and of the objects edited with them.
+	 */
+	private AttributeChanges allChanges() {
+		return new AttributeChanges() {
+			@Override
+			public OverlayLookup overlays() {
+				return _validationModel;
+			}
+
+			@Override
+			public Runnable observe(FormControl.FieldChangeListener listener) {
+				Listener valueListener = new Listener() {
+					@Override
+					public void onRowsChanged(RowSetEditSession session) {
+						// Not a value change.
+					}
+
+					@Override
+					public void onRowSetValidationChanged(RowSetEditSession session) {
+						// Not a value change.
+					}
+
+					@Override
+					public void onValueWritten(RowSetEditSession session, TLObject buffer,
+							TLStructuredTypePart part) {
+						listener.onFieldChanged(part);
+					}
+				};
+				addListener(valueListener);
+				return () -> removeListener(valueListener);
+			}
+		};
 	}
 
 	/**
@@ -1485,6 +1535,11 @@ public class RowSetEditSession implements FormParticipant {
 				return true;
 			}
 		}
+		for (CompositionRowModel row : _rowModels) {
+			if (row.holdsRejectedInput()) {
+				return true;
+			}
+		}
 		return false;
 	}
 
@@ -1579,7 +1634,8 @@ public class RowSetEditSession implements FormParticipant {
 
 	/**
 	 * Whether the given row holds changes that are not saved: a new row, or a row whose buffer -
-	 * or a buffer of this session reachable from it through its compositions - changed a value.
+	 * or a buffer of this session reachable from it through its compositions - changed a value, or a
+	 * row with a cell holding an input that was rejected.
 	 *
 	 * @param row
 	 *        The row object (the overlay it is edited in).
@@ -1590,7 +1646,7 @@ public class RowSetEditSession implements FormParticipant {
 		if (rowModel == null) {
 			return false;
 		}
-		return rowModel.isNew() || rowModel.getRowOverlay().isDirty();
+		return rowModel.isNew() || rowModel.getRowOverlay().isDirty() || rowModel.holdsRejectedInput();
 	}
 
 	/**
@@ -2279,6 +2335,9 @@ public class RowSetEditSession implements FormParticipant {
 		TLStructuredTypePart part =
 			cellFieldModel instanceof AttributeFieldModel attributeModel ? attributeModel.getPart() : null;
 		if (part != null) {
+			if (_owner.form() == null) {
+				((AttributeFieldModel) cellFieldModel).followLabels(allChanges());
+			}
 			wireCellValidation(cellFieldModel, row, part);
 		}
 		addCellListener(cellFieldModel, row, part);
@@ -2353,6 +2412,11 @@ public class RowSetEditSession implements FormParticipant {
 				// The cell's displayed validation changed, so commands gated on visible errors
 				// must re-evaluate - after the new result was applied, not while it is computed.
 				_owner.fireValidityChanged();
+				if (cellFieldModel.getInputError() != null) {
+					for (Listener listener : new ArrayList<>(_listeners)) {
+						listener.onInputRejected(RowSetEditSession.this, rowObject);
+					}
+				}
 			}
 		});
 	}

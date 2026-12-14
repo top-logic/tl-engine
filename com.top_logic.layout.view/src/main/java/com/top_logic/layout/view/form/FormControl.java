@@ -807,7 +807,6 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		}
 		if (changed && _editMode) {
 			// An input may have been dropped.
-			updateDirtyState();
 			fireValidityChanged();
 		}
 		recheckEditPermission();
@@ -895,7 +894,6 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		for (FormParticipant participant : new ArrayList<>(_participants)) {
 			participant.onObjectChanged();
 		}
-		updateDirtyState();
 		fireValidityChanged();
 	}
 
@@ -1760,7 +1758,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	@Override
 	public boolean hasErrors() {
-		return _validationModel != null && !_validationModel.isValid();
+		return (_validationModel != null && !_validationModel.isValid()) || hasVisibleErrors();
 	}
 
 	@Override
@@ -1911,7 +1909,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Announces that the validation errors visible to the user may have changed.
+	 * Announces that the validation errors visible to the user may have changed, and with an input
+	 * that was rejected the {@link #isDirty() unsaved changes}.
 	 *
 	 * <p>
 	 * Called by participants whose displayed validation state changed, so that commands gated on
@@ -1919,6 +1918,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * </p>
 	 */
 	public void fireValidityChanged() {
+		updateDirtyState();
 		for (FormModelListener listener : new ArrayList<>(_formModelListeners)) {
 			listener.onValidityChanged(this);
 		}

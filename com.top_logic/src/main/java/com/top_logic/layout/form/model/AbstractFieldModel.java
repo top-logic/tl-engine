@@ -180,14 +180,18 @@ public class AbstractFieldModel implements FieldModel {
 		return _value;
 	}
 
+	/**
+	 * Whether the field holds an input of the user: another value than the one it started with, or
+	 * an input that was {@link #getInputError() rejected}, which is part of no value.
+	 */
 	@Override
 	public boolean isDirty() {
-		return !isSameValue(_value, _defaultValue);
+		return getInputError() != null || !isSameValue(_value, _defaultValue);
 	}
 
 	/**
-	 * Whether the given values are the same value of this field, so that a field holding the one
-	 * instead of the other is not {@link #isDirty() dirty}.
+	 * Whether the given values are the same value of this field, so that holding the one instead of
+	 * the other does not make the field {@link #isDirty() dirty}.
 	 *
 	 * @param value
 	 *        The value of the field.
@@ -367,7 +371,8 @@ public class AbstractFieldModel implements FieldModel {
 	 * <p>
 	 * Unlike a model validation error, this one is not produced by a constraint but by the input
 	 * control, which keeps the rejected text on screen while the model still holds the last
-	 * accepted value. It is therefore visible regardless of {@link #isRevealed()}.
+	 * accepted value. It is therefore visible regardless of {@link #isRevealed()}, and makes the
+	 * field {@link #isDirty() dirty}.
 	 * </p>
 	 *
 	 * @see #setError(ResKey)

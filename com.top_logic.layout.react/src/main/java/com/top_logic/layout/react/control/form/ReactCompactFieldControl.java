@@ -43,8 +43,9 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * For a field whose editor needs more room than a {@link FieldSpec#isCompact() compact} display
  * offers - a multi-line text in a table cell, the list of the values of a multi-valued field. The
- * preview is truncated with an ellipsis where it is wider than the available space and follows
- * every change of the field's value.
+ * preview is truncated with an ellipsis where it is wider than the available space. It follows
+ * every change of the field's value and of what it shows of the objects in the value - their names,
+ * and whether the user may see them -, see {@link #setModelDisplay(ModelDisplay)}.
  * </p>
  *
  * <p>
@@ -210,6 +211,16 @@ public class ReactCompactFieldControl extends ReactStackControl {
 
 	private final ReactButtonControl _opener;
 
+	/**
+	 * Describes the value and displays the description.
+	 *
+	 * @see #setModelDisplay(ModelDisplay)
+	 */
+	private Runnable _previewUpdate;
+
+	/** Whether the value has no content to display. */
+	private boolean _empty;
+
 	private FieldModelListener _modelListener;
 
 	private boolean _previewShowsAll;
@@ -266,7 +277,7 @@ public class ReactCompactFieldControl extends ReactStackControl {
 		_isEmpty = isEmpty;
 		_editing = editing;
 
-		_preview = new ReactTextControl(context, previewText.apply(model.getValue()));
+		_preview = new ReactTextControl(context, "");
 		// A preview cut off by the ellipsis offers its full text as tooltip.
 		_preview.setOverflow(TextOverflow.ELLIPSIS);
 		_preview.setCssClass(CSS_PREVIEW);
@@ -283,6 +294,7 @@ public class ReactCompactFieldControl extends ReactStackControl {
 		_opener.setAppearance(ButtonAppearance.GHOST);
 		_opener.setSize(ButtonSize.SMALL);
 		updateDisplay();
+		setModelDisplay(ModelDisplay.ofField(model));
 
 		setChildren(List.of(_preview, _opener));
 		setGrowFirst(true);
@@ -290,8 +302,7 @@ public class ReactCompactFieldControl extends ReactStackControl {
 		_modelListener = new FieldModelListener() {
 			@Override
 			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-				_preview.setText(_previewText.apply(newValue));
-				updateDisplay();
+				updatePreview();
 			}
 
 			@Override
@@ -354,6 +365,47 @@ public class ReactCompactFieldControl extends ReactStackControl {
 	}
 
 	/**
+	 * Sets how the control reads what the preview shows of the value, and how it follows the changes
+	 * of what it has read.
+	 *
+	 * <p>
+	 * To be set once, when the control is created. By default, the field decides, see
+	 * {@link ModelDisplay#ofField(FieldModel)}.
+	 * </p>
+	 */
+	public void setModelDisplay(ModelDisplay modelDisplay) {
+		_previewUpdate = modelDisplay.observe(this, this::describeValue, this::showValue);
+		updatePreview();
+	}
+
+	/**
+	 * What the control shows of the value.
+	 *
+	 * @param preview
+	 *        The text standing for the value.
+	 * @param empty
+	 *        Whether the value has no content to display.
+	 */
+	private record Description(String preview, boolean empty) {
+		// Pure value.
+	}
+
+	/** Describes the value, {@code null} while the value {@link ModelDisplay#isDeleted(Object) is deleted}. */
+	private Description describeValue() {
+		Object value = ModelDisplay.valueOf(_model);
+		return ModelDisplay.isDeleted(value) ? null
+			: new Description(_previewText.apply(value), _isEmpty.test(value));
+	}
+
+	private void showValue(Description description) {
+		if (description != null) {
+			_preview.setText(description.preview());
+			_empty = description.empty();
+			updateDisplay();
+		}
+	}
+
+	/**
 	 * Displays the field the way its editability asks for, and offers the opener where the dialog
 	 * has something to show: the editor entering a value, or more of the value than the preview
 	 * shows.
@@ -370,7 +422,7 @@ public class ReactCompactFieldControl extends ReactStackControl {
 		// The root (a group) cannot carry aria-required, so the opener names the requirement.
 		_opener.setLabel(resources.getString(required ? I18NConstants.COMPACT_FIELD_EDIT_REQUIRED_BUTTON
 			: editable ? I18NConstants.COMPACT_FIELD_EDIT_BUTTON : I18NConstants.COMPACT_FIELD_VIEW_BUTTON));
-		_opener.setHidden(!editable && (_previewShowsAll || _isEmpty.test(_model.getValue())));
+		_opener.setHidden(!editable && (_previewShowsAll || _empty));
 	}
 
 	/**
@@ -474,8 +526,7 @@ public class ReactCompactFieldControl extends ReactStackControl {
 	 * a change of the field's value being announced.
 	 */
 	private void updatePreview() {
-		_preview.setText(_previewText.apply(_model.getValue()));
-		updateDisplay();
+		_previewUpdate.run();
 	}
 
 	/**

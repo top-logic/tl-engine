@@ -51,8 +51,6 @@ import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.scripting.recorder.ref.ContextDependent;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
-import com.top_logic.model.TLObject;
-import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.listen.ObservedObjects;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.tool.execution.ExecutableState;
@@ -337,7 +335,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 		_display = display;
 		_orientation = orientation;
 		_optionsRequested = display.showsAllOptions();
-		bindDisplay(ModelDisplay.ofCurrentScope());
+		bindDisplay(ModelDisplay.ofField(model));
 		initSelectState();
 		_displayedObjects.observeValue(model.getValue());
 		addAttachListener(() -> _displayedObjects.attach(modelScope()));
@@ -354,9 +352,9 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * images and their order by label -, and how it follows the changes of what it has read.
 	 *
 	 * <p>
-	 * To be set once, when the control is created. By default, the objects are read as in the scope
-	 * the control is created in, see {@link ModelDisplay#ofCurrentScope()}, and the display follows
-	 * the commits changing the objects of the value.
+	 * To be set once, when the control is created. By default, the field decides, see
+	 * {@link ModelDisplay#ofField(FieldModel)}. In any case, the display follows the commits changing
+	 * the objects of the value.
 	 * </p>
 	 */
 	public void setModelDisplay(ModelDisplay modelDisplay) {
@@ -504,19 +502,13 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * </p>
 	 */
 	private void refreshDisplay() {
-		for (TLObject displayed : _displayedObjects.observedObjects()) {
-			if (isDeleted(displayed)) {
-				return;
-			}
+		if (ModelDisplay.isDeleted(_displayedObjects.observedObjects())) {
+			return;
 		}
 		Object tx = beginUpdate();
 		updateValueState();
 		invalidateOptions();
 		commitUpdate(tx);
-	}
-
-	private static boolean isDeleted(Object value) {
-		return value instanceof TLObject object && !object.tValid();
 	}
 
 	/**
@@ -677,10 +669,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * @return {@code null} to leave the display as it is, while an object of the value is deleted.
 	 */
 	private List<Map<String, Object>> describeValue() {
-		for (Object element : selection()) {
-			if (isDeleted(element)) {
-				return null;
-			}
+		if (ModelDisplay.isDeleted(selection())) {
+			return null;
 		}
 		return toOptionDescriptors(getSelectionSorted());
 	}
@@ -815,12 +805,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	}
 
 	private String describeFallback() {
-		Collection<?> elements = _fallbackValue instanceof Collection<?> collection ? collection
-			: Collections.singletonList(_fallbackValue);
-		for (Object element : elements) {
-			if (isDeleted(element)) {
-				return null;
-			}
+		if (ModelDisplay.isDeleted(_fallbackValue)) {
+			return null;
 		}
 		return formatValue(_fallbackValue);
 	}
@@ -1318,16 +1304,10 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	/**
 	 * The current selection in the order the model holds it.
 	 *
-	 * <p>
-	 * The model follows the changes of the value itself, so reading the value is no part of what the
-	 * {@link #setModelDisplay(ModelDisplay) display} of the value depends on.
-	 * </p>
+	 * @see ModelDisplay#valueOf(FieldModel)
 	 */
 	private List<?> selection() {
-		Object value;
-		try (TracingScope scope = TracingScope.open(null, null)) {
-			value = _selectModel.getValue();
-		}
+		Object value = ModelDisplay.valueOf(_selectModel);
 		if (!(value instanceof List)) {
 			return value != null ? Collections.singletonList(value) : Collections.emptyList();
 		}
@@ -1342,7 +1322,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	private List<?> sortedOptions() {
 		List<?> options = offeredOptions();
 		// A deleted object has no label any more, and it can no longer be chosen.
-		options.removeIf(ReactDropdownSelectControl::isDeleted);
+		options.removeIf(ModelDisplay::isDeleted);
 		if (options.size() <= 1 || _optionComparator == null) {
 			return options;
 		}

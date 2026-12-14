@@ -19,6 +19,13 @@ import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
@@ -33,15 +40,19 @@ import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSession;
+import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactValueListControl;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.table.ScrollArguments;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.form.AttributeFieldControl;
@@ -54,21 +65,27 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.ObjectFieldsControl;
+import com.top_logic.layout.view.form.QueryRowSetBinding;
 import com.top_logic.layout.view.form.RowEditPolicy;
+import com.top_logic.layout.view.form.RowSetBinding;
 import com.top_logic.layout.view.form.RowSetEditSession;
+import com.top_logic.layout.view.form.RowSetOwner;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.table.AttributeColumn;
+import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnSetup;
+import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.table.GroupSpec;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.error.TopLogicException;
 
@@ -686,6 +703,114 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A reference shows the objects the user may discover now, whatever commit gives or takes the
+	 * right on one of them: in the field choosing them, and in the preview of a cell edited in a
+	 * dialog.
+	 */
+	public void testLabelsFollowRights() {
+		TLObject category = newObject(qualified(CATEGORY), "shown");
+		setReader(category, _responsible);
+		set(_project, CATEGORIES, Set.of(category));
+		editProject();
+		AttributeFieldControl field = field(_form, CATEGORIES);
+		field.getChromeControl().attach();
+		_controls.add(field.getChromeControl());
+		TLStructuredTypePart part = _project.tType().getPart(CATEGORIES);
+		DialogCellModel cell =
+			new DialogCellModel(_form.getOverlay(), part, RowSetOwner.ofForm(_form), null, true);
+		ReactControl preview = AttributeViewEditing.createControl(_reactContext, cell, part, nameView());
+		preview.attach();
+		_controls.add(preview);
+		assertShown(field.getChromeControl(), preview, "shown", MaskedValues.placeholder());
+
+		setReader(category, _outsider);
+		assertShown(field.getChromeControl(), preview, MaskedValues.placeholder(), "shown");
+
+		setReader(category, _responsible);
+		assertShown(field.getChromeControl(), preview, "shown", MaskedValues.placeholder());
+		assertFalse(_form.isDirty());
+	}
+
+	private static void assertShown(ReactControl field, ReactControl preview, String shown, String hidden) {
+		assertEquals(shown, ((ReactCompactFieldControl) preview).getPreviewText());
+		String value = find(field, ReactDropdownSelectControl.class).scriptingScalarState().get("value").toString();
+		assertTrue(value, value.contains("=" + shown));
+		assertFalse(value, value.contains("=" + hidden));
+	}
+
+	/**
+	 * An input that was rejected is an unsaved change, also as the only one: the save is refused
+	 * naming the field, and only the end of the edit drops the input.
+	 */
+	public void testRejectedTextIsUnsavedChange() {
+		editProject();
+		AttributeFieldControl name = field(_form, NAME);
+		reject(name);
+		assertTrue("Marked as changed.", name.getChromeControl().stateAsJSON().contains("\"dirty\":true"));
+		model(name).setError(null);
+		assertFalse(name.getChromeControl().stateAsJSON().contains("\"dirty\":true"));
+		checkRejectedInput(model(name));
+		assertFalse(name.isDirty());
+	}
+
+	/** An input rejected in a cell is an unsaved change of the form. */
+	public void testRejectedTextInCellIsUnsavedChange() {
+		TLObject own = newCategory(OWN_CATEGORIES);
+		editProject();
+		RowSetTableControl table = table(OWN_CATEGORIES);
+		TLObject row = table.session().findRow(own);
+		assertFalse(table.session().isRowDirty(row));
+		input(table, row).setError(REJECTED);
+		assertTrue(table.session().isRowDirty(row));
+		input(table, row).setError(null);
+		checkRejectedInput(input(table, row));
+	}
+
+	private void checkRejectedInput(AbstractFieldModel input) {
+		DirtyChannel scope = new DirtyChannel();
+		_form.setScopeDirtyChannel(scope);
+		input.setError(REJECTED);
+		assertTrue(_form.isDirty());
+		assertTrue(_form.hasErrors());
+		assertTrue(scope.hasDirtyHandlers());
+		input.setError(null);
+		assertFalse("Corrected to the stored value.", _form.isDirty());
+		assertFalse(scope.hasDirtyHandlers());
+
+		input.setError(REJECTED);
+		for (Runnable store : List.<Runnable> of(_form::executeApply, _form::executeSave, _form::executeStoreState,
+			_form::leaveEditMode)) {
+			try {
+				store.run();
+				fail("The rejected text must not be dropped.");
+			} catch (TopLogicException expected) {
+				assertTrue(_form.isEditMode());
+				assertEquals(REJECTED, input.getInputError());
+			}
+		}
+		assertEquals(1, _form.visibleErrorDetails().size());
+
+		_form.executeCancel();
+		assertFalse(_form.isEditMode());
+		assertFalse(_form.isDirty());
+		assertFalse(scope.hasDirtyHandlers());
+	}
+
+	/** A rejected input is dropped with the right to write the attribute, like any other input. */
+	public void testRejectedTextWriteLost() {
+		setRoles(_responsible, _responsible);
+		editProject();
+		AttributeFieldControl rating = field(_form, RATING);
+		assertTrue(model(rating).isEditable());
+		reject(rating);
+
+		setRoles(_responsible, _outsider);
+		assertFalse(model(rating).isEditable());
+		assertNull(model(rating).getInputError());
+		assertFalse(_form.isDirty());
+	}
+
+	/**
 	 * A cell that is displayed only does not keep the value the user may not read any longer, while
 	 * the rows are edited.
 	 */
@@ -713,6 +838,149 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		setReader(first, _responsible);
 		assertTrue(state(table).contains(CATEGORY));
 		assertFalse(state(table).contains(MaskedValues.placeholder()));
+	}
+
+	/**
+	 * A read-only cell is kept when a commit finds the objects of an unordered reference in another
+	 * order, and built again when one of them is withheld.
+	 */
+	public void testShownInOtherOrder() throws ConfigurationException {
+		TLObject own = newCategory(OWN_CATEGORIES);
+		TLObject first = newObject(qualified(CATEGORY), "first");
+		TLObject second = newObject(qualified(CATEGORY), "second");
+		TLObject third = newObject(qualified(CATEGORY), "third");
+		for (TLObject category : List.of(first, second, third)) {
+			setReader(category, _responsible);
+		}
+		set(_project, CATEGORIES, Set.of(first, second, third));
+		editProject();
+		RowSetTableControl table = table(OWN_CATEGORIES, GroupSpec.NONE,
+			computedColumn("all", CATEGORY, "multiple='true'", "$row.container().get(`" + qualified(PROJECT) + "#" + CATEGORIES + "`)"));
+		ReactControl cell = cells(table, row(table, own)).get(0);
+		assertTrue(state(cell), state(cell).contains("third"));
+		assertTrue(state(cell), state(cell).contains("first"));
+
+		List<Object> reversed = new ArrayList<>((Collection<?>) _form.getOverlay().tValueByName(CATEGORIES));
+		Collections.reverse(reversed);
+		_form.getOverlay().tUpdateByName(CATEGORIES, reversed);
+		assertEquals(reversed, new ArrayList<>((Collection<?>) _form.getOverlay().tValueByName(CATEGORIES)));
+		setRoles(_responsible, _responsible);
+		assertSame(cell, cells(table, row(table, own)).get(0));
+
+		setReader(third, _outsider);
+		ReactControl rebuilt = cells(table, row(table, own)).get(0);
+		assertNotSame(cell, rebuilt);
+		assertFalse(state(rebuilt).contains("third"));
+	}
+
+	/**
+	 * A read-only cell of a reference shows the placeholder for an object the user may no longer
+	 * discover, and is kept when a commit finds the withheld objects in another order.
+	 */
+	public void testObjectsWithheldInCell() throws ConfigurationException {
+		TLObject first = newObject(qualified(CATEGORY), "first");
+		TLObject second = newObject(qualified(CATEGORY), "second");
+		setReader(first, _responsible);
+		setReader(second, _outsider);
+		set(_project, CATEGORIES, Set.of(first, second));
+		editProject();
+		RowSetTableControl table = table(
+			new QueryRowSetBinding(() -> List.of(_project), type(PROJECT), List.of(), RowSetBinding.RemoveMode.NONE),
+			GroupSpec.NONE,
+			column("column", AttributeColumn.Config.class, "<column attribute='" + CATEGORIES + "' readonly='true'/>"));
+		ReactControl cell = cells(table, row(table, _project)).get(0);
+		assertTrue(state(cell), state(cell).contains("first"));
+		assertTrue(state(cell), state(cell).contains(MaskedValues.placeholder()));
+
+		setReader(first, _outsider);
+		ReactControl withheld = cells(table, row(table, _project)).get(0);
+		assertNotSame(cell, withheld);
+		assertFalse(state(withheld), state(withheld).contains("first"));
+
+		TLObject row = row(table, _project);
+		List<Object> reversed = new ArrayList<>((Collection<?>) row.tValueByName(CATEGORIES));
+		Collections.reverse(reversed);
+		row.tUpdateByName(CATEGORIES, reversed);
+		assertEquals(reversed, new ArrayList<>((Collection<?>) row.tValueByName(CATEGORIES)));
+		setRoles(_responsible, _responsible);
+		assertSame(withheld, cells(table, row(table, _project)).get(0));
+	}
+
+	/**
+	 * A subtotal in the header row of a group is withheld with the right to read the values it is
+	 * computed from.
+	 */
+	public void testSubtotalReadLost() throws ConfigurationException {
+		newCategory(OWN_CATEGORIES);
+		TLObject other = newObject(qualified(CATEGORY), "first");
+		setReader(other, _responsible);
+		set(_project, CATEGORIES, Set.of(other));
+		editProject();
+		RowSetTableControl table = table(OWN_CATEGORIES, new GroupSpec(List.of("group")),
+			computedColumn("group", null, "", "'group'"),
+			computedColumn("names", null, "aggregate=\"$members.map(r -> $r.container().get(`" + qualified(PROJECT) + "#"
+				+ CATEGORIES + "`).map(c -> $c.get(`" + qualified(CATEGORY) + "#" + NAME + "`))).flatten().join()\"", "''"));
+		assertTrue(state(cells(table, null).get(1)), state(cells(table, null).get(1)).contains("first"));
+
+		setReader(other, _outsider);
+		assertFalse(state(cells(table, null).get(1)).contains("first"));
+
+		setReader(other, _responsible);
+		assertTrue(state(cells(table, null).get(1)), state(cells(table, null).get(1)).contains("first"));
+	}
+
+	private RowSetTableControl table(String reference, GroupSpec grouping, ColumnDeclaration... columns) {
+		return table(new AttributeRowSetBinding(reference), grouping, columns);
+	}
+
+	private RowSetTableControl table(RowSetBinding binding, GroupSpec grouping, ColumnDeclaration... columns) {
+		RowSetTableControl result = new RowSetTableControl(new DefaultViewContext(_reactContext), _form, binding, List.of(columns), RowEditPolicy.ALL);
+		result.setGrouping(x -> grouping);
+		result.init();
+		result.attach();
+		_controls.add(result);
+		return result;
+	}
+
+	private static TLObject row(RowSetTableControl table, TLObject stored) {
+		return table.session().findRow(stored);
+	}
+
+	/** The cells of the given row, {@code null} for the header row of the only group. */
+	private static List<ReactControl> cells(RowSetTableControl table, TLObject row) {
+		for (ScriptingItem item : table.getTableControl().scriptingItems()) {
+			if (item.object() == row) {
+				return item.controls();
+			}
+		}
+		throw new AssertionError("Not displayed: " + row);
+	}
+
+	/**
+	 * A column computing its values.
+	 *
+	 * @param type
+	 *        The name of the model type of the values, {@code null} for texts.
+	 * @param attributes
+	 *        Further XML attributes of the declaration.
+	 */
+	private static ColumnDeclaration computedColumn(String name, String type, String attributes, String value)
+			throws ConfigurationException {
+		return column(ComputedColumn.TAG_NAME, ComputedColumn.Config.class,
+			"<" + ComputedColumn.TAG_NAME + " name='" + name + "' type='"
+				+ (type == null ? "tl.core:String" : qualified(type)) + "' " + attributes + " value=\"" + value + "\"/>");
+	}
+
+	/** The column declaration read from the given tag. */
+	private static ColumnDeclaration column(String tag, Class<? extends ConfigurationItem> type, String xml)
+			throws ConfigurationException {
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestInputsFollowRights.class);
+		ConfigurationReader reader = new ConfigurationReader(context,
+			Collections.singletonMap(tag, TypedConfiguration.getConfigurationDescriptor(type)));
+		reader.setSource(CharacterContents.newContent(xml));
+		ColumnDeclaration result = (ColumnDeclaration) context.getInstance((PolymorphicConfiguration<?>) reader.read());
+		context.checkErrors();
+		return result;
 	}
 
 	/**
@@ -784,6 +1052,7 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 	private void editProject() {
 		_scope = CommittedModelChanges.modelScope();
+		_reactContext = new CommittedModelChanges.ScopedReactContext(_scope);
 		becomeUser(_responsible);
 		_form = new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
 		_form.setModelScope(_scope);
@@ -906,7 +1175,9 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 			_project.tUpdateByName(VIEWER, viewer);
 			tx.commit();
 		}
-		_scope.synthesizeModelEvents();
+		if (_scope != null) {
+			_scope.synthesizeModelEvents();
+		}
 	}
 
 	private void setReader(TLObject category, Person reader) {

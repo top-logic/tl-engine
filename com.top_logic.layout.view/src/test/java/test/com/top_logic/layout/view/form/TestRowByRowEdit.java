@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -29,6 +30,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.model.DynamicModelService;
@@ -37,6 +39,7 @@ import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -105,6 +108,10 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	/** Name of the project composition of {@link #REPORT}s. */
 	private static final String REPORTS = "reports";
+
+	/** The error of an input the control of a field rejects. */
+	private static final ResKey REJECTED =
+		com.top_logic.layout.react.I18NConstants.ERROR_COMMAND_FAILED;
 
 	private TLObject _step;
 
@@ -336,6 +343,58 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		assertTrue(w1.edit().isDirty());
 		TestFormLocking.assertLocked(_x);
 		assertEquals("x", name(_x));
+	}
+
+	/**
+	 * An input that was rejected is an input in the row like a value: the row is locked and cannot
+	 * be left or saved, until the input is corrected or discarded.
+	 */
+	public void testRejectedInputIsNotLeft() throws Exception {
+		Window w1 = new Window(itemTable("ALL"));
+
+		w1.click(_x);
+		w1.reject(_x);
+		TestFormLocking.assertLocked(_x);
+		assertTrue(w1.edit().isDirty());
+		for (Runnable leave : List.<Runnable> of(() -> w1.click(_y), () -> w1.commit(_x))) {
+			try {
+				leave.run();
+				fail("A row with a rejected input must not be left.");
+			} catch (TopLogicException ex) {
+				// Expected.
+			}
+			TestFormLocking.assertLocked(_x);
+			assertNotNull(((AbstractFieldModel) w1.nameCell(w1.row(_x))).getInputError());
+		}
+
+		w1.discard(_x);
+		TestFormLocking.assertNotLocked(_x);
+		assertFalse(w1.edit().isDirty());
+		assertNull(((AbstractFieldModel) w1.nameCell(w1.row(_x))).getInputError());
+	}
+
+	/**
+	 * The input of a cell names the objects it holds by the name entered for them in another row,
+	 * also without a form.
+	 */
+	public void testLabelsFollowOtherRow() throws Exception {
+		TLObject category;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			category = named(CATEGORY, "crimson");
+			_project.tUpdateByName(CATEGORIES, Set.of(category));
+			tx.commit();
+		}
+		String types = qualified(PROJECT) + "," + qualified(CATEGORY);
+		Window w1 = new Window(table("all(`" + qualified(PROJECT) + "`).union(all(`" + qualified(CATEGORY) + "`))",
+			types, "ALL", "<column attribute='" + NAME + "'/><column attribute='" + CATEGORIES + "'/>"));
+		ReactControl categories = w1.cellControl(_project, CATEGORIES);
+		categories.attach();
+		assertTrue(categories.stateAsJSON().contains("crimson"));
+
+		w1.type(category, "azure");
+		assertTrue(categories.stateAsJSON(), categories.stateAsJSON().contains("azure"));
+		assertFalse(categories.stateAsJSON().contains("crimson"));
+		w1.discard(category);
 	}
 
 	/**
@@ -665,7 +724,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			throws ConfigurationException {
 		String xml = "<table" + (input == null ? "" : " inputs='" + input + "'") + " rows='" + rows + "'"
 			+ " types='" + type + "' observed-types='" + type + "' row-edit='" + policy + "'"
-			+ " create-type='" + type + "' on-remove='DELETE'>"
+			+ (type.contains(",") ? "" : " create-type='" + type + "'") + " on-remove='DELETE'>"
 			+ "<columns>" + columns + "</columns></table>";
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestRowByRowEdit.class);
 		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(TableElement.Config.class);
@@ -764,6 +823,12 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			TLObject rowObject = rowOf(rowOrStored);
 			FieldModel cell = nameCell(rowObject);
 			interaction(() -> cell.setValue(value));
+		}
+
+		/** Enters something in the name cell of the given row that its input does not accept. */
+		void reject(TLObject rowOrStored) {
+			AbstractFieldModel cell = (AbstractFieldModel) nameCell(rowOf(rowOrStored));
+			interaction(() -> cell.setError(REJECTED));
 		}
 
 		/** Presses Enter in an editor of the given row. */

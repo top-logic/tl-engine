@@ -39,6 +39,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
+import com.top_logic.table.GroupSpec;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.impl.DefaultColumn;
 
@@ -122,9 +123,18 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 		_form = new FormControl(_context, _order, "no model", NoTokenHandling.INSTANCE);
 		_form.setModelScope(_scope);
 		_form.attach();
-		_table = new RowSetTableControl(new DefaultViewContext(_context), _form, new AttributeRowSetBinding(PARTS),
-			List.of(column("<column attribute='name'/>"), column("<column attribute='amount'/>"),
-				column("<column attribute='note'/>"),
+		_table = createTable();
+		_table.init();
+		_table.attach();
+	}
+
+	private RowSetTableControl createTable() throws ConfigurationException {
+		RowSetTableControl result = new RowSetTableControl(new DefaultViewContext(_context), _form, new AttributeRowSetBinding(PARTS),
+			List.of(column("<column attribute='name'/>"),
+				column("<column attribute='amount' aggregate=\"'total ' + $members.map(p -> $p.get(`" + PART_TYPE
+					+ "#amount`)).filter(a -> $a != null).sort().join()\"/>"),
+				column("<column attribute='note' aggregate=\"$members.map(p -> $p.get(`" + PART_TYPE
+					+ "#note`)).sort().join()\"/>"),
 				column("<column attribute='successor' readonly='true' cell-class=\"$value.get(`" + PART_TYPE
 					+ "#amount`) == '7' ? '" + MARKED + "' : null\"/>"),
 				column("<column attribute='summary' readonly='true'/>"),
@@ -133,10 +143,9 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 			RowEditPolicy.ALL);
 		Column<TLObject, ?> trailing = DefaultColumn.<TLObject, TLObject> builder(TRAILING, row -> row)
 			.renderer(row -> CellContent.text("trailing " + row.tValueByName(NOTE))).build();
-		_table.setTrailingColumns(List.of(trailing));
-		_table.setDefaultSort(SortSpec.ascending(SUMMARY));
-		_table.init();
-		_table.attach();
+		result.setTrailingColumns(List.of(trailing));
+		result.setDefaultSort(SortSpec.ascending(SUMMARY));
+		return result;
 	}
 
 	@Override
@@ -188,6 +197,60 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 		assertShows(_bolt, SUMMARY, "successor 5");
 		assertRebuilt(bolt, _bolt, SUMMARY);
 		assertRebuilt(nut, _nut);
+	}
+
+	/**
+	 * The header of a group shows the subtotals of the values entered in its rows and the name
+	 * entered for the object the rows are grouped by, and only the cells changed are built again.
+	 */
+	public void testGroupHeader() throws ConfigurationException {
+		commit(_nut, SUCCESSOR, _nut);
+		group(SUCCESSOR);
+		edit();
+		List<ReactControl> before = header();
+		assertHeaderShows(NAME, "Nut");
+		assertHeaderShows(AMOUNT, "total 1");
+		assertHeaderShows(NOTE, "b, c");
+
+		input(_bolt, AMOUNT).setValue("3");
+		assertHeaderShows(AMOUNT, "total 1, 3");
+		List<ReactControl> after = header();
+		for (int n = 0; n < before.size(); n++) {
+			assertEquals(COLUMNS.get(n).equals(AMOUNT), before.get(n) != after.get(n));
+		}
+
+		update(_nut, NOTE, "d");
+		assertHeaderShows(NOTE, "b, d");
+
+		input(_nut, NAME).setValue("Screw");
+		assertHeaderShows(NAME, "Screw");
+
+		_form.executeCancel();
+		assertHeaderShows(NAME, "Nut");
+		assertHeaderShows(AMOUNT, "total 1");
+	}
+
+	/** Shows the rows grouped by the values in the given column. */
+	private void group(String column) throws ConfigurationException {
+		_table.cleanupTree();
+		_table = createTable();
+		_table.setGrouping(columns -> new GroupSpec(List.of(column)));
+		_table.init();
+		_table.attach();
+	}
+
+	/** The cells of the header of the only group. */
+	private List<ReactControl> header() {
+		List<ScriptingItem> headers =
+			_table.getTableControl().scriptingItems().stream().filter(item -> item.object() == null).toList();
+		assertEquals(1, headers.size());
+		return headers.get(0).controls().subList(0, COLUMNS.size());
+	}
+
+	private void assertHeaderShows(String column, String text) {
+		String state = header().get(COLUMNS.indexOf(column)).stateAsJSON();
+		assertTrue(state, state.contains('"' + text + '"'));
+		assertTrue("Sent to the client.", _table.getTableControl().stateAsJSON().contains(text));
 	}
 
 	/** A cell showing a reference follows the name entered for the referenced object. */

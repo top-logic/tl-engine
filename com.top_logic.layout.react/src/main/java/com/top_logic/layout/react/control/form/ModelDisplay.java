@@ -5,11 +5,14 @@
  */
 package com.top_logic.layout.react.control.form;
 
+import java.util.Collection;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.col.Sink;
+import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.Pointer;
@@ -75,6 +78,64 @@ public interface ModelDisplay {
 				return () -> display.accept(read(computation));
 			}
 		};
+	}
+
+	/**
+	 * The display of a control showing the value of the given field: the one the field
+	 * {@link Provider provides}, {@link #ofCurrentScope()} otherwise.
+	 */
+	static ModelDisplay ofField(FieldModel field) {
+		ModelDisplay provided = field instanceof Provider provider ? provider.getModelDisplay() : null;
+		return provided == null ? ofCurrentScope() : provided;
+	}
+
+	/**
+	 * The value of the given field, read unnoticed by a {@link TracingScope}.
+	 *
+	 * <p>
+	 * The field follows the changes of its value itself, so reading the value is no part of what a
+	 * computation displaying the value depends on.
+	 * </p>
+	 */
+	static Object valueOf(FieldModel field) {
+		try (TracingScope scope = TracingScope.open(null, null)) {
+			return field.getValue();
+		}
+	}
+
+	/**
+	 * Whether the given value is an object that has been deleted, or a collection containing one.
+	 *
+	 * <p>
+	 * Nothing can be displayed of a deleted object. A control keeps its display until the place it
+	 * is displayed in replaces the value.
+	 * </p>
+	 */
+	static boolean isDeleted(Object value) {
+		if (value instanceof Collection<?> collection) {
+			for (Object element : collection) {
+				if (isDeleted(element)) {
+					return true;
+				}
+			}
+			return false;
+		}
+		return value instanceof TLObject object && !object.tValid();
+	}
+
+	/**
+	 * A {@link FieldModel} knowing the place it is edited in.
+	 */
+	interface Provider {
+
+		/**
+		 * The {@link ModelDisplay} of the controls showing the value of the field, {@code null} if the
+		 * field has none of its own.
+		 *
+		 * @see ModelDisplay#ofField(FieldModel)
+		 */
+		ModelDisplay getModelDisplay();
+
 	}
 
 	/**

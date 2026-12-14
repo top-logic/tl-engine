@@ -38,7 +38,14 @@ public interface FieldModel {
 	void setValue(Object value);
 
 	/**
-	 * Whether the value has been modified from its default/original.
+	 * Whether the user has changed the field: its value differs from its default/original, or the
+	 * field holds an input that was rejected.
+	 *
+	 * <p>
+	 * A change is reported by {@link FieldModelListener#onValueChanged(FieldModel, Object, Object)} or,
+	 * for an input rejected or taken back, by
+	 * {@link FieldModelListener#onValidationChanged(FieldModel)}.
+	 * </p>
 	 */
 	boolean isDirty();
 

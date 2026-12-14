@@ -152,6 +152,11 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 		}
 
 		@Override
+		public void onInputRejected(RowSetEditSession session, TLObject row) {
+			inputRejected(row);
+		}
+
+		@Override
 		public void onRightsChecked(RowSetEditSession session) {
 			if (!_ownsSession && session.isEditable() != _builtEditable) {
 				build(session.currentRows(), session.isEditable());
@@ -672,6 +677,18 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 * @see RowSetEditSession.Listener#onValueWritten(RowSetEditSession, TLObject, TLStructuredTypePart)
 	 */
 	protected void valueWritten(TLObject buffer, TLStructuredTypePart part) {
+		// Hook for subclasses.
+	}
+
+	/**
+	 * Called after an input in a cell of the given row was rejected.
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 *
+	 * @see RowSetEditSession.Listener#onInputRejected(RowSetEditSession, TLObject)
+	 */
+	protected void inputRejected(TLObject row) {
 		// Hook for subclasses.
 	}
 

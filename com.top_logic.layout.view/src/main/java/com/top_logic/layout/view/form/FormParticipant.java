@@ -231,7 +231,8 @@ public interface FormParticipant {
 	void revealAll();
 
 	/**
-	 * Whether this participant has uncommitted changes.
+	 * Whether this participant has uncommitted changes, be it an input that was rejected: the form
+	 * asks before it is left, and a save refuses naming the error instead of dropping the input.
 	 *
 	 * @return {@code true} if dirty.
 	 */

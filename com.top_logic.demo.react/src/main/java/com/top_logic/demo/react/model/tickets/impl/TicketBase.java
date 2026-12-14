@@ -99,6 +99,15 @@ public interface TicketBase extends com.top_logic.model.TLNamed {
 	String KEYWORDS_ATTR = "keywords";
 
 	/**
+	 * Part <code>latestComment</code> of <code>Ticket</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.model.wysiwyg:Html</code> in configuration.
+	 * </p>
+	 */
+	String LATEST_COMMENT_ATTR = "latestComment";
+
+	/**
 	 * Part <code>name</code> of <code>Ticket</code>
 	 * 
 	 * <p>
@@ -359,6 +368,13 @@ public interface TicketBase extends com.top_logic.model.TLNamed {
 	 */
 	default void removeKeyword(com.top_logic.demo.react.model.tickets.Keyword oldValue) {
 		tRemoveByName(KEYWORDS_ATTR, oldValue);
+	}
+
+	/**
+	 * Getter for part {@link #LATEST_COMMENT_ATTR}.
+	 */
+	default com.top_logic.layout.wysiwyg.ui.StructuredText getLatestComment() {
+		return (com.top_logic.layout.wysiwyg.ui.StructuredText) tValueByName(LATEST_COMMENT_ATTR);
 	}
 
 	/**

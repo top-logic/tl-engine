@@ -537,9 +537,6 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		Orientation orientation = _orientation == null ? field.getSelectOrientation() : _orientation;
 		ReactDropdownSelectControl control = new ReactDropdownSelectControl(context, selectModel, labels,
 			optionOrder, valueOrder, field.isOrdered(), display, orientation);
-		if (model instanceof AttributeFieldModel attribute && attribute.getForm() != null) {
-			control.setModelDisplay(new FormModelDisplay(attribute.getForm(), attribute::isReadable));
-		}
 		if (!_filter) {
 			control.setFilter(false);
 		}

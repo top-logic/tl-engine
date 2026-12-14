@@ -335,6 +335,18 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	private final Map<TLObject, RowRecord> _rowRecords = new IdentityHashMap<>();
 
 	/**
+	 * What was read while the subtotals in the header rows of the groups of the edited table were
+	 * computed, by group.
+	 */
+	private final Map<GroupKey, GroupRecord> _groupRecords = new HashMap<>();
+
+	/**
+	 * What was read while the values of the groups of the edited table were displayed in their header
+	 * rows.
+	 */
+	private final Map<GroupValue, CellRecord> _groupValues = new HashMap<>();
+
+	/**
 	 * The rows changed in the current interaction, see
 	 * {@link #rowValueChanged(TLObject, TLStructuredTypePart)}.
 	 */
@@ -1665,7 +1677,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		// Create or replace the row source and table control (column set may change between
 		// edit/view mode).
-		_rowRecords.clear();
+		clearRecords();
 		RowSource<TLObject> source =
 			_arrangement.createSource(rowObjects, isEditing() ? session() : null, columns);
 		TableViewState initialState =
@@ -1787,7 +1799,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 				// they are resolved again for their new values; whether a column exists may depend
 				// on the access rights of the user, which change with the model.
 				refreshColumnsAndDeclaredFilters(existence, view, columns);
-				_rowRecords.clear();
+				clearRecords();
 				table.refreshData();
 			}
 
@@ -1934,7 +1946,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		_arrangement.setRows(fieldModel().getCurrentList());
 		if (_tableControl != null) {
 			_columnRefresh.run();
-			_rowRecords.clear();
+			clearRecords();
 			_tableControl.refreshData();
 		}
 		// A row set taking a limited number of rows offers a new row depending on the rows it holds.
@@ -2223,10 +2235,11 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 */
 	private CellContent renderAsEdited(TLObject row, String column, Supplier<CellContent> render) {
 		RowRecord record = record(row);
-		if (record == null) {
-			return render.get();
-		}
-		Reads reads = record.cell(column)._shown;
+		return record == null ? render.get() : renderAsEdited(record.cell(column), render);
+	}
+
+	private static CellContent renderAsEdited(CellRecord cell, Supplier<CellContent> render) {
+		Reads reads = cell._shown;
 		CellContent content = reads.trace(render);
 		if (content instanceof CellContent.Raw raw && raw.payload() instanceof CellControlFactory factory) {
 			return new CellContent.Raw((CellControlFactory) context -> reads.trace(() -> factory.create(context)),
@@ -2275,9 +2288,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
-	 * Remembers what is withheld from the user in a read-only cell about to be built, so that the
-	 * cell is built again when the rights of the user on the shown value change while the rows are
-	 * edited, see {@link #rightsChecked()}.
+	 * Remembers what the user sees of the value of a read-only cell about to be built, so that the
+	 * cell is built again when the rights of the user change that while the rows are edited, see
+	 * {@link #rightsChecked()}.
 	 *
 	 * @param row
 	 *        The row of the cell.
@@ -2286,10 +2299,10 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * @param value
 	 *        Reads the value of the cell.
 	 */
-	private void observeWithheld(TLObject row, String column, Supplier<?> value) {
+	private void observeVisible(TLObject row, String column, Supplier<?> value) {
 		RowRecord record = record(row);
 		if (record != null) {
-			record.cell(column)._withheld.take(() -> isDeleted(row) ? new HashMultiSet<>() : withheld(value.get()));
+			record.cell(column)._visible.take(() -> isDeleted(row) ? new HashMultiSet<>() : visible(value.get()));
 		}
 	}
 
@@ -2297,8 +2310,57 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * The record of the given row, {@code null} while the rows are not edited.
 	 */
 	private RowRecord record(TLObject row) {
-		OverlayLookup overlays = isEditing() ? session().overlays() : null;
+		OverlayLookup overlays = editedOverlays();
 		return overlays == null ? null : _rowRecords.computeIfAbsent(row, x -> new RowRecord(overlays));
+	}
+
+	private OverlayLookup editedOverlays() {
+		return isEditing() ? session().overlays() : null;
+	}
+
+	private void clearRecords() {
+		_rowRecords.clear();
+		_groupRecords.clear();
+		_groupValues.clear();
+	}
+
+	/**
+	 * Renders the subtotal of a column over the rows of a group as these rows are currently edited.
+	 * The cell is built again like a {@link #renderAsEdited(TLObject, String, Supplier) read-only
+	 * cell} of a row: when a value it was computed from changes, and when the rights of the user to
+	 * see the subtotal change.
+	 *
+	 * @param subtotal
+	 *        Computes the subtotal, {@code null} if it is not known apart from its display.
+	 */
+	private CellContent renderSubtotal(Group<TLObject> group, String column, Supplier<?> subtotal,
+			Supplier<CellContent> render) {
+		OverlayLookup overlays = editedOverlays();
+		if (overlays == null) {
+			return render.get();
+		}
+		GroupRecord record =
+			_groupRecords.computeIfAbsent(group.key(), x -> new GroupRecord(overlays, group.members()));
+		CellRecord cell = record.cell(column);
+		if (subtotal != null) {
+			cell._visible.take(() -> visible(subtotal.get()));
+		}
+		return renderAsEdited(cell, render);
+	}
+
+	/**
+	 * Renders the value the rows of a group have in common as the object it names is currently
+	 * edited, see {@link #renderAsEdited(TLObject, String, Supplier)}.
+	 */
+	private CellContent renderGroupValue(String groupColumn, Object value, Supplier<CellContent> render) {
+		OverlayLookup overlays = editedOverlays();
+		if (overlays == null || isDeleted(value)) {
+			return render.get();
+		}
+		CellRecord cell =
+			_groupValues.computeIfAbsent(new GroupValue(groupColumn, value), x -> new CellRecord(overlays));
+		cell._visible.take(() -> visible(value));
+		return renderAsEdited(cell, render);
 	}
 
 	private static boolean isDeleted(Object value) {
@@ -2306,18 +2368,30 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
-	 * The parts of the given cell value shown by a placeholder, see
-	 * {@link ColumnProviderService#isPlaceholder(Object)}. A deleted object has no rights to ask for.
+	 * What the user sees of the given cell value: its elements, those {@link Withheld withheld} from
+	 * the user marked. A computed value contains only what the user may read.
+	 *
+	 * <p>
+	 * The order of the elements is no part of it, an unordered reference delivers them in any order.
+	 * A deleted object has no rights to ask for and is left out.
+	 * </p>
 	 */
-	private static MultiSet<Object> withheld(Object value) {
+	private static MultiSet<Object> visible(Object value) {
 		Collection<?> elements = value instanceof Collection<?> collection ? collection : Collections.singletonList(value);
 		MultiSet<Object> result = new HashMultiSet<>();
 		for (Object element : elements) {
-			if (!isDeleted(element) && ColumnProviderService.isPlaceholder(element)) {
-				result.add(element);
+			if (!isDeleted(element)) {
+				result.add(ColumnProviderService.isPlaceholder(element) ? new Withheld(element) : element);
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * A value shown by a placeholder, see {@link ColumnProviderService#isPlaceholder(Object)}.
+	 */
+	private record Withheld(Object value) {
+		// Pure marker.
 	}
 
 	/**
@@ -2325,11 +2399,11 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 *
 	 * @see #updateCells()
 	 */
-	private static final class RowRecord {
+	private static class RowRecord {
 
 		private final OverlayLookup _overlays;
 
-		private final Map<String, CellRecord> _cells = new HashMap<>();
+		final Map<String, CellRecord> _cells = new HashMap<>();
 
 		/** Read for the CSS classes and the color roles of the cells. */
 		Reads _styling;
@@ -2368,6 +2442,41 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
+	 * What was read while the subtotals in the header row of a group were computed.
+	 */
+	private static final class GroupRecord extends RowRecord {
+
+		private final List<TLObject> _members;
+
+		GroupRecord(OverlayLookup overlays, List<TLObject> members) {
+			super(overlays);
+			_members = members;
+		}
+
+		/** Whether a row of the group was deleted, so that nothing can be computed over the rows. */
+		boolean isOutdated() {
+			return _members.stream().anyMatch(RowSetTableControl::isDeleted);
+		}
+	}
+
+	/**
+	 * A value the rows of a group have in common.
+	 *
+	 * @param column
+	 *        The name of the grouping column holding the value.
+	 * @param value
+	 *        The value.
+	 */
+	private record GroupValue(String column, Object value) {
+
+		/** Whether the value is the one displayed in the header row of the given group. */
+		boolean isValueOf(GroupKey group) {
+			List<Object> values = group.values();
+			return !values.isEmpty() && Objects.equals(values.get(values.size() - 1), value);
+		}
+	}
+
+	/**
 	 * What a cell of a row of the edited table was built from.
 	 */
 	private static final class CellRecord {
@@ -2378,19 +2487,19 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		/** Whether the cell is edited - for the removal column, whether it offers the removal. */
 		final Decision _edited;
 
-		/** The parts of the value withheld from the user in a read-only cell. */
-		final Decision _withheld;
+		/** What the user sees of the value of a read-only cell, see {@link RowSetTableControl#visible(Object)}. */
+		final Decision _visible;
 
 		CellRecord(OverlayLookup overlays) {
 			_shown = new Reads(overlays);
 			_edited = new Decision(overlays);
-			_withheld = new Decision(overlays);
+			_visible = new Decision(overlays);
 		}
 
 		/** See {@link RowRecord#staleColumns(Predicate, boolean)}. */
 		boolean isStale(Predicate<Reads> changed, boolean decideAgain) {
 			return changed.test(_shown) || _edited.isOutdated(changed, decideAgain)
-				|| _withheld.isOutdated(changed, decideAgain);
+				|| _visible.isOutdated(changed, decideAgain);
 		}
 	}
 
@@ -2552,6 +2661,17 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
+	 * An input rejected in a row of a table editing its rows itself is an input in that row like a
+	 * value written: the row is locked and has to be corrected or discarded.
+	 */
+	@Override
+	protected void inputRejected(TLObject row) {
+		if (_rowEdit != null) {
+			_rowEdit.onRowValueChanged(row);
+		}
+	}
+
+	/**
 	 * Takes the decisions about the edit of the displayed rows again after a commit and builds those
 	 * cells again for which one turns out differently: a cell is edited or displayed, and a row can
 	 * be removed or not, as the rights of the user allow now. A read-only cell is built again where
@@ -2569,6 +2689,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		}
 		Set<Object> displayed = _tableControl.rowsWithCells();
 		_rowRecords.keySet().removeIf(row -> !displayed.contains(_arrangement.key(row)));
+		_groupRecords.keySet().retainAll(displayed);
 		for (TLObject row : new ArrayList<>(_rowRecords.keySet())) {
 			if (!isDeleted(row)) {
 				session().updateCellRights(row);
@@ -2605,7 +2726,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * <p>
 	 * All other cells of a row being edited are kept, so its inputs stay as they are. The CSS classes
 	 * and the color roles of its cells are computed again if a value of the row, or a value they were
-	 * computed from, has changed. A row that is not edited is built again as a whole.
+	 * computed from, has changed. A row that is not edited is built again as a whole. In the header
+	 * row of a group, the subtotals and the value of the group follow like read-only cells.
 	 * </p>
 	 */
 	private void updateCells() {
@@ -2656,6 +2778,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 				restyled.add(key);
 			}
 		}
+		addStaleHeaderCells(staleCells, changed, all);
 		if (!restyled.isEmpty()) {
 			_tableControl.refreshCellStyling(restyled);
 		}
@@ -2664,6 +2787,46 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		}
 		if (!staleRows.isEmpty()) {
 			_tableControl.invalidateRowCells(staleRows);
+		}
+	}
+
+	/**
+	 * Adds the cells of the header rows of the groups that would be built differently now.
+	 *
+	 * @param staleCells
+	 *        Receives the names of the columns by the key of the group.
+	 * @param changed
+	 *        See {@link RowRecord#staleColumns(Predicate, boolean)}.
+	 * @param decideAgain
+	 *        See {@link RowRecord#staleColumns(Predicate, boolean)}.
+	 */
+	private void addStaleHeaderCells(Map<Object, Set<String>> staleCells, Predicate<Reads> changed,
+			boolean decideAgain) {
+		for (Map.Entry<GroupKey, GroupRecord> entry : _groupRecords.entrySet()) {
+			GroupRecord record = entry.getValue();
+			Set<String> columns = record.isOutdated() ? Set.of() : record.staleColumns(changed, decideAgain);
+			if (!columns.isEmpty()) {
+				record._cells.keySet().removeAll(columns);
+				staleCells.put(entry.getKey(), columns);
+			}
+		}
+
+		List<GroupValue> staleValues = new ArrayList<>();
+		for (Map.Entry<GroupValue, CellRecord> entry : _groupValues.entrySet()) {
+			if (!isDeleted(entry.getKey().value()) && entry.getValue().isStale(changed, decideAgain)) {
+				staleValues.add(entry.getKey());
+			}
+		}
+		if (staleValues.isEmpty()) {
+			return;
+		}
+		_groupValues.keySet().removeAll(staleValues);
+		// The header row shows the value of its group in the first column, whichever that is.
+		String firstColumn = _tableControl.getView().columns().get(0).name();
+		for (Object key : _tableControl.rowsWithCells()) {
+			if (key instanceof GroupKey group && staleValues.stream().anyMatch(value -> value.isValueOf(group))) {
+				staleCells.computeIfAbsent(group, x -> new HashSet<>()).add(firstColumn);
+			}
 		}
 	}
 
@@ -2692,7 +2855,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		// references are dropped here, so a trailing event cannot reach a torn-down control.
 		_toolbar = null;
 		_tableControl = null;
-		_rowRecords.clear();
+		clearRecords();
 		_changedRows.clear();
 		_changedParts.clear();
 		if (_rowEdit != null) {
@@ -2768,7 +2931,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		@Override
 		public CellRenderer<V> renderer() {
-			return _inner.renderer();
+			// A cell of a row is rendered by renderCell(), so this is the value of a group.
+			CellRenderer<V> renderer = _inner.renderer();
+			return _edited ? value -> renderGroupValue(name(), value, () -> renderer.render(value)) : renderer;
 		}
 
 		@Override
@@ -2786,7 +2951,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		private CellContent renderReadOnly(TLObject row) {
 			if (_edited && row != null) {
-				observeWithheld(row, name(), () -> _inner.value(row));
+				observeVisible(row, name(), () -> _inner.value(row));
 				return renderAsEdited(row, name(), () -> _inner.renderCell(row));
 			}
 			return _inner.renderCell(row);
@@ -2822,7 +2987,19 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		@Override
 		public Optional<Aggregator<TLObject, V>> aggregate() {
-			return _inner.aggregate().map(aggregator -> group -> aggregator.over(asObjectGroup(group)));
+			return _inner.aggregate().map(aggregator -> group -> {
+				Supplier<CellContent> render = () -> aggregator.over(asObjectGroup(group));
+				return _edited ? renderSubtotal(group, name(), subtotal(group), render) : render.get();
+			});
+		}
+
+		/**
+		 * Computes the subtotal of the column over the given group, {@code null} for a column that is
+		 * not built from a {@link ColumnSetup}.
+		 */
+		private Supplier<?> subtotal(Group<TLObject> group) {
+			Function<List<Object>, Object> aggregate = _setup == null ? null : _setup.aggregate();
+			return aggregate == null ? null : () -> aggregate.apply(List.copyOf(group.members()));
 		}
 
 		@Override

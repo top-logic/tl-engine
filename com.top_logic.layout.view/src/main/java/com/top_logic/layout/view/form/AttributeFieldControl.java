@@ -813,6 +813,10 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			return;
 		}
 		if (checkDisplayable()) {
+			if (_formModel.isEditMode() && !AttributeModeTracker.isWritable(_model.getObject(), _model.getPart())) {
+				// Like a value entered, which the tracker drops.
+				_model.discardRejectedInput();
+			}
 			applyMode(_formModel.isEditMode());
 			_value.observe();
 		}
@@ -947,7 +951,8 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 				// field - see ReactFormFieldChromeControl#followField(). The required marker is the
 				// one applyMode() computed from the mode of the field, which a validation change
 				// does not touch. What the user sees changed, so commands gated on visible errors
-				// must re-evaluate.
+				// must re-evaluate. An input that was rejected is an unsaved change.
+				_chrome.setDirty(_model.isDirty());
 				_formControl.fireValidityChanged();
 			}
 		};

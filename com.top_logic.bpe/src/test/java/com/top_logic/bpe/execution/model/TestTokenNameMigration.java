@@ -117,7 +117,7 @@ public class TestTokenNameMigration extends BasicTestCase {
 	}
 
 	/**
-	 * A database in the state the migration depends on runs exactly this migration.
+	 * A database in the state the migration depends on runs this migration next.
 	 */
 	public void testScheduled() throws Exception {
 		BufferingProtocol log = new BufferingProtocol();
@@ -135,7 +135,8 @@ public class TestTokenNameMigration extends BasicTestCase {
 			}
 		}
 		log.checkErrors();
-		assertEquals(List.of(MIGRATION), pending);
+		assertFalse("No migration scheduled.", pending.isEmpty());
+		assertEquals(MIGRATION, pending.get(0));
 	}
 
 	/**

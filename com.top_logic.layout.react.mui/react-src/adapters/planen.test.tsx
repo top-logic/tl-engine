@@ -2682,7 +2682,16 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       });
     }
 
-    it('clamps to the whole lines that fit beside the time: 2 in an hour of 44 px', async () => {
+    it('shows the title first and the time below it, after a clock', async () => {
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      const option = root().querySelector<HTMLElement>('.tl-calendar__column > [role="option"]')!;
+      const parts = [...option.children].map((child) => child.className.split(' ')[0]);
+      expect(parts.slice(0, 2)).toEqual(['tl-calendar__event-title', 'tl-calendar__event-time']);
+      expect(option.querySelector('.tl-calendar__event-time > i.tl-icon-glyph')).not.toBeNull();
+    });
+
+    it('clamps to the whole lines that fit above the time: 2 in an hour of 44 px', async () => {
       measure(4, 12, 12);
       mountAdapter(TLCalendar, calendar('WEEK', [event('e', at(0, 9), at(0, 10), { title: 'Langer Titel' })], { granularity: 'DAY' }));
       await settle();

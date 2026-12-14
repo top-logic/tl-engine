@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, useI18N, startPointerDrag, rootClassName, stateAttr, tooltipProps, usePart,
-  useStandaloneKeyboardScope, categoryOf, textOn, isInteractiveWithin, isCompositionKey, ICON_PREVIOUS, ICON_NEXT, ICON_ADD,
+  useStandaloneKeyboardScope, categoryOf, textOn, isInteractiveWithin, isCompositionKey, ICON_PREVIOUS, ICON_NEXT, ICON_ADD, ICON_TIME, ThemeIcon,
   useScrollStrip, useElementHeight, useTokenSwitch,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
@@ -459,7 +459,7 @@ const MONTH_DAYS = ':scope > .tl-calendar__day > .tl-calendar__day-number';
 /** Selects the days of a mini month, evaluated on its grid. */
 const MINI_DAYS = ':scope > .tl-calendar__mini-day';
 
-/** What the lines of an event title depend on, in px: the padding of the event, the line of its time, the line of its title. */
+/** What the lines of an event title depend on, in px: the padding of the event, the line of its time below the title, the line of its title. */
 interface ClampMeasures {
   padding: number;
   time: number;
@@ -1088,12 +1088,16 @@ const TimeGrid: React.FC<{
                           }}
                           onPointerDown={(e) => startMove(e, p.ev, day)}
                         >
-                          <span className="tl-calendar__event-time tl-type-label">{timeRange(locale, p.ev)}</span>
+                          {/* What it is about first, the time below it: the grid shows the time already (as macOS). */}
                           <span
                             className="tl-calendar__event-title tl-type-label-strong"
                             style={clampStyle(clampMeasures, height, narrow)}
                           >
                             {p.ev.title}
+                          </span>
+                          <span className="tl-calendar__event-time tl-type-label">
+                            <ThemeIcon encoded={ICON_TIME} className="tl-icon-glyph" />
+                            {timeRange(locale, p.ev)}
                           </span>
                           {editable && p.ev.resizable && (
                             <span className="tl-calendar__resize" onPointerDown={(e) => startResize(e, p.ev, day)} />

@@ -56,7 +56,7 @@ Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §
 | Ansichtswahl | `tl-segmented` mit `role="radiogroup"`, Name `js.calendar.view`; je Ansicht `tl-segmented__segment` mit `aria-checked` |
 | Termin-Liste | `role="listbox"`, Name `js.calendar.events`; eine je Raster: `tl-calendar__events` in Ganztagszeile und Zeitraster, `tl-calendar__layer` im Monat. Sie enthält nur Termine — keine Tagesknöpfe, kein „+n weitere“, kein Anlegen-Feld |
 | Tage des Monats | `tl-calendar__days` mit `role="group"`, Name: Monat und Jahr (Intl, `locale`) |
-| Titel im Zeitraster | `tl-calendar__event-title` bricht um und endet auf einer ganzen Zeile mit „…“: `-webkit-line-clamp` aus der Höhe des Termins, nach den Zeilen, die neben der Uhrzeit hineinpassen (Maße aus Innenabstand und Zeilenhöhen der Tokens, bei Dichtewechsel neu gelesen); passt keine ganze Zeile oder fehlt die Messung, bleibt er ungekürzt; ein schmaler Termin (`narrow`) hält eine Zeile |
+| Titel im Zeitraster | `tl-calendar__event-title` bricht um und endet auf einer ganzen Zeile mit „…“: `-webkit-line-clamp` aus der Höhe des Termins, nach den Zeilen, die über der Uhrzeit hineinpassen (Maße aus Innenabstand und Zeilenhöhen der Tokens, bei Dichtewechsel neu gelesen); passt keine ganze Zeile oder fehlt die Messung, bleibt er ungekürzt; ein schmaler Termin (`narrow`) hält eine Zeile |
 | Termin | `tl-calendar__event` bzw. im Monat mit Uhrzeit `tl-calendar__chip`, `role="option"`, `aria-selected`; Name: Zeit und Titel, ganztägig Titel und `js.calendar.allDay` |
 | Tageskopf, Tageszahl im Monat, Titel und Tag des Mini-Monats | `button`, Name: das volle Datum (Intl, `locale`) bzw. der Monat |
 | „+n weitere“ | `button`, Name: der sichtbare Text, dann „, “ und das volle Datum (der Name beginnt mit dem, was zu sehen ist) |
@@ -93,7 +93,7 @@ Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §
 | `tl-calendar__hour-line` | Stundenlinie; Lage inline |
 | `tl-calendar__now` | die Jetzt-Linie; Lage inline |
 | `tl-calendar__event` | ein gefüllter Termin: im Zeitraster (absolut, Lage und Größe inline), in der Ganztagszeile, als Balken im Monat; `tl-type-label` |
-| `tl-calendar__event-time` | die Zeit im Termin bzw. im Chip, `tl-type-label` |
+| `tl-calendar__event-time` | die Zeit im Termin bzw. im Chip, `tl-type-label`; im Zeitraster unter dem Titel, mit Uhr-Icon (`tl-icon-glyph`) davor (wie macOS: worum es geht zuerst, die Zeit zeigt das Raster) |
 | `tl-calendar__event-title` | der Titel im gefüllten Termin `tl-type-label-strong`, im Chip `tl-type-label` (der Chip ist nicht gefüllt, der Punkt trägt die Farbe); endet mit Ellipse |
 | `tl-calendar__resize` | Griff zum Längenändern am unteren Rand (`--tl-space-xs` hoch) |
 | `tl-calendar__create` | das Feld im Platzhalter beim Anlegen (mit `tl-field`), randlos auf der Fläche |

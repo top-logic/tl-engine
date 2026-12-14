@@ -288,14 +288,18 @@
   pointer-events: auto;
 }
 
-/* Im Zeitraster bricht der Titel um, solange der Termin hoch genug ist; was darunter nicht mehr passt, schneidet der
-   Termin ab. Die Uhrzeit bleibt eine Zeile und schrumpft nie: Platz gibt nur der Titel her. */
+/* Im Zeitraster steht zuerst, worum es geht, darunter die Uhrzeit mit einem Uhr-Icon (wie macOS); die Zeit zeigt das
+   Raster ohnehin. Der Titel bricht um, solange der Termin hoch genug ist. Die Uhrzeit bleibt eine Zeile und schrumpft nie:
+   Platz gibt nur der Titel her. */
 .tl-calendar__column .tl-calendar__event-time {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--tl-space-2xs);
 }
 
 /* Der Titel endet auf einer ganzen Zeile mit „…“ (U94): TLCalendar setzt -webkit-line-clamp aus der Höhe des Termins, nach den
-   Zeilen, die neben der Uhrzeit hineinpassen; ohne Messung bleibt er ungekürzt wie zuvor. */
+   Zeilen, die über der Uhrzeit hineinpassen; ohne Messung bleibt er ungekürzt wie zuvor. */
 
 /* Umbrochen wird an Wortgrenzen; ein Wort, das breiter ist als der Termin, wird nach Silben getrennt (Sprache aus
    lang) und erst, wo das nicht reicht, hart gebrochen — nie „Quartalsplanun/g“. */

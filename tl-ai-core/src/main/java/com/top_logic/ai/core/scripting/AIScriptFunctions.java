@@ -30,9 +30,11 @@ import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.sched.SchedulerService;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
@@ -64,6 +66,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.CostConversion;
+import com.top_logic.ai.core.cost.CostTotals;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentEnvironment;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -1596,6 +1599,29 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	public static String costCurrency(Object execution) {
 		Money shown = shownCost(execution);
 		return shown == null ? null : shown.currency();
+	}
+
+	/**
+	 * What the given runs cost together, as text in the number format of the current user.
+	 *
+	 * <p>
+	 * Each run counts with the amount and the currency of {@link #cost(Object)}. Amounts in
+	 * different currencies are not added but written one after the other, for example
+	 * <code>12.50 EUR + 0.31 USD</code>.
+	 * </p>
+	 *
+	 * @param executions
+	 *        The agent runs ({@code tl.ai.execution:AgentExecution}). Anything else is ignored.
+	 * @return The text; {@code null} if none of the runs recorded a cost.
+	 */
+	@Label("Total cost of agent runs")
+	public static String costTotal(Collection<?> executions) {
+		if (executions == null) {
+			return null;
+		}
+		return CostTotals
+			.of(executions.stream().filter(AgentExecution.class::isInstance).map(AgentExecution.class::cast).toList())
+			.format(ThreadContext.getLocale());
 	}
 
 	private static Money shownCost(Object execution) {

@@ -232,10 +232,20 @@ public final class CostConversion {
 	 *         there is no rate for the day.
 	 */
 	public static Money shown(Money cost, Date day) {
+		return shown(cost, day, usdRates());
+	}
+
+	/**
+	 * {@link #shown(Money, Date)} with rates looked up before, for a caller that converts many costs.
+	 *
+	 * @param rates
+	 *        The {@link #usdRates() rates} to convert with.
+	 */
+	public static Money shown(Money cost, Date day, Rates rates) {
 		if (!Money.USD.equals(cost.currency())) {
 			return cost;
 		}
-		OptionalDouble rate = usdRate(day);
+		OptionalDouble rate = rates.usdRate(day);
 		if (rate.isEmpty()) {
 			return cost;
 		}

@@ -355,6 +355,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentSession#COST_TOTAL_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLProperty getCostTotalAgentSessionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.COST_TOTAL_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentSession#CREATED_AT_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLProperty getCreatedAtAgentSessionAttr() {
@@ -366,6 +373,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getDisplayNameAgentSessionAttr() {
 		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.DISPLAY_NAME_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentSession#ERROR_COUNT_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLProperty getErrorCountAgentSessionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.ERROR_COUNT_ATTR);
 	}
 
 	/**
@@ -418,6 +432,20 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentSession#PENDING_COUNT_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLProperty getPendingCountAgentSessionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.PENDING_COUNT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentSession#RUN_COUNT_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLProperty getRunCountAgentSessionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.RUN_COUNT_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentSession#SCREENSHOTS_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLReference getScreenshotsAgentSessionAttr() {
@@ -443,6 +471,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getTitleAgentSessionAttr() {
 		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.TITLE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentSession#TOKEN_COUNT_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLProperty getTokenCountAgentSessionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.TOKEN_COUNT_ATTR);
 	}
 
 	/**
@@ -481,6 +516,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentExecution#CHILD_COUNT_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLProperty getChildCountAgentExecutionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.CHILD_COUNT_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentExecution#COST_ATTR} of {@link AgentExecution}.
 	 */
 	public static com.top_logic.model.TLProperty getCostAgentExecutionAttr() {
@@ -506,6 +548,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getDisplayNameAgentExecutionAttr() {
 		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.DISPLAY_NAME_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentExecution#DURATION_SECONDS_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLProperty getDurationSecondsAgentExecutionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.DURATION_SECONDS_ATTR);
 	}
 
 	/**
@@ -555,6 +604,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLReference getParentExecutionAgentExecutionAttr() {
 		return (com.top_logic.model.TLReference) getAgentExecutionType().getPart(AgentExecution.PARENT_EXECUTION_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentExecution#PENDING_COUNT_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLProperty getPendingCountAgentExecutionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.PENDING_COUNT_ATTR);
 	}
 
 	/**
@@ -611,6 +667,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getThinkingTokensAgentExecutionAttr() {
 		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.THINKING_TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentExecution#TOKEN_COUNT_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLProperty getTokenCountAgentExecutionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.TOKEN_COUNT_ATTR);
 	}
 
 	/**
@@ -698,6 +761,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link InteractionRequest#SESSION_ATTR} of {@link InteractionRequest}.
+	 */
+	public static com.top_logic.model.TLReference getSessionInteractionRequestAttr() {
+		return (com.top_logic.model.TLReference) getInteractionRequestType().getPart(InteractionRequest.SESSION_ATTR);
+	}
+
+	/**
 	 * Lookup {@link InteractionRequest#STATE_ATTR} of {@link InteractionRequest}.
 	 */
 	public static com.top_logic.model.TLReference getStateInteractionRequestAttr() {
@@ -709,6 +779,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLReference getTypeInteractionRequestAttr() {
 		return (com.top_logic.model.TLReference) getInteractionRequestType().getPart(InteractionRequest.TYPE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link InteractionRequest#WAITING_MINUTES_ATTR} of {@link InteractionRequest}.
+	 */
+	public static com.top_logic.model.TLProperty getWaitingMinutesInteractionRequestAttr() {
+		return (com.top_logic.model.TLProperty) getInteractionRequestType().getPart(InteractionRequest.WAITING_MINUTES_ATTR);
 	}
 
 	/**
@@ -828,6 +905,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getThinkingTokensTurnAttr() {
 		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.THINKING_TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#TOKEN_COUNT_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getTokenCountTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.TOKEN_COUNT_ATTR);
 	}
 
 	/**

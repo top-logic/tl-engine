@@ -162,6 +162,15 @@ public interface TurnBase extends com.top_logic.model.TLObject {
 	String THINKING_TOKENS_ATTR = "thinkingTokens";
 
 	/**
+	 * Part <code>tokenCount</code> of <code>Turn</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Long</code> in configuration.
+	 * </p>
+	 */
+	String TOKEN_COUNT_ATTR = "tokenCount";
+
+	/**
 	 * Part <code>turnId</code> of <code>Turn</code>
 	 * 
 	 * <p>
@@ -399,6 +408,13 @@ public interface TurnBase extends com.top_logic.model.TLObject {
 	 */
 	default void setThinkingTokens(Long newValue) {
 		tUpdateByName(THINKING_TOKENS_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #TOKEN_COUNT_ATTR}.
+	 */
+	default Long getTokenCount() {
+		return (Long) tValueByName(TOKEN_COUNT_ATTR);
 	}
 
 	/**

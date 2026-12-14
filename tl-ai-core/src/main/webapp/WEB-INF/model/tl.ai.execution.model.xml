@@ -201,6 +201,82 @@
 						navigate="true"
 						type="tl.ai.screenshots:Screenshot"
 					/>
+					<!-- How many runs the session has, sub-agents included. -->
+					<property name="runCount"
+						type="tl.core:Integer"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[s -> $s.referers(`tl.ai.execution:AgentExecution#session`).size()]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<!-- How many runs of the session failed. -->
+					<property name="errorCount"
+						type="tl.core:Integer"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[
+										s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
+											.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#ERROR`)
+											.size()
+									]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<!-- How many questions of the session still wait for a person. -->
+					<property name="pendingCount"
+						type="tl.core:Integer"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[
+										s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
+											.map(e -> $e.get(`tl.ai.execution:AgentExecution#pendingCount`))
+											.sum()
+									]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<!-- The billable tokens of all runs of the session. -->
+					<property name="tokenCount"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[
+										s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
+											.map(e -> $e.get(`tl.ai.execution:AgentExecution#tokenCount`))
+											.sum()
+									]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<!--
+						What the runs of the session cost together. Text rather than a number: the runs of one
+						session are shown in the system currency at the rate of their day, or in US dollars where
+						no rate converts them, and amounts in two currencies are written side by side, never added.
+					-->
+					<property name="costTotal"
+						type="tl.core:String"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[s -> aiCostTotal($s.referers(`tl.ai.execution:AgentExecution#session`))]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
 				</attributes>
 			</class>
 
@@ -601,6 +677,71 @@
 					<property name="endedAt"
 						type="tl.core:DateTime"
 					/>
+					<!--
+						Seconds between start and end. A run that is still going has no end, so its duration is
+						measured against the moment the value is read.
+					-->
+					<property name="durationSeconds"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[
+										e -> {
+											started = $e.get(`tl.ai.execution:AgentExecution#startedAt`);
+											ended = $e.get(`tl.ai.execution:AgentExecution#endedAt`);
+											isEmpty($started) ? null
+												: (ifElse(isEmpty($ended), now(), $ended).toMillis() - $started.toMillis()) / 1000;
+										}
+									]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<!-- The billable tokens: input plus output, without the cache traffic. A missing count is 0. -->
+					<property name="tokenCount"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[
+										e -> ifElse(isEmpty($e.get(`tl.ai.execution:AgentExecution#inputTokens`)), 0, $e.get(`tl.ai.execution:AgentExecution#inputTokens`))
+											+ ifElse(isEmpty($e.get(`tl.ai.execution:AgentExecution#outputTokens`)), 0, $e.get(`tl.ai.execution:AgentExecution#outputTokens`))
+									]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<!-- How many sub-agent runs this run started itself. -->
+					<property name="childCount"
+						type="tl.core:Integer"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[e -> $e.referers(`tl.ai.execution:AgentExecution#parentExecution`).size()]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<!-- How many questions of this run still wait for a person. -->
+					<property name="pendingCount"
+						type="tl.core:Integer"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[
+										e -> $e.referers(`tl.ai.execution:InteractionRequest#execution`)
+											.filter(r -> $r.get(`tl.ai.execution:InteractionRequest#state`) == `tl.ai.execution:InteractionState#PENDING`)
+											.size()
+									]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
 				</attributes>
 			</class>
 
@@ -682,6 +823,42 @@
 					<property name="resolvedAt"
 						type="tl.core:DateTime"
 					/>
+					<!--
+						Minutes between asking and answering. A question still open is measured against the moment
+						the value is read.
+					-->
+					<property name="waitingMinutes"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[
+										r -> {
+											created = $r.get(`tl.ai.execution:InteractionRequest#createdAt`);
+											resolved = $r.get(`tl.ai.execution:InteractionRequest#resolvedAt`);
+											isEmpty($created) ? null
+												: (ifElse(isEmpty($resolved), now(), $resolved).toMillis() - $created.toMillis()) / 60000;
+										}
+									]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<!-- The session of the run that asked. -->
+					<reference name="session"
+						kind="forwards"
+						navigate="true"
+						type="tl.ai.execution:AgentSession"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[r -> $r.get(`tl.ai.execution:InteractionRequest#execution`).get(`tl.ai.execution:AgentExecution#session`)]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</reference>
 				</attributes>
 			</class>
 
@@ -782,6 +959,21 @@
 					<property name="content"
 						type="tl.core:Text"
 					/>
+					<!-- The billable tokens: input plus output, without the cache traffic. A missing count is 0. -->
+					<property name="tokenCount"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[
+										t -> ifElse(isEmpty($t.get(`tl.ai.execution:Turn#inputTokens`)), 0, $t.get(`tl.ai.execution:Turn#inputTokens`))
+											+ ifElse(isEmpty($t.get(`tl.ai.execution:Turn#outputTokens`)), 0, $t.get(`tl.ai.execution:Turn#outputTokens`))
+									]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
 				</attributes>
 			</class>
 

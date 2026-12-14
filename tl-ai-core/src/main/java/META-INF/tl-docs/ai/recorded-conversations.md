@@ -1,5 +1,5 @@
 ---
-description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), and where the classic agent activity monitor shows them.
+description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs over a period (aiActivityRuns, aiActivityPeriodFigures, the charts aiActivity...Chart), and where the classic agent activity monitor shows the records.
 order: 67
 ---
 
@@ -62,6 +62,16 @@ The chat writes a setting only when it changed (`AgentExecutionStore.saveSetting
 The task list an agent keeps with its task tools is stored as `tl.ai.execution:AgentTask` objects of the session (`AgentTask#session`), one per task: `taskId`, `subject`, `content`, `activeForm` (the task as the agent words it while working on it), `status`, `owner` (the agent working on it, empty for the agent of the conversation), `ordinal` (the position in the plan) and `blockedBy`, the tasks of the same plan that must be completed first. `lastTouchedByExecution` names the run that changed the task last.
 
 `AgentTaskMirror` writes every change of the plan through to these objects (`AgentExecutionStore.syncTasks`), in one transaction: it creates and updates the tasks, then sets their dependencies, then deletes the tasks the plan no longer has. Deleting a task removes it from the `blockedBy` of the others. When a conversation is opened again, `AgentTaskMirror.restore` rebuilds the plan from the objects, and the chat shows it as before.
+
+## Evaluating runs
+
+The TL-Script functions `aiActivity...` (`AgentActivityFunctions`, module `tl-ai-core`) evaluate the recorded runs of a period: the runs, sessions and questions of the period, the key figures with tokens and cost (`aiActivityPeriodFigures`), and charts as Chart.js configurations for a classic `<chartjs>` as well as a React `<chart>`. In a script with access checks, the access rights on the runs, sessions and questions decide: a list contains only those the acting account may read, and figures and charts leave out every run the account may not read all values the result is computed from. An administrator and a script without access checks see all. The number of failed runs of the last 7 days:
+
+```
+aiActivityPeriodFigures(aiActivityPeriod(7))["failures"]
+```
+
+What belongs to one object is a derived attribute of it, e.g. `AgentExecution#durationSeconds`, `AgentExecution#tokenCount`, `AgentSession#costTotal` or `InteractionRequest#waitingMinutes`.
 
 ## In the agent activity monitor
 

@@ -219,7 +219,7 @@ public class SecretFunctions extends TLScriptFunctions {
 		if (name == null) {
 			return I18NConstants.ERROR_SECRET_NOT_NAMED;
 		}
-		return SecretStoreService.storeSecretProblem(name, SecretPhase.RUNTIME);
+		return SecretStoreService.storeSecretProblem(name, reference.getPhase());
 	}
 
 	/**
@@ -245,7 +245,7 @@ public class SecretFunctions extends TLScriptFunctions {
 		if (storeProblem != null) {
 			return storeProblem;
 		}
-		if (!SecretStoreService.canRemoveSecret(reference.getSecretName(), SecretPhase.RUNTIME)) {
+		if (!SecretStoreService.canRemoveSecret(reference.getSecretName(), reference.getPhase())) {
 			return I18NConstants.ERROR_SECRET_NOT_IN_WRITABLE_STORE;
 		}
 		return null;
@@ -309,7 +309,7 @@ public class SecretFunctions extends TLScriptFunctions {
 		if (StringServices.isEmpty(secret)) {
 			throw new TopLogicException(I18NConstants.ERROR_NO_VALUE);
 		}
-		SecretStoreService.storeSecret(name, secret, SecretPhase.RUNTIME);
+		SecretStoreService.storeSecret(name, secret, reference.getPhase());
 	}
 
 	/**
@@ -329,7 +329,7 @@ public class SecretFunctions extends TLScriptFunctions {
 	 */
 	@Label("Remove a secret")
 	public static boolean remove(SecretReference reference) {
-		return SecretStoreService.removeSecret(secretName(reference), SecretPhase.RUNTIME);
+		return SecretStoreService.removeSecret(secretName(reference), reference.getPhase());
 	}
 
 	private static String secretName(SecretReference reference) {

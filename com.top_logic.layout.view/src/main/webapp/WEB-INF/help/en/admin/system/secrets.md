@@ -38,5 +38,7 @@ one.
 *Remove secret* deletes the secret of the selected reference from that storage, after asking.
 
 Both commands work only for a secret given by its name, where the installation has a writable
-secret storage and nothing else provides that name first. Otherwise the commands are disabled, and
-their tooltip says why.
+secret storage and nothing else provides that name first. A storage in the database of the
+application also refuses the secrets needed to start the application, e.g. the password of that
+database. Where a secret cannot be set or removed, the commands are disabled, and their tooltip says
+why.

@@ -50,10 +50,14 @@ import com.top_logic.basic.credential.ChainSecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretPhase;
+import com.top_logic.basic.credential.SecretReference;
+import com.top_logic.basic.credential.SecretReferences;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.credential.WritableSecretStore;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.sql.AbstractConfiguredConnectionPoolBase.DataSourceConfig;
+import com.top_logic.basic.sql.AbstractConfiguredConnectionPoolBase.DataSourceConfig.EncryptedDriverOption;
 import com.top_logic.basic.sql.SecretOptionsDataSource;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
@@ -421,6 +425,43 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 			assertEquals(I18NConstants.ERROR_DATABASE_SECRET_IS_KEY__NAME.fill(KEY_SECRET),
 				service.storeProblem(KEY_SECRET, phase));
 		}
+	}
+
+	/**
+	 * The overview of the secrets checks the key of the store and the database password as needed
+	 * for {@link SecretPhase#STARTUP}: a password that is not set is missing, and the database is
+	 * asked for neither of them.
+	 */
+	public void testOverview() throws Exception {
+		SecretStoreService.Config config = serviceConfig();
+		EncryptedDriverOption password = TypedConfiguration.newConfigItem(EncryptedDriverOption.class);
+		password.setName(PASSWORD_OPTION);
+		NamedSecretSource.Config passwordSource = TypedConfiguration.newConfigItem(NamedSecretSource.Config.class);
+		passwordSource.setName(PASSWORD_SECRET);
+		password.setValue(passwordSource);
+		DataSourceConfig dataSource = TypedConfiguration.newConfigItem(DataSourceConfig.class);
+		dataSource.getDriverOptions().put(PASSWORD_OPTION, password);
+
+		withService(config, service -> {
+			AtomicInteger accesses = new AtomicInteger();
+			withKnowledgeBaseAccess(accesses::incrementAndGet, () -> {
+				SecretReference key = SecretReferences.of(SecretStoreService.Module.INSTANCE, config).stream()
+					.filter(reference -> KEY_SECRET.equals(reference.getSecretName()))
+					.findFirst().get();
+				assertEquals(SecretStoreService.Config.STORE + SecretReferences.PATH_SEPARATOR
+					+ ChainSecretStore.Config.STORES + "[1]" + SecretReferences.PATH_SEPARATOR
+					+ DatabaseSecretStore.Config.KEY_SECRET, key.getPath());
+				assertEquals(SecretPhase.STARTUP, key.getPhase());
+				assertEquals(SecretReference.Status.AVAILABLE, key.getStatus());
+
+				List<SecretReference> passwords = SecretReferences.of(null, dataSource);
+				assertEquals(1, passwords.size());
+				assertEquals(PASSWORD_SECRET, passwords.get(0).getSecretName());
+				assertEquals(SecretPhase.STARTUP, passwords.get(0).getPhase());
+				assertEquals(SecretReference.Status.MISSING, passwords.get(0).getStatus());
+			});
+			assertEquals("Database asked for a secret needed for startup.", 0, accesses.get());
+		});
 	}
 
 	private static void assertConnects(DataSource dataSource) throws SQLException {

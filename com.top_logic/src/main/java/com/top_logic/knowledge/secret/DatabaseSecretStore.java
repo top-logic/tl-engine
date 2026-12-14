@@ -18,6 +18,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.credential.AbstractSecretStore;
 import com.top_logic.basic.credential.ChainSecretStore;
+import com.top_logic.basic.credential.NeededFor;
 import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretStore;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -120,6 +121,7 @@ public class DatabaseSecretStore extends AbstractSecretStore<DatabaseSecretStore
 		 */
 		@Name(KEY_SECRET)
 		@StringDefault(DEFAULT_KEY_SECRET)
+		@NeededFor(SecretPhase.STARTUP)
 		String getKeySecret();
 
 		/**

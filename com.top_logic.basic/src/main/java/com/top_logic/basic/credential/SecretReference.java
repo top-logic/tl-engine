@@ -9,15 +9,16 @@ import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 
 /**
- * A property in the configuration of a service that holds a {@link SecretSource}, together with
- * the result of checking whether its secret is available.
+ * A property in the configuration of a service that holds a {@link SecretSource} or the name of a
+ * secret (see {@link NeededFor}), together with the result of checking whether its secret is
+ * available.
  *
  * <p>
- * A reference describes the secret without revealing it: where it is configured, which kind of
- * source delivers it and how that source identifies it. The {@link #getStatus() status} is
- * determined once when the reference is created, so that a list of references is a snapshot of
- * the secrets of the application at one point in time. The secret itself is read for the check and
- * discarded; no property of a reference contains it.
+ * A reference describes the secret without revealing it: where it is configured, when it is needed,
+ * which kind of source delivers it and how that source identifies it. The {@link #getStatus()
+ * status} is determined once when the reference is created, so that a list of references is a
+ * snapshot of the secrets of the application at one point in time. The secret itself is read for
+ * the check and discarded; no property of a reference contains it.
  * </p>
  *
  * @see SecretReferences
@@ -47,6 +48,8 @@ public final class SecretReference {
 
 	private final String _path;
 
+	private final SecretPhase _phase;
+
 	private final Class<?> _kind;
 
 	private final ResKey _reference;
@@ -59,10 +62,11 @@ public final class SecretReference {
 
 	private final ResKey _message;
 
-	SecretReference(BasicRuntimeModule<?> service, String path, Class<?> kind, ResKey reference,
-			String secretName, ResKey resolvedBy, Status status, ResKey message) {
+	SecretReference(BasicRuntimeModule<?> service, String path, SecretPhase phase, Class<?> kind,
+			ResKey reference, String secretName, ResKey resolvedBy, Status status, ResKey message) {
 		_service = service;
 		_path = path;
+		_phase = phase;
 		_kind = kind;
 		_reference = reference;
 		_secretName = secretName;
@@ -86,7 +90,7 @@ public final class SecretReference {
 	 * <p>
 	 * The path consists of the names of the properties leading to the secret, separated by
 	 * {@link SecretReferences#PATH_SEPARATOR}. An entry of a map or of a list is given by its key
-	 * in brackets after the name of its property, an entry of a list without keys by its index,
+	 * in brackets after the name of its property, an entry without key by its index in the list,
 	 * e.g. <code>providers[anthropic] / credentials / secret</code>.
 	 * </p>
 	 */
@@ -95,7 +99,16 @@ public final class SecretReference {
 	}
 
 	/**
-	 * The implementation class of the {@link SecretSource} delivering the secret.
+	 * When the secret is needed, as declared by {@link NeededFor} at the property holding it. Its
+	 * availability was checked for this phase.
+	 */
+	public SecretPhase getPhase() {
+		return _phase;
+	}
+
+	/**
+	 * The implementation class of the {@link SecretSource} delivering the secret,
+	 * {@link NamedSecretSource} for a property holding the name of a secret.
 	 */
 	public Class<?> getKind() {
 		return _kind;
@@ -156,7 +169,7 @@ public final class SecretReference {
 	@Override
 	public String toString() {
 		return "SecretReference(" + (_service == null ? "" : _service.getImplementation().getName() + ": ")
-			+ _path + ", " + _kind.getName() + ", " + _status + ")";
+			+ _path + ", " + _phase + ", " + _kind.getName() + ", " + _status + ")";
 	}
 
 }

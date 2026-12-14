@@ -14,6 +14,8 @@ package com.top_logic.basic.credential;
  * the database of the application, neither delivers nor accepts a secret needed for
  * {@link #STARTUP}.
  * </p>
+ *
+ * @see NeededFor Declaring the phase at the configuration property of a secret.
  */
 public enum SecretPhase {
 

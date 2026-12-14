@@ -42,6 +42,10 @@ import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.layout.ReactPanelControl;
+import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
+import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
@@ -50,6 +54,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.responsive.DisplayClass;
 import com.top_logic.layout.responsive.DisplayClassModel;
+import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.UIElement;
@@ -440,6 +445,38 @@ public class TestViewUnitControl extends BasicTestCase {
 			assertFalse("A new compact presentation builds a selector of its own.", compactAgain.contains(selector));
 			assertTrue(compactAgain.stream().noneMatch(ReactControl::isDisposed));
 		});
+	}
+
+	/**
+	 * Tests that a panel included with a view reference frees the pane of the split panel it
+	 * stands in when it leaves its place, just like a panel standing in the pane itself.
+	 */
+	public void testIncludedPanelFreesItsPane() {
+		ViewContext context = new DefaultViewContext(new PageContext(_sseQueue), "unit-split");
+		ReactPanelControl panel = new ReactPanelControl(context, "Panel",
+			new ReactTextControl(context, "content"), null, null, true, false, false);
+		ReactSplitPanelControl split = new ReactSplitPanelControl(context, Orientation.VERTICAL, true);
+		split.addChild(new ViewUnitControl(context, ctx -> panel), ChildConstraint.percent(50));
+		split.addChild(new ReactTextControl(context, SIBLING), ChildConstraint.percent(50));
+		_root = split;
+		assertFalse(paneHidden(split, 0));
+
+		panel.setDetached(true);
+		assertTrue("The pane of the included panel leaves the layout.", paneHidden(split, 0));
+		assertFalse(paneHidden(split, 1));
+
+		panel.setDetached(false);
+		assertFalse("The pane comes back with the panel.", paneHidden(split, 0));
+	}
+
+	private static boolean paneHidden(ReactSplitPanelControl split, int index) {
+		try {
+			Map<?, ?> state = (Map<?, ?>) JSON.fromString(split.stateAsJSON());
+			Map<?, ?> pane = (Map<?, ?>) ((List<?>) state.get("children")).get(index);
+			return Boolean.TRUE.equals(pane.get("hidden"));
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError("The state of the split panel is not JSON.", ex);
+		}
 	}
 
 	private static void inDisplayClass(DisplayClass displayClass, Runnable test) {

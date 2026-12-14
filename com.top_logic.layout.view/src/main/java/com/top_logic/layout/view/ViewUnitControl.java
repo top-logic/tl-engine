@@ -15,6 +15,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.layout.react.control.ReactCompositeControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.util.error.ErrorHandlingHelper;
 
 /**
@@ -49,6 +50,12 @@ import com.top_logic.util.error.ErrorHandlingHelper;
  * </p>
  *
  * <p>
+ * The unit is transparent for its container: in a pane of a split panel, it hands the container
+ * to its content (see {@link CollapsibleChild}), so that a panel included with a
+ * {@code <view-ref>} shrinks or frees its pane just like a panel standing in the pane itself.
+ * </p>
+ *
+ * <p>
  * Uses the {@code "TLStack"} React module: a column holding the content. In a form grid, the
  * column takes one cell of the grid, unless it {@link #setFullLine(boolean) spans the whole row}.
  * </p>
@@ -56,7 +63,7 @@ import com.top_logic.util.error.ErrorHandlingHelper;
  * @see ReferenceElement
  * @see ViewServlet
  */
-public class ViewUnitControl extends ReactCompositeControl implements ViewReloadListener {
+public class ViewUnitControl extends ReactCompositeControl implements ViewReloadListener, CollapsibleChild {
 
 	/**
 	 * Builds the content of a {@link ViewUnitControl}.
@@ -84,6 +91,9 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 	private final ViewContext _viewContext;
 
 	private final Content _content;
+
+	/** @see #setCollapseContainer(CollapsibleChild.CollapseContainer) */
+	private CollapseContainer _collapseContainer;
 
 	/**
 	 * Creates a {@link ViewUnitControl} that is not backed by a view file.
@@ -236,7 +246,29 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 	 */
 	public void rebuild() {
 		cleanupChildren();
+		if (_collapseContainer != null) {
+			// The new content starts in its place, not in a window of its own.
+			_collapseContainer.hidden(false);
+		}
 		replaceChildren(List.of(build()));
+		forwardCollapseContainer();
+	}
+
+	/**
+	 * Hands the given container on to the content of this unit.
+	 */
+	@Override
+	public void setCollapseContainer(CollapseContainer container) {
+		_collapseContainer = container;
+		forwardCollapseContainer();
+	}
+
+	private void forwardCollapseContainer() {
+		for (ReactControl child : getChildren()) {
+			if (child instanceof CollapsibleChild collapsible) {
+				collapsible.setCollapseContainer(_collapseContainer);
+			}
+		}
 	}
 
 	/**

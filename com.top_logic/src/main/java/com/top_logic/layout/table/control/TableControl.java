@@ -72,12 +72,14 @@ import com.top_logic.layout.basic.FocusHandling;
 import com.top_logic.layout.basic.Focusable;
 import com.top_logic.layout.basic.Focusable.FocusRequestedListener;
 import com.top_logic.layout.basic.PopupHandler;
+import com.top_logic.layout.basic.PopupMenuModel;
 import com.top_logic.layout.basic.ResourceText;
 import com.top_logic.layout.basic.TemplateVariable;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.basic.check.ChangeHandler;
 import com.top_logic.layout.basic.check.CheckScope;
 import com.top_logic.layout.basic.contextmenu.ContextMenuProvider;
+import com.top_logic.layout.basic.contextmenu.ElementContextMenu;
 import com.top_logic.layout.basic.contextmenu.control.ContextMenuOpener;
 import com.top_logic.layout.basic.contextmenu.control.ContextMenuOwner;
 import com.top_logic.layout.basic.contextmenu.menu.Menu;
@@ -473,16 +475,21 @@ public class TableControl extends AbstractControl implements TableModelListener,
 	 * Whether a concrete row provides a context menu.
 	 */
 	public boolean hasContextMenu(Object rowObject) {
-		return getContextMenuProvider().hasContextMenu(rowObject);
+		return getTableData().hasContextMenu(rowObject);
 	}
 
 	@Override
 	public Menu createContextMenu(String contextInfo) {
-		int rowIndex = getRowIndex(contextInfo);
-		Object directTarget = getTableData().getTableModel().getRowObject(rowIndex);
-		Set<?> selection = getTableData().getSelectionModel().getSelection();
-		Object extendedTarget = ContextMenuProvider.getContextMenuTarget(directTarget, selection);
-		return getContextMenuProvider().getContextMenu(directTarget, extendedTarget);
+		return getTableData().createContextMenu(getContextMenuRow(contextInfo));
+	}
+
+	@Override
+	public PopupMenuModel createContextMenuModel(String contextInfo, Menu menu) {
+		return new ElementContextMenu(menu, getTableData(), getContextMenuRow(contextInfo));
+	}
+
+	private Object getContextMenuRow(String contextInfo) {
+		return getTableData().getTableModel().getRowObject(getRowIndex(contextInfo));
 	}
 
 	@Override

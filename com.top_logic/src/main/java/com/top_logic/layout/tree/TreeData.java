@@ -9,20 +9,29 @@ import java.util.List;
 
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.basic.col.TypedAnnotatable;
+import com.top_logic.layout.basic.contextmenu.ContextMenuProvider;
+import com.top_logic.layout.basic.contextmenu.ElementContextMenuOwner;
+import com.top_logic.layout.basic.contextmenu.NoContextMenuProvider;
 import com.top_logic.layout.scripting.recorder.ref.NamedModel;
 import com.top_logic.layout.tree.dnd.TreeDragSource;
 import com.top_logic.layout.tree.dnd.TreeDropTarget;
+import com.top_logic.layout.tree.model.TLTreeModelUtil;
 import com.top_logic.layout.tree.model.TreeUIModel;
 import com.top_logic.mig.html.SelectionModel;
-import com.top_logic.mig.html.SelectionModelOwner;
 
 /**
  * Observable state of {@link TreeControl}s.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public interface TreeData extends NamedModel, SelectionModelOwner, TypedAnnotatable {
+public interface TreeData extends NamedModel, ElementContextMenuOwner, TypedAnnotatable {
 	
+	/**
+	 * {@link com.top_logic.basic.col.TypedAnnotatable.Property} storing {@link #getContextMenu()}.
+	 */
+	Property<ContextMenuProvider> CONTEXT_MENU =
+		TypedAnnotatable.property(ContextMenuProvider.class, "contextMenu", NoContextMenuProvider.INSTANCE);
+
 	/**
 	 * The currently displayed {@link TreeUIModel}.
 	 */
@@ -77,5 +86,31 @@ public interface TreeData extends NamedModel, SelectionModelOwner, TypedAnnotata
 	 * Defines the behavior if a drag-and-drop operation is started from this {@link TreeData}.
 	 */
 	TreeDragSource getDragSource();
+
+	/**
+	 * The {@link ContextMenuProvider} used for tree nodes.
+	 */
+	@Override
+	default ContextMenuProvider getContextMenu() {
+		return get(CONTEXT_MENU);
+	}
+
+	/**
+	 * @see #getContextMenu()
+	 */
+	default void setContextMenu(ContextMenuProvider value) {
+		set(CONTEXT_MENU, value);
+	}
+
+	@SuppressWarnings("unchecked")
+	@Override
+	default boolean containsElement(Object element) {
+		try {
+			return element != null && TLTreeModelUtil.containsNode(getTreeModel(), element);
+		} catch (ClassCastException ex) {
+			// Not a node of the type used in this tree.
+			return false;
+		}
+	}
 
 }

@@ -502,6 +502,11 @@ public class TableControl extends AbstractControl implements TableModelListener,
 	}
 
 	@Override
+	public Object getDragContext() {
+		return getTableData();
+	}
+
+	@Override
 	public Maybe<? extends ModelName> getDragDataName(Object dragSource, String dataId) {
 		Collection<?> dragData = getDragData(dataId);
 		List<ModelName> dragObjectNames = dragData.stream()

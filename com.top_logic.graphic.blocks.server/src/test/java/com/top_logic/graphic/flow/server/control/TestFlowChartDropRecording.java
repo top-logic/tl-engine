@@ -452,7 +452,7 @@ public class TestFlowChartDropRecording extends AbstractFlowChartRecordingTest {
 
 	private static DndData dndData(Object source, Object dragged) {
 		return new DndData(new TestDragSource(source, List.of(dragged)), List.of(dragged),
-			context -> ModelResolver.buildModelName(context, List.of(dragged)));
+			context -> ModelResolver.buildModelNameIfAvailable(context, List.of(dragged)));
 	}
 
 	private record TestDragSource(Object getDragSourceModel, List<?> dragged)

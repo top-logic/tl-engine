@@ -669,6 +669,11 @@ public class TreeControl extends AbstractControlBase implements TreeModelListene
 	}
 
 	@Override
+	public Object getDragContext() {
+		return getData();
+	}
+
+	@Override
 	public Object getDragSourceModel() {
 		return getData().getDragSource().getDragSourceModel(getData());
 	}

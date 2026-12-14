@@ -87,7 +87,7 @@ public class FlowChartDropActionOp extends DropActionOp<FlowChartDropActionOp.Fl
 			ModelName dragSourceName = createDragSourceName(dragSource);
 
 			FlowChartDropAction action = TypedConfiguration.newConfigItem(FlowChartDropAction.class);
-			DropActionOp.DropAction.fill(action, component, dragSource, region, data.getDragDataName());
+			DropActionOp.DropAction.fill(action, component, data, region);
 			action.setDragView(dragSourceName);
 			return action;
 		}
@@ -121,7 +121,7 @@ public class FlowChartDropActionOp extends DropActionOp<FlowChartDropActionOp.Fl
 		Object dragSource = context.resolve(getConfig().getDragView());
 		Collection<?> droppedObjects = CollectionUtilShared.asList(droppedObject);
 		DndData data = new DndData(new ResolvedDragSource(dragSource), droppedObjects,
-			source -> ModelResolver.buildModelName(source, droppedObjects));
+			valueContext -> ModelResolver.buildModelNameIfAvailable(valueContext, droppedObjects));
 
 		DiagramControl.performDrop((DropRegion) dropPosition, data);
 	}

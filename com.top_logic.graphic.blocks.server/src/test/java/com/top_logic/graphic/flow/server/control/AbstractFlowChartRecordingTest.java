@@ -58,6 +58,7 @@ import com.top_logic.layout.scripting.action.RecordingFailedAction;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder.Event;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
+import com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry;
 import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.LiveActionContext;
 import com.top_logic.layout.scripting.runtime.action.ApplicationActionOp;
@@ -325,6 +326,7 @@ public abstract class AbstractFlowChartRecordingTest extends AbstractDropSecurit
 	protected static Test recordingSuite(Class<? extends AbstractFlowChartRecordingTest> testClass) {
 		return suite(testClass, CONFIG_FILE,
 			ModelResolver.Module.INSTANCE,
+			ValueNamingSchemeRegistry.Module.INSTANCE,
 			ScriptingRecorder.Module.INSTANCE,
 			TableConfigurationFactory.Module.INSTANCE);
 	}

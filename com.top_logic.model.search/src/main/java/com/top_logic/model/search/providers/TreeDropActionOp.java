@@ -7,13 +7,13 @@ package com.top_logic.model.search.providers;
 
 import static com.top_logic.basic.util.Utils.*;
 
-import java.util.List;
-import java.util.function.Function;
+import java.util.Collection;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
+import com.top_logic.layout.dnd.DndData;
 import com.top_logic.layout.dnd.DropActionOp;
 import com.top_logic.layout.scripting.action.ApplicationAction;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
@@ -21,6 +21,7 @@ import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.layout.scripting.runtime.action.AbstractApplicationActionOp;
 import com.top_logic.layout.tree.TreeData;
 import com.top_logic.layout.tree.dnd.TreeDropTarget;
+import com.top_logic.layout.tree.model.TLTreeModelUtil;
 import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.model.search.expr.query.Args;
 
@@ -56,14 +57,13 @@ public class TreeDropActionOp<C extends TreeDropActionOp.TreeDropAction> extends
 		 * Builds a {@link TreeDropAction}.
 		 * <p>
 		 * See
-		 * {@link com.top_logic.layout.dnd.DropActionOp.DropAction#fill(DropActionOp.DropAction, Object, Object, Object, Function)}
+		 * {@link com.top_logic.layout.dnd.DropActionOp.DropAction#fill(DropActionOp.DropAction, Object, DndData, Object)}
 		 * for the parameters.
 		 * </p>
 		 */
-		static TreeDropAction create(TreeData dropView, Object dragView, TLTreeNode<?> dropPosition,
-				Function<Object, ModelName> dragData) {
+		static TreeDropAction create(TreeData dropView, DndData dragData, TLTreeNode<?> dropPosition) {
 			TreeDropAction action = TypedConfiguration.newConfigItem(TreeDropAction.class);
-			DropActionOp.DropAction.fill(action, dropView, dragView, dropPosition, dragData);
+			DropActionOp.DropAction.fill(action, dropView, dragData, dropPosition);
 			return action;
 		}
 
@@ -79,7 +79,8 @@ public class TreeDropActionOp<C extends TreeDropActionOp.TreeDropAction> extends
 		TreeData tree = (TreeData) dropView;
 		Object positionObject = businessObjectForPosition(dropPosition);
 		Args arguments = toDropArguments(context, tree, dropPosition);
-		List<?> droppedObjects = CollectionUtilShared.asList(droppedObject);
+		Collection<?> droppedObjects =
+			TLTreeModelUtil.getInnerBusinessObjects(CollectionUtilShared.asList(droppedObject));
 
 		for (TreeDropTarget dropTarget : tree.getDropTargets()) {
 			assertTLScriptDrop(dropTarget);
@@ -131,7 +132,7 @@ public class TreeDropActionOp<C extends TreeDropActionOp.TreeDropAction> extends
 	 *        context.
 	 */
 	protected Args toDropArguments(ActionContext context, TreeData dropTree, Object dropPosition) {
-		return Args.some(dropPosition);
+		return Args.some(businessObjectForPosition(dropPosition));
 	}
 
 }

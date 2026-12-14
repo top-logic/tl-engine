@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<securityLayout name="sl">
+	<flowChart name="chart"
+		securityObject="model"
+	>
+		<modelBuilder class="com.top_logic.graphic.flow.server.control.AbstractFlowChartRecordingTest$TestBuilder">
+			<handlers>
+				<handler class="com.top_logic.graphic.flow.server.control.TestDragSourceRecording$TestHandler"
+					name="first"
+				/>
+			</handlers>
+		</modelBuilder>
+	</flowChart>
+	<tableView name="sourceTable">
+		<modelBuilder class="com.top_logic.graphic.flow.server.control.TestDragSourceRecording$RowBuilder"/>
+		<table>
+			<dragSource class="com.top_logic.model.search.providers.TableDragSourceByExpression"/>
+		</table>
+	</tableView>
+	<treeView name="sourceTree">
+		<modelBuilder class="com.top_logic.model.search.providers.TreeModelByExpression"
+			children="node -> if ($node == 'root', ['a', 'b'], [])"
+			finite="true"
+			modelPredicate="model -> true"
+			nodePredicate="node -> true"
+			parents="node -> []"
+			rootNode="model -> 'root'"
+		/>
+		<dragSource class="com.top_logic.model.search.providers.TreeDragSourceByExpression"/>
+	</treeView>
+	<tableView name="targetTable">
+		<modelBuilder class="com.top_logic.graphic.flow.server.control.TestDragSourceRecording$RowBuilder"/>
+		<table>
+			<dropTargets>
+				<dropTarget class="com.top_logic.graphic.flow.server.control.TestDragSourceRecording$TestTableDrop"/>
+			</dropTargets>
+		</table>
+	</tableView>
+	<treeView name="ontoTree">
+		<modelBuilder class="com.top_logic.model.search.providers.TreeModelByExpression"
+			children="node -> if ($node == 'root', ['a', 'b'], [])"
+			finite="true"
+			modelPredicate="model -> true"
+			nodePredicate="node -> true"
+			parents="node -> []"
+			rootNode="model -> 'root'"
+		/>
+		<dropTargets>
+			<dropTarget class="com.top_logic.graphic.flow.server.control.TestDragSourceRecording$TestOntoDrop"
+				handleDrop="dragged -> node -> null"
+			/>
+		</dropTargets>
+	</treeView>
+	<treeView name="orderedTree">
+		<modelBuilder class="com.top_logic.model.search.providers.TreeModelByExpression"
+			children="node -> if ($node == 'root', ['a', 'b'], [])"
+			finite="true"
+			modelPredicate="model -> true"
+			nodePredicate="node -> true"
+			parents="node -> []"
+			rootNode="model -> 'root'"
+		/>
+		<dropTargets>
+			<dropTarget class="com.top_logic.graphic.flow.server.control.TestDragSourceRecording$TestOrderedDrop"
+				handleDrop="dragged -> parent -> node -> null"
+			/>
+		</dropTargets>
+	</treeView>
+</securityLayout>

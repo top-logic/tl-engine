@@ -32,6 +32,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.util.Resources;
 
@@ -43,7 +44,8 @@ import com.top_logic.util.Resources;
  * of the classic user interface and the <code>&lt;chart&gt;</code> element of a React view both
  * display. Whether it names colors is up to the caller: a React chart colors series without a color,
  * and all texts, with the colors of its theme, while Chart.js on its own needs the color of every
- * series.
+ * series. Where the theme decides, a series that stands for an outcome still names the meaning of its
+ * color.
  * </p>
  *
  * <p>
@@ -95,6 +97,9 @@ class ActivityCharts {
 
 	static final String BACKGROUND_COLOR = "backgroundColor";
 
+	/** Key of a dataset naming the {@link ValueColor} the theme of a React view colors it with. */
+	static final String COLOR_ROLE = "colorRole";
+
 	static final String OPTIONS = "options";
 
 	static final String PLUGINS = "plugins";
@@ -129,6 +134,10 @@ class ActivityCharts {
 
 	private static final String BEGIN_AT_ZERO = "beginAtZero";
 
+	private static final String TICKS = "ticks";
+
+	private static final String PRECISION = "precision";
+
 	private final ActivityPeriod _period;
 
 	private final List<AgentExecution> _runs;
@@ -159,11 +168,11 @@ class ActivityCharts {
 	/** The number of runs over time, stacked by their status. */
 	Map<String, Object> runsPerDay() {
 		return AgentActivity.withLoaded(_runs, () -> overTime(List.of(
-			byStatus(TlAiExecutionFactory.getCOMPLETEExecutionStatusClassifier(), GREEN),
-			byStatus(TlAiExecutionFactory.getERRORExecutionStatusClassifier(), RED),
-			byStatus(TlAiExecutionFactory.getREJECTEDExecutionStatusClassifier(), YELLOW),
-			byStatus(TlAiExecutionFactory.getCANCELLEDExecutionStatusClassifier(), GRAY),
-			byStatus(TlAiExecutionFactory.getRUNNINGExecutionStatusClassifier(), BLUE))),
+			byStatus(TlAiExecutionFactory.getCOMPLETEExecutionStatusClassifier(), GREEN, ValueColor.SUCCESS),
+			byStatus(TlAiExecutionFactory.getERRORExecutionStatusClassifier(), RED, ValueColor.ERROR),
+			byStatus(TlAiExecutionFactory.getREJECTEDExecutionStatusClassifier(), YELLOW, ValueColor.WARNING),
+			byStatus(TlAiExecutionFactory.getCANCELLEDExecutionStatusClassifier(), GRAY, ValueColor.NEUTRAL),
+			byStatus(TlAiExecutionFactory.getRUNNINGExecutionStatusClassifier(), BLUE, ValueColor.BRAND))),
 			TlAiExecutionFactory.getStatusAgentExecutionAttr());
 	}
 
@@ -178,7 +187,7 @@ class ActivityCharts {
 			byCount(TlAiExecutionFactory.getInputTokensAgentExecutionAttr(), AgentExecution::getInputTokens, BLUE),
 			new TimeSeries(text(I18NConstants.CHART_OUTPUT_WITHOUT_THINKING),
 				run -> AgentActivity.count(run.getOutputTokens()) - AgentActivity.count(run.getThinkingTokens()),
-				YELLOW),
+				YELLOW, null),
 			byCount(TlAiExecutionFactory.getThinkingTokensAgentExecutionAttr(), AgentExecution::getThinkingTokens,
 				GREEN),
 			byCount(TlAiExecutionFactory.getCacheReadTokensAgentExecutionAttr(), AgentExecution::getCacheReadTokens,
@@ -225,27 +234,41 @@ class ActivityCharts {
 					Money.USD.equals(currency) ? VIOLET : BLUE));
 			}
 			// The currency is the legend: with one currency, it names the unit of the axis.
-			return ranking(accounts, datasets, !currencies.isEmpty(), priced.isEmpty(), I18NConstants.CHART_NO_COSTS);
+			return ranking(accounts, datasets, !currencies.isEmpty(), priced.isEmpty(), I18NConstants.CHART_NO_COSTS,
+				map());
 		}, TlAiExecutionFactory.getSessionAgentExecutionAttr(), TlAiExecutionFactory.getCostAgentExecutionAttr());
 	}
 
 	private String accountName(AgentExecution run) {
-		Object owner = run.getSession() == null ? null
-			: SearchExpression.discoverable(run.getSession().getOwner(), _usesSecurity);
-		return owner == null ? "" : AgentActivity.label(owner);
+		Object owner = run.getSession() == null ? null : run.getSession().getOwner();
+		if (owner == null) {
+			return Resources.getInstance().getString(I18NConstants.CHART_NO_ACCOUNT);
+		}
+		Object visible = SearchExpression.discoverable(owner, _usesSecurity);
+		return visible == null ? Resources.getInstance().getString(I18NConstants.CHART_OTHER_ACCOUNTS)
+			: AgentActivity.label(visible);
 	}
 
-	private record TimeSeries(String label, ToLongFunction<AgentExecution> value, String color) {
+	/**
+	 * @param color
+	 *        The color where the configuration names colors.
+	 * @param role
+	 *        The color role where the theme decides about the color, <code>null</code> for a series
+	 *        whose color has no meaning.
+	 */
+	private record TimeSeries(String label, ToLongFunction<AgentExecution> value, String color, ValueColor role) {
 		// Pure data.
 	}
 
-	private static TimeSeries byStatus(TLClassifier status, String color) {
-		return new TimeSeries(AgentActivity.label(status), run -> status.equals(run.getStatus()) ? 1 : 0, color);
+	private static TimeSeries byStatus(TLClassifier status, String color, ValueColor role) {
+		return new TimeSeries(AgentActivity.label(status), run -> status.equals(run.getStatus()) ? 1 : 0, color,
+			role);
 	}
 
 	private static TimeSeries byCount(TLStructuredTypePart attribute, Function<AgentExecution, Long> count,
 			String color) {
-		return new TimeSeries(AgentActivity.label(attribute), run -> AgentActivity.count(count.apply(run)), color);
+		return new TimeSeries(AgentActivity.label(attribute), run -> AgentActivity.count(count.apply(run)), color,
+			null);
 	}
 
 	/**
@@ -285,7 +308,7 @@ class ActivityCharts {
 			datasets.add(dataset(series.label(),
 				buckets.values().stream().map(runs -> Long.valueOf(runs.stream().mapToLong(series.value()).sum()))
 					.toList(),
-				series.color()));
+				series.color(), series.role()));
 		}
 		return chart(buckets.keySet().stream().map(format::format).toList(), datasets,
 			map(
@@ -295,7 +318,7 @@ class ActivityCharts {
 					TITLE, emptyTitle(_runs.isEmpty(), I18NConstants.CHART_NO_RUNS)),
 				SCALES, map(
 					X, map(STACKED, Boolean.TRUE),
-					Y, map(STACKED, Boolean.TRUE, BEGIN_AT_ZERO, Boolean.TRUE))));
+					Y, map(STACKED, Boolean.TRUE, BEGIN_AT_ZERO, Boolean.TRUE, TICKS, wholeNumbers()))));
 	}
 
 	private LocalDate day(AgentExecution run) {
@@ -310,15 +333,18 @@ class ActivityCharts {
 			(name, runs) -> sums.put(name, Long.valueOf(runs.stream().mapToLong(value).sum())));
 		List<String> names = ranked(sums, Long::doubleValue);
 		return ranking(names, List.of(rankedDataset(text(seriesLabel), names.stream().map(sums::get).toList(), BLUE)),
-			false, _runs.isEmpty(), I18NConstants.CHART_NO_RUNS);
+			false, _runs.isEmpty(), I18NConstants.CHART_NO_RUNS, wholeNumbers());
 	}
 
 	/**
 	 * A chart with horizontal bars: their labels are words, which would be rotated or cut off below
 	 * vertical ones.
+	 *
+	 * @param ticks
+	 *        How the axis of the values is divided.
 	 */
 	private Map<String, Object> ranking(List<String> names, List<Object> datasets, boolean legend, boolean empty,
-			ResKey emptyText) {
+			ResKey emptyText, Map<String, Object> ticks) {
 		return chart(names, datasets,
 			map(
 				INDEX_AXIS, Y,
@@ -326,7 +352,12 @@ class ActivityCharts {
 				PLUGINS, map(
 					LEGEND, map(DISPLAY, Boolean.valueOf(legend)),
 					TITLE, emptyTitle(empty, emptyText)),
-				SCALES, map(X, map(BEGIN_AT_ZERO, Boolean.TRUE))));
+				SCALES, map(X, map(BEGIN_AT_ZERO, Boolean.TRUE, TICKS, ticks))));
+	}
+
+	/** The ticks of an axis that counts: there is no half run. */
+	private static Map<String, Object> wholeNumbers() {
+		return map(PRECISION, Integer.valueOf(0));
 	}
 
 	private static Map<String, List<AgentExecution>> groups(List<AgentExecution> runs,
@@ -351,15 +382,17 @@ class ActivityCharts {
 	}
 
 	private Map<String, Object> rankedDataset(String label, List<?> values, String color) {
-		Map<String, Object> result = dataset(label, values, color);
+		Map<String, Object> result = dataset(label, values, color, null);
 		result.put(MAX_BAR_THICKNESS_KEY, Integer.valueOf(MAX_BAR_THICKNESS));
 		return result;
 	}
 
-	private Map<String, Object> dataset(String label, List<?> values, String color) {
+	private Map<String, Object> dataset(String label, List<?> values, String color, ValueColor role) {
 		Map<String, Object> result = map(LABEL, label, DATA, values);
 		if (_colors) {
 			result.put(BACKGROUND_COLOR, color);
+		} else if (role != null) {
+			result.put(COLOR_ROLE, role.getExternalName());
 		}
 		return result;
 	}

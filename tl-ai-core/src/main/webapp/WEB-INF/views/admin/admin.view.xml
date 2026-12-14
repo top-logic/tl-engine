@@ -46,6 +46,14 @@
 							<access-control operation="Administration"/>
 							<view-ref view="tl-ai-core/admin/skills.view.xml"/>
 						</tab>
+						<tab id="activity">
+							<label>
+								<en>Activity</en>
+								<de>Aktivität</de>
+							</label>
+							<access-control operation="Administration"/>
+							<view-ref view="tl-ai-core/admin/activity/activity.view.xml"/>
+						</tab>
 						<tab id="model-catalog">
 							<label>
 								<en>AI models</en>

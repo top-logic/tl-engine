@@ -138,6 +138,20 @@ public class AgentActivityFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * The questions and approvals agents asked for in a period, and those that still wait for a
+	 * person, no matter when they were asked.
+	 *
+	 * @param period
+	 *        The period. Without one, the last 30 days.
+	 * @return The questions, the oldest first.
+	 */
+	@SideEffectFree
+	@Label("Questions of agents in a period and all waiting ones")
+	public static List<InteractionRequest> requestsAndWaiting(TLObject period, @UsesSecurity boolean usesSecurity) {
+		return AgentActivity.union(requests(period, usesSecurity), waitingRequests(usesSecurity));
+	}
+
+	/**
 	 * The agent runs in progress.
 	 *
 	 * @return The runs, the oldest first.

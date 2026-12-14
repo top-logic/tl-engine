@@ -14,6 +14,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.OptionalDouble;
 import java.util.TimeZone;
 import java.util.function.Consumer;
@@ -185,6 +186,42 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		assertEquals(LocalDate.now(ZONE).minusDays(DAYS), initial.first());
 	}
 
+	/** A day entered by hand replaces one end of the period, and moves the other one if it is passed. */
+	public void testPeriodOfEnteredDay() {
+		LocalDate first = LocalDate.of(2026, 2, 3);
+		LocalDate last = LocalDate.of(2026, 2, 5);
+		TLObject period = period(first, last);
+
+		LocalDate between = LocalDate.of(2026, 2, 4);
+		assertDays(between, last, ActivityPeriodFunctions.periodFrom(period, day(between)));
+		assertDays(first, between, ActivityPeriodFunctions.periodUntil(period, day(between)));
+
+		LocalDate before = LocalDate.of(2026, 1, 1);
+		LocalDate after = LocalDate.of(2026, 3, 1);
+		assertDays(after, after, ActivityPeriodFunctions.periodFrom(period, day(after)));
+		assertDays(before, before, ActivityPeriodFunctions.periodUntil(period, day(before)));
+
+		// An emptied field keeps the day.
+		assertDays(first, last, ActivityPeriodFunctions.periodFrom(period, null));
+		assertDays(first, last, ActivityPeriodFunctions.periodUntil(period, null));
+		assertDays(first, last, period);
+
+		LocalDate today = LocalDate.now(ZONE);
+		assertDays(today, today, ActivityPeriodFunctions.periodFrom(null, day(today)));
+	}
+
+	private static void assertDays(LocalDate first, LocalDate last, TLObject period) {
+		ActivityPeriod actual = ActivityPeriod.of(period);
+		assertEquals(ActivityPeriod.CUSTOM, actual.preset());
+		assertEquals(first, actual.first());
+		assertEquals(last, actual.last());
+	}
+
+	/** The value a date field holds for the given day. */
+	private static Date day(LocalDate day) {
+		return Date.from(day.atStartOfDay(TimeZones.systemTimeZone().toZoneId()).toInstant());
+	}
+
 	public void testPresetLabels() {
 		assertEquals(List.of("1 day", "7 days", "30 days", "90 days", "All", "Custom"),
 			ActivityPeriodFunctions.periodPresets().stream().map(ActivityPeriodFunctions::periodPresetLabel).toList());
@@ -312,6 +349,29 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		assertEquals(2, _session.getPendingCount().intValue());
 		assertEquals(_session, assigned.getSession());
 		assertEquals(0L, assigned.getWaitingMinutes().longValue());
+	}
+
+	/** A waiting question is listed whatever the period is, an answered one only in its period. */
+	public void testWaitingRequestsOutsideOfThePeriod() {
+		AgentExecution run = run("asking", new Date());
+		InteractionRequest waiting = ask(run, "r-waiting", null);
+		InteractionRequest answered = ask(run, "r-answered", null);
+		InteractionRequest recent = ask(run, "r-recent", owner);
+		_store.resolveInteraction("r-answered", InteractionState.RESOLVED, null);
+		HistoryUtils.updateSessionRevision();
+		Date old = at(LocalDate.now(ZONE).minusDays(200), LocalTime.NOON);
+		inTransaction(() -> {
+			waiting.setCreatedAt(old);
+			answered.setCreatedAt(old);
+			return null;
+		});
+		HistoryUtils.updateSessionRevision();
+
+		assertEquals(List.of(recent), AgentActivityFunctions.requests(null, false));
+		assertEquals(List.of(waiting, recent), AgentActivityFunctions.requestsAndWaiting(null, false));
+		LocalDate day = LocalDate.now(ZONE).minusDays(200);
+		assertEquals("The answered one is listed in its period.", Set.of(waiting, answered, recent),
+			Set.copyOf(AgentActivityFunctions.requestsAndWaiting(period(day, day), false)));
 	}
 
 	/** The values of a single object, also where what they are computed from is missing. */
@@ -449,6 +509,17 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 			AgentActivityFunctions.periodFigures(null, false).get(ActivityFigures.COST));
 	}
 
+	/** The runs of a session without an account are named as such instead of leaving their bar unlabeled. */
+	public void testCostWithoutAccount() {
+		AgentSession scheduled = _store.createSession(SessionKind.CHAT, null, "Scheduled");
+		HistoryUtils.updateSessionRevision();
+		run("scheduled", new Date(), run -> {
+			run.setSession(scheduled);
+			run.setCost(1.0);
+		});
+		assertEquals(List.of("No account"), labels(AgentActivityFunctions.costByAccountChart(null, true, false)));
+	}
+
 	/** A chart without bars says why, in the language of the reader. */
 	public void testEmptyCharts() {
 		Map<String, Object> chart = AgentActivityFunctions.topAgentsChart(null, true, false);
@@ -476,6 +547,10 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		for (Map<String, Object> dataset : datasets(AgentActivityFunctions.runsPerDayChart(null, false, false))) {
 			assertFalse(dataset.containsKey(ActivityCharts.BACKGROUND_COLOR));
 		}
+		assertEquals("The theme knows what the color of an outcome means.",
+			List.of("success", "error", "warning", "neutral", "brand"),
+			datasets(AgentActivityFunctions.runsPerDayChart(null, false, false)).stream()
+				.map(dataset -> dataset.get(ActivityCharts.COLOR_ROLE)).toList());
 	}
 
 	public void testCancel() {
@@ -519,7 +594,7 @@ public class TestAgentActivityFunctions extends BasicTestCase {
 		Person stranger = TestPerson.createPerson("agent-activity-stranger");
 
 		for (String call : List.of("aiActivityRuns()", "aiActivityFailedRuns()", "aiActivitySessions()",
-			"aiActivityRequests()", "aiActivityRunningRuns()", "aiActivityWaitingRequests()")) {
+			"aiActivityRequests()", "aiActivityRequestsAndWaiting()", "aiActivityRunningRuns()", "aiActivityWaitingRequests()")) {
 			assertEquals(call, 0, ((Collection<?>) evalAs(stranger, call)).size());
 			assertFalse(call, ((Collection<?>) evalAs(PersonManager.getManager().getRoot(), call)).isEmpty());
 		}

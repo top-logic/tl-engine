@@ -1,0 +1,163 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ *
+ * The transcript of an agent run (AgentExecution#transcriptHtml) in a React view. It is HTML a
+ * TL-Script macro computes, so no control shapes it. All values are tokens of the theme.
+ *
+ * What a part of a turn is - the prompt, a tool call, a context of the application - is told by its
+ * leading edge, not by a tinted surface: a transcript whose rows are nearly all tinted teaches
+ * nothing. Only an answer, a warning and an error stand on a tint.
+ */
+
+.aiTr {
+	max-width: 90rem;
+	color: var(--tl-text-primary);
+	overflow-wrap: anywhere;
+}
+
+.aiTrNote {
+	margin: var(--tl-space-2xs) 0 var(--tl-space-sm);
+	color: var(--tl-text-secondary);
+}
+
+.aiTrTurn {
+	margin: 0 0 var(--tl-space-sm);
+	border: var(--tl-border-width-sm) solid var(--tl-border-separator);
+	border-radius: var(--tl-radius-sm);
+	background: var(--tl-surface-layer);
+}
+
+.aiTrTurn > summary {
+	padding: var(--tl-space-xs) var(--tl-space-sm);
+	cursor: pointer;
+	background: var(--tl-surface-layer-nested);
+}
+
+.aiTrTurnNo,
+.aiTrKind {
+	font-weight: var(--tl-font-weight-strong);
+}
+
+.aiTrPart,
+.aiTrContext {
+	margin: var(--tl-space-xs);
+	padding: var(--tl-space-xs) var(--tl-space-sm);
+	border-inline-start: var(--tl-border-width-accent) solid var(--tl-border-separator);
+}
+
+.aiTrContext {
+	border-inline-start-color: var(--tl-border-control);
+}
+
+.aiTrUser .aiTrPart {
+	border-inline-start-color: var(--tl-border-interactive);
+}
+
+.aiTrPart.aiTrNested {
+	margin-inline-start: var(--tl-space-lg);
+}
+
+.aiTrKind,
+.aiTrTime,
+.aiTrState {
+	font-size: var(--tl-font-size-label);
+	color: var(--tl-text-secondary);
+}
+
+.aiTrTime,
+.aiTrState {
+	margin-inline-start: var(--tl-space-xs);
+}
+
+.aiTrState,
+.aiTrOption {
+	padding: 0 var(--tl-space-xs);
+	border: var(--tl-border-width-sm) solid var(--tl-border-separator);
+	border-radius: var(--tl-radius-full);
+}
+
+.aiTrOption {
+	margin-inline-end: var(--tl-space-xs);
+}
+
+/* The outcome of a call. A state this sheet does not know stays neutral. */
+.aiTrState-COMPLETED,
+.aiTrState-APPROVED,
+.aiTrState-COMMIT {
+	background: var(--tl-status-success-subtle);
+	border-color: var(--tl-status-success-border);
+	color: var(--tl-text-primary);
+}
+
+.aiTrState-FAILED,
+.aiTrState-ERROR,
+.aiTrState-DENIED,
+.aiTrState-REJECTED {
+	background: var(--tl-status-error-subtle);
+	border-color: var(--tl-status-error-border);
+	color: var(--tl-text-primary);
+}
+
+.aiTrName {
+	font-family: var(--tl-font-family-mono);
+}
+
+.aiTrLine,
+.aiTrText,
+.aiTrThinking {
+	margin: var(--tl-space-2xs) 0;
+}
+
+.aiTrText,
+.aiTrThinking,
+.aiTrAnswer,
+.aiTrAlert,
+.aiTrWarn,
+.aiTrCode {
+	white-space: pre-wrap;
+}
+
+/* The thinking is the bulkiest part and the least often looked for. */
+.aiTrThinking {
+	font-style: italic;
+	color: var(--tl-text-secondary);
+}
+
+.aiTrAnswer,
+.aiTrAlert,
+.aiTrWarn {
+	margin: var(--tl-space-2xs) 0;
+	padding: var(--tl-space-2xs) var(--tl-space-sm);
+	border-inline-start: var(--tl-border-width-accent) solid var(--tl-border-interactive);
+	background: var(--tl-surface-brand-subtle);
+	color: var(--tl-text-primary);
+}
+
+.aiTrAlert {
+	border-inline-start-color: var(--tl-status-error-border);
+	background: var(--tl-status-error-subtle);
+}
+
+.aiTrWarn {
+	border-inline-start-color: var(--tl-status-warning-border);
+	background: var(--tl-status-warning-subtle);
+}
+
+.aiTrCode {
+	margin: var(--tl-space-2xs) 0;
+	padding: var(--tl-space-xs) var(--tl-space-sm);
+	max-height: 20rem;
+	overflow: auto;
+	border: var(--tl-border-width-sm) solid var(--tl-border-separator);
+	border-radius: var(--tl-radius-sm);
+	background: var(--tl-surface-layer-nested);
+	font-family: var(--tl-font-family-mono);
+	font-size: var(--tl-font-size-label);
+}
+
+.aiTrChildren > summary {
+	cursor: pointer;
+	color: var(--tl-text-link);
+}

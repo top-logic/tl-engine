@@ -136,6 +136,23 @@ public record ActivityPeriod(int preset, LocalDate first, LocalDate last, ZoneId
 	}
 
 	/**
+	 * The custom period from the given day on, up to the {@link #last()} day of this one, or of a
+	 * single day if that is earlier.
+	 */
+	ActivityPeriod startingAt(LocalDate day) {
+		return new ActivityPeriod(CUSTOM, day, last.isBefore(day) ? day : last, zone);
+	}
+
+	/**
+	 * The custom period up to the given day, from the {@link #first()} day of this one on, or of a
+	 * single day if that is later.
+	 */
+	ActivityPeriod endingAt(LocalDate day) {
+		LocalDate start = asCustom().first();
+		return new ActivityPeriod(CUSTOM, start.isAfter(day) ? day : start, day, zone);
+	}
+
+	/**
 	 * A transient object of the type {@value #PERIOD_TYPE} describing this period.
 	 */
 	public TLObject toObject() {
@@ -226,7 +243,7 @@ public record ActivityPeriod(int preset, LocalDate first, LocalDate last, ZoneId
 	 * The day a date attribute holds, which stores a day as a point in time of that day in the time
 	 * zone of the system.
 	 */
-	private static LocalDate fromDateValue(Object value) {
+	static LocalDate fromDateValue(Object value) {
 		return value instanceof Date date ? dayOf(date, TimeZones.systemTimeZone().toZoneId()) : null;
 	}
 

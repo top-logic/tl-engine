@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Initial frame of the drill-down through the key figures (see ../overview.view.xml): what runs and waits
+	now, and the failures, the runs and the tokens of the period. Each tile opens the list of what it counts.
+	
+	The figures come from aiActivityCurrentFigures and aiActivityPeriodFigures. They are computed again when
+	the period changes, and with every commit of a run or a question. A user arranges and hides the tiles
+	with the commands of the toolbar.
+	
+	A same-path overlay addresses the dashboard "ai-activity-figures" and its tiles by their ids.
+-->
+<view>
+	<channels>
+		<channel name="period"/>
+		<channel name="navPath"/>
+		<derived-channel name="current"
+			expr="aiActivityCurrentFigures()"
+			observed-types="tl.ai.execution:AgentExecution, tl.ai.execution:InteractionRequest"
+		/>
+		<derived-channel name="figures"
+			expr="aiActivityPeriodFigures($period)"
+			inputs="period"
+			observed-types="tl.ai.execution:AgentExecution"
+		/>
+		<derived-channel name="costWarning"
+			expr="aiCostWarning()"
+			inputs="period"
+		/>
+	</channels>
+	<panel id="panel"
+		fill="true"
+	>
+		<title>
+			<en>Agent activity</en>
+			<de>Agentenaktivität</de>
+		</title>
+		<dashboard id="ai-activity-figures"
+			row-height="12rem"
+		>
+			<tile id="running"
+				width="half"
+			>
+				<label>
+					<en>Running now</en>
+					<de>Läuft jetzt</de>
+				</label>
+				<card>
+					<title>
+						<en>Running now</en>
+						<de>Läuft jetzt</de>
+					</title>
+					<header-content>
+						<theme-icon image="css:bi bi-chevron-right"/>
+					</header-content>
+					<stack gap="compact">
+						<text
+							input="current"
+							value="$current['running']"
+							variant="display"
+						/>
+						<text
+							input="current"
+							tone="helper"
+							value="if(isEmpty($current['oldestRun']), #('nothing running'@en, 'nichts in Arbeit'@de), #('oldest started {0}'@en, 'ältester gestartet {0}'@de).fill(dateFormat('dd.MM. HH:mm').format($current['oldestRun'])))"
+							variant="label"
+						/>
+					</stack>
+				</card>
+				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
+					frame="running"
+				/>
+			</tile>
+			<tile id="waiting"
+				width="half"
+			>
+				<label>
+					<en>Waiting for a human</en>
+					<de>Wartet auf einen Menschen</de>
+				</label>
+				<card>
+					<title>
+						<en>Waiting for a human</en>
+						<de>Wartet auf einen Menschen</de>
+					</title>
+					<header-content>
+						<theme-icon image="css:bi bi-chevron-right"/>
+					</header-content>
+					<stack gap="compact">
+						<text
+							input="current"
+							value="$current['waiting']"
+							variant="display"
+						/>
+						<text
+							input="current"
+							tone="helper"
+							value="if(isEmpty($current['oldestRequest']), #('nobody is being kept waiting'@en, 'niemand wartet'@de), #('oldest since {0}'@en, 'ältester seit {0}'@de).fill(dateFormat('dd.MM. HH:mm').format($current['oldestRequest'])))"
+							variant="label"
+						/>
+						<visible-if
+							expr="$current['unassigned'] > 0"
+							input="current"
+						>
+							<text
+								input="current"
+								tone="error"
+								value="#('{0} assigned to nobody'@en, '{0} niemandem zugewiesen'@de).fill($current['unassigned'])"
+								variant="label"
+							/>
+						</visible-if>
+					</stack>
+				</card>
+				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
+					frame="waiting"
+				/>
+			</tile>
+			<tile id="failed"
+				width="quarter"
+			>
+				<label>
+					<en>Failures</en>
+					<de>Fehler</de>
+				</label>
+				<card>
+					<title>
+						<en>Failures</en>
+						<de>Fehler</de>
+					</title>
+					<header-content>
+						<theme-icon image="css:bi bi-chevron-right"/>
+					</header-content>
+					<stack gap="compact">
+						<text
+							input="figures"
+							value="$figures['failures']"
+							variant="display"
+						/>
+						<text
+							input="period"
+							tone="secondary"
+							value="aiActivityPeriodLabel($period)"
+							variant="label"
+						/>
+						<text
+							input="figures"
+							tone="helper"
+							value="#('of {0} runs'@en, 'von {0} Läufen'@de).fill($figures['runs'])"
+							variant="label"
+						/>
+					</stack>
+				</card>
+				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
+					frame="failed"
+				/>
+			</tile>
+			<tile id="runs"
+				width="quarter"
+			>
+				<label>
+					<en>Runs</en>
+					<de>Läufe</de>
+				</label>
+				<card>
+					<title>
+						<en>Runs</en>
+						<de>Läufe</de>
+					</title>
+					<header-content>
+						<theme-icon image="css:bi bi-chevron-right"/>
+					</header-content>
+					<stack gap="compact">
+						<text
+							input="figures"
+							value="$figures['runs']"
+							variant="display"
+						/>
+						<text
+							input="period"
+							tone="secondary"
+							value="aiActivityPeriodLabel($period)"
+							variant="label"
+						/>
+						<text
+							input="figures"
+							tone="helper"
+							value="#('{0} of them sub-agents'@en, 'davon {0} Teilagenten'@de).fill($figures['subAgents'])"
+							variant="label"
+						/>
+					</stack>
+				</card>
+				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
+					frame="period-runs"
+				/>
+			</tile>
+			<tile id="tokens"
+				width="half"
+			>
+				<label>
+					<en>Tokens</en>
+					<de>Token</de>
+				</label>
+				<card>
+					<title>
+						<en>Tokens</en>
+						<de>Token</de>
+					</title>
+					<header-content>
+						<theme-icon image="css:bi bi-chevron-right"/>
+					</header-content>
+					<stack gap="compact">
+						<text
+							input="figures"
+							value="$figures['tokensText']"
+							variant="display"
+						/>
+						<text
+							input="period"
+							tone="secondary"
+							value="aiActivityPeriodLabel($period)"
+							variant="label"
+						/>
+						<stack
+							direction="row"
+							gap="default"
+							wrap="true"
+						>
+							<text
+								input="figures"
+								tone="helper"
+								value="#('billable, {0} from the cache'@en, 'abrechenbar, {0} aus dem Cache'@de).fill($figures['cachedTokensText'])"
+								variant="label"
+							/>
+							<text
+								input="figures"
+								tone="helper"
+								value="#('Cost: {0}'@en, 'Kosten: {0}'@de).fill(if(isEmpty($figures['cost']), '-', $figures['cost']))"
+								variant="label"
+							/>
+						</stack>
+						<visible-if
+							expr="!isEmpty($costWarning)"
+							input="costWarning"
+						>
+							<text
+								input="costWarning"
+								tone="warning"
+								variant="label"
+							/>
+						</visible-if>
+					</stack>
+				</card>
+				<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
+					frame="tokens"
+				/>
+			</tile>
+		</dashboard>
+	</panel>
+</view>

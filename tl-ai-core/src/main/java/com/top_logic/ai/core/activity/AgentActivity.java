@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
@@ -162,6 +163,12 @@ class AgentActivity {
 	static List<InteractionRequest> waitingRequests() {
 		return referers(TlAiExecutionFactory.getPENDINGInteractionStateClassifier(),
 			TlAiExecutionFactory.getStateInteractionRequestAttr(), InteractionRequest.class,
+			InteractionRequest::getCreatedAt);
+	}
+
+	/** The questions contained in at least one of the given lists, each once, the oldest first. */
+	static List<InteractionRequest> union(List<InteractionRequest> first, List<InteractionRequest> second) {
+		return sorted(Stream.concat(first.stream(), second.stream()).distinct().toList(),
 			InteractionRequest::getCreatedAt);
 	}
 

@@ -71,6 +71,22 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey CHART_NO_COSTS;
 
 	/**
+	 * Who the chart of costs names for the runs of a session that belongs to no account.
+	 *
+	 * @en No account
+	 * @de Ohne Konto
+	 */
+	public static ResKey CHART_NO_ACCOUNT;
+
+	/**
+	 * Who the chart of costs names for the runs of all accounts the reader may not see.
+	 *
+	 * @en Other accounts
+	 * @de Andere Konten
+	 */
+	public static ResKey CHART_OTHER_ACCOUNTS;
+
+	/**
 	 * What a chart says instead of showing bars when its period has not started yet.
 	 *
 	 * @en The selected period lies in the future.

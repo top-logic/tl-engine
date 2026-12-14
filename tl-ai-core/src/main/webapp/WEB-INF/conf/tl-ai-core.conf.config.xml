@@ -12,6 +12,18 @@
 			</instance>
 		</config>
 		
+		<!-- The look of the transcript of an agent run in the React administration of the agent activity. -->
+		<config service-class="com.top_logic.layout.react.resource.ClientResources">
+			<instance class="com.top_logic.layout.react.resource.ClientResources">
+				<resources>
+					<stylesheet name="tl-ai-transcript-css"
+						layer="tl"
+						requires="tl-design-system-components"
+						resource="/style/tlAiTranscript.css"
+					/>
+				</resources>
+			</instance>
+		</config>
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
 			<instance>
 				<modules>

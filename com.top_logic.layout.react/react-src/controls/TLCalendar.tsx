@@ -203,6 +203,11 @@ interface Ctx {
   place: (id: string, start: number, end: number) => void;
   i18n: Record<string, string>;
   paint: (ev: Ev) => Paint;
+  /**
+   * Reports that a title was committed with Enter: the event the server creates and selects for it takes
+   * the focus, so that the keyboard does not lose its place where the field goes away.
+   */
+  created: () => void;
 }
 
 function fmt(locale: string, options: Intl.DateTimeFormatOptions, ms: number): string {
@@ -590,7 +595,7 @@ const CreateStub: React.FC<{
  * title, discarding it, or leaving it - which commits it if a title is entered. Each ends the slot
  * once: an end reaching a slot already ended, e.g. the blur of the input removed by it, does nothing.
  */
-const usePendingCreate = (send: Ctx['send']) => {
+const usePendingCreate = (send: Ctx['send'], created: Ctx['created']) => {
   const [pending, setPending] = useState<PendingCreate | null>(null);
   // Counts the slots opened: a field is new for each, so that a second "+" gives an empty field.
   const [serial, setSerial] = useState(0);
@@ -616,7 +621,10 @@ const usePendingCreate = (send: Ctx['send']) => {
     },
     [send]
   );
-  const commit = useCallback((title: string) => end(title), [end]);
+  const commit = useCallback((title: string) => {
+    created();
+    end(title);
+  }, [created, end]);
   const discard = useCallback(() => end(null), [end]);
   const leave = useCallback(() => end(titleRef.current.trim() === '' ? null : titleRef.current), [end]);
   const setTitle = useCallback((title: string) => {
@@ -655,7 +663,7 @@ const TimeGrid: React.FC<{
     return all;
   }, [rangeStart, granularity, nonWorkingDays]);
 
-  const create = usePendingCreate(send);
+  const create = usePendingCreate(send, ctx.created);
 
   // The "+": the field for an hour on today if it is shown, else on the first day shown.
   useEffect(() => {
@@ -1130,7 +1138,7 @@ const MonthGrid: React.FC<{
 }> = ({ ctx, rangeStart, anchorMonth, wantNew, onNewDone }) => {
   const { events, locale, nonWorkingDays, send, editable, now, i18n } = ctx;
 
-  const create = usePendingCreate(send);
+  const create = usePendingCreate(send, ctx.created);
   const daysRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -1554,6 +1562,22 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
     });
   };
 
+  // A title committed with Enter: the event the server selects for it takes the focus once the events arrive.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const focusCreated = useRef(false);
+  const created = useCallback(() => {
+    focusCreated.current = true;
+  }, []);
+  useLayoutEffect(() => {
+    if (!focusCreated.current) {
+      return;
+    }
+    focusCreated.current = false;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      rootRef.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')?.focus();
+    }
+  }, [state.events]);
+
   const ctx: Ctx = {
     locale: (state.locale as string) ?? 'en',
     firstDayOfWeek: (state.firstDayOfWeek as number) ?? 0,
@@ -1567,10 +1591,11 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
     place,
     i18n,
     paint: (ev) => paintOf(ev, readableOn),
+    created,
   };
 
   return (
-    <div id={controlId} className={rootClassName(state, 'tl-calendar')}>
+    <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-calendar')}>
       <Toolbar
         title={title}
         granularity={granularity}

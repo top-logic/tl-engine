@@ -2371,6 +2371,11 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await settle();
       expect(sentOf(sent, CMD_CREATE_SLOT))
         .toEqual([[CMD_CREATE_SLOT, { start: at(2, 11), end: at(2, 12), allDay: false, title: 'Neu' }]]);
+
+      // The server creates the event and selects it: the focus goes to it, not to the page.
+      patchState({ events: [...WEEK, event('neu', at(2, 11), at(2, 12), { title: 'Neu', selected: true })] });
+      await settle();
+      expect(document.activeElement).toBe(screen.getByRole('option', { name: /Neu/ }));
     });
 
     it('opens the field on the first day shown at the start of the working day where today is not shown', async () => {

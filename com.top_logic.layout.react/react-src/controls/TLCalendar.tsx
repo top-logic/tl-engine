@@ -1562,20 +1562,30 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
     });
   };
 
-  // A title committed with Enter: the event the server selects for it takes the focus once the events arrive.
+  // A title committed with Enter: the new event takes the focus once the server has selected it. The server sends
+  // the new event first and its selection after it, so the ids known at the commit tell the new event from the one
+  // still selected; a focus the user moves elsewhere in the meantime ends the wait.
   const rootRef = useRef<HTMLDivElement>(null);
-  const focusCreated = useRef(false);
+  const eventsRef = useRef<Ev[]>([]);
+  eventsRef.current = events;
+  const focusCreated = useRef<Set<string> | null>(null);
   const created = useCallback(() => {
-    focusCreated.current = true;
+    focusCreated.current = new Set(eventsRef.current.map((ev) => ev.id));
   }, []);
   useLayoutEffect(() => {
-    if (!focusCreated.current) {
+    const known = focusCreated.current;
+    if (!known) {
       return;
     }
-    focusCreated.current = false;
-    if (document.activeElement === null || document.activeElement === document.body) {
-      rootRef.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')?.focus();
+    if (document.activeElement !== null && document.activeElement !== document.body) {
+      focusCreated.current = null;
+      return;
     }
+    if (!eventsRef.current.some((ev) => ev.selected && !known.has(ev.id))) {
+      return;
+    }
+    focusCreated.current = null;
+    rootRef.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')?.focus();
   }, [state.events]);
 
   const ctx: Ctx = {

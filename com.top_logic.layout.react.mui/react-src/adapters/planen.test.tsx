@@ -2372,7 +2372,12 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(sentOf(sent, CMD_CREATE_SLOT))
         .toEqual([[CMD_CREATE_SLOT, { start: at(2, 11), end: at(2, 12), allDay: false, title: 'Neu' }]]);
 
-      // The server creates the event and selects it: the focus goes to it, not to the page.
+      // The server sends the new event while another one is still selected, and selects the new one after it: the
+      // focus waits for that and goes to the new event, not to the old one or the page.
+      const old = WEEK.map((ev, i) => (i === 0 ? { ...ev, selected: true } : ev));
+      patchState({ events: [...old, event('neu', at(2, 11), at(2, 12), { title: 'Neu' })] });
+      await settle();
+      expect(document.activeElement).toBe(document.body);
       patchState({ events: [...WEEK, event('neu', at(2, 11), at(2, 12), { title: 'Neu', selected: true })] });
       await settle();
       expect(document.activeElement).toBe(screen.getByRole('option', { name: /Neu/ }));

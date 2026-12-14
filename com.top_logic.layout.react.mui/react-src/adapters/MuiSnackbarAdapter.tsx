@@ -22,15 +22,20 @@ const DEFAULT_DURATION_MS = 5000;
 const REASON_TIMEOUT: SnackbarCloseReason = 'timeout';
 
 /**
- * The message: as wide as its text, at most as wide as TLSnackbar's. MUI centers it on a wide screen; its margin is
- * at least the larger of the two safe areas at the sides (the page has `viewport-fit=cover`).
+ * The largest width of the message, the one of TLSnackbar: its margin is at least the larger of the two safe areas at
+ * the sides (the page has `viewport-fit=cover`).
+ */
+const MAX_WIDTH = 'min(40rem, calc(100vw - 32px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))))';
+
+/**
+ * The message: as wide as its text, at most MAX_WIDTH.
  *
  * At most as high as the window, with the distance of SNACKBAR_SX at the top as well: a longer text scrolls between the
  * icon and the close button, below its title, which covers it with the surface of the alert.
  */
 const ALERT_SX: SxProps<Theme> = {
   width: '100%',
-  maxWidth: 'min(40rem, calc(100vw - 32px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))))',
+  maxWidth: MAX_WIDTH,
   boxSizing: 'border-box',
   maxHeight: {
     xs: 'calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))',
@@ -42,6 +47,8 @@ const ALERT_SX: SxProps<Theme> = {
   },
   '& .MuiAlert-message > span': { background: 'inherit' },
   '& .tl-alert__title': { position: 'sticky', top: 0, background: 'inherit' },
+  // MUI emphasizes the text of a filled alert: this is for the title, not for the reasons listed below it.
+  '& .MuiAlert-message ul': { fontWeight: 'fontWeightRegular' },
 };
 
 /**
@@ -49,11 +56,15 @@ const ALERT_SX: SxProps<Theme> = {
  * breakpoint sm 24px at the bottom and centred), counted from the safe areas of the screen, as snackbar.css of the
  * design system does: above the home indicator and beside the notch. Without safe areas env() is 0 and nothing
  * changes.
+ *
+ * Its width from the breakpoint sm is the one of the text: placed at 50%, it would get only half of the window.
  */
 const SNACKBAR_SX: SxProps<Theme> = {
   bottom: { xs: 'calc(8px + env(safe-area-inset-bottom))', sm: 'calc(24px + env(safe-area-inset-bottom))' },
   left: { xs: 'calc(8px + env(safe-area-inset-left))', sm: '50%' },
   right: { xs: 'calc(8px + env(safe-area-inset-right))', sm: 'auto' },
+  width: { sm: 'max-content' },
+  maxWidth: { sm: MAX_WIDTH },
 };
 
 const I18N_KEYS = {

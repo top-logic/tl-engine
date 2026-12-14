@@ -37,6 +37,8 @@ export interface PaneStep {
   title: string
   /** The child control descriptor of the step. */
   control: unknown
+  /** The step's commands for the header - the export of a table -, absent when it has none. */
+  toolbar?: unknown
 }
 
 /** Reads the history of the pane, bottom first. The last step is the one shown. */
@@ -48,12 +50,14 @@ export function readPaneSteps(state: Record<string, unknown>): PaneStep[] {
     if (!entry || typeof entry !== 'object') continue
     const row = entry as Record<string, unknown>
     if (typeof row.id !== 'number' || row.control == null) continue
+    // A tree table is laid out as a table.
     const kind = row.kind === 'chart' || row.kind === 'form' ? row.kind : 'table'
     steps.push({
       id: row.id,
       kind,
       title: typeof row.title === 'string' ? row.title : '',
       control: row.control,
+      ...(row.toolbar != null ? { toolbar: row.toolbar } : {}),
     })
   }
   return steps
@@ -65,7 +69,8 @@ export function readPaneSteps(state: Record<string, unknown>): PaneStep[] {
  *
  * The server keeps a history of steps: a row clicked in a table opens that object's form on top.
  * Every step stays mounted and only the top one is shown, so "back" ({@link CMD_BACK}) shows the
- * step below exactly as it was left. The close button ({@link CMD_CLOSE}) empties the channel. An
+ * step below exactly as it was left. The header offers the commands of the shown step - the export
+ * of a table - beside the close button. The close button ({@link CMD_CLOSE}) empties the channel. An
  * empty history renders nothing.
  */
 export function TLPresentationPane({ controlId }: TLCellProps) {
@@ -93,6 +98,11 @@ export function TLPresentationPane({ controlId }: TLCellProps) {
           <h2 className="tl-chat-presentation__title" title={top.title}>
             {top.title}
           </h2>
+          {top.toolbar != null ? (
+            <div key={top.id} className="tl-chat-presentation__tools">
+              <TLChild control={top.toolbar} />
+            </div>
+          ) : null}
           <Button
             label={i18n['js.presentationPane.close']}
             image={ICON_CLOSE}

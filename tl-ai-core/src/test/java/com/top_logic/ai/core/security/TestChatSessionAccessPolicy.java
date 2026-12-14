@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.security;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -75,6 +76,17 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	/** Every memory the acting user can see. */
 	private static final String ALL_MEMORIES = "all(`tl.ai.execution:UserMemory`)";
 
+	/** The chats of the acting user, as the chat lists of the shipped chat pages ask for them. */
+	private static final String OWN_CHATS =
+		"currentUser().referers(`tl.ai.execution:AgentSession#owner`)"
+			+ ".filter(s -> $s.get(`tl.ai.execution:AgentSession#kind`) == `tl.ai.execution:SessionKind#CHAT`)"
+			+ ".sort((s -> $s.get(`tl.ai.execution:AgentSession#lastUpdated`)).comparator().desc())";
+
+	/** The memories of the acting user, as the memory list of the shipped chat page asks for them. */
+	private static final String OWN_MEMORIES =
+		"currentUser().referers(`tl.ai.execution:UserMemory#owner`)"
+			+ ".sort((m -> $m.get(`tl.ai.execution:UserMemory#createdAt`)).comparator().desc())";
+
 	/** The runs of a session, as the chat list of the demo asks for them. */
 	private static final String EXECUTIONS_OF =
 		"s -> $s.referers(`tl.ai.execution:AgentExecution#session`)";
@@ -92,7 +104,7 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	/** A script function returning the session it was given, as {@code chatStart} returns one. */
 	private static final String RENAME = "s -> aiSessionRename($s, 'renamed')";
 
-	/** The accounts and objects, made once: no test here changes them in a way another one sees. */
+	/** The accounts and objects, made once: no test here leaves them changed for another one. */
 	private static Person owner;
 
 	private static Person stranger;
@@ -106,6 +118,9 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	private static AgentSession foreignSession;
 
 	private static AgentSession ownerlessSession;
+
+	/** A session of the {@link #owner} that is no chat. */
+	private static AgentSession ownedBackgroundSession;
 
 	private static AgentExecution ownedExecution;
 
@@ -143,6 +158,7 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		ownedSession = store.createSession(SessionKind.CHAT, owner, "owned");
 		foreignSession = store.createSession(SessionKind.CHAT, stranger, "foreign");
 		ownerlessSession = store.createSession(SessionKind.BACKGROUND, null, "background");
+		ownedBackgroundSession = store.createSession(SessionKind.BACKGROUND, owner, "owned background");
 		store.setSubject(ownedSession, subject);
 		store.setSubject(foreignSession, subject);
 		store.setSubject(ownerlessSession, subject);
@@ -248,6 +264,48 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	}
 
 	/**
+	 * Navigating back from the own account finds the account's own chats, and neither a session of
+	 * its own that is no chat nor the chat of another account.
+	 */
+	public void testAccountFindsOwnChatsThroughReferers() {
+		assertFalse("The rights decide, not the administrator.", owner.isAdmin());
+		assertTrue(asSet(evalAs(owner, ALL_SESSIONS)).contains(ownedBackgroundSession));
+
+		assertEquals(List.of(ownedSession), asList(evalAs(owner, OWN_CHATS)));
+		assertEquals(List.of(foreignSession), asList(evalAs(stranger, OWN_CHATS)));
+	}
+
+	/** Navigating back from the own account finds the account's own memories only. */
+	public void testAccountFindsOwnMemoriesThroughReferers() {
+		assertFalse("The rights decide, not the administrator.", owner.isAdmin());
+
+		assertEquals(List.of(ownedMemory), asList(evalAs(owner, OWN_MEMORIES)));
+		assertEquals(List.of(foreignMemory), asList(evalAs(stranger, OWN_MEMORIES)));
+	}
+
+	/**
+	 * A chat and a memory are found as soon as they are created, and no longer once they are
+	 * deleted.
+	 */
+	public void testReferersFollowCreationAndDeletion() {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		assertEquals(Set.of(ownedSession), asSet(evalAs(owner, OWN_CHATS)));
+		assertEquals(Set.of(ownedMemory), asSet(evalAs(owner, OWN_MEMORIES)));
+
+		AgentSession chat = store.createSession(SessionKind.CHAT, owner, "another chat");
+		UserMemory memory = store.createMemory(owner, MemoryKind.FACT, "another memory", null);
+		HistoryUtils.updateSessionRevision();
+		assertEquals(Set.of(ownedSession, chat), asSet(evalAs(owner, OWN_CHATS)));
+		assertEquals(Set.of(ownedMemory, memory), asSet(evalAs(owner, OWN_MEMORIES)));
+
+		store.deleteSession(chat);
+		store.deleteMemory(memory);
+		HistoryUtils.updateSessionRevision();
+		assertEquals(Set.of(ownedSession), asSet(evalAs(owner, OWN_CHATS)));
+		assertEquals(Set.of(ownedMemory), asSet(evalAs(owner, OWN_MEMORIES)));
+	}
+
+	/**
 	 * The owner may edit their session and their memory, which renaming and deleting them need, and
 	 * nobody else may read or edit them.
 	 */
@@ -300,6 +358,10 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	private static Object evalAs(Person account, String script, Object... args) {
 		return TLContextManager.<Object, RuntimeException, RuntimeException> inPersonContext(account,
 			() -> TLScriptExecutor.compile(script).executeWith(Args.some(args)));
+	}
+
+	private static List<Object> asList(Object value) {
+		return new ArrayList<>((Collection<?>) value);
 	}
 
 	private static Set<Object> asSet(Object value) {

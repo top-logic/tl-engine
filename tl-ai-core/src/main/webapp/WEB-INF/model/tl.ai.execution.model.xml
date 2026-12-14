@@ -197,6 +197,18 @@
 						navigate="true"
 						type="tl.ai.screenshots:Screenshot"
 					/>
+					<!--
+						The documents an agent created for the user in the runs of this conversation.
+						A part of the session: deleting the session deletes them.
+					-->
+					<reference name="documents"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						navigate="true"
+						ordered="true"
+						type="tl.ai.execution:GeneratedDocument"
+					/>
 					<!-- How many runs the session has, sub-agents included. -->
 					<property name="runCount"
 						type="tl.core:Integer"
@@ -273,18 +285,6 @@
 							</storage-algorithm>
 						</annotations>
 					</property>
-					<!--
-						The documents an agent created for the user in the runs of this conversation.
-						A part of the session: deleting the session deletes them.
-					-->
-					<reference name="documents"
-						composite="true"
-						kind="forwards"
-						multiple="true"
-						navigate="true"
-						ordered="true"
-						type="tl.ai.execution:GeneratedDocument"
-					/>
 				</attributes>
 			</class>
 

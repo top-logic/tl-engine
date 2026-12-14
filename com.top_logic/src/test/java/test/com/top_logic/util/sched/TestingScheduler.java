@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.AssertionFailedError;
 import junit.framework.Test;
@@ -63,6 +64,8 @@ public class TestingScheduler extends Scheduler {
 	private volatile CyclicBarrier _endWaitBarrier;
 
 	private final CountDownLatch _threadInitialized = new CountDownLatch(1);
+
+	private final AtomicReference<Runnable> _beforeStartTasksHook = new AtomicReference<>();
 
 	public TestingScheduler(InstantiationContext context, TestingScheduler.TestingSchedulerConfig config) {
     	super(context, config);
@@ -180,6 +183,23 @@ public class TestingScheduler extends Scheduler {
 		CyclicBarrier endWaitBarrier = _endWaitBarrier;
 		if (endWaitBarrier != null) {
 			TestScheduler.waitOnBarrier(endWaitBarrier);
+		}
+	}
+
+	/**
+	 * Sets code that the dispatch thread runs once in its next round, after it has updated its
+	 * session revision and before it looks for the tasks to start.
+	 */
+	public void setBeforeStartTasksHook(Runnable hook) {
+		_beforeStartTasksHook.set(hook);
+	}
+
+	@Override
+	protected void checkRunning() {
+		super.checkRunning();
+		Runnable hook = _beforeStartTasksHook.getAndSet(null);
+		if (hook != null) {
+			hook.run();
 		}
 	}
 

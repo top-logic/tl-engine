@@ -357,6 +357,13 @@ message PendingInteractionDto {
 	string toolMode;
 
 	/**
+	 * For an approval, what the call changes, in the language of the user who was asked and naming
+	 * objects by their labels. Empty when the tool's commit message is the same for every call, when the
+	 * run that asked is no longer waiting, or for a question.
+	 */
+	string summary;
+
+	/**
 	 * For a question of type "choice", whether it takes more than one answer, so a rebuilt card
 	 * offers the checkboxes the live one offered rather than silently asking a different question.
 	 * Read off the run that is still waiting; never <code>true</code> for an approval.
@@ -636,6 +643,17 @@ message RunStartedEvent {
 
 	/** Model context window in tokens. */
 	int contextWindow;
+
+	/**
+	 * What the user said in the message the run answers; empty for a run no message of the user
+	 * started (a lead woken by its subagents).
+	 *
+	 * <p>
+	 * The window a message was sent from shows it already. Another window showing the conversation
+	 * learns of it only here, and shows it before the answer.
+	 * </p>
+	 */
+	string userText;
 }
 
 /** SSE event for run completed. */
@@ -807,6 +825,12 @@ message ApprovalRequiredEvent {
 	 * </p>
 	 */
 	string toolMode;
+
+	/**
+	 * What the call changes, in the user's language and naming objects by their labels, which a UI
+	 * shows in place of {@link #argsJson}. Empty when the tool's commit message is the same for every call.
+	 */
+	string summary;
 }
 
 /** SSE event for approval resolved. */

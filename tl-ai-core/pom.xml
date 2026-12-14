@@ -78,12 +78,7 @@
       <artifactId>tl-layout-wysiwyg-core</artifactId>
     </dependency>
 
-    <dependency>
-      <groupId>com.vladsch.flexmark</groupId>
-      <artifactId>flexmark-html2md-converter</artifactId>
-    </dependency>
-
-    <!-- HTML parsing / text extraction for web_fetch -->
+    <!-- HTML parsing / text extraction for web_fetch, HTML to Markdown, sanitizing model output -->
     <dependency>
       <groupId>org.jsoup</groupId>
       <artifactId>jsoup</artifactId>
@@ -140,6 +135,17 @@
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
+
+    <!--
+      The presentation functions the skill tl-design-script-document describes: its examples are
+      evaluated by a test, so the reference cannot drift from the functions. Test scope only;
+      tl-presentation does not depend on this module.
+    -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-presentation</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
@@ -168,7 +174,7 @@
               <goal>generate-java</goal>
             </goals>
             <configuration>
-              <modules>tl.ai.core,tl.ai.htmlpages,tl.ai.execution,tl.ai.screenshots</modules>
+              <modules>tl.ai.core,tl.ai.execution,tl.ai.screenshots</modules>
             </configuration>
           </execution>
         </executions>

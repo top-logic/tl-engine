@@ -21,6 +21,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.customization.AnnotationCustomizations;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.NamedSecretSource;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -81,7 +82,7 @@ import com.top_logic.tool.boundsec.HandlerResult;
  *
  * <p>
  * The command is disabled, with the reason as tooltip, while no name is entered or while the
- * {@link SecretStoreService} {@link SecretStoreService#canStore(String) cannot store} a secret with
+ * {@link SecretStoreService} {@link SecretStoreService#canStore(String, SecretPhase) cannot store} a secret with
  * the name, e.g. because the installation has no writable store or an override of the service
  * delivers the secret.
  * </p>
@@ -196,7 +197,7 @@ public class TokenEditor implements Editor {
 		DisplayDimension height = DisplayDimension.dim(250, DisplayUnit.PIXEL);
 		return new DisplayTokenDialog(I18NConstants.UPDATE_TOKEN_DIALOG_TITLE, width, height,
 			I18NConstants.STORE_TOKEN_DIALOG_MESSAGE__NAME.fill(name),
-			token -> SecretStoreService.storeSecret(name, token));
+			token -> SecretStoreService.storeSecret(name, token, SecretPhase.RUNTIME));
 	}
 
 	private static String secretName(FormField nameField) {
@@ -213,7 +214,7 @@ public class TokenEditor implements Editor {
 		if (StringServices.isEmpty(name)) {
 			return I18NConstants.TOKEN_NAME_MISSING;
 		}
-		return SecretStoreService.storeSecretProblem(name);
+		return SecretStoreService.storeSecretProblem(name, SecretPhase.RUNTIME);
 	}
 
 	/**

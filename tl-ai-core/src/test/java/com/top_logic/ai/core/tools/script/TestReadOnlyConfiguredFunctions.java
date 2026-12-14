@@ -25,6 +25,7 @@ import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
 import com.top_logic.model.search.configured.ScriptConfiguration;
 import com.top_logic.model.search.configured.ScriptParameter;
 import com.top_logic.model.search.expr.config.ExprFormat;
+import com.top_logic.model.search.readonly.SideEffects;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.util.model.ModelService;
 

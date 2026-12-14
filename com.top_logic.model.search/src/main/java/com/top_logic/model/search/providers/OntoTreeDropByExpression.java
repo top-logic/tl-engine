@@ -106,9 +106,8 @@ public class OntoTreeDropByExpression extends TreeDropTargetByExpression {
 	@Override
 	protected TreeDropAction record(TreeDropEvent event) {
 		TreeData table = event.getTarget();
-		Object dragSource = event.getSource();
 		TLTreeNode<?> dropPosition = getDropPositionNode(event);
-		return TreeDropAction.create(table, dragSource, dropPosition, event.getDragDataName());
+		return TreeDropAction.create(table, event.getDndData(), dropPosition);
 	}
 
 }

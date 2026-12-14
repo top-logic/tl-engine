@@ -2,7 +2,7 @@ import { React, useTLState, useTLCommand, useI18N, TLChild, FillBarrier, rootCla
 import type { ActivationAction } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
-const { useCallback, useEffect, useMemo, useRef, useState } = React;
+const { useCallback, useLayoutEffect, useMemo, useRef, useState } = React;
 
 const I18N_KEYS = {
   'js.dashboard.hideTile': 'Hide tile',
@@ -186,14 +186,16 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
   const { value: tiles, edit: editTiles } = usePendingValue(shownTiles);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const [cols, setCols] = useState<number>(1);
+  // Unknown until the dashboard is measured. No tile is rendered before, so that its content is laid out once, for
+  // the size it is shown in.
+  const [cols, setCols] = useState<number | null>(null);
   const editMode = state.editMode === true;
 
   // The space between the tiles is the design system's, read where the grid is drawn.
   const gap = useTokenPx(containerRef, '--tl-space-md', GAP_FALLBACK_PX);
 
-  // Recompute column count on resize.
-  useEffect(() => {
+  // Compute the column count before the first paint, and again on resize.
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const fontPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -205,7 +207,7 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
     return () => ro.disconnect();
   }, [minColWidth]);
 
-  const placements = useMemo(() => computeLayout(tiles, cols), [tiles, cols]);
+  const placements = useMemo(() => (cols === null ? [] : computeLayout(tiles, cols)), [tiles, cols]);
   const placementById = useMemo(() => {
     const m: Record<string, Placement> = {};
     for (const p of placements) m[p.id] = p;
@@ -258,7 +260,7 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
   // Columns, row height and gap are data of the packing; the design system has no form for them.
   const gridStyle: React.CSSProperties = {
     display: 'grid',
-    gridTemplateColumns: `repeat(${cols}, 1fr)`,
+    gridTemplateColumns: `repeat(${cols ?? 1}, 1fr)`,
     gridAutoRows: rowHeight,
     gap: `${gap}px`,
   };

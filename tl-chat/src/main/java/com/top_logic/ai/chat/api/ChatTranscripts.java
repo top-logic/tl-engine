@@ -7,6 +7,7 @@ package com.top_logic.ai.chat.api;
 
 import java.io.IOException;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -47,6 +48,7 @@ import com.top_logic.ai.core.scripting.Converters;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.InterruptedTranscript;
 import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
 import com.top_logic.ai.core.session.persist.messages.PersistedPart;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
@@ -104,7 +106,18 @@ public final class ChatTranscripts {
 	 * checkpoint: the run's start and every wait for a person (#598). A second tab, a reloaded page and
 	 * a new login all load the conversation from what is persisted, and were then shown a transcript
 	 * that ended before what they were looking at (issue #512). The live log of the window's own
-	 * conversation comes second, the recorded runs last.
+	 * conversation comes second - brought up to date first when a run of another window changed the
+	 * chat meanwhile
+	 * ({@link com.top_logic.ai.chat.layout.ChatSessionManager#markChangedElsewhere(String)}) - the
+	 * recorded runs
+	 * last.
+	 * </p>
+	 *
+	 * <p>
+	 * While no run of the chat is running, an approval the transcript shows as waiting waits for
+	 * nobody - a run that ended without its answer, a copy that was not brought up to date. It is
+	 * answered as {@link com.top_logic.ai.core.session.Part.ApprovalDecision#INTERRUPTED}, so that no
+	 * window offers a card whose answer reaches no run.
 	 * </p>
 	 *
 	 * <p>
@@ -134,6 +147,14 @@ public final class ChatTranscripts {
 			.setTitle(ChatHistoryService.getTitle(session))
 			.setFeatures(featuresDto(backend));
 		boolean open = tracker != null && sessionId.equals(tracker.getActiveSessionId());
+		boolean ownRun = open && tracker.hasActiveProcessingStateFor(sessionId);
+		if (open && !ownRun) {
+			// A run of another window may have ended since the window opened the chat; its copy is
+			// then read afresh, or the window would show the chat without that run's turn. Not while
+			// this window's own run works: reading afresh would replace the copy that run writes
+			// into. The mark stays, and the next read after the run takes it.
+			tracker.adoptActiveSessionId(sessionId, person);
+		}
 
 		ChatProcessor.AIProcessingState running = RunStateFrame.runInFlight(sessionId);
 		String messagesJson = null;
@@ -157,6 +178,9 @@ public final class ChatTranscripts {
 		if (messagesJson != null && !messagesJson.isEmpty()) {
 			PersistedConversationV2 conv = PersistedConversationV2.readPersistedConversationV2(
 				new JsonReader(new StringR(messagesJson)));
+			if (running == null && !ownRun) {
+				InterruptedTranscript.endOpenApprovals(conv.getTurns(), Instant.now());
+			}
 			appendStreamedText(conv, running, response);
 			for (PersistedTurn turn : conv.getTurns()) {
 				computeContentHtml(turn);

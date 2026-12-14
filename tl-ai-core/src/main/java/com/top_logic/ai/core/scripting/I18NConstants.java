@@ -107,6 +107,23 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_MEMORY_WRITE_DENIED;
 
 	/**
+	 * A document function was given something that is not a document an agent wrote.
+	 *
+	 * @en This is not a document of a conversation.
+	 * @de Das ist kein Dokument eines Gesprächs.
+	 */
+	public static ResKey ERROR_NOT_A_DOCUMENT;
+
+	/**
+	 * The acting account has no right to write the document (operation Write on the document in
+	 * the model-based security).
+	 *
+	 * @en You may not change this document.
+	 * @de Sie dürfen dieses Dokument nicht ändern.
+	 */
+	public static ResKey ERROR_DOCUMENT_WRITE_DENIED;
+
+	/**
 	 * A non-administrator asked to clear a model health mark.
 	 *
 	 * @en Only an administrator can reset the health of a model.

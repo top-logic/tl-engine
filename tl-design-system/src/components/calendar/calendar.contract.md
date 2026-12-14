@@ -11,12 +11,12 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 | `granularity` | `DAY` \| `WORK_WEEK` \| `WEEK` \| `MONTH` \| `YEAR` | Die Ansicht; die gewählte trägt in der Ansichtswahl `aria-checked="true"`. |
 | `title` | string | Der Titel des Zeitraums in `tl-calendar__title`. |
 | `rangeStart`, `rangeEnd`, `anchor` | number | Der gezeigte Zeitraum und sein Bezugstag (ms). |
-| `now` | number | Jetzt (ms): heute und die Jetzt-Linie. |
+| `now` | number | Jetzt (ms): heute, Tag des Monats und Mini-Monats. Die Jetzt-Linie, der Beginn des Anlegen-Felds und die Rollmarke des Zeitrasters lesen die Uhr des Clients, denn `now` veraltet zwischen zwei Zuständen. |
 | `firstDayOfWeek` | number | Erster Wochentag (0 = Sonntag). |
 | `dayStartHour`, `dayEndHour` | number | Die Arbeitszeit (`tl-calendar__work`). |
 | `nonWorkingDays` | Liste | Arbeitsfreie Wochentage: `data-tl-state~="nonworking"`. |
 | `locale` | string | Sprache für Datum, Uhrzeit und die Namen der Tage. |
-| `editable` | boolean | Termine lassen sich anlegen, verschieben und in der Länge ändern (Zeiger). |
+| `editable` | boolean | Termine lassen sich anlegen (Zeiger, „+“), verschieben und in der Länge ändern (Zeiger); ohne sie fehlt das „+“. |
 | `events[]` | Liste | je Termin `id`, `start`, `end`, `allDay`, `title`, `tooltip`, `category`, `color`, `selected`, `movable`, `resizable`. |
 
 ## Aktionen
@@ -28,7 +28,7 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 | `selectEvent` | Klick auf einen Termin; Enter oder Leertaste am fokussierten Termin |
 | `goto` | Tageskopf, Tageszahl im Monat, „+n weitere“, Tag des Mini-Monats (`DAY`); Titel des Mini-Monats (`MONTH`) |
 | `moveEvent`, `resizeEvent` | Ziehen eines Termins bzw. seines Griffs (nur Zeiger) |
-| `createSlot` | Enter im Feld des Platzhalters nach Ziehen über freie Zeit oder Klick auf einen Tag (nur Zeiger); ebenso ein Druck daneben, wenn ein Titel eingegeben ist (ohne Titel verschwindet der Platzhalter). Ein Druck auf den Platzhalter selbst behält ihn und den Fokus im Feld (23.10.) |
+| `createSlot` | Enter im Feld des Platzhalters nach Ziehen über freie Zeit, Klick auf einen Tag (Zeiger) oder „+“ in der Leiste (auch Tastatur); ebenso ein Druck daneben, wenn ein Titel eingegeben ist (ohne Titel verschwindet der Platzhalter). Ein Druck auf den Platzhalter selbst behält ihn und den Fokus im Feld (23.10.) |
 
 ## Tastatur
 
@@ -41,15 +41,18 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 | `Enter` an einem Tag | öffnet ihn (`goto`) |
 | Pfeiltasten in der Ansichtswahl | wie `tl-segmented` (`choice.contract.md`) |
 | `Enter` im Anlegen-Feld | legt den Termin an (`createSlot`) |
+| `Enter`, Leertaste am „+“ | öffnet das Anlegen-Feld für eine Stunde: heute, wo es gezeigt ist (nächste volle Stunde, spätestens 23:00), sonst am ersten gezeigten Tag ab `dayStartHour`; im Monat in der Tageszelle (heute, sonst der Erste), im Jahr erst `goto` in den Monat (`MONTH`); ein offenes Feld mit Titel wird dabei angelegt |
 | `Escape` im Anlegen-Feld | verwirft nur den Platzhalter, über `useStandaloneKeyboardScope` (der Dispatcher); ein umgebendes Fenster bleibt offen |
 
-Verschieben, Länge ändern und Anlegen sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §1).
+Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §1); Anlegen geht auch über das „+“.
+
+**Rollen.** Das Zeitraster rollt beim Öffnen, beim Wechsel der Ansicht und nach „Heute“ auf die Jetzt-Linie (ein Drittel der Höhe von oben), wo heute gezeigt ist, sonst auf den Beginn der Arbeitszeit oder den frühesten Termin, wenn der früher liegt; Blättern rollt nie. Das „+“ rollt auf seine Stunde, wenn sie außer Sicht ist.
 
 ## Semantik
 
 | Element | Rolle und Attribute |
 |---|---|
-| Leiste | `tl-toolbar` mit `tl-calendar__toolbar`, `role="toolbar"`, Name `js.calendar.toolbar`; Heute, zurück, vor als Part `Button` (`toolbar.contract.md`) |
+| Leiste | `tl-toolbar` mit `tl-calendar__toolbar`, `role="toolbar"`, Name `js.calendar.toolbar`; Heute, zurück, vor als Part `Button` (`toolbar.contract.md`); nach der Ansichtswahl in einer eigenen Gruppe „+“ (`js.calendar.newEvent`, nur `editable`) |
 | Ansichtswahl | `tl-segmented` mit `role="radiogroup"`, Name `js.calendar.view`; je Ansicht `tl-segmented__segment` mit `aria-checked` |
 | Termin-Liste | `role="listbox"`, Name `js.calendar.events`; eine je Raster: `tl-calendar__events` in Ganztagszeile und Zeitraster, `tl-calendar__layer` im Monat. Sie enthält nur Termine — keine Tagesknöpfe, kein „+n weitere“, kein Anlegen-Feld |
 | Tage des Monats | `tl-calendar__days` mit `role="group"`, Name: Monat und Jahr (Intl, `locale`) |
@@ -165,7 +168,9 @@ außerhalb des Pakets.
 | Stapel | `--tl-layer-raised` für Jetzt-Linie, gewählten, fokussierten Termin und Vorschau; sonst Quellreihenfolge in der Spalte: `tl-calendar__work`, `tl-calendar__hour-line`, Termine |
 
 Den Fokusring liefert `base.css`. Was in einem schneidenden Behälter bündig liegt — Tageskopf, Tageszahl, Termin,
-Chip, „+n weitere“, Anlegen-Feld — trägt ihn innen (`outline-offset` −`--tl-focus-offset`).
+Chip, „+n weitere“, Anlegen-Feld — trägt ihn innen (`outline-offset` −`--tl-focus-offset`). Ausnahme (U96): der Termin
+(`tl-calendar__event`) zeichnet ihn in der Schriftfarbe der Fläche (`outline-color: currentColor`), wie den Auswahlring,
+sonst verschwände er auf der Marke.
 
 ## Konformität
 

@@ -24,7 +24,8 @@ const { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } = R
  * The days of the month and of a mini month are one tab stop each, the arrows move from day to day
  * and from week to week. In the month the events lie in a layer of their own over the days, so that
  * the list box holds nothing but events.
- * Moving, resizing and creating events is done with the pointer.
+ * Moving and resizing events is done with the pointer; a new event is also opened by the "+" after the view choice
+ * (one hour, today at the next full hour). The time grid opens, changes view and answers "Today" by rolling to now.
  */
 
 const I18N_KEYS = {

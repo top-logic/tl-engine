@@ -121,6 +121,17 @@ test('tl-snackbar: schwebt unten mittig auf der Toast-Ebene, Schatten drag, stei
   assert.match(decl('snackbar', '.tl-snackbar .tl-alert__message'), /white-space:\s*normal/);
 });
 
+test('tl-snackbar: nie höher als das Fenster, der Text rollt unter dem stehenden Titel', () => {
+  const s = decl('snackbar', '.tl-snackbar');
+  assert.match(s, /max-height:\s*calc\(var\(--tl-size-viewport-height\) - 2 \* var\(--tl-space-md\)\s*- env\(safe-area-inset-top\) - env\(safe-area-inset-bottom\)\)/);
+  assert.match(s, /grid-template-rows:\s*minmax\(0, 1fr\)/);
+  const message = decl('snackbar', '.tl-snackbar .tl-alert__message');
+  assert.match(message, /min-height:\s*0/);
+  assert.match(message, /overflow-y:\s*auto/);
+  assert.match(decl('snackbar', '.tl-snackbar .tl-alert__title'), /position:\s*sticky;\s*top:\s*0/);
+  assert.match(decl('snackbar', '.tl-snackbar :is(.tl-alert__body, .tl-alert__message, .tl-alert__title)'), /background:\s*inherit/);
+});
+
 test('tl-notice-bar: Balken ohne Ecke, Linie nur unten und am Anfang, klickbar zeigt den Zeiger', () => {
   const n = decl('notice-bar', '.tl-notice-bar');
   assert.match(n, /border-radius:\s*0/);

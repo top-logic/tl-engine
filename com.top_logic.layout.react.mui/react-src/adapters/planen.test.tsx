@@ -2354,6 +2354,36 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       return document.querySelector<HTMLTextAreaElement>('.tl-calendar__create')!;
     }
 
+    it('gives the focus to the "+n more" of the day where the month has no row for the new event', async () => {
+      // A month of two rows a week: 76 px of overlay, rows of 24 px with gaps of 4 px under a head of 24 px.
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+        configurable: true,
+        get(this: HTMLElement) { return this.classList.contains('tl-calendar__overlay') ? 76 : 0; },
+      });
+      const computed = window.getComputedStyle.bind(window);
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el.classList?.contains('tl-calendar__overlay')
+        ? { gridAutoRows: '24px', rowGap: '4px', paddingBlockStart: '24px' } as CSSStyleDeclaration
+        : computed(el, pseudo)));
+      try {
+        clock(oct(14, 8));
+        const busy = [9, 10].map((hour) => event('busy' + hour, oct(14, hour), oct(14, hour) + 30 * 60000, { title: 'Termin ' + hour }));
+        mountAdapter(TLCalendar, month({ events: busy }));
+        await settle();
+
+        await userEvent.click(plus());
+        await settle();
+        await userEvent.keyboard('Neu{Enter}');
+        await settle();
+        patchState({ events: [...busy, event('neu', oct(14, 12), oct(14, 13), { title: 'Neu', selected: true })] });
+        await settle();
+
+        expect(screen.queryByRole('option', { name: /Neu/ })).toBeNull();
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: '+2 js.calendar.more, Mittwoch, 14. Oktober 2026' }));
+      } finally {
+        delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+      }
+    });
+
     it('opens the field for the next full hour on today in the week, with the focus in it', async () => {
       clock(at(2, 10, 20));
       const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK));

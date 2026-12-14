@@ -21,6 +21,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ToolbarControl;
 import com.top_logic.layout.react.control.layout.ReactMaximizeRootControl;
@@ -34,6 +35,7 @@ import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.util.Resources;
 
 /**
@@ -50,6 +52,12 @@ import com.top_logic.util.Resources;
  * {@link ReactMaximizeRootControl} an enclosing element puts into the {@link ViewContext#getScope(Class)
  * scope} of its content: the {@code <app-shell>} around its content, a {@code <sidebar>} around the
  * content of its items. The nearest root wins.
+ * </p>
+ *
+ * <p>
+ * With {@link Config#getDetachable()}, the panel opens in a browser window of its own, see
+ * {@link PanelDetachment}. Only a panel within an {@code <app-shell>} offers it, whose app bar lists
+ * the {@link DetachedPanels detached panels}.
  * </p>
  *
  * <p>
@@ -95,6 +103,9 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 
 		/** Configuration name for {@link #getMaximizable()}. */
 		String MAXIMIZABLE = "maximizable";
+
+		/** Configuration name for {@link #getDetachable()}. */
+		String DETACHABLE = "detachable";
 
 		/**
 		 * The panel title displayed in the toolbar header.
@@ -221,6 +232,35 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		boolean getMaximizable();
 
 		/**
+		 * Whether the panel offers to open in a browser window of its own.
+		 *
+		 * <p>
+		 * Detached, the panel shows its content in a window of its own, e.g. on a second screen, and
+		 * leaves its place in the main window, so that the content around it gets its room: in a
+		 * pane of a split panel the pane disappears and the other panes share the room, a split
+		 * panel whose panels are all detached disappears as a whole, and elsewhere the content after
+		 * the panel moves up. The window brings the panel back with a button of its own, and so does
+		 * closing it; the app bar lists the detached panels while there are any.
+		 * </p>
+		 *
+		 * <p>
+		 * The panel in the window reads and writes the channels of the view it was taken from, so a
+		 * selection made in the main window shows in the window, and the other way around. Its
+		 * content is built anew when it moves: what lives in channels stays, what lives only in the
+		 * content - its scroll position, the edit mode of a form not bound to a channel - starts
+		 * over. A panel holding unsaved changes asks to save or discard them before it moves;
+		 * closing its window discards them.
+		 * </p>
+		 *
+		 * <p>
+		 * Only a panel within an {@code <app-shell>} offers it, and not on a small screen. A detached
+		 * panel is never stored; a newly built view (new tab, new login) shows all panels in place.
+		 * </p>
+		 */
+		@Name(DETACHABLE)
+		boolean getDetachable();
+
+		/**
 		 * Whether the panel body is inset from the panel border.
 		 *
 		 * <p>
@@ -251,6 +291,8 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 
 	private final boolean _maximizable;
 
+	private final boolean _detachable;
+
 	/**
 	 * Creates a new {@link PanelElement} from configuration.
 	 */
@@ -268,6 +310,7 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		_insetOptions = config;
 		_minimizable = config.getMinimizable();
 		_maximizable = config.getMaximizable();
+		_detachable = config.getDetachable();
 	}
 
 	@Override
@@ -287,6 +330,33 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		return result;
 	}
 
+	/**
+	 * Gives a {@link Config#getDetachable() detachable} panel a scope telling its chrome where it
+	 * is built - in its place, or in a window of its own - and a dirty-tracked scope of its own,
+	 * so that it knows whether it holds unsaved changes before it moves.
+	 */
+	@Override
+	public IReactControl createControl(ViewContext context) {
+		if (!_detachable) {
+			return super.createControl(context);
+		}
+		PanelDetachment shownIn = context.getScope(PanelDetachment.class);
+		if (shownIn != null && shownIn.getElement() != this) {
+			shownIn = null;
+		}
+		DetachedPanels panels = context.getScope(DetachedPanels.class);
+		if (shownIn == null && panels == null) {
+			// Neither in a window of its own, nor in a place where it could leave for one.
+			return super.createControl(context);
+		}
+		ViewContext panelContext = context
+			.withScope(DetachSite.class, new DetachSite(this, context, panels, shownIn))
+			// A panel of the same element in the content of the panel is not the one in the window.
+			.withScope(PanelDetachment.class, null);
+		panelContext.setDirtyChannel(new DirtyChannel(context.getDirtyChannel()));
+		return super.createControl(panelContext);
+	}
+
 	@Override
 	protected ToolbarControl createChromeControl(ViewContext context, ReactControl content,
 			ReactToolbarControl toolbar, ReactToolbarControl buttonBar) {
@@ -297,6 +367,20 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 			_minimizable, maximizeRoot != null, false);
 		panel.setMaximizeRoot(maximizeRoot);
 		panel.setFill(_fill);
+		DetachSite site = context.getScope(DetachSite.class);
+		if (site != null && site.element() == this) {
+			if (site.shownIn() != null) {
+				// In a window of its own, the panel fills it and offers to go back.
+				PanelDetachment detachment = site.shownIn();
+				panel.setFill(Boolean.TRUE);
+				panel.setDockHandler(detachment::dock);
+				detachment.windowPanelBuilt(context.getDirtyChannel());
+			} else {
+				new PanelDetachment(this, site.origin(), site.panels(), panel, title,
+					() -> InsetOptions.insetIfRequested(context, _insetOptions, createContent(context)),
+					context.getDirtyChannel());
+			}
+		}
 		panel.setHoverActions(_hoverActions);
 		panel.setAppearance(_appearance);
 		panel.setWidth(_width);
@@ -320,5 +404,22 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		}
 		return new ReactStackControl(context, StackDirection.ROW, StackGap.COMPACT, StackAlign.CENTER, false,
 			controls);
+	}
+
+	/**
+	 * Where a {@link Config#getDetachable() detachable} panel is built.
+	 *
+	 * @param element
+	 *        The panel element the site is meant for; a panel in its content ignores it.
+	 * @param origin
+	 *        The context the panel is built in.
+	 * @param panels
+	 *        The detached panels of the application shell, {@code null} in a window of its own.
+	 * @param shownIn
+	 *        The detachment whose window the panel is built in, {@code null} in its place.
+	 */
+	private record DetachSite(PanelElement element, ViewContext origin, DetachedPanels panels,
+			PanelDetachment shownIn) {
+		// Pure data.
 	}
 }

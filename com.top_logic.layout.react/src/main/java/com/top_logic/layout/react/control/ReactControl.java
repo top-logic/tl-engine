@@ -92,7 +92,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	public static final String DIAGNOSTICS = "diagnostics";
 
-	/** Result of {@link #withoutControls(Object)} for a value with nothing left. */
+	/** Result of {@link #projected(Object)} for a value with nothing left. */
 	private static final Object NO_VALUE = new Object();
 
 	private static final ConcurrentHashMap<Class<?>, ReactCommandMap> COMMAND_MAPS = new ConcurrentHashMap<>();
@@ -634,8 +634,8 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 					return;
 				}
 				// Child controls are projected as separate addressable nodes; the rest of the
-				// value stays.
-				Object scalar = withoutControls(value);
+				// value stays, without the objects the user may not see.
+				Object scalar = projected(value);
 				if (scalar == NO_VALUE) {
 					return;
 				}
@@ -901,8 +901,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	}
 
 	/**
-	 * The given state value without the child controls it holds, for the
-	 * {@link #scriptingScalarState() headless projection}.
+	 * The given state value as the {@link #scriptingScalarState() headless projection} shows it:
+	 * without the child controls it holds, and with the {@link #visible(Object) placeholder} in place
+	 * of each object the current user may not discover.
 	 *
 	 * <p>
 	 * A control is left out of the map or list holding it, at any depth, and the rest of that map or
@@ -910,20 +911,20 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * itself.
 	 * </p>
 	 *
-	 * @return The value itself where it holds no control, a copy without the controls otherwise;
+	 * @return The value itself where it holds neither, a copy otherwise;
 	 *         {@link #NO_VALUE} for a value with nothing left.
 	 */
-	private static Object withoutControls(Object value) {
+	private static Object projected(Object value) {
 		if (value instanceof ReactControl) {
 			return NO_VALUE;
 		}
 		if (value instanceof Map<?, ?> map) {
-			if (!containsControl(map)) {
+			if (!isProjectedDifferently(map)) {
 				return map;
 			}
 			Map<Object, Object> result = new LinkedHashMap<>();
 			for (Map.Entry<?, ?> entry : map.entrySet()) {
-				Object element = withoutControls(entry.getValue());
+				Object element = projected(entry.getValue());
 				if (element != NO_VALUE) {
 					result.put(entry.getKey(), element);
 				}
@@ -931,28 +932,39 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			return result.isEmpty() ? NO_VALUE : result;
 		}
 		if (value instanceof Iterable<?> elements) {
-			if (!containsControl(elements)) {
+			if (!isProjectedDifferently(elements)) {
 				return elements;
 			}
 			List<Object> result = new ArrayList<>();
 			for (Object element : elements) {
-				Object scalar = withoutControls(element);
+				Object scalar = projected(element);
 				if (scalar != NO_VALUE) {
 					result.add(scalar);
 				}
 			}
 			return result.isEmpty() ? NO_VALUE : result;
 		}
-		return value;
+		return visible(value);
 	}
 
-	private static boolean containsControl(Object value) {
-		if (value instanceof ReactControl) {
+	/**
+	 * The given single value, the {@link MaskedValues#placeholder()} for an object the current user
+	 * may not discover, see {@link DiscoverRight#isMasked(Object)}.
+	 */
+	private static Object visible(Object value) {
+		return DiscoverRight.isMasked(value) ? MaskedValues.placeholder() : value;
+	}
+
+	/**
+	 * Whether {@link #projected(Object)} answers anything else than the given value.
+	 */
+	private static boolean isProjectedDifferently(Object value) {
+		if (value instanceof ReactControl || DiscoverRight.isMasked(value)) {
 			return true;
 		}
 		if (value instanceof Map<?, ?> map) {
 			for (Object element : map.values()) {
-				if (containsControl(element)) {
+				if (isProjectedDifferently(element)) {
 					return true;
 				}
 			}
@@ -960,7 +972,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		}
 		if (value instanceof Iterable<?> elements) {
 			for (Object element : elements) {
-				if (containsControl(element)) {
+				if (isProjectedDifferently(element)) {
 					return true;
 				}
 			}
@@ -1871,7 +1883,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			}
 			writer.endArray();
 		} else {
-			writer.value(DiscoverRight.isMasked(value) ? MaskedValues.placeholder() : value.toString());
+			writer.value(visible(value).toString());
 		}
 	}
 

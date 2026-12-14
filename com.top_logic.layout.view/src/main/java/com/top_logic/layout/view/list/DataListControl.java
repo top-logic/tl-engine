@@ -618,7 +618,7 @@ public class DataListControl extends ReactControl {
 			return label(ReadDenied.orElseGet(() -> spec.value().getValue(object), MaskedValues::placeholder));
 		}
 		TLStructuredTypePart part = attribute(object, spec.attribute());
-		return attributeLabel(part, part == null ? null : object.tValue(part));
+		return attributeLabel(part, part == null ? null : ColumnProviderService.attributeValue(object, spec.attribute()));
 	}
 
 	private static boolean blank(String value) {

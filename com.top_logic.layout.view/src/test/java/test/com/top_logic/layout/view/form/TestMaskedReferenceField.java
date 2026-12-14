@@ -106,7 +106,7 @@ public class TestMaskedReferenceField extends AbstractModelAccessTest {
 				masked.get(DropdownSelectState.Option.VALUE__PROP));
 			assertNull("The projection names no id of the masked element.", masked.get(ScriptingModelKey.ID));
 			assertNull("The projection names no identity of the masked element.", masked.get(ScriptingModelKey.KEY));
-			assertEquals(Boolean.TRUE, masked.get(ReactDropdownSelectControl.SCRIPTING_MASKED));
+			assertEquals(Boolean.TRUE, masked.get(ScriptingModelKey.MASKED));
 		}
 		for (Map<String, Object> masked : clientValueDescriptors().subList(1, 3)) {
 			assertNotNull("The client keeps an id to write the masked element back by.",

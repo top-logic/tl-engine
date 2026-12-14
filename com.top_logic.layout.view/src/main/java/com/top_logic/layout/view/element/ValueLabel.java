@@ -58,4 +58,16 @@ public class ValueLabel {
 		return ColumnProviderService.label(value);
 	}
 
+	/**
+	 * The text naming the given value like {@link #label(Object)}, where no value at all has a name,
+	 * too: the one the {@link MetaLabelProvider} gives it.
+	 *
+	 * @param value
+	 *        What is to be displayed, {@code null} for no value at all.
+	 * @return The text the reader sees.
+	 */
+	public static String labelOrNone(Object value) {
+		return value == null ? MetaLabelProvider.INSTANCE.getLabel(null) : label(value);
+	}
+
 }

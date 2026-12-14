@@ -172,7 +172,7 @@ public final class ChatCommandDriver {
 	 * of a browser window runs. A window of its own sees what is committed now, as the next request
 	 * of a browser window does.
 	 */
-	private <T> T inWindow(ComputationEx2<T, Exception, RuntimeException> job) throws Exception {
+	public <T> T inWindow(ComputationEx2<T, Exception, RuntimeException> job) throws Exception {
 		ComputationEx2<T, Exception, RuntimeException> checked =
 			() -> ThreadContext.<T, Exception, RuntimeException> withSecurityChecks(true, job);
 		if (_subSession == TLContextManager.getSubSession()) {

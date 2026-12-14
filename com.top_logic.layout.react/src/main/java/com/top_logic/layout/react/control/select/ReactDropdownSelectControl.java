@@ -116,12 +116,6 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	/** The command the client sends to fetch the options when the dropdown opens. */
 	public static final String CMD_LOAD_OPTIONS = "loadOptions";
 
-	/**
-	 * Key of an option in the headless projection marking a {@link #isMasked(Object) masked} value,
-	 * see {@link #scriptingScalarState(ProjectionMode)}.
-	 */
-	public static final String SCRIPTING_MASKED = "masked";
-
 	/** Command sent when the user follows the link of a displayed option. */
 	private static final String CMD_GOTO = "goto";
 
@@ -590,10 +584,10 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	 *
 	 * <p>
 	 * A {@link #isMasked(Object) masked} value is projected with its placeholder label and
-	 * {@link #SCRIPTING_MASKED}: it discloses no identity. The agent projection keeps its id, which
-	 * says nothing about the object but lets an agent keep the value in the field when it sets the
-	 * value; the key projection names nothing but the placeholder, so an assertion on it holds in
-	 * every session.
+	 * {@link ScriptingModelKey#MASKED}: it discloses no identity. The agent projection keeps its id,
+	 * which says nothing about the object but lets an agent keep the value in the field when it sets
+	 * the value; the key projection names nothing but the placeholder, so an assertion on it holds
+	 * in every session.
 	 * </p>
 	 */
 	@Override
@@ -623,14 +617,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 				Map<String, Object> projected = new LinkedHashMap<>((Map<String, Object>) descriptor);
 				Object id = projected.remove(DropdownSelectState.Option.VALUE__PROP);
 				Object option = id instanceof String optionId ? _optionIds.objectOf(optionId) : null;
-				if (option != null && isMasked(option)) {
-					// Never the identity of an object the user may not see. Its id, which holds in this
-					// session only, is kept where the projection identifies options by their ids.
-					if (mode.projectsIds(_identities)) {
-						projected.put(ScriptingModelKey.ID, id);
-					}
-					projected.put(SCRIPTING_MASKED, Boolean.TRUE);
-				} else if (option != null) {
+				if (option != null) {
 					ScriptingModelKey.putIdentity(projected, mode, _identities, scope, option,
 						DropdownSelectState.Option.VALUE__PROP, id);
 				} else if (id != null) {

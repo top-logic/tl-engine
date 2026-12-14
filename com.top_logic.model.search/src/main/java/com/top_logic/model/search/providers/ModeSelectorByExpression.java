@@ -20,6 +20,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.annotate.ToFormVisibility;
 import com.top_logic.model.form.definition.FormVisibility;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.expr.trace.ScriptTracer;
@@ -103,15 +104,39 @@ public class ModeSelectorByExpression<C extends ModeSelectorByExpression.Config<
 		return ModelService.getApplicationModel();
 	}
 
+	/**
+	 * Evaluates the configured selector function.
+	 *
+	 * <p>
+	 * If the function reads a value the user must not read ({@link ReadDenied}), the attribute is
+	 * {@link FormVisibility#HIDDEN hidden}.
+	 * </p>
+	 */
 	@Override
 	public FormVisibility getMode(TLObject object, TLStructuredTypePart attribute, boolean editMode) {
-		return ToFormVisibility.INSTANCE.fromScript(_selector.execute(object, Boolean.valueOf(editMode)));
+		return ReadDenied.orElse(
+			() -> ToFormVisibility.INSTANCE.fromScript(_selector.execute(object, Boolean.valueOf(editMode))),
+			FormVisibility.HIDDEN);
 	}
 
+	/**
+	 * Traces the reads of the configured selector function.
+	 *
+	 * <p>
+	 * If the function reads a value the user must not read ({@link ReadDenied}), tracing stops
+	 * there; the reads traced so far are kept. The denied read itself is not traced, since the
+	 * access check precedes the value access. The mode is {@link FormVisibility#HIDDEN} in that
+	 * case, see {@link #getMode(TLObject, TLStructuredTypePart, boolean)}.
+	 * </p>
+	 */
 	@Override
 	public void traceDependencies(TLObject object, TLStructuredTypePart attribute, boolean editMode,
 			Sink<Pointer> trace, OverlayLookup overlays) {
-		_selectorAnalyzer.execute(trace, overlays, object, Boolean.valueOf(editMode));
+		try {
+			_selectorAnalyzer.execute(trace, overlays, object, Boolean.valueOf(editMode));
+		} catch (ReadDenied ex) {
+			// Stop tracing, the mode is hidden.
+		}
 	}
 
 }

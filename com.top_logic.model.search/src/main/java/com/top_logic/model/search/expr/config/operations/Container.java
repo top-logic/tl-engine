@@ -14,6 +14,7 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.security.ModelAccessRights;
@@ -50,7 +51,7 @@ public class Container extends GenericMethodWithSecurity {
 		}
 		if (usesSecurity() && !ModelAccessRights.getInstance().isReadAllowed(object)) {
 			// No read access to the base object - cannot navigate to its container.
-			return null;
+			throw ReadDenied.INSTANCE;
 		}
 		// Only a discoverable container is delivered (R4 of the Discover specification).
 		return discoverable(object.tContainer(), usesSecurity());

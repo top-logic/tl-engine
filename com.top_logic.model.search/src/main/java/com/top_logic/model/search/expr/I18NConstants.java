@@ -132,6 +132,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_TRANSIENT_GENERALIZATION__TYPE_GENERALIZATION;
 
+	/**
+	 * @en You do not have the right to read this value.
+	 */
+	public static ResKey ERROR_READ_DENIED;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

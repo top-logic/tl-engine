@@ -20,6 +20,7 @@ import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
@@ -27,6 +28,7 @@ import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -110,10 +112,19 @@ public class ScriptedTileLabel implements TileLabelProvider {
 		_observedTypeRefs = config.getObservedTypes();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), the label is the
+	 * {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
 	@Override
 	public ResKey compute(ViewContext context) {
 		InputValues values = ChannelInputs.values(_inputs, ChannelInputs.resolve(context, _inputs));
-		return TileLabelProvider.toLabel(_executor.compute(values));
+		Object result = ReadDenied.orElseGet(() -> _executor.compute(values), MaskedValues::placeholder);
+		return TileLabelProvider.toLabel(result);
 	}
 
 	/**

@@ -14,6 +14,7 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.table.Column;
 import com.top_logic.table.impl.DelegatingColumn;
 
@@ -76,24 +77,25 @@ public final class ColumnHeader {
 
 	/**
 	 * The color role of the heading for the current values of its {@link #channels()},
-	 * {@code null} for none.
+	 * {@code null} for none and where the script reads a value the user must not read
+	 * ({@link ReadDenied}).
 	 */
 	public ValueColor role() {
 		if (_role == null) {
 			return null;
 		}
-		return AbstractColumnDeclaration.valueColor(_role.get());
+		return ReadDenied.orElse(() -> AbstractColumnDeclaration.valueColor(_role.get()), null);
 	}
 
 	/**
 	 * The CSS class of the heading for the current values of its {@link #channels()}, {@code null}
-	 * for none.
+	 * for none and where the script reads a value the user must not read ({@link ReadDenied}).
 	 */
 	public String cssClass() {
 		if (_cssClass == null) {
 			return null;
 		}
-		return AbstractColumnDeclaration.cssClass(_cssClass.get());
+		return ReadDenied.orElse(() -> AbstractColumnDeclaration.cssClass(_cssClass.get()), null);
 	}
 
 	/**

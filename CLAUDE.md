@@ -104,6 +104,20 @@ Standard Maven layout, plus these TopLogic conventions:
 - **Webapp config** (web modules) under `src/main/webapp/WEB-INF/`: `layouts/` (layout XML), `model/` (model XML), `conf/` (app config), `kbase/` (kbase definitions).
 - Model types are also declared in `*.type.xml`.
 
+### Designs and Implementation Plans
+
+Design specs and implementation plans are working documents and **never** go into the repository
+(`docs/` was deleted for that reason in #29767). Write them to the git-ignored folder
+`.superpowers/` (e.g. `.superpowers/specs/`, `.superpowers/plans/`), also when a skill suggests
+`docs/superpowers/` or `docs/plans/`. A design to be shared goes as an attachment to the Trac ticket.
+What lasts beyond the implementation ends up elsewhere:
+
+- How a feature works and is used → a developer article under `META-INF/tl-docs/` (or a TL-Script
+  help page, JavaDoc).
+- Behaviour changes an application must react to → the `== Migration ==` section of the ticket
+  description.
+- Open items of an unfinished design → their own Trac tickets.
+
 ## Development Patterns
 
 ### No Almost-Duplicate Implementations
@@ -377,6 +391,26 @@ Available tools include:
 **Releases are not cut from this repository's tooling.** Building a release is the Jenkins job; the Trac bookkeeping around it (closing the release tickets, the milestone, the `relatedmilestones` marking, the migration keywords) is the `tl-release` command and the `tl-release` skill, both provided by the `tl-dev` plugin.
 
 **Migration / upgrade instructions go into the ticket DESCRIPTION, not a comment.** The release changelog is generated from ticket descriptions only — comments, PR bodies, and commit messages do not reach it. Append a `== Migration ==` section to the existing description via `update_ticket` (with the full description text) and flag the ticket with the `RequiresMigration` keyword — that is the keyword the release milestones query, so a section without it never reaches the changelog.
+
+The migration guide of a release (also of the nightly preview versions) is assembled from these sections without further editing, so each section has to be complete and follow this format:
+
+- **English**, also in a German ticket: the section is copied unchanged into an English document.
+- One `=== <what changes> ===` heading per step, named after what an application uses (tag, class, property); no text before the first step. Append `(optional)` to the title if an application keeps working without the step.
+- A step is self-contained: who is affected, what to do, old and new form. No reference to other sections of the ticket, whose summary does not appear in the guide either.
+- Each step ends with `'''Detect:'''`, which tells how to find out whether it applies: preferably a `grep` for the old form, run in the root of the application project, otherwise the compile error or log message. Test the command on a state before the change.
+
+```
+== Migration ==
+=== `OldAction` is replaced by `NewAction` ===
+Affects views using `<old-action>`. Use `<new-action>` instead; its properties are the same.
+
+'''Detect:'''
+{{{
+grep -rn '<old-action' --include=*.view.xml .
+}}}
+```
+
+Check the section with `tl-release migration-check <ticket>` (see the `tl-migration-guide` skill of the `tl-dev` plugin) before requesting the review of a PR.
 
 **Important**: Trac uses WikiFormatting syntax (not Markdown) for ticket descriptions and comments. Key syntax:
 - Headings: `= Title =`, `== Subtitle ==`

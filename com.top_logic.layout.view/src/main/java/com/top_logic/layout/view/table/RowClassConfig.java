@@ -44,6 +44,12 @@ public interface RowClassConfig extends ConfigurationItem {
 	 * The class follows the row's data: it is computed again whenever the table updates its rows. A
 	 * group header row gets no class.
 	 * </p>
+	 *
+	 * <p>
+	 * The script is evaluated with the rights of the user, like the value it styles: a class computed
+	 * from data the user may not read would reveal that data. Where the script reads such a value,
+	 * the row gets no class.
+	 * </p>
 	 */
 	@Name(ROW_CLASS)
 	@Nullable

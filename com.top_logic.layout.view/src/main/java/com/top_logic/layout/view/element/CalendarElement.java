@@ -7,6 +7,7 @@ package com.top_logic.layout.view.element;
 
 import java.util.Date;
 import java.util.function.Function;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.layout.view.channel.InputEnvironment;
 import com.top_logic.layout.view.channel.InputValues;
@@ -601,7 +602,8 @@ public class CalendarElement implements UIElement {
 
 	private static Collection<?> executeObjectsQuery(Function<Object[], Object> objectsExecutor,
 			Object[] channelValues) {
-		Object result = objectsExecutor.apply(channelValues);
+		// A denied read shows no objects, see InputScript.valueOrNone(...).
+		Object result = InputScript.valueOrNone(() -> objectsExecutor.apply(channelValues));
 		if (result instanceof Collection<?> collection) {
 			return collection;
 		}

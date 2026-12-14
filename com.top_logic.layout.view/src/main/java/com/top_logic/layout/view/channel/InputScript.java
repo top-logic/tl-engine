@@ -12,11 +12,13 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.container.ConfigPart;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * The names a function of an element or channel sees when it is implemented by a TL-Script: the
@@ -231,5 +233,49 @@ public final class InputScript {
 			}
 		}
 		return supplied.value();
+	}
+
+	/**
+	 * Computes view state with a function, with "no value" for a denied read.
+	 *
+	 * <p>
+	 * View state is the value of a channel (its <code>init</code> or derived expression) and the
+	 * objects a view element shows: the rows of a table or list, the children of a tree node, the
+	 * options of a select, the items of a calendar or tile list. "No value" is a normal state every
+	 * element and command handles: an empty channel, no rows, no options, no children. A function
+	 * implemented by a TL-Script that reads a value the user must not read ({@link ReadDenied})
+	 * therefore yields no value instead of failing the display of the view (and the rebuild of the
+	 * page). A command that reads the denied value itself is still aborted with the message that
+	 * the user must not read the value.
+	 * </p>
+	 *
+	 * @param function
+	 *        The function computing the value.
+	 * @param inputs
+	 *        The values of the inputs of the function.
+	 * @return The value of the function, {@code null} if it reads a value the user must not read.
+	 *
+	 * @see #valueOrNone(Supplier)
+	 */
+	public static Object valueOrNone(InputFunction function, InputValues inputs) {
+		return ReadDenied.orElse(() -> function.compute(inputs), null);
+	}
+
+	/**
+	 * Computes view state, with "no value" for a denied read.
+	 *
+	 * <p>
+	 * For a function called in another way than {@link InputFunction#compute(InputValues)}, e.g. a
+	 * function with supplied values of its own. See {@link #valueOrNone(InputFunction, InputValues)}
+	 * for when to use it.
+	 * </p>
+	 *
+	 * @param evaluation
+	 *        The evaluation of the function.
+	 * @return The value of the evaluation, {@code null} if it reads a value the user must not
+	 *         read.
+	 */
+	public static <T> T valueOrNone(Supplier<T> evaluation) {
+		return ReadDenied.orElse(evaluation, null);
 	}
 }

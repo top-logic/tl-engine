@@ -14,11 +14,13 @@ import java.util.Map;
 
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommands;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -199,6 +201,11 @@ public class ReactChartJsControl extends ReactControl {
 	/**
 	 * Handles tooltip requests from the React component.
 	 *
+	 * <p>
+	 * Where the tooltip script reads a value the user must not read ({@link ReadDenied}), the
+	 * tooltip is the {@link MaskedValues#placeholder()}.
+	 * </p>
+	 *
 	 * @param arguments
 	 *        Contains {@code datasetIndex} (int) and {@code index} (int).
 	 */
@@ -224,7 +231,8 @@ public class ReactChartJsControl extends ReactControl {
 
 		Object targetObject = resolveMetadata(snapshot, datasetIndex, index);
 
-		Object html = tooltipExpr.apply(_inputValues, targetObject);
+		Object html =
+			ReadDenied.orElseGet(() -> tooltipExpr.apply(_inputValues, targetObject), MaskedValues::placeholder);
 		if (html != null) {
 			putState(TOOLTIP_CONTENT, Map.of(
 				"html", html.toString(),

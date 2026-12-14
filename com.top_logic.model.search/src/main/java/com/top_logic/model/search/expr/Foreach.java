@@ -21,13 +21,24 @@ import com.top_logic.model.search.expr.visit.Visitor;
  * of the {@link #getBase()} collection.
  * </p>
  * 
+ * <p>
+ * If {@link #isSkipReadDenied()} is set (TL-Script function <code>map</code>), an element for
+ * which the function reads a value the user must not read ({@link ReadDenied}) is dropped from the
+ * result. Otherwise (TL-Script function <code>foreach</code>, meant for side effects), the signal
+ * propagates, since skipping an element would silently lose a write.
+ * </p>
+ * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class Foreach extends SearchExpression {
 
+	private static final Object SKIP_READ_DENIED_ID = List.of(Foreach.class, "skip-read-denied");
+
 	private SearchExpression _base;
 
 	private SearchExpression _function;
+
+	private final boolean _skipReadDenied;
 
 	/**
 	 * Creates a {@link Foreach}.
@@ -36,10 +47,21 @@ public class Foreach extends SearchExpression {
 	 *        See {@link #getBase()}.
 	 * @param function
 	 *        See {@link #getFunction()}.
+	 * @param skipReadDenied
+	 *        See {@link #isSkipReadDenied()}.
 	 */
-	Foreach(SearchExpression base, SearchExpression function) {
+	Foreach(SearchExpression base, SearchExpression function, boolean skipReadDenied) {
 		_base = base;
 		_function = function;
+		_skipReadDenied = skipReadDenied;
+	}
+
+	/**
+	 * Whether an element is dropped from the result, if the {@link #getFunction()} reads a value
+	 * the user must not read ({@link ReadDenied}).
+	 */
+	public boolean isSkipReadDenied() {
+		return _skipReadDenied;
 	}
 
 	/**
@@ -80,9 +102,38 @@ public class Foreach extends SearchExpression {
 		Collection<?> base = asCollection(getBase().evalWith(definitions, args));
 		List<Object> result = new ArrayList<>(base.size());
 		for (Object element : base) {
-			result.add(getFunction().evalWith(definitions, Args.some(element)));
+			Object elementResult;
+			try {
+				elementResult = getFunction().evalWith(definitions, Args.some(element));
+			} catch (ReadDenied ex) {
+				if (_skipReadDenied) {
+					// The element depends on a value the user must not read.
+					continue;
+				}
+				throw ex;
+			}
+			result.add(elementResult);
 		}
 		return result;
+	}
+
+	@Override
+	public Object getId() {
+		return id(_skipReadDenied);
+	}
+
+	/**
+	 * The {@link #getId() identifier} of a {@link Foreach} with the given
+	 * {@link #isSkipReadDenied()} setting.
+	 * 
+	 * <p>
+	 * A {@link Foreach} that propagates the {@link ReadDenied} signal keeps the default identifier
+	 * (its class), the skipping variant has an identifier of its own, so that a transformation of
+	 * the expression tree creates the variant again.
+	 * </p>
+	 */
+	public static Object id(boolean skipReadDenied) {
+		return skipReadDenied ? SKIP_READ_DENIED_ID : Foreach.class;
 	}
 
 }

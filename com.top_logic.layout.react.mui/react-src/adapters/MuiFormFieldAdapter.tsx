@@ -31,7 +31,7 @@ const ROOT_SX = { display: 'grid', '&[hidden]': { display: 'none' } } as const;
  * The height of an input in a table cell, the one the design system gives a field there (table.css):
  * a step lower than the row, so that neither the input nor its marker is cut off.
  */
-const CELL_INPUT_HEIGHT = 'calc(var(--tl-size-control) - var(--tl-space-2xs))';
+const CELL_INPUT_HEIGHT = 'calc(var(--tl-size-row) - 2 * var(--tl-space-2xs))';
 
 /** The input part of a compact field, ahead of the styles MUI nests into its composed inputs. */
 const COMPACT_INPUT = '&.tl-form-field--compact > .tl-form-field__input';

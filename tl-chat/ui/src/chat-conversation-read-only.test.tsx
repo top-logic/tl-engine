@@ -87,12 +87,21 @@ describe('a read-only conversation', () => {
 })
 
 describe('readOnlyConversation', () => {
-  it('is read-only only for a chat that is shown', () => {
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: true }, 'shared')).toBe(true)
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: true }, null)).toBe(false)
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: true }, '')).toBe(false)
-    expect(readOnlyConversation({ [STATE_READ_ONLY]: false }, 'shared')).toBe(false)
-    expect(readOnlyConversation({}, 'shared')).toBe(false)
+  it('is read-only only for the conversation the server has selected', () => {
+    const shared = { [STATE_READ_ONLY]: true, selected: 'shared' }
+    expect(readOnlyConversation(shared, 'shared')).toBe(true)
+    expect(readOnlyConversation(shared, 'other')).toBe(false)
+    expect(readOnlyConversation(shared, null)).toBe(false)
+    expect(readOnlyConversation(shared, '')).toBe(false)
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: false, selected: 'shared' }, 'shared')).toBe(false)
+    expect(readOnlyConversation({ selected: 'shared' }, 'shared')).toBe(false)
+  })
+
+  it('is read-only for a new conversation the account may not begin', () => {
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: true, selected: '' }, null)).toBe(true)
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: true }, '')).toBe(true)
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: false, selected: '' }, null)).toBe(false)
+    expect(readOnlyConversation({ [STATE_READ_ONLY]: true, selected: 'shared' }, null)).toBe(false)
   })
 
   it('has a note in both languages', () => {

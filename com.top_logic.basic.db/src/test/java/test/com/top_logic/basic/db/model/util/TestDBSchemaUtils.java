@@ -249,6 +249,40 @@ public class TestDBSchemaUtils extends BasicTestCase {
 	}
 
 	/**
+	 * Test that {@link DBSchemaUtils#extractTable(PooledConnection, DBSchema, String)} reads a table
+	 * created in the open transaction of the given connection.
+	 * 
+	 * <p>
+	 * A second connection must not be involved: on <i>SQL Server</i>, it waits for the schema lock
+	 * of the open transaction without end.
+	 * </p>
+	 */
+	public void testExtractTableInOpenTransaction() throws SQLException {
+		ConnectionPool pool = ConnectionPoolRegistry.getDefaultConnectionPool();
+		PooledConnection connection = pool.borrowWriteConnection();
+		try {
+			DBSchema schema = createDBSchema();
+			schema.getTables().add(idTable(TARGET_TABLE));
+			DBSchemaUtils.create(connection, schema);
+			try {
+				DBTable extracted =
+					DBSchemaUtils.extractTable(connection, DBSchemaFactory.createDBSchema(), TARGET_TABLE);
+				assertNotNull("Table created in the open transaction is found.", extracted);
+				assertEquals(1, extracted.getColumns().size());
+				assertTrue(COL_ID.equalsIgnoreCase(extracted.getColumns().get(0).getDBName()));
+
+				assertNull("Missing table is reported.",
+					DBSchemaUtils.extractTable(connection, DBSchemaFactory.createDBSchema(), MISSING_TABLE));
+			} finally {
+				DBSchemaUtils.dropTables(connection, schema);
+				connection.commit();
+			}
+		} finally {
+			pool.releaseWriteConnection(connection);
+		}
+	}
+
+	/**
 	 * Test that {@link DBSchemaUtils#clearTables(ConnectionPool, DBSchema)} empties tables
 	 * referencing each other with a foreign key and keeps them.
 	 */

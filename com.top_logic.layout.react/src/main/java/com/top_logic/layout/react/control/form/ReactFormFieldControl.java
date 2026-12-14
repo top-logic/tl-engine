@@ -99,6 +99,12 @@ public class ReactFormFieldControl extends ReactControl {
 	private boolean _applyingClientValue;
 
 	/**
+	 * The value the {@link #getFieldModel() field model} held when the control last took over its
+	 * value, see {@link #handleValueNotification(FieldModel, Object, Object)}.
+	 */
+	private Object _knownValue;
+
+	/**
 	 * Creates a new {@link ReactFormFieldControl}.
 	 *
 	 * @param context
@@ -132,7 +138,8 @@ public class ReactFormFieldControl extends ReactControl {
 	 * </p>
 	 */
 	private void initFieldState() {
-		putState(FieldState.VALUE__PROP, _fieldModel.getValue());
+		_knownValue = _fieldModel.getValue();
+		putState(FieldState.VALUE__PROP, _knownValue);
 		setEditable(_fieldModel.isEditable());
 		setDisabled(_fieldModel.isDisabled());
 		setMandatory(_fieldModel.isMandatory());
@@ -159,17 +166,7 @@ public class ReactFormFieldControl extends ReactControl {
 		_modelListener = new FieldModelListener() {
 			@Override
 			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-				if (_applyingClientValue && Objects.equals(newValue, _clientValue)) {
-					// The client already holds exactly this value (it updated optimistically before
-					// sending). Echoing it back races with continued typing and corrupts the input
-					// (a late echo of an earlier keystroke overwrites newer characters). A server
-					// coercion or a dependent change (newValue != the sent value) is still echoed.
-					// The server-side state is still updated so later renders and agent
-					// observations see the current value — only the patch event is skipped.
-					updateStateSilently(() -> handleModelValueChanged(source, oldValue, newValue));
-					return;
-				}
-				handleModelValueChanged(source, oldValue, newValue);
+				handleValueNotification(source, oldValue, newValue);
 			}
 
 			@Override
@@ -181,8 +178,8 @@ public class ReactFormFieldControl extends ReactControl {
 				// switch the client re-renders the field from its state. Re-send the value
 				// (through the subclass's transformation) so the re-render shows the model's
 				// current value.
-				Object value = source.getValue();
-				handleModelValueChanged(source, value, value);
+				_knownValue = source.getValue();
+				handleModelValueChanged(source, _knownValue, _knownValue);
 			}
 
 			@Override
@@ -203,6 +200,48 @@ public class ReactFormFieldControl extends ReactControl {
 			}
 		};
 		_fieldModel.addListener(_modelListener);
+	}
+
+	/**
+	 * Takes over the value of the field model when it reports a change.
+	 *
+	 * <p>
+	 * A listener that is told about a change before this control may change the value again. The
+	 * control then learns about that nested change first, and about the change it replaced
+	 * afterwards. Such an outdated report is recognized by the model still holding the value the
+	 * control took over last; the control then shows this value instead of the reported one.
+	 * </p>
+	 *
+	 * <p>
+	 * The values the model holds at the two times are compared, not the held value with the reported
+	 * one: a model may report a value in another representation than the one it answers, e.g. a set
+	 * of chosen objects it answers as a list.
+	 * </p>
+	 *
+	 * <p>
+	 * The held value is sent to the client even if the client has sent the reported one: the client
+	 * displays what it sent, which is not what the field holds.
+	 * </p>
+	 */
+	private void handleValueNotification(FieldModel source, Object oldValue, Object newValue) {
+		Object currentValue = source.getValue();
+		boolean outdated = Objects.equals(currentValue, _knownValue);
+		_knownValue = currentValue;
+		if (outdated) {
+			handleModelValueChanged(source, currentValue, currentValue);
+			return;
+		}
+		if (_applyingClientValue && Objects.equals(newValue, _clientValue)) {
+			// The client already holds exactly this value (it updated optimistically before
+			// sending). Echoing it back races with continued typing and corrupts the input
+			// (a late echo of an earlier keystroke overwrites newer characters). A server
+			// coercion or a dependent change (newValue != the sent value) is still echoed.
+			// The server-side state is still updated so later renders and agent
+			// observations see the current value — only the patch event is skipped.
+			updateStateSilently(() -> handleModelValueChanged(source, oldValue, newValue));
+			return;
+		}
+		handleModelValueChanged(source, oldValue, newValue);
 	}
 
 	/**

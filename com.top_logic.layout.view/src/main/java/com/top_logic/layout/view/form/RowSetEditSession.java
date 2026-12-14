@@ -2086,7 +2086,7 @@ public class RowSetEditSession implements FormParticipant {
 				_owner.updateDirtyState();
 
 				// Reveal validation errors after user interaction.
-				cellFieldModel.setRevealed(true);
+				cellFieldModel.revealUnlessStoredValue();
 
 				// Trigger live constraint re-evaluation.
 				FormValidationModel validationModel = _validationModel;

@@ -369,7 +369,7 @@ public class AttributeFieldModel extends BoundFieldModel {
 		setDefaultValue(value);
 		if (!Objects.equals(shownValue, value)) {
 			setValueInternal(value);
-			fireValueChanged(shownValue, value);
+			fireStoredValue(shownValue, value);
 		}
 	}
 
@@ -406,6 +406,14 @@ public class AttributeFieldModel extends BoundFieldModel {
 		}
 	}
 
+	/**
+	 * Whether the bound object is an overlay holding no value of its own for the attribute.
+	 */
+	@Override
+	protected boolean holdsStoredValue() {
+		return _object instanceof TLObjectOverlay overlay && !overlay.isChanged(_part);
+	}
+
 	@Override
 	protected void discardWrittenValue() {
 		if (_object instanceof TLObjectOverlay overlay) {
@@ -430,7 +438,8 @@ public class AttributeFieldModel extends BoundFieldModel {
 	 * <p>
 	 * Called when the form switches objects or transitions between view and edit mode. Re-resolves
 	 * the attribute from the new object's type, updates the default value (clearing dirty state),
-	 * and fires value changed if the value differs.
+	 * and fires value changed if the value differs. The errors of the field are hidden until the
+	 * user edits it or attempts to save.
 	 * </p>
 	 *
 	 * @param newObject
@@ -462,7 +471,7 @@ public class AttributeFieldModel extends BoundFieldModel {
 		// A rejected raw input left the value unchanged, so only the input control still shows it.
 		// Push the value even though it did not change, to replace that text.
 		if (hadInputError || !Objects.equals(oldValue, newValue)) {
-			fireValueChanged(oldValue, newValue);
+			fireStoredValue(oldValue, newValue);
 		}
 	}
 

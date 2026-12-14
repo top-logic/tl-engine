@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.search.expr.config.operations;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -16,6 +17,7 @@ import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 import com.top_logic.basic.util.ResKeyTemplate;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
@@ -66,7 +68,8 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 		+ "</module>')";
 
 	private static final String INSTANCES = "{"
-		+ "types = " + MODULE + ";"
+		+ "module = " + MODULE + ";"
+		+ "types = $module.get(`tl.model:TLModule#types`).indexBy(t -> $t.get(`tl.model:TLType#name`));"
 		+ "entry = $types['Entry'];"
 		+ "month = $types['Month'];"
 		+ "m = new($month, transient: true);"
@@ -77,11 +80,14 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 		+ "}";
 
 	public void testTypes() throws Exception {
-		Map<?, ?> types = (Map<?, ?>) run(MODULE);
+		TLModule module = (TLModule) run(MODULE);
 
-		assertEquals(List.of("Entry", "Month", "Week"), List.copyOf(types.keySet()));
+		assertEquals("test.report", module.getName());
+		assertEquals(List.of("Entry", "Month", "Week"),
+			module.getClasses().stream().map(TLClass::getName).toList());
+		Map<String, TLType> types = types(module);
 		TLClass month = (TLClass) types.get("Month");
-		assertEquals("test.report", month.getModule().getName());
+		assertSame(module, month.getModule());
 		assertNull("A transient module is not entered into the application model.",
 			ModelService.getApplicationModel().getModule("test.report"));
 
@@ -96,8 +102,15 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 			month.getGeneralizations().isEmpty());
 	}
 
+	public void testTypeByName() throws Exception {
+		TLModule module = (TLModule) run(MODULE);
+
+		assertSame(module.getType("Entry"), run("m -> $m.get(`tl.model:TLModule#types`)"
+			+ ".filter(t -> $t.get(`tl.model:TLType#name`) == 'Entry').singleElement()", module));
+	}
+
 	public void testGeneralizationWithinModule() throws Exception {
-		Map<?, ?> types = (Map<?, ?>) run(MODULE);
+		Map<String, TLType> types = types((TLModule) run(MODULE));
 
 		TLClass week = (TLClass) types.get("Week");
 		assertEquals(List.of(types.get("Month")), week.getGeneralizations());
@@ -129,7 +142,7 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 	}
 
 	public void testLabels() throws Exception {
-		Map<?, ?> types = (Map<?, ?>) run(MODULE);
+		Map<String, TLType> types = types((TLModule) run(MODULE));
 		TLClass month = (TLClass) types.get("Month");
 		TLType entry = (TLType) types.get("Entry");
 
@@ -144,11 +157,11 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 	}
 
 	public void testNewModuleOnEachCall() throws Exception {
-		Map<?, ?> first = (Map<?, ?>) run(MODULE);
-		Map<?, ?> second = (Map<?, ?>) run(MODULE);
+		TLModule first = (TLModule) run(MODULE);
+		TLModule second = (TLModule) run(MODULE);
 
-		assertNotSame("Every call creates a module of its own, also with the same name.",
-			first.get("Month"), second.get("Month"));
+		assertNotSame("Every call creates a module of its own, also with the same name.", first, second);
+		assertNotSame(first.getType("Month"), second.getType("Month"));
 	}
 
 	public void testGeneralizationFromApplication() throws Exception {
@@ -178,6 +191,14 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 			"instantiateModule('<module name=\"test.report\"><class name=\"A\"><attributes>"
 				+ "<property name=\"x\" type=\"test.unknown:Type\"/>"
 				+ "</attributes></class></module>')");
+	}
+
+	private static Map<String, TLType> types(TLModule module) {
+		Map<String, TLType> result = new HashMap<>();
+		for (TLType type : module.getTypes()) {
+			result.put(type.getName(), type);
+		}
+		return result;
 	}
 
 	private static String label(Locale locale, TLType type) {

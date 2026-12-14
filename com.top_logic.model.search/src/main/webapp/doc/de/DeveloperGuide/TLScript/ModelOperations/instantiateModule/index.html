@@ -12,7 +12,7 @@
 
 <p>Die Typen des Moduls dürfen Typen des Anwendungsmodells verwenden, z.B. <code class="hljs inlineCode">tl.core:String</code> als Typ einer Eigenschaft oder eine Klasse der Anwendung als Ziel einer Referenz. Eine Klasse des Moduls kann nur Klassen desselben Moduls erweitern, und eine Klasse ohne Generalisierung erweitert nicht <code class="hljs inlineCode">tl.model:TLObject</code>. Singletons sind nicht erlaubt, da sie persistente Objekte wären.</p>
 
-<p>Das Modul wird nicht in das Anwendungsmodell eingetragen und ist für kein anderes Skript sichtbar. Seine Typen erreicht man über das Ergebnis der Funktion, Typ-Literale wie <code class="hljs inlineCode">`my.report:Month`</code> finden sie nicht. Jeder Aufruf erzeugt ein eigenes Modul, auch für dieselbe Definition. Objekte seiner Klassen entstehen mit <code class="hljs inlineCode">new($type, transient: true)</code>.</p>
+<p>Das Modul wird nicht in das Anwendungsmodell eingetragen und ist für kein anderes Skript sichtbar. Seine Typen erreicht man über das zurückgegebene Modul, z.B. nach Namen geordnet mit <code class="hljs inlineCode">$module.get(`tl.model:TLModule#types`).indexBy(t -&gt; $t.get(`tl.model:TLType#name`))</code>; Typ-Literale wie <code class="hljs inlineCode">`my.report:Month`</code> finden sie nicht. Jeder Aufruf erzeugt ein eigenes Modul, auch für dieselbe Definition. Objekte seiner Klassen entstehen mit <code class="hljs inlineCode">new($type, transient: true)</code>.</p>
 
 <p><strong>Beschriftungen:</strong> Für ein zur Laufzeit erzeugtes Modul enthalten die Ressourcendateien keine Beschriftungen. Ein Typ oder Attribut ohne Annotation wird mit seinem Namen beschriftet, in jeder Sprache gleich. Übersetzungen werden mit der Annotation <code class="hljs inlineCode">i18n-key</code> direkt in der Definition angegeben, z.B. <code class="hljs inlineCode">&lt;i18n-key&gt;&lt;value&gt;&lt;en&gt;Month&lt;/en&gt;&lt;de&gt;Monat&lt;/de&gt;&lt;/value&gt;&lt;/i18n-key&gt;</code>. Innerhalb von <code class="hljs inlineCode">value</code> gibt ein Element mit dem Namen eines Suffixes wie <code class="hljs inlineCode">tooltip</code> die Übersetzungen dieses Suffixes an.</p>
 
@@ -43,16 +43,16 @@
 
 <h2>Rückgabewert</h2>
 
-<p><strong>Typ:</strong> Dictionary</p>
+<p><strong>Typ:</strong> Modul</p>
 
-<p>Ordnet dem Namen jeder Klasse, Aufzählung und jedes Datentyps des neuen Moduls den Typ zu, in der Reihenfolge ihrer Deklaration.</p>
+<p>Das neue transiente Modul. Sein Attribut <code class="hljs inlineCode">types</code> enthält seine Typen, neben den deklarierten Klassen, Aufzählungen und Datentypen auch die Assoziationen, die für seine Referenzen angelegt werden.</p>
 
 <h2>Beispiele</h2>
 
 <h3>Monate mit ihren Einträgen</h3>
 
 <pre><code>{
-    types = instantiateModule('
+    module = instantiateModule('
       &lt;module name="my.report"&gt;
         &lt;class name="Entry"&gt;
           &lt;attributes&gt;
@@ -84,6 +84,7 @@
           &lt;/attributes&gt;
         &lt;/class&gt;
       &lt;/module&gt;');
+    types = $module.get(`tl.model:TLModule#types`).indexBy(t -&gt; $t.get(`tl.model:TLType#name`));
     entry = $types["Entry"];
     month = $types["Month"];
     m = new($month, transient: true);

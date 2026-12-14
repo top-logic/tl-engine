@@ -7,9 +7,7 @@ package com.top_logic.model.search.expr.config.operations;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.ExceptionUtil;
@@ -26,10 +24,8 @@ import com.top_logic.element.config.ObjectTypeConfig;
 import com.top_logic.element.config.annotation.TLSingletons;
 import com.top_logic.element.meta.schema.ElementSchemaConstants;
 import com.top_logic.element.model.DynamicModelService;
-import com.top_logic.model.TLAssociation;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModule;
-import com.top_logic.model.TLType;
 import com.top_logic.model.config.TypeConfig;
 import com.top_logic.model.search.expr.I18NConstants;
 import com.top_logic.util.error.TopLogicException;
@@ -67,9 +63,10 @@ public class TransientModuleFunctions extends TLScriptFunctions {
 	 * The types of the module may use the types of the application model, e.g.
 	 * <code>tl.core:String</code> as type of an attribute, or a class of the application as
 	 * target of a reference. A class of the module can only extend classes of the same module. The
-	 * module is not entered into the application model; its types are reached through the result
-	 * of the function. Objects of its classes are created with
-	 * <code>new($type, transient: true)</code>.
+	 * module is not entered into the application model; its types are reached through the module
+	 * returned, e.g. by indexing them by name:
+	 * <code>$module.get(`tl.model:TLModule#types`).indexBy(t -&gt; $t.get(`tl.model:TLType#name`))</code>.
+	 * Objects of its classes are created with <code>new($type, transient: true)</code>.
 	 * </p>
 	 *
 	 * <p>
@@ -80,13 +77,11 @@ public class TransientModuleFunctions extends TLScriptFunctions {
 	 * @param definition
 	 *        The definition of the module, a <code>module</code> element of a model definition
 	 *        file.
-	 * @return A dictionary mapping the name of each class, enumeration and datatype of the new
-	 *         module to the type, in the order of their declaration, e.g.
-	 *         <code>$types["Month"]</code>.
+	 * @return The new transient module.
 	 */
 	@Label("Create a transient module")
 	@SideEffectFree
-	public static Map<String, TLType> module(@Mandatory String definition) {
+	public static TLModule module(@Mandatory String definition) {
 		ModuleConfig moduleConfig = parse(definition);
 		checkTransient(moduleConfig);
 
@@ -105,16 +100,7 @@ public class TransientModuleFunctions extends TLScriptFunctions {
 		if (log.hasErrors()) {
 			throw invalid(log, null);
 		}
-
-		Map<String, TLType> result = new LinkedHashMap<>();
-		for (TLType type : module.getTypes()) {
-			if (type instanceof TLAssociation) {
-				// Created internally for the references of the module.
-				continue;
-			}
-			result.put(type.getName(), type);
-		}
-		return result;
+		return module;
 	}
 
 	private static ModuleConfig parse(String definition) {

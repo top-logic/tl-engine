@@ -8,6 +8,7 @@ package test.com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -72,6 +73,12 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 	/** Unordered reference to objects, with options computed in an order of their own. */
 	private static final String RELATED = "related";
 
+	/** Unordered attribute that may hold a value several times. */
+	private static final String DAY_BAG = "dayBag";
+
+	/** The attributes written to a ticket, in the order they are written. */
+	private final List<String> _writtenAttributes = new ArrayList<>();
+
 	private TLClassifier _monday;
 
 	private TLClassifier _wednesday;
@@ -97,8 +104,24 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 		addMultiple(DAYS, weekday);
 		addMultiple(ARRANGED_DAYS, weekday).setOrdered(true);
 		addMultiple(COMPUTED_DAYS, weekday).setAnnotation(computedOptions(null));
+		addMultiple(DAY_BAG, weekday).setBag(true);
 		addMultiple(TAGS, tag);
 		addMultiple(RELATED, _ticketType).setAnnotation(computedOptions(TitleLabels.class));
+	}
+
+	/** A ticket recording the attributes written to it. */
+	@Override
+	protected IdentifiedObject newTicket(String title, String status) {
+		IdentifiedObject result = new IdentifiedObject(_ticketType) {
+			@Override
+			public void tUpdate(TLStructuredTypePart part, Object value) {
+				_writtenAttributes.add(part.getName());
+				super.tUpdate(part, value);
+			}
+		};
+		result.tUpdateByName(TITLE, title);
+		result.tUpdateByName(STATUS, status);
+		return result;
 	}
 
 	/** Labels a ticket by its title. */
@@ -197,6 +220,129 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 		kept.add(_wednesday);
 		assertEquals(kept, model(field).getValue());
 		assertEquals(labels(_monday, _wednesday, _saturday), shownLabels(field));
+	}
+
+	/** Removing a value and choosing it again is no change, although it is held last then. */
+	public void testChoosingARemovedValueAgainIsNoChange() {
+		AttributeFieldControl field = field(DAYS, _saturday, _wednesday, _monday);
+		_form.enterEditMode();
+
+		List<Object> values = new ArrayList<>((Collection<?>) model(field).getValue());
+		Object first = values.remove(0);
+
+		sendValue(field, values);
+		assertTrue(model(field).isDirty());
+		assertTrue(_form.isDirty());
+
+		values.add(first);
+		field.getInnerControl().executeCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
+		sendValue(field, values);
+		assertEquals(values, model(field).getValue());
+		assertUnchanged(field);
+	}
+
+	/** The values of an unordered attribute in another order are no change and are not stored. */
+	public void testAnotherOrderOfAnUnorderedAttributeIsNoChange() {
+		AttributeFieldControl field = field(DAYS, _saturday, _wednesday, _monday);
+		_form.enterEditMode();
+		List<String> announced = announcedAttributes();
+
+		model(field).setValue(reversed(field));
+
+		assertEquals(List.of(), announced);
+		assertUnchanged(field);
+	}
+
+	/** An unchanged attribute is not stored along with a changed one. */
+	public void testOnlyChangedAttributesAreStored() {
+		AttributeFieldControl field = field(DAYS, _saturday, _wednesday, _monday);
+		_form.enterEditMode();
+
+		model(field).setValue(reversed(field));
+		_form.getOverlay().tUpdateByName(TITLE, "other title");
+
+		assertFalse(model(field).isDirty());
+		assertTrue(_form.isDirty());
+		assertEquals(List.of(TITLE), storedAttributes());
+	}
+
+	/** Another order of an ordered reference is a change. */
+	public void testAnotherOrderOfAnOrderedReferenceIsAChange() {
+		AttributeFieldControl field = field(ARRANGED_DAYS, _saturday, _wednesday, _monday);
+		_form.enterEditMode();
+		List<String> announced = announcedAttributes();
+
+		model(field).setValue(List.of(_monday, _saturday, _wednesday));
+
+		assertEquals(List.of(ARRANGED_DAYS), announced);
+		assertChanged(field, ARRANGED_DAYS);
+		assertEquals(List.of(_monday, _saturday, _wednesday), _ticket.tValueByName(ARRANGED_DAYS));
+	}
+
+	/** A value more or less is a change of an unordered attribute. */
+	public void testOtherValuesAreAChange() {
+		AttributeFieldControl field = field(DAYS, _saturday, _monday);
+		_form.enterEditMode();
+
+		model(field).setValue(List.of(_monday));
+		assertTrue(model(field).isDirty());
+		assertTrue(_form.isDirty());
+
+		model(field).setValue(List.of(_monday, _wednesday));
+		assertTrue(model(field).isDirty());
+		assertTrue(_form.isDirty());
+
+		model(field).setValue(List.of(_wednesday, _monday, _saturday));
+		assertChanged(field, DAYS);
+	}
+
+	/** How often an unordered attribute holds a value matters, the order does not. */
+	public void testDuplicatesCount() {
+		AttributeFieldControl field = field(DAY_BAG, _saturday, _monday, _monday);
+		_form.enterEditMode();
+
+		model(field).setValue(List.of(_monday, _saturday));
+		assertTrue(model(field).isDirty());
+		assertTrue(_form.isDirty());
+
+		model(field).setValue(List.of(_monday, _saturday, _monday));
+		assertUnchanged(field);
+
+		model(field).setValue(List.of(_saturday, _saturday, _monday));
+		assertChanged(field, DAY_BAG);
+	}
+
+	/** The values the field holds, in the opposite order. */
+	private static List<Object> reversed(AttributeFieldControl field) {
+		List<Object> result = new ArrayList<>((Collection<?>) model(field).getValue());
+		Collections.reverse(result);
+		return result;
+	}
+
+	private void assertUnchanged(AttributeFieldControl field) {
+		assertFalse(model(field).isDirty());
+		assertFalse(_form.isDirty());
+		assertEquals(List.of(), storedAttributes());
+	}
+
+	private void assertChanged(AttributeFieldControl field, String attribute) {
+		assertTrue(model(field).isDirty());
+		assertTrue(_form.isDirty());
+		assertEquals(List.of(attribute), storedAttributes());
+	}
+
+	/** Collects the attributes whose change the form announces from here on. */
+	private List<String> announcedAttributes() {
+		List<String> result = new ArrayList<>();
+		_form.addFieldChangeListener(part -> result.add(part.getName()));
+		return result;
+	}
+
+	/** Stores the edited values to the ticket and returns the attributes written to it. */
+	private List<String> storedAttributes() {
+		_writtenAttributes.clear();
+		ThreadContext.withoutSecurityChecks(_form.getOverlay()::apply);
+		return List.copyOf(_writtenAttributes);
 	}
 
 	/** A text standing for several values names them in the order the field displays them in. */

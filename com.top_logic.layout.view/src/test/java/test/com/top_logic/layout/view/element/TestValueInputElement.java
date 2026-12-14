@@ -321,7 +321,19 @@ public class TestValueInputElement extends TestCase {
 	private static final int UNORDERED_CHOICE = 27;
 
 	/** The number of inputs in the test view. */
-	private static final int INPUT_COUNT = 30;
+	private static final int INPUT_COUNT = 33;
+
+	/** Position of the mandatory text input whose command, run on Enter, empties the channel. */
+	private static final int CLEARED_TEXT_ON_ENTER = 30;
+
+	/**
+	 * Position of the mandatory text input whose command, run on every finished edit, empties the
+	 * channel.
+	 */
+	private static final int CLEARED_TEXT_ON_CHANGE = 31;
+
+	/** Position of the mandatory checkbox whose command empties the channel. */
+	private static final int CLEARED_FLAG = 32;
 
 	/** Name of the module a test creates to see it offered by an input displaying the modules. */
 	private static final String CREATED_MODULE = "test.input.created";
@@ -1449,6 +1461,85 @@ public class TestValueInputElement extends TestCase {
 		assertFalse(field.hasError());
 		assertEquals("A given value runs the command.", List.of(ENTERED), RecordingCommand.EXECUTED);
 		assertSame(RecordingCommand.FAILURE, result);
+	}
+
+	/**
+	 * A mandatory input whose channel is emptied from elsewhere is untouched again, even if the user
+	 * edited it before: only emptying or submitting it by the user reports the missing value.
+	 */
+	public void testAValueFromTheChannelIsNotReported() throws Exception {
+		ReactFormFieldControl control = input(MANDATORY_TEXT_ON_ENTER);
+
+		_term.set("selected elsewhere");
+		_term.set(null);
+		assertUntouched(control);
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ENTERED));
+		_term.set(null);
+		assertUntouched(control);
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ENTERED));
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ""));
+		assertMissing((AbstractFieldModel) control.getFieldModel());
+		assertHasError(control, true);
+
+		_term.set("selected elsewhere");
+		_term.set(null);
+		assertUntouched(control);
+	}
+
+	/**
+	 * A command that empties the channel on Enter leaves an input that is ready for the next value,
+	 * without an error. Submitting the emptied input reports the missing value.
+	 */
+	public void testAnInputEmptiedByItsSubmitIsNotReported() throws Exception {
+		ReactFormFieldControl control = input(CLEARED_TEXT_ON_ENTER);
+
+		control.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of("value", ENTERED));
+		assertNull("The command has emptied the channel.", _term.get());
+		assertUntouched(control);
+
+		control.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of("value", ""));
+		assertMissing((AbstractFieldModel) control.getFieldModel());
+		assertHasError(control, true);
+	}
+
+	/** A command that empties the channel on a finished edit leaves an input without an error. */
+	public void testAnInputEmptiedByItsCommitIsNotReported() throws Exception {
+		ReactFormFieldControl control = input(CLEARED_TEXT_ON_CHANGE);
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ENTERED));
+		control.executeCommand(ReactFormFieldControl.COMMIT_COMMAND, Map.of());
+
+		assertNull("The command has emptied the channel.", _term.get());
+		assertUntouched(control);
+	}
+
+	/**
+	 * A command run from within the change of a picked value empties the channel while the field is
+	 * still reporting the picked value, and leaves an input without an error. Emptying it by the
+	 * user reports the missing value.
+	 */
+	public void testAnInputEmptiedWithinItsValueChangeIsNotReported() throws Exception {
+		ReactFormFieldControl control = input(CLEARED_FLAG);
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", Boolean.TRUE));
+		assertNull("The command has emptied the channel.", _flag.get());
+		assertUntouched(control);
+
+		_flag.set(Boolean.TRUE);
+		control.getFieldModel().setValue(null);
+		assertMissing((AbstractFieldModel) control.getFieldModel());
+		assertHasError(control, true);
+	}
+
+	/** Checks that the given input is empty and does not report its missing value. */
+	private static void assertUntouched(ReactFormFieldControl control) {
+		AbstractFieldModel field = (AbstractFieldModel) control.getFieldModel();
+		assertNull("The input follows the channel.", field.getValue());
+		assertFalse("A value the user did not enter does not count as touching the input.", field.isRevealed());
+		assertFalse("The missing value is not reported.", field.hasError());
+		assertHasError(control, false);
 	}
 
 	/** A text input that may be empty runs its command on the empty value and reports nothing. */

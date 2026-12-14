@@ -17,7 +17,6 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.ai.core.security.ReadFilter;
-import com.top_logic.ai.core.tools.script.QueryLanguage;
 import com.top_logic.ai.core.tools.script.ReadingHelp;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 
@@ -179,12 +178,14 @@ public final class Presentation {
 	 *        What the page calls this view, or {@code null} to let the page decide.
 	 * @param query
 	 *        The expression that found the objects, or {@code null} when they were named by id.
+	 * @param help
+	 *        The help the message of a function that does not compile is given with.
 	 * @throws IllegalArgumentException
 	 *         If the children function does not compile or has an effect outside the knowledge base,
 	 *         or a type is no class of the model; the message says why, for the model.
 	 */
 	public static Presentation tree(List<TLObject> objects, String children, List<String> types,
-			ReadFilter readFilter, String title, String query) {
+			ReadFilter readFilter, String title, String query, ReadingHelp help) {
 		if (children == null || children.isBlank()) {
 			throw new IllegalArgumentException("a TREE_TABLE needs 'children', a TL-Script function of one object"
 				+ " computing its children, e.g. n -> $n.get(`module:Type#children`).");
@@ -196,7 +197,7 @@ public final class Presentation {
 			throw new IllegalArgumentException("the children function: " + ex.getMessage(), ex);
 		} catch (IllegalArgumentException ex) {
 			throw new IllegalArgumentException("the children function does not compile: "
-				+ QueryLanguage.withReadingHelp(ex.getMessage()), ex);
+				+ help.withHelp(ex.getMessage()), ex);
 		}
 		return new Presentation(PresentAs.TREE_TABLE, objects, title, query, null, null, null, null,
 			children.trim(), function, readFilter, classes(types));

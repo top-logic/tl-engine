@@ -15,7 +15,6 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.session.persist.messages.ApprovalPartDto;
-import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
 import com.top_logic.ai.core.session.persist.messages.PersistedPart;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 
@@ -108,7 +107,7 @@ public final class InterruptedTranscript {
 	 * <p>
 	 * For a transcript that is read while no run of its conversation is running: its approvals wait
 	 * for nobody, and a card that offered one would take an answer no run receives. Nothing else of
-	 * the turns changes - unlike {@link #close(String)}, which closes a run the process ended.
+	 * the turns changes - unlike {@link #close(List)}, which closes a run the process ended.
 	 * </p>
 	 *
 	 * @param turns

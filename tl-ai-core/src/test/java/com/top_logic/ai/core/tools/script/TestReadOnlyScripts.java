@@ -72,7 +72,7 @@ public class TestReadOnlyScripts extends BasicTestCase {
 		String first = new QueryTool().query("all(`tl.ai.core:Agent`).frobnicate()", run.withToolCallId("1"));
 		String second = new QueryTool().query("today().withDayAdded(30)", run.withToolCallId("2"));
 		String presented = new TestPresentTool().present("all(`tl.ai.core:Agent`).frobnicate()", null, null, null,
-			null, null, run.withToolCallId("3"));
+			null, null, null, null, run.withToolCallId("3"));
 
 		assertContains(QueryLanguage.READING, first);
 		assertTrue(second, second.startsWith("Error: "));

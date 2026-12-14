@@ -266,7 +266,8 @@ public abstract class PresentTool {
 					points = presentation.points();
 					break;
 				case TREE_TABLE:
-					presentation = Presentation.tree(objects, childFunction, typeNames, readFilter, heading, source);
+					presentation = Presentation.tree(objects, childFunction, typeNames, readFilter, heading, source,
+						context.readingHelp());
 					// Tried on every top-level object before anything is shown, as a chart's functions
 					// are: the page opens these rows at once, and a function failing there is the
 					// model's error to correct, not an empty tree.

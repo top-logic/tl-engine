@@ -6,8 +6,6 @@
 package com.top_logic.model.visit;
 
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.knowledge.gui.AbstractTLItemResourceProvider;
-import com.top_logic.knowledge.gui.layout.list.FastListElementLabelProvider;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.model.TLAssociation;
 import com.top_logic.model.TLAssociationEnd;
@@ -15,6 +13,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModelVisitor;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive;
@@ -22,7 +21,6 @@ import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.annotate.TLI18NKey;
 import com.top_logic.model.resources.TLPartResourceProvider;
-import com.top_logic.model.resources.TLTypePartResourceProvider;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.util.Resources;
 
@@ -31,6 +29,7 @@ import com.top_logic.util.Resources;
  * element.
  * 
  * @see TLPartResourceProvider#getLabel(Object)
+ * @see LabelKeyVisitor The label independently of the language of the session.
  * 
  * @since 5.8.0
  * 
@@ -50,54 +49,56 @@ public class LabelVisitor implements TLModelVisitor<String, Void> {
 
 	@Override
 	public String visitModel(TLModel model, Void arg) {
-		return Resources.getInstance().getString(I18NConstants.MODEL_NAME);
+		return label(model);
 	}
 
 	@Override
 	public String visitPrimitive(TLPrimitive model, Void arg) {
-		return AbstractTLItemResourceProvider.getMetaElementLabel(model);
+		return label(model);
 	}
 
 	@Override
 	public String visitClass(TLClass model, Void arg) {
-		return AbstractTLItemResourceProvider.getMetaElementLabel(model);
+		return label(model);
 	}
 
 	@Override
 	public String visitAssociation(TLAssociation model, Void arg) {
-		return AbstractTLItemResourceProvider.getMetaElementLabel(model);
+		return label(model);
 	}
 
 	@Override
 	public String visitProperty(TLProperty model, Void arg) {
-		return TLTypePartResourceProvider.getTLTypePartLabel(model);
+		return label(model);
 	}
 
 	@Override
 	public String visitReference(TLReference model, Void arg) {
-		return TLTypePartResourceProvider.getTLTypePartLabel(model);
+		return label(model);
 	}
 
 	@Override
 	public String visitAssociationEnd(TLAssociationEnd model, Void arg) {
-		return TLTypePartResourceProvider.getTLTypePartLabel(model);
+		return label(model);
 	}
 
 	@Override
 	public String visitClassifier(TLClassifier model, Void arg) {
-		ResKey labelKey = FastListElementLabelProvider.labelKey(model);
-		return (Resources.getInstance().getString(labelKey));
+		return label(model);
 	}
 
 	@Override
 	public String visitEnumeration(TLEnumeration model, Void arg) {
-		ResKey labelKey = FastListElementLabelProvider.labelKey(model);
-		return (Resources.getInstance().getString(labelKey));
+		return label(model);
 	}
 
 	@Override
 	public String visitModule(TLModule model, Void arg) {
-		return Resources.getInstance().getString(getModuleResourceKey(model), model.getName());
+		return label(model);
+	}
+
+	private static String label(TLModelPart model) {
+		return Resources.getInstance().getString(LabelKeyVisitor.labelKey(model));
 	}
 
 	/**

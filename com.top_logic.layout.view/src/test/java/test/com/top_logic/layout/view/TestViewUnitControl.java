@@ -34,11 +34,13 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
@@ -113,6 +115,12 @@ public class TestViewUnitControl extends BasicTestCase {
 	 */
 	static final Set<String> DENIED = new HashSet<>();
 
+	/**
+	 * Names of the {@link UnitProbe}s failing when built with a problem that has several messages
+	 * for the user.
+	 */
+	static final Set<String> REFUSED = new HashSet<>();
+
 	/** Names of the {@link UnitProbe}s built successfully, in build order. */
 	static final List<String> BUILT = new ArrayList<>();
 
@@ -131,6 +139,7 @@ public class TestViewUnitControl extends BasicTestCase {
 		super.setUp();
 		FAILING.clear();
 		DENIED.clear();
+		REFUSED.clear();
 		BUILT.clear();
 
 		_webapp = Files.createTempDirectory("tl-view-unit").toFile();
@@ -238,6 +247,20 @@ public class TestViewUnitControl extends BasicTestCase {
 		DENIED.clear();
 		retry(alert);
 		assertEquals("Trying again builds the view.", List.of(SIBLING, BROKEN), BUILT);
+	}
+
+	/**
+	 * Tests that the placeholder of a view failing with a problem the user is told about shows all
+	 * messages of that problem.
+	 */
+	public void testAllReasonsOfAProblemAreShown() {
+		REFUSED.add(BROKEN);
+
+		_root = buildAsUser(OUTER_VIEW);
+
+		ReactAlertControl alert = find(_root, ReactAlertControl.class);
+		assertNotNull("The failing view is replaced by a placeholder.", alert);
+		assertEquals("The object is incomplete. It has no owner.", alert.getMessage());
 	}
 
 	/**
@@ -559,6 +582,10 @@ public class TestViewUnitControl extends BasicTestCase {
 			}
 			if (DENIED.contains(_name)) {
 				throw ReadDenied.INSTANCE;
+			}
+			if (REFUSED.contains(_name)) {
+				throw CommandErrors.error(ResKey.text("The object is incomplete."),
+					List.of(ResKey.text("It has no owner.")));
 			}
 			BUILT.add(_name);
 			return new ReactStackControl(context, List.of());

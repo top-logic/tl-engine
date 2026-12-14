@@ -1529,6 +1529,12 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.snackbar.dismiss")
 	public static ResKey JS_SNACKBAR_DISMISS;
 
+	/**
+	 * @en Message
+	 */
+	@CustomKey("js.snackbar.message")
+	public static ResKey JS_SNACKBAR_MESSAGE;
+
 	// -- Wizard client-side i18n keys --
 
 	/**

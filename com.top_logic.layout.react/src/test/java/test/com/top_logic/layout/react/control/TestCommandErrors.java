@@ -8,16 +8,22 @@ package test.com.top_logic.layout.react.control;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.logging.Level;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.xml.TagWriter;
@@ -34,7 +40,7 @@ import com.top_logic.util.error.TopLogicException;
 /**
  * Tests how {@link CommandErrors#show(ErrorSink, Throwable)} reports a failed command, and the
  * {@link CommandErrors#notExecutable(ExecutableState) refusal} of a command that is not
- * executable.
+ * executable, and what {@link CommandErrors#log(Throwable, String, Class)} writes about it.
  *
  * <p>
  * The {@link I18NRuntimeException#getSeverity() severity} of an exception decides which kind of
@@ -46,6 +52,9 @@ public class TestCommandErrors extends TestCase {
 
 	/** The reason an executability rule gives in the tests. */
 	private static final String REASON = "No object selected in the test.";
+
+	/** The operation that fails in the tests. */
+	private static final String OPERATION = "Test operation";
 
 	/** The kind of message an {@link ErrorSink} was asked to show. */
 	private enum Kind {
@@ -216,6 +225,117 @@ public class TestCommandErrors extends TestCase {
 		String html = render(shown.content());
 		assertContainsOnce(html, text(I18NConstants.ERROR_COMMAND_FAILED));
 		assertContainsOnce(html, "Broken invariant.");
+	}
+
+	/**
+	 * Tests that the reasons of a failure are listed below the summary of the caller, each once.
+	 */
+	public void testReportBelowTitle() throws IOException {
+		RecordingSink sink = new RecordingSink();
+		CommandErrors.report(sink, ResKey.text("Upload failed."), chainedFailure(), OPERATION, TestCommandErrors.class);
+
+		Shown shown = sink.single();
+		assertEquals(Kind.ERROR, shown.kind());
+		String html = render(shown.content());
+		assertContainsOnce(html, "Upload failed.");
+		assertContainsOnce(html, "Import failed.");
+		assertContainsOnce(html, "First problem.");
+		assertContainsOnce(html, "Second problem.");
+	}
+
+	/**
+	 * Tests that an exception without a message for the user gives its text below the summary of the
+	 * caller, without the generic summary.
+	 */
+	public void testReportInternalErrorBelowTitle() throws IOException {
+		RecordingSink sink = new RecordingSink();
+		CommandErrors.report(sink, ResKey.text("Upload failed."), new IllegalStateException("Broken invariant."),
+			OPERATION, TestCommandErrors.class);
+
+		String html = render(sink.single().content());
+		assertContainsOnce(html, "Upload failed.");
+		assertContainsOnce(html, "Broken invariant.");
+		assertFalse("The summary of the caller is enough: " + html,
+			html.contains(text(I18NConstants.ERROR_COMMAND_FAILED)));
+	}
+
+	/**
+	 * Tests that the log entry of a rejected command contains every message of the failure once, at
+	 * info level and without a stack trace.
+	 */
+	public void testLogContainsAllMessages() {
+		LogEntry entry = logged(chainedFailure());
+
+		assertEquals(Level.INFO, entry.getPriority());
+		assertEquals(OPERATION + " rejected: Import failed. First problem. Second problem.", entry.getMessage());
+		assertFalse("A rejected command is no malfunction.", entry.getException().hasValue());
+	}
+
+	/**
+	 * Tests that the log entry is written in the language of the log, not in the one of the user.
+	 */
+	public void testLogLanguage() {
+		ResKey title = I18NConstants.ERROR_COMMAND_FAILED;
+		ResKey detail = ExecutableState.NO_EXEC_NO_MODEL.getI18NReasonKey();
+		BasicTestCase.executeInDefaultLocale(Locale.GERMAN, () -> {
+			assertFalse("The test needs a translated message.",
+				text(title).equals(Resources.getLogInstance().getString(title)));
+
+			LogEntry entry = logged(CommandErrors.error(title, List.of(detail)));
+
+			assertEquals(OPERATION + " rejected: " + Resources.getLogInstance().getString(title) + " "
+				+ Resources.getLogInstance().getString(detail), entry.getMessage());
+			return null;
+		});
+	}
+
+	/**
+	 * Tests that an internal error is logged as error with its stack trace.
+	 */
+	public void testInternalErrorIsLoggedWithStackTrace() {
+		IllegalStateException failure = new IllegalStateException("Broken invariant.");
+
+		LogEntry entry = logged(failure);
+
+		assertEquals(Level.ERROR, entry.getPriority());
+		assertSame(failure, entry.getException().get());
+	}
+
+	/**
+	 * Tests that the single message and the text for the log contain every message of a failure
+	 * once, its {@link I18NRuntimeException#getDetails() details} included, and the technical
+	 * message of an internal error.
+	 */
+	public void testReasonAsSingleMessage() {
+		assertEquals("Import failed. First problem. Second problem.", text(CommandErrors.reason(chainedFailure())));
+
+		TopLogicException withDetails = new TopLogicException(ResKey.text("Import failed."));
+		withDetails.initDetails(ResKey.text("First problem."));
+		assertEquals("Import failed. First problem.", text(CommandErrors.reason(withDetails)));
+		assertEquals("Import failed. First problem.", CommandErrors.logText(withDetails));
+
+		IllegalStateException internal = new IllegalStateException("Broken invariant.");
+		assertEquals("Broken invariant.", text(CommandErrors.reason(internal)));
+		assertEquals("Broken invariant.", CommandErrors.logText(internal));
+	}
+
+	/** A failure with two chained reasons, one of them given twice. */
+	private static TopLogicException chainedFailure() {
+		return CommandErrors.error(ResKey.text("Import failed."), List.of(ResKey.text("First problem."),
+			ResKey.text("Second problem."), ResKey.text("First problem.")));
+	}
+
+	/** The only entry written to the log for the given failure of {@link #OPERATION}. */
+	private static LogEntry logged(Throwable failure) {
+		CollectingLogListener listener = new CollectingLogListener(Set.of(Level.values()), true);
+		try {
+			CommandErrors.log(failure, OPERATION, TestCommandErrors.class);
+		} finally {
+			listener.deactivate();
+		}
+		List<LogEntry> entries = listener.getLogEntries();
+		assertEquals("Exactly one entry is written: " + entries, 1, entries.size());
+		return entries.get(0);
 	}
 
 	/**

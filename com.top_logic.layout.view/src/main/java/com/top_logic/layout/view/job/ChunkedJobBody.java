@@ -9,12 +9,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.react.control.CommandErrors;
 
 /**
  * The work of a long-running job that changes persistent objects, committed in chunks.
@@ -351,7 +351,7 @@ public abstract class ChunkedJobBody implements JobBody {
 					throw ex;
 				}
 				Logger.error("Skipping an element that cannot be processed: " + item, ex, ChunkedJobBody.class);
-				job.message(I18NConstants.SKIPPED_ELEMENT__ELEMENT_CAUSE.fill(item, ExceptionUtil.reasonKey(ex)));
+				job.message(I18NConstants.SKIPPED_ELEMENT__ELEMENT_CAUSE.fill(item, CommandErrors.reason(ex)));
 				skipped++;
 			}
 		}

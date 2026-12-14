@@ -1501,7 +1501,11 @@ message SnackbarState extends ControlState {
 
 	/**
 	 * The time after which the message is dismissed, in milliseconds; zero for a message that stays
-	 * until it is dismissed.
+	 * until it is dismissed. The server counts the time to read the text in.
+	 *
+	 * The component holds the message while the user points at it or the keyboard focus is within it.
+	 * Holding never shortens the time: once released, the message stays for what is left of it, at
+	 * least for a short grace period.
 	 */
 	int32 duration;
 

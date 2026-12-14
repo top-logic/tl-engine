@@ -236,6 +236,12 @@ export function createMuiRoot(themes: PageThemes) {
   `registerTransientOverlay(element)` for each element instead. A replacement of
   `TLFloatingAction` moves aside with `useOverlayClearance(ref, edge, layout)`, the shift
   `TLFloatingAction` applies (`useTransientOverlayRects()` and `clearance(…)` underneath).
+- **`useDisplayTime(duration)`** (`bridge/display-time.ts`) returns the remaining display time of a
+  message that goes by itself (`null` while it stays) and the handlers (`holdProps`) by which pointing
+  at it and the keyboard focus within it hold it. Used in a component mounted anew for each message
+  (`key={generation}`), so that nothing held outlives its message. **`useScrollsVertically(ref)`**
+  (`bridge/element-size.ts`) tells whether an element has more content than it shows: while it does,
+  it is a tab stop with a name.
 - **`useChildStates(controls)`** and **`useChildCommand()`** (`bridge/child-states.ts`) let a
   container draw child controls with components of its own instead of rendering them with
   `TLChild`: the first reads their live states (the `ButtonState` of an action: label, icon,

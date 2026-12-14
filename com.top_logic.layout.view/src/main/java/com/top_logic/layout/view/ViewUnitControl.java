@@ -13,6 +13,7 @@ import java.util.Set;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.exception.I18NFailure;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCompositeControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.util.error.ErrorHandlingHelper;
@@ -263,13 +264,13 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 				ViewUnitControl.class);
 			return ViewLoadError.createControl(_viewContext, _viewPath, failure);
 		}
-		if (failure instanceof I18NFailure problem && !ErrorHandlingHelper.isInternalError(failure)) {
+		if (!ErrorHandlingHelper.isInternalError(failure)) {
 			// A problem the user is told about, e.g. a script reading a value the user must not
 			// read: no malfunction worth an error log entry.
 			Logger.info("Rendering the message of a problem for the view unit that could not be built"
-				+ (_viewPath == null ? "" : " (" + _viewPath + ")") + ": " + problem.getErrorKey(),
+				+ (_viewPath == null ? "" : " (" + _viewPath + ")") + ": " + CommandErrors.logText(failure),
 				ViewUnitControl.class);
-			return ViewLoadError.createBuildProblemControl(_viewContext, problem.getErrorKey(),
+			return ViewLoadError.createBuildProblemControl(_viewContext, CommandErrors.reason(failure),
 				context -> rebuild());
 		}
 		Logger.error("Rendering a placeholder for the view unit that could not be built"

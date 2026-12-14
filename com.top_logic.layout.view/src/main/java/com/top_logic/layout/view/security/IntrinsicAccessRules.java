@@ -173,10 +173,25 @@ public final class IntrinsicAccessRules {
 	 *         If a reference is given without a container.
 	 */
 	public static ViewExecutabilityRule creation(TLModelPartRef type, ChannelRef container, String reference) {
+		return creation(type, container, reference, false);
+	}
+
+	/**
+	 * The rule checking the creation of an object whose type the user may choose, see
+	 * {@link #creation(TLModelPartRef, ChannelRef, String)}.
+	 *
+	 * @param includeSpecializations
+	 *        Whether the choice is among the created type and its specializations also when the
+	 *        created type is concrete, see
+	 *        {@link ModelAccessPolicy#concreteSpecializations(TLClass, TLObject)}: the creation is
+	 *        allowed where at least one of them may be created.
+	 */
+	public static ViewExecutabilityRule creation(TLModelPartRef type, ChannelRef container, String reference,
+			boolean includeSpecializations) {
 		if (reference != null && container == null) {
 			throw new IllegalArgumentException("The reference '" + reference + "' of a creation requires a container.");
 		}
-		return new CreationRule(type, container, reference);
+		return new CreationRule(type, container, reference, includeSpecializations);
 	}
 
 	/**
@@ -191,16 +206,21 @@ public final class IntrinsicAccessRules {
 
 		private final String _reference;
 
+		private final boolean _includeSpecializations;
+
 		private ViewChannel _containerChannel;
 
 		private TLClass _lastType;
 
+		private TLObject _lastContainer;
+
 		private Set<TLClass> _lastConcreteTypes;
 
-		CreationRule(TLModelPartRef type, ChannelRef container, String reference) {
+		CreationRule(TLModelPartRef type, ChannelRef container, String reference, boolean includeSpecializations) {
 			_typeRef = type;
 			_containerRef = container;
 			_reference = reference;
+			_includeSpecializations = includeSpecializations;
 		}
 
 		@Override
@@ -245,7 +265,7 @@ public final class IntrinsicAccessRules {
 				// No object to be created, nothing to check.
 				return ExecutableState.EXECUTABLE;
 			}
-			return ModelAccessPolicy.onCreateWithoutContext(type, concreteTypes(type));
+			return ModelAccessPolicy.onCreateWithoutContext(type, concreteTypes(type, null));
 		}
 
 		private ExecutableState inContainer(Object input) {
@@ -287,17 +307,20 @@ public final class IntrinsicAccessRules {
 			} else {
 				type = referenceType;
 			}
-			return ModelAccessPolicy.onCreate(type, concreteTypes(type), reference, container);
+			return ModelAccessPolicy.onCreate(type, concreteTypes(type, container), reference, container);
 		}
 
 		/**
 		 * The concrete types an object of the given type is created as, remembered for the type
-		 * asked last.
+		 * and the container asked last.
 		 */
-		private Set<TLClass> concreteTypes(TLClass type) {
-			if (type != _lastType) {
-				_lastConcreteTypes = ModelAccessPolicy.concreteTypes(type);
+		private Set<TLClass> concreteTypes(TLClass type, TLObject container) {
+			if (type != _lastType || container != _lastContainer) {
+				_lastConcreteTypes = _includeSpecializations
+					? ModelAccessPolicy.concreteSpecializations(type, container)
+					: ModelAccessPolicy.concreteTypes(type);
 				_lastType = type;
+				_lastContainer = container;
 			}
 			return _lastConcreteTypes;
 		}

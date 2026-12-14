@@ -72,6 +72,42 @@
 								</storage-algorithm>
 							</annotations>
 						</property>
+						<property name="remark"
+							type="tl.core:String"
+						>
+							<annotations>
+								<dynamic-visibility mode-selector="order -&gt; if($order.get(`TestViewComputedField:Order#mainPart`).get(`TestViewComputedField:Part#note`) == &quot;hidden&quot;, &quot;hidden&quot;, &quot;default&quot;)"/>
+							</annotations>
+						</property>
+						<property name="weight"
+							type="tl.core:Double"
+						>
+							<annotations>
+								<css-class>
+									<dynamic-css-class class="com.top_logic.layout.view.form.TestComputedFieldFollowsCommits$NoteOfMainPart"/>
+								</css-class>
+								<unit value="order -&gt; $order.get(`TestViewComputedField:Order#mainPart`).get(`TestViewComputedField:Part#note`)"/>
+							</annotations>
+						</property>
+						<reference name="extras"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						>
+							<annotations>
+								<dynamic-visibility mode-selector="order -&gt; if($order.get(`TestViewComputedField:Order#mainPart`).get(`TestViewComputedField:Part#note`) == &quot;hidden&quot;, &quot;hidden&quot;, &quot;default&quot;)"/>
+							</annotations>
+						</reference>
+						<reference name="supplement"
+							kind="forwards"
+							type="Part"
+						>
+							<annotations>
+								<dynamic-visibility mode-selector="order -&gt; if($order.get(`TestViewComputedField:Order#mainPart`).get(`TestViewComputedField:Part#note`) == &quot;hidden&quot;, &quot;hidden&quot;, &quot;default&quot;)"/>
+							</annotations>
+						</reference>
 					</attributes>
 				</class>
 				<class name="Part">

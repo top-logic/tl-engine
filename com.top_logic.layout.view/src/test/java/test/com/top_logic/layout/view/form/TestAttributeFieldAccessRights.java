@@ -15,6 +15,7 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
@@ -193,6 +194,41 @@ public class TestAttributeFieldAccessRights extends AbstractModelAccessTest {
 
 		assertHiddenWithout(renamed);
 		_form.executeCancel();
+		_form.cleanupTree();
+		chrome().cleanupTree();
+	}
+
+	/**
+	 * A commit taking the right to read a stored value hides its field while the form is edited. An
+	 * input that the user may not write any longer is dropped with it.
+	 */
+	public void testReadLostWhileEditing() {
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		becomeUser(_responsible);
+		createField(_project, BUDGET);
+		_form.setModelScope(scope);
+		chrome().attach();
+		assertTrue(_form.enterEditMode());
+		assertEditable();
+		String entered = "entered-budget";
+		((AbstractFieldModel) fieldModel()).setValue(entered);
+		assertTrue(_form.isDirty());
+
+		String changed = "changed-budget";
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(BUDGET, changed);
+			_project.tUpdateByName(RESPONSIBLE, _outsider);
+			tx.commit();
+		}
+		scope.synthesizeModelEvents();
+
+		assertHiddenWithout(changed);
+		assertHiddenWithout(entered);
+		assertFalse(_form.getOverlay().isChanged(part(PROJECT, BUDGET)));
+		assertFalse("Nothing is left to save.", _form.isDirty());
+
+		_form.executeSave();
+		assertEquals(changed, _project.tValueByName(BUDGET));
 		_form.cleanupTree();
 		chrome().cleanupTree();
 	}

@@ -165,6 +165,7 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 		_binding = binding;
 		_ownsSession = true;
 		_modeTracker = new AttributeModeTracker(_formControl, this::onModeDependencyChanged);
+		_modeTracker.followCommits(this, _formControl::getModelScope);
 
 		formModel.addFormModelListener(this);
 	}
@@ -492,18 +493,27 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	}
 
 	/**
-	 * Applies the display mode of the bound attribute after a field changed that its dynamic
-	 * {@link ModeSelector} depends on.
+	 * Applies the display mode of the bound attribute after a value changed that its dynamic
+	 * {@link ModeSelector} depends on, be it entered in the form or stored by someone else.
 	 *
 	 * <p>
 	 * A running session keeps its rows; only when it becomes editable or view only, the
-	 * presentation is built again. This happens while the form notifies the change of the field to
+	 * presentation is built again. This may happen while the form notifies the change of a field to
 	 * its listeners. The listeners of the form among the cells are the field models of the cells,
 	 * which the session owns and keeps; building the presentation again disposes the cell controls
 	 * only.
 	 * </p>
 	 */
 	private void onModeDependencyChanged() {
+		if (isDisposed()) {
+			return;
+		}
+		TLObject object = _formModel.getCurrentObject();
+		if (!AttributeModeTracker.isDisplayable(object, _modeTracker.getPart())) {
+			// The commit changing the mode took the right to read the rows as well.
+			display(object, _formModel.isEditMode());
+			return;
+		}
 		boolean editable = applyMode();
 		RowSetEditSession session = _session;
 		if (session == null || !session.isRunning() || session.isEditable() == editable) {

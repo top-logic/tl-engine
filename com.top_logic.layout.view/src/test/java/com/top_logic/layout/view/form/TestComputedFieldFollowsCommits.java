@@ -27,14 +27,20 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactNumberInputControl;
 import com.top_logic.layout.react.state.FieldState;
+import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.model.TracedComputationObserver;
+import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.CssClassProvider;
 import com.top_logic.model.listen.impl.ModelChangeSummary;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
@@ -78,10 +84,28 @@ public class TestComputedFieldFollowsCommits extends AbstractModelAccessTest {
 	/** The attribute of an order with the {@link #AMOUNTS} as fallback. */
 	private static final String OFFER = "offer";
 
+	/** An attribute of an order hidden while the {@link #PART_NOTE} of its {@link #MAIN_PART} says so. */
+	private static final String REMARK = "remark";
+
+	/** A composition of an order with the visibility of the {@link #REMARK}. */
+	private static final String EXTRAS = "extras";
+
+	/** A reference of an order with the visibility of the {@link #REMARK}. */
+	private static final String SUPPLEMENT = "supplement";
+
+	/**
+	 * A number of an order, whose unit and CSS class are the {@link #PART_NOTE} of its
+	 * {@link #MAIN_PART}.
+	 */
+	private static final String WEIGHT = "weight";
+
+	/** The {@link #PART_NOTE} hiding the {@link #REMARK}. */
+	private static final String HIDDEN = "hidden";
+
 	/** The attribute of a part read by the computations. */
 	private static final String AMOUNT = "amount";
 
-	/** An attribute of a part that no computation reads. */
+	/** An attribute of a part that the computation of the {@link #AMOUNTS} does not read. */
 	private static final String PART_NOTE = "note";
 
 	private GlobalModelEventForwarder _scope;
@@ -345,6 +369,159 @@ public class TestComputedFieldFollowsCommits extends AbstractModelAccessTest {
 		assertEquals("100 2", shown(offer));
 	}
 
+	/** The placeholder of an empty field follows the parts the fallback is computed from. */
+	public void testPlaceholderFollows() {
+		AttributeFieldControl offer = field(OFFER);
+		assertTrue(_form.enterEditMode());
+		assertEquals("1 2", placeholder(offer));
+
+		update(_first, AMOUNT, "10");
+		assertEquals("10 2", placeholder(offer));
+		update(_second, AMOUNT, "20");
+		assertEquals("10 20", placeholder(offer));
+		assertNull(shown(offer));
+		assertUntouched(offer);
+
+		model(offer).setValue("entered");
+		update(_first, AMOUNT, "100");
+		assertEquals("The entered value stays.", "entered", shown(offer));
+		assertTrue(offer.isDirty());
+
+		model(offer).setValue(null);
+		assertEquals("100 20", placeholder(offer));
+
+		offer.getChromeControl().cleanupTree();
+		assertFalse("No listener is left.", observed(_first));
+	}
+
+	/** The visibility of a field follows the object it is computed from, in view mode. */
+	public void testVisibilityInViewMode() {
+		checkVisibility();
+	}
+
+	/** The visibility of a field follows the object it is computed from, in edit mode. */
+	public void testVisibilityInEditMode() {
+		assertTrue(_form.enterEditMode());
+		checkVisibility();
+	}
+
+	private void checkVisibility() {
+		update(_order, MAIN_PART, _first);
+		AttributeFieldControl remark = field(REMARK);
+		assertTrue(remark.getChromeControl().isVisible());
+
+		update(_first, PART_NOTE, HIDDEN);
+		assertFalse(remark.getChromeControl().isVisible());
+
+		update(_first, PART_NOTE, "other");
+		assertTrue(remark.getChromeControl().isVisible());
+		assertUntouched(remark);
+
+		remark.getChromeControl().detach();
+		assertFalse("A field that is not displayed observes nothing.", observed(_first));
+		update(_first, PART_NOTE, HIDDEN);
+		remark.getChromeControl().attach();
+		assertFalse("Displayed again, the field catches up.", remark.getChromeControl().isVisible());
+	}
+
+	/** A value entered in a field stays in the form while the field is hidden by its mode. */
+	public void testInputStaysWhileHidden() {
+		update(_order, MAIN_PART, _first);
+		AttributeFieldControl remark = field(REMARK);
+		assertTrue(_form.enterEditMode());
+		model(remark).setValue("entered");
+
+		update(_first, PART_NOTE, HIDDEN);
+		assertFalse(remark.getChromeControl().isVisible());
+		update(_first, PART_NOTE, "other");
+		assertTrue(remark.getChromeControl().isVisible());
+		assertEquals("entered", shown(remark));
+		assertTrue(remark.isDirty());
+
+		_form.executeSave();
+		assertEquals("entered", _order.tValueByName(REMARK));
+	}
+
+	/** A field without anything computed observes nothing but the form's object. */
+	public void testPlainFieldObservesNothing() {
+		update(_order, MAIN_PART, _first);
+		assertTrue(_form.enterEditMode());
+		field(NAME);
+
+		assertFalse(observed(_first));
+	}
+
+	/** The table of a composition follows the visibility computed from another object. */
+	public void testCompositionVisibility() {
+		update(_order, MAIN_PART, _first);
+		RowSetTableControl table = new RowSetTableControl(new DefaultViewContext(_context), _form,
+			new AttributeRowSetBinding(EXTRAS), List.of(), RowEditPolicy.ALL);
+		table.init();
+		checkVisibility(table);
+	}
+
+	/** The view of an attribute follows the visibility computed from another object. */
+	public void testAttributeViewVisibility() {
+		update(_order, MAIN_PART, _first);
+		checkVisibility(new AttributeViewControl(new DefaultViewContext(_context), _form, EXTRAS,
+			context -> field(NAME).getChromeControl(), false, null, false, null, false, true));
+	}
+
+	/** The fields of a referenced object follow the visibility computed from another object. */
+	public void testObjectFieldsVisibility() {
+		update(_order, MAIN_PART, _first);
+		update(_order, SUPPLEMENT, _second);
+		checkVisibility(new ObjectFieldsControl(_context, _form, SUPPLEMENT, false, _scope));
+	}
+
+	private void checkVisibility(ReactControl control) {
+		control.attach();
+		assertFalse(control.isHidden());
+
+		update(_first, PART_NOTE, HIDDEN);
+		assertTrue(control.isHidden());
+
+		assertTrue(_form.enterEditMode());
+		update(_first, PART_NOTE, "other");
+		assertFalse(control.isHidden());
+		_errors.assertNoErrorLogged("Delivering a change must not fail.");
+
+		control.cleanupTree();
+		update(_first, PART_NOTE, HIDDEN);
+		assertFalse("A removed control is not changed any more.", control.isHidden());
+		assertFalse("No listener is left.", observed(_first));
+		_errors.assertNoErrorLogged("Delivering a change must not fail.");
+	}
+
+	/** The unit and the CSS class of a field follow the object they are computed from. */
+	public void testUnitAndCssClass() {
+		update(_order, MAIN_PART, _first);
+		update(_first, PART_NOTE, "kg");
+		AttributeFieldControl weight = field(WEIGHT);
+		assertUnitAndCssClass("kg", weight);
+
+		update(_first, PART_NOTE, "g");
+		assertUnitAndCssClass("g", weight);
+
+		assertTrue(_form.enterEditMode());
+		update(_first, PART_NOTE, "t");
+		assertUnitAndCssClass("t", weight);
+
+		_form.getOverlay().tUpdate(_order.tType().getPartOrFail(MAIN_PART), _second);
+		assertUnitAndCssClass(null, weight);
+		update(_second, PART_NOTE, "mg");
+		assertUnitAndCssClass("mg", weight);
+		assertFalse(weight.isDirty());
+
+		weight.getChromeControl().cleanupTree();
+		assertFalse("No listener is left.", observed(_second));
+	}
+
+	private static void assertUnitAndCssClass(String expected, AttributeFieldControl field) {
+		assertEquals(expected, ((ReactNumberInputControl) field.getInnerControl()).getUnit());
+		assertEquals(expected, field.getChromeControl().getCssClass());
+	}
+
 	/** Nothing is computed for a change the computation does not depend on, in view mode. */
 	public void testUnreadChangeInViewMode() {
 		checkUnreadChange();
@@ -426,6 +603,10 @@ public class TestComputedFieldFollowsCommits extends AbstractModelAccessTest {
 		return field.getInnerControl().scriptingScalarState().get(FieldState.VALUE__PROP);
 	}
 
+	private static Object placeholder(AttributeFieldControl field) {
+		return field.getInnerControl().scriptingScalarState().get(FieldState.PLACEHOLDER__PROP);
+	}
+
 	/** The values the model of the given field changes to, from now on. */
 	private static List<Object> recordChanges(AttributeFieldControl field) {
 		List<Object> result = new ArrayList<>();
@@ -502,12 +683,25 @@ public class TestComputedFieldFollowsCommits extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The test suite, starting the services building the fields.
+	 * CSS class of {@link TestComputedFieldFollowsCommits#WEIGHT}: the note of the main part.
+	 */
+	public static class NoteOfMainPart implements CssClassProvider {
+
+		@Override
+		public String getCssClass(TLObject model, TLStructuredTypePart attribute, Object value) {
+			TLObject mainPart = (TLObject) model.tValueByName(MAIN_PART);
+			return mainPart == null ? null : (String) mainPart.tValueByName(PART_NOTE);
+		}
+	}
+
+	/**
+	 * The test suite, starting the services building the fields and tables.
 	 */
 	public static Test suite() {
 		return suiteWith(TestComputedFieldFollowsCommits.class, TypeIndex.Module.INSTANCE,
 			ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
-			LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE);
+			LabelProviderService.Module.INSTANCE, ColumnProviderService.Module.INSTANCE,
+			SearchBuilder.Module.INSTANCE);
 	}
 
 }

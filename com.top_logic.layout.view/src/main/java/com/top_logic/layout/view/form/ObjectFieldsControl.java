@@ -7,10 +7,7 @@ package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
@@ -24,8 +21,6 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.DisplayAnnotations;
-import com.top_logic.model.annotate.DynamicVisibility;
-import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.annotate.Visibility;
 import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.listen.ModelChangeEvent;
@@ -83,12 +78,8 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	private final List<FormModelListener> _listeners = new ArrayList<>();
 
-	private final FormControl.FieldChangeListener _fieldListener = this::onFieldChanged;
-
-	private boolean _fieldListenerRegistered;
-
-	/** The attributes the dynamic mode of the reference was last computed from. */
-	private Set<TLStructuredTypePart> _modeDependencies = Collections.emptySet();
+	/** Computes the dynamic mode of the reference. */
+	private final AttributeModeTracker _modeTracker;
 
 	/** The reference on the type of the form's current object, {@code null} if it has none. */
 	private TLStructuredTypePart _reference;
@@ -136,6 +127,8 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		_attribute = attribute;
 		_readOnly = readOnly;
 		_modelScope = modelScope;
+		_modeTracker = new AttributeModeTracker(_form, this::onModeDependencyChanged);
+		_modeTracker.followCommits(this, () -> _modelScope);
 
 		_parent.addFormModelListener(this);
 		addAttachListener(this::onDisplayed);
@@ -212,11 +205,8 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		}
 	}
 
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
-		if (_disposed || changedPart == _reference) {
-			return;
-		}
-		if (_modeDependencies.contains(changedPart)) {
+	private void onModeDependencyChanged() {
+		if (!_disposed) {
 			update();
 		}
 	}
@@ -228,7 +218,13 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	private void update() {
 		TLObject owner = _parent.getCurrentObject();
 		TLStructuredTypePart reference = owner == null || !owner.tValid() ? null : owner.tType().getPart(_attribute);
-		FormVisibility mode = reference == null ? FormVisibility.HIDDEN : mode(owner, reference);
+		FormVisibility mode;
+		if (reference == null) {
+			_modeTracker.detach();
+			mode = FormVisibility.HIDDEN;
+		} else {
+			mode = mode(owner, reference);
+		}
 
 		TLObject target = mode == FormVisibility.HIDDEN ? null : referenced(owner, reference);
 		boolean editing = target != null && _parent.isEditMode() && !_readOnly && mode != FormVisibility.READ_ONLY;
@@ -270,23 +266,12 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 */
 	private FormVisibility mode(TLObject owner, TLStructuredTypePart reference) {
 		if (!AttributeModeTracker.isDisplayable(owner, reference)) {
-			trackModeDependencies(Collections.emptySet());
+			_modeTracker.detach();
 			return FormVisibility.HIDDEN;
 		}
 
-		FormVisibility dynamic = FormVisibility.DEFAULT;
-		ModeSelector selector = DynamicVisibility.modeSelector(reference);
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
-		if (selector != null) {
-			FormValidationModel overlays = _form.getValidationModel();
-			dynamic = selector.getMode(owner, reference, _parent.isEditMode());
-			selector.traceDependencies(owner, reference, _parent.isEditMode(),
-				pointer -> dependencies.add(pointer.attribute()),
-				overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);
-		}
-		trackModeDependencies(dependencies);
-
-		switch (dynamic) {
+		_modeTracker.attach(reference);
+		switch (_modeTracker.computeDynamicMode(owner, _parent.isEditMode())) {
 			case HIDDEN:
 				return FormVisibility.HIDDEN;
 			case READ_ONLY:
@@ -308,18 +293,6 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 					default:
 						return FormVisibility.EDITABLE;
 				}
-		}
-	}
-
-	private void trackModeDependencies(Set<TLStructuredTypePart> dependencies) {
-		_modeDependencies = dependencies;
-		boolean listen = !dependencies.isEmpty();
-		if (listen && !_fieldListenerRegistered) {
-			_form.addFieldChangeListener(_fieldListener);
-			_fieldListenerRegistered = true;
-		} else if (!listen && _fieldListenerRegistered) {
-			_form.removeFieldChangeListener(_fieldListener);
-			_fieldListenerRegistered = false;
 		}
 	}
 
@@ -501,7 +474,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	protected void onCleanup() {
 		_disposed = true;
 		stopObserving();
-		trackModeDependencies(Collections.emptySet());
+		_modeTracker.detach();
 		_parent.removeFormModelListener(this);
 		_form.unregisterParticipant(this);
 		dropOverlay();

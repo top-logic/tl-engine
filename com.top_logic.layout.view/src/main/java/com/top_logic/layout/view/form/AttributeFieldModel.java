@@ -10,7 +10,6 @@ import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 
-import com.top_logic.basic.col.Sink;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -19,7 +18,6 @@ import com.top_logic.model.annotate.util.ValueNormalizer;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
-import com.top_logic.model.util.Pointer;
 
 /**
  * {@link com.top_logic.layout.form.model.FieldModel} that reads and writes a single attribute of a
@@ -169,16 +167,8 @@ public class AttributeFieldModel extends BoundFieldModel {
 			return readAttribute();
 		}
 		Set<TLStructuredTypePart> dependencies = new HashSet<>();
-		TracingScope outerScope = TracingScope.current();
-		Sink<Pointer> outerTrace = outerScope == null ? null : outerScope.getTrace();
-		Sink<Pointer> trace = pointer -> {
-			dependencies.add(pointer.attribute());
-			if (outerTrace != null) {
-				outerTrace.add(pointer);
-			}
-		};
 		Object value;
-		try (TracingScope scope = TracingScope.open(trace, overlays)) {
+		try (TracingScope scope = TracingScope.open(ObservedComputation.recordAttributes(dependencies), overlays)) {
 			value = readAttribute();
 		}
 		_dependencies = dependencies;

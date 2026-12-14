@@ -10,8 +10,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
-import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.AttributeOperations;
@@ -26,6 +28,7 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.LabelDescription;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.form.FieldUnitDisplay;
 import com.top_logic.layout.react.control.form.OwnerDependentDisplay;
 import com.top_logic.layout.react.control.form.PendingInput;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
@@ -83,10 +86,18 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * The field of a computed value - of a derived attribute, or of an attribute with a fallback that is
- * not editable here - follows the objects the value is computed from: while the field is displayed,
- * a {@link TracedComputationObserver} computes the value again when a commit changes one of the
- * attribute values the computation has read.
+ * Everything the field computes follows the objects it is computed from: its value, if the attribute
+ * is derived or has a fallback and is not editable here, its placeholder, its dynamic mode, its
+ * {@link TLUnit unit} and its {@link TLCssClass CSS class}. While the field is displayed, a
+ * {@link TracedComputationObserver} runs the computation again when a commit changes one of the
+ * attribute values the computation has read. An input of the user is kept.
+ * </p>
+ *
+ * <p>
+ * When the user loses the right to read the value by a commit, the field is hidden. An input in it
+ * that the user may not write any longer is dropped with it: the user could neither save nor take
+ * back an input that is not displayed. An input the user may still write stays in the form and is
+ * saved.
  * </p>
  *
  * <p>
@@ -126,11 +137,16 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	private ReactControl _innerControl;
 
 	/**
-	 * Computes the value of the field again when a value it was computed from is stored, while
-	 * {@link #isValueObserved()}.
+	 * Computes the value of the field, if it is {@link AttributeFieldModel#isTraced() computed}.
+	 * Created with the {@link #_chrome}, as {@link #_unit} and {@link #_attributeCssClass}.
 	 */
-	private final TracedComputationObserver<Object> _valueObserver =
-		new TracedComputationObserver<>(this::computeValue, this::showComputedValue);
+	private ObservedComputation<Object> _value;
+
+	/** Computes the {@link TLUnit unit} of the field. */
+	private ObservedComputation<String> _unit;
+
+	/** Computes the class the {@link #_cssClass} answers for the displayed value. */
+	private ObservedComputation<String> _attributeCssClass;
 
 	/** Shows the fallback of the displayed attribute, {@code null} while no value is displayed. */
 	private FallbackPlaceholder _fallback;
@@ -297,7 +313,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 		setupMode(part);
 		applyMode(_formModel.isEditMode());
-		_fallback = new FallbackPlaceholder(_formControl, _model, _innerControl, _chrome);
+		_fallback = createFallback();
 		applyUnit();
 		applyCssClass();
 
@@ -310,9 +326,24 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 */
 	private void initChrome() {
 		_chrome.setAgentName(_attributeName);
-		_chrome.addAttachListener(this::observeValue);
-		_chrome.addDetachListener(_valueObserver::detach);
+		_modeTracker.followCommits(_chrome, _formControl::getModelScope);
+		_value = observed(() -> _model != null && _model.isTraced(),
+			() -> _model == null ? null : _model.getValue(), this::showValue);
+		_unit = observed(() -> _model != null && _innerControl instanceof FieldUnitDisplay,
+			this::computeUnit, this::showUnit);
+		_attributeCssClass = observed(() -> _model != null && _cssClass != null,
+			this::annotatedCssClass, _chrome::setAttributeCssClass);
 		_chrome.addCleanupAction(this::dispose);
+	}
+
+	private <T> ObservedComputation<T> observed(BooleanSupplier dependsOnModel, Supplier<? extends T> computation,
+			Consumer<? super T> display) {
+		return new ObservedComputation<>(_chrome, _formControl::getModelScope, dependsOnModel, computation,
+			this::checkDisplayable, display);
+	}
+
+	private FallbackPlaceholder createFallback() {
+		return new FallbackPlaceholder(_formControl, _model, _innerControl, _chrome, this::checkDisplayable);
 	}
 
 	/**
@@ -378,16 +409,16 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 			setupMode(part);
 			applyMode(source.isEditMode());
-			_fallback = new FallbackPlaceholder(_formControl, _model, _innerControl, _chrome);
+			_fallback = createFallback();
 			applyUnit();
 			applyCssClass();
-			observeValue();
+			_value.observe();
 			return;
 		}
 
 		// Rebind existing model to the current object. The observation starts anew below, with what
 		// the value is computed from for that object.
-		_valueObserver.detach();
+		_value.stop();
 		_model.setObject(current);
 		applyObjectState();
 		_formControl.registerParticipant(this);
@@ -403,67 +434,40 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		unwireValidation();
 		wireValidation();
 
-		observeValue();
+		_value.observe();
 	}
 
-	/**
-	 * Whether the value of the field is observed: it is displayed, and computed from other values.
-	 */
-	private boolean isValueObserved() {
-		return _model != null && _model.isTraced() && _chrome != null && _chrome.isAttached();
-	}
-
-	/**
-	 * Starts or stops following the stored changes of what the value is computed from, as
-	 * {@link #isValueObserved()} tells. Starting computes the value, so the field catches up with
-	 * the changes made before.
-	 */
-	private void observeValue() {
-		if (isValueObserved()) {
-			_valueObserver.attach(_formControl.getModelScope());
-		} else {
-			_valueObserver.detach();
+	private void showValue(Object value) {
+		if (_model != null) {
+			_model.takeComputedValue(value);
 		}
 	}
 
 	/**
-	 * Computes the value again after an input in the form. While the value is observed, the observer
-	 * runs the computation, since the input may make it read other objects.
+	 * Whether the user may still see the value of the displayed object after a commit, which may have
+	 * changed the rights on that object. If not, the field is hidden.
 	 */
-	private void recomputeValue() {
-		if (isValueObserved()) {
-			_valueObserver.setComputation(this::computeValue);
-		} else if (_model != null) {
-			_model.takeComputedValue(_model.getValue());
-		}
-	}
-
-	private Object computeValue() {
-		return _model == null ? null : _model.getValue();
-	}
-
-	/**
-	 * Shows the value computed by the {@link #_valueObserver}.
-	 *
-	 * <p>
-	 * The commit that changed the value may have changed the rights on the displayed object as well:
-	 * a value the user may not read any longer is hidden instead.
-	 * </p>
-	 */
-	private void showComputedValue(Object value) {
-		if (_model == null) {
-			return;
+	private boolean checkDisplayable() {
+		if (_disposed || _model == null) {
+			return false;
 		}
 		TLObject object = _model.getObject();
 		if (!object.tValid()) {
 			// The form stops displaying a deleted object.
-			return;
+			return false;
 		}
-		if (!AttributeModeTracker.isDisplayable(object, _model.getPart())) {
-			hideField();
-			return;
+		TLStructuredTypePart part = _model.getPart();
+		if (AttributeModeTracker.isDisplayable(object, part)) {
+			return true;
 		}
-		_model.takeComputedValue(value);
+		hideField();
+		// Only now that no input shows the value of the attribute any longer, the stored value may
+		// take the place of the input.
+		if (object instanceof TLObjectOverlay overlay && overlay.isChanged(part)
+			&& !AttributeModeTracker.isWritable(overlay, part)) {
+			overlay.revert(part);
+		}
+		return false;
 	}
 
 	/**
@@ -475,7 +479,8 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 * <p>
 	 * The class is computed again whenever the value of the attribute changes, the form displays
 	 * another object or the displayed object is changed, and whenever another attribute is changed
-	 * in the form: the class may be computed from any value of the object.
+	 * in the form: the class may be computed from any value of the object. A commit changing a value
+	 * the class was computed from, of whatever object, makes it computed again as well.
 	 * </p>
 	 *
 	 * <p>
@@ -487,24 +492,26 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		if (_chrome == null) {
 			return;
 		}
-		_chrome.setAttributeCssClass(annotatedCssClass());
+		if (_model != null) {
+			TLStructuredTypePart part = _model.getPart();
+			if (part != _cssClassPart) {
+				_cssClassPart = part;
+				_cssClass = AnnotationCssClassProvider.forAttribute(part);
+			}
+			observeCssClassDependencies(_cssClass != null);
+		}
+		_attributeCssClass.update();
 	}
 
 	private String annotatedCssClass() {
-		if (_model == null) {
+		if (_model == null || _cssClass == null) {
 			return null;
 		}
-		TLStructuredTypePart part = _model.getPart();
-		if (part != _cssClassPart) {
-			_cssClassPart = part;
-			_cssClass = AnnotationCssClassProvider.forAttribute(part);
-		}
-		observeCssClassDependencies(_cssClass != null);
 		TLObject object = _model.getObject();
-		if (_cssClass == null || object == null || !object.tValid()) {
+		if (object == null || !object.tValid()) {
 			return null;
 		}
-		return _cssClass.apply(object, object.tValue(part));
+		return _cssClass.apply(object, object.tValue(_model.getPart()));
 	}
 
 	/**
@@ -625,7 +632,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 	@Override
 	public void onObjectChanged() {
-		if (_model != null) {
+		if (checkDisplayable()) {
 			_model.followObject();
 			applyObjectState();
 			_fallback.update();
@@ -657,7 +664,8 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	}
 
 	private void clearModel() {
-		_valueObserver.detach();
+		_value.stop();
+		_unit.stop();
 		unwireValidation();
 		_modeTracker.detach();
 		if (_fallback != null) {
@@ -689,7 +697,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	private AttributeFieldModel createModel(TLObject object, TLStructuredTypePart part) {
 		AttributeFieldModel model =
 			FieldControlService.getInstance().createModel(object, part, _formControl, _inputControl);
-		model.setRecomputation(this::recomputeValue);
+		model.setRecomputation(() -> _value.update());
 		return model;
 	}
 
@@ -797,11 +805,10 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	}
 
 	private void onModeDependencyChanged() {
-		if (_disposed || _model == null) {
-			return;
+		if (checkDisplayable()) {
+			applyMode(_formModel.isEditMode());
+			_value.observe();
 		}
-		applyMode(_formModel.isEditMode());
-		observeValue();
 	}
 
 	/**
@@ -823,28 +830,43 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 	/**
 	 * Computes the {@link TLUnit unit} of the field for the displayed object and tells the input
-	 * control, see {@link FieldControlService#updateUnit(ReactControl, TLStructuredTypePart, Object,
-	 * Sink, OverlayLookup)}.
+	 * control, if it is a {@link FieldUnitDisplay}.
 	 *
 	 * <p>
 	 * While the form is edited, the unit is computed over the values entered in the form, recording
 	 * the attributes it reads; a change of one of them computes it again, so the unit follows the
-	 * entries before they are stored.
+	 * entries before they are stored. It also follows the commits changing a value it was computed
+	 * from.
 	 * </p>
 	 */
 	private void applyUnit() {
-		if (_model == null) {
-			return;
+		_unit.update();
+	}
+
+	private String computeUnit() {
+		if (_model == null || !(_innerControl instanceof FieldUnitDisplay)) {
+			return null;
+		}
+		TLObject object = _formModel.getCurrentObject();
+		if (object != null && !object.tValid()) {
+			return null;
 		}
 		Set<TLStructuredTypePart> dependencies = new HashSet<>();
 		OverlayLookup overlays = _formControl.getValidationModel();
-		FieldControlService.updateUnit(_innerControl, _model.getPart(), _formModel.getCurrentObject(),
-			pointer -> dependencies.add(pointer.attribute()),
+		String unit = FieldControlService.traceUnit(_model.getPart(), object,
+			ObservedComputation.recordAttributes(dependencies),
 			overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);
 		_unitDependencies = dependencies;
 		if (!dependencies.isEmpty() && !_unitListenerRegistered) {
 			_formControl.addFieldChangeListener(_unitListener);
 			_unitListenerRegistered = true;
+		}
+		return unit;
+	}
+
+	private void showUnit(String unit) {
+		if (_model != null && _innerControl instanceof FieldUnitDisplay display) {
+			display.setFieldUnit(unit);
 		}
 	}
 

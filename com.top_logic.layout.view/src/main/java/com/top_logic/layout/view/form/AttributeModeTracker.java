@@ -8,10 +8,11 @@ package com.top_logic.layout.view.form;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import com.top_logic.base.security.util.Secret;
-import com.top_logic.basic.col.Sink;
 import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -21,7 +22,7 @@ import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.definition.FormVisibility;
-import com.top_logic.model.util.Pointer;
+import com.top_logic.model.listen.ModelScope;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
@@ -50,6 +51,11 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * - and calls back its owner when an attribute changes that the last {@link #computeMode(TLObject,
  * boolean, boolean) computed} dynamic mode depends on, so that the owner recomputes and applies the
  * mode.
+ * </p>
+ *
+ * <p>
+ * A tracker that {@link #followCommits(ReactControl, Supplier) follows the commits} also calls back
+ * its owner when a stored change of any object the dynamic mode was computed from changes the mode.
  * </p>
  */
 public class AttributeModeTracker {
@@ -96,6 +102,21 @@ public class AttributeModeTracker {
 
 	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
 
+	/** Keeps the {@link #_dynamicMode} up to date with commits, {@code null} if not requested. */
+	private ObservedComputation<FormVisibility> _observation;
+
+	/** The object the {@link #_dynamicMode} was last requested for. */
+	private TLObject _object;
+
+	/** Whether the {@link #_object} was edited when the {@link #_dynamicMode} was last requested. */
+	private boolean _editMode;
+
+	/** The dynamic mode the owner was last told. */
+	private FormVisibility _dynamicMode = FormVisibility.DEFAULT;
+
+	/** Whether the owner is requesting the {@link #_dynamicMode} right now. */
+	private boolean _computing;
+
 	/**
 	 * Creates an {@link AttributeModeTracker} for an attribute of the object of a form.
 	 *
@@ -119,6 +140,25 @@ public class AttributeModeTracker {
 	public AttributeModeTracker(AttributeChanges changes, Runnable onModeDependencyChanged) {
 		_changes = changes;
 		_onModeDependencyChanged = onModeDependencyChanged;
+	}
+
+	/**
+	 * Makes this tracker call back its owner also when a commit changes the dynamic mode of the
+	 * attribute, while the given control is displayed.
+	 *
+	 * <p>
+	 * The objects the {@link ModeSelector} reads are observed. An attribute without a
+	 * {@link ModeSelector} causes no observation.
+	 * </p>
+	 *
+	 * @param control
+	 *        The control displaying the attribute. This tracker must not outlive it.
+	 * @param modelScope
+	 *        Delivers the scope reporting the stored changes, {@code null} to observe nothing.
+	 */
+	public void followCommits(ReactControl control, Supplier<ModelScope> modelScope) {
+		_observation = new ObservedComputation<>(control, modelScope, () -> _modeSelector != null && _object != null,
+			this::selectMode, () -> true, this::onDynamicMode);
 	}
 
 	/**
@@ -154,6 +194,11 @@ public class AttributeModeTracker {
 		_part = null;
 		_modeSelector = null;
 		_dependencies = Collections.emptySet();
+		_object = null;
+		_dynamicMode = FormVisibility.DEFAULT;
+		if (_observation != null) {
+			_observation.stop();
+		}
 	}
 
 	/**
@@ -192,16 +237,7 @@ public class AttributeModeTracker {
 		boolean editable;
 		boolean mandatory;
 		boolean disabled = false;
-		FormVisibility mode = FormVisibility.DEFAULT;
-		if (_modeSelector != null) {
-			Set<TLStructuredTypePart> dependencies = new HashSet<>();
-			Sink<Pointer> sink = pointer -> dependencies.add(pointer.attribute());
-			OverlayLookup overlays = _changes.overlays();
-			mode = _modeSelector.getMode(object, part, editMode);
-			_modeSelector.traceDependencies(object, part, editMode, sink,
-				overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);
-			_dependencies = dependencies;
-		}
+		FormVisibility mode = computeDynamicMode(object, editMode);
 		switch (mode) {
 			case HIDDEN:
 			case READ_ONLY:
@@ -239,6 +275,59 @@ public class AttributeModeTracker {
 		// A disabled attribute is presented as an inactive input only while editing; otherwise it
 		// shows its value like any other.
 		return new AttributeMode(visible, editing && editable, mandatory, editing && disabled);
+	}
+
+	/**
+	 * Computes the mode the dynamic {@link ModeSelector} of the {@link #attach(TLStructuredTypePart)
+	 * attached} attribute selects on the given object and records its dependencies.
+	 *
+	 * @param object
+	 *        The displayed object.
+	 * @param editMode
+	 *        Whether the object is edited.
+	 * @return The selected mode, {@link FormVisibility#DEFAULT} for an attribute without a
+	 *         {@link ModeSelector}: its static visibility applies.
+	 */
+	public FormVisibility computeDynamicMode(TLObject object, boolean editMode) {
+		_object = object;
+		_editMode = editMode;
+		if (_observation == null) {
+			_dynamicMode = selectMode();
+		} else {
+			_computing = true;
+			try {
+				_observation.update();
+			} finally {
+				_computing = false;
+			}
+		}
+		return _dynamicMode;
+	}
+
+	private FormVisibility selectMode() {
+		if (_modeSelector == null) {
+			return FormVisibility.DEFAULT;
+		}
+		if (_object instanceof TLObject object && !object.tValid()) {
+			// Nothing to decide for an object just deleted.
+			return _dynamicMode;
+		}
+		Set<TLStructuredTypePart> dependencies = new HashSet<>();
+		OverlayLookup overlays = _changes.overlays();
+		FormVisibility mode = _modeSelector.getMode(_object, _part, _editMode);
+		_modeSelector.traceDependencies(_object, _part, _editMode, ObservedComputation.recordAttributes(dependencies),
+			overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);
+		_dependencies = dependencies;
+		return mode;
+	}
+
+	private void onDynamicMode(FormVisibility mode) {
+		if (_computing) {
+			_dynamicMode = mode;
+		} else if (mode != _dynamicMode) {
+			// The owner computes the mode again, which also decides the rights of the user.
+			_onModeDependencyChanged.run();
+		}
 	}
 
 	private void onFieldChanged(TLStructuredTypePart changedPart) {

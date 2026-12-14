@@ -22,6 +22,7 @@ import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.layout.view.form.AttributeOptions;
+import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
 import com.top_logic.layout.view.form.TLAttributeView;
@@ -163,7 +164,9 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 		_viewCssClass = viewCssClass;
 		_readOnly = readOnly;
 		_partsTable = partsTable;
-		_modeTracker = new AttributeModeTracker(formModel.getFormControl(), this::update);
+		FormControl formControl = formModel.getFormControl();
+		_modeTracker = new AttributeModeTracker(formControl, this::update);
+		_modeTracker.followCommits(this, formControl::getModelScope);
 		formModel.addFormModelListener(this);
 		addCleanupAction(this::dispose);
 		update();

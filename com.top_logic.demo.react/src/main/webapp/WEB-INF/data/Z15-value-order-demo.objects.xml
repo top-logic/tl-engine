@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!--
+		Demo objects holding several values without an order of their own. They are written in an order
+		that is not the displayed one: the phases are displayed in the order of their enumeration, the
+		prerequisites and the checks by name. The work sequence is displayed as written here.
+	-->
+	<object id="order-demo-tooling"
+		type="demo.react:Demo"
+	>
+		<attribute name="name"
+			value="Tooling"
+		/>
+		<attribute name="priority">
+			<model-ref name="demo.react:Priority#medium"/>
+		</attribute>
+		<attribute name="phases">
+			<model-ref name="demo.react:Phase#acceptance"/>
+			<model-ref name="demo.react:Phase#planning"/>
+		</attribute>
+	</object>
+	<object id="order-demo-calibration"
+		type="demo.react:Demo"
+	>
+		<attribute name="name"
+			value="Calibration"
+		/>
+		<attribute name="priority">
+			<model-ref name="demo.react:Priority#medium"/>
+		</attribute>
+		<attribute name="phases">
+			<model-ref name="demo.react:Phase#implementation"/>
+			<model-ref name="demo.react:Phase#planning"/>
+		</attribute>
+		<attribute name="prerequisites">
+			<ref id="order-demo-tooling"/>
+		</attribute>
+	</object>
+	<object id="order-demo-material"
+		type="demo.react:Demo"
+	>
+		<attribute name="name"
+			value="Material delivery"
+		/>
+		<attribute name="priority">
+			<model-ref name="demo.react:Priority#medium"/>
+		</attribute>
+		<attribute name="phases">
+			<model-ref name="demo.react:Phase#acceptance"/>
+			<model-ref name="demo.react:Phase#implementation"/>
+		</attribute>
+	</object>
+	<object id="order-demo-line"
+		type="demo.react:Demo"
+	>
+		<attribute name="name"
+			value="Assembly line"
+		/>
+		<attribute name="priority">
+			<model-ref name="demo.react:Priority#medium"/>
+		</attribute>
+		<attribute name="phases">
+			<model-ref name="demo.react:Phase#acceptance"/>
+			<model-ref name="demo.react:Phase#planning"/>
+			<model-ref name="demo.react:Phase#implementation"/>
+		</attribute>
+		<attribute name="prerequisites">
+			<ref id="order-demo-tooling"/>
+			<ref id="order-demo-material"/>
+			<ref id="order-demo-calibration"/>
+		</attribute>
+		<attribute name="workSequence">
+			<ref id="order-demo-material"/>
+			<ref id="order-demo-tooling"/>
+			<ref id="order-demo-calibration"/>
+		</attribute>
+		<attribute name="checks">
+			<object id="order-demo-check-1"
+				type="demo.react:DemoCheck"
+			>
+				<attribute name="name"
+					value="Welding"
+				/>
+				<attribute name="done"
+					value="false"
+				/>
+			</object>
+			<object id="order-demo-check-2"
+				type="demo.react:DemoCheck"
+			>
+				<attribute name="name"
+					value="Alignment"
+				/>
+				<attribute name="done"
+					value="true"
+				/>
+			</object>
+			<object id="order-demo-check-3"
+				type="demo.react:DemoCheck"
+			>
+				<attribute name="name"
+					value="Surface"
+				/>
+				<attribute name="done"
+					value="false"
+				/>
+			</object>
+		</attribute>
+	</object>
+</objects>

@@ -21,6 +21,7 @@ import com.top_logic.basic.config.json.JsonConfigSchemaBuilder;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.json.schema.JsonSchemaWriter;
 import com.top_logic.basic.json.schema.model.Schema;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
@@ -29,6 +30,7 @@ import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.model.security.DiscoverRight;
 
 /**
  * Projects a {@link ReactControl} subtree into an addressable {@link ScriptingNodeView} tree, assigning
@@ -339,7 +341,8 @@ public final class ScriptingTreeProjector {
 	 * An item is addressed as {@code role[id]} by the id its container displays it under, in the
 	 * {@link ProjectionMode#KEY key mode} by the {@link #keyArgument(String) encoded} business key
 	 * of its object instead, so that a recorded address designates the same item in every session.
-	 * An item whose object has no key is addressed by its id in both modes.
+	 * An item whose object has no key, or may not be discovered by the current user, is addressed by
+	 * its id in both modes.
 	 * </p>
 	 *
 	 * @param parent
@@ -377,7 +380,7 @@ public final class ScriptingTreeProjector {
 	private static String itemSegment(Node node, ProjectionMode mode) {
 		ScriptingItem item = node.item();
 		String argument = item.id();
-		if (mode == ProjectionMode.KEY && item.object() != null) {
+		if (mode == ProjectionMode.KEY && item.object() != null && !DiscoverRight.isMasked(item.object())) {
 			ObjectIdentities identities = node.control().objectIdentities();
 			String key = ScriptingModelKey.toJson(identities == null ? null : identities.keyContext(), item.object());
 			if (key != null) {
@@ -479,11 +482,14 @@ public final class ScriptingTreeProjector {
 
 	/**
 	 * The name of a node showing the given model: its application label, {@code null} if it has
-	 * none.
+	 * none, the {@link MaskedValues#placeholder()} for an object the current user may not discover.
 	 */
 	private static String modelName(Object model) {
 		if (model == null) {
 			return null;
+		}
+		if (DiscoverRight.isMasked(model)) {
+			return MaskedValues.placeholder();
 		}
 		String modelName = MODEL_NAMING.apply(model);
 		if (modelName != null && !modelName.isEmpty() && !isDefaultToString(modelName)) {

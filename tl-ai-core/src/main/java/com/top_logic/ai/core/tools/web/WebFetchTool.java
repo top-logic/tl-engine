@@ -34,7 +34,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.pdf.PdfDocuments;
 import com.top_logic.ai.core.pdf.PdfException;
-import com.top_logic.ai.core.scripting.Converters;
+import com.top_logic.ai.core.scripting.HtmlToMarkdown;
 
 /**
  * Tool that fetches a single web page or PDF and returns its main textual content.
@@ -588,8 +588,7 @@ public class WebFetchTool implements AutoCloseable {
 			}
 		}
 
-		String markdown = Converters.htmlToMarkdown(root.html());
-		return markdown.replaceAll("\\n{3,}", "\n\n").strip();
+		return HtmlToMarkdown.convert(root);
 	}
 
 	private static void discard(HttpResponse<InputStream> response) throws IOException {

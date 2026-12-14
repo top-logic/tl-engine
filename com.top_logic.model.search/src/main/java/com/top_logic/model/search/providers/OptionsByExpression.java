@@ -125,6 +125,13 @@ public class OptionsByExpression implements Generator, ConfiguredInstance<Option
 		 * <p>
 		 * If not checked, options are displayed in the order created by {@link #getFunction()}.
 		 * </p>
+		 * 
+		 * <p>
+		 * Explicitly switched on, the alphabetical order also applies to the chosen values of an
+		 * attribute holding several values without an order. Otherwise, the order of the options
+		 * says nothing about the values: classifiers are displayed in the order of their
+		 * enumeration, objects sorted by their labels.
+		 * </p>
 		 */
 		@Name(ALPHABETICAL_ORDER)
 		@BooleanDefault(true)
@@ -162,6 +169,18 @@ public class OptionsByExpression implements Generator, ConfiguredInstance<Option
 		} else {
 			return Equality.INSTANCE;
 		}
+	}
+
+	/**
+	 * The alphabetical order is stated where {@link Config#getAlphabeticalOrder()} is set
+	 * explicitly, not where it applies by default.
+	 */
+	@Override
+	public Comparator<?> getStatedOrder() {
+		Config<?> config = getConfig();
+		boolean stated = config.getAlphabeticalOrder()
+			&& config.valueSet(config.descriptor().getProperty(Config.ALPHABETICAL_ORDER));
+		return stated ? getOptionOrder() : null;
 	}
 
 	@Override

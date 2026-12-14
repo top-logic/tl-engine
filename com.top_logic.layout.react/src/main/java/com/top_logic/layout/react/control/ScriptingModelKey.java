@@ -20,6 +20,7 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.common.json.gstream.JsonWriter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
@@ -27,6 +28,7 @@ import com.top_logic.layout.react.scripting.ReactActionContext;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.model.security.DiscoverRight;
 
 /**
  * Builds a stable, locale- and session-independent identity for a business object, for use as a
@@ -64,6 +66,12 @@ public final class ScriptingModelKey {
 	 * see {@link #putIdentity(Map, ProjectionMode, ObjectIdentities, Object, Object, String, Object)}.
 	 */
 	public static final String LABEL = "label";
+
+	/**
+	 * Property marking a projected entry whose object the current user may not discover. Such an
+	 * entry does not disclose the identity of its object.
+	 */
+	public static final String MASKED = "masked";
 
 	private ScriptingModelKey() {
 		// Static utility.
@@ -182,6 +190,12 @@ public final class ScriptingModelKey {
 	 * identified the same way in the projection of every control.
 	 * </p>
 	 *
+	 * <p>
+	 * An object the current user {@link DiscoverRight#isMasked(Object) may not discover} is marked as
+	 * {@link #MASKED} and projected without its key. Its id, which holds in this session only, is
+	 * kept where the projection shows ids.
+	 * </p>
+	 *
 	 * @param projection
 	 *        The projected entry of the object (an option, a node).
 	 * @param mode
@@ -211,6 +225,13 @@ public final class ScriptingModelKey {
 					projection.put(LABEL, label);
 				}
 			}
+			if (DiscoverRight.isMasked(model)) {
+				projection.put(MASKED, Boolean.TRUE);
+			}
+			return;
+		}
+		if (DiscoverRight.isMasked(model)) {
+			projection.put(MASKED, Boolean.TRUE);
 			return;
 		}
 		Object key = toKey(valueContext, model);
@@ -226,7 +247,7 @@ public final class ScriptingModelKey {
 			return null;
 		}
 		try {
-			return MetaLabelProvider.INSTANCE.getLabel(model);
+			return MaskedValues.labels(MetaLabelProvider.INSTANCE).getLabel(model);
 		} catch (RuntimeException ex) {
 			return null;
 		}

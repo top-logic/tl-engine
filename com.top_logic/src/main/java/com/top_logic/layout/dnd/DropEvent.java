@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.Objects;
 import java.util.function.Function;
 
+import com.top_logic.basic.col.Maybe;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 
@@ -41,6 +42,13 @@ public abstract class DropEvent {
 	}
 
 	/**
+	 * The drag-and-drop operation that is completed by this drop.
+	 */
+	public DndData getDndData() {
+		return _data;
+	}
+
+	/**
 	 * The data being dragged from the drag source.
 	 * 
 	 * @see #getSource()
@@ -58,8 +66,8 @@ public abstract class DropEvent {
 	 * A {@link Function} determining a scripting name for the drag data.
 	 * 
 	 * <p>
-	 * The input argument for the function must be the dragged data to create a {@link ModelName}
-	 * for.
+	 * The input argument for the function is the value context in which the name is resolved. The
+	 * result is empty, if the drag data has no name in this context.
 	 * </p>
 	 * 
 	 * <p>
@@ -68,7 +76,7 @@ public abstract class DropEvent {
 	 * 
 	 * @see DndData#getDragDataName()
 	 */
-	public Function<Object, ModelName> getDragDataName() {
+	public Function<Object, Maybe<? extends ModelName>> getDragDataName() {
 		return _data.getDragDataName();
 	}
 

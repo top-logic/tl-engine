@@ -32,15 +32,19 @@ import com.top_logic.basic.credential.ChainSecretStore;
 import com.top_logic.basic.credential.DirectorySecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
+import com.top_logic.basic.credential.NeededFor;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretReference;
 import com.top_logic.basic.credential.SecretReferences;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.credential.SecretStore;
 import com.top_logic.basic.credential.SecretStoreService;
+import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.secret.DatabaseSecretStore;
 
 /**
  * Test of the reasons {@link SecretFunctions#storeProblem(SecretReference)} and
@@ -66,6 +70,13 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 		@Name(API_KEY)
 		@Format(SecretSourceFormat.class)
 		PolymorphicConfiguration<? extends SecretSource> getApiKey();
+
+		String DB_PASSWORD = "db-password";
+
+		@Name(DB_PASSWORD)
+		@Format(SecretSourceFormat.class)
+		@NeededFor(SecretPhase.STARTUP)
+		PolymorphicConfiguration<? extends SecretSource> getDbPassword();
 
 	}
 
@@ -150,6 +161,39 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 		assertProblems(null, null, reference);
 	}
 
+	/**
+	 * A secret needed to start the application can neither be written to the database nor removed
+	 * from it.
+	 */
+	public void testStartupSecretInDatabase() throws Exception {
+		install("<store class='" + DatabaseSecretStore.class.getName() + "'/>");
+
+		SecretReference startup = startup();
+		ResKey expected = com.top_logic.knowledge.secret.I18NConstants.ERROR_DATABASE_SECRET_FOR_STARTUP__NAME.fill(SECRET);
+		assertProblems(expected, expected, startup);
+		assertRefused(expected, () -> SecretFunctions.store(startup, "value"));
+		assertRefused(expected, () -> SecretFunctions.remove(startup));
+
+		assertProblems(null, I18NConstants.ERROR_SECRET_NOT_IN_WRITABLE_STORE, named());
+	}
+
+	/**
+	 * A secret needed to start the application can be written to and removed from a writable
+	 * directory.
+	 */
+	public void testStartupSecretInDirectory() throws Exception {
+		install(directoryStore());
+		SecretReference startup = startup();
+		assertProblems(null, I18NConstants.ERROR_SECRET_NOT_IN_WRITABLE_STORE, startup);
+
+		SecretFunctions.store(startup, "value");
+		assertProblems(null, null, startup);
+		assertTrue(SecretFunctions.available(startup()));
+
+		assertTrue(SecretFunctions.remove(startup));
+		assertTrue(SecretFunctions.missing(startup()));
+	}
+
 	public void testServiceNotStarted() throws Exception {
 		SecretReference reference = named();
 		ModuleUtil.INSTANCE.shutDown(SecretStoreService.Module.INSTANCE);
@@ -166,6 +210,24 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 		assertEquals(removeProblem, SecretFunctions.removeProblem(reference));
 		assertEquals(storeProblem == null, SecretFunctions.storable(reference));
 		assertEquals(removeProblem == null, SecretFunctions.removable(reference));
+	}
+
+	private static void assertRefused(ResKey expected, Runnable operation) {
+		try {
+			operation.run();
+		} catch (I18NRuntimeException ex) {
+			assertEquals(expected, ex.getErrorKey());
+			return;
+		}
+		fail("Operation must be refused.");
+	}
+
+	private SecretReference startup() throws ConfigurationException {
+		SecretReference reference =
+			reference("<" + Config.DB_PASSWORD + " name='" + SECRET + "'/>");
+		assertEquals(SECRET, reference.getSecretName());
+		assertEquals(SecretPhase.STARTUP, reference.getPhase());
+		return reference;
 	}
 
 	private SecretReference named() throws ConfigurationException {

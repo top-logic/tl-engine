@@ -326,6 +326,13 @@ return <Slider id={controlId} value={typeof value === 'number' ? value : min} mi
   slotProps={{ input: { id: inputId, ...labelProps, ...fieldAriaProps(state) } }} />;
 ```
 
+A field choosing from options (`DropdownSelectState`) takes its value and the ways to change it from
+`useChoiceValue()`: `value`, `press(option)`, `choose(options)`, `move(from, to)` and `enterText(text)`. An
+edit is shown at once, and the next one starts from it until the server has answered, so that edits in
+quick succession do not undo each other; a refused edit returns to the value of the server. Any other
+control sending the whole value an edit leads to (the order of tiles, the columns of a grouping) gets
+the same from `usePendingValue(read)`.
+
 The label of the surrounding form field refers to the input through `useFieldLabelProps`.
 `showsValueOnly` and `fieldAriaProps` are shared helpers of the module
 (`react-src/adapters/field.tsx`) deciding whether a field shows its value only and mapping the

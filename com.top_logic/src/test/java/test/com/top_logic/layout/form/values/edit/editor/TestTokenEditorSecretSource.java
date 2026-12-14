@@ -28,6 +28,7 @@ import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.I18NConstants;
 import com.top_logic.basic.credential.NamedSecretSource;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.credential.SecretStore;
@@ -159,7 +160,7 @@ public class TestTokenEditorSecretSource extends TestCase {
 		assertTrue("Storing the token failed: " + result, result.isSuccess());
 
 		assertEquals("The token is stored under the configured name.", token,
-			SecretStoreService.lookupSecret(TOKEN_NAME));
+			SecretStoreService.lookupSecret(TOKEN_NAME, SecretPhase.RUNTIME));
 		NamedSecretSource.Config source = (NamedSecretSource.Config) model.getToken();
 		assertEquals("The configuration holds the name.", TOKEN_NAME, source.getName());
 		String xml = source.toString();

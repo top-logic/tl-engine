@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { React } from 'tl-react-bridge'
+import { TL_DATA_URL } from '../test/tl-react-bridge'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { excerptFields, sourceDetail } from './citations'
 import { bundle } from './i18n'
@@ -116,7 +117,8 @@ describe('the marker popover', () => {
         archivedAt: '2026-10-10T08:00:00Z',
       }),
     )
-    expect(html).toContain('href="/archived-page/abc"')
+    const href = `${TL_DATA_URL}&key=${encodeURIComponent('archived-page/abc')}`.replace(/&/g, '&amp;')
+    expect(html).toContain(`href="${href}"`)
     expect(html).toContain('Archivierte Kopie vom 10.10.2026')
   })
 

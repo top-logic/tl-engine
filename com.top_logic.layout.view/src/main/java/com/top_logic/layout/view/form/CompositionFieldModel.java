@@ -10,6 +10,7 @@ import java.util.List;
 
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
 
 /**
  * {@link com.top_logic.layout.form.model.FieldModel} for a composition reference as a whole.
@@ -40,14 +41,21 @@ public class CompositionFieldModel extends AbstractFieldModel {
 
 	private final List<TLObjectOverlay> _rowOverlays = new ArrayList<>();
 
+	/** The attribute holding the rows, {@code null} if they are not the value of an attribute. */
+	private final TLStructuredTypePart _part;
+
 	/**
 	 * Creates a new {@link CompositionFieldModel} with the given initial list.
 	 *
 	 * @param initialList
 	 *        The initial list of composed objects; used as default value for dirty tracking.
+	 * @param part
+	 *        The attribute holding the objects, which decides whether their order matters.
+	 *        {@code null} if they are not the value of an attribute.
 	 */
-	public CompositionFieldModel(List<TLObject> initialList) {
+	public CompositionFieldModel(List<TLObject> initialList, TLStructuredTypePart part) {
 		super(new ArrayList<>(initialList));
+		_part = part;
 		// Decouple the dirty-tracking snapshot from the current list: the inherited constructor
 		// stores one and the same instance for both, which would make membership changes
 		// undetectable if the current list ever got mutated in place.
@@ -65,6 +73,15 @@ public class CompositionFieldModel extends AbstractFieldModel {
 		Object oldValue = getCachedValue();
 		setValueInternal(value);
 		fireValueChanged(oldValue, value);
+	}
+
+	/**
+	 * Compares the lists as values of the attribute holding them, see
+	 * {@link TLObjectOverlay#isChange(TLStructuredTypePart, Object, Object)}.
+	 */
+	@Override
+	protected boolean isSameValue(Object value, Object defaultValue) {
+		return !TLObjectOverlay.isChange(_part, value, defaultValue);
 	}
 
 	/**
@@ -107,7 +124,7 @@ public class CompositionFieldModel extends AbstractFieldModel {
 
 	@Override
 	public boolean isDirty() {
-		// Check list membership changes (uses AbstractFieldModel's default comparison).
+		// Check list membership changes (compared as values of the attribute).
 		if (super.isDirty()) {
 			return true;
 		}

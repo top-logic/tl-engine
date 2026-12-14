@@ -25,7 +25,6 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.utility.MaskedValues;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.nav.ReactBreadcrumbControl;
 import com.top_logic.layout.react.control.nav.ReactBreadcrumbControl.BreadcrumbEntry;
@@ -157,7 +156,7 @@ public class BreadcrumbElement implements UIElement {
 					: SearchExpression.asString(result);
 			}
 		}
-		return MetaLabelProvider.INSTANCE.getLabel(place);
+		return ValueLabel.labelOrNone(place);
 	}
 
 	/**

@@ -203,6 +203,23 @@ describe('TLDropdownSelect as MUI Autocomplete', () => {
     expect(sent.mock.calls).toEqual([changedTo('b')]);
   });
 
+  it('shows the chosen options in little room as one line and removes one by choosing it again in the list', async () => {
+    const sent = mountDropdown(
+      { value: [ALPHA, GAMMA], multiSelect: true, compact: true, optionsLoaded: true, options: OPTIONS });
+
+    const root = document.getElementById(CONTROL_ID)!;
+    expect(root.querySelector('.tl-select__values--line')!.textContent).toBe('Alpha, Gamma');
+    expect(root.querySelector('.MuiChip-root')).toBeNull();
+
+    const list = await openList();
+    expect(within(list).getAllByRole('option').map(option => [option.textContent, option.getAttribute('aria-selected')]))
+      .toEqual([['Alpha', 'true'], ['Beta', 'false'], ['Gamma', 'true']]);
+    await userEvent.click(within(list).getByRole('option', { name: 'Alpha' }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('c')]);
+  });
+
   it('keeps the chips of the chosen options out of the tab order', async () => {
     mountDropdown({ value: [ALPHA, BETA], multiSelect: true });
 

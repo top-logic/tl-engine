@@ -633,12 +633,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Eine Zahl mit Auswahlliste (Optionen am Attribut) zeichnet ihren Lesewert als tl-select__values: ein Flex-Behälter
-   über die ganze Zelle, der text-align nicht weitergibt. Er legt seinen Inhalt deshalb selbst ans Ende (U43). */
-.tl-table__cell[data-tl-align="end"] > .tl-select__values {
-  justify-content: flex-end;
-}
-
 /* Ein Eingabefeld erbt text-align nicht: die Zahl, die man in der Zeile bearbeitet, stünde sonst am Anfang, während
    die Werte darüber und darunter am Ende stehen. */
 .tl-table__cell[data-tl-align="end"] .tl-field {
@@ -731,8 +725,8 @@
    Wert, breiter als seine Spalte, endet mit Ellipse. (0,2,0): text.css steht im Bundle danach, und seine
    Regeln mit (0,1,0) kippen das Füllen nicht; die mit mehr — leerer Text, hidden — sollen es. Ein Link
    bleibt so breit wie sein Text — sonst folgte ein Klick irgendwo in der Zelle der Adresse, wo der Nutzer
-   die Zeile meint. Eine eigene Flex-Reihe (Wert mit Icon, Werteliste, Radios) bleibt eine Reihe und
-   bricht nicht um; eine Liste von Werten wird an der Spaltenkante abgeschnitten. */
+   die Zeile meint. Eine eigene Flex-Reihe (Wert mit Icon, Radios) bleibt eine Reihe und bricht nicht um; eine
+   Liste gewählter Werte (tl-select__values) steht in einer Zeile mit Ellipse (select.css). */
 .tl-table__cell > :where(span):not([class]),
 .tl-table__cell > .tl-text {
   display: block;
@@ -766,19 +760,13 @@
 }
 
 .tl-table__cell > .tl-field-value,
-.tl-table__cell > .tl-select__values,
 .tl-table__cell > .tl-choice-group {
   display: flex;
   flex-wrap: nowrap;
 }
 
 .tl-table__cell > .tl-select__values {
-  width: 100%;
-  overflow: hidden;
-}
-
-.tl-table__cell > .tl-select__values > * {
-  flex-shrink: 0;
+  inline-size: 100%;
 }
 
 /* In der Reihe schrumpfen Wert und Zeilen wieder, damit eine lange Zeile mit Ellipse endet. */

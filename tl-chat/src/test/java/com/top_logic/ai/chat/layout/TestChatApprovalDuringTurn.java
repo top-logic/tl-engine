@@ -34,6 +34,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.AgentResult;
+import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
@@ -243,14 +244,18 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 		catalog.register(new WriteTool());
 		catalog.freeze();
 		ApprovalCallback approval =
-			ChatProcessor.buildToolContext(_store, new TaskProgressTracker(), _chat, null, new CancellationToken())
+			ChatProcessor.buildToolContext(_store, new TaskProgressTracker(), _chat, null, token)
 				.approval();
 		ToolContext context = new ToolContext(asksForWrites(), approval, TransactionScope.NOOP, token);
 		AgentLoop loop = new AgentLoop(new AgentParams(MODEL, "You write.", 10,
 			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS), writesThenAnswers(writes), catalog);
 
 		CompletableFuture<AgentResult> run =
-			CompletableFuture.supplyAsync(() -> loop.run(conversation, context, person));
+			CompletableFuture.supplyAsync(() -> {
+				try (RunCancellationBinding.Binding binding = RunCancellationBinding.bind(token)) {
+					return loop.run(conversation, context, person);
+				}
+			});
 		try {
 			return run.get(RUN_SECONDS, TimeUnit.SECONDS);
 		} catch (TimeoutException ex) {

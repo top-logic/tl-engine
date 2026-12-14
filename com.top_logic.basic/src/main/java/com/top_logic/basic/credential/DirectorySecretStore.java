@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -43,7 +44,8 @@ import com.top_logic.basic.util.ResKey;
  * <p>
  * Secrets are written to the directory while the application may write it, e.g. the directory
  * <code>~/.top-logic/secrets</code> of a developer or a directory of the installation on a
- * server. A written secret is stored in the file named like the secret. Nothing can be written to
+ * server. A missing directory is created together with its missing parents when the first secret
+ * is stored, accessible for the owner only; reading a secret never creates it. A written secret is stored in the file named like the secret. Nothing can be written to
  * a directory the application may not write, e.g. a secret volume mounted read-only into a
  * container. A written file is readable for the owner only, where the file system supports POSIX
  * permissions, and replaces the previous file atomically.
@@ -103,7 +105,12 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 	/**
 	 * Permissions of a written secret file: read and write for the owner only.
 	 */
-	private static final String OWNER_ONLY = "rw-------";
+	private static final String OWNER_ONLY_FILE = "rw-------";
+
+	/**
+	 * Permissions of a created directory: full access for the owner only.
+	 */
+	private static final String OWNER_ONLY_DIRECTORY = "rwx------";
 
 	/**
 	 * Suffix of the temporary file a secret is written to before it replaces the secret file.
@@ -138,7 +145,7 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 	}
 
 	@Override
-	protected String lookupKey(String key) {
+	protected String lookupKey(String key, SecretPhase phase) {
 		return file(key).lookup();
 	}
 
@@ -149,18 +156,31 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 
 	/**
 	 * A view of this store writing the secret files, if the application may currently write the
-	 * {@link Config#getDirectory() directory}.
+	 * {@link Config#getDirectory() directory} or create it, if it is missing.
 	 *
-	 * @return The writable view, <code>null</code> if the directory does not exist or is not
-	 *         writable.
+	 * <p>
+	 * A missing directory is not created by this method, but by
+	 * {@link WritableSecretStore#store(String, String) storing} a secret.
+	 * </p>
+	 *
+	 * @return The writable view, <code>null</code> if the directory is not writable, or is missing
+	 *         and cannot be created, because its nearest existing ancestor is no writable directory.
 	 */
 	@Override
 	public WritableSecretStore getWritableStore() {
 		return isDirectoryWritable() ? _writable : null;
 	}
 
+	/**
+	 * Whether a file can be created in the directory, after creating the directory if it is missing.
+	 */
 	private boolean isDirectoryWritable() {
-		return Files.isDirectory(_directory) && Files.isWritable(_directory);
+		Path existing = _directory;
+		// A dangling symbolic link exists: no directory can be created in its place.
+		while (existing != null && !Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
+			existing = existing.getParent();
+		}
+		return existing != null && Files.isDirectory(existing) && Files.isWritable(existing);
 	}
 
 	private SecretFile file(String key) {
@@ -214,7 +234,13 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 		}
 		Path path = path(key);
 		try {
-			Path temp = Files.createTempFile(_directory, "." + key + ".", TEMP_SUFFIX, ownerOnly());
+			if (!Files.isDirectory(_directory)) {
+				// Each missing directory is created with the permissions set. A directory created
+				// concurrently is accepted.
+				Files.createDirectories(_directory, permissions(OWNER_ONLY_DIRECTORY));
+			}
+			Path temp =
+				Files.createTempFile(_directory, "." + key + ".", TEMP_SUFFIX, permissions(OWNER_ONLY_FILE));
 			try {
 				Files.write(temp, secret.getBytes(StandardCharsets.UTF_8));
 				try {
@@ -233,10 +259,14 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 		}
 	}
 
-	private FileAttribute<?>[] ownerOnly() {
+	/**
+	 * The given POSIX permissions as attributes for creating a file or directory, empty if the file
+	 * system has no POSIX permissions.
+	 */
+	private FileAttribute<?>[] permissions(String permissions) {
 		if (_directory.getFileSystem().supportedFileAttributeViews().contains(POSIX_VIEW)) {
 			return new FileAttribute<?>[] {
-				PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(OWNER_ONLY)) };
+				PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(permissions)) };
 		}
 		return new FileAttribute<?>[0];
 	}
@@ -260,23 +290,23 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 	private final class Writer implements WritableSecretStore {
 
 		@Override
-		public String lookup(String name) {
-			return DirectorySecretStore.this.lookup(name);
+		public String lookup(String name, SecretPhase phase) {
+			return DirectorySecretStore.this.lookup(name, phase);
 		}
 
 		@Override
-		public String getSecret(String name) {
-			return DirectorySecretStore.this.getSecret(name);
+		public String getSecret(String name, SecretPhase phase) {
+			return DirectorySecretStore.this.getSecret(name, phase);
 		}
 
 		/**
 		 * {@link I18NConstants#ERROR_SECRET_NAME_INVALID__NAME}, if the name is no valid file name
 		 * in the directory, {@link I18NConstants#ERROR_SECRET_FILE_NOT_WRITABLE__PATH}, if the file
 		 * holding the secret is not writable: an existing file must be writable itself, a missing
-		 * file needs a writable directory.
+		 * file needs a directory that is writable or can be created.
 		 */
 		@Override
-		public ResKey storeProblem(String name) {
+		public ResKey storeProblem(String name, SecretPhase phase) {
 			return storeKeyProblem(key(name));
 		}
 

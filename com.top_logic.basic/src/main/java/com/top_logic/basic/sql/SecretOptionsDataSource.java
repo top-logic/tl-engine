@@ -20,6 +20,7 @@ import javax.sql.DataSource;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
@@ -38,6 +39,11 @@ import com.top_logic.basic.util.ResourcesModule;
  * changed since, a new underlying {@link DataSource} is created with the current values before the
  * connection is opened. This way a rotated password takes effect for new connections without a
  * restart, connections opened before keep working.
+ * </p>
+ *
+ * <p>
+ * The secrets are needed for {@link SecretPhase#STARTUP}: a store keeping its secrets in the
+ * database is not asked for the secret that opens the database.
  * </p>
  *
  * <p>
@@ -230,14 +236,14 @@ public class SecretOptionsDataSource extends DataSourceProxy {
 	 * The current values of the secrets, indexed by option name.
 	 *
 	 * <p>
-	 * A secret its source does not hold (see {@link SecretSource#lookup()}) has no entry, so that
+	 * A secret its source does not hold (see {@link SecretSource#lookup(SecretPhase)}) has no entry, so that
 	 * the option is left out of the driver options.
 	 * </p>
 	 */
 	private Map<String, String> readSecrets() {
 		Map<String, String> result = new LinkedHashMap<>();
 		for (Entry<String, SecretSource> entry : _secrets.entrySet()) {
-			String value = entry.getValue().lookup();
+			String value = entry.getValue().lookup(SecretPhase.STARTUP);
 			if (value != null) {
 				result.put(entry.getKey(), value);
 			}

@@ -255,6 +255,8 @@ public class TestFindingTools extends TestCase {
 	public void testOutsideARunNothingIsKept() {
 		assertEquals("Error: findings are kept only within an agent run.",
 			_tools.recordFinding("c", REPORT, "Installed battery storage reached 41 GWh"));
+		assertEquals("Error: a research report is kept only within an agent run.",
+			_tools.saveReport("q", "r", null, null, null));
 	}
 
 	private static ReadingList listWith(String url, String title, String text) {

@@ -43,6 +43,8 @@ public class OpenAIProviderConfig implements LLMProviderConfig {
 		LLMProviderConfig.Config.MODELS,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -91,7 +93,12 @@ public class OpenAIProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public Config getConfig() {
+		return _config;
+	}
+
+	@Override
+	public LLMProvider newProvider() {
 		return new OpenAIResponsesProvider(
 			_credentials, _tls, resolveBaseUrl(),
 			_config.getConnectTimeout(), _config.getRequestTimeout(), _config.getCustomHeaders());

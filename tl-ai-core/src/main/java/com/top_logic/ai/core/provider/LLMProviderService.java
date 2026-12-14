@@ -33,7 +33,10 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.ReadOnly;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
+import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.NonNegative;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.HttpClientRegistry;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -49,6 +52,7 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.AgentTuning;
+import com.top_logic.ai.core.pdf.PdfPages;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelCatalog;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
@@ -128,6 +132,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		Config.PROVIDERS,
 		Config.FAILOVER,
 		Config.MODEL_CATALOG,
+		Config.PDF_CACHE_SIZE,
 	})
 	public interface Config<I extends LLMProviderService> extends ConfiguredManagedClass.Config<I> {
 
@@ -151,6 +156,13 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		 * @see #getFailover()
 		 */
 		String FAILOVER = "failover";
+
+		/**
+		 * Configuration property name for the size of the cache of converted PDFs.
+		 *
+		 * @see #getPdfCacheSize()
+		 */
+		String PDF_CACHE_SIZE = "pdf-cache-size";
 
 		/**
 		 * The configured LLM providers, keyed by provider name.
@@ -190,6 +202,25 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		 */
 		@Name(FAILOVER)
 		FailoverConfig getFailover();
+
+		/**
+		 * The most characters of converted PDFs this service keeps in memory.
+		 *
+		 * <p>
+		 * A provider that {@link PdfInput#CONVERT converts} PDFs sends the pages of a PDF as text and
+		 * images with every request of its conversation. The converted pages are kept, so that a PDF
+		 * is converted once; the conversions used least recently are dropped when the text and the
+		 * image data of all kept ones exceed this size. A dropped PDF is converted again when it is
+		 * sent the next time. With 0, nothing is kept.
+		 * </p>
+		 *
+		 * @see #PDF_CACHE_SIZE
+		 */
+		@Name(PDF_CACHE_SIZE)
+		@Label("PDF conversion cache size")
+		@IntDefault(PdfPages.DEFAULT_MAX_CACHE_CHARS)
+		@Constraint(NonNegative.class)
+		int getPdfCacheSize();
 
 	}
 
@@ -310,6 +341,12 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	private final HttpClientRegistry _httpClients = HttpClientRegistry.weak();
 
 	/**
+	 * The converter of PDFs of the providers this service hands out, which keeps its conversions
+	 * beyond the run of one provider.
+	 */
+	private final PdfPages _pdfPages;
+
+	/**
 	 * The resolved model metadata together with the state of the catalog it was taken from, or
 	 * <code>null</code> while the service is not running.
 	 *
@@ -349,6 +386,15 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	public LLMProviderService(InstantiationContext context, Config<?> config) {
 		super(context, config);
 		_context = context;
+		_pdfPages = new PdfPages(PdfPages.DEFAULT_MAX_CACHE_ENTRIES, config.getPdfCacheSize());
+	}
+
+	/**
+	 * The converter of PDFs of the providers this service hands out, which keeps at most
+	 * {@link Config#getPdfCacheSize()} characters of conversions.
+	 */
+	PdfPages pdfPages() {
+		return _pdfPages;
 	}
 
 	/**
@@ -996,20 +1042,22 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
-	 * Makes this service the owner of the HTTP client of a provider it hands out.
+	 * Makes this service the owner of the HTTP client of a provider it hands out, and lets the
+	 * provider convert PDFs with the converter of this service.
 	 *
 	 * <p>
 	 * A provider is created per run with a client of its own, which ends by itself after the run
 	 * released the provider. The clients of the providers that are still in use when this service
-	 * shuts down end with the service, and the requests running on them fail. A provider that is not
-	 * an {@link AbstractStreamingProvider} manages what it holds by itself.
+	 * shuts down end with the service, and the requests running on them fail. The converted PDFs are
+	 * kept by this service, so that the following runs on a conversation find them. A provider that
+	 * is not an {@link AbstractStreamingProvider} manages what it holds by itself.
 	 * </p>
 	 *
 	 * @return The given provider.
 	 */
 	private LLMProvider owned(LLMProvider provider) {
 		if (provider instanceof AbstractStreamingProvider streaming) {
-			streaming.ownedBy(_httpClients);
+			streaming.ownedBy(_httpClients).convertingWith(_pdfPages);
 		}
 		return provider;
 	}
@@ -1201,14 +1249,14 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * @return The common value, {@code null} if no provider exposes the model or two of them
 	 *         disagree.
 	 */
-	private String agreedValue(String modelName, Function<LLMProviderConfig, String> property) {
+	private <T> T agreedValue(String modelName, Function<LLMProviderConfig, T> property) {
 		if (_providerConfigs == null) {
 			return null;
 		}
-		String result = null;
+		T result = null;
 		boolean first = true;
 		for (String providerName : getProvidersOf(modelName)) {
-			String value = property.apply(_providerConfigs.get(providerName));
+			T value = property.apply(_providerConfigs.get(providerName));
 			if (first) {
 				result = value;
 				first = false;
@@ -1217,6 +1265,24 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * The {@link LLMProviderConfig#pdfInput() PDF input} of the providers exposing the given model.
+	 *
+	 * <p>
+	 * Answered from the provider configurations, without creating a provider. Like
+	 * {@link #getProviderId(String)}, the answer is unambiguous as long as all providers exposing
+	 * the model agree on it.
+	 * </p>
+	 *
+	 * @param modelName
+	 *        The model name to look up.
+	 * @return How a PDF reaches the model, {@code null} if no provider exposes the model or two of
+	 *         them disagree.
+	 */
+	public PdfInput getPdfInput(String modelName) {
+		return agreedValue(modelName, LLMProviderConfig::pdfInput);
 	}
 
 	/**

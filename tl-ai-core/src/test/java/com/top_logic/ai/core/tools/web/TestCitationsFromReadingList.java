@@ -40,6 +40,7 @@ import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.execution.AgentRunner;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
+import com.top_logic.ai.core.pdf.FixturePdf;
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.Message;

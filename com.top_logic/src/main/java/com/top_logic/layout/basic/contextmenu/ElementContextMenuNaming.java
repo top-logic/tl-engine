@@ -116,7 +116,8 @@ public class ElementContextMenuNaming
 		}
 		if (!owner.containsElement(element)) {
 			throw ApplicationAssertions.fail(name,
-				"The element whose context menu should be opened does not belong to the view: " + label(element));
+				"The view has no element to open the context menu for: " + label(element)
+					+ ". In a table, a row below a collapsed one must be expanded first.");
 		}
 		Menu menu = owner.hasContextMenu(element) ? owner.createContextMenu(element) : null;
 		if (menu == null) {

@@ -7,34 +7,48 @@ package com.top_logic.layout.basic.contextmenu;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import junit.framework.Test;
 
 import test.com.top_logic.layout.TestControl;
 
-
-import com.top_logic.layout.ResPrefix;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationSchemaConstants;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.basic.AbstractCommandModel;
 import com.top_logic.layout.basic.AbstractControlBase;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.basic.DefaultPopupMenuModel;
 import com.top_logic.layout.basic.PopupMenuModel;
+import com.top_logic.layout.basic.contextmenu.ElementContextMenuNaming.ContextMenuName;
 import com.top_logic.layout.basic.contextmenu.menu.Menu;
 import com.top_logic.layout.form.control.ButtonControl;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.model.FormGroup;
 import com.top_logic.layout.form.popupmenu.PopupCommandNaming;
+import com.top_logic.layout.scripting.action.CommandExecution;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
+import com.top_logic.layout.scripting.recorder.ref.TreeLabelPathNaming.TreeLabelPathName;
+import com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming;
+import com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming;
+import com.top_logic.layout.scripting.recorder.ref.ui.table.LabeledTableRowNaming;
+import com.top_logic.layout.scripting.recorder.ref.value.object.CompactLabelPath;
 import com.top_logic.layout.scripting.runtime.GlobalVariableStore;
+import com.top_logic.layout.scripting.runtime.action.CommandExecutionOp;
+import com.top_logic.layout.scripting.util.ActionResourceProvider;
 import com.top_logic.layout.table.TableData;
+import com.top_logic.layout.table.component.DefaultTableDataName;
 import com.top_logic.layout.table.control.TableControl;
 import com.top_logic.layout.table.model.ObjectTableModel;
 import com.top_logic.layout.table.tree.TreeTableData;
 import com.top_logic.layout.tree.TreeControl;
 import com.top_logic.layout.tree.TreeData;
+import com.top_logic.layout.tree.TreeDataName;
 import com.top_logic.layout.tree.model.DefaultMutableTLTreeNode;
 import com.top_logic.layout.tree.model.DefaultTreeTableModel.DefaultTreeTableNode;
 import com.top_logic.layout.tree.renderer.ConfigurableTreeContentRenderer;
@@ -44,6 +58,7 @@ import com.top_logic.layout.tree.renderer.DefaultTreeRenderer;
 import com.top_logic.mig.html.DefaultResourceProvider;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.util.TLContext;
 
 /**
  * Tests that an entry of the context menu of a table row or a tree node has a name that is resolved
@@ -188,7 +203,7 @@ public class TestElementContextMenuNaming extends AbstractElementContextMenuTest
 		ModelName name = entryName(control, rowId(control, 1), OPEN);
 
 		((ObjectTableModel) table.getTableModel()).removeRowObject("second");
-		assertNotResolved(name, "second");
+		assertNotResolved(name, "The view has no element to open the context menu for: second.");
 	}
 
 	public void testMissingTreeTableRow() {
@@ -200,6 +215,23 @@ public class TestElementContextMenuNaming extends AbstractElementContextMenuTest
 
 		root.removeChild(1);
 		assertNotResolved(name, "b");
+	}
+
+	/** The row of a tree table is not available, until its parent is expanded. */
+	public void testCollapsedTreeTableRow() {
+		TreeTableData table = treeTable();
+		TableControl control = control(table);
+		DefaultTreeTableNode a = ((DefaultTreeTableNode) table.getTree().getRoot()).getChildAt(0);
+		a.setExpanded(true);
+		int row = table.getTableModel().getRowOfObject(a.getChildAt(1));
+		ModelName name = entryName(control, rowId(control, row), OPEN);
+
+		a.setExpanded(false);
+		assertNotResolved(name, "The view has no element to open the context menu for: a2."
+			+ " In a table, a row below a collapsed one must be expanded first.");
+
+		a.setExpanded(true);
+		execute(name);
 	}
 
 	public void testMissingNode() {
@@ -260,6 +292,74 @@ public class TestElementContextMenuNaming extends AbstractElementContextMenuTest
 			_executions.clear();
 			execute(entryName(control, contextId, entry));
 			assertEquals(list(new Execution(entry, element, element)), _executions);
+		}
+	}
+
+	/** The label of a recorded step tells the entry, the element and the view. */
+	public void testStepLabelTableRow() {
+		String view = tableData(component("default-table-data-owner", "table#Table"));
+		String row = "<element config:interface='" + LabeledTableRowNaming.Name.class.getName() + "' name='R'/>";
+
+		assertStepLabel(view, row,
+			"Klicke Kommando 'Open' in Kontextmenü von Zeile 'R' in Komponente 'A : B : table#Table'.",
+			"Click Command 'Open' in context menu of Row 'R' in Component 'A : B : table#Table'.");
+	}
+
+	public void testStepLabelTreeNode() {
+		String view = "<view config:interface='" + TreeDataName.class.getName() + "'>"
+			+ component("tree-data-owner", "tree#Tree") + "</view>";
+		String node = "<element config:interface='" + CompactLabelPath.class.getName() + "' label-path='R &gt; Q'/>";
+
+		assertStepLabel(view, node,
+			"Klicke Kommando 'Open' in Kontextmenü von Element 'R > Q' in Komponente 'A : B : tree#Tree'.",
+			"Click Command 'Open' in context menu of element 'R > Q' in Component 'A : B : tree#Tree'.");
+	}
+
+	public void testStepLabelGridRow() {
+		String view = "<view config:interface='" + DefaultFormMemberNaming.Name.class.getName() + "'>"
+			+ component("form", "grid#Grid") + "<path><named-member name='fieldTable'/></path></view>";
+		String row = "<element config:interface='" + TreeLabelPathName.class.getName() + "' path='P &gt; P1'/>";
+
+		assertStepLabel(view, row,
+			"Klicke Kommando 'Open' in Kontextmenü von Element 'P > P1'"
+				+ " in Feld mit ID 'fieldTable'.",
+			"Click Command 'Open' in context menu of Element 'P > P1'"
+				+ " in Field with ID 'fieldTable'.");
+	}
+
+	private static String tableData(String owner) {
+		return "<view config:interface='" + DefaultTableDataName.class.getName() + "'>" + owner + "</view>";
+	}
+
+	private static String component(String property, String name) {
+		return "<" + property + " config:interface='" + FuzzyComponentNaming.Name.class.getName()
+			+ "' tab-path='A &gt; B' name='" + name + "'/>";
+	}
+
+	private static void assertStepLabel(String view, String element, String german, String english) {
+		CommandExecution step;
+		try {
+			step = (CommandExecution) TypedConfiguration.fromString(
+				"<action xmlns:config='" + ConfigurationSchemaConstants.CONFIG_NS + "' config:interface='"
+					+ CommandExecution.class.getName() + "' class='" + CommandExecutionOp.class.getName() + "'>"
+					+ "<model-name config:interface='" + PopupCommandNaming.Name.class.getName() + "' label='" + OPEN
+					+ "'><popup config:interface='" + ContextMenuName.class.getName() + "'>" + view + element
+					+ "</popup></model-name></action>");
+		} catch (ConfigurationException ex) {
+			throw fail("Cannot load step.", ex);
+		}
+		assertEquals(german, stepLabel(step, Locale.GERMAN));
+		assertEquals(english, stepLabel(step, Locale.ENGLISH));
+	}
+
+	private static String stepLabel(CommandExecution step, Locale locale) {
+		TLContext context = TLContext.getContext();
+		Locale before = context.getCurrentLocale();
+		context.setCurrentLocale(locale);
+		try {
+			return ActionResourceProvider.newInstance().getLabel(step);
+		} finally {
+			context.setCurrentLocale(before);
 		}
 	}
 

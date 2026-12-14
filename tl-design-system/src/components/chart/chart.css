@@ -12,6 +12,12 @@
 }
 .tl-chart[hidden] { display: none; }
 
+/* Ein füllendes Diagramm behält seine Mindesthöhe: in einem Behälter ohne eigene Höhe (Karte, Stapel) gibt sie ihm
+   seine Höhe, und ist die begrenzte Region zu klein, scrollt die Region, statt dass das Diagramm zusammenfällt. */
+.tl-chart.tl-fill {
+  min-height: var(--tl-size-12);
+}
+
 /* Leer und Fehler sind eine tl-status-Zeile (role="status" bzw. role="alert") in der Mitte der Fläche. */
 .tl-chart:has(> .tl-status) {
   display: flex;

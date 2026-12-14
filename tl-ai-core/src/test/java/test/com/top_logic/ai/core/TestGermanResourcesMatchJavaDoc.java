@@ -292,9 +292,9 @@ public class TestGermanResourcesMatchJavaDoc extends TestCase {
 	 *
 	 * <p>
 	 * A placeholder resolves, so nothing at runtime tells it apart from a translation, and a
-	 * regeneration keeps it: this is what PR #323 found in the {@code tl.ai.htmlpages} bundle, as the
-	 * value of every key, in both languages. Both languages are checked because that is how it
-	 * appeared.
+	 * regeneration keeps it: this is what PR #323 found in the bundle of a model module that has
+	 * since been removed, as the value of every key, in both languages. Both languages are checked
+	 * because that is how it appeared.
 	 * </p>
 	 */
 	public void testNoShippedTextIsAGeneratorPlaceholder() throws IOException {

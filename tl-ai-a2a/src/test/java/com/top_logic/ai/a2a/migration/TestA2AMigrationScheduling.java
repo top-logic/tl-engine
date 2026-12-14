@@ -65,8 +65,8 @@ public class TestA2AMigrationScheduling extends BasicTestCase {
 			TURN_OBJECTS, turnObjects.getName());
 		MigrationConfig core = migration(scripts, CORE, TURN_OBJECTS);
 
-		// The database is at the dependencies of the core migration: only it and the first migration
-		// of tl-ai-a2a are pending.
+		// The database is at the dependencies of the core migration: it and the first migration of
+		// tl-ai-a2a are pending, followed by the migrations of tl-ai-core that build on it.
 		Map<String, Version> dbVersion = new HashMap<>(core.getDependencies());
 		dbVersion.put(MODULE, MigrationUtil.initialVersion(MODULE));
 
@@ -80,7 +80,8 @@ public class TestA2AMigrationScheduling extends BasicTestCase {
 			.filter(v -> MODULE.equals(v.getModule()) || CORE.equals(v.getModule()))
 			.map(v -> v.getModule() + ":" + v.getName())
 			.collect(Collectors.toList());
-		assertEquals(List.of(CORE + ":" + TURN_OBJECTS, MODULE + ":" + FIRST), pending);
+		assertTrue("Pending: " + pending, pending.size() >= 2);
+		assertEquals(List.of(CORE + ":" + TURN_OBJECTS, MODULE + ":" + FIRST), pending.subList(0, 2));
 	}
 
 	private static MigrationConfig migration(Map<String, Map<Version, MigrationConfig>> scripts, String module,

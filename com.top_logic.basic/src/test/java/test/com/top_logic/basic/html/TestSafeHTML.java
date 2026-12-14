@@ -270,6 +270,39 @@ public class TestSafeHTML extends BasicTestCase {
 		assertInvalidAttribute("<p><img src=\"x\" onerror=\"alert(1)\"></p>", "onerror", IMG_TAG);
 	}
 
+	/**
+	 * Test that the read-only checkbox of a Markdown task list item is allowed, checked or not.
+	 */
+	public void testReadOnlyCheckbox() throws I18NException {
+		_safeHTML.check("<ul><li><input type=\"checkbox\" disabled=\"\"> open</li>"
+			+ "<li><input type=\"checkbox\" disabled=\"\" checked=\"\"> done</li></ul>");
+		_safeHTML.check("<input type=\"CheckBox\" disabled=\"\">");
+	}
+
+	/**
+	 * Test that an input other than a read-only checkbox is refused: another type, a checkbox the
+	 * user can change, and a checkbox with any further attribute.
+	 */
+	public void testOtherInputIsRefused() {
+		assertInvalidTag("<input type=\"text\" disabled=\"\">", "input");
+		assertInvalidTag("<input disabled=\"\">", "input");
+		assertInvalidTag("<input type=\"checkbox\">", "input");
+		// The Kelvin sign folds to "k" in Java, but a browser reads the type as unknown: a text field.
+		assertInvalidTag("<input type=\"chec\u212Abox\" disabled=\"\">", "input");
+		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" name=\"x\">", "input");
+		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" form=\"f\">", "input");
+		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" onclick=\"alert(1)\">", "input");
+	}
+
+	private void assertInvalidTag(String html, String tag) {
+		try {
+			_safeHTML.check(html);
+			fail("Not refused: " + html);
+		} catch (I18NException exception) {
+			assertEquals(I18NConstants.INVALID_TAG_NAME.fill(tag), getErrorKey(exception));
+		}
+	}
+
 	/** Test that the check of parsed elements accepts allowed elements below the given element. */
 	public void testParsedElementsValid() throws I18NException {
 		_safeHTML.check(Jsoup.parseBodyFragment("<p>a<b>b</b><img src=\"x.png\" alt=\"x\"></p>").body());
@@ -283,6 +316,21 @@ public class TestSafeHTML extends BasicTestCase {
 			fail("Not refused: " + content.html());
 		} catch (I18NException exception) {
 			assertEquals(I18NConstants.INVALID_ATTRIBUTE_NAME.fill("onerror", IMG_TAG), getErrorKey(exception));
+		}
+	}
+
+	/**
+	 * Test that the check of parsed elements allows the read-only checkbox of a Markdown task list,
+	 * and refuses a checkbox the user can change.
+	 */
+	public void testParsedElementsReadOnlyCheckbox() throws I18NException {
+		_safeHTML.check(Jsoup.parseBodyFragment("<ul><li><input type=\"checkbox\" disabled=\"\" checked=\"\"> done</li></ul>").body());
+		Element editable = Jsoup.parseBodyFragment("<input type=\"checkbox\">").body();
+		try {
+			_safeHTML.check(editable);
+			fail("Not refused: " + editable.html());
+		} catch (I18NException exception) {
+			assertEquals(I18NConstants.INVALID_TAG_NAME.fill("input"), getErrorKey(exception));
 		}
 	}
 

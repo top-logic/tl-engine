@@ -160,12 +160,21 @@ public class TestLocalTypesInitializer extends TestCase {
 		ObjectKey cKey = _a1.getChildType().tId();
 		ObjectKey localInterfaceKey = _a1.getType("DemoTypes.C").tId();
 		ObjectKey key = _a1.tId();
-		HistoryManager hm = kb().getHistoryManager();
-		Revision beforeDelete = hm.getRevision(hm.getLastRevision());
-		inTransaction(() -> _a1.tDelete());
+		Revision afterDelete = ThreadContext.withoutSecurityChecks(() -> {
+			try (Transaction tx = kb().beginTransaction()) {
+				_a1.tDelete();
+				tx.commit();
+				return tx.getCommitRevision();
+			}
+		});
 		assertFalse(_a1.tValid());
+		HistoryManager hm = kb().getHistoryManager();
+		Revision beforeDelete = hm.getRevision(afterDelete.getCommitNumber() - 1);
 
-		ThreadContext.withoutSecurityChecks(() -> KBUtils.revert(kb(), beforeDelete));
+		/* Revert only the deletion: The running application (e.g. the scheduler) may commit
+		 * concurrently, and these commits must neither be reverted nor conflict with the revert. */
+		ThreadContext.withoutSecurityChecks(
+			() -> KBUtils.revert(kb(), afterDelete, hm.getTrunk(), beforeDelete, hm.getTrunk()));
 
 		A restored = (A) root().getChildren().stream()
 			.filter(child -> key.equals(child.tId()))

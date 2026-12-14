@@ -69,7 +69,7 @@ public class TestPresentedObjectsPane extends TestCase {
 	/** The overlay adds the demo's section after the shipped section "sources". */
 	public void testTheOverlayAddsTheEventsSection() throws Exception {
 		SideRailElement.Config rail = search(view(), SideRailElement.Config.class, r -> "rail".equals(r.getId()));
-		assertEquals(Arrays.asList("presented", "progress", "sources", "events", "memories"),
+		assertEquals(Arrays.asList("presented", "progress", "sources", "events", "documents", "memories"),
 			rail.getSections().stream().map(SectionConfig::getName).collect(Collectors.toList()));
 	}
 

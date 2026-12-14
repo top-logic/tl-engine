@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<securityLayout name="sl">
+	<flowChart name="chart"
+		securityObject="model"
+	>
+		<modelBuilder class="com.top_logic.graphic.flow.server.control.AbstractFlowChartRecordingTest$TestBuilder">
+			<handlers>
+				<handler class="com.top_logic.graphic.flow.server.control.TestFlowChartClickRecording$TestHandler"
+					name="first"
+				/>
+				<handler class="com.top_logic.graphic.flow.server.control.TestFlowChartClickRecording$TestHandler"
+					name="second"
+				/>
+				<handler class="com.top_logic.graphic.flow.server.ui.handler.ScriptedClickHandler"
+					name="script"
+					script="node -> throw('click executed')"
+				/>
+			</handlers>
+		</modelBuilder>
+	</flowChart>
+</securityLayout>

@@ -13,10 +13,12 @@ import com.top_logic.basic.util.ResKey;
  * enters in the UI.
  *
  * <p>
- * A secret written with {@link #store(String, String)} is delivered by {@link #lookup(String)}
- * under the same name, so it is found by every {@link NamedSecretSource} naming it, as long as the
- * store is part of the store configured in the {@link SecretStoreService} and no override of the
- * service takes the name. A consumer cannot tell a written secret from one of the read-only stores.
+ * A secret written with {@link #store(String, String)} is delivered by
+ * {@link #lookup(String, SecretPhase)} under the same name, in each {@link SecretPhase} for which
+ * {@link #storeProblem(String, SecretPhase)} reports no problem. So it is found by every
+ * {@link NamedSecretSource} naming it, as long as the store is part of the store configured in the
+ * {@link SecretStoreService} and no override of the service takes the name. A consumer cannot tell
+ * a written secret from one of the read-only stores.
  * </p>
  *
  * <p>
@@ -72,10 +74,12 @@ public interface WritableSecretStore extends SecretStore {
 	 *
 	 * @param name
 	 *        The name of the secret.
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return The reason, <code>null</code> if {@link #store(String, String)} for this name
-	 *         succeeds and takes effect.
+	 *         succeeds and this store delivers the secret in the given phase.
 	 */
-	default ResKey storeProblem(String name) {
+	default ResKey storeProblem(String name, SecretPhase phase) {
 		return null;
 	}
 

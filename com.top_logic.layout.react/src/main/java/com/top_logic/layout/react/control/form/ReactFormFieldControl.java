@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
@@ -110,6 +111,9 @@ public class ReactFormFieldControl extends ReactControl {
 
 	/** Whether an input of the client is being {@link #applyInput(Object) applied}. */
 	private boolean _applyingInput;
+
+	/** Whether the client was told the value of the field while its input was being applied. */
+	private boolean _valueSent;
 
 	/**
 	 * Creates a new {@link ReactFormFieldControl}.
@@ -243,6 +247,7 @@ public class ReactFormFieldControl extends ReactControl {
 		boolean outdated = Objects.equals(currentValue, _knownValue);
 		_knownValue = currentValue;
 		if (outdated) {
+			_valueSent = true;
 			showModelValue(source, currentValue, currentValue);
 			return;
 		}
@@ -256,6 +261,7 @@ public class ReactFormFieldControl extends ReactControl {
 			updateStateSilently(() -> showModelValue(source, oldValue, newValue));
 			return;
 		}
+		_valueSent = true;
 		showModelValue(source, oldValue, newValue);
 	}
 
@@ -922,11 +928,13 @@ public class ReactFormFieldControl extends ReactControl {
 	 *
 	 * <p>
 	 * The client shows what it has sent, so the rejected input, or the value accepted after one, is
-	 * recorded in the state without sending it back, see {@link #applyClientValue(Object)}.
+	 * recorded in the state without sending it back, see {@link #applyClientValue(Object)}. An
+	 * exception is a text the field shows in another form, see {@link #sendRewrittenText(Object)}.
 	 * </p>
 	 */
 	private void applyInput(Object rawValue) {
 		boolean before = _applyingInput;
+		_valueSent = false;
 		ResKey formerError = _fieldModel.getRejectedInput() == null ? _fieldModel.getInputError() : null;
 		_applyingInput = true;
 		try {
@@ -940,6 +948,35 @@ public class ReactFormFieldControl extends ReactControl {
 			_applyingInput = before;
 			updateStateSilently(this::followRejectedInput);
 		}
+		sendRewrittenText(rawValue);
+	}
+
+	/**
+	 * Sends the text the field shows to the client that has entered the same value in another form,
+	 * e.g. {@code 10} for {@code 10,00}.
+	 *
+	 * <p>
+	 * The value of the field does not change by such an input, so the field model reports nothing.
+	 * Only a field that {@link #setSendValueOnBlur(boolean) holds a typed value back} until it is left
+	 * is told: in any other one, the user may still be typing the text that would be replaced.
+	 * </p>
+	 *
+	 * @param rawValue
+	 *        The input as the client has sent it.
+	 */
+	private void sendRewrittenText(Object rawValue) {
+		if (_valueSent || !Boolean.TRUE.equals(getState(TypingFieldState.SEND_VALUE_ON_BLUR__PROP))) {
+			return;
+		}
+		Object shown = getState(FieldState.VALUE__PROP);
+		if (isText(rawValue) && isText(shown)
+			&& !StringServices.nonNull((String) rawValue).equals(StringServices.nonNull((String) shown))) {
+			putState(FieldState.VALUE__PROP, shown);
+		}
+	}
+
+	private static boolean isText(Object value) {
+		return value == null || value instanceof String;
 	}
 
 	/**

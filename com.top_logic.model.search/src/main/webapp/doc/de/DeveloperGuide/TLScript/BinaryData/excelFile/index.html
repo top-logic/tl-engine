@@ -8,6 +8,8 @@
 
 <p>Erstellt eine Excel-Datei mit dem angegebenen Namen und Inhalt. Die Funktion generiert eine vollständige Excel-Datei (.xlsx-Format) mit einer oder mehreren Arbeitsblättern, Zellinhalten, Formeln und Formatierungen. Die Funktion gibt die erzeugte Excel-Datei als BinaryData-Objekt zurück, das für den Download oder die weitere Verarbeitung verwendet werden kann.</p>
 
+<p>Eine Zahl wird eine Zahlzelle und ein Wahrheitswert eine Boolean-Zelle. Ein Datum (ein Datumsattribut oder der Wert einer Datumsfunktion) wird eine Datumszelle mit dem Format "yyyy-mm-dd", oder "yyyy-mm-dd hh:mm", wenn es eine Uhrzeit hat, außer der Stil der Zelle nennt ein <code>numberFormat</code>. Ein Datum wird so geschrieben, wie die Anwendung es zeigt: ein Datum ohne Uhrzeit als sein Tag, ein Zeitpunkt in der Zeitzone des Benutzers. Jeder andere Wert wird eine Textzelle mit der Beschriftung des Werts.</p>
+
 <h2>Parameter</h2>
 
 <table class="tlDocTable">

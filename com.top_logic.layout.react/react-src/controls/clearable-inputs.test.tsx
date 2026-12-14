@@ -5,10 +5,13 @@ import { act } from 'react';
 // what is typed: their inputs offer the clear button only where the field asks for it
 // (state.clearable).
 
+/** Hands a state patch of the server to the mounted control. */
+let receivePatch: (patch: Record<string, unknown>) => void = () => {};
+
 vi.mock('../bridge/sse-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../bridge/sse-client')>()),
   connect: () => {},
-  subscribe: () => {},
+  subscribe: (_controlId: string, listener: (patch: Record<string, unknown>) => void) => { receivePatch = listener; },
   unsubscribe: () => {},
 }));
 
@@ -235,5 +238,54 @@ describe('the clear button of a password field', () => {
     await settle();
     expect(document.getElementById(CONTROL_ID)!.querySelector('input')).toBeNull();
     expect(clearButton()).toBeNull();
+  });
+});
+
+describe('a number field the server answers while the user types', () => {
+  /** Enters a text as the browser does. */
+  function enter(input: HTMLInputElement, text: string): void {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  function mountNumber(): HTMLInputElement {
+    const input = mountField(NUMBER, { value: '10,00', sendValueOnBlur: true }) as HTMLInputElement;
+    act(() => input.focus());
+    return input;
+  }
+
+  it('shows the text of the server for the value sent', async () => {
+    const input = mountNumber();
+    enter(input, '10');
+    act(() => input.blur());
+    await settle();
+    act(() => receivePatch({ value: '10,00' }));
+
+    expect(input.value).toBe('10,00');
+  });
+
+  it('keeps the text typed meanwhile and the focus, and sends that text', async () => {
+    const input = mountNumber();
+    enter(input, '12');
+    act(() => receivePatch({ value: '10,00' }));
+
+    expect(input.value).toBe('12');
+    expect(document.activeElement).toBe(input);
+
+    act(() => input.blur());
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, arguments: { [ARG_VALUE]: '12' } }]);
+    act(() => receivePatch({ mandatory: true }));
+    expect(input.value).toBe('12');
+  });
+
+  it('shows the value of the server when the field is no longer edited', () => {
+    const input = mountNumber();
+    enter(input, '12');
+    act(() => receivePatch({ value: '10,00', editable: false }));
+
+    expect(document.getElementById(CONTROL_ID)!.textContent).toBe('10,00');
   });
 });

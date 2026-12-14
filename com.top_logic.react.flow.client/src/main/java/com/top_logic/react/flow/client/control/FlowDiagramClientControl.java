@@ -38,6 +38,8 @@ import com.top_logic.react.flow.data.DropRegion;
 import com.top_logic.react.flow.data.MouseButton;
 import com.top_logic.react.flow.data.Widget;
 import com.top_logic.react.flow.operations.DiagramChanges;
+import com.top_logic.react.flow.operations.DiagramView;
+import com.top_logic.react.flow.operations.DiagramView.Section;
 import com.top_logic.react.flow.operations.SelectableBoxOperations;
 import com.top_logic.react.flow.operations.SelectionUtil;
 import com.top_logic.react.flow.operations.layout.GanttLayoutOperations;
@@ -296,6 +298,9 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 	private OMSVGRect _viewbox;
 
+	/** Decides which section of the diagram the {@link #_viewbox} shows. */
+	private final DiagramView _view = new DiagramView();
+
 	private ResizeObserver _observer;
 
 	/** Flag to indicate that currently a server side triggered diagram update is applied. */
@@ -460,9 +465,8 @@ public class FlowDiagramClientControl implements DiagramContext {
 		}
 		// The section shown so far, which may differ from the one the server stores: a size
 		// change of the control is not sent to the server.
-		double[] shownViewBox = _viewbox == null ? null
-			: new double[] { _viewbox.getX(), _viewbox.getY(), _viewbox.getWidth(), _viewbox.getHeight() };
-		boolean keepShown = keepView && shownViewBox != null && shownViewBox[2] > 0;
+		Section shown = _viewbox == null || _viewbox.getWidth() <= 0 ? null : shownSection();
+		boolean keepShown = keepView && shown != null;
 
 		clearSvg();
 		_dirtyNodes.clear();
@@ -484,11 +488,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 				_resizePending = false;
 
 				layoutDiagram(diagram);
-				double[] viewBox = chooseViewBox(diagram, shownViewBox, keepShown);
-				diagram.setViewBoxX(viewBox[0]);
-				diagram.setViewBoxY(viewBox[1]);
-				diagram.setViewBoxWidth(viewBox[2]);
-				diagram.setViewBoxHeight(viewBox[3]);
+				Section section = _view.display(diagram, _controlW, _controlH, shown, keepShown);
 
 				_scope = scope;
 				diagram.draw(svgBuilder(), _renderContext, null);
@@ -500,6 +500,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 				_diagram = diagram;
 
 				_viewbox = _svg.getViewBox().getBaseVal();
+				show(section);
 				calcZoomLevel(false);
 				updateEdgeHighlight();
 
@@ -533,94 +534,20 @@ public class FlowDiagramClientControl implements DiagramContext {
 	}
 
 	/**
-	 * Chooses the view box of a diagram that is displayed in the current size of the control.
-	 *
-	 * <p>
-	 * A {@link Diagram#isFixedView() fixed} diagram is shown unscaled at the origin. A diagram the
-	 * server sends without a view box is fitted into the control, never scaled above 100 % (a
-	 * diagram that fits is shown unscaled). A diagram with a view box, a diagram the user has
-	 * panned or zoomed, keeps the position and scale shown so far, or, when shown the first time,
-	 * the stored ones. So does a diagram replacing the displayed one in the section shown so far.
-	 * The height of a kept view box is adapted to the aspect ratio of the control, since the browser
-	 * would otherwise shrink the drawing to fit a different aspect ratio.
-	 * </p>
-	 *
-	 * @param diagram
-	 *        The diagram to display.
-	 * @param shownViewBox
-	 *        The view box (x, y, width, height) shown before the diagram was read, or
-	 *        <code>null</code> if nothing was shown.
-	 * @param keepShown
-	 *        Whether to keep the given shown view box, which then is not <code>null</code>.
-	 * @return The view box to show: x, y, width, height.
+	 * The section of the diagram shown currently.
 	 */
-	private double[] chooseViewBox(Diagram diagram, double[] shownViewBox, boolean keepShown) {
-		double containerW = _controlW;
-		double containerH = _controlH;
-		double contentW = diagram.getRoot().getWidth();
-		double contentH = diagram.getRoot().getHeight();
-		if (containerW <= 0 || containerH <= 0) {
-			// Not displayed yet, the next resize adapts the view box.
-			return viewBox(0, 0, JsMath.max(1, contentW), JsMath.max(1, contentH));
-		}
-
-		if (diagram.isFixedView()) {
-			return viewBox(0, 0, containerW, containerH);
-		}
-
-		if (keepShown || (diagram.getViewBoxWidth() > 0 && diagram.getViewBoxHeight() > 0)) {
-			double vbX, vbY, vbW;
-			if (shownViewBox != null && shownViewBox[2] > 0) {
-				vbX = shownViewBox[0];
-				vbY = shownViewBox[1];
-				vbW = shownViewBox[2];
-			} else {
-				vbX = diagram.getViewBoxX();
-				vbY = diagram.getViewBoxY();
-				vbW = diagram.getViewBoxWidth();
-			}
-			return viewBox(vbX, vbY, vbW, vbW * containerH / containerW);
-		}
-
-		return fitViewBox(diagram);
+	private Section shownSection() {
+		return new Section(_viewbox.getX(), _viewbox.getY(), _viewbox.getWidth(), _viewbox.getHeight());
 	}
 
 	/**
-	 * The view box showing the whole content of the given diagram in the current size of the
-	 * control, never scaled above 100 %.
-	 *
-	 * @return The view box at the origin: x, y, width, height.
+	 * Shows the given section of the diagram.
 	 */
-	private double[] fitViewBox(Diagram diagram) {
-		double containerW = _controlW;
-		double containerH = _controlH;
-		double contentW = diagram.getRoot().getWidth();
-		double contentH = diagram.getRoot().getHeight();
-		if (diagram.isFixedView() || contentW <= 0 || contentH <= 0) {
-			return viewBox(0, 0, containerW, containerH);
-		}
-
-		// Fit entire diagram content into the viewport, preserving aspect ratio. Never zoom in
-		// beyond 100% (viewBox >= container).
-		double vbW, vbH;
-		double containerRatio = containerW / containerH;
-		double contentRatio = contentW / contentH;
-		if (contentRatio > containerRatio) {
-			vbW = contentW;
-			vbH = contentW / containerRatio;
-		} else {
-			vbW = contentH * containerRatio;
-			vbH = contentH;
-		}
-		if (vbW < containerW) {
-			vbW = containerW;
-			vbH = containerH;
-		}
-		return viewBox(0, 0, vbW, vbH);
-	}
-
-	private static double[] viewBox(double x, double y, double width, double height) {
-		return new double[] { x, y, width, height };
+	private void show(Section section) {
+		_viewbox.setX((float) section.getX());
+		_viewbox.setY((float) section.getY());
+		_viewbox.setWidth((float) section.getWidth());
+		_viewbox.setHeight((float) section.getHeight());
 	}
 
 	/**
@@ -1130,10 +1057,10 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * Lays the diagram out for the size the control has now and adapts the view box to it.
 	 *
 	 * <p>
-	 * A diagram shown unscaled, and a {@link Diagram#isFixedView() fixed} one, keeps the scale of
-	 * 1: its view box takes the new size of the control. A diagram the user has zoomed keeps its
-	 * scale, the view box grows or shrinks by the change in size. The changed view box is not sent
-	 * to the server, a size change of the browser is no change of the diagram.
+	 * As long as the user has not chosen a section of the diagram, the whole diagram is fitted into
+	 * the new size, see {@link DiagramView#isFitted()}. A chosen section keeps its scale, the view
+	 * box grows or shrinks by the change in size. The changed view box is not sent to the server, a
+	 * size change of the browser is no change of the diagram.
 	 * </p>
 	 */
 	void onResize() {
@@ -1151,27 +1078,18 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 		_resizing = true;
 		try {
-			boolean unscaled = isFixedView() || JsMath.abs(_viewbox.getWidth() - _controlW) < 0.5;
-
-			if (_controlW <= 0 || _controlH <= 0) {
-				// Displayed for the first time.
+			boolean firstDisplay = _controlW <= 0 || _controlH <= 0;
+			if (firstDisplay || isFixedView() || _view.isFitted()) {
 				_controlW = _newCtrlW;
 				_controlH = _newCtrlH;
 				relayout();
-				double[] viewBox = fitViewBox(_diagram);
-				_viewbox.setX((float) viewBox[0]);
-				_viewbox.setY((float) viewBox[1]);
-				_viewbox.setWidth((float) viewBox[2]);
-				_viewbox.setHeight((float) viewBox[3]);
+				show(_view.fitAgain(_diagram, _controlW, _controlH));
 				calcZoomLevel(false);
-			} else if (unscaled) {
+			} else if (JsMath.abs(_viewbox.getWidth() - _controlW) < 0.5) {
+				// Shown unscaled.
 				_controlW = _newCtrlW;
 				_controlH = _newCtrlH;
 				relayout();
-				if (isFixedView()) {
-					_viewbox.setX(0);
-					_viewbox.setY(0);
-				}
 				_viewbox.setWidth(_controlW);
 				_viewbox.setHeight(_controlH);
 				// Keep the visible section within the diagram.
@@ -1493,10 +1411,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 			// scope and trigger a server round-trip, which causes a re-render loop.
 			return;
 		}
-		_diagram.setViewBoxX(_viewbox.getX());
-		_diagram.setViewBoxY(_viewbox.getY());
-		_diagram.setViewBoxWidth(_viewbox.getWidth());
-		_diagram.setViewBoxHeight(_viewbox.getHeight());
+		_view.sectionChanged(_diagram, _controlW, _controlH, shownSection());
 	}
 
 	/**
@@ -1505,8 +1420,8 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 *
 	 * <p>
 	 * Called after a drag commit to reflect the model changes visually, when an element requests a
-	 * new layout, and after the control was resized. The view box displayed so far is kept, even if
-	 * it was not stored in the model.
+	 * new layout, and after the control was resized. A section chosen by the user is kept, otherwise
+	 * a diagram that changed its size is fitted again, see {@link DiagramView}.
 	 * </p>
 	 *
 	 * <p>
@@ -1524,10 +1439,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 		layoutDiagram(_diagram);
 
-		float vbX = _viewbox.getX();
-		float vbY = _viewbox.getY();
-		float vbW = _viewbox.getWidth();
-		float vbH = _viewbox.getHeight();
+		Section section = _view.afterLayout(_diagram, _controlW, _controlH, shownSection());
 
 		// Clear all SVG children and re-draw.
 		clearSvg();
@@ -1535,10 +1447,8 @@ public class FlowDiagramClientControl implements DiagramContext {
 		_diagram.draw(svgBuilder(), _renderContext, null);
 
 		// Drawing writes the view box stored in the model.
-		_viewbox.setX(vbX);
-		_viewbox.setY(vbY);
-		_viewbox.setWidth(vbW);
-		_viewbox.setHeight(vbH);
+		show(section);
+		calcZoomLevel(false);
 
 		// Re-inject the drag styles (lost during SVG clear).
 		injectDragStyles();

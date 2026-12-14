@@ -6,19 +6,28 @@
 package test.com.top_logic.layout.react.control;
 
 import java.io.IOException;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactNumberInputControl;
 import com.top_logic.layout.react.protocol.PatchEvent;
 import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.protocol.StateEvent;
@@ -118,6 +127,86 @@ public class TestReactFormFieldControl extends TestCase {
 		assertEquals("coerced", _field.state("value"));
 		assertTrue("The coerced value differs from the sent one and must reach the client.",
 			_queue.singleEvent(PatchEvent.class).getPatch().contains("coerced"));
+	}
+
+	/**
+	 * A number entered in another form than the field writes it is sent back in the form of the
+	 * field, also where the value of the field does not change by it.
+	 */
+	public void testRewrittenTextIsSent() throws IOException {
+		AbstractFieldModel model = new AbstractFieldModel(Long.valueOf(10));
+		ReactNumberInputControl field = new ReactNumberInputControl(new TestReactContext(_queue), model,
+			new DecimalFormat("0.00", DecimalFormatSymbols.getInstance(Locale.GERMANY)));
+		field.write(new TagWriter());
+		_queue.clear();
+
+		type(field, "10");
+		assertValueSentOnce("10,00");
+
+		type(field, "10,00");
+		assertEquals("The client shows the text of the field.", List.of(), _queue.events());
+
+		type(field, "abc");
+		assertNotNull(model.getRejectedInput());
+		assertNoValueSent();
+		type(field, "10");
+		assertNull(model.getRejectedInput());
+		assertValueSentOnce("10,00");
+
+		type(field, "abc");
+		_queue.clear();
+		type(field, "10,00");
+		assertNoValueSent();
+
+		type(field, "12,5");
+		assertValueSentOnce("12,50");
+
+		type(field, "");
+		_queue.clear();
+		type(field, "");
+		assertNoValueSent();
+	}
+
+	/**
+	 * A field that sends a text while the user is still typing is not told another form of it.
+	 */
+	public void testTextBeingTypedIsNotReplaced() {
+		_field.executeClientCommand("valueChanged", Map.of("value", "a"));
+		_field.showOtherText("A");
+		_queue.clear();
+
+		_field.executeClientCommand("valueChanged", Map.of("value", "a"));
+		assertNoValueSent();
+
+		_field.setSendValueOnBlur(true);
+		_field.showOtherText("A");
+		_queue.clear();
+		_field.executeClientCommand("valueChanged", Map.of("value", "a"));
+		assertValueSentOnce("A");
+	}
+
+	private static void type(ReactFormFieldControl field, String text) {
+		field.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", text));
+	}
+
+	private List<String> valuesSent() {
+		List<String> result = _queue.events().stream()
+			.filter(PatchEvent.class::isInstance)
+			.map(event -> ((PatchEvent) event).getPatch())
+			.filter(patch -> patch.contains("\"" + FieldState.VALUE__PROP + "\":"))
+			.collect(Collectors.toList());
+		_queue.clear();
+		return result;
+	}
+
+	private void assertNoValueSent() {
+		assertEquals(List.of(), valuesSent());
+	}
+
+	private void assertValueSentOnce(String text) {
+		List<String> values = valuesSent();
+		assertEquals(values.toString(), 1, values.size());
+		assertTrue(values.get(0), values.get(0).contains("\"" + FieldState.VALUE__PROP + "\":\"" + text + "\""));
 	}
 
 	/**
@@ -294,6 +383,10 @@ public class TestReactFormFieldControl extends TestCase {
 		Object state(String key) {
 			return getState(key);
 		}
+
+		void showOtherText(String text) {
+			putState(FieldState.VALUE__PROP, text);
+		}
 	}
 
 	/**
@@ -365,4 +458,13 @@ public class TestReactFormFieldControl extends TestCase {
 			return null;
 		}
 	}
+
+	/**
+	 * The test suite, started with the resource bundles a rejected input needs for its message.
+	 */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(
+			ServiceTestSetup.createSetup(TestReactFormFieldControl.class, ResourcesModule.Module.INSTANCE));
+	}
+
 }

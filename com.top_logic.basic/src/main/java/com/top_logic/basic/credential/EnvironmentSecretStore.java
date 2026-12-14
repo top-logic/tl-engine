@@ -85,7 +85,7 @@ public class EnvironmentSecretStore extends AbstractSecretStore<EnvironmentSecre
 	}
 
 	@Override
-	protected String lookupKey(String key) {
+	protected String lookupKey(String key, SecretPhase phase) {
 		return variable(key);
 	}
 

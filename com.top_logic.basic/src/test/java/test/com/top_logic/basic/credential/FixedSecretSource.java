@@ -11,6 +11,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 
@@ -97,7 +98,7 @@ public class FixedSecretSource extends AbstractConfiguredInstance<FixedSecretSou
 	}
 
 	@Override
-	public String getSecret() {
+	public String getSecret(SecretPhase phase) {
 		return getConfig().getValue();
 	}
 

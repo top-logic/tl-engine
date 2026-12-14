@@ -8,10 +8,20 @@ import { register, replacePart, useFieldLabelProps, fieldInputId, TOOLTIP_ATTR }
 import type { TLCellProps, FormFieldStateJson, ChildControlJson, FormLayout } from 'tl-react-bridge';
 import MuiFormFieldAdapter from './MuiFormFieldAdapter';
 import MuiButtonAdapter from './MuiButtonAdapter';
-import { CONTROL_ID, mountAdapter, patchState, settle } from './wire-test-support';
+import MuiCheckboxAdapter from './MuiCheckboxAdapter';
+import MuiChipAdapter from './MuiChipAdapter';
+import MuiDatePickerAdapter from './MuiDatePickerAdapter';
+import MuiDropdownSelectAdapter from './MuiDropdownSelectAdapter';
+import MuiFieldValueAdapter from './MuiFieldValueAdapter';
+import MuiSegmentedChoiceAdapter from './MuiSegmentedChoiceAdapter';
+import MuiSelectAdapter from './MuiSelectAdapter';
+import MuiTextInputAdapter from './MuiTextInputAdapter';
+import { CONTROL_ID, matchDesktopPointer, mountAdapter, patchState, settle, styleRules } from './wire-test-support';
 
 // The field draws its help button through the part Button, which the MUI module draws as well.
 replacePart('Button', MuiButtonAdapter);
+replacePart('FieldValue', MuiFieldValueAdapter);
+replacePart('Chip', MuiChipAdapter);
 
 /** The component name of the stand-in for the input control of the field. */
 const TEST_INPUT = 'MuiFormFieldTestInput';
@@ -81,6 +91,17 @@ describe('TLFormField as MUI FormControl', () => {
     const labelPart = field.querySelector(':scope > .tl-form-field__label')!;
     expect(labelPart.querySelector('label.MuiFormLabel-root')!.textContent).toBe('Name');
     expect(field.querySelector(':scope > .tl-form-field__input > #' + INPUT_CONTROL_ID)).not.toBeNull();
+  });
+
+  it('shows nothing of an invisible field, keeping its input mounted', () => {
+    mountField({ visible: false });
+    expect(getComputedStyle(root()).display).toBe('none');
+    expect(document.getElementById(INPUT_ID)).not.toBeNull();
+
+    patchState({ visible: true });
+    expect(getComputedStyle(root()).display).toBe('grid');
+    patchState({ visible: false });
+    expect(getComputedStyle(root()).display).toBe('none');
   });
 
   it('associates the label with the focusable element of the input', () => {
@@ -382,5 +403,84 @@ describe('A compact TLFormField as MUI FormControl', () => {
     expect(root().classList).not.toContain('tl-form-field--compact');
     expect(marker()).toBeNull();
     expect(screen.getByRole('alert').closest('.tl-form-field__message')).not.toBeNull();
+  });
+});
+
+describe('The input of a compact TLFormField', () => {
+  /** The height of a field in a table cell, as the design system states it (table.css). */
+  const CELL_HEIGHT = 'calc(var(--tl-size-row) - 2 * var(--tl-space-2xs))';
+
+  const NO_PADDING = { 'padding-top': expect.stringMatching(/^0(px)?$/), 'padding-bottom': expect.stringMatching(/^0(px)?$/) };
+
+  const OPTION = { value: 'a', label: 'Alpha' };
+
+  /** The components drawing a part, as controls of their own. */
+  register('CellText', () => <MuiTextInputAdapter value="10,00" action={<MuiButtonAdapter label="x" appearance="ghost" small display="icon-only" image="css:fa-solid fa-x" />} />);
+  register('CellTextArea', () => <MuiTextInputAdapter value="a" multiline />);
+  register('CellCheckbox', () => <MuiCheckboxAdapter checked />);
+  register('CellSwitch', () => <MuiCheckboxAdapter checked display="switch" />);
+  register('CellDate', MuiDatePickerAdapter);
+  register('CellDropdown', MuiDropdownSelectAdapter);
+  register('CellSelect', MuiSelectAdapter);
+  register('CellSegments', MuiSegmentedChoiceAdapter);
+
+  /**
+   * What the compact field sets on the given element in its input. The rules are read themselves:
+   * jsdom lets the later rule win, not the more specific one.
+   */
+  function compactStyle(selector: string): Record<string, string> {
+    const element = root().querySelector(selector)!;
+    const result: Record<string, string> = {};
+    for (const rule of styleRules()) {
+      if (rule.selectorText.includes('.tl-form-field--compact') && element.matches(rule.selectorText)) {
+        for (const property of ['height', 'max-height', 'padding-top', 'padding-bottom']) {
+          const value = rule.style.getPropertyValue(property)
+            || (property.startsWith('padding') ? rule.style.getPropertyValue('padding') : '');
+          if (value !== '') {
+            result[property] = value;
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  function mountInput(module: string, state: Record<string, unknown>, compact: boolean) {
+    matchDesktopPointer();
+    mountField({ compact, field: { controlId: INPUT_CONTROL_ID, module, state } as ChildControlJson }, EDIT_FORM_TOP);
+  }
+
+  const INPUTS: [string, Record<string, unknown>, string][] = [
+    ['CellText', {}, '.MuiInputBase-root'],
+    ['CellDate', { value: '2026-06-01', inputType: 'date' }, '.MuiPickersInputBase-root'],
+    ['CellDropdown', { value: [OPTION], options: [OPTION], optionsLoaded: true, editable: true }, '.MuiInputBase-root'],
+    ['CellSelect', { value: 'a', options: [OPTION] }, '.MuiInputBase-root'],
+    ['CellSegments', { value: [OPTION], options: [OPTION], optionsLoaded: true }, '.MuiToggleButton-root'],
+    ['CellCheckbox', {}, '.MuiCheckbox-root'],
+    ['CellSwitch', {}, '.MuiSwitch-root'],
+  ];
+
+  it.each(INPUTS)('%s has the height of a field in a table cell', (module, state, box) => {
+    mountInput(module, state, true);
+    expect(compactStyle(box).height).toBe(CELL_HEIGHT);
+    expect(compactStyle(box)).toMatchObject(NO_PADDING);
+    const inner = '.MuiInputBase-input, .MuiPickersInputBase-sectionsContainer';
+    if (root().querySelector(inner) !== null) {
+      expect(compactStyle(inner)).toMatchObject(NO_PADDING);
+    }
+    cleanup();
+
+    mountInput(module, state, false);
+    expect(compactStyle(box)).toEqual({});
+  });
+
+  it('keeps the buttons in a box off its border', () => {
+    mountInput('CellText', {}, true);
+    expect(compactStyle('.MuiIconButton-root')['max-height']).toContain('var(--tl-border-width-sm)');
+  });
+
+  it('keeps the lines of a text area', () => {
+    mountInput('CellTextArea', {}, true);
+    expect(compactStyle('.MuiInputBase-root')).toEqual({});
   });
 });

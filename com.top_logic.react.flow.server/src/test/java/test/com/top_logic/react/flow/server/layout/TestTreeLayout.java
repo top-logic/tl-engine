@@ -2109,6 +2109,132 @@ public class TestTreeLayout extends TestCase {
 	}
 
 	/**
+	 * In a sub-grid, each connection leaves the parent and enters the child at its own position with
+	 * its own symbols. The buses reach to all of these lines.
+	 */
+	public void testSubGridConnectorsPerConnection() throws IOException {
+		ConnectorSymbol[] symbols = ConnectorSymbol.values();
+		double[] positions = { 0, 1, 0.25, 0.5, 0.75 };
+		for (boolean rowWise : new boolean[] { false, true }) {
+			for (boolean compact : new boolean[] { false, true }) {
+				for (double childPosition : new double[] { 0, 0.5, 1 }) {
+					String name = "grid-" + (rowWise ? "rowwise" : "columnwise") + (compact ? "-compact" : "")
+						+ "-connectors-" + childPosition;
+					DirectionTree result = assertDecorationSpace(name, tree -> {
+						tree._tree.setCompact(compact).setChildSplitThreshold(2).setRowWise(rowWise)
+							.setBridgeGapY(20);
+						tree.add("R", null, 60, 80);
+						tree.add("N", "R", 60, 80);
+						for (int n = 0; n < 5; n++) {
+							for (String parent : new String[] { "R", "N" }) {
+								TreeConnection connection = tree.add(parent + n, parent, 40, 40 + 20 * (n % 3));
+								connection.getParent().setConnectPosition(positions[n])
+									.setSymbol(symbols[(n + 1) % symbols.length]);
+								connection.getChild().setConnectPosition(childPosition)
+									.setSymbol(symbols[(n + 2) % symbols.length]);
+								if (n % 2 == 0) {
+									connection.addDecoration(tree.decoration(30, 15));
+								}
+							}
+						}
+					});
+					// The space between the parent and its primary bus, in which the symbols are drawn.
+					TreeRenderInfo info = (TreeRenderInfo) result._tree.getRenderInfo();
+					int grids = 0;
+					for (TreeNode node : info.getNodes()) {
+						TreeRenderInfo.GridInfo grid = info.getGridInfo(node);
+						if (grid != null) {
+							grids++;
+							double space = grid.getBusX()[0] - node.getX() - node.getWidth();
+							assertTrue(name + ": " + space, space >= result._tree.getGapX() / 2 - 0.01);
+						}
+					}
+					assertEquals(2, grids);
+				}
+			}
+		}
+	}
+
+	/**
+	 * The symbol at the parent end is drawn for each connection, also in a sub-grid.
+	 */
+	public void testSubGridParentSymbols() throws IOException {
+		for (boolean rowWise : new boolean[] { false, true }) {
+			for (int threshold : new int[] { 0, 2 }) {
+				DirectionTree tree = DirectionTree.create(t -> {
+					t._tree.setChildSplitThreshold(threshold).setRowWise(rowWise);
+					t.add("R", null);
+					for (int n = 0; n < 4; n++) {
+						t.add("A" + n, "R").getParent().setSymbol(ConnectorSymbol.FILLED_DIAMOND);
+					}
+				}, DiagramDirection.LTR, null);
+				String svg = writeToFile(diagram(tree._tree), "./target/TestTreeLayout-grid-parent-symbols.svg");
+				// Only the outline of a symbol is a closed path.
+				assertEquals("Symbols with threshold " + threshold, 4, svg.split(" z\"", -1).length - 1);
+			}
+		}
+	}
+
+	/**
+	 * The shared bus of a sub-grid starts and ends at the outermost lines into the children, also if
+	 * they do not enter the children in the middle.
+	 */
+	public void testSubGridBusReachesOuterChildren() throws IOException {
+		for (double position : new double[] { 0, 1 }) {
+			// The lines leave the root in its middle, beside the first child.
+			double primaryTop = Math.min(20, position * 40);
+
+			DirectionTree rows = assertSubGridBus(true, position);
+			TreeRenderInfo info = (TreeRenderInfo) rows._tree.getRenderInfo();
+			TreeNode root = info.getRoots().get(0);
+			assertEquals(primaryTop, info.getGridBusTop(root, 0), 0.01);
+			assertEquals(rows.position("C")[1] + position * 40, info.getGridBusBottom(root, 0), 0.01);
+
+			DirectionTree columns = assertSubGridBus(false, position);
+			info = (TreeRenderInfo) columns._tree.getRenderInfo();
+			root = info.getRoots().get(0);
+			for (int column = 0; column < 2; column++) {
+				assertEquals(column == 0 ? primaryTop : position * 40, info.getGridBusTop(root, column), 0.01);
+				assertEquals(info.getGridInfo(root).getBridgeY(), info.getGridBusBottom(root, column), 0.01);
+			}
+		}
+	}
+
+	/** Root with three children in a sub-grid, entered at the given position. */
+	private DirectionTree assertSubGridBus(boolean rowWise, double position) throws IOException {
+		return assertDecorationSpace("grid-bus-" + (rowWise ? "rowwise-" : "columnwise-") + position, tree -> {
+			tree._tree.setChildSplitThreshold(2).setRowWise(rowWise).setBridgeGapY(20);
+			tree.add("R", null, 40, 40);
+			for (String child : new String[] { "A", "B", "C" }) {
+				tree.add(child, "R", 40, 40).getChild().setConnectPosition(position);
+			}
+		});
+	}
+
+	/**
+	 * The bus of a sub-grid in a column further out ends at a line leaving its parent below all
+	 * children. The following subtree is placed below the bus.
+	 */
+	public void testSubtreeBelowNestedGridBus() throws IOException {
+		for (boolean decorated : new boolean[] { false, true }) {
+			assertDecorationSpace("grid-rowwise-nested-bus" + (decorated ? "-decorated" : ""), tree -> {
+				tree._tree.setChildSplitThreshold(2).setRowWise(true).setParentAlign(1).setSibblingGapY(10);
+				tree.add("R", null, 60, 24);
+				tree.add("A", "R", 40, 100).setColumnOffset(1);
+				tree.add("B", "R", 40, 24);
+				tree.add("C", "R", 40, 24);
+				for (int i = 1; i <= 3; i++) {
+					tree.add("A" + i, "A", 40, 10).getParent().setConnectPosition(1);
+				}
+				TreeConnection toB1 = tree.add("B1", "B", 200, 24);
+				if (decorated) {
+					toB1.addDecoration(tree.decoration(150, 40));
+				}
+			});
+		}
+	}
+
+	/**
 	 * The bus of a sub-grid in a column further out passes the decorations of the subtrees before.
 	 */
 	public void testDecorationsBesideNestedGridBus() throws IOException {
@@ -2534,7 +2660,7 @@ public class TestTreeLayout extends TestCase {
 	 * layout from left to right of the same logical tree, mapped to the direction.</li>
 	 * <li>(b) No two nodes overlap, no line crosses a node except at the node's anchor.</li>
 	 * <li>(c) Each connection starts and ends on the anchor edge that points to the child or
-	 * parent, respectively.</li>
+	 * parent, respectively, and the lines drawn connect both ends.</li>
 	 * <li>(d) Without a direction and with {@link DiagramDirection#LTR} the drawing is the same.</li>
 	 * </ul>
 	 *
@@ -2629,6 +2755,9 @@ public class TestTreeLayout extends TestCase {
 					childPoint[0] - dir[0] * childInset, childPoint[1] - dir[1] * childInset);
 				assertLineEnd(connectionName + " parent line end", segments, dir,
 					parentPoint[0] + dir[0] * parentInset, parentPoint[1] + dir[1] * parentInset);
+				assertConnected(connectionName, segments,
+					new double[] { parentPoint[0] + dir[0] * parentInset, parentPoint[1] + dir[1] * parentInset },
+					new double[] { childPoint[0] - dir[0] * childInset, childPoint[1] - dir[1] * childInset });
 			}
 		}
 	}
@@ -2680,6 +2809,40 @@ public class TestTreeLayout extends TestCase {
 			return new double[] { sx > 0 ? anchor[2] : anchor[0], anchor[1] + position * (anchor[3] - anchor[1]) };
 		}
 		return new double[] { anchor[0] + position * (anchor[2] - anchor[0]), sy > 0 ? anchor[3] : anchor[1] };
+	}
+
+	/**
+	 * Asserts that the two points are connected by the given line segments.
+	 */
+	private static void assertConnected(String message, List<double[]> segments, double[] from, double[] to) {
+		List<double[]> reached = new ArrayList<>();
+		reached.add(new double[] { from[0], from[1], from[0], from[1] });
+		List<double[]> open = new ArrayList<>(segments);
+		for (int n = 0; n < reached.size(); n++) {
+			double[] current = reached.get(n);
+			for (double[] segment : segments) {
+				if (open.contains(segment) && meets(current, segment)) {
+					open.remove(segment);
+					reached.add(segment);
+				}
+			}
+		}
+		double[] target = { to[0], to[1], to[0], to[1] };
+		for (double[] segment : reached) {
+			if (meets(segment, target)) {
+				return;
+			}
+		}
+		fail(message + ": No line from " + Arrays.toString(from) + " to " + Arrays.toString(to) + ".");
+	}
+
+	/** Whether two horizontal or vertical line segments have a common point. */
+	private static boolean meets(double[] s1, double[] s2) {
+		double tolerance = 0.01;
+		return Math.min(s1[0], s1[2]) <= Math.max(s2[0], s2[2]) + tolerance
+			&& Math.min(s2[0], s2[2]) <= Math.max(s1[0], s1[2]) + tolerance
+			&& Math.min(s1[1], s1[3]) <= Math.max(s2[1], s2[3]) + tolerance
+			&& Math.min(s2[1], s2[3]) <= Math.max(s1[1], s1[3]) + tolerance;
 	}
 
 	/**

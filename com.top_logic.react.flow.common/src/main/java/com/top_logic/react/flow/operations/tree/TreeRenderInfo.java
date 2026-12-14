@@ -1107,13 +1107,10 @@ public class TreeRenderInfo {
 	/**
 	 * Distance of the connection line from the given node to the given child to the top edge of
 	 * the node's box.
-	 *
-	 * <p>
-	 * The lines to the children in a sub-grid leave the node together in the middle of its anchor.
-	 * </p>
 	 */
 	private double exitOffset(TreeNode node, TreeNode child) {
-		return node.getAnchorY() + exitPosition(node, child) * node.getAnchorHeight();
+		TreeConnector connector = _entries.get(child)._connection.getParent();
+		return node.getAnchorY() + connector.getConnectPosition() * node.getAnchorHeight();
 	}
 
 	/**
@@ -1121,27 +1118,69 @@ public class TreeRenderInfo {
 	 * {@link #exitOffset(TreeNode, TreeNode)}.
 	 */
 	private double exitY(TreeNode node, TreeNode child) {
-		return node.getY() + node.getAnchorY() + exitPosition(node, child) * node.getAnchorHeight();
+		TreeConnector connector = _entries.get(child)._connection.getParent();
+		return node.getY() + node.getAnchorY() + connector.getConnectPosition() * node.getAnchorHeight();
 	}
 
 	/**
-	 * Relative position of {@link #exitOffset(TreeNode, TreeNode)} along the edge of the anchor.
-	 */
-	private double exitPosition(TreeNode node, TreeNode child) {
-		return _gridInfos.containsKey(node) ? 0.5
-			: _entries.get(child)._connection.getParent().getConnectPosition();
-	}
-
-	/**
-	 * Y coordinate of the end of the bus of the given node at the given child.
+	 * Y coordinate of the upper end of a bus of a sub-grid.
 	 *
 	 * <p>
-	 * The bus of a sub-grid is drawn to the middle of the child's anchor, a linear bus to the line
-	 * into the child.
+	 * A bus reaches to the lines into all children it feeds. The primary bus also reaches to all
+	 * lines leaving the parent.
+	 * </p>
+	 *
+	 * @param parent
+	 *        The parent of the nodes in the sub-grid.
+	 * @param index
+	 *        Index of the bus in {@link GridInfo#getBusX()}, {@code 0} for the primary bus.
+	 *
+	 * @see #getGridBusBottom(TreeNode, int)
+	 */
+	public double getGridBusTop(TreeNode parent, int index) {
+		double result = Double.POSITIVE_INFINITY;
+		for (TreeNode child : fedChildren(parent, index)) {
+			result = Math.min(result, lineY(child));
+		}
+		if (index == 0) {
+			for (TreeNode child : parent.getChildren()) {
+				result = Math.min(result, exitY(parent, child));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Y coordinate of the lower end of a bus of a sub-grid.
+	 *
+	 * <p>
+	 * In addition to the lines described at {@link #getGridBusTop(TreeNode, int)}, the buses of a
+	 * {@link GridInfo.Kind#COLUMN_WISE} sub-grid reach to the {@link GridInfo#getBridgeY() bridge}
+	 * connecting them.
 	 * </p>
 	 */
-	private double busEndY(TreeNode node, TreeNode child) {
-		return _gridInfos.containsKey(node) ? anchorMid(child) : lineY(child);
+	public double getGridBusBottom(TreeNode parent, int index) {
+		GridInfo gi = _gridInfos.get(parent);
+		double result =
+			gi.getKind() == GridInfo.Kind.COLUMN_WISE ? gi.getBridgeY() : Double.NEGATIVE_INFINITY;
+		for (TreeNode child : fedChildren(parent, index)) {
+			result = Math.max(result, lineY(child));
+		}
+		if (index == 0) {
+			for (TreeNode child : parent.getChildren()) {
+				result = Math.max(result, exitY(parent, child));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The nodes in the sub-grid of the given parent whose lines start at the bus with the given
+	 * index.
+	 */
+	private List<TreeNode> fedChildren(TreeNode parent, int index) {
+		GridInfo gi = _gridInfos.get(parent);
+		return gi.getKind() == GridInfo.Kind.COLUMN_WISE ? gi.getCols().get(index) : parent.getChildren();
 	}
 
 	/**
@@ -1397,74 +1436,53 @@ public class TreeRenderInfo {
 	}
 
 	/**
-	 * Grid variant of {@link #addBus(TreeNode, List)}: the parent stem, the vertical buses, the
-	 * stubs from the bus across the sub-columns into each child, the bottom bridge of a
-	 * column-wise grid, and the stems and shared child bus of subtree-bearing row-wise sub-grid
-	 * children, together with the decorations of the stubs. These lines cross sub-column strips,
-	 * so compact packing must not place a sibling box into the seemingly free space they run
-	 * through.
+	 * Grid variant of {@link #addBus(TreeNode, List)}: the lines from the parent to the primary
+	 * bus, the vertical buses, the stubs from the bus across the sub-columns into each child, the
+	 * bottom bridge of a column-wise grid, and the stems and shared child bus of subtree-bearing
+	 * row-wise sub-grid children, together with the decorations of the stubs. These lines cross
+	 * sub-column strips, so compact packing must not place a sibling box into the seemingly free
+	 * space they run through.
 	 */
 	private void addGridBus(TreeNode node, GridInfo gi, List<Obstacle> result) {
-		double parentMid = anchorMid(node);
+		double[] busX = gi.getBusX();
 		double parentRight = node.getX() + node.getAnchorX() + node.getAnchorWidth();
+		for (TreeNode child : node.getChildren()) {
+			result.add(new Obstacle(parentRight, exitY(node, child), busX[0] - parentRight, 0));
 
-		if (gi.getKind() == GridInfo.Kind.ROW_WISE) {
-			double mainBusX = gi.getBusX()[0];
-			result.add(new Obstacle(parentRight, parentMid, mainBusX - parentRight, 0));
+			double childBusX = gi.getBarPositionFor(child);
+			double childLeft = child.getX();
+			result.add(new Obstacle(Math.min(childBusX, childLeft), lineY(child),
+				Math.abs(childLeft - childBusX), 0));
+			addDecorations(childBusX, child, result);
+		}
+		for (int index = 0; index < busX.length; index++) {
+			double topY = getGridBusTop(node, index);
+			result.add(new Obstacle(busX[index], topY, 0, getGridBusBottom(node, index) - topY));
+		}
 
-			double topY = parentMid;
-			double botY = parentMid;
-			double childBusTop = Double.POSITIVE_INFINITY;
-			double childBusBot = Double.NEGATIVE_INFINITY;
-			for (TreeNode child : node.getChildren()) {
-				double midY = anchorMid(child);
-				topY = Math.min(topY, midY);
-				botY = Math.max(botY, midY);
+		if (gi.getKind() == GridInfo.Kind.COLUMN_WISE) {
+			result.add(new Obstacle(busX[0], gi.getBridgeY(), busX[busX.length - 1] - busX[0], 0));
+			return;
+		}
 
-				double childLeft = child.getX();
-				result.add(new Obstacle(Math.min(mainBusX, childLeft), lineY(child),
-					Math.abs(childLeft - mainBusX), 0));
-				addDecorations(mainBusX, child, result);
-
-				if (!child.getChildren().isEmpty()) {
-					double childRight = child.getX() + child.getAnchorX() + child.getAnchorWidth();
-					for (TreeNode grand : child.getChildren()) {
-						double exitY = exitY(child, grand);
-						double grandY = busEndY(child, grand);
-						result.add(new Obstacle(childRight, exitY, gi.getChildBusX() - childRight, 0));
-						childBusTop = Math.min(childBusTop, Math.min(exitY, grandY));
-						childBusBot = Math.max(childBusBot, Math.max(exitY, grandY));
-						if (child.getColumnOffset() > 0) {
-							// The extended stub crosses the post-grid columns skipped by the offset.
-							addStub(gi.getChildBusX(), grand, result);
-						}
-					}
+		double childBusTop = Double.POSITIVE_INFINITY;
+		double childBusBot = Double.NEGATIVE_INFINITY;
+		for (TreeNode child : node.getChildren()) {
+			double childRight = child.getX() + child.getAnchorX() + child.getAnchorWidth();
+			for (TreeNode grand : child.getChildren()) {
+				double exitY = exitY(child, grand);
+				double grandY = lineY(grand);
+				result.add(new Obstacle(childRight, exitY, gi.getChildBusX() - childRight, 0));
+				childBusTop = Math.min(childBusTop, Math.min(exitY, grandY));
+				childBusBot = Math.max(childBusBot, Math.max(exitY, grandY));
+				if (child.getColumnOffset() > 0) {
+					// The extended stub crosses the post-grid columns skipped by the offset.
+					addStub(gi.getChildBusX(), grand, result);
 				}
 			}
-			result.add(new Obstacle(mainBusX, topY, 0, botY - topY));
-			if (childBusTop <= childBusBot) {
-				result.add(
-					new Obstacle(gi.getChildBusX(), childBusTop, 0, childBusBot - childBusTop));
-			}
-		} else {
-			double[] busX = gi.getBusX();
-			double bridgeY = gi.getBridgeY();
-			List<List<TreeNode>> cols = gi.getCols();
-			result.add(new Obstacle(parentRight, parentMid, busX[0] - parentRight, 0));
-			for (int c = 0; c < gi.getColCount(); c++) {
-				List<TreeNode> col = cols.get(c);
-				double topY = c == 0 ? Math.min(parentMid, anchorMid(col.get(0))) : anchorMid(col.get(0));
-				result.add(new Obstacle(busX[c], topY, 0, bridgeY - topY));
-				for (TreeNode child : col) {
-					double childLeft = child.getX();
-					result.add(new Obstacle(Math.min(busX[c], childLeft), lineY(child),
-						Math.abs(childLeft - busX[c]), 0));
-					addDecorations(busX[c], child, result);
-				}
-			}
-			if (gi.getColCount() > 1) {
-				result.add(new Obstacle(busX[0], bridgeY, busX[gi.getColCount() - 1] - busX[0], 0));
-			}
+		}
+		if (childBusTop <= childBusBot) {
+			result.add(new Obstacle(gi.getChildBusX(), childBusTop, 0, childBusBot - childBusTop));
 		}
 	}
 
@@ -1965,7 +1983,7 @@ public class TreeRenderInfo {
 				double grandMinLineY = Double.POSITIVE_INFINITY;
 				for (TreeNode grand : ch.getChildren()) {
 					grandMinY = Math.min(grandMinY, subtreeMinY(grand));
-					grandMinLineY = Math.min(grandMinLineY, busEndY(ch, grand));
+					grandMinLineY = Math.min(grandMinLineY, lineY(grand));
 				}
 
 				// (3b) Bus non-overlap at childBusX, second half: my bus.top is
@@ -2015,7 +2033,7 @@ public class TreeRenderInfo {
 				// only max matters here.
 				double busBot = yi + stemBottom;
 				for (TreeNode grand : ch.getChildren()) {
-					busBot = Math.max(busBot, busEndY(ch, grand));
+					busBot = Math.max(busBot, lineY(grand));
 				}
 				if (busBot > prevBusBottom) {
 					prevBusBottom = busBot;
@@ -2029,6 +2047,11 @@ public class TreeRenderInfo {
 					if (b > grandBottom) {
 						grandBottom = b;
 					}
+				}
+				if (ch.getColumnOffset() > 0 && chGrid != null) {
+					// The bus does not run at childBusX but within the post-grid area, and so
+					// does the line leading to it.
+					grandBottom = Math.max(grandBottom, busBot);
 				}
 				curYPost = grandBottom + _siblingGapY;
 			}

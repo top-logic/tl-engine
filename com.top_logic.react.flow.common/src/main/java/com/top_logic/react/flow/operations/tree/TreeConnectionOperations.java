@@ -16,6 +16,7 @@ import com.top_logic.react.flow.data.TreeConnector;
 import com.top_logic.react.flow.data.TreeLayout;
 import com.top_logic.react.flow.operations.ConnectorSymbolRenderer;
 import com.top_logic.react.flow.operations.util.DiagramUtil;
+import com.top_logic.react.flow.operations.tree.TreeRenderInfo.GridInfo;
 
 /**
  * Custom operations for {@link TreeConnection}s.
@@ -44,14 +45,14 @@ public interface TreeConnectionOperations extends Drawable {
 		TreeConnector parent = self().getParent();
 		TreeConnector child = self().getChild();
 
-		// Determine whether the parent is in grid mode. In grid mode the central bus structure
-		// (parent → primary bus, primary bus, bottom bridge, follow-up sub-column buses) is drawn
-		// once per parent by TreeLayoutOperations.drawGridBuses; the per-connection draw then only
-		// adds the stub from the relevant sub-column bus into the child's anchor.
+		// In grid mode, the central bus structure (primary bus, bottom bridge, follow-up sub-column
+		// buses) is drawn once per parent by TreeLayoutOperations.drawGridBuses; the per-connection
+		// draw adds the line from the parent's anchor to the primary bus and the stub from the
+		// relevant sub-column bus into the child's anchor.
 		TreeLayout owner = self().getOwner();
 		TreeRenderInfo info = owner.treeInfo();
 		TreeNode parentNode = info.getNodeForAnchor(parent.getAnchor());
-		boolean grid = info.getGridInfo(parentNode) != null;
+		GridInfo grid = info.getGridInfo(parentNode);
 
 		// The path is computed in the logical frame of the layout and mapped to the direction of
 		// the layout by the orientation.
@@ -74,18 +75,18 @@ public interface TreeConnectionOperations extends Drawable {
 		{
 			orientation.moveTo(out, childX, childY);
 			orientation.lineToX(out, barX);
-			if (!grid) {
+			if (grid == null) {
 				orientation.lineToY(out, fromY);
-				orientation.lineToX(out, fromX + inset(parent.getSymbol()) * scale);
+			} else {
+				orientation.moveTo(out, grid.getBusX()[0], fromY);
 			}
+			orientation.lineToX(out, fromX + inset(parent.getSymbol()) * scale);
 		}
 		out.endData();
 		out.endPath();
 
 		drawSymbol(out, orientation, child.getLogicalX(), childY, 1, child.getSymbol());
-		if (!grid) {
-			drawSymbol(out, orientation, fromX, fromY, -1, parent.getSymbol());
-		}
+		drawSymbol(out, orientation, fromX, fromY, -1, parent.getSymbol());
 
 		// Edge decorations are drawn logically above the entry stub (bar → child). The stub Y is
 		// the child connector Y; the decoration is centered on the stub midpoint and sits with its

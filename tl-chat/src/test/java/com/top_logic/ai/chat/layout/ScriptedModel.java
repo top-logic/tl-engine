@@ -76,7 +76,12 @@ public class ScriptedModel implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public Config getConfig() {
+		return _config;
+	}
+
+	@Override
+	public LLMProvider newProvider() {
 		return new LLMProvider() {
 			@Override
 			public void stream(ProviderRequest request, StreamHandler handler) throws ProviderException {

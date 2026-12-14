@@ -34,12 +34,15 @@ import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.form.model.utility.MaskedValues;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
@@ -70,6 +73,12 @@ public class TestChatReadAccess extends BasicTestCase {
 	private static final String READER_ROLE = "TestChatReader";
 
 	private static final String WINDOW = "readAccessWindow";
+
+	/** The channel whose object the composer makes a reference of. */
+	private static final String REFERENCE_CHANNEL = "referenced";
+
+	/** The state holding the reference the composer inserts. */
+	private static final String REFERENCE_WRITE = "referenceWrite";
 
 	/** The title of a subject that is in use. */
 	private static final String ACTIVE = "Aktiv";
@@ -219,6 +228,43 @@ public class TestChatReadAccess extends BasicTestCase {
 			assertEquals("A chat the account may not read is not selected.", "",
 				conversation.state(SessionSelection.SELECTED));
 			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/**
+	 * An object the account may not discover is named neither to the agent nor in the message being
+	 * written: as selection of the page it is marked as hidden, as text of the draft it is the
+	 * placeholder, and it makes no reference.
+	 */
+	public void testAnObjectWithoutRightsIsNotNamed() throws Exception {
+		assertNamed(carl, false);
+		assertNamed(anna, true);
+	}
+
+	private void assertNamed(Person person, boolean named) throws Exception {
+		ChatCommandDriver driver = driver();
+		ViewChannel reference = new DefaultViewChannel(REFERENCE_CHANNEL);
+		driver.registerChannel(REFERENCE_CHANNEL, reference);
+		ChatCommandDriver.Conversation conversation = driver.conversation(person,
+			ChatConversationElement.Config.REFERENCE + "='" + REFERENCE_CHANNEL + "'", "");
+		try {
+			String selection = driver.inWindow(() -> ChatSelection.describe(annasChat, null));
+			String text = driver.inWindow(() -> ChatQuotes.text(annasChat));
+			driver.inWindow(() -> reference.set(annasChat));
+			Object written = conversation.state(REFERENCE_WRITE);
+
+			if (named) {
+				assertTrue(selection, selection.contains(ReadFilter.idOf(annasChat)));
+				assertEquals(MetaLabelProvider.INSTANCE.getLabel(annasChat), text);
+				assertEquals(ReadFilter.idOf(annasChat), ((Map<?, ?>) written).get("id"));
+			} else {
+				assertEquals(ReadFilter.json(Map.of(ReadFilter.HIDDEN, Boolean.TRUE)), selection);
+				assertEquals(MaskedValues.placeholder(), text);
+				assertNull(written);
+			}
 		} finally {
 			conversation.cleanupTree();
 			driver.close();

@@ -38,7 +38,6 @@ import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
 import com.top_logic.layout.view.ChildGroup;
@@ -59,6 +58,7 @@ import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DropConfig;
 import com.top_logic.layout.view.dnd.DropSignature;
 import com.top_logic.layout.view.dnd.DragSourceBinding;
+import com.top_logic.layout.view.element.ValueLabel;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -774,7 +774,7 @@ public class DataGridElement implements UIElement {
 		if (label instanceof String text) {
 			return text;
 		}
-		return MetaLabelProvider.INSTANCE.getLabel(label);
+		return ValueLabel.labelOrNone(label);
 	}
 
 	/**

@@ -193,6 +193,53 @@ public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 		assertEquals(List.of("Bolt", "Nut"), values(spare));
 	}
 
+	/**
+	 * While an object is renamed in the table of an unordered reference, the fields show it at the
+	 * place of the name entered, and the rows of the table keep their places, a new one behind all
+	 * others. The saved rows stand in the order of their names again.
+	 */
+	public void testRenamedInUnorderedTable() {
+		commit(_order, SPARE_PARTS, List.of(_bolt, _nut));
+		AttributeFieldControl open = field(OPEN_PARTS);
+		assertTrue(_form.enterEditMode());
+		RowSetTableControl table = table(SPARE_PARTS);
+		assertEquals(List.of("Bolt", "Nut"), rowNames(table));
+		assertFalse("Arranging the rows is no input.", _form.isDirty());
+
+		cell(table, table.session().findRow(_bolt)).setValue("Screw");
+		assertEquals(List.of("Nut", "Screw"), values(open));
+		assertEquals(List.of("Screw", "Nut"), rowNames(table));
+
+		TLObject added = table.addRow(x -> {
+			// Named by the user.
+		});
+		cell(table, added).setValue("Clamp");
+		assertEquals(List.of("Screw", "Nut", "Clamp"), rowNames(table));
+
+		_form.executeSave();
+		assertEquals(List.of("Nut", "Screw"), values(open));
+		assertEquals(List.of("Clamp", "Nut", "Screw"), rowNames(table));
+	}
+
+	/**
+	 * A display keeping an order by label that remembers the labels it compared arranges the values
+	 * by the labels they have now.
+	 */
+	public void testRememberedLabels() {
+		assertTrue(_form.enterEditMode());
+		RowSetTableControl table = table();
+		SimpleSelectFieldModel model = new SimpleSelectFieldModel(List.of(_bolt, _nut), List.of(), true);
+		ReactDropdownSelectControl control = new ReactDropdownSelectControl(_context, model,
+			MetaLabelProvider.INSTANCE, AttributeOptions.byLabel(), false);
+		control.setModelDisplay(new FormModelDisplay(_form, () -> true));
+		_controls.add(control);
+		control.attach();
+		assertEquals(List.of("Bolt", "Nut"), labels(control, FieldState.VALUE__PROP));
+
+		cell(table, table.session().findRow(_bolt)).setValue("Screw");
+		assertEquals(List.of("Nut", "Screw"), labels(control, FieldState.VALUE__PROP));
+	}
+
 	/** A commit renaming a displayed object is followed in view mode. */
 	public void testRenameCommittedInViewMode() {
 		checkRenameCommitted();
@@ -418,8 +465,17 @@ public class TestDisplayedObjectLabels extends AbstractModelAccessTest {
 	}
 
 	private RowSetTableControl table() {
+		return table(PARTS);
+	}
+
+	private static List<Object> rowNames(RowSetTableControl table) {
+		return table.getTableControl().scriptingItems().stream().map(x -> ((TLObject) x.object()).tValueByName(NAME))
+			.toList();
+	}
+
+	private RowSetTableControl table(String reference) {
 		RowSetTableControl result = new RowSetTableControl(new DefaultViewContext(_context), _form,
-			new AttributeRowSetBinding(PARTS), List.of(), RowEditPolicy.ALL);
+			new AttributeRowSetBinding(reference), List.of(), RowEditPolicy.ALL);
 		result.init();
 		result.attach();
 		_controls.add(result);

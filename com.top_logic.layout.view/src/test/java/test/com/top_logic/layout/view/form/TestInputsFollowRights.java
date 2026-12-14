@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +35,10 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSession;
+import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.table.ScrollArguments;
+import com.top_logic.layout.react.field.FieldControlRegistry;
+import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -93,6 +97,11 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 	/** Reference to a category hidden while the project is not {@link #APPROVED}. */
 	private static final String APPROVED_SPONSOR = "approvedSponsor";
+
+	/** The unordered composition of a category. */
+	private static final String ATTACHMENTS = "attachments";
+
+	private static final String ATTACHMENT = "Attachment";
 
 	private static final String PLACE = "place";
 
@@ -400,6 +409,59 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		setRoles(_outsider, _responsible);
 		assertEquals(List.of(subtask), row.tValueByName(SUBTASKS));
 		assertFalse(_form.isDirty());
+	}
+
+	/**
+	 * The parts of an unordered composition written in another order are no input that could be lost
+	 * with the right to write the composition.
+	 */
+	public void testOtherOrderOfParts() {
+		TLObject own = newCategory(OWN_CATEGORIES);
+		set(own, ATTACHMENTS,
+			List.of(newObject(qualified(ATTACHMENT), "first"), newObject(qualified(ATTACHMENT), "second")));
+		editProject();
+		RowSetTableControl table = table(OWN_CATEGORIES);
+		TLObject row = table.session().findRow(own);
+		List<Object> parts = new ArrayList<>((Collection<?>) row.tValueByName(ATTACHMENTS));
+		assertEquals(2, parts.size());
+		Collections.reverse(parts);
+		row.tUpdateByName(ATTACHMENTS, parts);
+		assertFalse(_form.isDirty());
+		assertTrue(AttributeModeTracker.isWritable(row, row.tType().getPart(ATTACHMENTS)));
+
+		setReader(_category, _outsider);
+		setReader(own, _outsider);
+		assertFalse(AttributeModeTracker.isWritable(row, row.tType().getPart(ATTACHMENTS)));
+		assertEquals(parts, new ArrayList<>((Collection<?>) row.tValueByName(ATTACHMENTS)));
+	}
+
+	/**
+	 * The text rejected in one of the values of a field stays while the edit goes on, keeps the form
+	 * from being saved, and is dropped when the edit ends.
+	 */
+	public void testRejectedTextInValueList() {
+		editProject();
+		AttributeFieldControl direct = field(_form, NAME);
+		ReactValueListControl list = new ReactValueListControl(_reactContext, model(direct),
+			FieldSpec.of(String.class, NAME), FieldControlRegistry.TEXT);
+		_controls.add(list);
+		AbstractFieldModel element =
+			(AbstractFieldModel) ((ReactFormFieldControl) list.visibleChildren().iterator().next()).getFieldModel();
+		element.setError(REJECTED);
+
+		setRoles(_responsible, _outsider);
+		assertEquals(REJECTED, element.getInputError());
+		enter(field(_form, APPROVED), Boolean.TRUE);
+		try {
+			_form.executeSave();
+			fail("The rejected text must not be ignored.");
+		} catch (TopLogicException expected) {
+			assertTrue(_form.isEditMode());
+		}
+
+		_form.executeCancel();
+		assertNull(element.getInputError());
+		assertNull(model(direct).getInputError());
 	}
 
 	/**

@@ -73,11 +73,17 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 	 */
 	private static final String SUMMARY = "summary";
 
+	/** An unordered reference of a part to parts. */
+	private static final String RELATED = "related";
+
+	/** An unordered composition of a part. */
+	private static final String SUB_PARTS = "subParts";
+
 	/** A column of the table that is none of its data columns, showing the {@link #NOTE}. */
 	private static final String TRAILING = "trailing";
 
 	/** The columns of the table, in their order. */
-	private static final List<String> COLUMNS = List.of(NAME, AMOUNT, NOTE, SUCCESSOR, SUMMARY, TRAILING);
+	private static final List<String> COLUMNS = List.of(NAME, AMOUNT, NOTE, SUCCESSOR, SUMMARY, RELATED, SUB_PARTS, TRAILING);
 
 	private static final String MARKED = "marked";
 
@@ -121,7 +127,9 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 				column("<column attribute='note'/>"),
 				column("<column attribute='successor' readonly='true' cell-class=\"$value.get(`" + PART_TYPE
 					+ "#amount`) == '7' ? '" + MARKED + "' : null\"/>"),
-				column("<column attribute='summary' readonly='true'/>")),
+				column("<column attribute='summary' readonly='true'/>"),
+				column("<column attribute='related' readonly='true'/>"),
+				column("<column attribute='subParts' readonly='true'/>")),
 			RowEditPolicy.ALL);
 		Column<TLObject, ?> trailing = DefaultColumn.<TLObject, TLObject> builder(TRAILING, row -> row)
 			.renderer(row -> CellContent.text("trailing " + row.tValueByName(NOTE))).build();
@@ -191,6 +199,36 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 		input(_nut, NAME).setValue("Screw");
 		assertShows(_bolt, SUCCESSOR, "Screw");
 		assertRebuilt(bolt, _bolt, SUCCESSOR);
+	}
+
+	/**
+	 * Cells showing the objects of an unordered reference and the parts of an unordered composition
+	 * follow the names of these objects and stand in the order of the names they have now, whether a
+	 * name is entered or stored.
+	 */
+	public void testOrderOfLabels() {
+		TLObject cap = newObject(PART_TYPE, "Cap");
+		TLObject rim = newObject(PART_TYPE, "Rim");
+		commit(_bolt, RELATED, List.of(_nut, cap));
+		commit(_bolt, SUB_PARTS, List.of(newObject(PART_TYPE, "Disk"), rim));
+		edit();
+		List<ReactControl> bolt = cells(_bolt);
+		assertShowsInOrder(_bolt, RELATED, "Cap", "Nut");
+		assertShowsInOrder(_bolt, SUB_PARTS, "Disk", "Rim");
+
+		input(_nut, NAME).setValue("Anchor");
+		assertShowsInOrder(_bolt, RELATED, "Anchor", "Cap");
+		assertRebuilt(bolt, _bolt, SUCCESSOR, RELATED);
+
+		bolt = cells(_bolt);
+		update(cap, NAME, "Aglet");
+		assertShowsInOrder(_bolt, RELATED, "Aglet", "Anchor");
+		assertRebuilt(bolt, _bolt, RELATED);
+
+		bolt = cells(_bolt);
+		update(rim, NAME, "Axle");
+		assertShowsInOrder(_bolt, SUB_PARTS, "Axle", "Disk");
+		assertRebuilt(bolt, _bolt, SUB_PARTS);
 	}
 
 	/** A computed cell follows an input in a field of the form holding the table. */
@@ -360,6 +398,13 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 		String state = cells(part).get(COLUMNS.indexOf(column)).stateAsJSON();
 		assertTrue(state, state.contains(text));
 		assertTrue("Sent to the client.", _table.getTableControl().stateAsJSON().contains(text));
+	}
+
+	private void assertShowsInOrder(TLObject part, String column, String first, String second) {
+		assertShows(part, column, first);
+		assertShows(part, column, second);
+		String state = cells(part).get(COLUMNS.indexOf(column)).stateAsJSON();
+		assertTrue(state, state.indexOf(first) < state.indexOf(second));
 	}
 
 	/** Checks that exactly the cells in the given columns have other controls than before. */

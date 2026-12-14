@@ -12,7 +12,6 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 import com.top_logic.element.model.DynamicModelService;
@@ -520,7 +519,7 @@ public class BufferSave {
 					continue;
 				}
 				Object value = resolve(newObject.tValue(part));
-				if (!Objects.equals(target.tValue(part), value)) {
+				if (TLObjectOverlay.isChange(part, value, target.tValue(part))) {
 					target.tUpdate(part, value);
 				}
 			}

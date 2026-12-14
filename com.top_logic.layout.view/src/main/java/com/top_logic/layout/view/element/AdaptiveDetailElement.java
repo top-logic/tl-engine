@@ -32,7 +32,6 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayUnit;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
 import com.top_logic.layout.structure.Scrolling;
@@ -391,7 +390,7 @@ public class AdaptiveDetailElement implements UIElement {
 					: SearchExpression.asString(result);
 			}
 		}
-		return MetaLabelProvider.INSTANCE.getLabel(selected);
+		return ValueLabel.labelOrNone(selected);
 	}
 
 	/**

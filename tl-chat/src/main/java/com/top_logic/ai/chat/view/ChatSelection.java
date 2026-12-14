@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.view;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 import com.top_logic.basic.Logger;
@@ -16,6 +17,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.present.PresentAs;
 import com.top_logic.ai.core.tools.present.Presentation;
+import com.top_logic.model.security.DiscoverRight;
 
 /**
  * How a page's current selection is stated to the agent.
@@ -128,8 +130,14 @@ public final class ChatSelection {
 		return objects;
 	}
 
-	/** One object, as the model reads it. */
+	/**
+	 * One object, as the model reads it: marked as {@link ReadFilter#HIDDEN}, without its identity,
+	 * if the user may not {@link DiscoverRight#isMasked(Object) discover} it.
+	 */
 	private static String one(Object object, Function<Object, String> label) {
+		if (DiscoverRight.isMasked(object)) {
+			return ReadFilter.json(Map.of(ReadFilter.HIDDEN, Boolean.TRUE));
+		}
 		String name = name(object, label);
 		if (!(object instanceof TLObject model)) {
 			// A channel may carry anything - a string, an enum, a value a host computed. It has no

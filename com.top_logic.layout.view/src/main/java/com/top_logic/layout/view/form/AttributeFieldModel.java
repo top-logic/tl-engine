@@ -422,6 +422,15 @@ public class AttributeFieldModel extends BoundFieldModel {
 			|| (_object instanceof TLObjectOverlay overlay && overlay.isChanged(_part));
 	}
 
+	/**
+	 * Compares the values as values of the attribute, see
+	 * {@link TLObjectOverlay#isChange(TLStructuredTypePart, Object, Object)}.
+	 */
+	@Override
+	protected boolean isSameValue(Object value, Object defaultValue) {
+		return !TLObjectOverlay.isChange(_part, value, defaultValue);
+	}
+
 	@Override
 	protected TLObject normalizationObject() {
 		return _object;

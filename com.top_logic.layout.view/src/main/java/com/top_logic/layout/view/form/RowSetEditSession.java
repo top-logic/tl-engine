@@ -536,7 +536,7 @@ public class RowSetEditSession implements FormParticipant {
 		}
 
 		_validationModel = _owner.validationModel();
-		_fieldModel = new CompositionFieldModel(new ArrayList<>(overlayList));
+		_fieldModel = new CompositionFieldModel(new ArrayList<>(overlayList), _binding.getBoundPart());
 		for (TLObjectOverlay rowOverlay : overlayList) {
 			registerRow(rowOverlay);
 		}

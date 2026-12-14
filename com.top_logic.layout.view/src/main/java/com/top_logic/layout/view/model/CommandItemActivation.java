@@ -6,13 +6,13 @@
 package com.top_logic.layout.view.model;
 
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.layout.ItemAction;
 import com.top_logic.layout.react.control.layout.ItemActivation;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.element.I18NConstants;
+import com.top_logic.layout.view.element.ValueLabel;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 
@@ -90,7 +90,7 @@ public class CommandItemActivation implements ItemActivation {
 		if (label != null && !label.isEmpty()) {
 			return label;
 		}
-		String itemLabel = MetaLabelProvider.INSTANCE.getLabel(item);
+		String itemLabel = ValueLabel.labelOrNone(item);
 		ResKey key = itemLabel == null || itemLabel.isEmpty()
 			? I18NConstants.TABLE_ACTIVATE_ROW
 			: I18NConstants.TILE_ACTIVATE__TITLE.fill(itemLabel);

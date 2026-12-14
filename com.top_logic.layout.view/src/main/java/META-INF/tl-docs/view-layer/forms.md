@@ -51,6 +51,25 @@ order it computes (unless the `<value-input>` states an `option-order` of its ow
 (by label unless it is `false`), the instances of a class and the values of an option provider
 configured at the control by label.
 
+The values chosen in a multi-valued field are displayed in an order of their own,
+`FieldSpec.getValueOrder()`, in edit and in view mode: a field whose attribute is `ordered` keeps the
+order the user gave the values. Otherwise an order the source of the options explicitly states
+(`order="by-label"`, `option-order="by-label"`, `alphabetic-order="true"`, see
+`Generator#getStatedOrder()`) applies to the values, too. Without one - also where the options of an
+`options-by-expression` are sorted by label only because `alphabetic-order` is not set - the values
+decide
+(`ValueOrder`): classifiers stand in the order of their enumeration (sorted by label for one annotated
+`<unordered-enum/>`), objects are sorted by their labels. Only the display is sorted, the stored value
+keeps its order and the field does not become changed. The order is taken from
+`AttributeOptions.valueOrderFor(…)` and never computes the options.
+
+A control that is no selection uses the same order (`FieldSpec.inDisplayOrder(…)`): the label of a
+read-only value, the preview of a compact field, and a list with one control per value - which keeps
+every value in its place while the user edits it. A table column arranges the values of a cell the
+same way for its display, its search text, its sort and its export
+(`FieldControlService.valueOrder(ColumnType)`); a column with a `<display>` that computes labels sorts
+by these labels.
+
 The source of the options also decides their labels, through `FieldSpec.getOptionLabels()` (`null`
 for the label any object has, `MetaLabelProvider`): an `options-by-expression` annotation states
 labels of its own with `option-labels` (`Generator#getOptionLabels()`, read by
@@ -1093,7 +1112,10 @@ The table stands in place of the field as a view does: in a group titled with th
 composition (`frame="false"` drops the group), the table without a title of its own (its toolbar
 stays). It follows the display mode of the composition like every field: editable while the form
 is edited, read-only by the visibility of the composition, the rights of the user, a
-`<field readonly="true">` or the view mode of the form, nothing for a hidden composition. A
+`<field readonly="true">` or the view mode of the form, nothing for a hidden composition. The rows
+of an `ordered` composition stand in their stored order, those of any other one are sorted by their
+labels, in view and in edit mode alike; while the form is edited, every row keeps its place and an
+added row follows at the end. A sort of the table by its columns goes before this order. A
 single-valued composition is the same table with at most one row: once it holds a part, it offers
 no further one. Inside `<object-fields>`, the table edits the parts of the referenced object. Where
 the `<field>` names an `input-control` or the composition has an `<input-control>` annotation, that

@@ -185,6 +185,17 @@
 							kind="forwards"
 							type="Order"
 						/>
+						<reference name="related"
+							kind="forwards"
+							multiple="true"
+							type="Part"
+						/>
+						<reference name="subParts"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							type="Part"
+						/>
 						<property name="summary"
 							type="tl.core:String"
 						>

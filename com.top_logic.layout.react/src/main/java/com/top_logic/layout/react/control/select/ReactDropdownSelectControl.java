@@ -22,7 +22,6 @@ import java.util.function.Function;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.Flavor;
-import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.basic.ThemeImage;
@@ -121,12 +120,6 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	/** The command the client sends to fetch the options when the dropdown opens. */
 	public static final String CMD_LOAD_OPTIONS = "loadOptions";
 
-	/**
-	 * Key of an option in the headless projection marking a {@link #isMasked(Object) masked} value,
-	 * see {@link #scriptingScalarState(ProjectionMode)}.
-	 */
-	public static final String SCRIPTING_MASKED = "masked";
-
 	/** Command sent when the user follows the link of a displayed option. */
 	private static final String CMD_GOTO = "goto";
 
@@ -149,6 +142,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	private final LabelProvider _labelProvider;
 
 	private final Comparator<?> _optionComparator;
+
+	private final Comparator<?> _valueComparator;
 
 	private final boolean _customOrder;
 
@@ -292,6 +287,21 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 
 	/**
 	 * Creates a {@link ReactDropdownSelectControl} offering its options in the given shape and
+	 * direction, showing the selected values in the order of the options.
+	 *
+	 * @param optionComparator
+	 *        Comparator for sorting the options and the selected values.
+	 * @see #ReactDropdownSelectControl(ReactContext, SelectFieldModel, LabelProvider, Comparator,
+	 *      Comparator, boolean, SelectDisplay, Orientation)
+	 */
+	public ReactDropdownSelectControl(ReactContext context, SelectFieldModel model,
+			LabelProvider labelProvider, Comparator<?> optionComparator, boolean customOrder,
+			SelectDisplay display, Orientation orientation) {
+		this(context, model, labelProvider, optionComparator, optionComparator, customOrder, display, orientation);
+	}
+
+	/**
+	 * Creates a {@link ReactDropdownSelectControl} offering its options in the given shape and
 	 * direction.
 	 *
 	 * @param context
@@ -303,6 +313,10 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 *        {@link ResourceProvider}, option images are included.
 	 * @param optionComparator
 	 *        Comparator for sorting options. Pass {@code null} for natural order.
+	 * @param valueComparator
+	 *        Comparator for sorting the selected values for display, unless the user arranges them.
+	 *        The value of the field keeps its order. Pass {@code null} to show the values as the
+	 *        field holds them.
 	 * @param customOrder
 	 *        Whether the user can reorder selected values (drag chips to reorder).
 	 * @param display
@@ -311,13 +325,14 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 *        The direction the options are laid out in, see {@link #getOrientation()}.
 	 */
 	public ReactDropdownSelectControl(ReactContext context, SelectFieldModel model,
-			LabelProvider labelProvider, Comparator<?> optionComparator, boolean customOrder,
-			SelectDisplay display, Orientation orientation) {
+			LabelProvider labelProvider, Comparator<?> optionComparator, Comparator<?> valueComparator,
+			boolean customOrder, SelectDisplay display, Orientation orientation) {
 		super(context, model, module(display));
 		_optionIds = new ObjectIdIndex(context::allocateId);
 		_selectModel = model;
 		_labelProvider = labelProvider;
 		_optionComparator = optionComparator;
+		_valueComparator = valueComparator;
 		_customOrder = customOrder;
 		_display = display;
 		_orientation = orientation;
@@ -693,10 +708,10 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 *
 	 * <p>
 	 * A {@link #isMasked(Object) masked} value is projected with its placeholder label and
-	 * {@link #SCRIPTING_MASKED}: it discloses no identity. The agent projection keeps its id, which
-	 * says nothing about the object but lets an agent keep the value in the field when it sets the
-	 * value; the key projection names nothing but the placeholder, so an assertion on it holds in
-	 * every session.
+	 * {@link ScriptingModelKey#MASKED}: it discloses no identity. The agent projection keeps its id,
+	 * which says nothing about the object but lets an agent keep the value in the field when it sets
+	 * the value; the key projection names nothing but the placeholder, so an assertion on it holds
+	 * in every session.
 	 * </p>
 	 */
 	@Override
@@ -726,14 +741,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 				Map<String, Object> projected = new LinkedHashMap<>((Map<String, Object>) descriptor);
 				Object id = projected.remove(DropdownSelectState.Option.VALUE__PROP);
 				Object option = id instanceof String optionId ? _optionIds.objectOf(optionId) : null;
-				if (option != null && isMasked(option)) {
-					// Never the identity of an object the user may not see. Its id, which holds in this
-					// session only, is kept where the projection identifies options by their ids.
-					if (mode.projectsIds(_identities)) {
-						projected.put(ScriptingModelKey.ID, id);
-					}
-					projected.put(SCRIPTING_MASKED, Boolean.TRUE);
-				} else if (option != null) {
+				if (option != null) {
 					ScriptingModelKey.putIdentity(projected, mode, _identities, scope, option,
 						DropdownSelectState.Option.VALUE__PROP, id);
 				} else if (id != null) {
@@ -782,6 +790,14 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 			// The option list carries the labels of the value as well, so it goes stale with it.
 			invalidateOptions();
 		}
+	}
+
+	/**
+	 * Several values are written in the order the control displays them in as its value.
+	 */
+	@Override
+	public String formatValue(Object value) {
+		return super.formatValue(value instanceof Collection<?> values ? displayOrder(values) : value);
 	}
 
 	@Override
@@ -878,6 +894,12 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * </p>
 	 *
 	 * <p>
+	 * The client names the values in the order it displays them in. Unless the user arranges the
+	 * values, that order is not part of the value: the values the field keeps stay in the order it
+	 * holds them in, followed by the added ones.
+	 * </p>
+	 *
+	 * <p>
 	 * The ids are {@link com.top_logic.layout.react.control.identity.DisplayedObjectId object ids}:
 	 * a recorded step carries the keys of the options and replays in a later session, through the
 	 * {@link #objectIdentities() identities} of the options.
@@ -889,6 +911,9 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 			return;
 		}
 		List<Object> newSelection = resolveOptions(arguments.getValue());
+		if (!_customOrder) {
+			newSelection = inHeldOrder(newSelection);
+		}
 		_updatingFromClient = true;
 		try {
 			_selectModel.setValue(newSelection);
@@ -898,6 +923,21 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 
 		// Update value state with full descriptors for chip display.
 		updateValueState();
+	}
+
+	/**
+	 * The given values, those the field holds already first, in the order it holds them in.
+	 */
+	private List<Object> inHeldOrder(List<Object> values) {
+		List<Object> result = new ArrayList<>(selection());
+		result.retainAll(new HashSet<>(values));
+		Set<Object> kept = new HashSet<>(result);
+		for (Object value : values) {
+			if (!kept.contains(value)) {
+				result.add(value);
+			}
+		}
+		return result;
 	}
 
 	private List<Object> resolveOptions(List<String> ids) {
@@ -1260,33 +1300,19 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	}
 
 	/**
-	 * Returns the current selection as a sorted list. If {@link #_customOrder} is enabled, the
-	 * selection order is preserved. Otherwise it is sorted by {@link #_optionComparator}, with the
-	 * {@link #isMasked(Object) masked} values appended in their stored order: sorting them by their
-	 * labels would disclose these labels by their position.
+	 * The current selection in the order it is displayed in, see {@link #displayOrder(Collection)}.
 	 */
-	@SuppressWarnings({ "unchecked", "rawtypes" })
 	private List<?> getSelectionSorted() {
-		List<?> selection = selection();
-		if (_customOrder || selection.size() <= 1 || _optionComparator == null) {
-			return selection;
-		}
-		List<Object> visible = new ArrayList<>(selection.size());
-		List<Object> masked = new ArrayList<>();
-		for (Object element : selection) {
-			(isMasked(element) ? masked : visible).add(element);
-		}
-		visible.sort((Comparator) currentOrder(_optionComparator));
-		visible.addAll(masked);
-		return visible;
+		return displayOrder(selection());
 	}
 
 	/**
-	 * The given order for a single sort. The control keeps its orders as long as it is displayed,
-	 * while the objects they compare by label may be renamed.
+	 * The given values in the order the control displays them in: as given if the user arranges
+	 * them, sorted by {@link #_valueComparator} otherwise, see
+	 * {@link ValueOrder#sorted(Collection, Comparator)}.
 	 */
-	private static Comparator<?> currentOrder(Comparator<?> order) {
-		return order instanceof LabelComparator byLabel ? byLabel.withCurrentLabels() : order;
+	private List<Object> displayOrder(Collection<?> values) {
+		return ValueOrder.sorted(values, _customOrder ? null : _valueComparator);
 	}
 
 	/**
@@ -1321,7 +1347,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 			return options;
 		}
 		Object[] array = options.toArray();
-		Arrays.sort(array, (Comparator) currentOrder(_optionComparator));
+		Arrays.sort(array, (Comparator) ValueOrder.withCurrentLabels(_optionComparator));
 		return Arrays.asList(array);
 	}
 

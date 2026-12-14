@@ -23,6 +23,9 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import org.apache.commons.collections4.MultiSet;
+import org.apache.commons.collections4.multiset.HashMultiSet;
+
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
@@ -2286,7 +2289,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	private void observeWithheld(TLObject row, String column, Supplier<?> value) {
 		RowRecord record = record(row);
 		if (record != null) {
-			record.cell(column)._withheld.take(() -> isDeleted(row) ? List.of() : withheld(value.get()));
+			record.cell(column)._withheld.take(() -> isDeleted(row) ? new HashMultiSet<>() : withheld(value.get()));
 		}
 	}
 
@@ -2306,9 +2309,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * The parts of the given cell value shown by a placeholder, see
 	 * {@link ColumnProviderService#isPlaceholder(Object)}. A deleted object has no rights to ask for.
 	 */
-	private static List<Object> withheld(Object value) {
+	private static MultiSet<Object> withheld(Object value) {
 		Collection<?> elements = value instanceof Collection<?> collection ? collection : Collections.singletonList(value);
-		List<Object> result = new ArrayList<>();
+		MultiSet<Object> result = new HashMultiSet<>();
 		for (Object element : elements) {
 			if (!isDeleted(element) && ColumnProviderService.isPlaceholder(element)) {
 				result.add(element);

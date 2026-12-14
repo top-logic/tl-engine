@@ -18,10 +18,10 @@ import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.binary.StreamIOConverter;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.gui.layout.upload.DefaultDataItem;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.view.channel.NamedInputs;
+import com.top_logic.layout.view.element.ValueLabel;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -117,7 +117,7 @@ public class DownloadAction extends ArgumentsViewAction {
 		}
 		if (!(input instanceof BinaryDataSource source)) {
 			throw new TopLogicException(
-				I18NConstants.ERROR_NOT_A_FILE__VALUE.fill(MetaLabelProvider.INSTANCE.getLabel(input)));
+				I18NConstants.ERROR_NOT_A_FILE__VALUE.fill(ValueLabel.label(input)));
 		}
 
 		BinaryData download = rename(context, arguments, StreamIOConverter.toData(source));

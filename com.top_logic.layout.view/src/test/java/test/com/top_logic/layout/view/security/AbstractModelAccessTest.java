@@ -80,7 +80,7 @@ import com.top_logic.util.error.TopLogicException;
  * <li>{@value #CATEGORY}: the type of the references {@value #CATEGORY_REF} and {@value #CATEGORIES}
  * (multiple, unordered) of a project. The account in {@value #READER} holds the role
  * {@value #ROLE_READER}, which grants read on the category and, by a grant of the attribute, writing
- * its {@value #NAME}. The {@value #VIEWER} of a project referencing a category in {@value #CATEGORY_REF}
+ * its {@value #NAME} and its composition <code>attachments</code>. The {@value #VIEWER} of a project referencing a category in {@value #CATEGORY_REF}
  * holds {@value #ROLE_VIEWER} on the category, which grants Discover only.</li>
  * <li>{@value #MILESTONE}: the type of the composition {@value #MILESTONES} of a project,
  * {@value #NOTE}: the type of the composition {@value #NOTES} of a category. Both are decided by
@@ -231,6 +231,12 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 
 	/** Name of the unordered {@link #PROJECT} reference to several {@link #CATEGORY}s. */
 	protected static final String CATEGORIES = "categories";
+
+	/**
+	 * Name of the unordered {@link #PROJECT} reference to several {@link #CATEGORY}s that inherits
+	 * the value of {@link #CATEGORIES} while it has none of its own.
+	 */
+	protected static final String INHERITED_CATEGORIES = "inheritedCategories";
 
 	/** Name of the {@link #PROJECT} composition of {@link #TASK}s. */
 	protected static final String TASKS = "tasks";

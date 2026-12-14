@@ -10,7 +10,7 @@ const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url)
 
 test('select.css liest genau diese Farbrollen', () => {
   assert.deepEqual(colorVarsOf(css), [
-    'icon-secondary', 'surface-interactive-active', 'surface-interactive-hover',
+    'focus-offset', 'icon-secondary', 'surface-interactive-active', 'surface-interactive-hover',
     'surface-interactive-strong', 'text-placeholder', 'text-secondary',
   ]);
 });
@@ -57,6 +57,19 @@ test('eine Option ist eine Zeile hoch, ein Treffer ist fett über die Typo-Klass
   // Die Rolle surface-interactive-strong ist ein Name, kein Gewicht: Token-Namen fallen vor der Prüfung heraus.
   const ohneKommentare = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--tl-[\w-]+/g, '');
   assert.doesNotMatch(ohneKommentare, /\bstrong\b|font-weight/);
+});
+
+test('das kompakte Feld zeigt mehrere Werte in einer Zeile mit Ellipse, die Chips stehen im Popup und rollen', () => {
+  for (const leser of ['.tl-select__values--line', '.tl-table__cell > .tl-select__values']) {
+    const zeile = declarationsOf(css, leser) ?? '';
+    for (const r of [/display:\s*block/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/, /white-space:\s*nowrap/])
+      assert.match(zeile, r, leser);
+  }
+  const chips = declarationsOf(css, '.tl-select__chosen') ?? '';
+  assert.match(chips, /max-height:\s*calc\(4\.5 \* var\(--tl-size-control-sm\) \+ 5 \* var\(--tl-space-2xs\)\)/);
+  assert.match(chips, /overflow-y:\s*auto/);
+  const md = readComponent('select', 'select.contract.md');
+  assert.deepEqual(missingInContract(md, ['compact', 'tl-select__values--line', 'tl-select__chosen']), []);
 });
 
 test('Wurzel und Suchfeld schalten den Fokusring nicht ab', () => {

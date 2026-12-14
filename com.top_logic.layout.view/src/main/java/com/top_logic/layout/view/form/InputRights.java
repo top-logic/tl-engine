@@ -162,7 +162,7 @@ final class InputRights {
 	 */
 	List<TLObject> checkMembers(TLObject holder, TLStructuredTypePart part, List<TLObject> original,
 			List<TLObject> current, Predicate<TLClass> creatable, boolean deletes) {
-		if (editedObjects(original).equals(editedObjects(current))) {
+		if (!TLObjectOverlay.isChange(part, editedObjects(original), editedObjects(current))) {
 			return null;
 		}
 		Map<TLObject, TLObject> currentByObject = new HashMap<>();

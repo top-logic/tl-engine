@@ -7,14 +7,12 @@ package com.top_logic.layout.view.model;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.OverlayLookup;
@@ -30,7 +28,8 @@ import com.top_logic.model.util.Pointer;
  * <p>
  * The attributes are those the {@link TracingScope#getTrace() trace} of the computation reports.
  * Their values are compared, so a change of an attribute that was not read, and a change that
- * leaves the values read as they are, is none.
+ * leaves the values read as they are, is none. Values are compared as values of their attribute, see
+ * {@link TLObjectOverlay#isChange(TLStructuredTypePart, Object, Object)}.
  * </p>
  */
 public final class ReadValues {
@@ -142,7 +141,7 @@ public final class ReadValues {
 	}
 
 	private boolean changed(Map.Entry<Pointer, Object> entry) {
-		return !Objects.equals(entry.getValue(), currentValue(entry.getKey()));
+		return TLObjectOverlay.isChange(entry.getKey().attribute(), currentValue(entry.getKey()), entry.getValue());
 	}
 
 	/**
@@ -162,13 +161,7 @@ public final class ReadValues {
 	 * A copy of a collection value that does not follow later changes of the value read.
 	 */
 	private static Object snapshot(Object value) {
-		if (value instanceof Set<?> set) {
-			return new HashSet<>(set);
-		}
-		if (value instanceof Collection<?> collection) {
-			return new ArrayList<>(collection);
-		}
-		return value;
+		return value instanceof Collection<?> collection ? new ArrayList<>(collection) : value;
 	}
 
 }

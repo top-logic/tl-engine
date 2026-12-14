@@ -39,7 +39,6 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.utility.MaskedValues;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
@@ -61,10 +60,12 @@ import com.top_logic.layout.view.security.AccessChecks;
 import com.top_logic.layout.view.security.SecuredObject;
 import com.top_logic.layout.view.security.UnitAccess;
 import com.top_logic.layout.view.security.UnitAccess.Display;
+import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -1457,12 +1458,13 @@ public class ChatConversationControl extends ChatControl {
 	 * <p>
 	 * A nested {@code <mention>} says how this application labels an object and what quoted text it
 	 * puts into the message; without one the object's own label is both. Empty for an object with no
-	 * stable id - there would be nothing for a host tool to resolve.
+	 * stable id - there would be nothing for a host tool to resolve - and for an object the user may
+	 * not {@link DiscoverRight#isMasked(Object) discover}, whose identity is not disclosed.
 	 * </p>
 	 */
 	private Map<String, Object> tokenOf(TLObject object) {
 		String id = idOf(object);
-		if (id.isEmpty()) {
+		if (id.isEmpty() || DiscoverRight.isMasked(object)) {
 			return Map.of();
 		}
 		String label = _mentionLabel != null ? mentionText(_mentionLabel, object) : label(object);
@@ -1511,7 +1513,7 @@ public class ChatConversationControl extends ChatControl {
 
 	/** A display label for an expression result (formats dates, objects and text uniformly). */
 	private static String label(Object value) {
-		return value == null ? "" : MetaLabelProvider.INSTANCE.getLabel(value);
+		return ColumnProviderService.label(value);
 	}
 
 	private static boolean truthy(Object value) {

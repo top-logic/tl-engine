@@ -41,7 +41,7 @@ const EMPTY = '';
  * noFilter.</p>
  */
 const MuiChoiceGroupAdapter: React.FC<TLCellProps> = ({ controlId }) => {
-  const { state, value, options, press, send, goto } = useChoice();
+  const { state, value, options, press, choose, goto } = useChoice();
   const labelProps = useFieldLabelProps(controlId, controlId);
   const Checkbox = usePart('Checkbox');
 
@@ -80,7 +80,7 @@ const MuiChoiceGroupAdapter: React.FC<TLCellProps> = ({ controlId }) => {
 
   const handleChange = (_event: React.ChangeEvent<HTMLInputElement>, optionValue: string) => {
     const option = options.find(candidate => candidate.value === optionValue);
-    send(option ? [option] : []);
+    choose(option ? [option] : []);
   };
 
   return (

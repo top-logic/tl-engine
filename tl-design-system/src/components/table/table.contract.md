@@ -353,10 +353,11 @@ Kopfzelle, die Datenzellen tragen sie nicht.
 | `span` ohne Klasse, `tl-text` | Lesewert ohne eigene Form: füllt die Zelle als Block (volle Breite, `nowrap`), endet mit Ellipse. Spezifität (0,2,0), damit `text.css`, das im Bundle danach steht, das Füllen nicht kippt; ein leerer `tl-text` und `hidden` blenden weiterhin aus. |
 | `tl-pill`, `tl-badge`, `tl-chip` | Kapsel: behält ihr `display` und ihre Form, an die Zelle gebunden mit `max-width: 100%`. Die Pill (auch die Wurzel eines Texts als Pill, `text.contract.md`) kürzt ihre Beschriftung `tl-pill__label` mit Ellipse. |
 | `a` | so breit wie sein Text, höchstens die Zelle, endet mit Ellipse. |
-| `tl-field-value`, `tl-select__values`, `tl-choice-group` | bleibt eine Reihe und bricht nicht um; eine Werteliste wird an der Spaltenkante abgeschnitten. |
+| `tl-field-value`, `tl-choice-group` | bleibt eine Reihe und bricht nicht um. |
+| `tl-select__values` (die gewählten Werte einer Auswahl) | eine Zeile wie `tl-select__values--line` (`select.contract.md`): füllt die Zelle, Texte und Links im Fluss, endet mit Ellipse; eine Pill bleibt ganz oder fällt in die Ellipse. In der Zahlenspalte steht sie am Ende. |
 | `tl-value-list` (lesend, `span`) | ein Lesewert wie ein Text: füllt die Zelle als Block, eine Zeile, endet mit Ellipse; die Variante `tl-value-list--block` steht in der Zelle in einer Zeile, Einträge und Trenner im Fluss (`value-list.contract.md`). Spezifität (0,2,0), `hidden` blendet aus. |
 | `tl-stack--row` (Wert mit Zusatzknopf, etwa dem Sprachknopf eines mehrsprachigen Texts) | eine Reihe in Spaltenbreite; mit `tl-stack--grow-first` nimmt der Wert den Platz und endet mit Ellipse. |
-| `tl-field`, `tl-field-group` | steht in der Zelle als Feld eine Stufe niedriger als die Zeile (siehe Tokens, „Feld in der Zelle“). |
+| `tl-field`, `tl-field-group` | steht in der Zelle als Feld eine Stufe niedriger als die Zeile (siehe Tokens, „Feld in der Zelle“). Eine Auswahl mehrerer Werte zeigt sie darin als eine Zeile mit Ellipse, die Wert-Chips stehen in ihrem Popup (`compact`, `select.contract.md`). |
 
 Breiten, Versätze haftender Zellen, Einzug und die Lage der Zeilen sind Daten und stehen inline
 (`style`), alles andere in `table.css`. Inline wird nichts im Namensraum `--tl` definiert.

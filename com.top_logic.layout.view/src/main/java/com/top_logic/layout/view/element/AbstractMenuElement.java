@@ -25,7 +25,6 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
@@ -388,7 +387,7 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 	}
 
 	private static String label(Object value) {
-		return value == null ? null : MetaLabelProvider.INSTANCE.getLabel(value);
+		return ValueLabel.label(value);
 	}
 
 	/**

@@ -227,6 +227,14 @@
   flex: 1;
 }
 
+/* Reihen um ein füllendes Diagramm geben dessen Mindesthöhe weiter: auf einer Seite, die höher ist als ihre Region,
+   schrumpft ein Stack mit Diagramm höchstens auf Mindesthöhe und übrigen Inhalt, statt auf 0, und das Diagramm liegt
+   nicht über dem, was folgt. Füllt darin noch etwas anderes (eine Tabelle, ein Panel), das in sich scrollt, bleibt es
+   beim Schrumpfen von tl-fill: dessen Inhalt gäbe dem Stack sonst seine ganze Höhe. */
+:is(.tl-stack, .tl-inset, .tl-item):has(.tl-chart.tl-fill):not(:has(.tl-fill:not(.tl-chart, .tl-stack, .tl-inset))) {
+  min-height: auto;
+}
+
 /* Aktion beim Zeigen (Spec 5d §6, Plan-Review K6): eine Regel für jedes Element, das erst beim Zeigen erscheint — der
    Griff und die Knöpfe der umsortierbaren Liste, der Öffner des Compact field. opacity, nicht visibility: ein
    unsichtbarer Knopf bleibt mit Tab erreichbar und erscheint, sobald er den Fokus hat. Die Übergangsliste ersetzt die

@@ -18,6 +18,13 @@
   min-height: var(--tl-size-12);
 }
 
+/* Die Zeichnung liegt über der Fläche und gibt ihr keine Höhe: sonst hielte die zuletzt gezeichnete Höhe den Behälter
+   auf, und ein einmal hohes Diagramm würde mit dem Fenster nicht wieder kleiner. */
+.tl-chart > canvas {
+  position: absolute;
+  inset: 0;
+}
+
 /* Leer und Fehler sind eine tl-status-Zeile (role="status" bzw. role="alert") in der Mitte der Fläche. */
 .tl-chart:has(> .tl-status) {
   display: flex;

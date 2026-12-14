@@ -51,6 +51,7 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.meta.form.constraint.I18NConstants;
+import com.top_logic.element.meta.kbbased.storage.mappings.LongMapping;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.SimpleSelectFieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -646,6 +647,32 @@ public class TestValueInputElement extends TestCase {
 		channel.set("a");
 		assertEquals("A value from the channel must reach the control as its selection.",
 			List.of("a"), field.getValue());
+	}
+
+	/**
+	 * A number is recognized among the options whatever Java type an expression computes it with:
+	 * the options as well as the value of the channel become numbers of the type of the input.
+	 */
+	public void testNumberIsRecognizedAmongTheOptions() {
+		TLType integer = TLModelUtil.addDatatype(_module, _module, "Number", Kind.INT, LongMapping.INSTANCE);
+		List<?> options =
+			AttributeOptions.optionsFor(integer, () -> List.of(Integer.valueOf(7), Double.valueOf(30)));
+		assertEquals(List.of(Long.valueOf(7), Long.valueOf(30)), options);
+
+		ViewChannel channel = new DefaultViewChannel("value");
+		channel.set(Integer.valueOf(7));
+		SimpleSelectFieldModel field = new SimpleSelectFieldModel(null, options, false);
+		ChannelFieldBinding.bindSelection(channel, field, integer, false);
+		assertEquals(List.of(Long.valueOf(7)), field.getValue());
+
+		channel.set(Double.valueOf(30));
+		assertEquals(List.of(Long.valueOf(30)), field.getValue());
+
+		field.setValue(List.of(Long.valueOf(7)));
+		assertEquals(Long.valueOf(7), channel.get());
+
+		assertEquals("What is no number of the type is offered as it is.", List.of("all"),
+			AttributeOptions.optionsFor(integer, () -> List.of("all")));
 	}
 
 	/** A multi-valued selection stays a collection on the channel. */

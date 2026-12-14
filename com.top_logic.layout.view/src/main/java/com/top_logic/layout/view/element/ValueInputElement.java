@@ -754,8 +754,10 @@ public class ValueInputElement implements UIElement {
 
 		// Bound before the control is built, so that the control is built over the value the
 		// channel already holds instead of over an empty field it has to be told about afterwards.
-		ChannelFieldBinding binding = ChannelFieldBinding.bind(context.resolveChannel(_valueRef), field,
-			options != null, _multiple);
+		ViewChannel valueChannel = context.resolveChannel(_valueRef);
+		ChannelFieldBinding binding = options == null
+			? ChannelFieldBinding.bind(valueChannel, field, false, _multiple)
+			: ChannelFieldBinding.bindSelection(valueChannel, field, type, _multiple);
 		// Set after binding: the value the channel holds is shown as it is, only an entered value is
 		// normalized.
 		field.setNormalizer(_normalizer);

@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.util.List;
+
 import junit.framework.Test;
 import junit.framework.TestCase;
 
@@ -18,11 +20,14 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.element.config.annotation.TLOptions;
+import com.top_logic.element.meta.kbbased.storage.mappings.DoubleMapping;
+import com.top_logic.element.meta.kbbased.storage.mappings.LongMapping;
 import com.top_logic.layout.react.control.select.OptionOrder;
 import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
+import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
@@ -33,8 +38,8 @@ import com.top_logic.util.model.CompatibilityService;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Tests for {@link AttributeOptions#orderFor(TLStructuredTypePart)} - the order the options of an
- * attribute are offered in, decided by the source of the options.
+ * Tests for {@link AttributeOptions} without instances: the order the options of an attribute are
+ * offered in, decided by the source of the options, and the Java type of computed numbers.
  */
 public class TestAttributeOptionsOrder extends TestCase {
 
@@ -106,7 +111,7 @@ public class TestAttributeOptionsOrder extends TestCase {
 	/** An options expression that is not asked to sort keeps the order it computes. */
 	public void testAnOptionsExpressionKeepsItsOrderWhereAsked() throws Exception {
 		TLStructuredTypePart part = _model.addClassProperty(_row, "computed", _row);
-		part.setAnnotation(options(false));
+		part.setAnnotation(options(OPTIONS_FUNCTION, false));
 
 		assertNull(AttributeOptions.orderFor(part));
 	}
@@ -114,23 +119,47 @@ public class TestAttributeOptionsOrder extends TestCase {
 	/** An options expression sorts its options alphabetically by default. */
 	public void testAnOptionsExpressionSortsByDefault() throws Exception {
 		TLStructuredTypePart part = _model.addClassProperty(_row, "sorted", _row);
-		part.setAnnotation(options(null));
+		part.setAnnotation(options(OPTIONS_FUNCTION, null));
 
 		assertNotNull(AttributeOptions.orderFor(part));
 	}
 
 	/**
-	 * An options annotation computing the options by {@link #OPTIONS_FUNCTION}.
+	 * The numbers an options expression computes are offered as the Java type the attribute stores, so
+	 * that its value is recognized among them; another value is offered as it is.
+	 */
+	public void testComputedNumbersAreValuesOfTheAttribute() throws Exception {
+		TLStructuredTypePart days = _model.addClassProperty(_row, "days",
+			TLModelUtil.addDatatype(_module, _module, "Number", Kind.INT, LongMapping.INSTANCE));
+		days.setAnnotation(options("x -> [7, 30 * 1.0, 'all']", false));
+		assertEquals(List.of(Long.valueOf(7), Long.valueOf(30), "all"), options(days));
+
+		TLStructuredTypePart share = _model.addClassProperty(_row, "share",
+			TLModelUtil.addDatatype(_module, _module, "Share", Kind.FLOAT, DoubleMapping.INSTANCE));
+		share.setAnnotation(options("x -> [1, 0.5]", false));
+		assertEquals(List.of(Double.valueOf(1), Double.valueOf(0.5)), options(share));
+	}
+
+	private static List<?> options(TLStructuredTypePart part) {
+		return AttributeOptions.optionsFor(null, part, null, dependency -> {
+			// The expressions read no attribute.
+		});
+	}
+
+	/**
+	 * An options annotation computing the options by the given function.
 	 *
+	 * @param function
+	 *        The TL-Script function computing the options.
 	 * @param alphabetical
 	 *        Whether the expression is asked to sort its options alphabetically, or {@code null} to
 	 *        leave that to its default.
 	 */
 	@SuppressWarnings({ "rawtypes", "unchecked" })
-	private static TLOptions options(Boolean alphabetical) throws ConfigurationException {
+	private static TLOptions options(String function, Boolean alphabetical) throws ConfigurationException {
 		OptionsByExpression.Config<?> generator = TypedConfiguration.newConfigItem(OptionsByExpression.Config.class);
 		generator.update(generator.descriptor().getProperty(OptionsByExpression.Config.FUNCTION),
-			ExprFormat.INSTANCE.getValue(OptionsByExpression.Config.FUNCTION, OPTIONS_FUNCTION));
+			ExprFormat.INSTANCE.getValue(OptionsByExpression.Config.FUNCTION, function));
 		if (alphabetical != null) {
 			generator.update(generator.descriptor().getProperty(OptionsByExpression.Config.ALPHABETICAL_ORDER),
 				alphabetical);

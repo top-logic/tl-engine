@@ -8,6 +8,7 @@ package com.top_logic.layout.view.form;
 import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -36,6 +37,7 @@ import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
+import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -168,7 +170,8 @@ public class AttributeOptions {
 			ScriptTracer tracer = TRACERS.computeIfAbsent(part, x -> ScriptTracer.compile(function));
 			OverlayLookup lookup = overlays != null ? overlays : NO_OVERLAYS;
 			// A denied read offers no options, see InputScript.valueOrNone(...).
-			return SearchExpression.asList(InputScript.valueOrNone(() -> tracer.execute(dependencies, lookup, self)));
+			return numbersOfType(part.getType(),
+				SearchExpression.asList(InputScript.valueOrNone(() -> tracer.execute(dependencies, lookup, self))));
 		}
 		if (generator != null) {
 			// A non-expression generator (e.g. supported locales) - no form-state dependency.
@@ -215,8 +218,9 @@ public class AttributeOptions {
 	 *
 	 * <p>
 	 * The options the function computes are offered in its order, without the objects deleted in
-	 * the meantime; a function reading a value the user must not read offers no options. Without
-	 * a function, the options are those of {@link #optionsFor(TLType)}.
+	 * the meantime; a function reading a value the user must not read offers no options. Numbers are
+	 * offered as {@link #numbersOfType(TLType, Collection) numbers of the type}. Without a
+	 * function, the options are those of {@link #optionsFor(TLType)}.
 	 * </p>
 	 *
 	 * @param type
@@ -231,8 +235,40 @@ public class AttributeOptions {
 			return optionsFor(type);
 		}
 		// A denied read offers no options, see InputScript.valueOrNone(...).
-		return SearchExpression.asList(
-			DeletedObjects.withoutDeleted(SearchExpression.asList(InputScript.valueOrNone(options))));
+		return numbersOfType(type, SearchExpression.asList(
+			DeletedObjects.withoutDeleted(SearchExpression.asList(InputScript.valueOrNone(options)))));
+	}
+
+	/**
+	 * The given values, each number as the Java object a value of the given type is.
+	 *
+	 * <p>
+	 * An expression computes a number as any Java type, usually as {@link Double}. A value is
+	 * recognized among the options by being equal to one of them, which requires both to be numbers
+	 * of the same Java type. A value that is no number, or no value of the type, is left as it is.
+	 * </p>
+	 *
+	 * @param type
+	 *        The model type of the values.
+	 * @param values
+	 *        The values, in the order to keep.
+	 */
+	public static List<Object> numbersOfType(TLType type, Collection<?> values) {
+		List<Object> result = new ArrayList<>(values.size());
+		for (Object value : values) {
+			result.add(numberOfType(type, value));
+		}
+		return result;
+	}
+
+	private static Object numberOfType(TLType type, Object value) {
+		if (value instanceof Number && type instanceof TLPrimitive primitive) {
+			StorageMapping<?> mapping = primitive.getStorageMapping();
+			if (mapping.isCompatible(value)) {
+				return mapping.normalizeValue(value);
+			}
+		}
+		return value;
 	}
 
 	/**

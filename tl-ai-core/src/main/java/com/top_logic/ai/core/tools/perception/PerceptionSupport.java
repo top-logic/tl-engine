@@ -11,12 +11,18 @@ package com.top_logic.ai.core.tools.perception;
  * <p>
  * The answer is derived from the model catalogue, which is best-effort metadata: it may be missing
  * entirely for locally hosted or custom models. {@link #UNKNOWN} keeps that case distinguishable
- * from a model that is documented as text-only.
+ * from a model that is documented as text-only. A PDF is {@link #SUPPORTED} for every model of a
+ * provider that converts PDFs into text and images.
  * </p>
+ *
+ * @see ModelPerception#support(Modality)
  */
 public enum PerceptionSupport {
 
-	/** The catalogue states the model accepts this modality. */
+	/**
+	 * The catalogue states the model accepts this modality, or the provider serving the model
+	 * converts it into what the model accepts.
+	 */
 	SUPPORTED,
 
 	/** The catalogue states the model does not accept this modality. */

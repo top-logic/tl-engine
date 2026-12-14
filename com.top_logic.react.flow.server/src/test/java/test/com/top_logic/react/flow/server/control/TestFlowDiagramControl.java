@@ -17,7 +17,9 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.react.flow.data.ClickTarget;
 import com.top_logic.react.flow.data.Diagram;
+import com.top_logic.react.flow.data.MouseButton;
 import com.top_logic.react.flow.data.SelectableBox;
 import com.top_logic.react.flow.data.Text;
 import com.top_logic.react.flow.data.VerticalLayout;
@@ -43,6 +45,9 @@ public class TestFlowDiagramControl extends TestCase {
 
 	/** Another node of the diagram under test. */
 	private static final String NODE_B = "b";
+
+	/** CSS class of an element reacting on clicks. */
+	private static final String BUTTON = "button";
 
 	private DiagramControl _control;
 
@@ -169,6 +174,44 @@ public class TestFlowDiagramControl extends TestCase {
 	}
 
 	/**
+	 * Tests that a change a click handler makes to the displayed diagram is sent to the client as a
+	 * patch, without serving the diagram again.
+	 */
+	public void testChangeOfClickHandlerReachesTheClient() throws IOException {
+		Diagram diagram = diagram(NODE_A);
+		SelectableBox node = (SelectableBox) ((VerticalLayout) diagram.getRoot()).getContents().get(0);
+		ClickTarget button = ClickTarget.create()
+			.setContent(Text.create().setValue(BUTTON))
+			.setCssClass(BUTTON)
+			.setClickHandler((target, buttons) -> node.setCssClass(NODE_B));
+		((VerticalLayout) diagram.getRoot()).addContent(button);
+		_control.setModel(diagram);
+
+		DefaultScope clientScope = new DefaultScope(2, 1);
+		Diagram client = Diagram.readDiagram(clientScope, new JsonReader(new StringR(_control.render())));
+
+		_control.processClick(clientScope.id(find(client, BUTTON)), Set.of(MouseButton.LEFT));
+
+		String patch = _control.sentPatch();
+		assertNotNull("The change is sent.", patch);
+		Widget clientNode = find(client, NODE_A);
+		clientScope.applyChanges(new JsonReader(new StringR(patch)));
+		assertEquals("The patch changes the element the client displays.", NODE_B, clientNode.getCssClass());
+	}
+
+	/** The widget with the given CSS class. */
+	private static Widget find(Diagram diagram, String cssClass) {
+		Widget[] found = { null };
+		WidgetTraversal.visitAll(diagram, widget -> {
+			if (found[0] == null && cssClass.equals(widget.getCssClass())) {
+				found[0] = widget;
+			}
+		});
+		assertNotNull("No element '" + cssClass + "' in the diagram.", found[0]);
+		return found[0];
+	}
+
+	/**
 	 * The ID the given serialized diagram assigns to the diagram itself.
 	 */
 	private static int diagramId(String diagramJson) throws IOException {
@@ -201,14 +244,7 @@ public class TestFlowDiagramControl extends TestCase {
 		Diagram clientDiagram = Diagram.readDiagram(clientScope, new JsonReader(new StringR(diagramJson)));
 
 		// The user object never reaches the client, it knows the node by its CSS class.
-		Widget[] found = { null };
-		WidgetTraversal.visitAll(clientDiagram, widget -> {
-			if (found[0] == null && userObject.equals(widget.getCssClass())) {
-				found[0] = widget;
-			}
-		});
-		Widget node = found[0];
-		assertNotNull("No node for '" + userObject + "' in the served diagram.", node);
+		Widget node = find(clientDiagram, userObject);
 
 		clientDiagram.setIncrementalSelection(false);
 		clientDiagram.setSelection(Collections.singletonList(node));
@@ -244,6 +280,8 @@ public class TestFlowDiagramControl extends TestCase {
 
 		/** State key the client reads a patch of the diagram from. */
 		private static final String DIAGRAM_PATCH_STATE = "diagramPatch";
+
+		private String _sentPatch;
 
 		/**
 		 * Creates a {@link DiagramControl}.
@@ -281,6 +319,21 @@ public class TestFlowDiagramControl extends TestCase {
 		 */
 		Object diagramPatch() {
 			return getState(DIAGRAM_PATCH_STATE);
+		}
+
+		/**
+		 * The last patch sent to the client.
+		 */
+		String sentPatch() {
+			return _sentPatch;
+		}
+
+		@Override
+		protected void sendTransientState(String key, Object value) {
+			if (DIAGRAM_PATCH_STATE.equals(key)) {
+				_sentPatch = (String) value;
+			}
+			super.sendTransientState(key, value);
 		}
 	}
 

@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), a provider that accepts only some tool choices (tool-choice), the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog, model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
+description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), a provider that accepts only some tool choices (tool-choice), how a PDF reaches the model (pdf-input file or convert, pdf-max-pages, PdfInput, the page-by-page conversion into text and images for a Chat Completions provider, PDF support of a model in ModelPerception), the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog, model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
 order: 62
 ---
 
@@ -101,6 +101,38 @@ A model is called at `{base-url}/projects/{project}/locations/{location}/publish
 The publisher of a model whose name starts with `claude-` is `anthropic`; another model names its publisher in `<model-settings><model name="my-model" publisher="anthropic"/></model-settings>`. A model whose publisher is unknown or not supported refuses the start.
 
 **Name collision with `anthropic`.** The shipped provider `anthropic` exposes the Claude models under the same names - also without its key -, so a `claude-sonnet-5-5` of `vertex` is exposed twice, and `AgentRuntimeService` refuses an abbreviated reference to it at its start. Name the provider in the [model reference](#model-references): `default-model="vertex/claude-sonnet-5-5"` (or `tl_ai_default_model=vertex/claude-sonnet-5-5`), the same on an agent override and on a `<fallback>`; or replace the shipped list with `<providers config:override="true">`.
+
+### PDF input
+
+A PDF attached to a chat message or returned by a tool (`PdfContent`) reaches the model in one of two ways, set by the attribute `pdf-input` of the provider entry (`PdfInput`):
+
+| Value | The model receives |
+|---|---|
+| `file` | the PDF itself, as a document of the request |
+| `convert` | the PDF page by page as text and images, for a server that takes only text and images |
+
+Without the attribute, the API of the provider decides (`LLMProviderConfig#pdfInput()`): the providers speaking the Chat Completions API (`LocalProviderConfig`, `OpenAICompatibleProviderConfig`, `AzureOpenAIProviderConfig`, `MistralProviderConfig`, and `XAIProviderConfig` with the Chat Completions `protocol`) convert, all others send the file. The shipped providers take the attribute from the variable `tl_<provider>_pdf_input` (`tl_anthropic_pdf_input`, `tl_openai_pdf_input`, `tl_mistral_pdf_input`, `tl_xai_pdf_input`), so `tl_anthropic_pdf_input=convert` switches the conversion on without a configuration of the application. `pdf-max-pages` (default 20) limits the pages of one PDF that are converted.
+
+With `convert`, the model receives for each page (`PdfPages`):
+
+- a page marker `--- Page 3 of 12 ---` followed by the text of the page; columns keep their place, so the cells of a table row stay side by side in one line,
+- an image of the page, rendered at 110 dpi, or at 170 dpi for a page with fewer than 50 characters of text (a scan), its longest edge at most 2000 pixels.
+
+A PDF with more pages than `pdf-max-pages` ends with a note saying how many pages it has and which ones are shown. A PDF that cannot be read becomes a note saying why. A model the catalog knows to read no images gets the text of the pages only. The conversion happens when the request is built: the stored conversation keeps the PDF, so a later change of the setting or of the model applies to it as well. The converted pages are kept in memory by `LLMProviderService`, so that a PDF is converted once although every turn sends the history again: `pdf-cache-size` of the service (default 16777216) is the most characters of text and image data it keeps; the conversions used least recently are dropped, and a dropped PDF is converted again when it is sent the next time.
+
+Whether a tool shows a PDF to the model (`ModelPerception#support(Modality)`, used by `BinaryPerception` for documents a tool reads) is answered by the provider serving the model first: with `convert`, every model of that provider is given the PDF, whatever the catalog says about its input. With `file` - or for a model no provider or several disagreeing providers expose - the catalog decides.
+
+```xml
+<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
+	name="anthropic-gateway"
+	base-url="https://gateway.example.com"
+	models="claude-opus-5-5"
+	pdf-input="convert"
+	pdf-max-pages="40"
+>
+	<api-key name="tl_anthropic_gateway_api_key"/>
+</provider>
+```
 
 ## Model references
 

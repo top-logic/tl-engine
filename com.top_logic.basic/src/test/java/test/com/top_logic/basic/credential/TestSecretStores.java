@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -107,7 +108,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		_savedOverrides = new LinkedHashMap<>(global.getOverrides());
 
 		// The test configuration delivers the passwords of the test databases through a chain
-		// with defaults; the tests start from the environment store the engine configures.
+		// with defaults; the tests start from the plain environment store.
 		global.setStore(TypedConfiguration.createConfigItemForImplementationClass(EnvironmentSecretStore.class));
 		global.getOverrides().clear();
 		restartService();
@@ -402,7 +403,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 
 		SecretStoreService.Config engineOnly =
 			serviceConfig(Collections.singletonList(FileManager.getInstance().getData(ENGINE_CONFIG)));
-		assertTrue("Engine store: " + engineOnly.getStore(), engineOnly.getStore() instanceof EnvironmentSecretStore.Config);
+		assertStores(engineOnly, EnvironmentSecretStore.Config.class, DirectorySecretStore.Config.class);
 
 		BinaryContent base = fragment("base.config.xml",
 			"<store class='" + EnvironmentSecretStore.class.getName() + "'/>"
@@ -428,6 +429,34 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		assertEquals("from-directory", named(SECRET).getSecret());
 		assertEquals("from-base", named("base_secret").getSecret());
 		assertEquals("from-overlay", named("overlay_secret").getSecret());
+	}
+
+	/**
+	 * A {@link ChainSecretStore} of an installation is appended to the chain of the engine, with
+	 * <code>config:override</code> it replaces that chain.
+	 */
+	public void testOverlayChain() throws ConfigurationException, IOException {
+		BinaryContent engine = FileManager.getInstance().getData(ENGINE_CONFIG);
+		String stores = "<stores><" + DirectorySecretStore.Config.TAG_NAME + " directory='" + _dir + "'/><"
+			+ EnvironmentSecretStore.Config.TAG_NAME + "/></stores></store>";
+		String store = "<store class='" + ChainSecretStore.class.getName() + "'";
+
+		assertStores(serviceConfig(Arrays.asList(engine, fragment("append.config.xml", store + ">" + stores))),
+			EnvironmentSecretStore.Config.class, DirectorySecretStore.Config.class,
+			DirectorySecretStore.Config.class, EnvironmentSecretStore.Config.class);
+		assertStores(
+			serviceConfig(
+				Arrays.asList(engine, fragment("replace.config.xml", store + " config:override='true'>" + stores))),
+			DirectorySecretStore.Config.class, EnvironmentSecretStore.Config.class);
+	}
+
+	private static void assertStores(SecretStoreService.Config config, Class<?>... expected) {
+		List<PolymorphicConfiguration<? extends SecretStore>> stores =
+			((ChainSecretStore.Config) config.getStore()).getStores();
+		assertEquals(expected.length, stores.size());
+		for (int n = 0; n < expected.length; n++) {
+			assertTrue("Store " + n + ": " + stores.get(n), expected[n].isInstance(stores.get(n)));
+		}
 	}
 
 	/**

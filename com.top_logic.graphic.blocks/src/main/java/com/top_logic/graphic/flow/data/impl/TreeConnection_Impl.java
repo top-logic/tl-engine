@@ -11,9 +11,9 @@ public class TreeConnection_Impl extends com.top_logic.graphic.flow.data.impl.Wi
 
 	private com.top_logic.graphic.flow.data.TreeConnector _child = null;
 
-	private String _strokeStyle = "black";
+	private String _strokeStyle = null;
 
-	private Double _thickness = 1.0;
+	private Double _thickness = null;
 
 	private final java.util.List<Double> _dashes = new de.haumacher.msgbuf.util.ReferenceList<Double>() {
 		@Override

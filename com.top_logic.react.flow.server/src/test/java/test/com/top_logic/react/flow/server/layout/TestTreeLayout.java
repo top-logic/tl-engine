@@ -161,7 +161,7 @@ public class TestTreeLayout extends TestCase {
 					</g>
 					<g>
 						<path
-							d="M 100.0,12.0 H 80.0 V 12.0 H 60.0"
+							d="M 80.0,12.0 H 100.0"
 							fill="none"
 							stroke="#000000"
 							stroke-width="1.0"
@@ -169,7 +169,7 @@ public class TestTreeLayout extends TestCase {
 					</g>
 					<g>
 						<path
-							d="M 100.0,56.0 H 80.0 V 12.0 H 60.0"
+							d="M 80.0,56.0 H 100.0"
 							fill="none"
 							stroke="#000000"
 							stroke-width="1.0"
@@ -177,7 +177,7 @@ public class TestTreeLayout extends TestCase {
 					</g>
 					<g>
 						<path
-							d="M 100.0,100.0 H 80.0 V 12.0 H 60.0"
+							d="M 60.0,12.0 H 80.0 V 100.0 H 100.0"
 							fill="none"
 							stroke="#000000"
 							stroke-width="1.0"
@@ -576,8 +576,8 @@ public class TestTreeLayout extends TestCase {
 		Matcher paths = Pattern.compile("d=\"([^\"]+)\"").matcher(svg);
 		while (paths.find()) {
 			String d = paths.group(1);
-			if (d.contains("L")) {
-				// Node border outline in group-local coordinates.
+			if (d.contains("L") || d.contains("l")) {
+				// Node border outline in group-local coordinates or outline of a symbol.
 				continue;
 			}
 			String[] tokens = d.trim().split("[ ,]+");
@@ -2109,6 +2109,465 @@ public class TestTreeLayout extends TestCase {
 	}
 
 	/**
+	 * In a sub-grid, each connection leaves the parent and enters the child at its own position with
+	 * its own symbols. The buses reach to all of these lines.
+	 */
+	public void testSubGridConnectorsPerConnection() throws IOException {
+		ConnectorSymbol[] symbols = ConnectorSymbol.values();
+		double[] positions = { 0, 1, 0.25, 0.5, 0.75 };
+		for (boolean rowWise : new boolean[] { false, true }) {
+			for (boolean compact : new boolean[] { false, true }) {
+				for (double childPosition : new double[] { 0, 0.5, 1 }) {
+					String name = "grid-" + (rowWise ? "rowwise" : "columnwise") + (compact ? "-compact" : "")
+						+ "-connectors-" + childPosition;
+					DirectionTree result = assertDecorationSpace(name, tree -> {
+						tree._tree.setCompact(compact).setChildSplitThreshold(2).setRowWise(rowWise)
+							.setBridgeGapY(20);
+						tree.add("R", null, 60, 80);
+						tree.add("N", "R", 60, 80);
+						for (int n = 0; n < 5; n++) {
+							for (String parent : new String[] { "R", "N" }) {
+								TreeConnection connection = tree.add(parent + n, parent, 40, 40 + 20 * (n % 3));
+								connection.getParent().setConnectPosition(positions[n])
+									.setSymbol(symbols[(n + 1) % symbols.length]);
+								connection.getChild().setConnectPosition(childPosition)
+									.setSymbol(symbols[(n + 2) % symbols.length]);
+								if (n % 2 == 0) {
+									connection.addDecoration(tree.decoration(30, 15));
+								}
+							}
+						}
+					});
+					// The space between the parent and its primary bus, in which the symbols are drawn.
+					TreeRenderInfo info = (TreeRenderInfo) result._tree.getRenderInfo();
+					int grids = 0;
+					for (TreeNode node : info.getNodes()) {
+						TreeRenderInfo.GridInfo grid = info.getGridInfo(node);
+						if (grid != null) {
+							grids++;
+							double space = grid.getBusX()[0] - node.getX() - node.getWidth();
+							assertTrue(name + ": " + space, space >= result._tree.getGapX() / 2 - 0.01);
+						}
+					}
+					assertEquals(2, grids);
+				}
+			}
+		}
+	}
+
+	/**
+	 * The symbol at the parent end is drawn for each connection of a different look, also in a
+	 * sub-grid.
+	 */
+	public void testSubGridParentSymbols() throws IOException {
+		for (boolean rowWise : new boolean[] { false, true }) {
+			for (int threshold : new int[] { 0, 2 }) {
+				DirectionTree tree = DirectionTree.create(t -> {
+					t._tree.setChildSplitThreshold(threshold).setRowWise(rowWise);
+					t.add("R", null);
+					for (int n = 0; n < 4; n++) {
+						TreeConnection connection = t.add("A" + n, "R");
+						connection.setStrokeStyle("#00000" + n);
+						connection.getParent().setSymbol(ConnectorSymbol.FILLED_DIAMOND);
+					}
+				}, DiagramDirection.LTR, null);
+				String svg = writeToFile(diagram(tree._tree), "./target/TestTreeLayout-grid-parent-symbols.svg");
+				assertEquals("Symbols with threshold " + threshold, 4, symbolCount(svg));
+			}
+		}
+	}
+
+	/**
+	 * Connections of the same look draw the sections and the symbol they share only once, in each
+	 * kind of sub-grid.
+	 */
+	public void testSharedSectionsDrawnOnce() throws IOException {
+		for (DiagramDirection direction : DiagramDirection.values()) {
+			for (boolean rowWise : new boolean[] { false, true }) {
+				for (int threshold : new int[] { 0, 2 }) {
+					DirectionTree tree = DirectionTree.create(t -> {
+						t._tree.setChildSplitThreshold(threshold).setRowWise(rowWise);
+						t.add("R", null);
+						for (int n = 0; n < 6; n++) {
+							t.add("A" + n, "R").getParent().setSymbol(ConnectorSymbol.FILLED_DIAMOND);
+						}
+						// Own sections beside those of the root.
+						t.add("B", "A0");
+						t.add("C", "A0");
+					}, direction, direction);
+					String svg = writeToFile(diagram(tree._tree), "./target/TestTreeLayout-shared-sections.svg");
+					String message = direction + ", threshold " + threshold + ", row-wise " + rowWise;
+					assertEquals(message, 1, symbolCount(svg));
+					assertNoSectionTwice(message, lineSegments(svg));
+
+					TreeConnection connection = tree._tree.getConnections().get(0);
+					double[] dir = physicalDirection(direction);
+					double inset = ConnectorSymbolRenderer.inset(ConnectorSymbol.FILLED_DIAMOND, 0.5);
+					double startX = connection.getParent().getX() + dir[0] * inset;
+					double startY = connection.getParent().getY() + dir[1] * inset;
+					int stubs = 0;
+					for (double[] segment : lineSegments(svg)) {
+						if (Math.abs(segment[0] - startX) < 0.01 && Math.abs(segment[1] - startY) < 0.01) {
+							stubs++;
+						}
+					}
+					assertEquals(message, 1, stubs);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Connections whose lines leave the parent at different positions share only a part of the bus.
+	 */
+	public void testSharedBusWithSeparateStubs() throws IOException {
+		DirectionTreeBuilder builder = tree -> {
+			tree.add("R", null, 40, 100);
+			for (int n = 0; n < 5; n++) {
+				tree.add("A" + n, "R", 40, 60).getParent()
+					.setConnectPosition(new double[] { 0.1, 0.9, 0.5, 0.1, 0.5 }[n]);
+			}
+		};
+		assertDecorationSpace("shared-bus", builder);
+
+		DirectionTree tree = DirectionTree.create(builder, DiagramDirection.LTR, null);
+		assertNoSectionTwice("Separate stubs", lineSegments(
+			writeToFile(diagram(tree._tree), "./target/TestTreeLayout-shared-bus.svg")));
+	}
+
+	/**
+	 * A connection of a different look draws its whole line and its symbol, the last connection lies
+	 * on top.
+	 */
+	public void testSharedSectionsOfDifferentLooks() throws IOException {
+		DirectionTree tree = DirectionTree.create(t -> {
+			t.add("R", null, 40, 20);
+			t.add("A", "R", 40, 20);
+			t.add("B", "R", 40, 20).setStrokeStyle("red");
+			t.add("C", "R", 40, 20).setThickness(3.0);
+			t.add("D", "R", 40, 20).setStrokeStyle("red");
+			t.add("E", "R", 40, 20);
+			t._tree.getConnections().forEach(c -> c.getParent().setSymbol(ConnectorSymbol.FILLED_DIAMOND));
+		}, DiagramDirection.LTR, null);
+		String svg = writeToFile(diagram(tree._tree), "./target/TestTreeLayout-shared-looks.svg");
+		assertEquals("One symbol for each look.", 3, symbolCount(svg));
+
+		List<String> stubs = new ArrayList<>();
+		Matcher paths = Pattern.compile("<path\\b[^>]*>").matcher(svg);
+		while (paths.find()) {
+			String path = paths.group();
+			for (double[] segment : path.contains(" z\"") ? new ArrayList<double[]>() : lineSegments(path)) {
+				if (segment[1] == segment[3] && Math.min(segment[0], segment[2]) < 60 - 1) {
+					stubs.add((path.contains("\"#FF0000\"") ? "red" : "black") + (path.contains("stroke-width=\"3") ? " thick" : ""));
+				}
+			}
+		}
+		assertEquals(Arrays.asList("black thick", "red", "black"), stubs);
+	}
+
+	/**
+	 * Connections of the same look share their line also if they have different symbols at the
+	 * parent. The part covered by one of the symbols is drawn by the connection without it.
+	 */
+	public void testSharedSectionsOfDifferentSymbols() throws IOException {
+		for (boolean symbolLast : new boolean[] { false, true }) {
+			DirectionTreeBuilder builder = tree -> {
+				tree.add("R", null, 40, 20);
+				tree.add("A", "R", 40, 20).getParent()
+					.setSymbol(symbolLast ? ConnectorSymbol.NONE : ConnectorSymbol.DIAMOND);
+				tree.add("B", "R", 40, 20).getParent()
+					.setSymbol(symbolLast ? ConnectorSymbol.DIAMOND : ConnectorSymbol.NONE);
+			};
+			if (symbolLast) {
+				assertDecorationSpace("shared-symbols", builder);
+			}
+			DirectionTree result = DirectionTree.create(builder, DiagramDirection.LTR, null);
+			String svg = writeToFile(diagram(result._tree), "./target/TestTreeLayout-shared-symbols.svg");
+			assertEquals(1, symbolCount(svg));
+			assertNoSectionTwice("Different symbols", lineSegments(svg));
+		}
+	}
+
+	/**
+	 * The dashes of a branch continue the pattern of the section shared with other connections: they
+	 * are counted from the parent.
+	 */
+	public void testSharedSectionsDashed() throws IOException {
+		DirectionTree tree = DirectionTree.create(t -> {
+			t._tree.setGapX(40);
+			t.add("R", null, 40, 20);
+			for (String child : new String[] { "A", "B", "C", "D" }) {
+				t.add(child, "R", 40, 20).setDashes(Arrays.asList(7.0, 4.0));
+			}
+		}, DiagramDirection.LTR, null);
+		String svg = writeToFile(diagram(tree._tree), "./target/TestTreeLayout-shared-dashes.svg");
+		assertNoSectionTwice("Dashed", lineSegments(svg));
+
+		double parentY = tree.position("R")[1] + 10;
+		int lines = 0;
+		Matcher paths = Pattern.compile("<path\\b[^>]*>").matcher(svg);
+		while (paths.find()) {
+			String path = paths.group();
+			Matcher offset = Pattern.compile("stroke-dashoffset=\"([^\"]+)\"").matcher(path);
+			if (!offset.find()) {
+				continue;
+			}
+			double[] start = lineSegments(path).get(0);
+			assertEquals("Offset of " + path, start[0] - 40 + Math.abs(start[1] - parentY),
+				Double.parseDouble(offset.group(1)), 0.01);
+			lines++;
+		}
+		assertEquals(4, lines);
+	}
+
+	/**
+	 * Drawing the elements that depend on a changed connection again results in the same lines as
+	 * drawing the whole tree.
+	 */
+	public void testSharedSectionsAfterChange() throws IOException {
+		for (int changed = 0; changed < 3; changed++) {
+			DirectionTree tree = DirectionTree.create(t -> {
+				t.add("R", null);
+				t.add("A", "R");
+				t.add("B", "R");
+				t.add("C", "R");
+				t.add("A1", "A");
+			}, DiagramDirection.LTR, null);
+			diagram(tree._tree).layout(new TestingRenderContext());
+			List<TreeConnection> connections = tree._tree.getConnections();
+			List<String> before = drawn(connections);
+
+			TreeConnection connection = connections.get(changed);
+			connection.setStrokeStyle("red");
+			List<String> after = drawn(connections);
+			assertEquals(connections.subList(0, 3), connection.drawnTogether());
+			for (int n = 0; n < connections.size(); n++) {
+				if (!before.get(n).equals(after.get(n))) {
+					assertTrue(connection.drawnTogether().contains(connections.get(n)));
+				}
+			}
+			assertTrue("A line is left out only in favor of one of the same look.",
+				changed != 2 || !before.get(1).equals(after.get(1)));
+		}
+	}
+
+	private static List<String> drawn(List<TreeConnection> connections) throws IOException {
+		List<String> result = new ArrayList<>();
+		for (TreeConnection connection : connections) {
+			TagWriter out = new TagWriter();
+			connection.draw(new SvgTagWriter(out));
+			result.add(out.toString());
+		}
+		return result;
+	}
+
+	private static int symbolCount(String svg) {
+		// Only the outline of a symbol is a closed path.
+		return svg.split(" z\"", -1).length - 1;
+	}
+
+	/**
+	 * Asserts that no two of the given segments run over each other.
+	 */
+	private static void assertNoSectionTwice(String message, List<double[]> segments) {
+		for (int i = 0; i < segments.size(); i++) {
+			double[] a = segments.get(i);
+			for (double[] b : segments.subList(i + 1, segments.size())) {
+				for (int main = 0; main < 2; main++) {
+					int cross = 1 - main;
+					boolean collinear = a[cross] == a[cross + 2] && b[cross] == b[cross + 2] && a[cross] == b[cross];
+					double overlap = Math.min(Math.max(a[main], a[main + 2]), Math.max(b[main], b[main + 2]))
+						- Math.max(Math.min(a[main], a[main + 2]), Math.min(b[main], b[main + 2]));
+					assertFalse(message + ": " + Arrays.toString(a) + " and " + Arrays.toString(b),
+						collinear && overlap > 0.01);
+				}
+			}
+		}
+	}
+
+	/**
+	 * The shared bus of a sub-grid starts and ends at the outermost lines into the children, also if
+	 * they do not enter the children in the middle.
+	 */
+	public void testSubGridBusReachesOuterChildren() throws IOException {
+		for (double position : new double[] { 0, 1 }) {
+			// The lines leave the root in its middle, beside the first child.
+			double primaryTop = Math.min(20, position * 40);
+
+			DirectionTree rows = assertSubGridBus(true, position);
+			TreeRenderInfo info = (TreeRenderInfo) rows._tree.getRenderInfo();
+			TreeNode root = info.getRoots().get(0);
+			assertEquals(primaryTop, info.getGridBusTop(root, 0), 0.01);
+			assertEquals(rows.position("C")[1] + position * 40, info.getGridBusBottom(root, 0), 0.01);
+
+			DirectionTree columns = assertSubGridBus(false, position);
+			info = (TreeRenderInfo) columns._tree.getRenderInfo();
+			root = info.getRoots().get(0);
+			for (int column = 0; column < 2; column++) {
+				assertEquals(column == 0 ? primaryTop : position * 40, info.getGridBusTop(root, column), 0.01);
+				assertEquals(info.getGridInfo(root).getBridgeY(), info.getGridBusBottom(root, column), 0.01);
+			}
+		}
+	}
+
+	/** Root with three children in a sub-grid, entered at the given position. */
+	private DirectionTree assertSubGridBus(boolean rowWise, double position) throws IOException {
+		return assertDecorationSpace("grid-bus-" + (rowWise ? "rowwise-" : "columnwise-") + position, tree -> {
+			tree._tree.setChildSplitThreshold(2).setRowWise(rowWise).setBridgeGapY(20);
+			tree.add("R", null, 40, 40);
+			for (String child : new String[] { "A", "B", "C" }) {
+				tree.add(child, "R", 40, 40).getChild().setConnectPosition(position);
+			}
+		});
+	}
+
+	/**
+	 * The bus of a sub-grid in a column further out ends at a line leaving its parent below all
+	 * children. The following subtree is placed below the bus.
+	 */
+	public void testSubtreeBelowNestedGridBus() throws IOException {
+		for (boolean decorated : new boolean[] { false, true }) {
+			assertDecorationSpace("grid-rowwise-nested-bus" + (decorated ? "-decorated" : ""), tree -> {
+				tree._tree.setChildSplitThreshold(2).setRowWise(true).setParentAlign(1).setSibblingGapY(10);
+				tree.add("R", null, 60, 24);
+				tree.add("A", "R", 40, 100).setColumnOffset(1);
+				tree.add("B", "R", 40, 24);
+				tree.add("C", "R", 40, 24);
+				for (int i = 1; i <= 3; i++) {
+					tree.add("A" + i, "A", 40, 10).getParent().setConnectPosition(1);
+				}
+				TreeConnection toB1 = tree.add("B1", "B", 200, 24);
+				if (decorated) {
+					toB1.addDecoration(tree.decoration(150, 40));
+				}
+			});
+		}
+	}
+
+	/**
+	 * The line from a node in a row-wise sub-grid to its own subtree passes below a high node in a
+	 * sub-column further out, which stands in the row before.
+	 */
+	public void testSubGridLinePassesNodeBefore() throws IOException {
+		DirectionTree result = assertDecorationSpace("line-grid-rowwise", tree -> {
+			tree._tree.setChildSplitThreshold(2).setRowWise(true).setSibblingGapY(10);
+			tree.add("R", null, 60, 24);
+			tree.add("A", "R", 40, 20);
+			tree.add("B", "R", 40, 200);
+			tree.add("C", "R", 40, 20);
+			tree.add("C1", "C", 40, 20);
+		});
+		assertPosition(result, "B", 180, 2);
+		assertEquals("Line from C to C1", 2 + 200 + 10, result.position("C")[1] + 10, 0.01);
+	}
+
+	/**
+	 * A node in a row-wise sub-grid whose line to its own subtree passes free space keeps its
+	 * position.
+	 */
+	public void testSubGridLineInFreeSpace() throws IOException {
+		DirectionTreeBuilder leafs = tree -> {
+			tree._tree.setChildSplitThreshold(2).setRowWise(true).setSibblingGapY(10);
+			tree.add("R", null, 60, 24);
+			tree.add("A", "R", 40, 200);
+			tree.add("B", "R", 40, 20);
+			tree.add("C", "R", 40, 20);
+		};
+		double[] expected = assertDecorationSpace("line-grid-rowwise-leafs", leafs).position("C");
+		DirectionTree result = assertDecorationSpace("line-grid-rowwise-free", tree -> {
+			leafs.build(tree);
+			tree.add("C1", "C", 40, 20);
+		});
+		assertPosition(result, "C", expected[0], expected[1]);
+	}
+
+	/**
+	 * The bus of a sub-grid in a column further out lies beside the columns of the sub-grid of
+	 * another node. It starts below the nodes there.
+	 */
+	public void testNestedGridBusPassesNodesBefore() throws IOException {
+		assertDecorationSpace("line-grid-nested-bus", tree -> {
+			tree._tree.setChildSplitThreshold(2).setRowWise(true).setSibblingGapY(10);
+			tree.add("R", null, 60, 24);
+			tree.add("A", "R", 40, 20);
+			tree.add("B", "R", 40, 20);
+			tree.add("C", "R", 40, 20).setColumnOffset(1);
+			tree.add("A1", "A", 20, 20);
+			tree.add("A2", "A", 100, 200);
+			tree.add("A3", "A", 20, 20);
+			for (int n = 1; n <= 3; n++) {
+				tree.add("C" + n, "C", 40, 20);
+			}
+		});
+	}
+
+	/**
+	 * The columns of two roots are not aligned. The lines of the first one do not run through a
+	 * node of the second one, and the other way round.
+	 */
+	public void testLinesBesideForeignRoot() throws IOException {
+		DirectionTree result = assertDecorationSpace("line-roots", tree -> {
+			tree._tree.setCompact(true).setSibblingGapY(5).setSubtreeGapY(5);
+			tree.add("R", null, 60, 20);
+			tree.add("S", null, 45, 20);
+			tree.add("A", "R", 40, 20);
+			tree.add("B", "R", 40, 60);
+			tree.add("C", "S", 10, 60);
+		});
+		// The line into B ends at its middle, C starts below it.
+		assertPosition(result, "B", 100, 25);
+		assertPosition(result, "C", 85, 55 + 5);
+
+		assertDecorationSpace("line-roots-reverse", tree -> {
+			tree._tree.setCompact(true).setSibblingGapY(5).setSubtreeGapY(5);
+			tree.add("S", null, 45, 20);
+			tree.add("R", null, 60, 20);
+			tree.add("C", "S", 10, 60);
+			tree.add("A", "R", 40, 20);
+			tree.add("B", "R", 40, 60);
+		});
+	}
+
+	/**
+	 * The interior of a sub-grid is not aligned with the columns of a sibling's subtree. The lines
+	 * of the sibling's subtree do not run through a node of the sub-grid.
+	 */
+	public void testLinesBesideForeignSubGrid() throws IOException {
+		DirectionTree result = assertDecorationSpace("line-foreign-grid", tree -> {
+			tree._tree.setCompact(true).setChildSplitThreshold(2).setRowWise(true)
+				.setSibblingGapY(5).setSubtreeGapY(5);
+			tree.add("R", null, 40, 20);
+			tree.add("G", "R", 40, 20);
+			tree.add("L", "R", 40, 20);
+			tree.add("G1", "G", 25, 20);
+			tree.add("G2", "G", 10, 200);
+			tree.add("G3", "G", 25, 20);
+			tree.add("L1", "L", 40, 20);
+			tree.add("L1a", "L1", 40, 20);
+		});
+		assertEquals("Line into L1a", result.position("G2")[1] + 200 + 5, result.position("L1a")[1] + 10, 0.01);
+	}
+
+	/**
+	 * Sizes with rounding errors: a node that ends where the next column starts does not count as
+	 * lying below the node there.
+	 */
+	public void testCompactTouchingColumns() {
+		for (int n = 1; n <= 100; n++) {
+			double width = 0.1 * n;
+			DirectionTree tree = DirectionTree.create(t -> {
+				t._tree.setCompact(true).setGapX(4.4).setSibblingGapY(1).setSubtreeGapY(1);
+				t.add("R", null, width, 2);
+				t.add("A", "R", 4, 20);
+				t.add("S", null, width + 4.4, 2);
+			}, DiagramDirection.LTR, DiagramDirection.LTR);
+			diagram(tree._tree).layout(new TestingRenderContext());
+			assertEquals("Y of S with width " + width, tree.position("R")[1] + 2 + 1, tree.position("S")[1], 0.01);
+		}
+	}
+
+
+	/**
 	 * The bus of a sub-grid in a column further out passes the decorations of the subtrees before.
 	 */
 	public void testDecorationsBesideNestedGridBus() throws IOException {
@@ -2175,6 +2634,76 @@ public class TestTreeLayout extends TestCase {
 			tree.add("Q1", "Q", 50, 20);
 			tree.add("Q1a", "Q1", 100, 20);
 		});
+	}
+
+	/**
+	 * A sub-grid keeps the distances between its nodes, when the subtree of a sibling further out
+	 * widens the columns. A node that fits between two columns of the sub-grid only before that is
+	 * placed below the node it would cover.
+	 */
+	public void testSubGridBesideWidenedColumns() throws IOException {
+		DirectionTree narrow = assertWidenedSubGrid("narrow", false, true, 0);
+		assertEquals("L1 lies between the columns of G1 and G2.", 120, narrow.position("L1")[1], 0.01);
+
+		DirectionTree wide = assertWidenedSubGrid("wide", true, true, 0);
+		assertPosition(wide, "G2", 300, 0);
+		// Gap below the lower edge of G2 (200).
+		assertPosition(wide, "L1", 340, 205);
+
+		// The decoration of L1 is kept off G2 as well.
+		DirectionTree decorated = assertWidenedSubGrid("decorated", true, true, 30);
+		assertPosition(decorated, "L1", 340, 205 + 30 - 10);
+
+		// The same without a column offset: M lies in the column of G1 and G3.
+		DirectionTree narrowLinear = assertWidenedSubGrid("linear-narrow", false, false, 0);
+		assertEquals("Below G3.", narrowLinear.position("G3")[1] + 25, narrowLinear.position("L1")[1], 0.01);
+		assertTrue("Beside G2.", narrowLinear.position("L1")[1] < 200);
+		DirectionTree wideLinear = assertWidenedSubGrid("linear-wide", true, false, 0);
+		assertPosition(wideLinear, "G2", 300, 0);
+		assertPosition(wideLinear, "L1", 340, 205);
+	}
+
+	/**
+	 * Asserts the spacing of a tree with a subtree {@code L} beside the sub-grid of {@code G}.
+	 *
+	 * @param widened
+	 *        Whether the subtree of {@code Q} widens the columns of the subtree of {@code P}.
+	 * @param columnOffset
+	 *        Whether {@code L1} is moved out of the column of {@code G1} by a column offset
+	 *        instead of a node {@code M} between {@code L} and {@code L1}.
+	 * @param decorationHeight
+	 *        Height of the decoration of {@code L1}, 0 for none.
+	 */
+	private DirectionTree assertWidenedSubGrid(String name, boolean widened, boolean columnOffset,
+			double decorationHeight) throws IOException {
+		DirectionTree result = assertDecorationSpace("widened-grid-" + name, tree -> {
+			tree._tree.setCompact(true).setChildSplitThreshold(2).setRowWise(true)
+				.setSibblingGapY(5).setSubtreeGapY(5);
+			tree.add("R", null, 40, 20);
+			tree.add("P", "R", 40, 20);
+			tree.add("G", "P", 40, 20);
+			tree.add("G1", "G", 20, 20);
+			tree.add("G2", "G", 60, 200);
+			tree.add("G3", "G", 20, 20);
+			tree.add("L", "P", 40, 20);
+			TreeConnection toL1;
+			if (columnOffset) {
+				toL1 = tree.add("L1", "L", 10, 20).setColumnOffset(1);
+			} else {
+				tree.add("M", "L", 5, 20);
+				toL1 = tree.add("L1", "M", 10, 20);
+			}
+			if (decorationHeight > 0) {
+				toL1.addDecoration(tree.decoration(20, decorationHeight));
+			}
+			if (widened) {
+				tree.add("Q", "R", 40, 20);
+				tree.add("Q1", "Q", 40, 20);
+				tree.add("Q2", "Q1", 60, 20);
+			}
+		});
+		assertGaps(result._tree, 5, 5);
+		return result;
 	}
 
 	/**
@@ -2464,7 +2993,7 @@ public class TestTreeLayout extends TestCase {
 	 * layout from left to right of the same logical tree, mapped to the direction.</li>
 	 * <li>(b) No two nodes overlap, no line crosses a node except at the node's anchor.</li>
 	 * <li>(c) Each connection starts and ends on the anchor edge that points to the child or
-	 * parent, respectively.</li>
+	 * parent, respectively, and the lines drawn connect both ends.</li>
 	 * <li>(d) Without a direction and with {@link DiagramDirection#LTR} the drawing is the same.</li>
 	 * </ul>
 	 *
@@ -2559,6 +3088,9 @@ public class TestTreeLayout extends TestCase {
 					childPoint[0] - dir[0] * childInset, childPoint[1] - dir[1] * childInset);
 				assertLineEnd(connectionName + " parent line end", segments, dir,
 					parentPoint[0] + dir[0] * parentInset, parentPoint[1] + dir[1] * parentInset);
+				assertConnected(connectionName, segments,
+					new double[] { parentPoint[0] + dir[0] * parentInset, parentPoint[1] + dir[1] * parentInset },
+					new double[] { childPoint[0] - dir[0] * childInset, childPoint[1] - dir[1] * childInset });
 			}
 		}
 	}
@@ -2610,6 +3142,40 @@ public class TestTreeLayout extends TestCase {
 			return new double[] { sx > 0 ? anchor[2] : anchor[0], anchor[1] + position * (anchor[3] - anchor[1]) };
 		}
 		return new double[] { anchor[0] + position * (anchor[2] - anchor[0]), sy > 0 ? anchor[3] : anchor[1] };
+	}
+
+	/**
+	 * Asserts that the two points are connected by the given line segments.
+	 */
+	private static void assertConnected(String message, List<double[]> segments, double[] from, double[] to) {
+		List<double[]> reached = new ArrayList<>();
+		reached.add(new double[] { from[0], from[1], from[0], from[1] });
+		List<double[]> open = new ArrayList<>(segments);
+		for (int n = 0; n < reached.size(); n++) {
+			double[] current = reached.get(n);
+			for (double[] segment : segments) {
+				if (open.contains(segment) && meets(current, segment)) {
+					open.remove(segment);
+					reached.add(segment);
+				}
+			}
+		}
+		double[] target = { to[0], to[1], to[0], to[1] };
+		for (double[] segment : reached) {
+			if (meets(segment, target)) {
+				return;
+			}
+		}
+		fail(message + ": No line from " + Arrays.toString(from) + " to " + Arrays.toString(to) + ".");
+	}
+
+	/** Whether two horizontal or vertical line segments have a common point. */
+	private static boolean meets(double[] s1, double[] s2) {
+		double tolerance = 0.01;
+		return Math.min(s1[0], s1[2]) <= Math.max(s2[0], s2[2]) + tolerance
+			&& Math.min(s2[0], s2[2]) <= Math.max(s1[0], s1[2]) + tolerance
+			&& Math.min(s1[1], s1[3]) <= Math.max(s2[1], s2[3]) + tolerance
+			&& Math.min(s2[1], s2[3]) <= Math.max(s1[1], s1[3]) + tolerance;
 	}
 
 	/**

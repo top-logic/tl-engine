@@ -111,7 +111,7 @@ A PDF attached to a chat message or returned by a tool (`PdfContent`) reaches th
 | `file` | the PDF itself, as a document of the request |
 | `convert` | the PDF page by page as text and images, for a server that takes only text and images |
 
-Without the attribute, the API of the provider decides (`LLMProviderConfig#pdfInput()`): the providers speaking the Chat Completions API (`LocalProviderConfig`, `OpenAICompatibleProviderConfig`, `AzureOpenAIProviderConfig`, `MistralProviderConfig`, and `XAIProviderConfig` with the Chat Completions `protocol`) convert, all others send the file. `pdf-max-pages` (default 20) limits the pages of one PDF that are converted.
+Without the attribute, the API of the provider decides (`LLMProviderConfig#pdfInput()`): the providers speaking the Chat Completions API (`LocalProviderConfig`, `OpenAICompatibleProviderConfig`, `AzureOpenAIProviderConfig`, `MistralProviderConfig`, and `XAIProviderConfig` with the Chat Completions `protocol`) convert, all others send the file. The shipped providers take the attribute from the variable `tl_<provider>_pdf_input` (`tl_anthropic_pdf_input`, `tl_openai_pdf_input`, `tl_mistral_pdf_input`, `tl_xai_pdf_input`), so `tl_anthropic_pdf_input=convert` switches the conversion on without a configuration of the application. `pdf-max-pages` (default 20) limits the pages of one PDF that are converted.
 
 With `convert`, the model receives for each page (`PdfPages`):
 

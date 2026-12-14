@@ -175,7 +175,7 @@ The model datatype `tl.admin:EncryptionFormat` of the former encryption dialogs 
 
 ## Named secrets and the secret store
 
-An element without `class` attribute (`<api-key name="tl_openai_api_key"/>`) is a `NamedSecretSource`: it names the secret, and the secret store service of the installation (`SecretStoreService`) delivers it. The engine configures the environment store, which reads the system property or environment variable of that name - the same variable an element without `class` read before. A configuration using the short form therefore keeps working unchanged.
+An element without `class` attribute (`<api-key name="tl_openai_api_key"/>`) is a `NamedSecretSource`: it names the secret, and the secret store service of the installation (`SecretStoreService`) delivers it. The engine configures a store that first reads the system property or environment variable of that name - the same variable an element without `class` read before. A configuration using the short form therefore keeps working unchanged.
 
 What changes:
 
@@ -358,7 +358,7 @@ Secrets that are not set are left out where the consumer can do without them:
 
 ### Development secrets of an application
 
-The engine ships no secrets, neither for a production nor for a development deployment. A local development deployment lists `devel-secrets.xml` in the `metaConf.txt` of `deploy/local`, after `devel-h2.xml`; its configuration in `com.top_logic.basic` reads a secret from a variable, otherwise from the file named like the secret in `~/.top-logic/secrets` (see [secret stores](doc:credentials/secret-stores#development-secrets)). The password `h2_passwd` of the development database `./tmp/h2` is one of them, see [the development database](#the-development-database). All applications of the engine and every application created by the archetype list it.
+The engine ships no secrets, neither for a production nor for a development deployment. A local development deployment lists `devel-secrets.xml` in the `metaConf.txt` of `deploy/local`, after `devel-h2.xml`; a secret is then read from a variable, otherwise from the file named like the secret in `~/.top-logic/secrets` (see [secret stores](doc:credentials/secret-stores#development-secrets)). The password `h2_passwd` of the development database `./tmp/h2` is one of them, see [the development database](#the-development-database). All applications of the engine and every application created by the archetype list it.
 
 An application created before this version adds the line to its `deploy/local/webapp/WEB-INF/conf/metaConf.txt`; without it, its local deployment reads `h2_passwd` and all other secrets from the environment only. A developer keeps own keys formerly given as variables - e.g. `translation_api_key` for DeepL - in `~/.top-logic/secrets` or still as variables. The test configuration of the engine (`testingConnectionPool.config.xml`) holds the passwords of the test databases in a store of the tests.
 

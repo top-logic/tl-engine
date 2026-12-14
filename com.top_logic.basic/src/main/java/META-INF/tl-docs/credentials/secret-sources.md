@@ -33,7 +33,7 @@ Reads one variable on each use, regardless of the secret store of the installati
 <api-key class="com.top_logic.basic.credential.EnvironmentSecretSource" name="TL_SPECIAL_KEY"/>
 ```
 
-With the default environment store, `<api-key name="TL_SPECIAL_KEY"/>` reads the same variable; the explicit form keeps reading it when the installation configures another store. Inside a list of secret sources (rare), the tag name is `env-secret`.
+With the default store, `<api-key name="TL_SPECIAL_KEY"/>` reads the same variable; the explicit form keeps reading it when the installation configures another store. Inside a list of secret sources (rare), the tag name is `env-secret`.
 
 ## FileSecretSource
 

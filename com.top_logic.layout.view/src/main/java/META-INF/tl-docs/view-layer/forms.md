@@ -51,6 +51,18 @@ order it computes (unless the `<value-input>` states an `option-order` of its ow
 (by label unless it is `false`), the instances of a class and the values of an option provider
 configured at the control by label.
 
+The values chosen in a multi-valued field are displayed in an order of their own,
+`FieldSpec.getValueOrder()`, in edit and in view mode: a field whose attribute is `ordered` keeps the
+order the user gave the values. Otherwise an order the source of the options explicitly states
+(`order="by-label"`, `option-order="by-label"`, `alphabetic-order="true"`, see
+`Generator#getStatedOrder()`) applies to the values, too. Without one - also where the options of an
+`options-by-expression` are sorted by label only because `alphabetic-order` is not set - the values
+decide
+(`ValueOrder`): classifiers stand in the order of their enumeration (sorted by label for one annotated
+`<unordered-enum/>`), objects are sorted by their labels. Only the display is sorted, the stored value
+keeps its order and the field does not become changed. The order is taken from
+`AttributeOptions.valueOrderFor(…)` and never computes the options.
+
 The source of the options also decides their labels, through `FieldSpec.getOptionLabels()` (`null`
 for the label any object has, `MetaLabelProvider`): an `options-by-expression` annotation states
 labels of its own with `option-labels` (`Generator#getOptionLabels()`, read by

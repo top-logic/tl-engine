@@ -12,6 +12,7 @@ import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -766,7 +767,12 @@ public class ValueInputElement implements UIElement {
 		FieldSpec spec = FieldControlService.fieldSpec(type, _annotations, label, _multiple, field);
 		spec.setOrdered(_ordered);
 		if (_optionOrder != null) {
-			spec.setOptionOrder(AttributeOptions.comparator(_optionOrder));
+			Comparator<?> statedOrder = AttributeOptions.comparator(_optionOrder);
+			spec.setOptionOrder(statedOrder);
+			if (statedOrder != null) {
+				// An explicit order of the options also applies to the chosen values.
+				spec.setValueOrder(statedOrder);
+			}
 		} else if (_options != null) {
 			// The options expression computes the order the options are offered in.
 			spec.setOptionOrder(null);

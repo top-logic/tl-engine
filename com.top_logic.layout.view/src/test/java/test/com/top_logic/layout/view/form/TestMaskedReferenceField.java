@@ -120,6 +120,23 @@ public class TestMaskedReferenceField extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * An inherited value is shown in the empty field by the same texts as a value of the field: an
+	 * undiscoverable element by the placeholder, after the discoverable ones.
+	 */
+	public void testMaskedInheritedValue() {
+		becomeUser(_responsible);
+		createField(_project, INHERITED_CATEGORIES);
+		assertTrue(_form.enterEditMode());
+
+		assertEquals(List.of(), valueDescriptors());
+		assertEquals("category, " + MASKED + ", " + MASKED,
+			input().scriptingScalarState().get(DropdownSelectState.EMPTY_OPTION_LABEL__PROP));
+		String json = input().stateAsJSON();
+		assertFalse(json, json.contains("hiddenCategory"));
+		assertFalse(json, json.contains("aHiddenCategory"));
+	}
+
+	/**
 	 * Masked elements are displayed after the discoverable ones of an unordered reference, so their
 	 * position does not disclose their label.
 	 */

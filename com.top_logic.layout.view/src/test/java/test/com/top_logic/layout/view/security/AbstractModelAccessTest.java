@@ -211,6 +211,12 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 	/** Name of the unordered {@link #PROJECT} reference to several {@link #CATEGORY}s. */
 	protected static final String CATEGORIES = "categories";
 
+	/**
+	 * Name of the unordered {@link #PROJECT} reference to several {@link #CATEGORY}s that inherits
+	 * the value of {@link #CATEGORIES} while it has none of its own.
+	 */
+	protected static final String INHERITED_CATEGORIES = "inheritedCategories";
+
 	/** Name of the {@link #PROJECT} composition of {@link #TASK}s. */
 	protected static final String TASKS = "tasks";
 

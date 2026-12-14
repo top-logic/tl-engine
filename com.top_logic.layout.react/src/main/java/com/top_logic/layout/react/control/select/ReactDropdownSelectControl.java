@@ -7,6 +7,7 @@ package com.top_logic.layout.react.control.select;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -144,6 +145,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 
 	private final Comparator<?> _optionComparator;
 
+	private final Comparator<?> _valueComparator;
+
 	private final boolean _customOrder;
 
 	private final SelectDisplay _display;
@@ -252,6 +255,21 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 
 	/**
 	 * Creates a {@link ReactDropdownSelectControl} offering its options in the given shape and
+	 * direction, showing the selected values in the order of the options.
+	 *
+	 * @param optionComparator
+	 *        Comparator for sorting the options and the selected values.
+	 * @see #ReactDropdownSelectControl(ReactContext, SelectFieldModel, LabelProvider, Comparator,
+	 *      Comparator, boolean, SelectDisplay, Orientation)
+	 */
+	public ReactDropdownSelectControl(ReactContext context, SelectFieldModel model,
+			LabelProvider labelProvider, Comparator<?> optionComparator, boolean customOrder,
+			SelectDisplay display, Orientation orientation) {
+		this(context, model, labelProvider, optionComparator, optionComparator, customOrder, display, orientation);
+	}
+
+	/**
+	 * Creates a {@link ReactDropdownSelectControl} offering its options in the given shape and
 	 * direction.
 	 *
 	 * @param context
@@ -263,6 +281,10 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	 *        {@link ResourceProvider}, option images are included.
 	 * @param optionComparator
 	 *        Comparator for sorting options. Pass {@code null} for natural order.
+	 * @param valueComparator
+	 *        Comparator for sorting the selected values for display, unless the user arranges them.
+	 *        The value of the field keeps its order. Pass {@code null} to show the values as the
+	 *        field holds them.
 	 * @param customOrder
 	 *        Whether the user can reorder selected values (drag chips to reorder).
 	 * @param display
@@ -271,13 +293,14 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	 *        The direction the options are laid out in, see {@link #getOrientation()}.
 	 */
 	public ReactDropdownSelectControl(ReactContext context, SelectFieldModel model,
-			LabelProvider labelProvider, Comparator<?> optionComparator, boolean customOrder,
-			SelectDisplay display, Orientation orientation) {
+			LabelProvider labelProvider, Comparator<?> optionComparator, Comparator<?> valueComparator,
+			boolean customOrder, SelectDisplay display, Orientation orientation) {
 		super(context, model, module(display));
 		_optionIds = new ObjectIdIndex(context::allocateId);
 		_selectModel = model;
 		_labelProvider = labelProvider;
 		_optionComparator = optionComparator;
+		_valueComparator = valueComparator;
 		_customOrder = customOrder;
 		_display = display;
 		_orientation = orientation;
@@ -657,9 +680,24 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 		}
 	}
 
+	/**
+	 * Several values are written in the order the control displays them in as its value.
+	 */
+	@Override
+	public String formatValue(Object value) {
+		return super.formatValue(value instanceof Collection<?> values ? displayOrder(values) : value);
+	}
+
+	/**
+	 * A {@link #isMasked(Object) masked} value is written as its placeholder, as it is shown as value
+	 * of the field.
+	 */
 	@Override
 	protected String formatElement(Object value) {
-		return value == null ? null : _labelProvider.getLabel(value);
+		if (value == null) {
+			return null;
+		}
+		return isMasked(value) ? MaskedValues.placeholder() : _labelProvider.getLabel(value);
 	}
 
 	/**
@@ -724,6 +762,12 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	 * </p>
 	 *
 	 * <p>
+	 * The client names the values in the order it displays them in. Unless the user arranges the
+	 * values, that order is not part of the value: the values the field keeps stay in the order it
+	 * holds them in, followed by the added ones.
+	 * </p>
+	 *
+	 * <p>
 	 * The ids are {@link com.top_logic.layout.react.control.identity.DisplayedObjectId object ids}:
 	 * a recorded step carries the keys of the options and replays in a later session, through the
 	 * {@link #objectIdentities() identities} of the options.
@@ -735,6 +779,9 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 			return;
 		}
 		List<Object> newSelection = resolveOptions(arguments.getValue());
+		if (!_customOrder) {
+			newSelection = inHeldOrder(newSelection);
+		}
 		_updatingFromClient = true;
 		try {
 			_selectModel.setValue(newSelection);
@@ -744,6 +791,21 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 
 		// Update value state with full descriptors for chip display.
 		updateValueState();
+	}
+
+	/**
+	 * The given values, those the field holds already first, in the order it holds them in.
+	 */
+	private List<Object> inHeldOrder(List<Object> values) {
+		List<Object> result = new ArrayList<>(selection());
+		result.retainAll(new HashSet<>(values));
+		Set<Object> kept = new HashSet<>(result);
+		for (Object value : values) {
+			if (!kept.contains(value)) {
+				result.add(value);
+			}
+		}
+		return result;
 	}
 
 	private List<Object> resolveOptions(List<String> ids) {
@@ -1099,25 +1161,19 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	}
 
 	/**
-	 * Returns the current selection as a sorted list. If {@link #_customOrder} is enabled, the
-	 * selection order is preserved. Otherwise it is sorted by {@link #_optionComparator}, with the
-	 * {@link #isMasked(Object) masked} values appended in their stored order: sorting them by their
-	 * labels would disclose these labels by their position.
+	 * The current selection in the order it is displayed in, see {@link #displayOrder(Collection)}.
 	 */
-	@SuppressWarnings({ "unchecked", "rawtypes" })
 	private List<?> getSelectionSorted() {
-		List<?> selection = selection();
-		if (_customOrder || selection.size() <= 1 || _optionComparator == null) {
-			return selection;
-		}
-		List<Object> visible = new ArrayList<>(selection.size());
-		List<Object> masked = new ArrayList<>();
-		for (Object element : selection) {
-			(isMasked(element) ? masked : visible).add(element);
-		}
-		visible.sort((Comparator) _optionComparator);
-		visible.addAll(masked);
-		return visible;
+		return displayOrder(selection());
+	}
+
+	/**
+	 * The given values in the order the control displays them in: as given if the user arranges
+	 * them, sorted by {@link #_valueComparator} otherwise, see
+	 * {@link ValueOrder#sorted(Collection, Comparator)}.
+	 */
+	private List<Object> displayOrder(Collection<?> values) {
+		return ValueOrder.sorted(values, _customOrder ? null : _valueComparator);
 	}
 
 	/**

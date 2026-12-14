@@ -3,9 +3,11 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.classic.security.layout;
+package com.top_logic.ai.core.security.report;
 
 import java.util.Collection;
+import java.util.Set;
+import java.util.TreeSet;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.security.RoleAccessPolicy;
@@ -21,8 +23,8 @@ import com.top_logic.util.Resources;
  * How a tool-access decision and its provenance are put into words.
  *
  * <p>
- * The one place the sentences of the "Agent-Sicherheit" view are assembled, so that the same rule
- * reads the same way in the catalog and in the effective-permissions view. The decision itself is
+ * The one place the sentences about the tool access policy are assembled, so that the same rule reads
+ * the same way in the tool catalog, in the effective rights and in an editor of the policy. The decision itself is
  * data - {@link ToolAccessExplanation} - and stays free of resources, so that a test can assert what
  * was decided rather than how it was translated.
  * </p>
@@ -290,40 +292,6 @@ public class ToolAccessLabels {
 	}
 
 	/**
-	 * The name of one of the three baseline states.
-	 *
-	 * @param choice
-	 *        The state to name. Never <code>null</code>.
-	 */
-	public static ResKey baselineChoice(PolicyDraft.BaselineChoice choice) {
-		switch (choice) {
-			case DEFAULT:
-				return I18NConstants.BASELINE_DEFAULT;
-			case NOTHING:
-				return I18NConstants.BASELINE_NOTHING;
-			default:
-				return I18NConstants.BASELINE_CUSTOM;
-		}
-	}
-
-	/**
-	 * The name of one of the three states of the background limit.
-	 *
-	 * @param choice
-	 *        The state to name. Never <code>null</code>.
-	 */
-	public static ResKey backgroundChoice(PolicyDraft.BackgroundChoice choice) {
-		switch (choice) {
-			case UNDECLARED:
-				return I18NConstants.BACKGROUND_UNDECLARED;
-			case ALL:
-				return I18NConstants.BACKGROUND_ALL;
-			default:
-				return I18NConstants.BACKGROUND_CUSTOM;
-		}
-	}
-
-	/**
 	 * What kind of role a name refers to, as the picker groups them.
 	 *
 	 * @param kind
@@ -355,6 +323,106 @@ public class ToolAccessLabels {
 			default:
 				return resources().getString(I18NConstants.GROUP_SOURCE_NONE);
 		}
+	}
+
+	/**
+	 * What a tool does, for an administrator deciding about it.
+	 *
+	 * <p>
+	 * The tool's own description is the fallback and is marked as one: it is written in English for
+	 * the language model, several sentences of call mechanics, and a reader has to know that this is
+	 * not a sentence somebody wrote for them.
+	 * </p>
+	 *
+	 * @param entry
+	 *        The catalog row of the tool. Never <code>null</code>.
+	 * @return The description, or the empty string for a tool nobody described.
+	 */
+	public static String toolDescription(ToolCatalogEntry entry) {
+		String written = AdminToolDescriptions.description(entry.qualifiedName());
+		if (written != null) {
+			return written;
+		}
+		String modelText = entry.descriptionSentence();
+		if (modelText.isEmpty()) {
+			return "";
+		}
+		return resources().getString(I18NConstants.DESCRIPTION_FROM_MODEL__TEXT.fill(modelText));
+	}
+
+	/**
+	 * The capability group of a tool, or that it has none.
+	 *
+	 * @param entry
+	 *        The catalog row of the tool. Never <code>null</code>.
+	 */
+	public static String toolGroup(ToolCatalogEntry entry) {
+		return entry.isUnclassified()
+			? resources().getString(I18NConstants.GROUP_NONE)
+			: groupLabel(entry.group());
+	}
+
+	/**
+	 * How an account or a role is offered for selection.
+	 *
+	 * @param subject
+	 *        The account or role. Never <code>null</code>.
+	 */
+	public static String subject(AccessSubject subject) {
+		return subject.account() != null
+			? subject.account().getName()
+			: resources().getString(I18NConstants.SUBJECT_ROLE_OPTION__ROLE.fill(subject.role()));
+	}
+
+	/**
+	 * How a run mode is offered for selection.
+	 *
+	 * @param mode
+	 *        The run mode. Never <code>null</code>.
+	 */
+	public static String runMode(RunMode mode) {
+		return resources().getString(mode == RunMode.BACKGROUND
+			? I18NConstants.MODE_BACKGROUND : I18NConstants.MODE_INTERACTIVE);
+	}
+
+	/**
+	 * The sentence naming the roles an account or role holds.
+	 *
+	 * @param roleNames
+	 *        The names of the roles, in any order.
+	 */
+	public static String heldRoles(Collection<String> roleNames) {
+		if (roleNames.isEmpty()) {
+			return resources().getString(I18NConstants.HELD_ROLES_NONE);
+		}
+		return resources().getString(
+			I18NConstants.HELD_ROLES__ROLES.fill(String.join(", ", new TreeSet<>(roleNames))));
+	}
+
+	/**
+	 * The warning about a role holding data capabilities that no Read, Write or Create grant of the
+	 * model access rights names.
+	 *
+	 * <p>
+	 * Where the model access rights mark types or modules {@code without-security}, the role's data
+	 * tools reach exactly those, so the warning names them instead of saying the tools see nothing.
+	 * </p>
+	 *
+	 * @param roleName
+	 *        The role.
+	 * @param dataGroups
+	 *        The data capabilities the role holds.
+	 * @param partsWithoutSecurity
+	 *        The types and modules marked {@code without-security}; may be empty.
+	 */
+	public static ResKey dataRoleWithoutModelRights(String roleName, Set<String> dataGroups,
+			Set<String> partsWithoutSecurity) {
+		String groups = String.join(", ", new TreeSet<>(dataGroups));
+		if (partsWithoutSecurity.isEmpty()) {
+			return I18NConstants.WARN_DATA_ROLE_WITHOUT_MODEL_RIGHTS__ROLE_GROUPS.fill(roleName, groups);
+		}
+		return I18NConstants.WARN_DATA_ROLE_ONLY_WITHOUT_SECURITY__ROLE_GROUPS_PARTS.fill(roleName, groups,
+			String.join(", ", new TreeSet<>(partsWithoutSecurity)));
 	}
 
 	private static Resources resources() {

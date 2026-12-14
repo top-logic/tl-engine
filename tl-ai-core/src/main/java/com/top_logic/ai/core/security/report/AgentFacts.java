@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.classic.security.layout;
+package com.top_logic.ai.core.security.report;
 
 import java.util.Collection;
 import java.util.List;

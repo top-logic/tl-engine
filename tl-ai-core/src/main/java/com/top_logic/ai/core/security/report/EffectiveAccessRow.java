@@ -3,11 +3,15 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.classic.security.layout;
+package com.top_logic.ai.core.security.report;
+
+import java.util.List;
 
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 import com.top_logic.ai.core.security.ToolAccessExplanation;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.util.Resources;
 
 /**
  * One row of the Effektive-Rechte table.
@@ -34,6 +38,29 @@ public sealed interface EffectiveAccessRow {
 	 */
 	String provenance();
 
+	/** What the row is about: the name of a section, a capability group, a tool, or one name of a section. */
+	String label();
+
+	/** The rows below this one, empty for a row that is no heading. */
+	default List<EffectiveAccessRow> children() {
+		return List.of();
+	}
+
+	/** The decision of this row, or <code>null</code> for a heading over rows with their own decision. */
+	default ToolAccessVerdict verdict() {
+		return ToolAccessVerdict.of(allowed());
+	}
+
+	/** What makes a capability group worth looking at twice, {@link CapabilityRisk#NONE} for every other row. */
+	default CapabilityRisk risk() {
+		return CapabilityRisk.NONE;
+	}
+
+	/** How many entries a heading or a capability group holds, or <code>null</code> for a single name. */
+	default Integer count() {
+		return null;
+	}
+
 	/**
 	 * A capability group, with the decision for the group as a whole.
 	 *
@@ -41,16 +68,31 @@ public sealed interface EffectiveAccessRow {
 	 *        The technical group name.
 	 * @param explanation
 	 *        The decision for the group.
-	 * @param toolCount
-	 *        How many registered tools the group holds. Zero for a group the policy knows and no tool
-	 *        belongs to - which is worth seeing, because a grant of it reaches nothing.
+	 * @param children
+	 *        The registered tools of the group. Empty for a group the policy knows and no tool belongs
+	 *        to - which is worth seeing, because a grant of it reaches nothing.
 	 * @param scriptCommitNote
 	 *        The extra sentence the {@code script} group needs, or <code>null</code> for every other
 	 *        group. A capability that is consumed by a tool <em>argument</em> does not fit the row
 	 *        model and has to be said in words.
 	 */
-	record Capability(String group, ToolAccessExplanation explanation, int toolCount,
-			String scriptCommitNote) implements EffectiveAccessRow {
+	record Capability(String group, ToolAccessExplanation explanation, List<EffectiveAccessRow> children,
+			ResKey scriptCommitNote) implements EffectiveAccessRow {
+
+		@Override
+		public String label() {
+			return ToolAccessLabels.groupLabel(group());
+		}
+
+		@Override
+		public CapabilityRisk risk() {
+			return CapabilityRisk.of(group());
+		}
+
+		@Override
+		public Integer count() {
+			return Integer.valueOf(children().size());
+		}
 
 		@Override
 		public boolean allowed() {
@@ -60,7 +102,7 @@ public sealed interface EffectiveAccessRow {
 		@Override
 		public String provenance() {
 			String sentence = ToolAccessLabels.sentence(explanation());
-			return scriptCommitNote() == null ? sentence : sentence + " · " + scriptCommitNote();
+			return scriptCommitNote() == null ? sentence : sentence + " · " + Resources.getInstance().getString(scriptCommitNote());
 		}
 	}
 
@@ -74,6 +116,11 @@ public sealed interface EffectiveAccessRow {
 	 *        per-tool deny reaches exactly one row.
 	 */
 	record ToolRow(String qualifiedName, ToolAccessExplanation explanation) implements EffectiveAccessRow {
+
+		@Override
+		public String label() {
+			return qualifiedName();
+		}
 
 		@Override
 		public boolean allowed() {
@@ -94,20 +141,35 @@ public sealed interface EffectiveAccessRow {
 	 * @param allowedCount
 	 *        How many of the application's agents, models or servers the subject may use.
 	 * @param totalCount
-	 *        How many there are. The pair is the answer an administrator is looking for; the rows
-	 *        below say which ones.
+	 *        How many there are. The pair is the answer an administrator is looking for.
+	 * @param children
+	 *        One row for each of them, saying which ones.
 	 */
-	record RunSection(Dimension dimension, int allowedCount, int totalCount)
-			implements EffectiveAccessRow {
+	record RunSection(Dimension dimension, int allowedCount, int totalCount,
+			List<EffectiveAccessRow> children) implements EffectiveAccessRow {
+
+		@Override
+		public String label() {
+			return ToolAccessLabels.dimensionLabel(dimension());
+		}
+
+		@Override
+		public ToolAccessVerdict verdict() {
+			return null;
+		}
+
+		@Override
+		public Integer count() {
+			return Integer.valueOf(totalCount());
+		}
 
 		/**
 		 * A heading, not a decision.
 		 *
 		 * <p>
 		 * Its rows carry the verdicts; the section itself would have to read "granted" for one agent
-		 * out of six, which is the wrong headline for a dimension that is five sixths denied. The
-		 * accessor leaves the verdict cell of a section empty - see
-		 * {@link EffectiveAccessAccessor}.
+		 * out of six, which is the wrong headline for a dimension that is five sixths denied. A
+		 * section therefore has no {@link #verdict()}.
 		 * </p>
 		 */
 		@Override
@@ -136,8 +198,13 @@ public sealed interface EffectiveAccessRow {
 	 *        section that stops it is another one, and a row that quoted its sentence would talk about
 	 *        a model under the heading "agents".
 	 */
-	record RunName(Dimension dimension, String name, Decision decision, String explanation)
+	record RunName(Dimension dimension, String name, Decision decision, ResKey explanation)
 			implements EffectiveAccessRow {
+
+		@Override
+		public String label() {
+			return name();
+		}
 
 		/** A row whose own section decided it. */
 		RunName(Dimension dimension, String name, Decision decision) {
@@ -151,7 +218,7 @@ public sealed interface EffectiveAccessRow {
 
 		@Override
 		public String provenance() {
-			return explanation() != null ? explanation() : ToolAccessLabels.sentence(decision());
+			return explanation() != null ? Resources.getInstance().getString(explanation()) : ToolAccessLabels.sentence(decision());
 		}
 	}
 

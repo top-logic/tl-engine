@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The effective rights: what the agents of one account or role may use in one run mode, each row naming
+	the rule that decided and the rule it overrode. Answers for the RUNNING service.
+	
+	The channels "subject" (an account or a role) and "mode" (interactive or background) hold the
+	question, the channel "report" its answer (aiToolAccessReport()). The roles above the table, the rows
+	and the notes below it are all taken from that one answer, so they never speak of different accounts.
+	The channels "state" and "reload" are those of security.view.xml; a change of one of them computes the
+	answer again. The root of the tree is a constant, so that opened rows stay open while their content is
+	the same.
+-->
+<view>
+	<channels>
+		<channel name="state"/>
+		<channel name="reload"/>
+		<channel name="subject"
+			init="aiToolAccessSubjects().firstElement()"
+		/>
+		<channel name="mode"
+			init="aiToolAccessRunModes().firstElement()"
+		/>
+		<derived-channel name="report"
+			expr="aiToolAccessReport($subject, $mode)"
+			inputs="subject, mode, state, reload"
+		/>
+		<derived-channel name="heldRoles"
+			expr="aiToolAccessHeldRoles($report)"
+			inputs="report"
+		/>
+	</channels>
+	<stack
+		fill="true"
+		gap="compact"
+	>
+		<inset>
+			<stack gap="compact">
+				<stack
+					direction="row"
+					gap="default"
+					wrap="true"
+				>
+					<fields
+						label-position="top"
+						max-columns="1"
+					>
+						<value-input
+							inputs="state, reload"
+							mandatory="true"
+							options="aiToolAccessSubjects()"
+							value="subject"
+						>
+							<label>
+								<en>Account / role</en>
+								<de>Konto / Rolle</de>
+								<tooltip>
+									<en>Whose effective permissions are shown. You can pick an account of the application or a role of the policy.</en>
+									<de>Wessen effektive Rechte gezeigt werden. Wählbar ist ein Konto der Anwendung oder eine Rolle der Richtlinie.</de>
+								</tooltip>
+							</label>
+							<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
+								<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
+									label="subject -> aiToolAccessSubjectLabel($subject)"
+								/>
+							</input-control>
+						</value-input>
+					</fields>
+					<fields
+						label-position="top"
+						max-columns="1"
+					>
+						<value-input
+							mandatory="true"
+							options="aiToolAccessRunModes()"
+							value="mode"
+						>
+							<label>
+								<en>Run mode</en>
+								<de>Modus</de>
+								<tooltip>
+									<en>Interactive: a run with a user who can answer an approval prompt. Background: an unattended run, for which the background allowlist additionally applies.</en>
+									<de>Interaktiv: ein Lauf mit einem Benutzer, der eine Bestätigung beantworten kann. Hintergrund: ein unbeaufsichtigter Lauf, für den zusätzlich die Hintergrund-Zulassungsliste gilt.</de>
+								</tooltip>
+							</label>
+							<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+								display="segmented"
+							>
+								<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
+									label="mode -> aiToolAccessRunModeLabel($mode)"
+								/>
+							</input-control>
+						</value-input>
+					</fields>
+				</stack>
+				<text input="heldRoles"/>
+			</stack>
+		</inset>
+		<tree-table id="effective-rights"
+			children="if($node == 'rights', aiToolAccessRows($report), aiToolAccessChildren($node))"
+			filter-bar="true"
+			fixed-columns="1"
+			initial-expansion-depth="0"
+			inputs="report"
+			personalization-key="admin-ai-effective-rights"
+			root="'rights'"
+		>
+			<columns>
+				<computed-column name="subject"
+					type="tl.core:String"
+					width="350"
+				>
+					<label>
+						<en>What is decided</en>
+						<de>Worüber entschieden wird</de>
+						<tooltip>
+							<en>One row per capability group, and one per agent, model and MCP server section. Expanding shows what is in it.</en>
+							<de>Eine Zeile je Tool-Gruppe und je Abschnitt für Agenten, Modelle und MCP-Server. Aufklappen zeigt, was darin steht.</de>
+						</tooltip>
+					</label>
+					<value>aiToolAccessRowLabel($row)</value>
+				</computed-column>
+				<computed-column name="verdict"
+					cell-role="if(aiToolAccessRowAllowed($row) == null, null, if(aiToolAccessRowAllowed($row), 'success', 'error'))"
+					type="tl.core:String"
+					width="115"
+				>
+					<label>
+						<en>Verdict</en>
+						<de>Ergebnis</de>
+						<tooltip>
+							<en>Whether the account may call this group respectively this tool.</en>
+							<de>Ob das Konto diese Gruppe beziehungsweise dieses Tool aufrufen darf.</de>
+						</tooltip>
+					</label>
+					<value>aiToolAccessRowVerdict($row)</value>
+				</computed-column>
+				<computed-column name="risk"
+					cell-role="if(aiToolAccessRiskNeedsCare(aiToolAccessRowRisk($row)), 'warning', if(aiToolAccessRiskLabel(aiToolAccessRowRisk($row)) == null, null, 'info'))"
+					type="tl.core:String"
+					width="190"
+				>
+					<label>
+						<en>Note</en>
+						<de>Besonderheit</de>
+						<tooltip>
+							<en>What makes this capability group special: privileged (can express any other capability), sends data outward, or granted implicitly (every account holds it).</en>
+							<de>Was diese Tool-Gruppe besonders macht: privilegiert (kann jede andere Berechtigung ausdrücken), sendet Daten nach außen, oder implizit gewährt (jedes Konto hält sie).</de>
+						</tooltip>
+					</label>
+					<value>aiToolAccessRiskLabel(aiToolAccessRowRisk($row))</value>
+				</computed-column>
+				<computed-column name="toolCount"
+					type="tl.core:Integer"
+					width="85"
+				>
+					<label>
+						<en>Count</en>
+						<de>Anzahl</de>
+						<tooltip>
+							<en>How many registered tools belong to this group. Tools an agent carries only for itself are not counted.</en>
+							<de>Wie viele registrierte Tools zu dieser Gruppe gehören. Tools, die ein Agent nur für sich selbst mitbringt, sind nicht mitgezählt.</de>
+						</tooltip>
+					</label>
+					<value>aiToolAccessRowCount($row)</value>
+				</computed-column>
+				<computed-column name="provenance"
+					type="tl.core:String"
+					width="700"
+				>
+					<label>
+						<en>Deciding rule</en>
+						<de>Entscheidende Regel</de>
+						<tooltip>
+							<en>Which rule of the policy decided, and which rule it overrode.</en>
+							<de>Welche Regel der Richtlinie entschieden hat, und welche Regel sie dabei überstimmt hat.</de>
+						</tooltip>
+					</label>
+					<value>aiToolAccessRowProvenance($row)</value>
+				</computed-column>
+			</columns>
+			<export download-name="#('Effective rights'@en, 'Effektive Rechte'@de)"/>
+		</tree-table>
+		<inset>
+			<stack gap="compact">
+				<object-list
+					gap="compact"
+					inputs="report"
+					items="aiToolAccessNotes($report).filter(note -> aiToolAccessNoteWarning($note))"
+				>
+					<item>
+						<alert
+							inputs="element"
+							message-expr="aiToolAccessNoteText($element)"
+							severity="warning"
+						/>
+					</item>
+				</object-list>
+				<object-list
+					gap="compact"
+					inputs="report"
+					items="aiToolAccessNotes($report).filter(note -> !aiToolAccessNoteWarning($note)).map(note -> aiToolAccessNoteText($note))"
+				>
+					<item>
+						<text
+							input="element"
+							tone="helper"
+						/>
+					</item>
+				</object-list>
+			</stack>
+		</inset>
+	</stack>
+</view>

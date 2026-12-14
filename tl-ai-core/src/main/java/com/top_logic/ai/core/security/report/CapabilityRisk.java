@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.classic.security.layout;
+package com.top_logic.ai.core.security.report;
 
 import java.util.Set;
 
@@ -32,6 +32,11 @@ public enum CapabilityRisk {
 
 	/** Nothing beyond what the group itself says. */
 	NONE;
+
+	/** Whether granting such a group deserves a second thought. */
+	public boolean needsCare() {
+		return this == PRIVILEGED || this == EGRESS;
+	}
 
 	/**
 	 * The groups whose documentation in {@link ToolGroups} says "grant with care", plus the one that can

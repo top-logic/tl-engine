@@ -547,7 +547,7 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 	 */
 	public void testSavedAndRunningAgreeUntilSomethingWrites() {
 		assertFalse("Nothing has been applied in this test run, so there is nothing to warn about.",
-			PolicyDraft.differsFromRunningService(AiToolAccessService.savedPolicy()));
+			AiToolAccessService.differsFromRunningPolicy(AiToolAccessService.savedPolicy()));
 		assertTrue("The running service reads the saved configuration, so the two are one policy.",
 			ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(AiToolAccessService.policy(),
 				AiToolAccessService.savedPolicy()));

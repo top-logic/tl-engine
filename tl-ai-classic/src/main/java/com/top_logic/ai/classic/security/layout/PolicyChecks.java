@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+import com.top_logic.ai.core.security.report.SecurityRoleKind;
+import com.top_logic.ai.core.security.report.ToolAccessLabels;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.security.AiToolAccessService;
@@ -87,7 +89,7 @@ public class PolicyChecks {
 		dataGroups.retainAll(Set.of(ToolGroups.DATA_READ, ToolGroups.DATA_WRITE));
 		if (!dataGroups.isEmpty() && !rolesWithModelRights.isEmpty()
 			&& !rolesWithModelRights.contains(roleName)) {
-			result.add(dataRoleWithoutModelRights(roleName, dataGroups, partsWithoutSecurity));
+			result.add(ToolAccessLabels.dataRoleWithoutModelRights(roleName, dataGroups, partsWithoutSecurity));
 		}
 
 		boolean saysAnything = !role.getGrants().isEmpty() || !role.getDenies().isEmpty();
@@ -97,32 +99,6 @@ public class PolicyChecks {
 		if (!role.getGrants().isEmpty() && SecurityRoleKind.EVERY_ACCOUNT.equals(roleName)) {
 			result.add(I18NConstants.WARN_EVERY_ACCOUNT_ROLE__ROLE.fill(roleName));
 		}
-	}
-
-	/**
-	 * The warning about a role holding data capabilities that no Read, Write or Create grant names.
-	 *
-	 * <p>
-	 * Where the model access rights mark types or modules {@code without-security}, the role's data
-	 * tools reach exactly those, so the warning names them instead of saying the tools see nothing
-	 * (#609).
-	 * </p>
-	 *
-	 * @param roleName
-	 *        The role.
-	 * @param dataGroups
-	 *        The data capabilities the role holds.
-	 * @param partsWithoutSecurity
-	 *        The types and modules marked {@code without-security}; may be empty.
-	 */
-	public static ResKey dataRoleWithoutModelRights(String roleName, Set<String> dataGroups,
-			Set<String> partsWithoutSecurity) {
-		String groups = String.join(", ", new TreeSet<>(dataGroups));
-		if (partsWithoutSecurity.isEmpty()) {
-			return I18NConstants.WARN_DATA_ROLE_WITHOUT_MODEL_RIGHTS__ROLE_GROUPS.fill(roleName, groups);
-		}
-		return I18NConstants.WARN_DATA_ROLE_ONLY_WITHOUT_SECURITY__ROLE_GROUPS_PARTS.fill(roleName, groups,
-			String.join(", ", new TreeSet<>(partsWithoutSecurity)));
 	}
 
 	private static void warnAboutBackgroundLimit(ToolAccessPolicy policy, List<ResKey> result) {

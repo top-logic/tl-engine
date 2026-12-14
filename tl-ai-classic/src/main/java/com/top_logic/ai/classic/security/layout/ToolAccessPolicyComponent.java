@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import com.top_logic.ai.core.security.report.AgentFacts;
+import com.top_logic.ai.core.security.report.ToolAccessLabels;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.ConfigurationException;
@@ -364,7 +366,7 @@ public class ToolAccessPolicyComponent extends FormComponent {
 		_table = null;
 		FormContext context = new FormContext(this);
 		if (!AiToolAccessService.Module.INSTANCE.isActive()) {
-			return unreadable(context, I18NConstants.SERVICE_NOT_RUNNING);
+			return unreadable(context, com.top_logic.ai.core.security.report.I18NConstants.SERVICE_NOT_RUNNING);
 		}
 		PolicyEditSession session = session();
 		if (session.draft() == null) {
@@ -911,10 +913,10 @@ public class ToolAccessPolicyComponent extends FormComponent {
 
 	private String rowStateLabel(Object option) {
 		if (option instanceof BaselineChoice choice) {
-			return resources().getString(ToolAccessLabels.baselineChoice(choice));
+			return resources().getString(PolicyChoiceLabels.baselineChoice(choice));
 		}
 		if (option instanceof BackgroundChoice choice) {
-			return resources().getString(ToolAccessLabels.backgroundChoice(choice));
+			return resources().getString(PolicyChoiceLabels.backgroundChoice(choice));
 		}
 		boolean named = option == RowState.NAMED;
 		if (_dimension.isRunSection()) {
@@ -1437,7 +1439,7 @@ public class ToolAccessPolicyComponent extends FormComponent {
 	 * </p>
 	 */
 	private HTMLFragment banner(CommandField restart) {
-		if (!PolicyDraft.differsFromRunningService(AiToolAccessService.savedPolicy())) {
+		if (!AiToolAccessService.differsFromRunningPolicy(AiToolAccessService.savedPolicy())) {
 			return Fragments.empty();
 		}
 		return Fragments.div("aiSecurityBanner",

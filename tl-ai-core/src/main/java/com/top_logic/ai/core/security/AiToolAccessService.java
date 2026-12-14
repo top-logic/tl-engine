@@ -28,6 +28,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
@@ -1380,6 +1381,26 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 				AiToolAccessService.class);
 			return null;
 		}
+	}
+
+	/**
+	 * Whether the given policy differs from the one the running service applies.
+	 *
+	 * <p>
+	 * Asked about the {@link #savedPolicy()}: that it is saved but not yet in effect. Computed rather
+	 * than remembered, so that the answer is right after a page reload, in a second session, and after
+	 * somebody restarted the service elsewhere.
+	 * </p>
+	 *
+	 * @param saved
+	 *        The policy to compare, may be <code>null</code> - in which case nothing can be said and
+	 *        <code>false</code> is the honest answer.
+	 */
+	public static boolean differsFromRunningPolicy(ToolAccessPolicy saved) {
+		if (saved == null || !Module.INSTANCE.isActive()) {
+			return false;
+		}
+		return !ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(policy(), saved);
 	}
 
 	/**

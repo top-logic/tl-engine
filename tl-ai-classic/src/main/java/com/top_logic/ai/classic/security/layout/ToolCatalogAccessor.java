@@ -5,8 +5,9 @@
  */
 package com.top_logic.ai.classic.security.layout;
 
+import com.top_logic.ai.core.security.report.ToolAccessLabels;
+import com.top_logic.ai.core.security.report.ToolCatalogEntry;
 import com.top_logic.layout.ReadOnlyAccessor;
-import com.top_logic.util.Resources;
 
 /**
  * The columns of the Tool-Katalog.
@@ -46,56 +47,20 @@ public class ToolCatalogAccessor extends ReadOnlyAccessor<ToolCatalogEntry> {
 			case TOOL:
 				return row.qualifiedName();
 			case DESCRIPTION:
-				return description(row);
+				return ToolAccessLabels.toolDescription(row);
 			case GROUP:
-				return row.isUnclassified()
-					? Resources.getInstance().getString(I18NConstants.GROUP_NONE)
-					: ToolAccessLabels.groupLabel(row.group());
+				return ToolAccessLabels.toolGroup(row);
 			case RISK:
 				return ToolAccessLabels.risk(row.group());
 			case GROUP_SOURCE:
 				return ToolAccessLabels.groupSource(row.groupSource());
 			case REACHABLE_FOR:
-				return reachableFor(row);
+				// "Everyone" is not the same as a list of every configured role: the baseline reaches
+				// accounts that hold no role at all. "Nobody" is the state that needs an administrator.
+				return ToolAccessLabels.reachability(row.reachability(), row.reachingRoles());
 			default:
 				return null;
 		}
-	}
-
-	/**
-	 * Who reaches the tool, in the three states that are worth telling apart.
-	 *
-	 * <p>
-	 * "Everyone" is not the same as a list of every configured role: the baseline reaches accounts that
-	 * hold no role at all, and a policy whose baseline grants {@code data.read} has said something
-	 * about every future role too. "Nobody" is the state that needs an administrator.
-	 * </p>
-	 */
-	private static String reachableFor(ToolCatalogEntry row) {
-		return ToolAccessLabels.reachability(row.reachability(), row.reachingRoles());
-	}
-
-	/**
-	 * What the tool does, for an administrator deciding about it.
-	 *
-	 * <p>
-	 * The tool's own description is the fallback and is marked as one: it is written in English for
-	 * the language model, several sentences of call mechanics, and a reader has to know that this row
-	 * is not a sentence somebody wrote for them. Marked per row rather than in the column header,
-	 * because it is the exception - every tool the framework ships has its own text.
-	 * </p>
-	 */
-	private static String description(ToolCatalogEntry row) {
-		String written = AdminToolDescriptions.description(row.qualifiedName());
-		if (written != null) {
-			return written;
-		}
-		String modelText = row.descriptionSentence();
-		if (modelText.isEmpty()) {
-			return "";
-		}
-		return Resources.getInstance()
-			.getString(I18NConstants.DESCRIPTION_FROM_MODEL__TEXT.fill(modelText));
 	}
 
 }

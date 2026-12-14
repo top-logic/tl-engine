@@ -7,6 +7,7 @@ package com.top_logic.element.boundsec.manager;
 
 import java.sql.SQLException;
 
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.db.schema.properties.DBProperties;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
@@ -15,7 +16,7 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
 
 /**
  * Access to the loaded rules of the {@link StorageAccessManager} for tests that simulate a cluster
- * node whose rules are outdated.
+ * node whose rules are outdated, or that start and stop an access manager themselves.
  */
 public final class LoadedRulesAccess {
 
@@ -85,6 +86,26 @@ public final class LoadedRulesAccess {
 		} finally {
 			pool.releaseReadConnection(connection);
 		}
+	}
+
+	/**
+	 * Starts another access manager with the configuration of the active one, without making it the
+	 * active service.
+	 *
+	 * @see #stop(StorageAccessManager)
+	 */
+	public static StorageAccessManager startInactive() {
+		StorageAccessManager result =
+			(StorageAccessManager) TypedConfigUtil.createInstance(accessManager().getConfig());
+		result.startUp();
+		return result;
+	}
+
+	/**
+	 * Stops an access manager started with {@link #startInactive()}.
+	 */
+	public static void stop(StorageAccessManager accessManager) {
+		accessManager.shutDown();
 	}
 
 	private static StorageAccessManager accessManager() {

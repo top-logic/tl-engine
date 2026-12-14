@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -70,6 +71,8 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.module.ServiceDependencies;
+import com.top_logic.basic.module.ServiceDependency;
+import com.top_logic.basic.thread.ExecutorShutdown;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.boundsec.ElementBoundHelper;
@@ -255,16 +258,19 @@ public class ElementAccessManager extends AccessManager {
 				setLoadedRules(initial);
 			}
 		}
-		_refreshExecutor = Executors.newSingleThreadExecutor(job -> {
-			Thread thread = new Thread(job, REFRESH_THREAD_NAME);
-			thread.setDaemon(true);
-			return thread;
-		});
+		synchronized (_refreshLock) {
+			_refreshExecutor = Executors.newSingleThreadExecutor(job -> {
+				Thread thread = new Thread(job, REFRESH_THREAD_NAME);
+				thread.setDaemon(true);
+				return thread;
+			});
+		}
 		ClusterManager clusterManager = ClusterManager.getInstance();
 		if (!clusterManager.isDeclared(PROPERTY_ROLE_RULES_CHANGED)) {
 			clusterManager.declareValue(PROPERTY_ROLE_RULES_CHANGED, PropertyType.STRING);
 		}
 		clusterManager.addClusterMessageListener(_clusterListener);
+		AccessManager.Module.INSTANCE.addServiceDependency(_stopListener);
 	}
 
 	private Map<TLClass, TLModule> loadRoleRootForMetaElements() {
@@ -337,6 +343,16 @@ public class ElementAccessManager extends AccessManager {
 
 	private final ClusterManagerListener _clusterListener = new RefreshListener();
 
+	private final ServiceDependency<AccessManager> _stopListener = new StopListener();
+
+	/**
+	 * The executor of the loads in the background, <code>null</code> if this access manager accepts
+	 * no refresh requests, because it is not started or is being stopped.
+	 *
+	 * <p>
+	 * Must be accessed while synchronized on {@link #_refreshLock}.
+	 * </p>
+	 */
 	private ExecutorService _refreshExecutor;
 
 	/**
@@ -579,11 +595,21 @@ public class ElementAccessManager extends AccessManager {
 	 * rules must be committed before the request.
 	 * </p>
 	 *
-	 * @return The load on this node. Its result is the result of {@link #reloadRoleRules()}.
+	 * <p>
+	 * An access manager that is being stopped finishes the loads requested before, but accepts no
+	 * further requests: A restarted access manager loads the rules itself.
+	 * </p>
+	 *
+	 * @return The load on this node. Its result is the result of {@link #reloadRoleRules()}. If this
+	 *         access manager accepts no requests, the result is available immediately and is
+	 *         <code>false</code>, since no rules are loaded.
 	 */
 	public Future<Boolean> refreshRoleRules() {
 		synchronized (_refreshLock) {
 			if (_pendingRefresh == null) {
+				if (_refreshExecutor == null) {
+					return CompletableFuture.completedFuture(Boolean.FALSE);
+				}
 				_pendingRefresh = _refreshExecutor.submit(this::runRefresh);
 			}
 			return _pendingRefresh;
@@ -603,7 +629,11 @@ public class ElementAccessManager extends AccessManager {
 	}
 
 	private void scheduleFollowUp() {
-		_refreshExecutor.submit(this::runFollowUp);
+		synchronized (_refreshLock) {
+			if (_refreshExecutor != null) {
+				_refreshExecutor.submit(this::runFollowUp);
+			}
+		}
 	}
 
 	private Boolean runFollowUp() throws RefetchTimeout {
@@ -789,12 +819,43 @@ public class ElementAccessManager extends AccessManager {
 
 	@Override
 	protected void shutDown() {
+		stopRefresh();
+		super.shutDown();
+	}
+
+	/**
+	 * Ends loading the role rules in the background: No further load is accepted, the loads
+	 * requested before are finished.
+	 *
+	 * <p>
+	 * Nothing happens, if the background loads are already stopped.
+	 * </p>
+	 *
+	 * @see #finishRefresh()
+	 */
+	final void stopRefresh() {
 		ClusterManager.getInstance().removeClusterMessageListener(_clusterListener);
-		if (_refreshExecutor != null) {
-			_refreshExecutor.shutdownNow();
+		AccessManager.Module.INSTANCE.removeServiceDependency(_stopListener);
+		finishRefresh();
+	}
+
+	/**
+	 * Accepts no further refresh requests and waits a bounded time for the loads requested before.
+	 *
+	 * <p>
+	 * Only the first call waits. A load acquires {@link #_refreshLock} and {@link #_loadLock}, the
+	 * caller must hold neither of them.
+	 * </p>
+	 */
+	private void finishRefresh() {
+		ExecutorService executor;
+		synchronized (_refreshLock) {
+			executor = _refreshExecutor;
 			_refreshExecutor = null;
 		}
-		super.shutDown();
+		if (executor != null) {
+			ExecutorShutdown.stop(executor, REFRESH_THREAD_NAME);
+		}
 	}
 
 	/**
@@ -1773,6 +1834,31 @@ public class ElementAccessManager extends AccessManager {
 		@Override
 		public void clusterPropertyChangeConfirmed(String propertyName, Object currentValue) {
 			// Loading starts as soon as the change is announced.
+		}
+
+	}
+
+	/**
+	 * Finishes the loads in the background before the access manager is stopped.
+	 *
+	 * <p>
+	 * The evaluation of a role rule uses {@link AccessManager#getInstance()}, which is no longer
+	 * available when {@link ElementAccessManager#shutDown()} is called. Therefore, the running load
+	 * is awaited while the service is still active.
+	 * </p>
+	 */
+	private final class StopListener implements ServiceDependency<AccessManager> {
+
+		@Override
+		public void onConnect(AccessManager impl) {
+			// Loads are accepted as soon as the access manager has started.
+		}
+
+		@Override
+		public void onDisconnect(AccessManager oldInstance) {
+			if (oldInstance == ElementAccessManager.this) {
+				finishRefresh();
+			}
 		}
 
 	}

@@ -69,6 +69,7 @@ import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.ai.core.display.CollapsedDisplay;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.tools.present.ChartData;
+import com.top_logic.ai.core.tools.present.PresentAs;
 import com.top_logic.ai.core.tools.present.Presentation;
 import com.top_logic.util.Resources;
 
@@ -176,18 +177,10 @@ final class PresentationPane {
 	private static final int MAX_NUMBER_WIDTH = 140;
 
 	/**
-	 * What a step shows, as the browser names it.
+	 * The kind of a step showing a document an agent wrote, as the browser names it. The other steps
+	 * are named by the {@link PresentAs way} their presentation is shown.
 	 */
-	enum StepKind {
-		/** A table of objects or of data. */
-		TABLE,
-		/** A chart. */
-		CHART,
-		/** The form of one object. */
-		FORM,
-		/** A document an agent wrote, in the document view. */
-		DOCUMENT;
-	}
+	static final String KIND_DOCUMENT = "document";
 
 	/**
 	 * One step of the history: what stood on the channel, and the control showing it.
@@ -198,7 +191,7 @@ final class PresentationPane {
 
 		private final Object _value;
 
-		private final StepKind _kind;
+		private final String _kind;
 
 		private final String _title;
 
@@ -219,6 +212,11 @@ final class PresentationPane {
 		}
 
 		Step(int id, Object value, PresentAs kind, String title, ReactControl control, ReactControl toolbar,
+				ViewChannel open) {
+			this(id, value, kind.name().toLowerCase(), title, control, toolbar, open);
+		}
+
+		Step(int id, Object value, String kind, String title, ReactControl control, ReactControl toolbar,
 				ViewChannel open) {
 			_id = id;
 			_value = value;
@@ -267,7 +265,7 @@ final class PresentationPane {
 		Map<String, Object> state() {
 			Map<String, Object> state = new LinkedHashMap<>();
 			state.put("id", Integer.valueOf(_id));
-			state.put("kind", _kind.name().toLowerCase());
+			state.put("kind", _kind);
 			state.put("title", _title);
 			state.put("control", _control);
 			if (_toolbar != null) {
@@ -499,7 +497,7 @@ final class PresentationPane {
 		set(form, FormElement.Config.CHILDREN, fields);
 
 		ReactControl control = control(form, context);
-		return new Step(id, value, StepKind.FORM, MetaLabelProvider.INSTANCE.getLabel(object), control, null);
+		return new Step(id, value, PresentAs.FORM, MetaLabelProvider.INSTANCE.getLabel(object), control, null);
 	}
 
 	/**
@@ -717,7 +715,7 @@ final class PresentationPane {
 		String title = presentation.isData()
 			? dataTitle(presentation.title())
 			: title(presentation.title(), commonType(rows), rows.size());
-		Step step = new Step(id, value, StepKind.CHART, title, control, open);
+		Step step = new Step(id, value, PresentAs.CHART, title, control, open);
 		// A chart's values are computed, not bound: a chart the user returns to is computed again, so
 		// it shows what its objects say now rather than what they said when the agent presented it.
 		// Data a query computed is shown as it was computed - there is nothing to compute it from.
@@ -841,7 +839,7 @@ final class PresentationPane {
 		ViewChannel shown = new DefaultViewChannel(OBJECT);
 		shown.set(document);
 		ReactControl control = new DocumentViewControl(stepContext(id), shown);
-		return new Step(id, value, StepKind.DOCUMENT, MetaLabelProvider.INSTANCE.getLabel(document), control, null);
+		return new Step(id, value, KIND_DOCUMENT, MetaLabelProvider.INSTANCE.getLabel(document), control, null, null);
 	}
 
 	private ViewContext stepContext(int id) {

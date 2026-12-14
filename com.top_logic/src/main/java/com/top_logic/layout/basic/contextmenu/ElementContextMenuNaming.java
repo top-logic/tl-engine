@@ -116,7 +116,7 @@ public class ElementContextMenuNaming
 		}
 		if (!owner.containsElement(element)) {
 			throw ApplicationAssertions.fail(name,
-				"The element whose context menu should be opened is not displayed: " + label(element));
+				"The element whose context menu should be opened does not belong to the view: " + label(element));
 		}
 		Menu menu = owner.hasContextMenu(element) ? owner.createContextMenu(element) : null;
 		if (menu == null) {

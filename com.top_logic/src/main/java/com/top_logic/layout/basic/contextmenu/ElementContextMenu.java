@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.basic.contextmenu;
 
+import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.basic.DefaultPopupMenuModel;
 import com.top_logic.layout.basic.PopupMenuModel;
 import com.top_logic.layout.basic.contextmenu.menu.Menu;
@@ -50,6 +51,14 @@ public class ElementContextMenu extends DefaultPopupMenuModel {
 	 */
 	public Object getElement() {
 		return _element;
+	}
+
+	/**
+	 * Only entries displayed to the user are offered to a script.
+	 */
+	@Override
+	public boolean isAddressable(CommandModel entry) {
+		return entry.isVisible();
 	}
 
 	@Override

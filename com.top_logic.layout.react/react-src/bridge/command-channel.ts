@@ -25,7 +25,7 @@ import { busyCommandAnswered, busyCommandEnqueued } from './busy';
 import { ERROR_CODE_STALE_UI, readErrorCode, reloadWhenReachable, reportReachable, reportUnreachable } from './connection';
 import { isPageLeaving, leavePage, reloadForStaleUi } from './page-leave';
 import { focusFirstInvalidField } from './focus-invalid';
-import { expectEvents } from './sse-client';
+import { eventsDelivered, expectEvents } from './sse-client';
 
 /** Command name for transmitting a form-field value to the server. */
 export const CMD_VALUE_CHANGED = 'valueChanged';
@@ -96,6 +96,15 @@ export type CommandResponse = Record<string, unknown>;
  */
 export const FIELD_IGNORE_STALE_UI = 'ignoreStaleUi';
 
+/**
+ * The arguments of a command, or a function building them when the command's turn in the FIFO chain
+ * has come: all commands enqueued before it have been answered then, so the arguments can depend on
+ * what these led to. The function may wait for the events of their answers (see
+ * {@link answeredEventsDelivered}).
+ */
+export type CommandArguments =
+  Record<string, unknown> | (() => Record<string, unknown> | Promise<Record<string, unknown>>);
+
 /** JSON payload of a control command POST. */
 export interface CommandPayload {
   controlId: string;
@@ -105,6 +114,9 @@ export interface CommandPayload {
   /** See {@link FIELD_IGNORE_STALE_UI}. */
   [FIELD_IGNORE_STALE_UI]?: boolean;
 }
+
+/** A command whose arguments may still have to be built, see {@link CommandArguments}. */
+type DeferrableCommand = Omit<CommandPayload, 'arguments'> & { arguments: CommandArguments };
 
 /**
  * Tail of the strict FIFO command chain. Each enqueued command awaits its predecessor's
@@ -118,6 +130,18 @@ let _chain: Promise<unknown> = Promise.resolve();
  */
 const _pendingFlushes = new Set<() => Promise<void>>();
 
+/** The number of the last event the server wrote before any of the answers received so far. */
+let _answeredEvent = 0;
+
+/**
+ * Waits until the events the server wrote for the commands answered so far have been dispatched. An
+ * answer and the events of its command travel separately, so the state a command leads to may reach
+ * the controls after its answer.
+ */
+export function answeredEventsDelivered(): Promise<void> {
+  return eventsDelivered(_answeredEvent);
+}
+
 /**
  * Sends one command POST, reporting failures to the console without throwing.
  *
@@ -127,10 +151,18 @@ const _pendingFlushes = new Set<() => Promise<void>>();
  */
 async function post(
   url: string,
-  payload: CommandPayload,
+  command: DeferrableCommand,
   options?: CommandOptions,
 ): Promise<CommandResponse | undefined> {
   if (isPageLeaving()) return undefined;
+  let payload: CommandPayload;
+  try {
+    const args = command.arguments;
+    payload = { ...command, arguments: typeof args === 'function' ? await args() : args };
+  } catch (e) {
+    console.error('[TLReact] Building the arguments of a command failed:', e);
+    return undefined;
+  }
   try {
     const resp = await fetch(url, {
       method: 'POST',
@@ -139,7 +171,10 @@ async function post(
     });
     const body = await resp.text();
     const lastEvent = resp.headers.get(LAST_EVENT_HEADER);
-    if (lastEvent) expectEvents(Number(lastEvent));
+    if (lastEvent) {
+      _answeredEvent = Math.max(_answeredEvent, Number(lastEvent));
+      expectEvents(Number(lastEvent));
+    }
     if (resp.ok) reportReachable();
     if (!resp.ok) {
       const errorCode = readErrorCode(body);
@@ -249,13 +284,14 @@ export const BACKGROUND_REPORT: Readonly<CommandOptions> = Object.freeze({ backg
  * {@link CMD_VALUE_CHANGED} answered with {@link ERROR_CODE_STALE_UI} still loads the page
  * again.</p>
  *
+ * @param payload the command; its arguments may be given as a function, see {@link CommandArguments}.
  * @returns a promise resolving with this command's answer once it has arrived, or with
  *          {@code undefined} when the command failed or the page started leaving before its turn
  *          came; it never rejects (transport failures are logged).
  */
 export function enqueueCommand(
   url: string,
-  payload: CommandPayload,
+  payload: DeferrableCommand,
   options?: CommandOptions,
 ): Promise<CommandResponse | undefined> {
   if (payload.command !== CMD_VALUE_CHANGED && options?.flushFields !== false) {

@@ -1212,6 +1212,9 @@
 					<class name="demo.process:Rejection">
 						<access-parent><container/></access-parent>
 					</class>
+					<class name="demo.react:DemoCheck">
+						<access-parent><container/></access-parent>
+					</class>
 					<class name="demo.react:DemoPart">
 						<access-parent><container/></access-parent>
 					</class>

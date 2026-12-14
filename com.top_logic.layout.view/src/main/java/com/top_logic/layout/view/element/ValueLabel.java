@@ -7,6 +7,7 @@ package com.top_logic.layout.view.element;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.util.Resources;
 
 /**
@@ -35,6 +36,11 @@ public class ValueLabel {
 	/**
 	 * The text naming the given value.
 	 *
+	 * <p>
+	 * An object the current user may not discover is named by the placeholder of a masked value, see
+	 * {@link ColumnProviderService#label(Object)}.
+	 * </p>
+	 *
 	 * @param value
 	 *        What is to be displayed, {@code null} for no value at all.
 	 * @return The text the reader sees, {@code null} for no value at all.
@@ -49,7 +55,19 @@ public class ValueLabel {
 		if (value instanceof String text) {
 			return text;
 		}
-		return MetaLabelProvider.INSTANCE.getLabel(value);
+		return ColumnProviderService.label(value);
+	}
+
+	/**
+	 * The text naming the given value like {@link #label(Object)}, where no value at all has a name,
+	 * too: the one the {@link MetaLabelProvider} gives it.
+	 *
+	 * @param value
+	 *        What is to be displayed, {@code null} for no value at all.
+	 * @return The text the reader sees.
+	 */
+	public static String labelOrNone(Object value) {
+		return value == null ? MetaLabelProvider.INSTANCE.getLabel(null) : label(value);
 	}
 
 }

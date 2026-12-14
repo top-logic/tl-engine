@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.top_logic.layout.LabelProvider;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.react.ReactContext;
@@ -38,12 +39,13 @@ public class ReactSelectFormFieldControl extends ReactFormFieldControl {
 	 * @param model
 	 *        The select field model providing options.
 	 * @param labelProvider
-	 *        Provider for option labels.
+	 *        Provider for option labels. An object the current user may not discover is labelled by
+	 *        the {@link MaskedValues#placeholder()} instead.
 	 */
 	public ReactSelectFormFieldControl(ReactContext context, SelectFieldModel model,
 			LabelProvider labelProvider) {
 		super(context, model, "TLSelect");
-		_labelProvider = labelProvider;
+		_labelProvider = MaskedValues.labels(labelProvider);
 		_selectModel = model;
 		putState(SelectState.OPTIONS__PROP, buildOptionsList(model.getOptions()));
 		model.addOptionsListener((source, newOptions) ->

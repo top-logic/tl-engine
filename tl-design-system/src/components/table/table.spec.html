@@ -439,6 +439,39 @@
     </div>
   </section>
 
+  <section class="specimen__panel">
+    <p class="tl-type-heading-sm">Mehrere Werte in der Zelle</p>
+    <p class="tl-type-body">Die gewählten Werte einer Auswahl stehen in einer Zeile, die mit Ellipse endet — als Text, als Link und als Pill.</p>
+    <div class="specimen__table specimen__table--short">
+    <div class="tl-table tl-type-body">
+      <div class="tl-table__frame">
+        <div class="tl-table__viewport">
+          <div class="tl-table__grid" role="grid" aria-rowcount="2" aria-colcount="4" aria-label="Mehrere Werte">
+            <div class="tl-table__header" role="rowgroup">
+              <div class="tl-table__header-row" role="row" aria-rowindex="1">
+                <div class="tl-table__header-cell" role="columnheader" data-tl-align="end"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Zahl</span></button></div>
+                <div class="tl-table__header-cell" role="columnheader"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Text</span></button></div>
+                <div class="tl-table__header-cell" role="columnheader"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Link</span></button></div>
+                <div class="tl-table__header-cell" role="columnheader"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Pill</span></button></div>
+              </div>
+            </div>
+            <div class="tl-table__body" role="rowgroup" tabindex="-1">
+              <div class="tl-table__canvas">
+                <div class="tl-table__row" role="row" id="ed-values" aria-rowindex="2" aria-selected="false">
+                  <div class="tl-table__cell" role="gridcell" data-tl-align="end" data-test="ed-values-number"><span class="tl-select__values"><span class="tl-field-value"><span class="tl-field-value__text">12</span></span></span></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-values-text"><span class="tl-select__values"><span class="tl-field-value"><span class="tl-field-value__text">Nordlicht</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Südwind</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Ostwerk</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Westhafen</span></span></span></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-values-link"><span class="tl-select__values"><a href="#" class="tl-field-value"><span class="tl-field-value__text">Nordlicht</span></a><span class="tl-select__separator">, </span><a href="#" class="tl-field-value"><span class="tl-field-value__text">Südwind</span></a><span class="tl-select__separator">, </span><a href="#" class="tl-field-value"><span class="tl-field-value__text">Ostwerk</span></a><span class="tl-select__separator">, </span><a href="#" class="tl-field-value"><span class="tl-field-value__text">Westhafen</span></a></span></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-values-pill"><span class="tl-select__values"><span class="tl-field-value"><span class="tl-pill tl-type-label" data-tl-role="brand"><span class="tl-pill__label">Nordlicht</span></span></span><span class="tl-field-value"><span class="tl-pill tl-type-label" data-tl-role="success"><span class="tl-pill__label">Südwind</span></span></span><span class="tl-field-value"><span class="tl-pill tl-type-label" data-tl-role="warning"><span class="tl-pill__label">Ostwerk</span></span></span><span class="tl-field-value"><span class="tl-pill tl-type-label" data-tl-role="error"><span class="tl-pill__label">Westhafen</span></span></span></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    </div>
+  </section>
+
 </main>
 <script>
   // Breiten und Versätze sind Daten (Zustand columns[].width, frozenColumnCount): das TSX setzt sie inline, hier das Skript.

@@ -46,8 +46,8 @@ import ButtonPart from './button/ButtonPart';
 import TextInputPart from './form/TextInputPart';
 import ProgressBarPart from './progress/ProgressBarPart';
 import ChipPart from './chip/ChipPart';
-import { ARG_TEXT, CMD_ENTER_TEXT } from './selectOptions';
-import { ANCHORED_OVERLAY_ATTR, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR } from 'tl-react-bridge';
+import FieldValuePart from './form/FieldValuePart';
+import { ARG_TEXT, CMD_ENTER_TEXT, ANCHORED_OVERLAY_ATTR, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR } from 'tl-react-bridge';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -82,6 +82,7 @@ beforeAll(() => {
   registerPart('TextInput', TextInputPart);
   registerPart('ProgressBar', ProgressBarPart);
   registerPart('Chip', ChipPart);
+  registerPart('FieldValue', FieldValuePart);
   register('TLDropdownSelect', TLDropdownSelect);
 });
 
@@ -385,6 +386,110 @@ describe('the clear button of a select', () => {
 function optionTooltip(optionValue: string): string {
   return `key:${OPTION_TOOLTIP_PREFIX}${optionValue}`;
 }
+
+describe('a multi select in little room', () => {
+  const COMPACT = { multiSelect: true, compact: true, value: [ALPHA, BETA] };
+
+  /** The labels of the chips within the given element. */
+  function chipLabels(root: ParentNode | null): string[] {
+    return [...(root?.querySelectorAll('.tl-select__chip .tl-pill__label') ?? [])].map(label => label.textContent ?? '');
+  }
+
+  function listChips(): HTMLElement | null {
+    return document.querySelector<HTMLElement>('.tl-select__popup .tl-select__chosen');
+  }
+
+  /** Dispatches a key press at the focused element; false if its default action is prevented. */
+  function press(name: string, modifiers: KeyboardEventInit = {}): boolean {
+    let proceeds = true;
+    act(() => {
+      proceeds = document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...modifiers }));
+    });
+    return proceeds;
+  }
+
+  /** The state after the server has taken the given value. */
+  function deliverValue(value: unknown[]): void {
+    act(() => sse.deliver(SELECT_ID, { value }));
+  }
+
+  it('shows all values as a single line of text in the field, and as chips in the open list', () => {
+    mountSelect(COMPACT);
+    expect(field().querySelector('.tl-select__values--line')!.textContent).toBe('Alpha, Beta');
+    expect(chipLabels(field())).toEqual([]);
+
+    open();
+    expect(chipLabels(field())).toEqual([]);
+    expect(chipLabels(listChips())).toEqual(['Alpha', 'Beta']);
+    expect(rows()).toEqual(['Alpine']);
+  });
+
+  it('shows the values of a field with room as chips in the field only', () => {
+    mountSelect({ ...COMPACT, compact: false });
+    open();
+    expect(chipLabels(field())).toEqual(['Alpha', 'Beta']);
+    expect(field().querySelector('.tl-select__values--line')).toBeNull();
+    expect(listChips()).toBeNull();
+  });
+
+  it('removes a value with its chip in the list, which stays open', async () => {
+    mountSelect(COMPACT);
+    open();
+    act(() => listChips()!.querySelector<HTMLElement>('button')!.click());
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b'] } }]);
+
+    deliverValue([BETA]);
+    expect(chipLabels(listChips())).toEqual(['Beta']);
+    expect(document.activeElement).toBe(search());
+  });
+
+  it.each(['ArrowRight', 'ArrowDown'])('moves a value with Alt + %s on its handle in the list, which keeps the focus', async (arrow) => {
+    mountSelect({ ...COMPACT, customOrder: true });
+    open();
+    const handle = listChips()!.querySelector<HTMLElement>('.tl-select__drag-handle')!;
+    act(() => handle.focus());
+    press(arrow, { altKey: true });
+    await settle();
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['b', 'a'] } }]);
+
+    deliverValue([BETA, ALPHA]);
+    expect(chipLabels(listChips())).toEqual(['Beta', 'Alpha']);
+    expect(document.activeElement).toBe(listChips()!.querySelectorAll('.tl-select__drag-handle')[1]);
+  });
+
+  it('reaches the chips with Shift + Tab, and closes the list with Escape', () => {
+    mountSelect(COMPACT);
+    open();
+    expect(document.activeElement).toBe(search());
+    expect(press('Tab', { shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(listChips()!.querySelectorAll('button')[1]);
+
+    press('Escape');
+    expect(listChips()).toBeNull();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('closes the list where Tab leads out of the chips', () => {
+    mountSelect({ ...COMPACT, noFilter: true });
+    open();
+    act(() => field().focus());
+    press('Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(listChips()!.querySelectorAll('button')[1]);
+
+    expect(press('Tab')).toBe(true);
+    expect(listChips()).toBeNull();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('shows the values of a disabled field in the line, too', () => {
+    mountSelect({ ...COMPACT, disabled: true });
+    expect(field().textContent).toBe('Alpha, Beta');
+    open();
+    expect(listChips()).toBeNull();
+  });
+});
 
 describe('the explanation of an option', () => {
   it('is declared as tooltip of every row of the list, but not of the entry taking a text', () => {

@@ -78,7 +78,12 @@ public interface RowSetBinding {
 	TLStructuredTypePart getBoundPart();
 
 	/**
-	 * The current row objects, read from the given object.
+	 * The current row objects, read from the given object, in the order they are displayed in.
+	 *
+	 * <p>
+	 * A table showing the rows may sort them by its columns. The rows of a {@link RowSetEditSession}
+	 * keep this order while they are edited, an added row follows at the end.
+	 * </p>
 	 *
 	 * @param object
 	 *        The object to read from (the owner of the row set or its editing buffer), or {@code null} for

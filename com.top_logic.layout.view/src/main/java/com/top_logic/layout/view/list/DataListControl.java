@@ -19,7 +19,6 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.model.utility.MaskedValues;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
@@ -47,6 +46,7 @@ import com.top_logic.layout.view.list.DataListElement.TrailingDisplay;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
+import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -618,7 +618,7 @@ public class DataListControl extends ReactControl {
 			return label(ReadDenied.orElseGet(() -> spec.value().getValue(object), MaskedValues::placeholder));
 		}
 		TLStructuredTypePart part = attribute(object, spec.attribute());
-		return attributeLabel(part, part == null ? null : object.tValue(part));
+		return attributeLabel(part, part == null ? null : ColumnProviderService.attributeValue(object, spec.attribute()));
 	}
 
 	private static boolean blank(String value) {
@@ -671,13 +671,14 @@ public class DataListControl extends ReactControl {
 	/**
 	 * A display label for an expression result: a number in the number format of the user (a count
 	 * of TL-Script, a floating point number, without a fraction where it has none), dates, objects
-	 * and text by their label.
+	 * and text by their label, an object the current user may not discover by the
+	 * {@link MaskedValues#placeholder()}.
 	 */
 	private static String label(Object value) {
 		if (value instanceof Number number) {
 			return HTMLFormatter.getInstance().getNumberFormat().format(number);
 		}
-		return value == null ? "" : MetaLabelProvider.INSTANCE.getLabel(value);
+		return ColumnProviderService.label(value);
 	}
 
 	private static String labelOf(ResKey key) {

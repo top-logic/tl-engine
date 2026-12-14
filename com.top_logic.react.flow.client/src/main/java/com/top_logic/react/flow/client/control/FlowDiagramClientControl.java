@@ -1662,8 +1662,12 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 			@Override
 			public void attachModel(Object model) {
-				if (tryBeginElement(model, true)) return;
-				super.attachModel(model);
+				if (_updateDepth == 0) {
+					// The changed widget itself, it keeps its element.
+					beginUpdate((Widget) model);
+				} else {
+					super.attachModel(model);
+				}
 			}
 
 			@Override
@@ -1700,30 +1704,15 @@ public class FlowDiagramClientControl implements DiagramContext {
 				}
 			}
 
-			private boolean tryBeginElement(Object model, boolean hierarchical) {
-				if (model == null) return false;
-				String id = ((Widget) model).getClientId();
-				if (id == null) return false;
+			/**
+			 * Continues drawing in the element the given widget has been drawn to, instead of the
+			 * group just begun.
+			 */
+			private void beginUpdate(Widget model) {
+				OMSVGElement existing = getDoc().getElementById(model.getClientId());
 
-				// Inside an active update: check cache first for inner elements.
-				if (_idCache != null) {
-					OMSVGElement cached = _idCache.remove(id);
-					if (cached != null) {
-						// Re-insert cached wrapper at current position.
-						getParent().appendChild(cached);
-						if (hierarchical) {
-							_updateDepth++;
-							setParent(cached);
-						} else {
-							setCurrent(cached);
-						}
-						return true;
-					}
-				}
-
-				// Top-level lookup: find existing element in the DOM.
-				OMSVGElement existing = getDoc().getElementById(id);
-				if (existing == null) return false;
+				OMSVGElement begun = getParent();
+				begun.getParentNode().removeChild(begun);
 
 				// Cache all ID'd descendant wrappers before clearing.
 				_idCache = new HashMap<>();
@@ -1737,7 +1726,6 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 				setParent(existing);
 				_updateDepth = 1;
-				return true;
 			}
 
 			private void collectIdDescendants(OMSVGElement parent) {
@@ -1756,6 +1744,8 @@ public class FlowDiagramClientControl implements DiagramContext {
 			}
 		};
 
+		String focusedId = focusedElementId();
+
 		Set<Widget> changed = new LinkedHashSet<>();
 		for (SharedGraphNode dirty : dirtyNodes) {
 			if (dirty instanceof Widget && ((Widget) dirty).getClientId() != null) {
@@ -1763,11 +1753,15 @@ public class FlowDiagramClientControl implements DiagramContext {
 			}
 		}
 		for (Widget widget : changed) {
-			if (widget.getClientId() != null) {
+			// An element that is not displayed has nothing to update, e.g. one in a variant of a
+			// level of detail that is not shown.
+			if (widget.getClientId() != null && _svgDoc.getElementById(widget.getClientId()) != null) {
 				widget.draw(updateWriter);
 			}
 		}
 
+		// Moving an element while its container is redrawn takes the focus from it.
+		restoreFocus(focusedId);
 		updateEdgeHighlight();
 	}
 

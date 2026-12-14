@@ -823,6 +823,10 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 
 	/**
 	 * Processing click events sent from the client-side.
+	 *
+	 * <p>
+	 * Changes the {@link ClickHandler} makes to the diagram are displayed.
+	 * </p>
 	 */
 	public void processClick(int nodeId, Set<MouseButton> buttons) {
 		if (!(resolve(nodeId) instanceof ClickTarget node)) {
@@ -832,6 +836,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 		ClickHandler clickHandler = node.getClickHandler();
 		if (clickHandler != null) {
 			clickHandler.onClick(node, buttons);
+			pushDiagramChanges();
 		}
 	}
 

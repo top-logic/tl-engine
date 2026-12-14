@@ -80,7 +80,7 @@ public interface TreeConnectionOperations extends WidgetOperations {
 			out.beginGroup();
 			out.translate(orientation.boxX(dx, dy, dw), orientation.boxY(dx, dy, dw));
 			{
-				decoration.draw(out);
+				out.write(decoration);
 			}
 			out.endGroup();
 			stackBottom = dy;

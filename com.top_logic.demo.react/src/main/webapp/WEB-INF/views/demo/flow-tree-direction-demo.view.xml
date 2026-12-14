@@ -3,7 +3,7 @@
 <!--
 	The direction of a tree (direction of reactFlowTree).
 	
-	All four tiles draw the same tree: a company with its divisions and teams. Each connection has
+	The first four tiles draw the same tree: a company with its divisions and teams. Each connection has
 	symbols at both ends (a diamond at the parent, an arrow at the child) and at least one label; the
 	six teams of the engineering division exceed childSplitThreshold and are placed in a sub-grid. The
 	tiles differ only in the direction: from left to right (the default), from right to left, from top
@@ -17,6 +17,10 @@
 	trees from left to right and from right to left, the labels are stacked above the line, and the
 	tree reserves their height. In the trees from top to bottom and from bottom to top, the labels
 	stand side by side next to the line, and the tree reserves their width.
+	
+	The last tile shows a change of the look of a displayed tree: each button above the tree changes one
+	property on the server (DemoTreeLookHandler), and the open diagram follows without being rebuilt. The
+	section shown and the selected node stay as they are.
 -->
 <view>
 	<dashboard id="flow-tree-direction">
@@ -252,6 +256,66 @@ reactFlowChart(
       $link($engineering, $security, list(#"demo.flowTreeDirection.label.audits")),
       $link($engineering, $quality, list(#"demo.flowTreeDirection.label.tests")),
       $link($operations, $logistics, list(#"demo.flowTreeDirection.label.shipping")))))))
+}]]></createChart>
+				</flow-diagram>
+			</panel>
+		</tile>
+		<tile id="changed-look"
+			row-span="2"
+			width="full"
+		>
+			<panel fill="true">
+				<title>
+					<en>Changing the look of a displayed tree</en>
+					<de>Aussehen eines angezeigten Baums ändern</de>
+				</title>
+				<flow-diagram>
+					<inputs/>
+					<handlers>
+						<handler name="treeColor"
+							class="com.top_logic.demo.react.view.DemoTreeLookHandler"
+							aspect="tree-color"
+						/>
+						<handler name="treeThickness"
+							class="com.top_logic.demo.react.view.DemoTreeLookHandler"
+							aspect="tree-thickness"
+						/>
+						<handler name="connectionColor"
+							class="com.top_logic.demo.react.view.DemoTreeLookHandler"
+							aspect="connection-color"
+						/>
+						<handler name="connectionSymbol"
+							class="com.top_logic.demo.react.view.DemoTreeLookHandler"
+							aspect="connection-symbol"
+						/>
+					</handlers>
+					<createChart><![CDATA[{
+button = text -> handler -> reactFlowClickTarget(
+  clickHandler: $handler,
+  content: reactFlowFill(fillStyle: "#E8EEF4", content: reactFlowBorder(stroke: "gray", content: reactFlowPadding(all: 5, content: reactFlowText($text)))));
+node = name -> reactFlowSelection(userObject: $name, content: reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name))));
+label = text -> reactFlowDecoration(content: reactFlowBorder(stroke: "gray", content: reactFlowPadding(all: 2, content: reactFlowText($text, fontSize: 10))));
+link = parent -> child -> text -> reactFlowConnection(
+  parent: reactFlowConnector(anchor: $parent, symbol: "filledDiamond"),
+  child: reactFlowConnector(anchor: $child, symbol: "filledArrow"),
+  decorations: list($label($text)));
+company = $node(#"demo.flowTreeDirection.node.company");
+sales = $node(#"demo.flowTreeDirection.node.sales");
+engineering = $node(#"demo.flowTreeDirection.node.engineering");
+operations = $node(#"demo.flowTreeDirection.node.operations");
+reactFlowChart(
+  root: reactFlowPadding(all: 16, content: reactFlowVertical(gap: 20, contents: list(
+    reactFlowHorizontal(gap: 10, contents: list(
+      $button(#"demo.flowTreeDirection.button.treeColor", $treeColor),
+      $button(#"demo.flowTreeDirection.button.treeThickness", $treeThickness),
+      $button(#"demo.flowTreeDirection.button.connectionColor", $connectionColor),
+      $button(#"demo.flowTreeDirection.button.connectionSymbol", $connectionSymbol))),
+    reactFlowTree(
+      nodes: list($company, $sales, $engineering, $operations),
+      connections: list(
+        $link($company, $sales, #"demo.flowTreeDirection.label.keyAccounts"),
+        $link($company, $engineering, #"demo.flowTreeDirection.label.requirements"),
+        $link($company, $operations, #"demo.flowTreeDirection.label.delivery")))))))
 }]]></createChart>
 				</flow-diagram>
 			</panel>

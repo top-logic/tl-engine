@@ -44,16 +44,16 @@
 				<de>Frag nach den Veranstaltungen, ihrem Programm, Anmeldungen, Sponsoren oder Rechnungen.</de>
 			</placeholder>
 			<!--
-				A chat about a paid invoice is an archive (Ticket #30546): it is shown without an input
-				line and without the actions that change it, also to the account it belongs to. That is
-				no question of rights - the owner keeps Write on the chat -, so it is decided here and
-				not in the security configuration. The function gets the chat and what it is about. A
-				chat about anything else, or about nothing, stays writable; a new chat, which has no
-				session yet, may always be begun.
+				A chat about a paid invoice is an archive (Ticket #30546, #30697): it is shown without an
+				input line and without the actions that change it, also to the account it belongs to,
+				and no new chat is begun beside a paid invoice open in the pane. That is no question of
+				rights - the owner keeps Write on the chat -, so it is decided here and not in the
+				security configuration. The function gets the chat (empty for a new one) and what it is
+				about: the subject of an existing chat, for a new chat the object in the pane. A chat
+				about anything else, or about nothing, stays writable.
 			-->
 			<writable><![CDATA[session -> subject ->
-				isEmpty($session)
-				|| !(!isEmpty($subject)
+				!(!isEmpty($subject)
 					&& $subject.instanceOf(`demo.events:Invoice`)
 					&& $subject.get(`demo.events:Invoice#status`) == `demo.events:InvoiceStatus#PAID`)]]></writable>
 			<!--

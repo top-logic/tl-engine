@@ -623,7 +623,7 @@ A form that deliberately works without a lock disables locking explicitly:
 
 ## Inputs a field rejects
 
-A text that is no value of the field - no number, no date, no script that can be read, a markup the
+A text that is no value of the field - no number, no script that can be read, a markup the
 HTML safety check refuses - does not reach the form: the field keeps its last accepted value. The
 `FieldModel` holds the rejected input together with its error (`getRejectedInput()`,
 `getInputError()`), so every control displaying the field shows what the user has to correct, also one
@@ -631,6 +631,10 @@ created later - a table cell scrolled back into view or built again, a reloaded 
 the field is dirty, saving is refused, and leaving the form asks. The input is dropped when the user
 enters an accepted one or empties the field, when the field takes another value, and when the edit is
 cancelled. A field that is not editable shows its value.
+
+A date or time that is incomplete or impossible when the user leaves its input (the year missing,
+February 31st) is dropped instead: the browser does not tell what was typed, and the input shows the
+stored value again.
 
 A control extending `ReactFormFieldControl` gets this for an error it sets on the model while it reads
 the input (`applyRawClientValue(…)`, `parseClientValue(…)`). It calls

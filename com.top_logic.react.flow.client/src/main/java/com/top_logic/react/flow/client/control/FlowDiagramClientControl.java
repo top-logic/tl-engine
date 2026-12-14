@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +37,7 @@ import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.DropRegion;
 import com.top_logic.react.flow.data.MouseButton;
 import com.top_logic.react.flow.data.Widget;
+import com.top_logic.react.flow.operations.DiagramChanges;
 import com.top_logic.react.flow.operations.SelectableBoxOperations;
 import com.top_logic.react.flow.operations.SelectionUtil;
 import com.top_logic.react.flow.operations.layout.GanttLayoutOperations;
@@ -209,6 +211,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 			super.afterChanged(obj, property);
 			if (_processServerUpdate) {
 				_dirtyNodes.add((SharedGraphNode) obj);
+				_layoutOutdated |= DiagramChanges.needsLayout(obj, property);
 			} else {
 				if (_changeTimeout == 0) {
 					_changeTimeout =
@@ -241,10 +244,11 @@ public class FlowDiagramClientControl implements DiagramContext {
 	private boolean _fontRelayoutScheduled;
 
 	/**
-	 * Whether fonts were loaded while a gesture of the {@link DragHandler} was active, so that the
-	 * diagram still has to be measured and laid out again.
+	 * Whether fonts were loaded or the server changed the diagram while a gesture of the
+	 * {@link DragHandler} was active, so that the diagram still has to be measured and laid out
+	 * again.
 	 */
-	private boolean _fontRelayoutPending;
+	private boolean _relayoutPending;
 
 	private Scope _scope;
 
@@ -303,6 +307,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * @see #_processServerUpdate
 	 */
 	final Set<SharedGraphNode> _dirtyNodes = new HashSet<>();
+
+	/**
+	 * Whether a server side triggered diagram update changed something that requires a new layout.
+	 *
+	 * @see DiagramChanges#needsLayout(Object, String)
+	 */
+	boolean _layoutOutdated;
 
 	private StateListener _stateListener;
 
@@ -512,7 +523,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * </p>
 	 */
 	private void layoutDiagram(Diagram diagram) {
-		_fontRelayoutPending = false;
+		_relayoutPending = false;
 		_renderContext.updateDefaultFont();
 		diagram.layout(_renderContext, availableSpace(_controlW), availableSpace(_controlH));
 	}
@@ -1058,7 +1069,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 			if (_dragHandler != null && _dragHandler.isActive()) {
 				// The drag works on the current drawing, it is laid out again when the gesture
 				// ends.
-				_fontRelayoutPending = true;
+				_relayoutPending = true;
 				return;
 			}
 			relayout();
@@ -1104,13 +1115,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 	}
 
 	/**
-	 * Lays the diagram out for a size change of the control or for fonts loaded while a gesture of
-	 * the {@link DragHandler} was in progress.
+	 * Lays the diagram out for a size change of the control, for fonts loaded, or for a change made
+	 * by the server while a gesture of the {@link DragHandler} was in progress.
 	 */
 	private void applyPendingResize() {
 		if (_resizePending) {
 			onResize();
-		} else if (_fontRelayoutPending) {
+		} else if (_relayoutPending) {
 			relayout();
 		}
 	}
@@ -1218,16 +1229,34 @@ public class FlowDiagramClientControl implements DiagramContext {
 			_processServerUpdate = true;
 			try {
 				_scope.applyChanges(json);
-				if (!_dirtyNodes.isEmpty()) {
-					applyScopeChanges(_dirtyNodes);
-					_dirtyNodes.clear();
-				}
+				showServerChanges();
 				_scope.dropChanges();
 			} finally {
+				// Layout and drawing change the model, too.
+				_dirtyNodes.clear();
+				_layoutOutdated = false;
 				_processServerUpdate = false;
 			}
 		} catch (IOException ex) {
 			DomGlobal.console.error("Unable to apply diagram patch: " + ex.getMessage());
+		}
+	}
+
+	/**
+	 * Displays the changes made to the diagram by an update from the server: lays the diagram out
+	 * again, if {@link #_layoutOutdated required}, otherwise draws only the {@link #_dirtyNodes
+	 * changed elements}.
+	 */
+	private void showServerChanges() {
+		if (_layoutOutdated) {
+			if (_dragHandler != null && _dragHandler.isActive()) {
+				// The drag works on the current drawing, it is laid out again when the gesture ends.
+				_relayoutPending = true;
+			} else {
+				relayout();
+			}
+		} else if (!_dirtyNodes.isEmpty()) {
+			applyScopeChanges(_dirtyNodes);
 		}
 	}
 
@@ -1591,7 +1620,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 	}
 
 	private void applyScopeChanges(Collection<? extends SharedGraphNode> dirtyNodes) {
-		SvgWriter updateWriter = new SVGBuilder(_svgDoc, _svg, _nextId) {
+		SvgWriter updateWriter = new SVGBuilder(_svgDoc, _svg, _nextId, this::onRelayoutRequest) {
 
 			@Override
 			protected void linkModel(OMSVGElement svgElement, Object model) {
@@ -1633,8 +1662,12 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 			@Override
 			public void attachModel(Object model) {
-				if (tryBeginElement(model, true)) return;
-				super.attachModel(model);
+				if (_updateDepth == 0) {
+					// The changed widget itself, it keeps its element.
+					beginUpdate((Widget) model);
+				} else {
+					super.attachModel(model);
+				}
 			}
 
 			@Override
@@ -1671,30 +1704,15 @@ public class FlowDiagramClientControl implements DiagramContext {
 				}
 			}
 
-			private boolean tryBeginElement(Object model, boolean hierarchical) {
-				if (model == null) return false;
-				String id = ((Widget) model).getClientId();
-				if (id == null) return false;
+			/**
+			 * Continues drawing in the element the given widget has been drawn to, instead of the
+			 * group just begun.
+			 */
+			private void beginUpdate(Widget model) {
+				OMSVGElement existing = getDoc().getElementById(model.getClientId());
 
-				// Inside an active update: check cache first for inner elements.
-				if (_idCache != null) {
-					OMSVGElement cached = _idCache.remove(id);
-					if (cached != null) {
-						// Re-insert cached wrapper at current position.
-						getParent().appendChild(cached);
-						if (hierarchical) {
-							_updateDepth++;
-							setParent(cached);
-						} else {
-							setCurrent(cached);
-						}
-						return true;
-					}
-				}
-
-				// Top-level lookup: find existing element in the DOM.
-				OMSVGElement existing = getDoc().getElementById(id);
-				if (existing == null) return false;
+				OMSVGElement begun = getParent();
+				begun.getParentNode().removeChild(begun);
 
 				// Cache all ID'd descendant wrappers before clearing.
 				_idCache = new HashMap<>();
@@ -1708,7 +1726,6 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 				setParent(existing);
 				_updateDepth = 1;
-				return true;
 			}
 
 			private void collectIdDescendants(OMSVGElement parent) {
@@ -1727,32 +1744,44 @@ public class FlowDiagramClientControl implements DiagramContext {
 			}
 		};
 
+		String focusedId = focusedElementId();
+
+		Set<Widget> changed = new LinkedHashSet<>();
 		for (SharedGraphNode dirty : dirtyNodes) {
-			if (!(dirty instanceof Widget)) {
-				continue;
+			if (dirty instanceof Widget && ((Widget) dirty).getClientId() != null) {
+				changed.addAll(((Widget) dirty).drawnTogether());
 			}
-			Widget widget = (Widget) dirty;
-			if (widget.getClientId() != null) {
+		}
+		for (Widget widget : changed) {
+			// An element that is not displayed has nothing to update, e.g. one in a variant of a
+			// level of detail that is not shown.
+			if (widget.getClientId() != null && _svgDoc.getElementById(widget.getClientId()) != null) {
 				widget.draw(updateWriter);
 			}
 		}
 
+		// Moving an element while its container is redrawn takes the focus from it.
+		restoreFocus(focusedId);
 		updateEdgeHighlight();
 	}
 
 	private SVGBuilder svgBuilder() {
-		SVGBuilder builder = new SVGBuilder(_svgDoc, _svg, _nextId) {
+		return new SVGBuilder(_svgDoc, _svg, _nextId, this::onRelayoutRequest) {
 			@Override
 			protected void linkModel(OMSVGElement svgElement, Object model) {
 				link(svgElement, model);
 			}
 
 		};
-		builder.setRelayoutCallback(() -> {
-			relayout();
-			onChange();
-		});
-		return builder;
+	}
+
+	/**
+	 * Displays a change an element of the diagram made that requires a new layout, e.g. collapsed
+	 * rows or a zoomed time axis.
+	 */
+	private void onRelayoutRequest() {
+		relayout();
+		onChange();
 	}
 
 	/**

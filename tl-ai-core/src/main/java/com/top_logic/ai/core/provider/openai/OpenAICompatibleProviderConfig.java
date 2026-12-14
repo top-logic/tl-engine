@@ -25,6 +25,7 @@ import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
+import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 
 /**
@@ -52,6 +53,8 @@ public class OpenAICompatibleProviderConfig implements LLMProviderConfig {
 		LLMProviderConfig.Config.MODELS,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -104,7 +107,21 @@ public class OpenAICompatibleProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public Config getConfig() {
+		return _config;
+	}
+
+	/**
+	 * {@link ChatCompletionsProvider#DEFAULT_PDF_INPUT}: this provider speaks the Chat Completions
+	 * API.
+	 */
+	@Override
+	public PdfInput defaultPdfInput() {
+		return ChatCompletionsProvider.DEFAULT_PDF_INPUT;
+	}
+
+	@Override
+	public LLMProvider newProvider() {
 		Map<String, String> customHeaders = _config.getCustomHeaders();
 		return new ChatCompletionsProvider(
 			_credentials, _tls, resolveBaseUrl(),

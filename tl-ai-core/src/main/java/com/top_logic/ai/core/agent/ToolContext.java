@@ -485,8 +485,9 @@ public class ToolContext implements ToolExecutionContext {
 	 *
 	 * <p>
 	 * Set by the {@link AgentLoop} from its configuration. A tool that produces content the model
-	 * has to <em>perceive</em> - an image, a PDF - uses it to ask the model catalogue whether that
-	 * model can, and to name the model in its explanation when it cannot.
+	 * has to <em>perceive</em> - an image, a PDF - uses it to ask whether that model can
+	 * ({@link com.top_logic.ai.core.tools.perception.ModelPerception}), and to name the model in its
+	 * explanation when it cannot.
 	 * </p>
 	 */
 	public String model() {

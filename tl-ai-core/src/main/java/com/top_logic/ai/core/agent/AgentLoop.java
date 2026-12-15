@@ -728,7 +728,8 @@ public class AgentLoop {
 	}
 
 	/**
-	 * The context this run executes with: the caller's, bound to this loop's model.
+	 * The context this run executes with: the caller's, bound to this loop's model and to the
+	 * {@link ToolContext#maxResultChars() character budget} this loop truncates tool results with.
 	 *
 	 * <p>
 	 * What the run may do is decided by the context the caller built, which names the acting
@@ -737,7 +738,7 @@ public class AgentLoop {
 	 * </p>
 	 */
 	private ToolContext securedContext(ToolContext context) {
-		return context.withModel(_config.model());
+		return context.withModel(_config.model()).withMaxResultChars(_maxResultChars);
 	}
 
 	/**

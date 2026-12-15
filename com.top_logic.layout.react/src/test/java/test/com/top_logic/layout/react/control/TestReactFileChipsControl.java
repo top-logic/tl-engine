@@ -270,6 +270,8 @@ public class TestReactFileChipsControl extends TestCase {
 		assertNull(UploadSupport.acceptAttribute(""));
 		assertNull("Every file is accepted", UploadSupport.acceptAttribute("*.*"));
 		assertNull("Every file is accepted", UploadSupport.acceptAttribute("*/*"));
+		assertNull("Every file is accepted", UploadSupport.acceptAttribute("*"));
+		assertNull("Every file is accepted", UploadSupport.acceptAttribute("text/csv, *"));
 		assertEquals(".xml", UploadSupport.acceptAttribute("*.xml"));
 		assertEquals(".xml,.json", UploadSupport.acceptAttribute(" *.xml , *.json "));
 		assertEquals("image/jpeg", UploadSupport.acceptAttribute("image/jpeg"));

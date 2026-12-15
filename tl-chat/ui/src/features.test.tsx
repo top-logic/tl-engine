@@ -33,12 +33,19 @@ const NONE: ConversationFeatures = {
   modelPicker: false,
   effortPicker: false,
   mcpPicker: false,
-  attachments: { accept: '', types: [], maxFiles: 0, maxFileSize: 0, maxMessageSize: 0 },
+  attachments: { accept: '', types: [], typeNames: [], maxFiles: 0, maxFileSize: 0, maxMessageSize: 0 },
   approvals: false,
 }
 
 /** What a backend taking CSV and ZIP files states. */
-const CSV_AND_ZIP = { accept: 'text/csv,.zip', types: ['text/csv', '*.zip'], maxFiles: 2, maxFileSize: 1024, maxMessageSize: 2048 }
+const CSV_AND_ZIP = {
+  accept: 'text/csv,.zip',
+  types: ['text/csv', '*.zip'],
+  typeNames: ['CSV', 'ZIP'],
+  maxFiles: 2,
+  maxFileSize: 1024,
+  maxMessageSize: 2048,
+}
 
 describe('readFeatures', () => {
   it('reads an absent answer as everything', () => {
@@ -58,6 +65,7 @@ describe('readFeatures', () => {
     expect(readAttachmentPolicy({ types: ['*/*'], maxFiles: 3 })).toEqual({
       accept: '',
       types: ['*/*'],
+      typeNames: [],
       maxFiles: 3,
       maxFileSize: 0,
       maxMessageSize: 0,
@@ -158,7 +166,7 @@ function composer(features: ConversationFeatures): string {
     React.createElement(Composer, {
       ...composerProps(),
       ...gateComposerControls(readComposerControls({}), features),
-      attachmentAccept: features.attachments?.accept,
+      attachmentPolicy: features.attachments,
     } as never),
   )
 }

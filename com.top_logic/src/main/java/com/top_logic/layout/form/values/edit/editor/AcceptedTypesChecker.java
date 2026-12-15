@@ -6,14 +6,19 @@
 package com.top_logic.layout.form.values.edit.editor;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.knowledge.gui.layout.upload.FileNameStrategy;
+import com.top_logic.util.Resources;
 
 /**
  * Filename strategy to check, if a filename has the allowed type.
@@ -21,6 +26,15 @@ import com.top_logic.knowledge.gui.layout.upload.FileNameStrategy;
  * @author <a href="mailto:maziar.behdju@top-logic.com">Maziar Behdju</a>
  */
 public class AcceptedTypesChecker implements FileNameStrategy {
+
+	/** File pattern accepting every file. */
+	private static final String ALL_FILES = "*.*";
+
+	/** MIME type accepting every file. */
+	private static final String ALL_TYPES = "*/*";
+
+	/** Bare wildcard, the file pattern every file name ends with. */
+	private static final String ANY_NAME = "*";
 
 	private Set<String> _acceptedMimeTypes = new HashSet<>();
 
@@ -35,7 +49,7 @@ public class AcceptedTypesChecker implements FileNameStrategy {
 	 *        Set of allowed MIME types and file endings.
 	 */
 	public AcceptedTypesChecker(Set<String> acceptedTypes) {
-		if (!(acceptedTypes.contains("*.*") || acceptedTypes.contains("*/*"))) {
+		if (!acceptsAll(acceptedTypes)) {
 			for (String acceptedType : acceptedTypes) {
 				if (acceptedType.contains("/")) {
 					_acceptedMimeTypes.add(acceptedType);
@@ -104,5 +118,69 @@ public class AcceptedTypesChecker implements FileNameStrategy {
 			}
 		}
 		return toReturn.toString();
+	}
+
+	/**
+	 * The names of the given accepted types in the language of the current user, for telling the
+	 * user which files are accepted.
+	 * 
+	 * <p>
+	 * A MIME type or MIME pattern is named by its translation in
+	 * {@link com.top_logic.util.I18NConstants#MIMETYPE_NAMES}, or by itself if there is none. A file
+	 * pattern such as <code>*.zip</code> is named like the MIME type of its file extension, or by the
+	 * extension in upper case if that type has no name.
+	 * </p>
+	 * 
+	 * @param acceptedTypes
+	 *        Allowed MIME types, MIME patterns and file patterns, see
+	 *        {@link #AcceptedTypesChecker(Set)}.
+	 * @return The names in the order of the given types, each name once. Empty, if every file is
+	 *         accepted.
+	 */
+	public static List<String> typeNames(Collection<String> acceptedTypes) {
+		if (acceptsAll(acceptedTypes)) {
+			return List.of();
+		}
+		Set<String> result = new LinkedHashSet<>();
+		for (String acceptedType : acceptedTypes) {
+			result.add(acceptedType.contains("/") ? mimeTypeName(acceptedType) : filePatternName(acceptedType));
+		}
+		return new ArrayList<>(result);
+	}
+
+	/**
+	 * Whether one of the given accepted types is a wildcard accepting every file: <code>*.*</code>,
+	 * <code>*&#47;*</code>, or a bare <code>*</code>.
+	 * 
+	 * @param acceptedTypes
+	 *        Allowed MIME types, MIME patterns and file patterns, see
+	 *        {@link #AcceptedTypesChecker(Set)}.
+	 */
+	public static boolean acceptsAll(Collection<String> acceptedTypes) {
+		return acceptedTypes.contains(ALL_FILES) || acceptedTypes.contains(ALL_TYPES)
+			|| acceptedTypes.contains(ANY_NAME);
+	}
+
+	private static String mimeTypeName(String mimeType) {
+		String name = translatedName(mimeType);
+		return name == null ? mimeType : name;
+	}
+
+	private static String filePatternName(String filePattern) {
+		String suffix = filePattern.substring(filePattern.lastIndexOf('*') + 1);
+		if (suffix.length() < 2 || suffix.length() == filePattern.length() || suffix.charAt(0) != '.') {
+			// Not a pattern for a file extension.
+			return filePattern;
+		}
+		String mimeType = MimeTypes.getInstance().getMimeType("x" + suffix);
+		// The type of an unknown extension says nothing about the file.
+		String name = BinaryData.CONTENT_TYPE_OCTET_STREAM.equals(mimeType) ? null : translatedName(mimeType);
+		return name == null ? suffix.substring(1).toUpperCase(Locale.ROOT) : name;
+	}
+
+	/** The translated name of the given MIME type, <code>null</code> if there is none. */
+	private static String translatedName(String mimeType) {
+		return Resources.getInstance()
+			.getString(com.top_logic.util.I18NConstants.MIMETYPE_NAMES.key(mimeType), null);
 	}
 }

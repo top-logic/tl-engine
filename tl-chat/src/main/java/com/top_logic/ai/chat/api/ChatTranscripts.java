@@ -506,6 +506,7 @@ public final class ChatTranscripts {
 		return AttachmentPolicyDto.create()
 			.setAccept(accept == null ? "" : accept)
 			.setTypes(policy.types())
+			.setTypeNames(policy.typeNames())
 			.setMaxFiles(policy.maxFiles())
 			.setMaxFileSize(policy.maxFileSize())
 			.setMaxMessageSize(policy.maxMessageSize());

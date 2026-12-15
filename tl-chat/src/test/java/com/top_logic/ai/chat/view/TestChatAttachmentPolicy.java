@@ -7,6 +7,7 @@ package com.top_logic.ai.chat.view;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 import junit.framework.Test;
 
@@ -14,6 +15,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -21,8 +23,10 @@ import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.util.Resources;
 
 /**
  * Which files {@link ChatAttachments} takes under an {@link AttachmentPolicy}, when a file is
@@ -46,7 +50,7 @@ public class TestChatAttachmentPolicy extends BasicTestCase {
 	public void testRefusesAnotherType() {
 		ChatAttachments attachments = new ChatAttachments();
 
-		assertEquals(I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("bild.png", "text/csv, *.zip"),
+		assertEquals(I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("bild.png", "CSV, ZIP"),
 			attachments.add("bild.png", "image/png", bytes(10), CSV_AND_ZIP));
 		assertEquals(List.of(), names(attachments));
 	}
@@ -69,6 +73,22 @@ public class TestChatAttachmentPolicy extends BasicTestCase {
 		assertEquals(I18NConstants.ERROR_TOO_MANY_ATTACHMENTS__FILE_MAX.fill("drei.csv", Integer.valueOf(2)),
 			attachments.add("drei.csv", "text/csv", bytes(10), CSV_AND_ZIP));
 		assertEquals(List.of("eins.csv", "zwei.csv"), names(attachments));
+	}
+
+	/** The refusal of one file too many names the maximum in the singular and in the plural. */
+	public void testTooManyFilesSentence() {
+		assertTooManyFiles(Locale.ENGLISH, 1, "a.csv: at most 1 file can be attached to one message.");
+		assertTooManyFiles(Locale.ENGLISH, 5, "a.csv: at most 5 files can be attached to one message.");
+		assertTooManyFiles(Locale.ENGLISH, 1234, "a.csv: at most 1,234 files can be attached to one message.");
+		assertTooManyFiles(Locale.GERMAN, 1, "a.csv: An eine Nachricht kann höchstens 1 Datei angehängt werden.");
+		assertTooManyFiles(Locale.GERMAN, 5, "a.csv: An eine Nachricht können höchstens 5 Dateien angehängt werden.");
+		assertTooManyFiles(Locale.GERMAN, 1234,
+			"a.csv: An eine Nachricht können höchstens 1.234 Dateien angehängt werden.");
+	}
+
+	private static void assertTooManyFiles(Locale locale, int maxFiles, String expected) {
+		AttachmentPolicy policy = new AttachmentPolicy("text/csv", maxFiles, 0, 0);
+		assertEquals(expected, Resources.getInstance(locale).getString(policy.check("a.csv", 10, maxFiles, 0)));
 	}
 
 	/** A file that would make the message larger than the policy allows is refused. */
@@ -100,6 +120,23 @@ public class TestChatAttachmentPolicy extends BasicTestCase {
 		assertNull(attachments.add("programm.exe", "", bytes(10), all));
 	}
 
+	/** Every way to allow all types names no type, and refuses no file for its type. */
+	public void testAllTypesHaveNoNames() {
+		for (String acceptedTypes : List.of("*/*", "*.*", "*", "", " , ", "text/csv, */*")) {
+			AttachmentPolicy all = new AttachmentPolicy(acceptedTypes, 5, 0, 0);
+
+			assertEquals(acceptedTypes, List.of(), ChatTranscripts.attachmentPolicyDto(all).getTypeNames());
+			assertNull(acceptedTypes, all.check("programm.exe", 10, 0, 0));
+		}
+	}
+
+	/** The browser gets the names of the allowed types, in their order. */
+	public void testTypeNamesForTheBrowser() {
+		assertEquals(List.of("PNG", "JPEG", "GIF", "WebP", "PDF"),
+			ChatTranscripts.attachmentPolicyDto(AttachmentPolicy.MODEL_READABLE).getTypeNames());
+		assertEquals(List.of("CSV", "ZIP"), ChatTranscripts.attachmentPolicyDto(CSV_AND_ZIP).getTypeNames());
+	}
+
 	/** The files the language model reads: images and PDF, nothing else. */
 	public void testModelReadable() {
 		ChatAttachments attachments = new ChatAttachments();
@@ -110,8 +147,7 @@ public class TestChatAttachmentPolicy extends BasicTestCase {
 		assertNull(attachments.add("grafik.webp", "image/webp", bytes(10), AttachmentPolicy.MODEL_READABLE));
 		assertNull(attachments.add("animation.gif", "image/gif", bytes(10), AttachmentPolicy.MODEL_READABLE));
 		assertEquals(
-			I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("daten.csv",
-				AttachmentPolicy.MODEL_READABLE.typesLabel()),
+			I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("daten.csv", "PNG, JPEG, GIF, WebP, PDF"),
 			attachments.add("daten.csv", "text/csv", bytes(10), AttachmentPolicy.MODEL_READABLE));
 		assertEquals(List.of("bild.png", "foto.jpg", "bericht.pdf", "grafik.webp", "animation.gif"),
 			names(attachments));
@@ -137,7 +173,7 @@ public class TestChatAttachmentPolicy extends BasicTestCase {
 		assertEquals(new AttachmentPolicy("image/png", AttachmentPolicy.MODEL_READABLE_MAX_FILES,
 			AttachmentPolicy.MODEL_READABLE_MAX_FILE_SIZE, 1024 * 1024), policy);
 		assertNull(attachments.add("bild.png", "image/png", bytes(10), policy));
-		assertEquals(I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("bericht.pdf", "image/png"),
+		assertEquals(I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("bericht.pdf", "PNG"),
 			attachments.add("bericht.pdf", "application/pdf", bytes(10), policy));
 	}
 
@@ -154,7 +190,7 @@ public class TestChatAttachmentPolicy extends BasicTestCase {
 		assertNull(ChatAttachments.refusal(entries, AttachmentPolicy.MODEL_READABLE));
 		assertNull(ChatAttachments.refusal(List.of(), AttachmentPolicy.NONE));
 		assertEquals(
-			I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("bericht.pdf", "image/png"),
+			I18NConstants.ERROR_ATTACHMENT_TYPE__FILE_TYPES.fill("bericht.pdf", "PNG"),
 			ChatAttachments.refusal(entries, new AttachmentPolicy("image/png", 5, 0, 0)));
 		assertEquals(I18NConstants.ERROR_TOO_MANY_ATTACHMENTS__FILE_MAX.fill("bericht.pdf", Integer.valueOf(1)),
 			ChatAttachments.refusal(entries, new AttachmentPolicy("*/*", 1, 0, 0)));
@@ -177,9 +213,10 @@ public class TestChatAttachmentPolicy extends BasicTestCase {
 		return new byte[size];
 	}
 
-	/** The suite, with the MIME types a file's type is read from. */
+	/** The suite, with the MIME types a file's type is read from and their names. */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestChatAttachmentPolicy.class, MimeTypes.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestChatAttachmentPolicy.class, MimeTypes.Module.INSTANCE,
+				ResourcesModule.Module.INSTANCE));
 	}
 }

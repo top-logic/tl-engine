@@ -38,6 +38,8 @@ import com.top_logic.ai.mcp.server.resources.TypeInstancesResource;
 import com.top_logic.ai.mcp.server.tools.ExposedTool;
 import com.top_logic.ai.mcp.server.tools.McpExposure;
 import com.top_logic.ai.mcp.server.tools.McpToolAdapter;
+import com.top_logic.ai.mcp.server.upload.FileUploadTool;
+import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.base.discovery.DiscoveryContext;
@@ -534,32 +536,38 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	 * Read from the booted application configuration, so a published tool whose capability the roles
 	 * of an ordinary account withhold, or a tool name that does not resolve, fails here. {@code Ben}
 	 * holds no administrator bypass; his role grants {@code model.read}, {@code data.read} and
-	 * {@code script}.
+	 * {@code script}, but not {@code data.write}.
 	 * </p>
 	 */
 	public void testTheDemoConfigurationPublishesItsTools() throws ConfigurationException {
 		MCPServerService.Config<?> config = (MCPServerService.Config<?>) ApplicationConfig.getInstance()
 			.getServiceConfiguration(MCPServerService.class);
-		List<McpExposure.Published> published = McpExposure.resolve(config.getExposedTools());
-		assertEquals("Every configured tool resolves in the live registry.",
+		List<McpExposure.Published> published = McpExposure.resolve(config.getExposedTools(),
+			AnnotatedTools.from(new FileUploadTool()));
+		assertEquals("Every configured tool resolves in the live registry, or is one of the endpoint.",
 			config.getExposedTools().size(), published.size());
 
 		Set<String> listed = listedTools(BEN, published);
 		Set<String> listedNames = new TreeSet<>();
+		Set<String> withheldNames = new TreeSet<>();
 		McpExposure.Published query = null;
 		for (McpExposure.Published entry : published) {
 			if (listed.contains(entry.configName())) {
 				listedNames.add(entry.name());
+			} else {
+				withheldNames.add(entry.name());
 			}
 			if (QUERY_TOOL.equals(entry.configName())) {
 				query = entry;
 			}
 		}
-		assertEquals("An ordinary account is listed every tool the demo publishes.",
+		assertEquals("An ordinary account is listed every tool its role grants.",
 			new TreeSet<>(List.of("outline_model", "search_model", "list_modules", "list_types",
 				"list_type_parts", "query", "list_tlscript_functions", "get_tlscript_function_documentation",
 				"change_data")),
 			listedNames);
+		assertEquals("The tools of the group the role does not grant are published, but not listed.",
+			Set.of("update_object", "prepare_upload"), withheldNames);
 
 		assertNotNull("The demo publishes " + QUERY_TOOL + ".", query);
 		McpServerFeatures.SyncToolSpecification specification =

@@ -352,8 +352,17 @@ public class BinaryDataFactory {
 
 	private static File dumpToFile(InputStream content) throws IOException, FileNotFoundException {
 		File file = File.createTempFile("FileBasedBinaryData", ".bin", Settings.getInstance().getTempDir());
-		try (OutputStream output = new FileOutputStream(file)) {
-			StreamUtilities.copyStreamContents(content, output);
+		boolean complete = false;
+		try {
+			try (OutputStream output = new FileOutputStream(file)) {
+				StreamUtilities.copyStreamContents(content, output);
+			}
+			complete = true;
+		} finally {
+			if (!complete) {
+				// Nobody gets to know the file of a stream that cannot be read to its end.
+				file.delete();
+			}
 		}
 		return file;
 	}

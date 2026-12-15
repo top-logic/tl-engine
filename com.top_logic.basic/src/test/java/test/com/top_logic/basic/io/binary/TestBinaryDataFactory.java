@@ -8,7 +8,9 @@ package test.com.top_logic.basic.io.binary;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.Random;
 
 import junit.framework.Test;
@@ -137,6 +139,30 @@ public class TestBinaryDataFactory extends TestCase {
 		assertEquals("application/myFunnyType", bd.getContentType());
 		assertEquals("bdName.dat", bd.getName());
 		assertEquals(56, bd.getSize());
+	}
+
+	/**
+	 * A stream that fails leaves no temporary file behind.
+	 */
+	public void testFileBasedBinaryDataOfFailingStream() {
+		Set<String> before = temporaryFiles();
+		InputStream failing = new SequenceInputStream(new ByteArrayInputStream(new byte[100000]), new InputStream() {
+			@Override
+			public int read() throws IOException {
+				throw new IOException("Broken on purpose.");
+			}
+		});
+		try {
+			BinaryDataFactory.createFileBasedBinaryData(failing, "text/plain", "broken.txt");
+			fail("Failure expected.");
+		} catch (IOException expected) {
+			assertEquals("Broken on purpose.", expected.getMessage());
+		}
+		assertEquals(before, temporaryFiles());
+	}
+
+	private static Set<String> temporaryFiles() {
+		return Set.of(Settings.getInstance().getTempDir().list());
 	}
 
 	public void testBinaryDataFromStream() throws IOException {

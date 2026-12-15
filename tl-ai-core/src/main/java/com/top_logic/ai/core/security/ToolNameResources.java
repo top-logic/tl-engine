@@ -6,7 +6,6 @@
 package com.top_logic.ai.core.security;
 
 import com.top_logic.ai.tool.api.Tool;
-import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.layout.AbstractResourceProvider;
@@ -22,8 +21,8 @@ import com.top_logic.layout.AbstractResourceProvider;
  * </p>
  *
  * <p>
- * A tool that is not in the registry keeps its name and explains nothing: an entry authored ahead of its
- * tool, and a tool of an MCP server that is currently offline, are both legal and both undescribed.
+ * A tool that is not among the {@link PolicyTools} keeps its name and explains nothing: an entry
+ * authored ahead of its tool, and a tool of an MCP server that is currently offline, are both legal and both undescribed.
  * </p>
  *
  * @see AllToolNames
@@ -38,10 +37,10 @@ public class ToolNameResources extends AbstractResourceProvider {
 	@Override
 	public String getTooltip(Object object) {
 		String name = toolName(object);
-		if (name == null || !ToolRegistryService.Module.INSTANCE.isActive()) {
+		if (name == null) {
 			return null;
 		}
-		Tool tool = ToolRegistryService.getInstance().getTool(name);
+		Tool tool = PolicyTools.getTool(name);
 		if (tool == null || StringServices.isEmpty(tool.description())) {
 			return null;
 		}

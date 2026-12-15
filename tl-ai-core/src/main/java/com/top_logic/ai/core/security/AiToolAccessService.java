@@ -553,7 +553,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	private void warnAboutUnknownGroups(ToolAccessPolicy policy) {
 		Set<String> known = new HashSet<>(ToolGroups.ALL);
 		known.addAll(policy.getToolGroups().keySet());
-		for (Tool tool : ToolRegistryService.getInstance().getTools()) {
+		for (Tool tool : PolicyTools.getTools()) {
 			if (!tool.group().isBlank()) {
 				known.add(tool.group());
 			}
@@ -897,12 +897,9 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 		return result;
 	}
 
-	/** The group the registered tool of the given qualified name declares for itself. */
+	/** The group the tool a policy means with the given name declares for itself. */
 	private static String declaredGroupOf(String qualifiedToolName) {
-		if (!ToolRegistryService.Module.INSTANCE.isActive()) {
-			return null;
-		}
-		Tool tool = ToolRegistryService.getInstance().getTool(qualifiedToolName);
+		Tool tool = PolicyTools.getTool(qualifiedToolName);
 		return tool == null ? null : tool.group();
 	}
 

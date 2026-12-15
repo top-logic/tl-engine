@@ -16,13 +16,14 @@ import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.mig.html.ListModelBuilder;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.PolicyTools;
 import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.security.ToolAuthorization;
 import com.top_logic.ai.core.security.ToolIdentity;
 
 /**
- * The rows of the Tool-Katalog: every registered tool, joined with the policy in effect.
+ * The rows of the Tool-Katalog: each of the {@link PolicyTools}, joined with the policy in effect.
  *
  * <p>
  * The overview the raw policy editor cannot give. That editor shows the <em>names</em> a policy
@@ -63,7 +64,7 @@ public class ToolCatalogModelBuilder implements ListModelBuilder {
 		ToolAuthorization.Identities identities = AiToolAccessService.identities();
 
 		List<ToolCatalogEntry> rows = new ArrayList<>();
-		for (Tool tool : ToolRegistryService.getInstance().getTools()) {
+		for (Tool tool : PolicyTools.getTools()) {
 			ToolIdentity identity = identities.identify(tool);
 			rows.add(new ToolCatalogEntry(
 				identity.displayName(),

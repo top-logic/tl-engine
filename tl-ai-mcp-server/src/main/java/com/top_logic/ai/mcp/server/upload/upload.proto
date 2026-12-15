@@ -1,0 +1,26 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.mcp.server.upload;
+
+option NoReflection;
+option NoXml;
+option NoBinary;
+option NoInterfaces;
+option NoListener;
+
+/**
+ * What a client is told about a file it uploaded.
+ */
+message UploadedFile {
+	/** The identifier of the object carrying the file, in the form <code>TypeName:id</code> the tools take. */
+	string id;
+
+	/** The name of the file. */
+	string name;
+
+	/** The size of the file in bytes. */
+	long size;
+}

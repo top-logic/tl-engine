@@ -26,7 +26,8 @@ import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
  * <p>
  * Everything the application can call right now - the annotated Java tools, the TL-Script tools of every
  * configured factory as {@code {factory}.{tool}}, and the tools of every connected MCP server under
- * their runtime names - plus every tool name the policy in effect already stores.
+ * their runtime names -, the {@link ToolRegistryService#getEndpointTools() tools only the clients of an
+ * endpoint use}, plus every tool name the policy in effect already stores.
  * </p>
  *
  * <p>
@@ -45,7 +46,7 @@ public class AllToolNames extends Function0<List<String>> {
 		return union(callableToolNames(), AiToolAccessService.policy());
 	}
 
-	/** Every tool the application can call, by the name a policy refers to it with. */
+	/** Every tool the application or a client of an endpoint can call, by the name a policy refers to it with. */
 	private static Collection<String> callableToolNames() {
 		List<String> names = new ArrayList<>();
 		if (ToolRegistryService.Module.INSTANCE.isActive()) {
@@ -56,6 +57,7 @@ public class AllToolNames extends Function0<List<String>> {
 				String configName = registry.getConfigName(providerName);
 				names.add(configName != null ? configName : providerName);
 			}
+			names.addAll(registry.getEndpointTools().keySet());
 		}
 		if (McpServerRegistry.Module.INSTANCE.isActive()) {
 			McpServerRegistry mcp = McpServerRegistry.getInstance();

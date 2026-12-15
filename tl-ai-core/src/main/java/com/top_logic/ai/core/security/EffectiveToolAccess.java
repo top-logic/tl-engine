@@ -360,16 +360,15 @@ public class EffectiveToolAccess {
 	}
 
 	/**
-	 * The identity of the tool of the given qualified name, resolved through the registry if it is
-	 * there.
+	 * The identity of the tool the policy means with the given name.
 	 *
 	 * <p>
-	 * A name the registry does not know is ungrouped by construction, which is the fail-closed reading
-	 * - and the honest answer for a tool an administrator wrote a policy line for before creating it.
+	 * A name no tool of this application has is ungrouped by construction, which is the fail-closed
+	 * reading - and the honest answer for a tool an administrator wrote a policy line for before creating it.
 	 * </p>
 	 */
 	private ToolIdentity identify(String qualifiedToolName) {
-		Tool tool = registry() == null ? null : registry().getTool(qualifiedToolName);
+		Tool tool = PolicyTools.getTool(qualifiedToolName);
 		if (tool == null) {
 			return ToolIdentity.of(qualifiedToolName);
 		}

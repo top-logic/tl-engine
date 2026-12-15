@@ -16,7 +16,7 @@ The [tool access policy](doc:ai/security/tool-access-configuration) is configura
 | `<grant group="...">`, `<deny group="...">` | a list of the known groups, each with a tooltip saying what granting it lets an agent do |
 | `<tool-groups><group name="...">` | the same list |
 | `<role name="...">` | the roles of the application |
-| `<grant tools="...">`, `<tool-groups><group tools="...">` | the registered tools, several selectable at once, each with the tool's own description as its tooltip |
+| `<grant tools="...">`, `<tool-groups><group tools="...">` | the registered tools and the tools only the clients of an endpoint use (`prepareUpload` of the [MCP endpoint](doc:ai/security/mcp-endpoint)), several selectable at once, each with the tool's own description as its tooltip |
 
 The group list holds every group the framework ships, every group a registered tool declares, and every group the policy in effect already defines - so an application's own group is selectable as soon as one of its tools declares it. A group that is in none of the three is the case the boot warning calls out, and it is nearly always a typo. The role and tool lists work the same way: what the application has, plus whatever the policy already names - so a policy can mention a role an aspect creates only when it is switched on, or a tool of an MCP server that is offline right now, without an open-and-save dropping the entry. What is written to the file is the technical name throughout; the labels exist only in the editor.
 
@@ -34,7 +34,7 @@ After an apply, the saved policy and the running one differ until the service is
 
 ### Tool catalog
 
-One row per registered tool:
+One row per registered tool and per tool that only the clients of an endpoint use:
 
 | Column | Answers |
 |---|---|

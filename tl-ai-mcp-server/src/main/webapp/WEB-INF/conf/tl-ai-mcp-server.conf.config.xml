@@ -10,6 +10,14 @@
 			</instance>
 		</config>
 
+		<config service-class="com.top_logic.basic.util.ResourcesModule">
+			<instance>
+				<bundles>
+					<bundle name="tl-ai-mcp-server.app-messages" />
+				</bundles>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.basic.module.ModuleSystem">
 			<instance>
 				<modules>
@@ -31,6 +39,20 @@
 				server-version="1.0.0"
 				keep-alive-interval="30"
 			/>
+		</config>
+
+		<!--
+			The tools only the clients of the MCP endpoint use, so that a tool access policy can name
+			them, also before the endpoint is switched on.
+		-->
+		<config service-class="com.top_logic.ai.tool.api.registry.ToolRegistryService">
+			<instance>
+				<endpoint-tools>
+					<factory class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
+						tool-class="com.top_logic.ai.mcp.server.upload.FileUploadTool"
+					/>
+				</endpoint-tools>
+			</instance>
 		</config>
 
 		<!-- Names the MCP endpoint and its server card in llms.txt and the AI Catalog while MCPServerService runs. -->

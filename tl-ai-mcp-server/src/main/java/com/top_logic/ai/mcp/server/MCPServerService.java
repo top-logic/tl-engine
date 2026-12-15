@@ -37,7 +37,12 @@ import com.top_logic.ai.mcp.server.skills.McpSkillExposure;
 import com.top_logic.ai.mcp.server.tools.ExposedTool;
 import com.top_logic.ai.mcp.server.tools.McpExposure;
 import com.top_logic.ai.mcp.server.tools.McpToolAdapter;
+import com.top_logic.ai.mcp.server.upload.FileUploadServlet;
+import com.top_logic.ai.mcp.server.upload.FileUploadTool;
+import com.top_logic.ai.mcp.server.upload.FileUploads;
 import com.top_logic.ai.tool.api.AICategory;
+import com.top_logic.ai.tool.api.AnnotatedTools;
+import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.Logger;
@@ -49,17 +54,24 @@ import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.constraint.annotation.Bound;
+import com.top_logic.basic.config.constraint.annotation.Comparision;
+import com.top_logic.basic.config.constraint.annotation.ComparisonDependency;
+import com.top_logic.basic.config.format.MillisFormat;
 import com.top_logic.basic.config.order.DisplayInherited;
 import com.top_logic.basic.config.order.DisplayInherited.DisplayStrategy;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.SecretStoreService;
+import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.services.ServletContextService;
+import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
@@ -133,6 +145,8 @@ import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 	TopLogicAgentDefinitions.Module.class,
 	PersistencyLayer.Module.class,
 	SecretStoreService.Module.class,
+	SchedulerService.Module.class,
+	MimeTypesModule.Module.class,
 	// The server is closed before the threads of the MCP library end.
 	ReactorRuntime.Module.class,
 })
@@ -168,6 +182,8 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		Config.INSTRUCTIONS,
 		Config.EXPOSED_TOOLS,
 		Config.EXPOSED_SKILLS,
+		Config.UPLOAD_ADDRESS_VALIDITY,
+		Config.UPLOAD_FILE_VALIDITY,
 		Config.DYNAMIC_RESOURCES,
 	})
 	@DisplayInherited(DisplayStrategy.PREPEND)
@@ -264,6 +280,20 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		 * @see #getAllowedHosts()
 		 */
 		String ALLOWED_HOSTS = "allowed-hosts";
+
+		/**
+		 * Configuration property name for how long a client may start an upload.
+		 *
+		 * @see #getUploadAddressValidity()
+		 */
+		String UPLOAD_ADDRESS_VALIDITY = "upload-address-validity";
+
+		/**
+		 * Configuration property name for how long the tools take an uploaded file.
+		 *
+		 * @see #getUploadFileValidity()
+		 */
+		String UPLOAD_FILE_VALIDITY = "upload-file-validity";
 
 		/**
 		 * The name of the MCP server.
@@ -467,6 +497,35 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 		@Name(ALLOWED_HOSTS)
 		@Format(CommaSeparatedStrings.class)
 		List<String> getAllowedHosts();
+
+		/**
+		 * How long after its issue a client may start sending a file to an upload address.
+		 *
+		 * <p>
+		 * The tool {@value FileUploadTool#PREPARE_UPLOAD} issues such an address, which takes one file
+		 * without any other credential.
+		 * </p>
+		 */
+		@Name(UPLOAD_ADDRESS_VALIDITY)
+		@Format(MillisFormat.class)
+		@LongDefault(15 * 60 * 1000)
+		@Bound(comparison = Comparision.GREATER, value = 0)
+		long getUploadAddressValidity();
+
+		/**
+		 * How long the tools accept an uploaded file, counted from the issue of its upload address.
+		 *
+		 * <p>
+		 * In this time the file can be passed to several tool calls. Afterwards it is deleted. An
+		 * upload that takes longer than this is refused. The time must not be shorter than the one an
+		 * upload address is valid for.
+		 * </p>
+		 */
+		@Name(UPLOAD_FILE_VALIDITY)
+		@Format(MillisFormat.class)
+		@LongDefault(60 * 60 * 1000)
+		@ComparisonDependency(comparison = Comparision.GREATER_OR_EQUAL, other = @Ref(UPLOAD_ADDRESS_VALIDITY))
+		long getUploadFileValidity();
 	}
 
 	private static volatile MCPServerService _instance;
@@ -491,6 +550,8 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 
 	private McpSessionKeeper _sessionKeeper;
 
+	private final FileUploads _fileUploads;
+
 	/**
 	 * Creates a new {@link MCPServerService} from configuration.
 	 *
@@ -501,6 +562,7 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	 */
 	public MCPServerService(InstantiationContext context, Config<?> config) {
 		super(context, config);
+		_fileUploads = new FileUploads(config.getUploadAddressValidity(), config.getUploadFileValidity());
 	}
 
 	/**
@@ -583,6 +645,15 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	 */
 	public McpSessionPrincipals getSessionPrincipals() {
 		return _sessionPrincipals;
+	}
+
+	/**
+	 * The addresses the clients of the endpoint upload files to.
+	 *
+	 * @see FileUploadServlet
+	 */
+	public FileUploads getFileUploads() {
+		return _fileUploads;
 	}
 
 	/**
@@ -825,7 +896,8 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 	 *
 	 * <p>
 	 * The tools are the ones {@link Config#getExposedTools()} publishes from the
-	 * {@link ToolRegistryService}, adapted by the {@link McpToolAdapter}. The skills are the ones
+	 * {@link ToolRegistryService} and the {@link #endpointTools() tools of the endpoint itself}, adapted
+	 * by the {@link McpToolAdapter}. The skills are the ones
 	 * {@link Config#getExposedSkills()} publishes, see {@link McpSkillExposure}; the instructions are
 	 * the {@link Config#getInstructions() configured} ones.
 	 * </p>
@@ -857,9 +929,21 @@ public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Co
 			publication.addResourceTemplate(resource.createDefinition());
 		}
 
-		List<McpExposure.Published> tools = McpExposure.resolve(getConfig().getExposedTools());
+		List<McpExposure.Published> tools = McpExposure.resolve(getConfig().getExposedTools(), endpointTools());
 		_publishedTools = publishTools(publication, tools);
 		_publishedSkills = publishSkills(publication, getConfig().getExposedSkills(), tools);
+	}
+
+	/**
+	 * The tools that exist for the clients of this endpoint only: the agents of the application can
+	 * neither see nor call them.
+	 *
+	 * <p>
+	 * Like every other tool, they are published only if {@link Config#getExposedTools()} names them.
+	 * </p>
+	 */
+	private List<Tool> endpointTools() {
+		return AnnotatedTools.from(new FileUploadTool());
 	}
 
 	/**

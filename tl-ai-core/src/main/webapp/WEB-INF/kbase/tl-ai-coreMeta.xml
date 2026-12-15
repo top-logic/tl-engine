@@ -344,10 +344,11 @@
 	</metaobject>
 
 	<!--
-		The files users give to the agent (tl.ai.execution:AgentFile). The name and the hash of the
-		upload secret get columns, the hash with an index: an upload finds its file by it. The index
+		The files users give to the agent (tl.ai.execution:AgentFile). The name, the hash of the
+		upload secret and the expiry get columns, the last two with an index: an upload finds its
+		file by the hash, and the cleanup the expired files by the expiry. The index of the hash
 		is not unique, because a file without an upload address has no hash. The content (file,
-		Binary), the dates and the owner reference use generic flex/association storage.
+		Binary), the other dates and the owner reference use generic flex/association storage.
 		Unversioned: the cleanup of unversioned types removes the content of a deleted file.
 	-->
 	<metaobject
@@ -367,12 +368,24 @@
 			db_size="64"
 			mandatory="false"
 		/>
+		<mo_attribute
+			att_name="expiresAt"
+			att_type="Date"
+			mandatory="false"
+		/>
 		<index>
 			<mo_index name="uploadSecretHash"
 				unique="false"
 			>
 				<index-parts>
 					<index_part name="uploadSecretHash"/>
+				</index-parts>
+			</mo_index>
+			<mo_index name="expiresAt"
+				unique="false"
+			>
+				<index-parts>
+					<index_part name="expiresAt"/>
 				</index-parts>
 			</mo_index>
 		</index>

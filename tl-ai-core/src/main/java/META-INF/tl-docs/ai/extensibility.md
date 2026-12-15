@@ -35,6 +35,16 @@ and an agent definition lists the tool it carries (`<tool name="drafts.fileDraft
 - `group` - the capability group an administrator grants. A tool without a group is denied to everyone.
 - `types` - optionally the model types the tool works on, see [declared types](doc:ai/security/declared-types).
 
+A tool that only the clients of an endpoint of the application can use, and not its agents, is no factory of `<tool-factories>`. The endpoint creates it itself, and the module lists it in `<endpoint-tools>` of `ToolRegistryService`, so that the tool access policy can name it also while the endpoint is switched off:
+
+```xml
+<endpoint-tools>
+	<factory class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
+		tool-class="com.acme.ai.ClientOnlyTool"
+	/>
+</endpoint-tools>
+```
+
 A tool depends only on `tl-ai-tool-api`, so any module can contribute tools without depending on the agent engine. `tl-ai-tool-api/README.md` describes the rest of the contract: which run a call belongs to (`RunInfo`), how a tool says what it read for citations (`ReadSource`), how its answer is marked as untrusted data (`UntrustedEnvelope`, `AnswerMarking`), and the rule for tools that wait for other threads' commits. [Tools and skills](doc:ai/tools-and-skills) describes the dispatcher.
 
 A parameter takes an object or a file by the identifier a tool result reports (`TypeName:id`); the framework resolves it with the read rights of the run before the method is called:
@@ -47,7 +57,7 @@ An object that does not exist, one the account may not read and, for a file para
 
 ## Files a user gives to the agent
 
-A `tl.ai.execution:AgentFile` is a file a user gives to the agent: its `name`, its content `file`, its `owner` and optionally `expiresAt`. `AgentFile.create(owner, name, file, expiresAt)` creates one in the caller's transaction. Its id (`AgentFile:…`) is what the model passes to a tool with a file parameter, and as the value of a binary attribute to `updateObject` and `createObject`, see [files as values](doc:ai/security/object-tools#files-as-values).
+A `tl.ai.execution:AgentFile` is a file a user gives to the agent: its `name`, its content `file`, its `owner` and optionally `expiresAt`. `AgentFile.create(owner, name, file, expiresAt)` creates one in the caller's transaction. A client of the MCP endpoint creates one by [uploading a file](doc:ai/security/mcp-endpoint#files-the-client-sends-a-file-and-passes-its-id). Its id (`AgentFile:…`) is what the model passes to a tool with a file parameter, and as the value of a binary attribute to `updateObject` and `createObject`, see [files as values](doc:ai/security/object-tools#files-as-values).
 
 - **Access.** The owner alone reads and writes it, see [the shipped access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations).
 - **Expiry.** From `expiresAt` on, the file is answered like an unknown id, whether or not it has been deleted.

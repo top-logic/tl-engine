@@ -136,7 +136,20 @@ There is no switch. A run has a subject only when its entry point states one, an
 <chat-conversation input="chatSession" subject="project"/>
 ```
 
-The first message of a new conversation creates its session with the object on the channel as `AgentSession#subject`. Each run of the conversation takes the subject from its session. An older conversation that the user opens again keeps the object that it was started with. A command can start a conversation about an object on the server with `chatStart(chatId, subject, text)`:
+The first message of a new conversation creates its session with the object on the channel as `AgentSession#subject`. Each run of the conversation takes the subject from its session. An older conversation that the user opens again keeps the object that it was started with. A command can start a conversation about an object on the server with `chatStart(chatId, subject, text)`. In a React view, the command writes the result to the channel that is the `input` of the `<chat-conversation>`, because the element shows only the conversation of this channel. `default` is the `chat-id` of a `<chat>` that names none:
+
+```xml
+<execute-script
+	function="chatStart('default', $project, 'Give me a short overview of this project.')"
+	inputs="project"
+>
+	<with-result>
+		<write-channel name="chatSession"/>
+	</with-result>
+</execute-script>
+```
+
+A command of the classic user interface has no channel of a view. It only calls the function, and the chat tab of `tl-chat-classic` opens the conversation ([which conversation the element shows](doc:ai/chat-ui#which-conversation-the-element-shows)):
 
 ```
 x -> chatStart("classic", $x, "Give me a short overview of this event.")
@@ -189,7 +202,7 @@ public class ProjectSubjectResolver implements A2ASubjectResolver {
 
 ### See it
 
-The run detail of the agent activity shows the filled environment block of each run ([what an administrator sees](#what-an-administrator-sees)). In the classic user interface, open *Administration > Monitor > AI agents > Runs* (German: *KI-Agenten > Läufe*), select the run, and open the group *Environment* (German: *Umgebung*). A run with a subject has the line `- Subject: {...}` as the first line of the application context, before the facts. When an entry point stated a subject and the run has no line, the account of the run may not read the object, and the log has one INFO line of `RunSecurity` that says so ([the read check](#the-read-check)).
+The run detail of the agent activity shows the filled environment block of each run ([what an administrator sees](#what-an-administrator-sees)). In the React user interface, open *Administration > AI > Activity > Runs* (German: *KI > Aktivität > Läufe*), in the classic one *Administration > Monitor > AI agents > Runs* (German: *KI-Agenten > Läufe*). Select the run, and open the group *Environment* (German: *Umgebung*). A run with a subject has the line `- Subject: {...}` as the first line of the application context, before the facts. When an entry point stated a subject and the run has no line, the account of the run may not read the object, and the log has one INFO line of `RunSecurity` that says so ([the read check](#the-read-check)).
 
 ### The read check
 
@@ -340,11 +353,11 @@ A memory is what the agent writes down about the user, with the user's agreement
 
 A section of `AgentPolicyService` (*Agent policy* in the service editor). `enabled="false"` keeps both tools out of every catalog, makes a call that reaches them refuse, and renders no section; the memories are kept. The words are matched against what the user typed, in the user's language.
 
-`tl-ai-demo` shows the memories in the rail of its chat page: a `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`, with a Forget command calling `aiMemoryDelete`, which refuses a memory the acting account may not write (`Write` on the memory, which the shipped policy gives its owner). A memory written during a conversation appears in that list at once.
+`tl-ai-demo` shows the memories in the rail of its chat page: a `<data-list>` with the rows ``currentUser().referers(`tl.ai.execution:UserMemory#owner`)`` and a Forget command calling `aiMemoryDelete`, which refuses a memory the acting account may not write (`Write` on the memory, which the shipped policy gives its owner). A memory written during a conversation appears in that list at once.
 
 ## What an administrator sees
 
-The filled block, with the [instructions by subject type](#instructions) in front of it, is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. The agent activity monitor shows it as a collapsed *Environment* group in the run detail.
+The filled block, with the [instructions by subject type](#instructions) in front of it, is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. The details of a run show it in the group *Environment*, in the [AI administration](doc:ai/administration-views) of the React UI and in the agent activity monitor of the classic UI.
 
 ## Where the code is
 

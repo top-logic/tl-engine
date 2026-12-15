@@ -42,6 +42,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.thread.ExecutorShutdown;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObject;
@@ -53,8 +54,6 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
-import com.top_logic.ai.core.ApplicationUrl;
-import com.top_logic.ai.core.execution.WriterShutdown;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.util.model.ModelService;
@@ -65,8 +64,8 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * A web source is archived when it enters a run's reading list: {@code webFetch} and the browser
- * hand the text they extracted to this service, and the citation of the page carries the address of
- * the copy. A quoted passage is checked against the same text. The copy is stored as a {@code tl.ai.execution:ArchivedPage}, its text as a
+ * hand the text they extracted to this service, and the citation of the page carries the
+ * {@link #reference(String) reference} of the copy, which the chat window opens. A quoted passage is checked against the same text. The copy is stored as a {@code tl.ai.execution:ArchivedPage}, its text as a
  * {@code tl.core:Binary} - the attribute type the engine's blob store will take over, so that moving
  * the archive there is a change of storage, not of this class.
  * </p>
@@ -84,8 +83,8 @@ import com.top_logic.util.model.ModelService;
  * window - a document read in <i>k</i> windows would cost <i>k</i> commits and some <i>k</i>²/2
  * windows of bytes. The first window is therefore stored at once, so the citation has an address,
  * and what later windows add is only remembered: the copy is given the longer text when the run
- * ends, when somebody opens it, when a research run is kept with it, at the latest a minute after it
- * was first extended, and when the service shuts down.
+ * ends, when somebody opens it, at the latest a minute after it was first extended, and when the
+ * service shuts down.
  * The copy can therefore lag what the run read while the run is still reading; a process that dies
  * meanwhile keeps the windows written until then.
  * </p>
@@ -93,14 +92,13 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * <b>Bounded.</b> At most {@link Config#getMaxChars()} characters of a page are kept, the same page
  * read twice with the same text by the same account is stored once (within the life of the
- * process), and copies older than {@link Config#getRetentionDays()} are deleted once a day - except a
- * copy a kept research run references, which lives as long as the run.
+ * process), and copies older than {@link Config#getRetentionDays()} are deleted once a day.
  * </p>
  *
  * @see #archive(String, String, String, Person)
  * @see #flush(ReadingList)
  * @see #FLUSH_DELAY
- * @see ArchivedPageServlet
+ * @see ArchivedPageView
  */
 @ServiceDependencies({
 	ModelService.Module.class,
@@ -109,8 +107,10 @@ import com.top_logic.util.model.ModelService;
 @ServiceCategory.Of(AICategory.class)
 public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 
-	/** Path prefix of the route an archived copy is opened at. */
-	public static final String URL_PREFIX = "/archived-page/";
+	/**
+	 * The start of the {@link #reference(String) reference} of a copy, including its trailing slash.
+	 */
+	public static final String REFERENCE_PREFIX = "/archived-page/";
 
 	/** What the stored text is. */
 	public static final String CONTENT_TYPE = "text/markdown; charset=utf-8";
@@ -179,8 +179,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 		 * After how many days an archived copy is deleted; 0 keeps every copy.
 		 *
 		 * <p>
-		 * A citation of a deleted copy still links to the live page. A copy a kept research run
-		 * references is kept as long as the run.
+		 * A citation of a deleted copy still links to the live page.
 		 * </p>
 		 *
 		 * @see #getRetentionDays()
@@ -195,12 +194,12 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 *
 	 * @param handle
 	 *        The unguessable key the copy is opened by.
-	 * @param viewUrl
-	 *        Where it can be looked at.
+	 * @param reference
+	 *        The {@link PageArchive#reference(String) reference} a citation carries.
 	 * @param fetchedAt
 	 *        When the page was read.
 	 */
-	public record Copy(String handle, String viewUrl, Instant fetchedAt) {
+	public record Copy(String handle, String reference, Instant fetchedAt) {
 		// Value type only.
 	}
 
@@ -272,7 +271,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	protected void shutDown() {
 		if (_worker != null) {
 			flush(pendingHandles());
-			WriterShutdown.stop(_worker, "page archive");
+			ExecutorShutdown.stop(_worker, "page archive");
 			_worker = null;
 		}
 		super.shutDown();
@@ -354,7 +353,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 		}
 		if (copy == null) {
 			String handle = newHandle();
-			Copy created = new Copy(handle, viewUrl(handle), Instant.now());
+			Copy created = new Copy(handle, reference(handle), Instant.now());
 			copy = write(url, () -> {
 				store(created, url, title, kept, hash, owner);
 				return created;
@@ -578,7 +577,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 			tx.commit();
 		}
 		Date fetchedAt = page.getFetchedAt();
-		return new Copy(handle, viewUrl(handle), fetchedAt == null ? Instant.now() : fetchedAt.toInstant());
+		return new Copy(handle, reference(handle), fetchedAt == null ? Instant.now() : fetchedAt.toInstant());
 	}
 
 	private void store(Copy copy, String url, String title, String text, String hash, Person owner) {
@@ -609,7 +608,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 * </p>
 	 *
 	 * @param handle
-	 *        The handle a {@link #viewUrl(String) view address} names.
+	 *        The handle a {@link #reference(String) reference} names.
 	 * @return The copy, or empty for an unknown handle.
 	 */
 	public Optional<ArchivedPage> findByHandle(String handle) {
@@ -623,7 +622,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 * The copy stored under {@code handle}, also where this service is not running.
 	 *
 	 * @param handle
-	 *        The handle a {@link #viewUrl(String) view address} names.
+	 *        The handle a {@link #reference(String) reference} names.
 	 * @return The copy, or empty for an unknown handle.
 	 * @see #findByHandle(String)
 	 */
@@ -667,27 +666,37 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 		return account.equals(page.getOwner());
 	}
 
-	/** Where the copy under {@code handle} can be looked at. */
-	public static String viewUrl(String handle) {
-		return ApplicationUrl.of(URL_PREFIX + handle);
+	/**
+	 * The reference a citation carries for the copy under {@code handle}: {@value #REFERENCE_PREFIX}
+	 * and the handle.
+	 *
+	 * <p>
+	 * No address the application serves: the chat window takes the handle out of it and reads the
+	 * copy from its own control ({@link ArchivedPageView}). Written without host and context path, so
+	 * it does not depend on where the application runs.
+	 * </p>
+	 */
+	public static String reference(String handle) {
+		return REFERENCE_PREFIX + handle;
 	}
 
 	/**
-	 * The handle a {@link #viewUrl(String) view address} names.
+	 * The handle a {@link #reference(String) reference} names.
 	 *
-	 * @param viewUrl
-	 *        An address of an archived copy, absolute or relative; may be {@code null}.
-	 * @return The handle, or the empty string when the address names no archived copy.
+	 * @param reference
+	 *        A reference of an archived copy, also one with host and context path in front, as an
+	 *        older citation carries it; may be {@code null}.
+	 * @return The handle, or the empty string when the reference names no archived copy.
 	 */
-	public static String handleOf(String viewUrl) {
-		if (viewUrl == null) {
+	public static String handleOf(String reference) {
+		if (reference == null) {
 			return "";
 		}
-		int start = viewUrl.indexOf(URL_PREFIX);
+		int start = reference.indexOf(REFERENCE_PREFIX);
 		if (start < 0) {
 			return "";
 		}
-		String handle = viewUrl.substring(start + URL_PREFIX.length());
+		String handle = reference.substring(start + REFERENCE_PREFIX.length());
 		int end = handle.indexOf('?');
 		return end < 0 ? handle : handle.substring(0, end);
 	}
@@ -703,7 +712,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 			TLObject.class)) {
 			ArchivedPage page = (ArchivedPage) object;
 			Date fetchedAt = page.getFetchedAt();
-			if (fetchedAt != null && fetchedAt.toInstant().isBefore(cutoff) && !isResearchSource(page)) {
+			if (fetchedAt != null && fetchedAt.toInstant().isBefore(cutoff)) {
 				expired.add(page);
 			}
 		}
@@ -724,14 +733,6 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 			_known.clear();
 		}
 		return expired.size();
-	}
-
-	/**
-	 * Whether a kept research run rests on the copy: it then lives as long as the run, so that the
-	 * run's quotes can still be checked against what its sources said.
-	 */
-	private static boolean isResearchSource(ArchivedPage page) {
-		return !page.tReferers(TlAiExecutionFactory.getPageResearchSourceAttr()).isEmpty();
 	}
 
 	private void purgeQuietly() {

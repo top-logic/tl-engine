@@ -15,7 +15,6 @@ import java.util.Locale;
 import com.top_logic.basic.format.configured.Formatter;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.CalendarUtil;
-import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
@@ -219,6 +218,7 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 		// read-only (view-mode) display.
 		putState(FieldState.VALUE__PROP, formatIso(model.getValue()));
 		putState(DatePickerState.DISPLAY_VALUE__PROP, formatLocalized(model.getValue()));
+		showRejectedInput();
 		setSendValueOnBlur(true);
 	}
 
@@ -271,29 +271,19 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 	@Override
 	protected void applyRawClientValue(Object rawValue) {
 		FieldModel model = getFieldModel();
-
-		AbstractFieldModel abstractModel =
-			model instanceof AbstractFieldModel ? (AbstractFieldModel) model : null;
-
 		if (rawValue == null || rawValue.toString().trim().isEmpty()) {
-			if (abstractModel != null) {
-				abstractModel.setError(null);
-			}
+			model.discardRejectedInput();
 			model.setValue(null);
 			return;
 		}
 
 		Date parsed = parseIso(rawValue.toString());
 		if (parsed == null) {
-			// Set error on model so it gets displayed in chrome and as red border on input.
-			if (abstractModel != null) {
-				abstractModel.setError(I18NConstants.ERROR_INVALID_DATE__VALUE.fill(rawValue.toString()));
-			}
+			// Shown in the chrome and as red border on the input.
+			model.rejectInput(I18NConstants.ERROR_INVALID_DATE__VALUE.fill(rawValue.toString()), rawValue);
 			return;
 		}
-		if (abstractModel != null) {
-			abstractModel.setError(null);
-		}
+		model.discardRejectedInput();
 		model.setValue(parsed);
 	}
 

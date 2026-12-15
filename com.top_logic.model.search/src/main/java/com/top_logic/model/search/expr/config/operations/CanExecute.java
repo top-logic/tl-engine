@@ -10,6 +10,7 @@ import java.util.List;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.element.meta.TypeSpec;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
@@ -31,6 +32,12 @@ import com.top_logic.util.error.TopLogicException;
  * Explicit, non-failing check for custom operations (e.g. {@code Approve}, {@code Cancel}): the
  * second argument names the operation by its command group id. Returns the outcome of the access
  * check as a boolean.
+ * </p>
+ *
+ * <p>
+ * For an object being edited in a form, the right on the
+ * {@link TLFormObjectBase#editedObject(TLObject) edited object} is reported. Everything is
+ * allowed on an object being created.
  * </p>
  *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
@@ -66,7 +73,8 @@ public class CanExecute extends GenericMethod {
 			throw new TopLogicException(
 				I18NConstants.ERROR_UNKNOWN_OPERATION__NAME_EXPR.fill(operationId, this));
 		}
-		return Boolean.valueOf(ModelAccessRights.getInstance().isAllowed(TLContext.currentUser(), object, group));
+		return Boolean.valueOf(ModelAccessRights.getInstance()
+			.isAllowed(TLContext.currentUser(), TLFormObjectBase.editedObject(object), group));
 	}
 
 	/**

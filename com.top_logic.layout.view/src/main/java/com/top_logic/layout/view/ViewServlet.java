@@ -45,6 +45,7 @@ import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
@@ -66,6 +67,7 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.react.window.WindowName;
 import com.top_logic.layout.react.window.WindowOptions;
+import com.top_logic.layout.servlet.CacheControl;
 import com.top_logic.layout.view.login.PendingSessionAction;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.Resources;
@@ -314,6 +316,21 @@ public class ViewServlet extends TopLogicServlet {
 	protected boolean isCookieCheckRequired(HttpServletRequest request) {
 		// A forwarded request is answered with the page itself: the check's redirect would replace it.
 		return forwardedView(request) == null && super.isCookieCheckRequired(request);
+	}
+
+	/**
+	 * Keeps the browser from storing the page.
+	 *
+	 * <p>
+	 * A page belongs to a window that the server discards after the browser has left the page.
+	 * Returning through the browser history must therefore request the page anew instead of showing
+	 * a stored document, whose commands would address a window that is gone.
+	 * </p>
+	 */
+	@Override
+	protected void setCachePolicy(HttpServletResponse response) {
+		super.setCachePolicy(response);
+		CacheControl.setNoCache(response);
 	}
 
 	@Override
@@ -1438,7 +1455,7 @@ public class ViewServlet extends TopLogicServlet {
 				veto = ex;
 				refused = true;
 			} catch (RuntimeException ex) {
-				Logger.info("Page load failed to take up url '" + address + "': " + ex.getMessage(),
+				Logger.info("Page load failed to take up url '" + address + "': " + CommandErrors.logText(ex),
 					ViewServlet.class);
 				refused = true;
 			}

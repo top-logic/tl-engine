@@ -11,8 +11,6 @@ import java.util.List;
 import java.util.Map;
 
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
@@ -184,15 +182,15 @@ public class ReactTextInputControl extends ReactFormFieldControl {
 
 		String text = rawValue == null ? "" : rawValue.toString().trim();
 		if (text.isEmpty()) {
-			setError(null);
+			getFieldModel().discardRejectedInput();
 			applyClientValue(null);
 			return;
 		}
 		if (!isAbsoluteUrl(text)) {
-			setError(I18NConstants.ERROR_INVALID_URL__VALUE.fill(text));
+			getFieldModel().rejectInput(I18NConstants.ERROR_INVALID_URL__VALUE.fill(text), text);
 			return;
 		}
-		setError(null);
+		getFieldModel().discardRejectedInput();
 		applyClientValue(text);
 	}
 
@@ -205,17 +203,6 @@ public class ReactTextInputControl extends ReactFormFieldControl {
 			return URI.create(text).isAbsolute();
 		} catch (IllegalArgumentException ex) {
 			return false;
-		}
-	}
-
-	/**
-	 * Reports the given problem with the typed text on the field model, so that the field chrome
-	 * and the input itself show it.
-	 */
-	private void setError(ResKey error) {
-		FieldModel model = getFieldModel();
-		if (model instanceof AbstractFieldModel) {
-			((AbstractFieldModel) model).setError(error);
 		}
 	}
 

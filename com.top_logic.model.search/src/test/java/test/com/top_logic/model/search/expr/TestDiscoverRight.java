@@ -36,6 +36,9 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.element.meta.SimpleEditContext;
+import com.top_logic.element.meta.form.AttributeFormContext;
+import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocator;
 import com.top_logic.element.meta.kbbased.storage.DocumentStorage;
 import com.top_logic.element.model.DynamicModelService;
@@ -49,17 +52,24 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.Flavor;
 import com.top_logic.layout.LabelProvider;
+import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.ScriptFunction1;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.layout.form.model.utility.ListOptionModel;
 import com.top_logic.layout.form.model.utility.MaskedValues;
+import com.top_logic.layout.form.model.utility.TreeOptionModel;
+import com.top_logic.layout.tree.model.TLTreeModel;
+import com.top_logic.model.TLAssociationEnd;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.TLLabel;
 import com.top_logic.model.search.constraint.DeleteConstraintByExpression;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.form.WithExpression;
@@ -70,8 +80,10 @@ import com.top_logic.model.annotate.util.I18NConstants;
 import com.top_logic.model.annotate.util.ToConstraintMessage;
 import com.top_logic.model.search.providers.LabelByExpression;
 import com.top_logic.model.search.providers.LabelProviderByExpression;
+import com.top_logic.model.search.providers.OptionsByExpression;
 import com.top_logic.model.search.providers.TitleByExpression;
 import com.top_logic.model.search.providers.TooltipProviderByExpression;
+import com.top_logic.model.search.providers.TreeOptionsByExpression;
 import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.ModelAccessRights;
@@ -1345,6 +1357,165 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_pathUser);
 		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		assertTrue(Arrays.equals(new Object[] { I18NConstants.MASKED_OBJECT, _a1 }, (Object[]) masked.arguments()[0]));
+	}
+
+	/**
+	 * Reading an attribute of an object being edited in a form is decided by the right on the edited
+	 * object, while the value is the one of the form.
+	 */
+	public void testReadOfEditedObject() throws Exception {
+		AttributeFormContext form = form();
+		TLFormObject readable = form.editObject(_c1);
+		TLFormObject denied = form.editObject(_a1);
+		readable.tUpdateByName("name", "entered");
+		denied.tUpdateByName("name", "entered");
+		becomeUser(_pathUser);
+		assertEquals("entered", eval(NAME_SCRIPT, readable));
+		assertReadDenied(() -> eval(NAME_SCRIPT, denied));
+		assertReadDenied(() -> eval(NAME_SCRIPT, _a1));
+	}
+
+	/**
+	 * A script can ask for the right before it reads: the answer is the one for the edited object, as
+	 * the read itself is decided.
+	 */
+	public void testRightsOfEditedObjectAsked() throws Exception {
+		AttributeFormContext form = form();
+		TLFormObject readable = form.editObject(_c1);
+		TLFormObject denied = form.editObject(_a1);
+		TLFormObject creation = creation();
+		becomeUser(_pathUser);
+		String guarded = "x -> $x.canReadAttribute(`TestTLScriptSecurity:PathNode#name`)"
+			+ " ? $x.get(`TestTLScriptSecurity:PathNode#name`) : 'denied'";
+		assertEquals("c1", eval(guarded, readable));
+		assertEquals("denied", eval(guarded, denied));
+		assertNull(eval(guarded, creation));
+		for (String script : Arrays.asList("x -> $x.canRead()", "x -> $x.canExecute('Read')")) {
+			assertEquals(script, Boolean.TRUE, eval(script, readable));
+			assertEquals(script, Boolean.FALSE, eval(script, denied));
+			assertEquals(script, Boolean.TRUE, eval(script, creation));
+		}
+	}
+
+	/**
+	 * The attributes of an object being created can be read.
+	 */
+	public void testReadOfObjectBeingCreated() throws Exception {
+		TLFormObject creation = creation();
+		creation.tUpdateByName("name", "entered");
+		becomeUser(_stranger);
+		assertEquals("entered", eval(NAME_SCRIPT, creation));
+		assertNull(eval("x -> $x.container()", creation));
+		assertEquals(set(), asSet(eval("x -> $x.referers(`TestTLScriptSecurity:PathRoot#as`)", creation)));
+	}
+
+	public void testReferersOfEditedObject() throws Exception {
+		AttributeFormContext form = form();
+		TLFormObject readable = form.editObject(_c1);
+		TLFormObject denied = form.editObject(_b1);
+		becomeUser(_pathUser);
+		assertEquals(set(_b1), asSet(eval("c -> $c.referers(`TestTLScriptSecurity:PathB#cs`)", readable)));
+		assertReadDenied(() -> eval("b -> $b.referers(`TestTLScriptSecurity:PathA#bs`)", denied));
+	}
+
+	public void testContainerOfEditedObject() throws Exception {
+		AttributeFormContext form = form();
+		TLFormObject readable = form.editObject(_c1);
+		TLFormObject denied = form.editObject(_b1);
+		becomeUser(_pathUser);
+		assertNull(eval("c -> $c.container()", readable));
+		assertReadDenied(() -> eval("b -> $b.container()", denied));
+	}
+
+	public void testAssociationNavigationFromEditedObject() throws Exception {
+		TLFormObject denied = form().editObject(_b1);
+		TLReference cs = (TLReference) part("PathB", "cs");
+		TLReference bs = (TLReference) part("PathA", "bs");
+		becomeUser(_pathUser);
+		// The end at the node is the one of no reference: the right on the node decides.
+		assertReadDenied(() -> eval(navigation(TLModelUtil.getOtherEnd(cs.getEnd()), cs.getEnd()), denied));
+		// The end at the node is the one of the reference "bs".
+		assertReadDenied(() -> eval(navigation(bs.getEnd(), TLModelUtil.getOtherEnd(bs.getEnd())), denied));
+	}
+
+	private static SearchExpression navigation(TLAssociationEnd source, TLAssociationEnd destination) {
+		return SearchExpressionFactory.lambda("x",
+			SearchExpressionFactory.associationNavigation(SearchExpressionFactory.var("x"), source, destination));
+	}
+
+	/**
+	 * An object being edited in a form is as discoverable as the edited object, an object being
+	 * created is discoverable.
+	 */
+	public void testDiscoverOfFormObject() {
+		AttributeFormContext form = form();
+		TLFormObject discoverable = form.editObject(_a1);
+		TLFormObject undiscoverable = form.editObject(_a2);
+		TLFormObject creation = creation();
+		becomeUser(_pathUser);
+		assertTrue(DiscoverRight.isDiscoverable(discoverable));
+		assertFalse(DiscoverRight.isDiscoverable(undiscoverable));
+		assertTrue(DiscoverRight.isMasked(undiscoverable));
+		assertTrue(DiscoverRight.isDiscoverable(creation));
+		assertEquals(Arrays.asList(discoverable, creation),
+			DiscoverRight.filter(Arrays.asList(discoverable, undiscoverable, creation)));
+		ResKey message = ResKey.forTest("test.masking.two").asResKey2().fill(undiscoverable, creation);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
+		assertSame(I18NConstants.MASKED_OBJECT, masked.arguments()[0]);
+		assertSame(creation, masked.arguments()[1]);
+	}
+
+	/**
+	 * An option script reading a value of the edited object that the user must not read offers
+	 * nothing instead of failing the form.
+	 */
+	public void testOptionsReadingDeniedValue() throws Exception {
+		OptionsByExpression.Config<?> config = TypedConfiguration.newConfigItem(OptionsByExpression.Config.class);
+		set(config, OptionsByExpression.Config.FUNCTION, "x -> [$x.get(`TestTLScriptSecurity:PathNode#name`)]");
+		OptionsByExpression options =
+			new OptionsByExpression(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+
+		TreeOptionsByExpression.Config<?> treeConfig =
+			TypedConfiguration.newConfigItem(TreeOptionsByExpression.Config.class);
+		set(treeConfig, TreeOptionsByExpression.Config.ROOT_NODE, "x -> 'root'");
+		set(treeConfig, TreeOptionsByExpression.Config.CHILDREN,
+			"node -> x -> $node == 'root' ? [$x.get(`TestTLScriptSecurity:PathNode#name`)] : []");
+		set(treeConfig, TreeOptionsByExpression.Config.PARENTS, "node -> x -> []");
+		TreeOptionsByExpression treeOptions =
+			new TreeOptionsByExpression(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, treeConfig);
+
+		AttributeFormContext form = form();
+		TLFormObject readable = form.editObject(_c1);
+		TLFormObject denied = form.editObject(_a1);
+		TLStructuredTypePart name = part("PathNode", "name");
+		becomeUser(_pathUser);
+		assertEquals(Arrays.asList("c1"), list(options, readable, name));
+		assertEquals(Collections.emptyList(), list(options, denied, name));
+		assertEquals(Arrays.asList("c1"), children(treeOptions, readable, name));
+		assertEquals(Collections.emptyList(), children(treeOptions, denied, name));
+	}
+
+	private static void set(ConfigurationItem config, String property, String script) throws Exception {
+		config.update(config.descriptor().getProperty(property), parse(script));
+	}
+
+	private static List<?> list(OptionsByExpression options, TLFormObject object, TLStructuredTypePart attribute) {
+		return ((ListOptionModel<?>) options.generate(SimpleEditContext.createContext(object, attribute))).getBaseModel();
+	}
+
+	private static List<?> children(TreeOptionsByExpression options, TLFormObject object,
+			TLStructuredTypePart attribute) {
+		TLTreeModel<Object> tree = ((TreeOptionModel<Object>) options
+			.generate(SimpleEditContext.createContext(object, attribute))).getBaseModel();
+		return tree.getChildren(tree.getRoot()).stream().map(tree::getBusinessObject).toList();
+	}
+
+	private static AttributeFormContext form() {
+		return new AttributeFormContext(ResPrefix.forTest("TestDiscoverRight"));
+	}
+
+	private static TLFormObject creation() {
+		return form().createObject((TLClass) TLModelUtil.findType("TestTLScriptSecurity:PathA"), null);
 	}
 
 	public static Test suite() {

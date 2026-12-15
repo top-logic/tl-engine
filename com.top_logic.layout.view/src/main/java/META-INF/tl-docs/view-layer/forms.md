@@ -1,5 +1,5 @@
 ---
-description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields showing HTML a value computes for the object of the form (macro and report attributes, an input control following the object with OwnerDependentDisplay), fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, the view file an attribute names for displaying and editing its value with the model annotation <attribute-view view="..."/> (TLAttributeView, in a form framed by a group or bare with frame="false" on the <field>, in a table cell opened in a dialog, also named by a table column among its own <annotations>), the object of the form in a channel of such a view with self-channel="..." on <attribute-view> or <form-view>, the table of the parts as the field of a composition without attribute view (the default columns of a <composition-table>, also single-valued with at most one row, also inside <object-fields>), resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it, also its compositions (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
+description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), an input a field rejects and goes on showing (FieldModel.rejectInput, getRejectedInput, ReactFormFieldControl.showRejectedInput), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields showing HTML a value computes for the object of the form (macro and report attributes, an input control following the object with OwnerDependentDisplay), fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, the view file an attribute names for displaying and editing its value with the model annotation <attribute-view view="..."/> (TLAttributeView, in a form framed by a group or bare with frame="false" on the <field>, in a table cell opened in a dialog, also named by a table column among its own <annotations>), the object of the form in a channel of such a view with self-channel="..." on <attribute-view> or <form-view>, the table of the parts as the field of a composition without attribute view (the default columns of a <composition-table>, also single-valued with at most one row, also inside <object-fields>), resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it, also its compositions (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), the message the history shows for a saved form (<commitMessage> of a <form>), and for the controls of a <config-form>.
 order: 40
 ---
 
@@ -50,6 +50,25 @@ datatype are offered as given, the options of an expression (`<value-input optio
 order it computes (unless the `<value-input>` states an `option-order` of its own), those of an `options-by-expression` annotation as its `alphabetic-order` says
 (by label unless it is `false`), the instances of a class and the values of an option provider
 configured at the control by label.
+
+The values chosen in a multi-valued field are displayed in an order of their own,
+`FieldSpec.getValueOrder()`, in edit and in view mode: a field whose attribute is `ordered` keeps the
+order the user gave the values. Otherwise an order the source of the options explicitly states
+(`order="by-label"`, `option-order="by-label"`, `alphabetic-order="true"`, see
+`Generator#getStatedOrder()`) applies to the values, too. Without one - also where the options of an
+`options-by-expression` are sorted by label only because `alphabetic-order` is not set - the values
+decide
+(`ValueOrder`): classifiers stand in the order of their enumeration (sorted by label for one annotated
+`<unordered-enum/>`), objects are sorted by their labels. Only the display is sorted, the stored value
+keeps its order and the field does not become changed. The order is taken from
+`AttributeOptions.valueOrderFor(…)` and never computes the options.
+
+A control that is no selection uses the same order (`FieldSpec.inDisplayOrder(…)`): the label of a
+read-only value, the preview of a compact field, and a list with one control per value - which keeps
+every value in its place while the user edits it. A table column arranges the values of a cell the
+same way for its display, its search text, its sort and its export
+(`FieldControlService.valueOrder(ColumnType)`); a column with a `<display>` that computes labels sorts
+by these labels.
 
 The source of the options also decides their labels, through `FieldSpec.getOptionLabels()` (`null`
 for the label any object has, `MetaLabelProvider`): an `options-by-expression` annotation states
@@ -125,7 +144,10 @@ takes the highlighted option or, with none highlighted, the text, and leaving th
 click outside) takes the text as well, while Escape drops it. With free entry the dropdown always
 has its search field, whatever `filter` says; the shapes showing every option ignore free entry. A
 text the field refuses - a text that is no number in a number attribute, a text with a comma in an
-attribute stored as one comma separated text - is reported like a failed command.
+attribute stored as one comma separated text - stays in the field with the error, like the text that
+is no number in a number field ([rejected inputs](#inputs-a-field-rejects)): opening the list puts it
+into the search field for correction, and emptying the search field, choosing an option or the clear
+button withdraws it.
 
 Annotated at the attribute, free entry holds wherever the attribute is edited: the attribute is
 edited by a dropdown select without an `<input-control>` at the field, offering the options of the
@@ -599,9 +621,38 @@ A form that deliberately works without a lock disables locking explicitly:
 </form>
 ```
 
+## Inputs a field rejects
+
+A text that is no value of the field - no number, no script that can be read, a markup the
+HTML safety check refuses - does not reach the form: the field keeps its last accepted value. The
+`FieldModel` holds the rejected input together with its error (`getRejectedInput()`,
+`getInputError()`), so every control displaying the field shows what the user has to correct, also one
+created later - a table cell scrolled back into view or built again, a reloaded window. Until then
+the field is dirty, saving is refused, and leaving the form asks. The input is dropped when the user
+enters an accepted one or empties the field, when the field takes another value, and when the edit is
+cancelled. A field that is not editable shows its value.
+
+A date or time that is incomplete or impossible when the user leaves its input (the year missing,
+February 31st) is dropped instead: the browser does not tell what was typed, and the input shows the
+stored value again.
+
+A control extending `ReactFormFieldControl` gets this for an error it sets on the model while it reads
+the input (`applyRawClientValue(…)`, `parseClientValue(…)`). It calls
+`getFieldModel().rejectInput(error, input)` itself where another input than the one the client has
+sent is to be shown again. Two more cases need a line of code:
+
+- A constructor that writes the value into the state in a form of its own (a formatted number) ends
+  with `showRejectedInput()`.
+- A control whose state names the value in another way than the user enters it (the options of a
+  dropdown) overrides `displayRejectedInput(…)` and `withdrawRejectedInput()`; the dropdown
+  writes the text to `rejectedText` of `DropdownSelectState`.
+
+A control of another kind shows `getRejectedInput()` in place of the value when it is created and in
+`FieldModelListener.onValidationChanged(…)`.
+
 ## Unsaved changes are asked before a channel write, transitively
 
-A form with unsaved input blocks the write of the channel it is bound to: it registers a `ViewChannel.VetoListener` there, and a veto listener answers with the `List<StateHandler>` it objects with, so the dialog asks about every form blocking the change at once (`ViewChannel.dirtyHandlers()` collects the answers, each handler once). A component that writes a channel *from a `ChannelListener` of another one* hands the question on with `VetoForwarder.forward(source, target)` and drops the forwarder in a cleanup action, so the unsaved changes blocking the target are reported when the source is asked — before the source is written. The object list forwards from each of its inputs to the channel holding the draft of the `<new-element>` content, the `<adaptive-detail>` from each `reset-on` master to its selection, the flow diagram from each input to the selection a rebuild drops, and a `<derived-channel>` from its inputs to the derived value a form may be bound to. The `ChannelVetoException` carries a continuation that retries the write of the *source*, so after a discard every listener of the source runs, including the one writing the target. A veto raised from inside a notification is a programming error: the notifying channel already holds its new value, the listeners after the writing one are never told, and the continuation retries the nested write alone.
+A form with unsaved input - be it an input its field rejected, such as a text that is no number, which is part of no value - blocks the write of the channel it is bound to: it registers a `ViewChannel.VetoListener` there, and a veto listener answers with the `List<StateHandler>` it objects with, so the dialog asks about every form blocking the change at once (`ViewChannel.dirtyHandlers()` collects the answers, each handler once). A component that writes a channel *from a `ChannelListener` of another one* hands the question on with `VetoForwarder.forward(source, target)` and drops the forwarder in a cleanup action, so the unsaved changes blocking the target are reported when the source is asked — before the source is written. The object list forwards from each of its inputs to the channel holding the draft of the `<new-element>` content, the `<adaptive-detail>` from each `reset-on` master to its selection, the flow diagram from each input to the selection a rebuild drops, and a `<derived-channel>` from its inputs to the derived value a form may be bound to. The `ChannelVetoException` carries a continuation that retries the write of the *source*, so after a discard every listener of the source runs, including the one writing the target. A veto raised from inside a notification is a programming error: the notifying channel already holds its new value, the listeners after the writing one are never told, and the continuation retries the nested write alone.
 
 ## Validation
 
@@ -848,6 +899,26 @@ The actions find the form only where the form runs them: in its `<edit-action>`,
 
 A command of the form's `<commands>` that stores the form state stays enabled while the form displays an error and refuses to store it; only a command stating `<form-valid/>` is disabled then (see [validation](#validation)).
 
+## The commit message of a form
+
+Saving a `<form>` commits its changes with the message "Updated object: {0}", filled with the label of the stored object. `<commitMessage>` replaces it with a message of the application, as it does for `<delete-object>`, `<persist-transient>` and `<with-transaction>`:
+
+```xml
+<form input="ticket">
+	<commitMessage>
+		<en>Ticket changed: {0}</en>
+		<de>Ticket geändert: {0}</de>
+	</commitMessage>
+	<field attribute="name"/>
+</form>
+```
+
+`{0}` is the label the object has before the change, so renaming an object names it as the user found it.
+
+- The message applies to the Save button, to saving the form when the user leaves it with unsaved changes, and to a `<store-form-state/>` that runs outside of a transaction.
+- Within a `<with-transaction>`, all changes are committed at once with the `<commitMessage>` of that transaction; the message of the form is not used. A save chain storing the form state in a transaction therefore states its message there.
+- Objects edited in the form along with its object, such as the one of an `<object-fields>`, are committed together with it, under the one message naming the form's object. Only where the form's object is a new, transient one, the form commits nothing for it; a stored object edited along is then committed on its own, with the message of the form filled with the label of that object.
+
 ## Fields of a referenced object
 
 `<object-fields attribute="...">` inside a `<form>` displays fields of the object a single-valued reference of the form's object points to, and edits it in the edit mode of the form. Its content is what a form contains - `<field>`, `<group>`, `<fields>` - but the fields display attributes of the referenced object. The reference may be a forward or a backward reference:
@@ -875,6 +946,19 @@ Without a referenced object, the element displays nothing. It follows the refere
 ## Derived fields
 
 A `<field>` of a derived attribute - one computed by a `<storage-algorithm>`, such as a `<query>` - follows the values entered in the form. While the form is edited, the field computes the attribute over the form's edits instead of the stored values, and computes it again when a field it reads changes. This holds through a chain of derived attributes as well: a `headline` reading a derived `statusLabel` that reads the `status` reference changes as soon as another status is selected, before anything is saved. A derived field is never dirty - it holds no input of its own and is not stored - but it announces each change of its value, so whatever depends on it follows in turn.
+
+A derived field follows everything its computation reads, in view mode and in edit mode, on whatever object:
+
+- **Inputs**: a value entered in another field of the form, in a field of a [referenced object](#fields-of-a-referenced-object), or in a row of a table of the form - also a row added or removed there.
+- **Commits**: a change of one of the read attributes that someone else stores, or that is stored elsewhere in the same window. The demo's `latestComment` of a ticket is computed from `Ticket#comments` and the content of the last of them: a comment that is edited and saved in a form of its own changes the field in the form of the ticket beside it.
+- **Rights**: a commit may give or take the right to see a value. The form checks the rights after each commit, whatever object was changed: a field the user may no longer read disappears, and an object the user may no longer see is displayed by its placeholder.
+- **Labels**: a field displaying objects - a dropdown, or the preview of a value edited in a dialog - shows the name entered for an object elsewhere in the form, and sorts the objects of an unordered reference by it.
+
+Only values that change are sent to the client, and a computation runs again only if a value it has read has changed.
+
+The same holds for whatever a form computes for its fields, see the scripts below, and for a table edited in the form: a read-only cell, the CSS class and the color role of a row or a cell, and the subtotals and the value in the header row of a group follow the inputs in all rows, while the inputs of the row being edited stay as they are.
+
+An update of a derived field is no input of the user: it neither reveals a validation error nor marks the field as changed. An input of the user stays when someone else stores another value, as long as the user may still write the attribute.
 
 A derived attribute may also be implemented in Java, by a storage derived from `AbstractDerivedStorage` configured as `<storage-algorithm><implementation class="..."/></storage-algorithm>`. In a form, the storage is called with the edited object itself, not with the form's overlay, so it may cast it to the generated interface and use the generated getters; its reads are traced and redirected to the form's edits all the same. The demo's `HeadlineStorage` computes the `headline` of a ticket from `getName()` and `getStatusLabel()`, the latter a derived attribute computed by a script, so selecting another status changes the headline through both kinds of derived attributes.
 
@@ -1093,7 +1177,10 @@ The table stands in place of the field as a view does: in a group titled with th
 composition (`frame="false"` drops the group), the table without a title of its own (its toolbar
 stays). It follows the display mode of the composition like every field: editable while the form
 is edited, read-only by the visibility of the composition, the rights of the user, a
-`<field readonly="true">` or the view mode of the form, nothing for a hidden composition. A
+`<field readonly="true">` or the view mode of the form, nothing for a hidden composition. The rows
+of an `ordered` composition stand in their stored order, those of any other one are sorted by their
+labels, in view and in edit mode alike; while the form is edited, every row keeps its place and an
+added row follows at the end. A sort of the table by its columns goes before this order. A
 single-valued composition is the same table with at most one row: once it holds a part, it offers
 no further one. Inside `<object-fields>`, the table edits the parts of the referenced object. Where
 the `<field>` names an `input-control` or the composition has an `<input-control>` annotation, that

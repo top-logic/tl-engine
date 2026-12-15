@@ -698,6 +698,13 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-chat</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-chat-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -1215,7 +1222,7 @@
 			<dependency>
 			    <groupId>org.apache.httpcomponents.client5</groupId>
 			    <artifactId>httpclient5</artifactId>
-			    <version>5.6.5</version>
+			    <version>5.6.6</version>
 			</dependency>
 			<dependency>
 			    <groupId>org.apache.commons</groupId>
@@ -1454,12 +1461,6 @@
 			</dependency>
 
 			<!-- Libraries of the AI modules -->
-			<dependency>
-				<!-- HTML to Markdown for the web tools of tl-ai-core. -->
-				<groupId>com.vladsch.flexmark</groupId>
-				<artifactId>flexmark-html2md-converter</artifactId>
-				<version>0.64.8</version>
-			</dependency>
 			<dependency>
 				<!-- Model Context Protocol SDK: the MCP client of tl-ai-core and the server of tl-ai-mcp-server. -->
 				<groupId>io.modelcontextprotocol.sdk</groupId>
@@ -1774,6 +1775,21 @@
 			<dependency>
 				<groupId>org.commonmark</groupId>
 				<artifactId>commonmark-ext-heading-anchor</artifactId>
+				<version>${commonmark.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.commonmark</groupId>
+				<artifactId>commonmark-ext-task-list-items</artifactId>
+				<version>${commonmark.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.commonmark</groupId>
+				<artifactId>commonmark-ext-gfm-strikethrough</artifactId>
+				<version>${commonmark.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.commonmark</groupId>
+				<artifactId>commonmark-ext-ins</artifactId>
 				<version>${commonmark.version}</version>
 			</dependency>
 			<dependency>

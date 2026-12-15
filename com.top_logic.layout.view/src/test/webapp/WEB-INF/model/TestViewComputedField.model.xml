@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestViewComputedField">
+			<types>
+				<class name="Order">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="parts"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						/>
+						<reference name="mainPart"
+							kind="forwards"
+							type="Part"
+						/>
+						<reference name="openParts"
+							kind="forwards"
+							multiple="true"
+							type="Part"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[order -> $order.get(`TestViewComputedField:Order#parts`).filter(part -> $part.get(`TestViewComputedField:Part#note`) != "done")]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+						<reference name="spareParts"
+							kind="forwards"
+							multiple="true"
+							type="Part"
+						/>
+						<reference name="place"
+							kind="forwards"
+							type="Place"
+						/>
+						<property name="amounts"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<implementation class="com.top_logic.layout.view.form.TestComputedFieldFollowsCommits$Amounts"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="headline"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[order -> $order.get(`TestViewComputedField:Order#name`) + ": " + $order.get(`TestViewComputedField:Order#amounts`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="mainAmount"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[order -> $order.get(`TestViewComputedField:Order#mainPart`).get(`TestViewComputedField:Part#amount`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="offerStored"
+							type="tl.core:String"
+						/>
+						<property name="offer"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="amounts"
+										storage-attribute="offerStored"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="remark"
+							type="tl.core:String"
+						>
+							<annotations>
+								<dynamic-visibility mode-selector="order -&gt; if($order.get(`TestViewComputedField:Order#mainPart`).get(`TestViewComputedField:Part#note`) == &quot;hidden&quot;, &quot;hidden&quot;, &quot;default&quot;)"/>
+							</annotations>
+						</property>
+						<property name="weight"
+							type="tl.core:Double"
+						>
+							<annotations>
+								<css-class>
+									<dynamic-css-class class="com.top_logic.layout.view.form.TestComputedFieldFollowsCommits$NoteOfMainPart"/>
+								</css-class>
+								<unit value="order -&gt; $order.get(`TestViewComputedField:Order#mainPart`).get(`TestViewComputedField:Part#note`)"/>
+							</annotations>
+						</property>
+						<reference name="extras"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						>
+							<annotations>
+								<dynamic-visibility mode-selector="order -&gt; if($order.get(`TestViewComputedField:Order#mainPart`).get(`TestViewComputedField:Part#note`) == &quot;hidden&quot;, &quot;hidden&quot;, &quot;default&quot;)"/>
+							</annotations>
+						</reference>
+						<reference name="supplement"
+							kind="forwards"
+							type="Part"
+						>
+							<annotations>
+								<dynamic-visibility mode-selector="order -&gt; if($order.get(`TestViewComputedField:Order#mainPart`).get(`TestViewComputedField:Part#note`) == &quot;hidden&quot;, &quot;hidden&quot;, &quot;default&quot;)"/>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+				<class name="Place">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[place -> $place.get(`TestViewComputedField:Place#title`) + ": " + $place.get(`TestViewComputedField:Place#part`).get(`TestViewComputedField:Part#name`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="title"
+							type="tl.core:String"
+						/>
+						<reference name="part"
+							kind="forwards"
+							type="Part"
+						/>
+					</attributes>
+				</class>
+				<class name="Part">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="amount"
+							type="tl.core:String"
+						/>
+						<property name="note"
+							type="tl.core:String"
+						/>
+						<property name="price"
+							type="tl.core:Double"
+						/>
+						<reference name="successor"
+							kind="forwards"
+							type="Part"
+						/>
+						<reference name="order"
+							kind="forwards"
+							type="Order"
+						/>
+						<reference name="related"
+							kind="forwards"
+							multiple="true"
+							type="Part"
+						/>
+						<reference name="subParts"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							type="Part"
+						/>
+						<property name="summary"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[part -> "note " + $part.get(`TestViewComputedField:Part#note`) + ", successor " + $part.get(`TestViewComputedField:Part#successor`).get(`TestViewComputedField:Part#amount`) + ", order " + $part.get(`TestViewComputedField:Part#order`).get(`TestViewComputedField:Order#name`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

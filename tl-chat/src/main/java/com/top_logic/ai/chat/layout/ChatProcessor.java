@@ -18,6 +18,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
@@ -1203,11 +1204,36 @@ public class ChatProcessor {
 			for (ChatEventHandler handler : targets) {
 				if (event instanceof AgentEvent.TextDelta delta) {
 					handler.onTextDelta(delta, log.streamedChars());
+				} else if (event instanceof AgentEvent.RunStarted started) {
+					Turn turn = log.log().currentTurn();
+					handler.onRunStarted(started, turnId(turn), userText(turn));
+				} else if (event instanceof AgentEvent.LeadWoken woken) {
+					handler.onLeadWoken(woken, turnId(log.log().currentTurn()));
 				} else {
 					handler.onEvent(event);
 				}
 			}
 		};
+	}
+
+	/** The id of the given turn, as a transcript read back names it; empty for no turn. */
+	private static String turnId(Turn turn) {
+		return turn == null ? "" : turn.id();
+	}
+
+	/**
+	 * What the user said in the message the given turn answers, as a transcript read back shows it;
+	 * empty for a turn no message of the user started, and for no turn.
+	 */
+	private static String userText(Turn turn) {
+		if (turn == null) {
+			return "";
+		}
+		return turn.userParts().stream()
+			.filter(Part.TextPart.class::isInstance)
+			.map(part -> ((Part.TextPart) part).text())
+			.filter(text -> !text.isEmpty())
+			.collect(Collectors.joining("\n"));
 	}
 
 	/**

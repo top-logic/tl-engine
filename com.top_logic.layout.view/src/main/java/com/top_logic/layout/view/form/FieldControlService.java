@@ -815,6 +815,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			.setTriState(spec.isTriState() || isBoolean(part.getType()) && FallbackPlaceholder.storage(part) != null)
 			.setOrdered(multiple && part.isOrdered())
 			.setOptionOrder(optionOrder(part, fieldControl))
+			.setValueOrder(valueOrder(part, fieldControl))
 			.setOptionLabels(optionLabels(part, fieldControl));
 	}
 
@@ -841,7 +842,8 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 *         instead. Its {@link FieldSpec#getOptionOrder() options
 	 *         are ordered} as the options of the type are, see
 	 *         {@link AttributeOptions#orderFor(TLType)}; a caller offering options of its own states
-	 *         their order instead.
+	 *         their order instead. The {@link FieldSpec#getValueOrder() order of the chosen values}
+	 *         is the one of {@link AttributeOptions#valueOrderFor(TLType)}.
 	 */
 	public static FieldSpec fieldSpec(TLType type, AnnotationLookup annotations, String label, boolean multiple,
 			FieldModel model) {
@@ -857,6 +859,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			.setSelectDisplay(radio == null ? SelectDisplay.DROPDOWN : SelectDisplay.RADIO)
 			.setSelectOrientation(radio == null ? Orientation.VERTICAL : radio)
 			.setOptionOrder(AttributeOptions.orderFor(type))
+			.setValueOrder(AttributeOptions.valueOrderFor(type))
 			.setDateKind(DatePickerControlProvider.kind(annotations, type))
 			.setDateFormat(dateFormat(annotations, type))
 			.setNumberFormat(numberFormat(annotations, type))
@@ -954,17 +957,9 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	}
 
 	/**
-	 * Tells the given control the unit of the given attribute for the given object, after the field
-	 * the control edits has switched to that object.
+	 * The unit of the given attribute for the given object, as a field of a form shows it, see
+	 * {@link FieldUnitDisplay}.
 	 *
-	 * <p>
-	 * A control that writes no {@link FieldUnitDisplay unit of its field}, or a unit of its own
-	 * configuration instead, is left as it is.
-	 * </p>
-	 *
-	 * @param control
-	 *        The control created by
-	 *        {@link #createFieldControl(ReactContext, TLStructuredTypePart, FieldModel, PolymorphicConfiguration)}.
 	 * <p>
 	 * The unit is computed in a {@link TracingScope} over the given overlays: a function reading
 	 * an attribute of an object the form edits reads the value entered there, and each read is
@@ -981,15 +976,12 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 *        Receives the attributes the computation of the unit reads.
 	 * @param overlays
 	 *        The overlays holding the values entered in the form.
+	 * @return See {@link #unit(AnnotationLookup, TLType, Object)}.
 	 */
-	public static void updateUnit(ReactControl control, TLStructuredTypePart part, Object object,
-			Sink<Pointer> trace, OverlayLookup overlays) {
-		if (control instanceof FieldUnitDisplay display) {
-			String unit;
-			try (TracingScope scope = TracingScope.open(trace, overlays)) {
-				unit = unit(part, part.getType(), object);
-			}
-			display.setFieldUnit(unit);
+	public static String traceUnit(TLStructuredTypePart part, Object object, Sink<Pointer> trace,
+			OverlayLookup overlays) {
+		try (TracingScope scope = TracingScope.open(trace, overlays)) {
+			return unit(part, part.getType(), object);
 		}
 	}
 
@@ -1424,7 +1416,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		}
 		TLType type = columnType.type();
 		if (type == null) {
-			return new ReactTextControl(context, MetaLabelProvider.INSTANCE.getLabel(value));
+			return new ReactTextControl(context, ColumnProviderService.label(value));
 		}
 		AbstractFieldModel model = displayModel(type, multiple, value);
 		FieldSpec field =
@@ -1822,6 +1814,69 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			return AttributeOptions.byLabel();
 		}
 		return AttributeOptions.orderFor(part);
+	}
+
+	/**
+	 * The order the values of the given attribute are displayed in where the user does not arrange
+	 * them.
+	 *
+	 * <p>
+	 * An option source configured for the control of the attribute states no order, so the values
+	 * decide, see {@link AttributeOptions#valueOrderFor(TLType)}; values without an order of their
+	 * own are sorted by their labels like the
+	 * {@link #optionOrder(TLStructuredTypePart, ReactFieldControlProvider) options}. Where the
+	 * attribute offers options of its own,
+	 * {@link AttributeOptions#valueOrderFor(TLStructuredTypePart)} decides.
+	 * </p>
+	 *
+	 * @param fieldControl
+	 *        The control the field names, {@code null} for none.
+	 * @return The order of the values, or {@code null} to display them as they are stored.
+	 */
+	private Comparator<?> valueOrder(TLStructuredTypePart part, ReactFieldControlProvider fieldControl) {
+		if (configuredProvider(part, fieldControl) instanceof SelectControlProvider select
+			&& configuredOptions(part, select) != null) {
+			Comparator<?> order = AttributeOptions.valueOrderFor(part.getType());
+			return order != null ? order : AttributeOptions.byLabel();
+		}
+		return AttributeOptions.valueOrderFor(part);
+	}
+
+	/**
+	 * The order a read-only cell of the described column displays its values in, see
+	 * {@link #createDisplayControl(ReactContext, ColumnType, Object, Object)}.
+	 *
+	 * @param columnType
+	 *        What the displayed values are, see {@link ColumnType}.
+	 * @return The order of the values, or {@code null} to display them as they are stored.
+	 */
+	public static Comparator<?> valueOrder(ColumnType columnType) {
+		if (!columnType.multiple()) {
+			return null;
+		}
+		TLStructuredTypePart part = columnType.part();
+		if (part == null) {
+			return AttributeOptions.valueOrderFor(columnType.type());
+		}
+		if (part.isOrdered()) {
+			return null;
+		}
+		if (part.getAnnotation(TLInputControl.class) == null
+			&& (part.getType() instanceof TLPrimitive || AttributeOptions.isComposition(part))) {
+			// Without a control of their own, neither the values of a primitive type nor the parts of
+			// a composition are arranged by the control configured for their type.
+			return AttributeOptions.valueOrderFor(part);
+		}
+		return getInstance().controlOrder(part);
+	}
+
+	/** The order the control displaying the given attribute in a cell shows its values in. */
+	private Comparator<?> controlOrder(TLStructuredTypePart part) {
+		Comparator<?> order = valueOrder(part, null);
+		if (configuredProvider(part, null) instanceof SelectControlProvider select) {
+			return select.valueOrder(order, optionOrder(part, null), optionLabels(part, null));
+		}
+		return order;
 	}
 
 	/**

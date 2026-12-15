@@ -9,6 +9,7 @@ import java.text.DateFormat;
 import java.text.Format;
 import java.text.NumberFormat;
 import java.util.Comparator;
+import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.layout.LabelProvider;
@@ -16,6 +17,7 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
 import com.top_logic.layout.react.control.select.SelectDisplay;
+import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.ui.BooleanPresentation;
@@ -76,6 +78,8 @@ public final class FieldSpec {
 	private Orientation _selectOrientation = Orientation.VERTICAL;
 
 	private Comparator<?> _optionOrder;
+
+	private Comparator<?> _valueOrder;
 
 	private ReactDatePickerControl.Kind _dateKind = ReactDatePickerControl.Kind.DATE;
 
@@ -517,6 +521,46 @@ public final class FieldSpec {
 	}
 
 	/**
+	 * The order the chosen values of a {@link #isMultiple() multi-valued} field are displayed in,
+	 * or {@code null} to display them in the {@link #getOptionOrder() order of the options}.
+	 *
+	 * <p>
+	 * Options offered as given have no order the values could be sorted by, so the order of the
+	 * values is stated separately, typically as {@link ValueOrder}. The values of an
+	 * {@link #isOrdered() ordered} field are displayed in the order the user gives them, whatever
+	 * is stated here. Only the display is sorted, the edited value keeps its order.
+	 * </p>
+	 */
+	public Comparator<?> getValueOrder() {
+		return _valueOrder;
+	}
+
+	/**
+	 * Sets the {@link #getValueOrder() order} the chosen values are displayed in.
+	 *
+	 * @return This specification for call chaining.
+	 */
+	public FieldSpec setValueOrder(Comparator<?> valueOrder) {
+		_valueOrder = valueOrder;
+		return this;
+	}
+
+	/**
+	 * The given values of this field in the order they are displayed in: the
+	 * {@link #getValueOrder() order of the values}, or as given where the field is
+	 * {@link #isOrdered() ordered} or states no such order.
+	 *
+	 * @param values
+	 *        The values, which are left as they are.
+	 * @return A new list of the values.
+	 *
+	 * @see ValueOrder#sorted(Collection, Comparator)
+	 */
+	public List<Object> inDisplayOrder(Collection<?> values) {
+		return ValueOrder.sorted(values, isOrdered() ? null : getValueOrder());
+	}
+
+	/**
 	 * Whether a boolean value keeps a state of its own for "no value".
 	 */
 	public boolean isTriState() {
@@ -902,6 +946,7 @@ public final class FieldSpec {
 		result._selectDisplay = _selectDisplay;
 		result._selectOrientation = _selectOrientation;
 		result._optionOrder = _optionOrder;
+		result._valueOrder = _valueOrder;
 		result._dateKind = _dateKind;
 		result._numberFormat = _numberFormat;
 		result._unit = _unit;

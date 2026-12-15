@@ -45,6 +45,9 @@ public class AbstractFieldModel implements FieldModel {
 
 	private ResKey _error;
 
+	/** See {@link #getRejectedInput()}. */
+	private Object _rejectedInput;
+
 	private List<ResKey> _warnings = Collections.emptyList();
 
 	private ResKey _modelError;
@@ -180,9 +183,26 @@ public class AbstractFieldModel implements FieldModel {
 		return _value;
 	}
 
+	/**
+	 * Whether the field holds an input of the user: another value than the one it started with, or
+	 * an input that was {@link #getInputError() rejected}, which is part of no value.
+	 */
 	@Override
 	public boolean isDirty() {
-		return !Objects.equals(_value, _defaultValue);
+		return getInputError() != null || !isSameValue(_value, _defaultValue);
+	}
+
+	/**
+	 * Whether the given values are the same value of this field, so that holding the one instead of
+	 * the other does not make the field {@link #isDirty() dirty}.
+	 *
+	 * @param value
+	 *        The value of the field.
+	 * @param defaultValue
+	 *        The value the field is compared with.
+	 */
+	protected boolean isSameValue(Object value, Object defaultValue) {
+		return Objects.equals(value, defaultValue);
 	}
 
 	/**
@@ -349,22 +369,44 @@ public class AbstractFieldModel implements FieldModel {
 	}
 
 	/**
-	 * The error rejecting the last raw input (e.g. an unparsable number), or {@code null}.
+	 * {@inheritDoc}
 	 *
 	 * <p>
-	 * Unlike a model validation error, this one is not produced by a constraint but by the input
-	 * control, which keeps the rejected text on screen while the model still holds the last
-	 * accepted value. It is therefore visible regardless of {@link #isRevealed()}.
+	 * Unlike a model validation error, this one is not produced by a constraint but by the input,
+	 * while the model still holds the last accepted value. It is therefore visible regardless of
+	 * {@link #isRevealed()}, and makes the field {@link #isDirty() dirty}.
 	 * </p>
 	 *
 	 * @see #setError(ResKey)
 	 */
+	@Override
 	public ResKey getInputError() {
 		return _error;
 	}
 
+	@Override
+	public Object getRejectedInput() {
+		return _rejectedInput;
+	}
+
+	@Override
+	public void rejectInput(ResKey error, Object input) {
+		setInputError(Objects.requireNonNull(error), input);
+	}
+
+	@Override
+	public void discardRejectedInput() {
+		setInputError(null, null);
+	}
+
 	/**
-	 * Sets an error on this model directly (e.g. for parse errors).
+	 * Sets an {@link #getInputError() input error} without knowing the input it is about, e.g. for a
+	 * verdict about a value the user has entered.
+	 *
+	 * <p>
+	 * An error found while reading an input is reported with {@link #rejectInput(ResKey, Object)},
+	 * which keeps the input as well.
+	 * </p>
 	 *
 	 * <p>
 	 * Fires {@link FieldModelListener#onValidationChanged(FieldModel)}.
@@ -374,10 +416,15 @@ public class AbstractFieldModel implements FieldModel {
 	 *        The error key, or {@code null} to clear.
 	 */
 	public void setError(ResKey error) {
-		if (Objects.equals(_error, error)) {
+		setInputError(error, null);
+	}
+
+	private void setInputError(ResKey error, Object input) {
+		if (Objects.equals(_error, error) && Objects.equals(_rejectedInput, input)) {
 			return;
 		}
 		_error = error;
+		_rejectedInput = input;
 		fireValidationChanged();
 	}
 
@@ -420,8 +467,18 @@ public class AbstractFieldModel implements FieldModel {
 
 	/**
 	 * Fires {@link FieldModelListener#onValueChanged(FieldModel, Object, Object)}.
+	 *
+	 * <p>
+	 * A field that takes another value holds no {@link #getRejectedInput() rejected input} any more,
+	 * whoever has set the value: the input was an attempt to replace the former one. An error
+	 * {@link #setError(ResKey) set without an input} may be about the value taken, it is up to who has
+	 * set it.
+	 * </p>
 	 */
 	protected void fireValueChanged(Object oldValue, Object newValue) {
+		if (_rejectedInput != null && !Objects.equals(oldValue, newValue)) {
+			discardRejectedInput();
+		}
 		FieldModelListener[] snapshot = _listeners.toArray(new FieldModelListener[0]);
 		for (FieldModelListener listener : snapshot) {
 			listener.onValueChanged(this, oldValue, newValue);

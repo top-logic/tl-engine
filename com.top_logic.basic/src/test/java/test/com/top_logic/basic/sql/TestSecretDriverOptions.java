@@ -11,7 +11,9 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
@@ -40,6 +42,7 @@ import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.credential.FileSecretSource;
 import com.top_logic.basic.credential.NamedSecretSource;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.exception.I18NRuntimeException;
@@ -180,6 +183,30 @@ public class TestSecretDriverOptions extends AbstractTypedConfigurationTestCase 
 		Properties options = driverOptions(config("", environmentPassword() + namedOption(UNDEFINED_OPTION, UNDEFINED)));
 		assertEquals(PASSWORD, options.getProperty(PASSWORD_OPTION));
 		assertFalse("Absent secret passed: " + options, options.containsKey(UNDEFINED_OPTION));
+	}
+
+	/** The data source asks for its secrets as needed for {@link SecretPhase#STARTUP}. */
+	public void testSecretRequestedForStartup() throws Exception {
+		List<SecretPhase> phases = new ArrayList<>();
+		SecretSource source = phase -> {
+			phases.add(phase);
+			return PASSWORD;
+		};
+		JdbcDataSource driver = new JdbcDataSource();
+		driver.setURL(_url);
+		driver.setUser(USER);
+		DataSource dataSource =
+			new SecretOptionsDataSource(new Properties(), Map.of(PASSWORD_OPTION, source), options -> {
+				driver.setPassword(options.getProperty(PASSWORD_OPTION));
+				return driver;
+			});
+		assertEquals(List.of(SecretPhase.STARTUP), phases);
+
+		try (Connection connection = dataSource.getConnection()) {
+			assertConnected(connection);
+			assertEquals(List.of(SecretPhase.STARTUP, SecretPhase.STARTUP), phases);
+			shutdown(connection);
+		}
 	}
 
 	/** A named secret that is set is passed as option value. */

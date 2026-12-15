@@ -9,6 +9,7 @@ import java.util.List;
 
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretReference;
 import com.top_logic.basic.credential.SecretReferences;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -209,7 +210,7 @@ public class SecretFunctions extends TLScriptFunctions {
 	 *         store a secret of this name.
 	 *
 	 * @see #store(SecretReference, String)
-	 * @see SecretStoreService#storeSecretProblem(String)
+	 * @see SecretStoreService#storeSecretProblem(String, SecretPhase)
 	 */
 	@Label("Why a secret cannot be written")
 	@SideEffectFree
@@ -218,7 +219,7 @@ public class SecretFunctions extends TLScriptFunctions {
 		if (name == null) {
 			return I18NConstants.ERROR_SECRET_NOT_NAMED;
 		}
-		return SecretStoreService.storeSecretProblem(name);
+		return SecretStoreService.storeSecretProblem(name, reference.getPhase());
 	}
 
 	/**
@@ -235,7 +236,7 @@ public class SecretFunctions extends TLScriptFunctions {
 	 *         the service referring to it receives.
 	 *
 	 * @see #remove(SecretReference)
-	 * @see SecretStoreService#canRemoveSecret(String)
+	 * @see SecretStoreService#canRemoveSecret(String, SecretPhase)
 	 */
 	@Label("Why a secret cannot be removed")
 	@SideEffectFree
@@ -244,7 +245,7 @@ public class SecretFunctions extends TLScriptFunctions {
 		if (storeProblem != null) {
 			return storeProblem;
 		}
-		if (!SecretStoreService.canRemoveSecret(reference.getSecretName())) {
+		if (!SecretStoreService.canRemoveSecret(reference.getSecretName(), reference.getPhase())) {
 			return I18NConstants.ERROR_SECRET_NOT_IN_WRITABLE_STORE;
 		}
 		return null;
@@ -298,7 +299,7 @@ public class SecretFunctions extends TLScriptFunctions {
 	 *         If the reference does not give the secret by its name, or the secret is empty.
 	 * @throws com.top_logic.basic.exception.I18NRuntimeException
 	 *         If the secret cannot be stored, see {@link SecretStoreService#storeSecret(String,
-	 *         String)}. No message contains the secret.
+	 *         String, SecretPhase)}. No message contains the secret.
 	 *
 	 * @see #storable(SecretReference)
 	 */
@@ -308,7 +309,7 @@ public class SecretFunctions extends TLScriptFunctions {
 		if (StringServices.isEmpty(secret)) {
 			throw new TopLogicException(I18NConstants.ERROR_NO_VALUE);
 		}
-		SecretStoreService.storeSecret(name, secret);
+		SecretStoreService.storeSecret(name, secret, reference.getPhase());
 	}
 
 	/**
@@ -321,13 +322,14 @@ public class SecretFunctions extends TLScriptFunctions {
 	 * @throws TopLogicException
 	 *         If the reference does not give the secret by its name.
 	 * @throws com.top_logic.basic.exception.I18NRuntimeException
-	 *         If the secret cannot be removed, see {@link SecretStoreService#removeSecret(String)}.
+	 *         If the secret cannot be removed, see {@link SecretStoreService#removeSecret(String,
+	 *         SecretPhase)}.
 	 *
 	 * @see #storable(SecretReference)
 	 */
 	@Label("Remove a secret")
 	public static boolean remove(SecretReference reference) {
-		return SecretStoreService.removeSecret(secretName(reference));
+		return SecretStoreService.removeSecret(secretName(reference), reference.getPhase());
 	}
 
 	private static String secretName(SecretReference reference) {

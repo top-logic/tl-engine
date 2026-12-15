@@ -1794,6 +1794,7 @@
 					<scheme class="com.top_logic.mig.html.layout.tiles.scripting.InlinedTileComponentNaming" priority="resolve-only"/>
 					<scheme class="com.top_logic.layout.basic.CommandModelNaming" />
 					<scheme class="com.top_logic.layout.form.popupmenu.PopupCommandNaming" priority="preferred"/>
+					<scheme class="com.top_logic.layout.basic.contextmenu.ElementContextMenuNaming"/>
 					<scheme class="com.top_logic.layout.basic.GenericCommandModelNaming" />
 					<scheme class="com.top_logic.layout.image.gallery.scripting.GalleryNamingScheme"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.ChangeSetNaming"/>

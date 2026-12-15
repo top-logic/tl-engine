@@ -131,6 +131,16 @@ public class TestChatSSEDelivery extends TestCase {
 		assertTrue("The tool name must reach the wire.", wire.contains("search"));
 	}
 
+	/** The start of a run names its turn, by which the browser recognizes one it shows already. */
+	public void testRunStartNamesItsTurn() throws InterruptedException {
+		ChatEventHandlerRegistry.find(_tracker)
+			.onRunStarted(new AgentEvent.RunStarted("run1", 0, Instant.now(), "claude-opus-5"), "turn-7", "Hello");
+
+		String wire = awaitFrame("event: run_started");
+		assertTrue(wire, wire.contains("turn-7"));
+		assertTrue(wire, wire.contains("Hello"));
+	}
+
 	/** The end-of-run notification reaches the wire. */
 	public void testMessageCompleteReachesTheWire() throws InterruptedException {
 		ChatEventHandlerRegistry.find(_tracker).sendMessageComplete(MessageCompleteEvent.create()

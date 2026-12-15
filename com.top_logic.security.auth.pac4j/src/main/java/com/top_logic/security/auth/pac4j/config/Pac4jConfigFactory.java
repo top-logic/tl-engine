@@ -251,8 +251,9 @@ public class Pac4jConfigFactory<C extends Pac4jConfigFactory.Config<?>> extends 
 		config.addAuthorizer("admin", new RequireAnyRoleAuthorizer("ROLE_ADMIN"));
 		String contextPath = context.getContextPath();
 		Supplier<String> errorUrl = () -> LoginFailureLogic.loginRetryUrl(contextPath);
+		Supplier<String> startUrl = () -> LoginFailureLogic.startUrl(contextPath);
 		config.setSecurityLogic(new LoginFailureLogic.Security(errorUrl));
-		config.setCallbackLogic(new LoginFailureLogic.Callback(errorUrl));
+		config.setCallbackLogic(new LoginFailureLogic.Callback(errorUrl, startUrl));
 		FrameworkAdapter.INSTANCE.applyDefaultSettingsIfUndefined(config);
 		return config;
 	}

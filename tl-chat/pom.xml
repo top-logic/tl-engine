@@ -50,10 +50,10 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-core</artifactId>
     </dependency>
-    <!-- The side pane reads the body of an HTML document it shows. -->
+    <!-- The document view of the presentation pane edits the source of a document in the code editor. -->
     <dependency>
-      <groupId>org.jsoup</groupId>
-      <artifactId>jsoup</artifactId>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-layout-react-codeedit</artifactId>
     </dependency>
 
     <!-- Tests -->

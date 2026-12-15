@@ -33,17 +33,19 @@ export type { TLTypingField, TLTypingFieldOptions } from './bridge/tl-react-brid
 export { isCompositionKey } from './bridge/keyboard-dispatcher';
 export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';
 export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './bridge/uncontrolled-field';
-export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable } from './bridge/focus-trap';
+export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable, nextFocusable } from './bridge/focus-trap';
 export { FOCUS_TARGET_ATTR, focusTargetProps, useFocusEntry } from './bridge/focus-request';
 export { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, TOOLTIP_WHEN_CLIPPED, tooltipProps } from './bridge/tooltip-host';
 export { BACKGROUND_COMMAND, BACKGROUND_REPORT, CMD_COMMIT, CMD_SUBMIT, CMD_VALUE_CHANGED, registerPendingFlush, unregisterPendingFlush } from './bridge/command-channel';
-export type { CommandOptions, CommandResponse } from './bridge/command-channel';
+export type { CommandArguments, CommandOptions, CommandResponse } from './bridge/command-channel';
 export { pushLocalStep } from './bridge/route-sync';
 export { isPageLeaving, leavePage, onPageLeave, reloadForStaleUi } from './bridge/page-leave';
 export { FieldLabelContext, fieldLabel, fieldInputId, useFieldLabelProps, focusFieldInput } from './bridge/field-label';
 export type { FieldLabel, FieldLabelProps } from './bridge/field-label';
 export { FieldExplanation, explanationTooltip, EXPLANATION_ICON } from './bridge/field-explanation';
 export type { FieldExplanationProps } from './bridge/field-explanation';
+export { CompactFieldMessages } from './bridge/field-messages';
+export type { CompactFieldMessagesProps, FieldMessage } from './bridge/field-messages';
 export { FormLayoutContext, useFormLayout } from './bridge/form-layout';
 export type { FormLayout } from './bridge/form-layout';
 export { useTabList } from './bridge/tab-list';
@@ -102,6 +104,10 @@ export {
 export type { Suggestions, SuggestionsOptions, SuggestionsAnswer, ComboboxAttributes } from './bridge/suggestions';
 export { OptionValues, OPTION_TOOLTIP_PREFIX, optionTooltipProps } from './bridge/option-values';
 export type { OptionDescriptor } from './bridge/option-values';
+export { moveItem, usePendingValue } from './bridge/pending-value';
+export type { PendingValue } from './bridge/pending-value';
+export { ARG_TEXT, CMD_ENTER_TEXT, useChoiceValue } from './bridge/choice-value';
+export type { ChoiceValue } from './bridge/choice-value';
 export { writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, kindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, boundaryAt, DROP_MODE_ORDERED, DROP_MODE_ONTO, DROP_MODE_CONTROL, DROP_ARG_X, DROP_ARG_Y, putDropPoint } from './bridge/drag-drop';
 export type { TLDragPayload, TLDropZone, TLDropMarker, TLZoneSplit, TLRunningDrag, TLDragStart, TLDropPoint } from './bridge/drag-drop';
 export { DropHint, NO_DRAG_IMAGE } from './bridge/drop-hint';
@@ -215,7 +221,7 @@ export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-m
 export type { ThemeMode } from './bridge/theme-mode';
 export { rootClassName, stateAttr } from './bridge/css';
 export { tokenPx, tokenMs, useTokenPx, useTokenSwitch } from './bridge/token-px';
-export { useElementWidth, useElementHeight } from './bridge/element-size';
+export { useElementWidth, useElementHeight, useScrollsVertically } from './bridge/element-size';
 export { isEditorTarget } from './bridge/editor-target';
 export { filterOptions, labelMatches } from './bridge/filter-options';
 export { useFocusAfterRemove } from './bridge/focus-after-remove';
@@ -233,6 +239,8 @@ export { useFloatingFrame, FloatingFrame, FloatingRail, useFloatingAnchor, FLOAT
 export type { FloatingEdge, FloatingFrameHost, FloatingAnchor } from './bridge/floating-anchor';
 export { registerTransientOverlay, useTransientOverlay, useTransientOverlayRects, clearance, useOverlayClearance } from './bridge/transient-overlay';
 export type { ClearanceBox } from './bridge/transient-overlay';
+export { useDisplayTime, RELEASE_GRACE_MS } from './bridge/display-time';
+export type { DisplayTime, HoldProps } from './bridge/display-time';
 
 // Re-export React so that control bundles use the SAME React instance.
 //

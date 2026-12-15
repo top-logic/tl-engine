@@ -184,6 +184,26 @@ public class FixedOptionsFieldModel implements SelectFieldModel {
 	}
 
 	@Override
+	public ResKey getInputError() {
+		return _field.getInputError();
+	}
+
+	@Override
+	public Object getRejectedInput() {
+		return _field.getRejectedInput();
+	}
+
+	@Override
+	public void rejectInput(ResKey error, Object input) {
+		_field.rejectInput(error, input);
+	}
+
+	@Override
+	public void discardRejectedInput() {
+		_field.discardRejectedInput();
+	}
+
+	@Override
 	public boolean isEditable() {
 		return _field.isEditable();
 	}

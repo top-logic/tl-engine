@@ -26,6 +26,21 @@ public interface DragSourceSPI {
 	Object getDragSourceModel();
 
 	/**
+	 * The view that displays the {@link #getDragData(String) drag data}.
+	 * 
+	 * <p>
+	 * An object that only exists in this view, e.g. a tree node, can be named in the context of this
+	 * view. The {@link #getDragSourceModel() source model} may be another object that is only given
+	 * to the drop handler.
+	 * </p>
+	 * 
+	 * @return By default the {@link #getDragSourceModel() source model}.
+	 */
+	default Object getDragContext() {
+		return getDragSourceModel();
+	}
+
+	/**
 	 * Resolves the client-side representation of the drag data to an element of the
 	 * {@link #getDragSourceModel()}.
 	 * 
@@ -39,7 +54,8 @@ public interface DragSourceSPI {
 	 * Tries to create a {@link ModelName} for the object with the given client-side identifier.
 	 * 
 	 * @param dragSource
-	 *        The {@link #getDragSourceModel() source model}
+	 *        The value context in which the name is resolved, see {@link #getDragSourceModel()} and
+	 *        {@link #getDragContext()}. May be <code>null</code>.
 	 * @param dataId
 	 *        Client-side representation of the drag data.
 	 * 

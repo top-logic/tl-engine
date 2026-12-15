@@ -199,7 +199,6 @@
 				<configuration>
 					<parameters>true</parameters>
 					<useIncrementalCompilation>false</useIncrementalCompilation>
-					<forceJavacCompilerUse>true</forceJavacCompilerUse>
 					<compilerArgs>
 	                    <arg>-parameters</arg>
 	                    <arg>${tl.javac.doclint}</arg>

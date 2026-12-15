@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import com.top_logic.basic.CollectionUtil;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.layout.form.FormMember;
@@ -381,7 +382,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 			return;
 		}
 		Object newValue = getFieldValue(part);
-		if (!isChange(newValue, oldValue)) {
+		if (!isChange(part, newValue, oldValue)) {
 			return;
 		}
 		for (ValueChangeListener listener : new ArrayList<>(_valueChangeListeners)) {
@@ -469,10 +470,16 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * their overlays is no change either. Edits <em>within</em> a referenced object are tracked by
 	 * that object's own overlay, not by the reference holding it.
 	 * </p>
+	 *
+	 * <p>
+	 * The same values in another order are a change only for an attribute that defines an order, see
+	 * {@link #isChange(TLStructuredTypePart, Object, Object)}.
+	 * </p>
 	 */
 	public boolean isDirty() {
 		for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
-			if (isChange(entry.getValue(), baseValue(getOwnPart(entry.getKey())))) {
+			TLStructuredTypePart part = getOwnPart(entry.getKey());
+			if (isChange(part, entry.getValue(), baseValue(part))) {
 				return true;
 			}
 		}
@@ -480,12 +487,27 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	}
 
 	/**
-	 * Whether the stored value differs from the base value, comparing overlays by the objects they
-	 * stand for.
+	 * Whether the stored value differs from the base value as a value of the given attribute,
+	 * comparing overlays by the objects they stand for.
+	 *
+	 * <p>
+	 * The values of a {@link TLStructuredTypePart#isMultiple() multiple} attribute that is not
+	 * {@link TLStructuredTypePart#isOrdered() ordered} are compared without regard to their order,
+	 * in which the storage delivers them arbitrarily. How often a value occurs always counts.
+	 * </p>
+	 *
+	 * @param part
+	 *        The attribute holding the values. {@code null} for values without attribute, whose order
+	 *        counts.
 	 */
-	private static boolean isChange(Object stored, Object baseValue) {
+	public static boolean isChange(TLStructuredTypePart part, Object stored, Object baseValue) {
 		if (stored instanceof Collection<?> storedValues && baseValue instanceof Collection<?> baseValues) {
-			return !resolveAll(storedValues).equals(resolveAll(baseValues));
+			List<Object> storedObjects = resolveAll(storedValues);
+			List<Object> baseObjects = resolveAll(baseValues);
+			if (part != null && part.isMultiple() && !part.isOrdered()) {
+				return !CollectionUtil.toMultiSet(storedObjects).equals(CollectionUtil.toMultiSet(baseObjects));
+			}
+			return !storedObjects.equals(baseObjects);
 		}
 		return !Objects.equals(resolve(stored), resolve(baseValue));
 	}
@@ -566,7 +588,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 */
 	public boolean isModified(TLStructuredTypePart part) {
 		TLStructuredTypePart definition = part.getDefinition();
-		return _changes.containsKey(definition) && isChange(_changes.get(definition), baseValue(part));
+		return _changes.containsKey(definition) && isChange(part, _changes.get(definition), baseValue(part));
 	}
 
 	/**
@@ -593,19 +615,33 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * Writes all accumulated changes to the base object.
 	 *
 	 * <p>
+	 * A stored object receives only the values that {@link #isModified(TLStructuredTypePart)
+	 * differ} from its own before the first one is written, a base that is an editing buffer
+	 * receives all.
+	 * </p>
+	 *
+	 * <p>
 	 * A base that is an overlay itself {@link #isReceivingTransfer() receives a transfer} while
 	 * the values are written.
 	 * </p>
 	 */
 	private void transferChanges() {
 		TLObjectOverlay receiver = _base instanceof TLObjectOverlay overlay ? overlay : null;
+		boolean store = receiver == null && !_base.tTransient();
+		Map<TLStructuredTypePart, Object> values = new LinkedHashMap<>();
+		for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
+			TLStructuredTypePart part = getOwnPart(entry.getKey());
+			if (!store || isModified(part)) {
+				values.put(part, entry.getValue());
+			}
+		}
 		boolean before = receiver != null && receiver._receivingTransfer;
 		if (receiver != null) {
 			receiver._receivingTransfer = true;
 		}
 		try {
-			for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
-				_base.tUpdate(getOwnPart(entry.getKey()), entry.getValue());
+			for (Map.Entry<TLStructuredTypePart, Object> entry : values.entrySet()) {
+				_base.tUpdate(entry.getKey(), entry.getValue());
 			}
 		} finally {
 			if (receiver != null) {
@@ -658,7 +694,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
 			TLStructuredTypePart part = getOwnPart(entry.getKey());
 			Object value = entry.getValue();
-			if (isChange(value, baseValue(part))) {
+			if (isChange(part, value, baseValue(part))) {
 				Update.checkWritePermission(_base, part);
 				// Rows of a composition are buffered in overlays, which stand for their objects.
 				DiscoverRight.checkNewTargets(_base, part,

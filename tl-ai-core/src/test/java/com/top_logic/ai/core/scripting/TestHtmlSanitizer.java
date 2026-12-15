@@ -43,7 +43,23 @@ public class TestHtmlSanitizer extends TestCase {
 			"<form action=\"https://evil.example\"><input name=\"p\" type=\"password\"></form>");
 
 		assertFalse("A form must not survive: " + html, html.contains("<form"));
-		assertFalse("An input must not survive: " + html, html.contains("<input"));
+		assertFalse("An input must not keep its kind: " + html, html.contains("password"));
+		assertFalse("An input must not keep its name: " + html, html.contains("name="));
+		assertTrue("An input is only ever a read-only checkbox: " + html,
+			html.contains("type=\"checkbox\"") && html.contains("disabled"));
+	}
+
+	/**
+	 * The box of a task list item keeps its state: without it, the reader could not tell an open
+	 * item from a done one.
+	 */
+	public void testTaskListCheckboxSurvives() {
+		String html = HtmlSanitizer.sanitize("<ul><li><input type=\"checkbox\" disabled=\"\" checked=\"\"> done</li>"
+			+ "<li><input type=\"checkbox\" disabled=\"\" onclick=\"alert(1)\"> open</li></ul>");
+
+		assertEquals(html, 2, html.split("<input", -1).length - 1);
+		assertEquals("Only the done item is checked: " + html, 1, html.split("checked", -1).length - 1);
+		assertFalse("An event handler must not survive: " + html, html.contains("onclick"));
 	}
 
 	public void testStyleIsDropped() {
@@ -94,21 +110,22 @@ public class TestHtmlSanitizer extends TestCase {
 	}
 
 	/**
-	 * A link into this application stays relative. {@code publishPage} returns a root-relative URL
-	 * whenever the deployment declares no {@code %HOST%}, so rewriting it to an absolute one
-	 * against the filter's own resolution base would point the reader at the wrong host.
+	 * A link into this application stays relative. An answer carries root-relative references (e.g.
+	 * to an archived page), so rewriting one to an absolute address against the filter's own
+	 * resolution base would point the reader at the wrong host.
 	 */
 	public void testRelativeLinkIsNeitherDroppedNorRewritten() {
-		String html = HtmlSanitizer.sanitize("<a href=\"/hype/html/a7f3b2\">page</a>");
+		String html = HtmlSanitizer.sanitize("<a href=\"/my-app/archived-page/a7f3b2\">page</a>");
 
-		assertTrue("A relative link must stay as written: " + html, html.contains("href=\"/hype/html/a7f3b2\""));
+		assertTrue("A relative link must stay as written: " + html,
+			html.contains("href=\"/my-app/archived-page/a7f3b2\""));
 		assertFalse("The resolution base must not leak into the output: " + html, html.contains("localhost"));
 	}
 
 	/**
-	 * A captured screenshot reaches the reader as an image whose {@code src} is a route of this
-	 * application (issue #216), so the filter has to keep a root-relative image the same way it
-	 * keeps a root-relative link. It is the one thing that makes the picture visible at all.
+	 * A captured screenshot reaches the reader as an image whose {@code src} is the screenshot's
+	 * root-relative reference (issue #216), so the filter has to keep a root-relative image the same
+	 * way it keeps a root-relative link.
 	 */
 	public void testRelativeImageSurvives() {
 		String html = HtmlSanitizer.sanitize("<img src=\"/screenshot/a7f3b2\" alt=\"page.png\">");
@@ -118,12 +135,12 @@ public class TestHtmlSanitizer extends TestCase {
 		assertFalse("The resolution base must not leak into the output: " + html, html.contains("localhost"));
 	}
 
-	/** An absolute image URL is kept as well - the deployment that declares a %HOST% returns one. */
+	/** An absolute image URL is kept as well - an older answer carries one for a screenshot. */
 	public void testAbsoluteImageSurvives() {
-		String html = HtmlSanitizer.sanitize("<img src=\"https://apps.example.com/hype/screenshot/a7f3b2\">");
+		String html = HtmlSanitizer.sanitize("<img src=\"https://apps.example.com/my-app/screenshot/a7f3b2\">");
 
 		assertTrue("The image must survive: " + html,
-			html.contains("src=\"https://apps.example.com/hype/screenshot/a7f3b2\""));
+			html.contains("src=\"https://apps.example.com/my-app/screenshot/a7f3b2\""));
 	}
 
 	/** But an image whose source is a script or inline payload is not one. */

@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.classic.security.layout;
 
+import com.top_logic.ai.core.security.report.ToolAccessLabels;
+import com.top_logic.ai.core.security.report.EffectiveAccessRow;
 import com.top_logic.layout.ReadOnlyAccessor;
 import com.top_logic.layout.tree.model.TLTreeNode;
 
@@ -44,39 +46,21 @@ public class EffectiveAccessAccessor extends ReadOnlyAccessor<Object> {
 		}
 		switch (property) {
 			case SUBJECT:
-				return subject(accessRow);
+				return accessRow.label();
 			case VERDICT:
 				// A section is a heading over rows that each carry their own verdict; one word for
 				// "one of six" would be wrong whichever word it was.
-				return accessRow instanceof EffectiveAccessRow.RunSection ? null
-					: ToolAccessLabels.verdict(ToolAccessVerdict.of(accessRow.allowed()));
+				return accessRow.verdict() == null ? null : ToolAccessLabels.verdict(accessRow.verdict());
 			case RISK:
-				return accessRow instanceof EffectiveAccessRow.Capability capability
-					? ToolAccessLabels.risk(capability.group()) : null;
+				return accessRow instanceof EffectiveAccessRow.Capability
+					? ToolAccessLabels.risk(accessRow.risk()) : null;
 			case TOOL_COUNT:
-				if (accessRow instanceof EffectiveAccessRow.Capability capability) {
-					return Integer.valueOf(capability.toolCount());
-				}
-				return accessRow instanceof EffectiveAccessRow.RunSection section
-					? Integer.valueOf(section.totalCount()) : null;
+				return accessRow.count();
 			case PROVENANCE:
 				return accessRow.provenance();
 			default:
 				return null;
 		}
-	}
-
-	private static String subject(EffectiveAccessRow row) {
-		if (row instanceof EffectiveAccessRow.Capability capability) {
-			return ToolAccessLabels.groupLabel(capability.group());
-		}
-		if (row instanceof EffectiveAccessRow.RunSection section) {
-			return ToolAccessLabels.dimensionLabel(section.dimension());
-		}
-		if (row instanceof EffectiveAccessRow.RunName name) {
-			return name.name();
-		}
-		return ((EffectiveAccessRow.ToolRow) row).qualifiedName();
 	}
 
 }

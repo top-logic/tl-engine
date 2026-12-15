@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.function.Function;
 
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.view.element.ValueLabel;
 import com.top_logic.util.Resources;
 
 /**
@@ -176,7 +176,7 @@ public final class ChatQuotes {
 		if (value instanceof CharSequence chars) {
 			return chars.toString();
 		}
-		return MetaLabelProvider.INSTANCE.getLabel(value);
+		return ValueLabel.label(value);
 	}
 
 	/**

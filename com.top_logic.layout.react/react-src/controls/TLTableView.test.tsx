@@ -605,6 +605,24 @@ describe('the menu of a column header', () => {
     expect(entries.length).toBeGreaterThan(0);
     expect(entries).not.toContain('Group by this column');
   });
+
+  it('keeps the grouping by one column when another one is added before the server has answered', async () => {
+    mountTable({
+      columns: [COL_NAME, COL_INFO]
+        .map(name => ({ name, label: name, width: 100, sortable: false, groupable: true })),
+    });
+    const choose = (column: string, label: string) => {
+      menuOf(column);
+      const entry = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(item => item.textContent === label)!;
+      act(() => entry.click());
+    };
+    choose(COL_NAME, 'Group by this column');
+    choose(COL_INFO, 'Additionally group by this column');
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'group').map(({ args }) => args.columns))
+      .toEqual([[COL_NAME], [COL_NAME, COL_INFO]]);
+  });
 });
 
 /** The command moving the cursor and the selection by the keyboard (TableViewControl.CMD_MOVE_SELECTION). */

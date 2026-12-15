@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	What the agents did and consumed in the period as charts: the runs by their outcome, the busiest agents,
+	the tokens by kind, model and agent, and the cost by account.
+	
+	Each chart is the result of a function aiActivity...Chart on a channel of its own, computed again when the
+	period changes and with every commit of a run. The functions name no colors, so the charts take those of
+	the theme; an outcome takes the color of its meaning, a failure that of an error. A user arranges and
+	hides the charts with the commands of the toolbar.
+	
+	A same-path overlay addresses the dashboard "ai-activity-usage" and its tiles by their ids.
+-->
+<view>
+	<channels>
+		<channel name="period"/>
+		<derived-channel name="runsPerDay"
+			expr="aiActivityRunsPerDayChart($period)"
+			inputs="period"
+			observed-types="tl.ai.execution:AgentExecution"
+		/>
+		<derived-channel name="topAgents"
+			expr="aiActivityTopAgentsChart($period)"
+			inputs="period"
+			observed-types="tl.ai.execution:AgentExecution"
+		/>
+		<derived-channel name="tokensPerDay"
+			expr="aiActivityTokensPerDayChart($period)"
+			inputs="period"
+			observed-types="tl.ai.execution:AgentExecution"
+		/>
+		<derived-channel name="tokensByModel"
+			expr="aiActivityTokensByModelChart($period)"
+			inputs="period"
+			observed-types="tl.ai.execution:AgentExecution"
+		/>
+		<derived-channel name="tokensByAgent"
+			expr="aiActivityTokensByAgentChart($period)"
+			inputs="period"
+			observed-types="tl.ai.execution:AgentExecution"
+		/>
+		<derived-channel name="costByAccount"
+			expr="aiActivityCostByAccountChart($period)"
+			inputs="period"
+			observed-types="tl.ai.execution:AgentExecution"
+		/>
+	</channels>
+	<panel id="panel"
+		fill="true"
+	>
+		<title>
+			<en>Consumption</en>
+			<de>Verbrauch</de>
+		</title>
+		<title-content>
+			<text
+				input="period"
+				tone="helper"
+				value="aiActivityPeriodLabel($period)"
+			/>
+		</title-content>
+		<dashboard id="ai-activity-usage">
+			<tile id="runs-per-day"
+				row-span="2"
+				width="half"
+			>
+				<label>
+					<en>Runs over time, by outcome</en>
+					<de>Läufe im Zeitverlauf, nach Ausgang</de>
+				</label>
+				<panel
+					fill="true"
+					with-inset="true"
+				>
+					<title>
+						<en>Runs over time, by outcome</en>
+						<de>Läufe im Zeitverlauf, nach Ausgang</de>
+					</title>
+					<chart inputs="runsPerDay">
+						<data>$runsPerDay</data>
+					</chart>
+				</panel>
+			</tile>
+			<tile id="top-agents"
+				row-span="2"
+				width="half"
+			>
+				<label>
+					<en>Busiest agents, by runs</en>
+					<de>Aktivste Agenten, nach Läufen</de>
+				</label>
+				<panel
+					fill="true"
+					with-inset="true"
+				>
+					<title>
+						<en>Busiest agents, by runs</en>
+						<de>Aktivste Agenten, nach Läufen</de>
+					</title>
+					<chart inputs="topAgents">
+						<data>$topAgents</data>
+					</chart>
+				</panel>
+			</tile>
+			<tile id="tokens-per-day"
+				row-span="2"
+				width="half"
+			>
+				<label>
+					<en>Tokens over time, by kind</en>
+					<de>Token im Zeitverlauf, nach Art</de>
+				</label>
+				<panel
+					fill="true"
+					with-inset="true"
+				>
+					<title>
+						<en>Tokens over time, by kind</en>
+						<de>Token im Zeitverlauf, nach Art</de>
+					</title>
+					<chart inputs="tokensPerDay">
+						<data>$tokensPerDay</data>
+					</chart>
+				</panel>
+			</tile>
+			<tile id="tokens-by-model"
+				row-span="2"
+				width="half"
+			>
+				<label>
+					<en>Tokens by model, billable</en>
+					<de>Token nach Modell, abrechenbar</de>
+				</label>
+				<panel
+					fill="true"
+					with-inset="true"
+				>
+					<title>
+						<en>Tokens by model, billable</en>
+						<de>Token nach Modell, abrechenbar</de>
+					</title>
+					<chart inputs="tokensByModel">
+						<data>$tokensByModel</data>
+					</chart>
+				</panel>
+			</tile>
+			<tile id="tokens-by-agent"
+				row-span="2"
+				width="half"
+			>
+				<label>
+					<en>Tokens by agent, billable</en>
+					<de>Token nach Agent, abrechenbar</de>
+				</label>
+				<panel
+					fill="true"
+					with-inset="true"
+				>
+					<title>
+						<en>Tokens by agent, billable</en>
+						<de>Token nach Agent, abrechenbar</de>
+					</title>
+					<chart inputs="tokensByAgent">
+						<data>$tokensByAgent</data>
+					</chart>
+				</panel>
+			</tile>
+			<tile id="cost-by-account"
+				row-span="2"
+				width="half"
+			>
+				<label>
+					<en>Cost by account</en>
+					<de>Kosten nach Konto</de>
+				</label>
+				<panel
+					fill="true"
+					with-inset="true"
+				>
+					<title>
+						<en>Cost by account</en>
+						<de>Kosten nach Konto</de>
+					</title>
+					<chart inputs="costByAccount">
+						<data>$costByAccount</data>
+					</chart>
+				</panel>
+			</tile>
+		</dashboard>
+	</panel>
+</view>

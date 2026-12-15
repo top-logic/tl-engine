@@ -588,8 +588,10 @@ public class TestXmlImporter extends TestCase {
 		assertEquals(errors, 1, importLog.getErrors().size());
 		assertTrue(errors, errors.startsWith("In line 5 "));
 		assertTrue(errors, errors.contains("already part of"));
-		assertTrue(errors, errors.contains("test11:Container#elements"));
-		assertTrue(errors, errors.contains("test11:Item#children"));
+		// The references are named by their labels, the name of a reference without translation
+		// becomes its label.
+		assertTrue(errors, errors.contains("(reference \"Elements\") and cannot also become part of"));
+		assertTrue(errors, errors.contains("(reference \"Children\"), because"));
 
 		List<? extends TLObject> elements = list(container.tValueByName("elements"));
 		assertEquals(3, elements.size());

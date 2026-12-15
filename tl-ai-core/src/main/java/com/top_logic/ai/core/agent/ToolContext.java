@@ -26,6 +26,7 @@ import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.tools.ToolExecutor;
 import com.top_logic.ai.core.tools.model.TidResolver;
+import com.top_logic.ai.core.tools.script.ReadingHelp;
 import com.top_logic.util.TLContext;
 
 /**
@@ -56,10 +57,15 @@ public class ToolContext implements ToolExecutionContext {
 	 * sharing this constant would overwrite each other's. {@link #unrestricted()} is the same
 	 * context with a handle of its own.
 	 * </p>
+	 *
+	 * <p>
+	 * Its {@link #readingHelp()} remembers nothing: the callers sharing it are no run, and each of them
+	 * gets the whole help.
+	 * </p>
 	 */
 	public static final ToolContext EMPTY =
 		new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE,
-			TransactionScope.NOOP, CancellationToken.UNCANCELLABLE);
+			TransactionScope.NOOP, CancellationToken.UNCANCELLABLE).withReadingHelp(ReadingHelp.ALWAYS);
 
 	/**
 	 * A fresh context shaped like {@link #EMPTY} - no security restrictions, auto-approval, no-op
@@ -200,6 +206,8 @@ public class ToolContext implements ToolExecutionContext {
 
 	private final ReadingList _readingList;
 
+	private final ReadingHelp _readingHelp;
+
 	private final String _model;
 
 	private final boolean _attended;
@@ -292,15 +300,15 @@ public class ToolContext implements ToolExecutionContext {
 			int delegationDepth, String toolCallId, CancellationToken cancellationToken,
 			ProgressReporter progressReporter) {
 		this(security, approval, transaction, sessionApprovedTools, delegationDepth, toolCallId,
-			cancellationToken, progressReporter, new ExecutionHandle(), new ReadingList(), null,
-			true, BudgetAllowance.UNLIMITED, UNLIMITED_RESULT_CHARS);
+			cancellationToken, progressReporter, new ExecutionHandle(), new ReadingList(), new ReadingHelp(),
+			null, true, BudgetAllowance.UNLIMITED, UNLIMITED_RESULT_CHARS);
 	}
 
 	private ToolContext(SecurityContext security, ApprovalCallback approval,
 			TransactionScope transaction, Set<String> sessionApprovedTools,
 			int delegationDepth, String toolCallId, CancellationToken cancellationToken,
 			ProgressReporter progressReporter, ExecutionHandle executionHandle,
-			ReadingList readingList, String model, boolean attended,
+			ReadingList readingList, ReadingHelp readingHelp, String model, boolean attended,
 			BudgetAllowance budgetAllowance, int maxResultChars) {
 		_security = Objects.requireNonNull(security, "Security context must not be null.");
 		_approval = Objects.requireNonNull(approval, "Approval callback must not be null.");
@@ -312,6 +320,7 @@ public class ToolContext implements ToolExecutionContext {
 		_progressReporter = Objects.requireNonNull(progressReporter, "Progress reporter must not be null.");
 		_executionHandle = Objects.requireNonNull(executionHandle, "Execution handle must not be null.");
 		_readingList = Objects.requireNonNull(readingList, "Reading list must not be null.");
+		_readingHelp = Objects.requireNonNull(readingHelp, "Reading help must not be null.");
 		_model = model;
 		_attended = attended;
 		_budgetAllowance = Objects.requireNonNull(budgetAllowance, "Budget allowance must not be null.");
@@ -481,12 +490,36 @@ public class ToolContext implements ToolExecutionContext {
 	}
 
 	/**
+	 * The help a query of this run that failed for how it is written is answered with.
+	 *
+	 * <p>
+	 * One per run, shared by every copy of this context, so the whole help comes with the run's first
+	 * failed query only, whichever tool ran it. A {@link #forDelegation(TransactionScope) delegation}
+	 * and a {@link #forDetachedSubagent(TransactionScope, CancellationToken) detached sub-agent} get
+	 * one of their own: their model has not seen the help of this run.
+	 * </p>
+	 */
+	public ReadingHelp readingHelp() {
+		return _readingHelp;
+	}
+
+	/**
+	 * A copy of this context with the given {@link #readingHelp()}.
+	 */
+	private ToolContext withReadingHelp(ReadingHelp readingHelp) {
+		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
+			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
+			_readingList, readingHelp, _model, _attended, _budgetAllowance, _maxResultChars);
+	}
+
+	/**
 	 * The model of the run this tool executes in, or {@code null} outside an agent loop.
 	 *
 	 * <p>
 	 * Set by the {@link AgentLoop} from its configuration. A tool that produces content the model
-	 * has to <em>perceive</em> - an image, a PDF - uses it to ask the model catalogue whether that
-	 * model can, and to name the model in its explanation when it cannot.
+	 * has to <em>perceive</em> - an image, a PDF - uses it to ask whether that model can
+	 * ({@link com.top_logic.ai.core.tools.perception.ModelPerception}), and to name the model in its
+	 * explanation when it cannot.
 	 * </p>
 	 */
 	public String model() {
@@ -524,7 +557,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext unattended() {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _model, false, _budgetAllowance, _maxResultChars);
+			_readingList, _readingHelp, _model, false, _budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -558,7 +591,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withBudgetAllowance(BudgetAllowance budgetAllowance) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _model, _attended, budgetAllowance, _maxResultChars);
+			_readingList, _readingHelp, _model, _attended, budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -567,7 +600,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withModel(String model) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, model, _attended, _budgetAllowance, _maxResultChars);
+			_readingList, _readingHelp, model, _attended, _budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -594,7 +627,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withMaxResultChars(int maxResultChars) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _model, _attended, _budgetAllowance, maxResultChars);
+			_readingList, _readingHelp, _model, _attended, _budgetAllowance, maxResultChars);
 	}
 
 	/**
@@ -603,7 +636,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withToolCallId(String toolCallId) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _model, _attended, _budgetAllowance, _maxResultChars);
+			_readingList, _readingHelp, _model, _attended, _budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -612,7 +645,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withProgressReporter(ProgressReporter progressReporter) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, progressReporter, _executionHandle,
-			_readingList, _model, _attended, _budgetAllowance, _maxResultChars);
+			_readingList, _readingHelp, _model, _attended, _budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -637,7 +670,8 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext forDelegation(TransactionScope childTransaction) {
 		return new ToolContext(_security, _approval, childTransaction, _sessionApprovedTools,
 			_delegationDepth + 1, null, _cancellationToken, ProgressReporter.NOOP,
-			waitedForExecutionHandle(), new ReadingList(), _model, _attended, _budgetAllowance, _maxResultChars);
+			waitedForExecutionHandle(), new ReadingList(), new ReadingHelp(), _model, _attended, _budgetAllowance,
+			_maxResultChars);
 	}
 
 	/**
@@ -694,7 +728,8 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext forDetachedSubagent(TransactionScope childTransaction, CancellationToken childToken) {
 		return new ToolContext(_security.withBackgroundCeiling(), _approval, childTransaction,
 			_sessionApprovedTools, _delegationDepth + 1, null, childToken, ProgressReporter.NOOP,
-			childExecutionHandle(), new ReadingList(), _model, _attended, _budgetAllowance, _maxResultChars);
+			childExecutionHandle(), new ReadingList(), new ReadingHelp(), _model, _attended, _budgetAllowance,
+			_maxResultChars);
 	}
 
 	/**

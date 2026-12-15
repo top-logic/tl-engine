@@ -16,6 +16,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import com.top_logic.base.services.CurrencySystem;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.currency.Currency;
@@ -57,6 +59,13 @@ import com.top_logic.ai.core.limits.RunLimitSettings;
  * currency is 1. A rate of the currency "USD" therefore says how many units of the system
  * currency one US dollar is worth: with the system currency EUR, a rate of 0.92 makes one dollar
  * 0.92 euro.
+ * </p>
+ *
+ * <p>
+ * <b>In any thread.</b> The methods may be called in a thread without an interaction, such as the
+ * one that writes the stream of a chat: the currencies are then read in a system context
+ * ({@link ThreadContext#inContextOrSystem(Class, ComputationEx2)}). A rate is the same for every
+ * account.
  * </p>
  */
 public final class CostConversion {
@@ -113,8 +122,10 @@ public final class CostConversion {
 		if (overridden != null) {
 			return overridden.systemCurrency();
 		}
-		Currency system = system();
-		return system == null ? Money.USD : system.getName();
+		return readCurrencies(() -> {
+			Currency system = system();
+			return system == null ? Money.USD : system.getName();
+		});
 	}
 
 	/**
@@ -151,7 +162,7 @@ public final class CostConversion {
 	public static Rates usdRates() {
 		Rates resolved;
 		try {
-			resolved = resolveRates();
+			resolved = readCurrencies(CostConversion::resolveRates);
 		} catch (RuntimeException ex) {
 			noRate(ex);
 			return day -> OptionalDouble.empty();
@@ -159,7 +170,7 @@ public final class CostConversion {
 		return day -> {
 			Date at = day == null ? new Date() : day;
 			try {
-				return resolved.usdRate(at);
+				return readCurrencies(() -> resolved.usdRate(at));
 			} catch (RuntimeException ex) {
 				noRate(ex);
 				return OptionalDouble.empty();
@@ -232,14 +243,26 @@ public final class CostConversion {
 	 *         there is no rate for the day.
 	 */
 	public static Money shown(Money cost, Date day) {
+		return shown(cost, day, usdRates());
+	}
+
+	/**
+	 * {@link #shown(Money, Date)} with rates looked up before, for a caller that converts many costs.
+	 *
+	 * @param rates
+	 *        The {@link #usdRates() rates} to convert with.
+	 */
+	public static Money shown(Money cost, Date day, Rates rates) {
 		if (!Money.USD.equals(cost.currency())) {
 			return cost;
 		}
-		OptionalDouble rate = usdRate(day);
-		if (rate.isEmpty()) {
-			return cost;
-		}
-		return new Money(cost.amount() * rate.getAsDouble(), systemCurrency());
+		return readCurrencies(() -> {
+			OptionalDouble rate = rates.usdRate(day);
+			if (rate.isEmpty()) {
+				return cost;
+			}
+			return new Money(cost.amount() * rate.getAsDouble(), systemCurrency());
+		});
 	}
 
 	/**
@@ -254,19 +277,31 @@ public final class CostConversion {
 	public static String format(Money amount, Locale locale) {
 		if (_override == null) {
 			try {
-				Currency system = system();
-				if (system != null && system.getName().equals(amount.currency())) {
-					String spec = system.getFormatSpec();
-					if (!StringServices.isEmpty(spec)) {
-						NumberFormat format = system.getFormat(locale);
-						return format.format(amount.amount()) + " " + amount.currency();
-					}
+				String formatted = readCurrencies(() -> formatSystemCurrency(amount, locale));
+				if (formatted != null) {
+					return formatted;
 				}
 			} catch (RuntimeException ex) {
 				// A format spec or a currency the engine cannot read; the plain form below is still right.
 			}
 		}
 		return amount.format(locale);
+	}
+
+	/**
+	 * The given amount in the number format of the system currency, or {@code null} when it is in
+	 * another currency or the system currency has no format.
+	 */
+	private static String formatSystemCurrency(Money amount, Locale locale) {
+		Currency system = system();
+		if (system == null || !system.getName().equals(amount.currency())) {
+			return null;
+		}
+		if (StringServices.isEmpty(system.getFormatSpec())) {
+			return null;
+		}
+		NumberFormat format = system.getFormat(locale);
+		return format.format(amount.amount()) + " " + amount.currency();
 	}
 
 	/**
@@ -317,9 +352,25 @@ public final class CostConversion {
 		};
 	}
 
+	/**
+	 * Runs the given job, which reads the engine's currencies, in the interaction of the current
+	 * thread, or in a system context when it has none. While the {@link #isRunning() currency system
+	 * is not running}, there is nothing to read and the job runs as it is.
+	 */
+	private static <T> T readCurrencies(ComputationEx2<T, RuntimeException, RuntimeException> job) {
+		if (!isRunning()) {
+			return job.run();
+		}
+		return ThreadContext.inContextOrSystem(CostConversion.class, job);
+	}
+
+	private static boolean isRunning() {
+		return CurrencySystem.Module.INSTANCE.isActive() && PersistencyLayer.Module.INSTANCE.isActive();
+	}
+
 	/** The engine's system currency, or {@code null} while the currency system is not running. */
 	private static Currency system() {
-		if (!CurrencySystem.Module.INSTANCE.isActive() || !PersistencyLayer.Module.INSTANCE.isActive()) {
+		if (!isRunning()) {
 			return null;
 		}
 		try {

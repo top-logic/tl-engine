@@ -965,6 +965,29 @@ public class TestConfigFormControl extends TestCase {
 		assertNotNull("A rejected input refuses the save.", form.checkForSave());
 	}
 
+	/** Input a field rejected is an unsaved change, until it is corrected or the edit is cancelled. */
+	public void testARejectedInputIsAnUnsavedChange() {
+		FormatConfig config = TypedConfiguration.newConfigItem(FormatConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+		click(findButton(form, label(I18NConstants.EDIT)));
+		int[] changes = new int[1];
+		form.observeDirty(() -> changes[0]++);
+		Object stored = fieldOf(form, FormatConfig.TIMEOUT).getValue();
+
+		fieldOf(form, FormatConfig.TIMEOUT).setValue("5 potatoes");
+		assertTrue(form.isDirty());
+		assertEquals(1, changes[0]);
+
+		fieldOf(form, FormatConfig.TIMEOUT).setValue(stored);
+		assertFalse(form.isDirty());
+		assertEquals(2, changes[0]);
+
+		fieldOf(form, FormatConfig.TIMEOUT).setValue("5 potatoes");
+		form.discard();
+		assertFalse(form.isDirty());
+		assertEquals(4, changes[0]);
+	}
+
 	/** A form without findings may be saved. */
 	public void testCheckForSavePassesAValidForm() {
 		MandatoryConfig config = TypedConfiguration.newConfigItem(MandatoryConfig.class);

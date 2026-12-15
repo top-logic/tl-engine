@@ -67,3 +67,22 @@ export function useElementHeight(ref: React.RefObject<HTMLElement | null>, activ
   }, [ref, active]);
   return height;
 }
+
+/**
+ * Whether the element has more content than the height it shows, so that the user scrolls it: measured before the first
+ * paint and again whenever the element changes its size. The content is expected to stay the same while the component
+ * is mounted.
+ *
+ * An element that is not laid out does not scroll.
+ *
+ * @param ref The element to measure, a scroll container.
+ */
+export function useScrollsVertically(ref: React.RefObject<HTMLElement | null>): boolean {
+  const [scrolls, setScrolls] = React.useState(false);
+  const height = useElementHeight(ref);
+  React.useLayoutEffect(() => {
+    const element = ref.current;
+    setScrolls(element != null && element.scrollHeight > element.clientHeight);
+  }, [ref, height]);
+  return scrolls;
+}

@@ -7,6 +7,7 @@ package com.top_logic.layout.basic;
 
 import com.top_logic.layout.basic.contextmenu.menu.Menu;
 import com.top_logic.layout.form.control.PopupMenuButtonControl;
+import com.top_logic.layout.form.popupmenu.PopupCommandNaming;
 
 /**
  * A model displayed by a {@link PopupMenuButtonControl}.
@@ -19,5 +20,15 @@ public interface PopupMenuModel extends ButtonUIModel {
 	 * Groups of commands to display in the pop-up menu.
 	 */
 	Menu getMenu();
+
+	/**
+	 * Whether the given entry of the {@link #getMenu()} is found when a script addresses it by its
+	 * label.
+	 * 
+	 * @see PopupCommandNaming
+	 */
+	default boolean isAddressable(CommandModel entry) {
+		return true;
+	}
 
 }

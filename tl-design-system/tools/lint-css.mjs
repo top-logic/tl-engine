@@ -207,6 +207,7 @@ const ELEMENT_MODIFIERS = {
   'tl-overlay__layer': new Set(['bottom', 'bottom-left', 'bottom-right', 'center', 'fill', 'left', 'right', 'top',
     'top-left', 'top-right']), // Die Anker der Überlagerung.
   'tl-rich-text__markup': new Set(['inline']),
+  'tl-select__values': new Set(['line']), // Mehrere Werte als eine Zeile mit Ellipse, im kompakten Feld.
   'tl-table__cell': new Set(['command']),
   'tl-tooltip__body': new Set(['text']),
 };

@@ -15,6 +15,8 @@ import java.util.function.Function;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
@@ -82,6 +84,11 @@ import com.top_logic.util.TLContextManager;
  * in a React page.
  * </p>
  *
+ * <p>
+ * What the classic layout and the view share beyond the display is configured as
+ * {@link Config#getViewBindings() view bindings}, which live as long as the tree.
+ * </p>
+ *
  * @see ReactCommandLockFilter
  */
 public class ReactViewComponent extends LayoutComponent implements ControlRepresentable {
@@ -97,6 +104,11 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		String VIEW = "view";
 
 		/**
+		 * @see #getViewBindings()
+		 */
+		String VIEW_BINDINGS = "view-bindings";
+
+		/**
 		 * The view to display, as a path below {@code /WEB-INF/views/}, e.g.
 		 * {@code tl-chat-classic/chat.view.xml}.
 		 */
@@ -104,6 +116,18 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		@Name(VIEW)
 		@Format(ViewRefFormat.class)
 		ViewRef getView();
+
+		/**
+		 * What connects channels of the {@link #getView() view} with state of the window outside of
+		 * the view, e.g. {@code <follow-chat>}.
+		 *
+		 * <p>
+		 * A binding is in effect from the first display of the view on, also while the component is
+		 * hidden.
+		 * </p>
+		 */
+		@Name(VIEW_BINDINGS)
+		List<PolymorphicConfiguration<? extends ViewBinding>> getViewBindings();
 	}
 
 	/** The CSS class of the element the React view is written into. */
@@ -116,6 +140,8 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 	 */
 	private static final String HOST_SCRIPT = "/script/tl-react-host.js";
 
+	private final List<ViewBinding> _viewBindings;
+
 	private ReactWindowRegistry _registry;
 
 	private String _windowName;
@@ -127,6 +153,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 	 */
 	public ReactViewComponent(InstantiationContext context, Config config) throws ConfigurationException {
 		super(context, config);
+		_viewBindings = TypedConfiguration.getInstanceList(context, config.getViewBindings());
 	}
 
 	@Override
@@ -181,9 +208,9 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		out.endBeginTag();
 		{
 			// The tree is shared with the threads of the React servlet and of the agent refresher.
-			ReactWindowRegistry registry = registry(context);
+			ReactWindowRegistry registry = ReactWindowRegistry.forSession(context.asRequest().getSession());
 			try (Interaction interaction = registry.beginInteraction()) {
-				root(context, registry).write(out);
+				root(context.getContextPath(), registry).write(out);
 			}
 		}
 		out.endTag(HTMLConstants.DIV);
@@ -224,14 +251,19 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		out.endScript();
 	}
 
-	private ReactWindowRegistry registry(DisplayContext context) {
-		if (_registry == null) {
-			_registry = ReactWindowRegistry.forSession(context.asRequest().getSession());
-		}
-		return _registry;
-	}
-
-	private ReactControl root(DisplayContext context, ReactWindowRegistry registry) {
+	/**
+	 * The tree of the window, built when the window has none or has to build it anew.
+	 *
+	 * <p>
+	 * Called within an {@link Interaction} of the given registry.
+	 * </p>
+	 *
+	 * @param contextPath
+	 *        The context path of the web application.
+	 * @param registry
+	 *        The registry of the session.
+	 */
+	ReactControl root(String contextPath, ReactWindowRegistry registry) {
 		if (_root != null) {
 			WindowEntry current = registry.getWindow(_windowName);
 			if (current != null && current.getRootControl() == _root && !current.isRebuildRequested()) {
@@ -264,7 +296,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 
 		AtomicReference<ViewContext> contentContext = new AtomicReference<>();
 		ReactControl root = windowRoot(
-			new DefaultReactContext(context.getContextPath(), windowName, queue, registry),
+			new DefaultReactContext(contextPath, windowName, queue, registry),
 			reactContext -> {
 				// The tab has no app bar listing detached elements: a detachable element still opens
 				// in a browser window of its own, and that window is the way back.
@@ -277,8 +309,14 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		windowEntry.setRootControl(root);
 		takeOverPage(registry, windowName, subSession, viewPath, view, contentContext.get().getDirtyChannel());
 
+		_registry = registry;
 		_windowName = windowName;
 		_root = root;
+
+		// The channels of the view exist now. Disposed with the tree, whoever disposes it.
+		for (ViewBinding binding : _viewBindings) {
+			root.addCleanupAction(binding.bind(contentContext.get())::dispose);
+		}
 		return root;
 	}
 

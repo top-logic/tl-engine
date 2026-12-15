@@ -1,8 +1,8 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, FillBarrier, rootClassName, stateAttr, usePart, ICON_CLOSE, useListReorder, reorderState, useTokenPx, activationProps, ActivationButton } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, FillBarrier, rootClassName, stateAttr, usePart, ICON_CLOSE, useListReorder, reorderState, usePendingValue, moveItem, useTokenPx, activationProps, ActivationButton } from 'tl-react-bridge';
 import type { ActivationAction } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
-const { useCallback, useEffect, useMemo, useRef, useState } = React;
+const { useCallback, useLayoutEffect, useMemo, useRef, useState } = React;
 
 const I18N_KEYS = {
   'js.dashboard.hideTile': 'Hide tile',
@@ -57,6 +57,11 @@ const WIDTH_FRACTION: Record<TileDescriptor['width'], number> = {
 };
 
 const COL_BREAKPOINTS = [1, 2, 3, 4];
+
+/** The tiles a dashboard shows, in their order. */
+function shownTiles(state: Record<string, unknown>): TileDescriptor[] {
+  return ((state.children as TileDescriptor[]) ?? []).filter(t => t && t.id && !t.hidden);
+}
 
 /** The pixel value of a length the server states, such as the minimum column width `16rem`. */
 function parseLengthPx(value: string, fontPx: number): number {
@@ -178,17 +183,19 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
   const minColWidth = (state.minColWidth as string) ?? '16rem';
   const rowHeight = (state.rowHeight as string) ?? '16rem';
   // A withheld tile is left out of the grid, which closes the gap.
-  const tiles = ((state.children as TileDescriptor[]) ?? []).filter(t => t && t.id && !t.hidden);
+  const { value: tiles, edit: editTiles } = usePendingValue(shownTiles);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const [cols, setCols] = useState<number>(1);
+  // Unknown until the dashboard is measured. No tile is rendered before, so that its content is laid out once, for
+  // the size it is shown in.
+  const [cols, setCols] = useState<number | null>(null);
   const editMode = state.editMode === true;
 
   // The space between the tiles is the design system's, read where the grid is drawn.
   const gap = useTokenPx(containerRef, '--tl-space-md', GAP_FALLBACK_PX);
 
-  // Recompute column count on resize.
-  useEffect(() => {
+  // Compute the column count before the first paint, and again on resize.
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const fontPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -200,7 +207,7 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
     return () => ro.disconnect();
   }, [minColWidth]);
 
-  const placements = useMemo(() => computeLayout(tiles, cols), [tiles, cols]);
+  const placements = useMemo(() => (cols === null ? [] : computeLayout(tiles, cols)), [tiles, cols]);
   const placementById = useMemo(() => {
     const m: Record<string, Placement> = {};
     for (const p of placements) m[p.id] = p;
@@ -214,14 +221,12 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
 
   /** Sends the order of the tiles after the tile at {@code from} moved to {@code to}. */
   const moveTile = useCallback((from: number, to: number) => {
-    const ids = tiles.map(t => t.id);
-    const [moved] = ids.splice(from, 1);
-    ids.splice(to, 0, moved);
-    sendCommand(REORDER_COMMAND, { [ORDER_ARG]: ids });
-  }, [tiles, sendCommand]);
+    editTiles(REORDER_COMMAND, moveItem(tiles, from, to, t => t.id), moved => ({ [ORDER_ARG]: moved.map(t => t.id) }));
+  }, [tiles, editTiles]);
 
   const reorder = useListReorder({
     axis: 'horizontal',
+    wraps: true,
     onMove: moveTile,
     enabled: editMode,
     handle: false,
@@ -255,7 +260,7 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
   // Columns, row height and gap are data of the packing; the design system has no form for them.
   const gridStyle: React.CSSProperties = {
     display: 'grid',
-    gridTemplateColumns: `repeat(${cols}, 1fr)`,
+    gridTemplateColumns: `repeat(${cols ?? 1}, 1fr)`,
     gridAutoRows: rowHeight,
     gap: `${gap}px`,
   };
@@ -279,7 +284,7 @@ const TLDashboard: React.FC<TLCellProps> = ({ controlId }) => {
           const activation = activationProps(action, () => activateTile(tile.id), 'click', !editMode);
           return (
             // While the dashboard is rearranged, the tile is what the keyboard moves: focusable, named and
-            // described by the reorder gesture, Alt + arrow left and right move it one place.
+            // described by the reorder gesture, Alt + arrow key moves it one place.
             // A press anywhere on the tile activates it - except while the dashboard is rearranged, while the
             // action is refused, and where the press landed on content answering it itself (activationProps).
             <div

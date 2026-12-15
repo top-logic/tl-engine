@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/specimen/specimen.css">
 <style>
   .stage { position: relative; height: 8rem; transform: translateZ(0); background: var(--tl-surface-base); }
-  .stage .tl-snackbar { position: absolute; }
+  .stage .tl-snackbar { position: absolute; max-height: calc(100% - 2 * var(--tl-space-md)); }
 </style>
 </head>
 <body>
@@ -28,6 +28,14 @@
     <div class="stage">
       <div class="tl-alert tl-snackbar tl-type-body" data-tl-role="error" role="alert">
         <div class="tl-alert__body"><div class="tl-alert__message"><div class="tl-alert__title tl-type-body-strong">Speichern fehlgeschlagen</div><ul><li>Name fehlt.</li><li>Frist liegt in der Vergangenheit.</li></ul></div></div>
+        <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-alert__close" aria-label="Schließen" data-tooltip="text:Schließen"><i class="tl-icon-sm bi bi-x-lg tl-button__icon" aria-hidden="true"></i></button>
+      </div>
+    </div>
+  </section>
+  <section class="specimen__panel"><p class="tl-type-heading-sm">error, höher als das Fenster</p>
+    <div class="stage">
+      <div class="tl-alert tl-snackbar tl-type-body" data-tl-role="error" role="alert">
+        <div class="tl-alert__body"><div class="tl-alert__message" tabindex="0" role="group" aria-label="Meldung"><div class="tl-alert__title tl-type-body-strong">Import fehlgeschlagen</div><ul><li>Name fehlt.</li><li>Frist liegt in der Vergangenheit.</li><li>Der Typ ist nicht bekannt.</li><li>Die Rolle ist nicht bekannt.</li><li>Die Gruppe ist nicht bekannt.</li></ul></div></div>
         <button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-alert__close" aria-label="Schließen" data-tooltip="text:Schließen"><i class="tl-icon-sm bi bi-x-lg tl-button__icon" aria-hidden="true"></i></button>
       </div>
     </div>

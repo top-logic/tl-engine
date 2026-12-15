@@ -78,14 +78,14 @@ public class StoreFormStateAction implements ViewAction {
 		}
 
 		FormModel formModel = ((ViewContext) context).getFormModel();
-		if (!(formModel instanceof FormControl)) {
+		FormControl form = formModel == null ? null : formModel.getCommandForm();
+		if (form == null) {
 			return input;
 		}
 
-		FormControl formControl = (FormControl) formModel;
 		// Once the stored values are committed, the form continues with a clean edit session and no
 		// longer reports them as unsaved changes.
-		Object result = formControl.executeStoreState();
+		Object result = form.executeStoreState();
 		return result != null ? result : input;
 	}
 }

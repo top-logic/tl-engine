@@ -54,7 +54,6 @@ import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.model.search.expr.visit.Visitor;
 import com.top_logic.model.security.DiscoverRight;
-import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
@@ -256,12 +255,11 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 
 	/**
 	 * Creates a {@link Predicate} that accepts only {@link TLObject} that the current user is
-	 * allowed to discover, see {@link ModelAccessRights#isDiscoverAllowed(Person, TLObject)}.
+	 * allowed to discover, see {@link DiscoverRight#isDiscoverable(Person, Object)}.
 	 */
 	public static Predicate<TLObject> securityFilter() {
-		ModelAccessRights accessRights = ModelAccessRights.getInstance();
 		Person user = TLContext.currentUser();
-		return input -> accessRights.isDiscoverAllowed(user, input);
+		return input -> DiscoverRight.isDiscoverable(user, input);
 	}
 
 	/**

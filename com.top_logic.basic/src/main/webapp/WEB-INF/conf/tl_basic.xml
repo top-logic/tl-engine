@@ -15,6 +15,9 @@
 
         <!-- Root directory of the default file system blob store. -->
         <entry name="%BLOB_STORE_ROOT%" value="${env:tl_blob_store_root:%VAR_PATH%/blobs}" />
+
+        <!-- Directory with one file per named secret, asked after the environment variables; created when the first secret is stored. -->
+        <entry name="%SECRETS_DIR%" value="${env:tl_secrets_dir:%VAR_PATH%/secrets}" />
     </alias>
 
 	<properties> 

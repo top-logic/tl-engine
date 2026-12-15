@@ -77,7 +77,7 @@ public class TestChatConversationCommands extends BasicTestCase {
 		view.registerChannel(OPEN, open);
 		return new ChatConversationControl(view, (ChatConversationElement.Config) TypedConfiguration.parse(
 			CharacterContents.newContent("<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-				+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'>"
+				+ " config:interface='" + ChatConversationElement.Config.class.getName() + "' " + ChatCommandDriver.ownInput(view) + ">"
 				+ children + "</chat-conversation>")));
 	}
 

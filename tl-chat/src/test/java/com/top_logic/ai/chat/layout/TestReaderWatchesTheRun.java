@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -23,6 +24,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.ChatTranscripts;
 import com.top_logic.ai.chat.api.RunStateFrame;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
@@ -43,6 +45,7 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -56,7 +59,7 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * A window of an account that may read a chat but not write it watches the chat's run live: it is
- * streamed the answer and told that the run ended, and its {@code run_state} says the chat is
+ * told the message the run answers, streamed the answer and told that the run ended, and its {@code run_state} says the chat is
  * working - but it is not shown what the run asks its account.
  *
  * <p>
@@ -110,7 +113,7 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	}
 
 	/**
-	 * Anna sends: Ben's window is streamed the answer and told that the run ended, and while the run
+	 * Anna sends: Ben's window is told her message, streamed the answer and told that the run ended, and while the run
 	 * works its {@code run_state} says so, with nothing for Ben to answer.
 	 */
 	public void testTheReaderSeesTheAnswerLive() throws Exception {
@@ -144,6 +147,12 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 				assertEquals(chat, state.getSessionId());
 				assertTrue("The reader's window knows the chat is working.", state.isProcessing());
 				assertTrue("Nothing waits for the reader.", state.getInteractions().isEmpty());
+
+				// Read while the run works: how a window that opens the chat recognizes the turn.
+				String transcript = ChatTranscripts.sessionDetail(bensWindow, ben, chat).getTurnsJson();
+				List<?> turns = (List<?>) JSON.fromString(transcript);
+				assertEquals("The run's start names its turn as the transcript does.",
+					((Map<?, ?>) turns.get(turns.size() - 1)).get("id"), bens._turnId);
 			} finally {
 				release.countDown();
 			}
@@ -154,6 +163,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 			ChatEventHandlerRegistry.unregister(bens);
 		}
 
+		assertTrue("The reader is told what the run answers: " + bens.seen(),
+			bens.seen().contains(Recorder.RUN_STARTED + "Erkläre es."));
 		assertTrue("The reader is streamed the answer: " + bens.seen(), bens.seen().contains(Recorder.TEXT_DELTA));
 		assertTrue("The reader is told that the run ended: " + bens.seen(),
 			bens.seen().contains(Recorder.MESSAGE_COMPLETE));
@@ -195,6 +206,26 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		assertEquals("The reader is not asked.", List.of("TurnStarted"), bens.seen());
 	}
 
+	/** A turn subagents' news started is named as the transcript names it, like one a message started. */
+	public void testAWokenTurnIsNamed() {
+		TaskProgressTracker window = new TaskProgressTracker();
+		window.claim(anna);
+		assertTrue(window.setActiveSessionId(chat, anna));
+		Recorder annas = new Recorder(window, anna);
+		ChatEventHandlerRegistry.register(annas);
+		ConversationLog log = new ConversationLog();
+		String turnId = log.startTurn().id();
+		try {
+			ChatProcessor.streamForwarder(window, window.getSessionManager().getChatState(chat), anna,
+				new ConversationLogListener(log))
+				.onEvent(new AgentEvent.LeadWoken("", 0, Instant.now(), 1, 0, List.of()));
+		} finally {
+			ChatEventHandlerRegistry.unregister(annas);
+		}
+
+		assertEquals(turnId, annas._turnId);
+	}
+
 	/**
 	 * The reader's window is not registered to answer what a subagent of the chat asks, and wakes no
 	 * lead turn: it only watches.
@@ -229,9 +260,14 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		static final String MESSAGE_COMPLETE = "message_complete";
 
+		static final String RUN_STARTED = "run_started: ";
+
 		private final TaskProgressTracker _window;
 
 		private final Person _account;
+
+		/** The turn named by the last start of a run or of a woken turn. */
+		volatile String _turnId;
 
 		private final List<String> _seen = Collections.synchronizedList(new ArrayList<>());
 
@@ -269,6 +305,18 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		@Override
 		public void onTextDelta(AgentEvent.TextDelta delta, long end) {
 			_seen.add(TEXT_DELTA);
+		}
+
+		@Override
+		public void onLeadWoken(AgentEvent.LeadWoken woken, String turnId) {
+			_turnId = turnId;
+			onEvent(woken);
+		}
+
+		@Override
+		public void onRunStarted(AgentEvent.RunStarted started, String turnId, String userText) {
+			_turnId = turnId;
+			_seen.add(RUN_STARTED + userText);
 		}
 
 		@Override

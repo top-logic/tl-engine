@@ -9,6 +9,7 @@ import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
@@ -49,7 +50,7 @@ public class Container extends GenericMethodWithSecurity {
 		if (object == null) {
 			return null;
 		}
-		if (usesSecurity() && !ModelAccessRights.getInstance().isReadAllowed(object)) {
+		if (usesSecurity() && !ModelAccessRights.getInstance().isReadAllowed(TLFormObjectBase.editedObject(object))) {
 			// No read access to the base object - cannot navigate to its container.
 			throw ReadDenied.INSTANCE;
 		}

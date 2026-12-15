@@ -309,6 +309,9 @@ export interface CommandOptions {
 /** See `BACKGROUND_COMMAND` of the real bridge. */
 export const BACKGROUND_COMMAND: Readonly<CommandOptions> = Object.freeze({ background: true })
 
+/** See `BACKGROUND_REPORT` of the real bridge. */
+export const BACKGROUND_REPORT: Readonly<CommandOptions> = Object.freeze({ background: true, ignoreStaleUi: true })
+
 /** What a dispatched command is answered with; `undefined` by default, like a failed command. */
 let commandAnswer: (name: string, args?: Record<string, unknown>) => Promise<CommandResponse | undefined> =
   async () => undefined

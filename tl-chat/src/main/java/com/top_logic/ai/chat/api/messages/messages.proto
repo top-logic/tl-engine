@@ -357,6 +357,13 @@ message PendingInteractionDto {
 	string toolMode;
 
 	/**
+	 * For an approval, what the call changes, in the language of the user who was asked and naming
+	 * objects by their labels. Empty when the tool's commit message is the same for every call, when the
+	 * run that asked is no longer waiting, or for a question.
+	 */
+	string summary;
+
+	/**
 	 * For a question of type "choice", whether it takes more than one answer, so a rebuilt card
 	 * offers the checkboxes the live one offered rather than silently asking a different question.
 	 * Read off the run that is still waiting; never <code>true</code> for an approval.
@@ -636,6 +643,28 @@ message RunStartedEvent {
 
 	/** Model context window in tokens. */
 	int contextWindow;
+
+	/**
+	 * What the user said in the message the run answers; empty for a run no message of the user
+	 * started (a lead woken by its subagents).
+	 *
+	 * <p>
+	 * The window a message was sent from shows it already. Another window showing the conversation
+	 * learns of it only here, and shows it before the answer.
+	 * </p>
+	 */
+	string userText;
+
+	/**
+	 * ID of the turn the run writes, as in {@link ChatSessionDetailResponse#turnsJson}; empty if the
+	 * run writes none.
+	 *
+	 * <p>
+	 * The turn is recorded before the run starts, so a window that opens the conversation in between
+	 * has the {@link #userText} from the transcript already, and recognizes it by this ID.
+	 * </p>
+	 */
+	string turnId;
 }
 
 /** SSE event for run completed. */
@@ -807,6 +836,12 @@ message ApprovalRequiredEvent {
 	 * </p>
 	 */
 	string toolMode;
+
+	/**
+	 * What the call changes, in the user's language and naming objects by their labels, which a UI
+	 * shows in place of {@link #argsJson}. Empty when the tool's commit message is the same for every call.
+	 */
+	string summary;
 }
 
 /** SSE event for approval resolved. */
@@ -1004,6 +1039,12 @@ message LeadWokenEvent {
 
 	/** Which subagents reported back, and why, in the order the lead is told. */
 	repeated WokenSubagent subagents;
+
+	/**
+	 * ID of the turn the subagents started, as in {@link ChatSessionDetailResponse#turnsJson}, by
+	 * which a window recognizes a turn its transcript contains already; empty if unknown.
+	 */
+	string turnId;
 }
 
 /** One subagent whose news a lead turn opens with. */

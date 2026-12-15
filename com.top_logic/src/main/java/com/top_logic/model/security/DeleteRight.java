@@ -141,7 +141,7 @@ public final class DeleteRight {
 	 * may discover it.
 	 */
 	private static ResKey removeRefusal(TLObject container, TLStructuredTypePart attribute, TLObject part) {
-		if (ModelAccessRights.getInstance().isDiscoverAllowed(part)) {
+		if (DiscoverRight.isDiscoverable(part)) {
 			return I18NConstants.DELETE_PERMISSION_DENIED__OBJECT.fill(part);
 		}
 		return I18NConstants.REMOVE_PERMISSION_DENIED__OBJECT_ATTRIBUTE.fill(container, attribute);

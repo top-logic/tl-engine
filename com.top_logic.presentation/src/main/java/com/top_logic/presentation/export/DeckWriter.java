@@ -14,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -77,6 +78,11 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  */
 public final class DeckWriter {
+
+	/**
+	 * The extension of the file name of a PowerPoint presentation.
+	 */
+	public static final String EXTENSION = ".pptx";
 
 	/**
 	 * The content type of a PowerPoint presentation.
@@ -521,13 +527,17 @@ public final class DeckWriter {
 	private void writeNotes(XSLFSlide slide, String notes, String path) {
 		XSLFNotes notesSlide = _slideShow.getNotesSlide(slide);
 		for (XSLFTextShape shape : notesSlide.getPlaceholders()) {
-			if (shape.getTextType() == Placeholder.BODY) {
+			Placeholder type = shape.getTextType();
+			if (type == Placeholder.BODY) {
 				List<ParagraphSpec> paragraphs = new ArrayList<>();
 				for (String line : notes.split("\\r\\n|\\r|\\n", -1)) {
 					paragraphs.add(ParagraphSpec.plain(line));
 				}
 				_text.write(shape, TextSpec.of(paragraphs), path);
-				return;
+			} else if (type == Placeholder.DATETIME || type == Placeholder.SLIDE_NUMBER) {
+				// POI copies these placeholders from its default notes master with their sample
+				// text as fixed runs: a fixed date and "‹#›" instead of the slide number.
+				notesSlide.removeShape(shape);
 			}
 		}
 	}
@@ -564,7 +574,8 @@ public final class DeckWriter {
 	 * Writes the presentation into a file with content type {@link #PPTX_CONTENT_TYPE}.
 	 *
 	 * @param name
-	 *        The file name, <code>null</code> for {@link #DEFAULT_NAME}.
+	 *        The file name, <code>null</code> for {@link #DEFAULT_NAME}. The extension
+	 *        {@link #EXTENSION} is added when the name does not end with it.
 	 * @see #write(OutputStream)
 	 */
 	public BinaryData toBinaryData(String name) {
@@ -574,8 +585,14 @@ public final class DeckWriter {
 		} catch (IOException ex) {
 			throw new UncheckedIOException(ex);
 		}
-		return BinaryDataFactory.createBinaryData(buffer.toByteArray(), PPTX_CONTENT_TYPE,
-			name == null ? DEFAULT_NAME : name);
+		return BinaryDataFactory.createBinaryData(buffer.toByteArray(), PPTX_CONTENT_TYPE, fileName(name));
+	}
+
+	private static String fileName(String name) {
+		if (name == null) {
+			return DEFAULT_NAME;
+		}
+		return name.toLowerCase(Locale.ROOT).endsWith(EXTENSION) ? name : name + EXTENSION;
 	}
 
 }

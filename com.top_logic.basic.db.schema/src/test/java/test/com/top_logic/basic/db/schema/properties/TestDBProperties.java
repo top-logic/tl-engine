@@ -32,6 +32,12 @@ import com.top_logic.dsa.DataAccessService;
 @SuppressWarnings("javadoc")
 public class TestDBProperties extends BasicTestCase {
 
+	/**
+	 * Time an access to a property may take while another transaction holds the lock of another
+	 * property.
+	 */
+	private static final long INDEPENDENT_ACCESS_TIMEOUT_MILLIS = 2000;
+
 	private ConnectionPool _pool;
 
 	private PooledConnection _writeConnection;
@@ -227,6 +233,54 @@ public class TestDBProperties extends BasicTestCase {
 		theProperty = dbProperties.getProperty("testProp");
         assertEquals("Property 'testProp' has been set wrong!", null, theProperty);
     }
+
+	/**
+	 * Tests that a property can be read and changed while another transaction has changed another
+	 * property of the same node and is not yet committed.
+	 * 
+	 * <p>
+	 * A statement that does not find its row by the primary key reads the rows of all properties of
+	 * the node and waits for the lock of the changed one.
+	 * </p>
+	 */
+	public void testIndependentPropertiesDoNotBlock() throws Exception {
+		String locked = "testIndependentPropertiesDoNotBlock.locked";
+		String independent = "testIndependentPropertiesDoNotBlock.independent";
+		DBProperties dbProperties = new DBProperties(_pool);
+		dbProperties.setProperty(locked, "initial");
+		dbProperties.setProperty(independent, "initial");
+		try {
+			assertTrue(DBProperties.setProperty(_writeConnection, DBProperties.GLOBAL_PROPERTY, locked, "changed"));
+
+			TestFuture concurrentAccess = inParallel(() -> {
+				DBProperties concurrent = new DBProperties(_pool);
+				assertEquals("initial", concurrent.getProperty(independent));
+				assertTrue(concurrent.setProperty(independent, "changed"));
+				PooledConnection connection = _pool.borrowWriteConnection();
+				try {
+					assertTrue(DBProperties.compareAndSet(connection, DBProperties.GLOBAL_PROPERTY, independent,
+						"changed", "changed again"));
+					connection.commit();
+				} finally {
+					_pool.releaseWriteConnection(connection);
+				}
+			});
+			try {
+				concurrentAccess.check(
+					"Accessing a property waits for the open transaction that changed another property.",
+					INDEPENDENT_ACCESS_TIMEOUT_MILLIS);
+			} finally {
+				_writeConnection.rollback();
+				concurrentAccess.check();
+			}
+			assertEquals("initial", dbProperties.getProperty(locked));
+			assertEquals("changed again", dbProperties.getProperty(independent));
+		} finally {
+			_writeConnection.rollback();
+			dbProperties.setProperty(locked, null);
+			dbProperties.setProperty(independent, null);
+		}
+	}
 
     /**
      * the suite of tests to perform

@@ -96,7 +96,8 @@ export interface ControlStateJson {
 export interface FieldStateJson extends ControlStateJson {
 	/**
 	 * The value of the field. Its JSON form depends on the kind of the field, see the state of the
-	 * concrete field component.
+	 * concrete field component. While the field refuses an input it cannot read (e.g. a text that is
+	 * no number), the value is this input as the component has sent it.
 	 */
 	value?: unknown;
 
@@ -858,6 +859,14 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	freeEntry: boolean;
 
 	/**
+	 * The text the user has entered as {@link DropdownSelectStateJson.freeEntry free entry} last, if the field refuses it;
+	 * absent or `null` otherwise. The field shows it beside its error in place of the value -
+	 * in a field choosing several options in addition to it -, and offers it for correction. An empty
+	 * text sent with the command `enterText` withdraws it.
+	 */
+	rejectedText: string;
+
+	/**
 	 * The label of the choice of no object: the option of its own a group of radio buttons offers
 	 * for it, the text the other shapes show while nothing is chosen.
 	 */
@@ -1478,7 +1487,11 @@ export interface SnackbarStateJson extends ControlStateJson {
 
 	/**
 	 * The time after which the message is dismissed, in milliseconds; zero for a message that stays
-	 * until it is dismissed.
+	 * until it is dismissed. The server counts the time to read the text in.
+	 *
+	 * The component holds the message while the user points at it or the keyboard focus is within it.
+	 * Holding never shortens the time: once released, the message stays for what is left of it, at
+	 * least for a short grace period.
 	 */
 	duration: number;
 
@@ -2702,6 +2715,14 @@ export namespace SideRailStateJson {
 		 * bar of its own.
 		 */
 		headless: boolean;
+
+		/**
+		 * The largest height of the section in pixels, header included. Above zero, the section takes
+		 * the height of its content up to this height, and the other expanded sections share the
+		 * rest of the column. Zero: the expanded section shares the height of the column equally
+		 * with the other expanded sections.
+		 */
+		maxHeight: number;
 
 		/**
 		 * The content of the section. Present in {@link SideRailSectionsStateJson.sections} only.

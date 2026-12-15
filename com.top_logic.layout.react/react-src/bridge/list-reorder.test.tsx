@@ -231,7 +231,7 @@ function drop(element: HTMLElement, data: Transfer): void {
 }
 
 /** Alt + arrow on the handle of the named item, which has the focus. */
-function press(name: string, key: 'ArrowUp' | 'ArrowDown'): void {
+function press(name: string, key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'): void {
   fire(handle(name), new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true }));
 }
 
@@ -534,6 +534,21 @@ describe('keyboard step of the control', () => {
     expect(document.activeElement).toBe(handle('b'));
     expect(container.querySelectorAll('button')[2]).toBe(handle('b'));
     expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it('takes the arrows along the axis, and both pairs in a row that wraps', () => {
+    const steps = (options: Partial<ListReorderOptions>) => {
+      const onStep = vi.fn(() => null);
+      render({ initial: ['a', 'b', 'c'], options: { onStep, ...options } });
+      for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const) {
+        press('b', key);
+      }
+      return onStep.mock.calls;
+    };
+
+    expect(steps({ axis: 'vertical' })).toEqual([[1, -1], [1, 1]]);
+    expect(steps({ axis: 'horizontal' })).toEqual([[1, -1], [1, 1]]);
+    expect(steps({ axis: 'horizontal', wraps: true })).toEqual([[1, -1], [1, 1], [1, -1], [1, 1]]);
   });
 
   it('does nothing for a step the control refuses', () => {

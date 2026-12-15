@@ -5,6 +5,19 @@ import type { Chart, Plugin } from 'chart.js';
 /** The marks of the design system the series are coloured with: `--tl-category-1-mark` to `-8-mark`. */
 const CATEGORIES = 8;
 
+/**
+ * The tokens of the color roles a dataset can name in its field `colorRole`, besides the categories: the ones whose
+ * color stands out from the layer surface without any writing on it, as the mark of a series has to.
+ */
+const ROLE_TOKENS: Record<string, string> = {
+  neutral: '--tl-text-helper',
+  brand: '--tl-border-interactive',
+  error: '--tl-status-error-text',
+  warning: '--tl-status-warning-text',
+  success: '--tl-status-success-text',
+  info: '--tl-status-info-text',
+};
+
 /** The role of the grid lines. */
 const GRID = '--tl-border-separator';
 
@@ -21,6 +34,8 @@ const LAYER = '--tl-surface-layer';
 interface ThemeColors {
   /** The mark colours, one entry per category: the series index stays aligned with the category. */
   palette: (string | undefined)[];
+  /** The colours of {@link ROLE_TOKENS} and of the categories, by the name of the role. */
+  roles: Record<string, string | undefined>;
   gridColor?: string;
   textColor?: string;
   /** The layer surface with the alpha of {@link BACKDROP_ALPHA}: the backdrop of the tick labels of a radial scale. */
@@ -64,8 +79,17 @@ function readThemeColors(): ThemeColors {
   const root = getComputedStyle(document.documentElement);
   const read = (name: string) => toHex(root.getPropertyValue(name));
   const layer = read(LAYER);
+  const palette = Array.from({ length: CATEGORIES }, (_, i) => read(`--tl-category-${i + 1}-mark`));
+  const roles: ThemeColors['roles'] = {};
+  for (const [role, token] of Object.entries(ROLE_TOKENS)) {
+    roles[role] = read(token);
+  }
+  palette.forEach((color, i) => {
+    roles[`category-${i + 1}`] = color;
+  });
   return {
-    palette: Array.from({ length: CATEGORIES }, (_, i) => read(`--tl-category-${i + 1}-mark`)),
+    palette,
+    roles,
     gridColor: read(GRID),
     textColor: read(TEXT),
     backdropColor: layer === undefined ? undefined : layer + BACKDROP_ALPHA,
@@ -76,7 +100,7 @@ function readThemeColors(): ThemeColors {
 const sameColors = (a: ThemeColors, b: ThemeColors) =>
   a.gridColor === b.gridColor && a.textColor === b.textColor && a.backdropColor === b.backdropColor
   && a.layerColor === b.layerColor
-  && a.palette.every((color, i) => color === b.palette[i]);
+  && Object.keys(a.roles).every(role => a.roles[role] === b.roles[role]);
 
 /**
  * Sets `group.key` of the options to the colour unless the options have a value there (a colour, or a scriptable
@@ -145,7 +169,8 @@ function scalePainter(painting: { current: Painting }): Plugin {
 
 /**
  * Merges the colours of the theme into a Chart.js config: the series that have no colour of their own take the
- * marks of the theme in turn (the ninth series the first again), grid, axis lines, tick labels and titles of every
+ * marks of the theme in turn (the ninth series the first again) - or, if the dataset names a role in `colorRole`, the
+ * colour of that role, see {@link ROLE_TOKENS} -, grid, axis lines, tick labels and titles of every
  * scale the separator and the secondary text, the legend, the title and the subtitle the secondary text. Bars and
  * segments are filled opaque in the colour of their series; the points of a line or a radar are filled in it as well,
  * the area under them (where the server turns `fill` on) takes it with 20 % alpha. Between the segments of a ring, a
@@ -174,21 +199,22 @@ export function useThemeDefaults(config: any): any {
   return React.useMemo(() => {
     if (!config) return config;
 
-    const { palette, gridColor, textColor, layerColor } = theme;
+    const { palette, roles, gridColor, textColor, layerColor } = theme;
     const merged = { ...config };
     const data = merged.data ? { ...merged.data } : {};
 
     // Apply the marks to datasets that don't have explicit colors. A mark that is not a readable colour gives
     // its series or point the neutral separator colour, so it stays visibly uncategorised and the others keep their
     // index; with no readable category at all (no design system) nothing is made up.
-    if (data.datasets && palette.some(color => color !== undefined)) {
+    if (data.datasets && Object.values(roles).some(color => color !== undefined)) {
       // Each dataset is painted by its own type; the type of the chart is the default of a dataset without one.
       const PIE_TYPES = ['pie', 'doughnut', 'polarArea'];
       const LINE_TYPES = ['line', 'radar'];
       const categoryColor = (i: number) => palette[i % palette.length] ?? gridColor;
 
       data.datasets = data.datasets.map((ds: any, i: number) => {
-        const result = { ...ds };
+        const { colorRole, ...result } = ds;
+        const roleColor = colorRole === undefined ? undefined : roles[colorRole];
         const type = ds.type ?? merged.type;
         // The seam between the segments, also where the server fills them: Chart.js draws it with `borderColor`
         // (`borderWidth` 2 by default), white without one.
@@ -196,7 +222,7 @@ export function useThemeDefaults(config: any): any {
           result.borderColor = layerColor;
         }
         if (!result.backgroundColor) {
-          if (PIE_TYPES.includes(type)) {
+          if (PIE_TYPES.includes(type) && roleColor === undefined) {
             // Pie/doughnut/polarArea: one color per data point.
             const dataLen = Array.isArray(result.data) ? result.data.length : 0;
             const points = Array.from({ length: dataLen }, (_, j) => categoryColor(j));
@@ -205,7 +231,7 @@ export function useThemeDefaults(config: any): any {
             result.backgroundColor = points;
           } else {
             // Bar/line/etc.: one color per dataset.
-            const color = categoryColor(i);
+            const color = roleColor ?? categoryColor(i);
             if (color === undefined) return result;
             if (LINE_TYPES.includes(type)) {
               // Line/radar: no fill by default; the area (where the server turns it on) is the colour at 20 %, the

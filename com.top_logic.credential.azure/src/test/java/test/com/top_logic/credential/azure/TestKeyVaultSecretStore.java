@@ -9,6 +9,7 @@ import junit.framework.Test;
 
 import com.top_logic.basic.credential.ChainSecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretStore;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.json.JSON;
@@ -58,7 +59,7 @@ public class TestKeyVaultSecretStore extends AbstractAzureMockTest {
 		respond("/secrets/prod-db-password", (count, request) -> new Object[] { 200, secretBundle("prod-value") });
 		SecretStore store = vault("prefix='prod_'");
 
-		assertEquals("prod-value", store.getSecret("db_password"));
+		assertEquals("prod-value", store.getSecret("db_password", SecretPhase.RUNTIME));
 		assertEquals(1, requests("/secrets/prod-db-password").size());
 		assertEquals("Bearer token-1", requests("/secrets/prod-db-password").get(0).header("Authorization"));
 		assertEquals("prod-db-password", KeyVaultSecretStore.vaultName("prod_db_password"));
@@ -68,7 +69,7 @@ public class TestKeyVaultSecretStore extends AbstractAzureMockTest {
 		SecretStore store = vault("");
 
 		try {
-			store.lookup("db.password");
+			store.lookup("db.password", SecretPhase.RUNTIME);
 			fail("Invalid name not reported.");
 		} catch (I18NRuntimeException ex) {
 			assertEquals(I18NConstants.ERROR_INVALID_SECRET_NAME__NAME.fill("db.password"), ex.getErrorKey());
@@ -80,13 +81,13 @@ public class TestKeyVaultSecretStore extends AbstractAzureMockTest {
 		respond("/secrets/other", (count, request) -> new Object[] { 200, secretBundle("other-" + count) });
 		SecretStore store = vault("cache-time='300ms'");
 
-		assertEquals("value-1", store.getSecret("db_password"));
-		assertEquals("other-1", store.getSecret("other"));
-		assertEquals("Secret must be cached.", "value-1", store.getSecret("db_password"));
+		assertEquals("value-1", store.getSecret("db_password", SecretPhase.RUNTIME));
+		assertEquals("other-1", store.getSecret("other", SecretPhase.RUNTIME));
+		assertEquals("Secret must be cached.", "value-1", store.getSecret("db_password", SecretPhase.RUNTIME));
 		assertEquals(1, requests(SECRET_PATH).size());
 
 		Thread.sleep(400);
-		assertEquals("Rotated secret must be read after the cache time.", "value-2", store.getSecret("db_password"));
+		assertEquals("Rotated secret must be read after the cache time.", "value-2", store.getSecret("db_password", SecretPhase.RUNTIME));
 		assertEquals(2, requests(SECRET_PATH).size());
 	}
 
@@ -95,12 +96,12 @@ public class TestKeyVaultSecretStore extends AbstractAzureMockTest {
 			"{\"error\":{\"code\":\"SecretNotFound\",\"message\":\"A secret with (name/id) missing was not found.\"}}" });
 		SecretStore store = vault("");
 
-		assertNull(store.lookup("missing"));
-		assertNull("Absence must be cached.", store.lookup("missing"));
+		assertNull(store.lookup("missing", SecretPhase.RUNTIME));
+		assertNull("Absence must be cached.", store.lookup("missing", SecretPhase.RUNTIME));
 		assertEquals(1, requests("/secrets/missing").size());
 
 		try {
-			store.getSecret("missing");
+			store.getSecret("missing", SecretPhase.RUNTIME);
 			fail("Missing secret not reported.");
 		} catch (I18NRuntimeException ex) {
 			assertEquals(I18NConstants.ERROR_SECRET_NOT_FOUND__NAME_VAULT.fill("missing", url("")), ex.getErrorKey());
@@ -115,8 +116,8 @@ public class TestKeyVaultSecretStore extends AbstractAzureMockTest {
 			+ "<" + EnvironmentSecretStore.Config.TAG_NAME + "/>"
 			+ "</stores></store>");
 
-		assertEquals("value-1", store.getSecret("db_password"));
-		assertEquals("Missing vault secret falls through.", "from-env", store.getSecret(ENV_VARIABLE));
+		assertEquals("value-1", store.getSecret("db_password", SecretPhase.RUNTIME));
+		assertEquals("Missing vault secret falls through.", "from-env", store.getSecret(ENV_VARIABLE, SecretPhase.RUNTIME));
 		assertEquals(1, requests("/secrets/test-key-vault-store-fallback").size());
 	}
 
@@ -127,7 +128,7 @@ public class TestKeyVaultSecretStore extends AbstractAzureMockTest {
 		SecretStore store = vault("");
 
 		try {
-			store.lookup("db_password");
+			store.lookup("db_password", SecretPhase.RUNTIME);
 			fail("Denied access not reported.");
 		} catch (I18NRuntimeException ex) {
 			assertEquals(I18NConstants.ERROR_SECRET_REQUEST_FAILED__NAME_VAULT_STATUS_DETAIL.fill("db-password",
@@ -144,12 +145,12 @@ public class TestKeyVaultSecretStore extends AbstractAzureMockTest {
 		SecretStore store = vault("");
 
 		try {
-			store.lookup("db_password");
+			store.lookup("db_password", SecretPhase.RUNTIME);
 			fail("Unavailable vault not reported.");
 		} catch (I18NRuntimeException ex) {
 			// Expected.
 		}
-		assertEquals("value-2", store.getSecret("db_password"));
+		assertEquals("value-2", store.getSecret("db_password", SecretPhase.RUNTIME));
 	}
 
 	public void testUnauthorizedRetry() throws Exception {
@@ -158,7 +159,7 @@ public class TestKeyVaultSecretStore extends AbstractAzureMockTest {
 			: new Object[] { 200, secretBundle("value-" + count) });
 		SecretStore store = vault("");
 
-		assertEquals("value-2", store.getSecret("db_password"));
+		assertEquals("value-2", store.getSecret("db_password", SecretPhase.RUNTIME));
 		assertEquals(2, requests(SECRET_PATH).size());
 		assertEquals("Bearer token-1", requests(SECRET_PATH).get(0).header("Authorization"));
 		assertEquals("Bearer token-2", requests(SECRET_PATH).get(1).header("Authorization"));
@@ -169,7 +170,7 @@ public class TestKeyVaultSecretStore extends AbstractAzureMockTest {
 		SecretStore store = vault("prefix='x_'");
 
 		try {
-			store.getSecret("db_password");
+			store.getSecret("db_password", SecretPhase.RUNTIME);
 			fail("Missing secret not reported.");
 		} catch (I18NRuntimeException ex) {
 			assertNotRevealed(ex, "TopSecretValue");

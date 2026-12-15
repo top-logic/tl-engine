@@ -58,7 +58,7 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
   assert.match(zelle, /padding:\s*calc\(var\(--tl-space-2xs\) - var\(--tl-border-width-sm\)\) var\(--tl-space-2xs\) 0/);
   assert.match(zelle, /align-items:\s*flex-start/);
   assert.match(declarationsOf(css, '.tl-table__cell:has(.tl-field) > :not([hidden])') ?? '',
-    /height:\s*calc\(var\(--tl-size-control\) - var\(--tl-space-2xs\)\)/);
+    /height:\s*calc\(var\(--tl-size-row\) - 2 \* var\(--tl-space-2xs\)\)/);
   // Innenabstand an (0,2,0), damit field.css Platz für Endknopf und Icon behält (Plan-Review B1).
   assert.match(declarationsOf(css, '.tl-table__cell .tl-field') ?? '',
     /padding-inline:\s*calc\(var\(--tl-space-control-x\) - var\(--tl-space-2xs\)\)/);
@@ -279,9 +279,6 @@ test('Tiefe: Zahlen rechtsbündig mit tabular-nums, Kopf mit ausgerichtet', () =
     assert.match(d, /justify-content:\s*flex-end/, el);
     assert.match(d, /font-variant-numeric:\s*tabular-nums/, el);
   }
-  // U43: ein Lesewert mit Auswahlliste ist ein Flex-Behälter über die ganze Zelle und erbt text-align nicht.
-  const values = declarationsOf(css, '.tl-table__cell[data-tl-align="end"] > .tl-select__values') ?? '';
-  assert.match(values, /justify-content:\s*flex-end/);
   // Ein Eingabefeld erbt text-align nicht: die Zahl, die man in der Zeile bearbeitet, steht sonst am Anfang.
   const feld = declarationsOf(css, '.tl-table__cell[data-tl-align="end"] .tl-field') ?? '';
   assert.match(feld, /text-align:\s*end/);

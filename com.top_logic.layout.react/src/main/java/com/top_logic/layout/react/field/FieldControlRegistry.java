@@ -12,10 +12,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.format.configured.Formatter;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.image.gallery.GalleryImage;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
@@ -104,7 +107,8 @@ public class FieldControlRegistry {
 	 * value by its technical string representation and would hand a typed text back as the value,
 	 * which is no value of the field's type. The value is therefore shown read-only, by its label
 	 * (see {@link MetaLabelProvider}), the labels of several values separated by
-	 * {@value #PREVIEW_SEPARATOR}.
+	 * {@value #PREVIEW_SEPARATOR}. An object the current user may not discover is shown by the
+	 * {@link MaskedValues#placeholder()}.
 	 * </p>
 	 *
 	 * @implNote Declared before {@link #getInstance() the shared registry}, as the other providers
@@ -113,7 +117,7 @@ public class FieldControlRegistry {
 	public static final ReactFieldControlProvider LABEL = new ReactFieldControlProvider() {
 		@Override
 		public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
-			return TEXT.createControl(context, field, new LabelFieldModel(model));
+			return TEXT.createControl(context, field, new LabelFieldModel(field, model));
 		}
 
 		@Override
@@ -456,7 +460,8 @@ public class FieldControlRegistry {
 	 * <p>
 	 * For a field holding {@link FieldSpec#isMultiple() several values} the provider edits one at a
 	 * time, the {@link ReactFieldControlProvider#previewText(FieldSpec, Object) previews} the
-	 * provider gives for each of the values, separated by commas. Otherwise the preview the
+	 * provider gives for each of the values, separated by commas, in the
+	 * {@link FieldSpec#inDisplayOrder(Collection) order} they are displayed in. Otherwise the preview the
 	 * provider gives for the value as a whole.
 	 * </p>
 	 *
@@ -472,7 +477,7 @@ public class FieldControlRegistry {
 		if (field.isMultiple() && !provider.editsCollections()) {
 			FieldSpec elementSpec = field.elementSpec();
 			StringBuilder result = new StringBuilder();
-			for (Object element : ListElementFieldModel.elementsOfValue(value)) {
+			for (Object element : field.inDisplayOrder(ListElementFieldModel.elementsOfValue(value))) {
 				if (result.length() > 0) {
 					result.append(PREVIEW_SEPARATOR);
 				}
@@ -668,8 +673,8 @@ public class FieldControlRegistry {
 	 */
 	private static final class LabelFieldModel extends MappedFieldModel {
 
-		LabelFieldModel(FieldModel delegate) {
-			super(delegate, LabelFieldModel::label, text -> {
+		LabelFieldModel(FieldSpec field, FieldModel delegate) {
+			super(delegate, value -> label(field, value), text -> {
 				throw new UnsupportedOperationException("A value displayed by its label is not edited.");
 			});
 		}
@@ -684,27 +689,29 @@ public class FieldControlRegistry {
 			// Never editable, whatever the underlying model says.
 		}
 
-		private static Object label(Object value) {
+		private static Object label(FieldSpec field, Object value) {
 			if (value == null) {
 				return null;
 			}
+			LabelProvider labels = MaskedValues.labels(MetaLabelProvider.INSTANCE);
 			if (value instanceof Collection<?> values) {
 				if (values.isEmpty()) {
 					return null;
 				}
 				StringBuilder result = new StringBuilder();
-				for (Object element : values) {
-					if (element == null) {
+				for (Object element : field.inDisplayOrder(values)) {
+					String label = element == null ? null : labels.getLabel(element);
+					if (StringServices.isEmpty(label)) {
 						continue;
 					}
 					if (result.length() > 0) {
 						result.append(PREVIEW_SEPARATOR);
 					}
-					result.append(MetaLabelProvider.INSTANCE.getLabel(element));
+					result.append(label);
 				}
-				return result.toString();
+				return result.length() == 0 ? null : result.toString();
 			}
-			return MetaLabelProvider.INSTANCE.getLabel(value);
+			return labels.getLabel(value);
 		}
 	}
 }

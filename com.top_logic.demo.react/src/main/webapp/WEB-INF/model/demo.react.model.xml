@@ -8,6 +8,11 @@
 				<classifier name="medium"/>
 				<classifier name="high"/>
 			</enum>
+			<enum name="Phase">
+				<classifier name="planning"/>
+				<classifier name="implementation"/>
+				<classifier name="acceptance"/>
+			</enum>
 			<class name="Demo">
 				<annotations>
 					<table name="DemoReact"/>
@@ -574,6 +579,12 @@
 							<classification-display value="checklist"/>
 						</annotations>
 					</reference>
+					<!-- Several classifiers without an order of their own, displayed in the order of the enumeration. -->
+					<reference name="phases"
+						kind="forwards"
+						multiple="true"
+						type="Phase"
+					/>
 					<reference name="priorityRadio"
 						kind="forwards"
 						type="Priority"
@@ -604,6 +615,48 @@
 						ordered="true"
 						type="tl.accounts:Person"
 					/>
+					<!--
+						Several demo objects: the prerequisites have no order of their own and are displayed
+						by name, the work sequence keeps the order the user gives it.
+					-->
+					<reference name="prerequisites"
+						kind="forwards"
+						multiple="true"
+						type="Demo"
+					>
+						<annotations>
+							<options>
+								<options-by-expression function="self -> all(`demo.react:Demo`).filter(other -> $other != $self)"/>
+							</options>
+						</annotations>
+					</reference>
+					<reference name="workSequence"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Demo"
+					/>
+
+					<!-- Composition without an order of its parts, and the parts of it selected by a script. -->
+					<reference name="checks"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						type="DemoCheck"
+					/>
+					<reference name="openChecks"
+						kind="forwards"
+						multiple="true"
+						type="DemoCheck"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[obj -> $obj.get(`demo.react:Demo#checks`).filter(check -> $check.get(`demo.react:DemoCheck#done`) != true)]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</reference>
 
 					<!-- Composition -->
 					<reference name="parts"
@@ -617,6 +670,17 @@
 							<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#partsHidden`), &quot;hidden&quot;, if($obj.get(`demo.react:Demo#locked`), &quot;read-only&quot;, &quot;default&quot;))"/>
 						</annotations>
 					</reference>
+				</attributes>
+			</class>
+			<class name="DemoCheck">
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="done"
+						type="tl.core:Boolean"
+					/>
 				</attributes>
 			</class>
 			<class name="DemoPart">

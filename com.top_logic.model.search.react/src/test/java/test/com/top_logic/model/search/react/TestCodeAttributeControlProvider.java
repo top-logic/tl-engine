@@ -157,6 +157,9 @@ public class TestCodeAttributeControlProvider extends AbstractSearchExpressionTe
 		control.executeCommand(CMD_VALUE_CHANGED, Map.of(VALUE, "{\"a\": 2} x"));
 		assertTrue("Text after the structure is not readable", model.hasError());
 		assertSame(original, model.getValue());
+		ReactControl rebuilt = control("json", model);
+		assertEquals("An editor created anew shows the text to correct.", "{\"a\": 2} x",
+			rebuilt.scriptingScalarState().get(VALUE));
 
 		control.executeCommand(CMD_VALUE_CHANGED, Map.of(VALUE, "{\"a\": 2}"));
 		assertFalse("A corrected text clears the error", model.hasError());
@@ -166,8 +169,10 @@ public class TestCodeAttributeControlProvider extends AbstractSearchExpressionTe
 
 		control.executeCommand(CMD_VALUE_CHANGED, Map.of(VALUE, "["));
 		assertTrue(model.hasError());
+		assertEquals("[", rebuilt.scriptingScalarState().get(VALUE));
 		model.setValue(List.of());
 		assertFalse("A new value clears the error", model.hasError());
+		assertEquals("[]", rebuilt.scriptingScalarState().get(VALUE));
 	}
 
 	/**

@@ -130,6 +130,17 @@ public class TestTLScriptAttributeField extends AbstractSearchExpressionTest {
 		assertTrue("The input error keeps a form from saving and a dialog from confirming", model.hasError());
 		assertNotNull(model.getError());
 		assertSame(original, model.getValue());
+		ReactControl rebuilt = new TLScriptFieldControlProvider().createControl(_context, scriptField(), model);
+		assertEquals("An editor created anew shows the text to correct.", "x -> (",
+			rebuilt.scriptingScalarState().get(VALUE));
+		model.discardRejectedInput();
+		assertEquals("1 + 2", rebuilt.scriptingScalarState().get(VALUE));
+		assertEquals("1 + 2", control.scriptingScalarState().get(VALUE));
+		control.executeCommand(CMD_VALUE_CHANGED, Map.of(VALUE, "x -> ("));
+		assertEquals("x -> (", rebuilt.scriptingScalarState().get(VALUE));
+		model.setEditable(false);
+		assertEquals("1 + 2", rebuilt.scriptingScalarState().get(VALUE));
+		model.setEditable(true);
 
 		control.executeCommand(CMD_VALUE_CHANGED, Map.of(VALUE, "x -> $x"));
 

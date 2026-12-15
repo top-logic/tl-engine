@@ -15,6 +15,7 @@ import java.util.Set;
 import junit.framework.Test;
 
 import test.com.top_logic.layout.view.form.RecordingScope;
+import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
@@ -54,6 +55,7 @@ import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -831,6 +833,38 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 
 		assertTrue(_stepA.tValid());
 		assertEquals(List.of(_stepA, _stepB), rowKeys(table));
+	}
+
+	/**
+	 * A removed row comes back to its parent when the user may not delete it any longer, and a new
+	 * row leaves it when the user may not create it any longer.
+	 */
+	public void testRowsFollowRights() throws Exception {
+		becomeUser(_responsible);
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		FormControl form = newForm();
+		form.setModelScope(scope);
+		form.attach();
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, " on-remove='DELETE'", ADD_CHILD);
+		assertTrue(form.enterEditMode());
+		expand(table, _stepA);
+		table.getTableControl().selectRow(_stepB);
+		assertNotNull(table.addRowOfType(type(ITEM)));
+		table.removeRow(table.session().findRow(_substepA1));
+		table.removeRow(table.session().findRow(_itemA));
+		assertEquals(3, rowKeys(table).size());
+
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(RESPONSIBLE, _outsider);
+			_project.tUpdateByName(VIEWER, _responsible);
+			tx.commit();
+		}
+		scope.synthesizeModelEvents();
+
+		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB), rowKeys(table));
+		assertFalse("Nothing is left to save.", form.isDirty());
+		form.executeCancel();
+		form.cleanupTree();
 	}
 
 	/**

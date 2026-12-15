@@ -114,6 +114,8 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		Config.ANTHROPIC_VERSION,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -358,9 +360,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		return value == null || value.isBlank();
 	}
 
-	/**
-	 * The configuration of this provider.
-	 */
+	@Override
 	public Config getConfig() {
 		return _config;
 	}
@@ -376,7 +376,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public LLMProvider newProvider() {
 		// All configured models are of the only supported publisher, see publishers(Config).
 		return new VertexAnthropicProvider(_config.getName(), _credentials, _tls, baseUrl(),
 			modelsPath(PUBLISHER_ANTHROPIC), _config.getAnthropicVersion(), toolChoices(),

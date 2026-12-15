@@ -5,7 +5,8 @@
  */
 package com.top_logic.react.flow.operations.tree;
 
-import com.top_logic.react.flow.model.Drawable;
+import java.util.List;
+
 import com.top_logic.react.flow.svg.RenderContext;
 import com.top_logic.react.flow.svg.SvgWriter;
 import com.top_logic.react.flow.data.ConnectorSymbol;
@@ -13,19 +14,30 @@ import com.top_logic.react.flow.data.EdgeDecoration;
 import com.top_logic.react.flow.data.OffsetPosition;
 import com.top_logic.react.flow.data.TreeConnection;
 import com.top_logic.react.flow.data.TreeConnector;
-import com.top_logic.react.flow.data.TreeLayout;
+import com.top_logic.react.flow.data.Widget;
 import com.top_logic.react.flow.operations.ConnectorSymbolRenderer;
-import com.top_logic.react.flow.operations.util.DiagramUtil;
+import com.top_logic.react.flow.operations.WidgetOperations;
 
 /**
  * Custom operations for {@link TreeConnection}s.
  */
-public interface TreeConnectionOperations extends Drawable {
+public interface TreeConnectionOperations extends WidgetOperations {
 
 	/**
 	 * The {@link TreeConnection} data.
 	 */
+	@Override
 	TreeConnection self();
+
+	/**
+	 * All connections from the same parent, since each one leaves out the sections of its line
+	 * that another one draws.
+	 */
+	@Override
+	default List<? extends Widget> drawnTogether() {
+		TreeRenderInfo info = self().getOwner().treeInfo();
+		return info.getConnections(info.getNodeForAnchor(self().getParent().getAnchor()));
+	}
 
 	/**
 	 * Layouts edge decorations.
@@ -41,51 +53,17 @@ public interface TreeConnectionOperations extends Drawable {
 		out.beginGroup();
 		out.attachModel(self());
 
-		TreeConnector parent = self().getParent();
+		// The line is computed in the logical frame of the layout and mapped to the direction of the
+		// layout by the orientation.
+		TreeConnectionLine line = TreeConnectionLine.create(self());
+		line.drawLine(out);
+		line.drawSymbols(out);
+
 		TreeConnector child = self().getChild();
-
-		// Determine whether the parent is in grid mode. In grid mode the central bus structure
-		// (parent → primary bus, primary bus, bottom bridge, follow-up sub-column buses) is drawn
-		// once per parent by TreeLayoutOperations.drawGridBuses; the per-connection draw then only
-		// adds the stub from the relevant sub-column bus into the child's anchor.
-		TreeLayout owner = self().getOwner();
-		TreeRenderInfo info = owner.treeInfo();
-		TreeNode parentNode = info.getNodeForAnchor(parent.getAnchor());
-		boolean grid = info.getGridInfo(parentNode) != null;
-
-		// The path is computed in the logical frame of the layout and mapped to the direction of
-		// the layout by the orientation.
-		TreeOrientation orientation = info.getOrientation();
-		double fromX = parent.getLogicalX();
-		double fromY = parent.getLogicalY();
+		TreeOrientation orientation = self().getOwner().treeInfo().getOrientation();
 		double barX = orientation.main(self().getBarPosition());
-		double scale = actualThickness() / 2;
 		double childX = child.getLogicalX() - symbolLength(child);
 		double childY = child.getLogicalY();
-
-		out.beginPath();
-		setStroke(out);
-		if (!self().getDashes().isEmpty()) {
-			out.setStrokeDasharray(DiagramUtil.doubleArray(self().getDashes()));
-		}
-
-		out.setFill("none");
-		out.beginData();
-		{
-			orientation.moveTo(out, childX, childY);
-			orientation.lineToX(out, barX);
-			if (!grid) {
-				orientation.lineToY(out, fromY);
-				orientation.lineToX(out, fromX + inset(parent.getSymbol()) * scale);
-			}
-		}
-		out.endData();
-		out.endPath();
-
-		drawSymbol(out, orientation, child.getLogicalX(), childY, 1, child.getSymbol());
-		if (!grid) {
-			drawSymbol(out, orientation, fromX, fromY, -1, parent.getSymbol());
-		}
 
 		// Edge decorations are drawn logically above the entry stub (bar → child). The stub Y is
 		// the child connector Y; the decoration is centered on the stub midpoint and sits with its
@@ -102,7 +80,7 @@ public interface TreeConnectionOperations extends Drawable {
 			out.beginGroup();
 			out.translate(orientation.boxX(dx, dy, dw), orientation.boxY(dx, dy, dw));
 			{
-				decoration.draw(out);
+				out.write(decoration);
 			}
 			out.endGroup();
 			stackBottom = dy;

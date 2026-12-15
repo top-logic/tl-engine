@@ -6,7 +6,7 @@
 	revoking one. An accepted invitation is the record of the account created from it and is
 	deleted with that account: it is not sent again, and instead of revoking the invitation,
 	"Revoke access" removes its account (the contact data of the person remain).
-
+	
 	Ids for overlays: the panel "list-panel" and the table "table".
 -->
 <view help="admin/access-control/invitations">
@@ -105,7 +105,12 @@
 					<visible-if expr="$selectedInvitation.get(`tl.security.selfservice:Invitation#state`) != `tl.security.selfservice:InvitationState#ACCEPTED`"/>
 				</executability>
 				<confirm expr="#('Revoke the invitation to {0}? Its link no longer works.'@en, 'Die Einladung an {0} zurückziehen? Ihr Link funktioniert dann nicht mehr.'@de).fill($selectedInvitation.get(`tl.security.selfservice:Invitation#email`))"/>
-				<delete-object/>
+				<delete-object>
+					<commitMessage>
+						<en>Invitation withdrawn: {0}</en>
+						<de>Einladung zurückgezogen: {0}</de>
+					</commitMessage>
+				</delete-object>
 				<write-channel name="selectedInvitation"
 					clear="true"
 				/>
@@ -130,7 +135,12 @@
 					<disabled-if expr="if($invitationRevokeTarget.instanceOf(`tl.accounts:Person`) and $invitationRevokeTarget.get(`tl.accounts:Person#admin`), #('An administrator cannot be deleted.'@en, 'Ein Administrator kann nicht gelöscht werden.'@de), null)"/>
 				</executability>
 				<confirm expr="if($invitationRevokeTarget.instanceOf(`tl.accounts:Person`), #('Remove the login of {0}? The invitation is removed with it, the contact data is kept.'@en, 'Den Login von {0} entfernen? Die Einladung wird mit entfernt, die Kontaktdaten bleiben erhalten.'@de).fill($selectedInvitation.get(`tl.security.selfservice:Invitation#email`)), #('Remove the invitation to {0}?'@en, 'Die Einladung an {0} entfernen?'@de).fill($selectedInvitation.get(`tl.security.selfservice:Invitation#email`)))"/>
-				<delete-object/>
+				<delete-object>
+					<commitMessage>
+						<en>Access revoked: {0}</en>
+						<de>Zugang widerrufen: {0}</de>
+					</commitMessage>
+				</delete-object>
 				<write-channel name="selectedInvitation"
 					clear="true"
 				/>
@@ -142,32 +152,41 @@
 			types="tl.security.selfservice:Invitation"
 		>
 			<columns>
-				<column attribute="email"
+				<column
+					attribute="email"
 					width="200"
 				/>
-				<column attribute="language"
+				<column
+					attribute="language"
 					width="120"
 				/>
-				<column attribute="state"
+				<column
+					attribute="state"
 					width="140"
 				/>
-				<column attribute="expires"
+				<column
+					attribute="expires"
 					width="150"
 				/>
-				<column attribute="createdAt"
+				<column
+					attribute="createdAt"
 					sort="DESC"
 					width="150"
 				/>
-				<column attribute="createdBy"
+				<column
+					attribute="createdBy"
 					width="160"
 				/>
-				<column attribute="accepted"
+				<column
+					attribute="accepted"
 					width="150"
 				/>
-				<column attribute="account"
+				<column
+					attribute="account"
 					width="180"
 				/>
-				<column attribute="mfaRequirement"
+				<column
+					attribute="mfaRequirement"
 					width="190"
 				/>
 			</columns>

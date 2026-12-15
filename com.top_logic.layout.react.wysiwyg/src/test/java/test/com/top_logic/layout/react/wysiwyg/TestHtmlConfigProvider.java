@@ -28,6 +28,7 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKeyUtil;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.html.i18n.DefaultHtmlResKey;
 import com.top_logic.html.i18n.HtmlResKey;
@@ -175,10 +176,18 @@ public class TestHtmlConfigProvider extends TestCase {
 		assertNotNull("The problem is reported at the field.", model.getInputError());
 		assertTrue(model.hasError());
 
+		// An editor created anew shows the characters of the text, which is never sent as markup.
+		ReactWysiwygControl rebuilt = editor(control(model));
+		assertEquals(TagUtil.encodeXML("<p onclick=\"alert(1)\">unsafe</p>"),
+			rebuilt.scriptingScalarState().get(FieldState.VALUE__PROP));
+		assertEquals(Boolean.TRUE, rebuilt.scriptingScalarState().get(FieldState.HAS_ERROR__PROP));
+
 		editor.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
 			Map.of(FieldState.VALUE__PROP, "<p class=\"note\">safe again</p>"));
 		assertEquals("<p class=\"note\">safe again</p>", _config.getText());
 		assertNull(model.getInputError());
+		assertEquals("<p class=\"note\">safe again</p>",
+			rebuilt.scriptingScalarState().get(FieldState.VALUE__PROP));
 	}
 
 	/**
@@ -216,6 +225,11 @@ public class TestHtmlConfigProvider extends TestCase {
 			Map.of(FieldState.VALUE__PROP, "<img src=\"x\" onerror=\"alert(1)\">"));
 		assertNull("Nothing is stored.", _config.getI18n());
 		assertNotNull("The problem is reported at the field.", model.getInputError());
+		assertNotNull(model.getRejectedInput());
+
+		I18NWysiwygControl rebuilt = find(rendered(control(model)).getInput(), I18NWysiwygControl.class);
+		String shown = (String) rebuilt.scriptingScalarState().get(FieldState.VALUE__PROP);
+		assertTrue(shown, shown.contains("onerror") && !shown.contains("<img"));
 	}
 
 	/** A text that cannot be edited is displayed formatted, if it passes the safety check. */

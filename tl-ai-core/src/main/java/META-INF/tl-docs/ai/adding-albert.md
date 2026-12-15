@@ -193,7 +193,7 @@ Then add `<access-control operation="AlbertChat"/>` to the `<nav-item>`. See [ac
 - The user resizes the open dock at the edges away from the launcher: its side edge (the left one, in a right-to-left language the right one), its top edge and the corner between them. The smallest size keeps the conversation usable, the largest is the browser window less the dock's margins. The dock remembers the size for the account, also after a reload and in a later session, under its personalization key. In a smaller browser window it shows the remembered size limited to the window and keeps it for a larger one. A double click on an edge returns to the default size and forgets the remembered one. A compact display (a phone) has no grips.
 - `width` and `height` on the `<chat-dock>` set the default size, in pixels (`width="900px"`) or in percent of the browser window (`height="70%"`). Without them the dock takes the size of its stylesheet.
 
-**Change the page.** Do not copy the page. Write a same-path overlay `views/tl-chat/albert.view.xml` in the application and address the elements by their ids: `albert` (the `<chat>`), `chatSplit` (the `<split-panel>` inside it, with the panes `chatListPane`, `conversationPane` and `railPane`; a pane of your own beside them is added here), `chats` (the chat list), `conversation` (the `<chat-conversation>`) and `rail` (the `<side-rail>`, see [side rail](doc:view-layer/side-rail)). See [overlays](doc:view-layer/overlays).
+**Change the page.** Do not copy the page. Write a same-path overlay `views/tl-chat/albert.view.xml` in the application and address the elements by their ids: `albert` (the `<chat>`), `chatSplit` (the `<split-panel>` inside it, with the panes `chatListPane`, `conversationPane` and `railPane`; a pane of your own beside them is added here), `chats` (the chat list), `conversation` (the `<chat-conversation>`), `rail` (the `<side-rail>`, see [side rail](doc:view-layer/side-rail)), `tasks` (the list of Albert's plan in the rail) and `memories` (the list of the memories in the rail). See [overlays](doc:view-layer/overlays).
 
 The sections of the rail have the names `presented`, `progress`, `sources` and `memories`. `presented` holds the `<presentation-pane>`, which shows what Albert presents; it is visible while the channel `paneObject` holds something and the other sections give way to it, so a section of your own carries the visibility `isEmpty($paneObject)` as well. The name is the key of a section. A `<section>` with a new name adds a section. Use `config:position` and `config:reference` to put it between the shipped sections. A `<section>` with a shipped name changes that section, and `config:operation="remove"` removes it.
 
@@ -328,7 +328,7 @@ Write the policy in `autoconf/com.top_logic.ai.core.security.AiToolAccessService
 - Grant `script` only with care. With `data.write`, `changeData` changes any type in one script.
 - Without `<agent-access default="none">`, each account that can log in can talk to Albert.
 - A role that does not exist stops the start. A policy that names a role and has no `<background-allowlist>` also stops the start.
-- **[Classic]** An administrator can also edit the policy in *Administration > Access rights > Agent security*. See [the policy editor](doc:ai/security/tool-access-editor).
+- An administrator can also edit the policy in the running application. React: *Administration > System > Services > AiToolAccessService*; *Administration > AI > Security* shows what it means for an account or role. **[Classic]** *Administration > Access rights > Agent security*. See [the administration of the policy](doc:ai/security/tool-access-editor).
 
 The tool groups and the rules are in [tool access configuration](doc:ai/security/tool-access-configuration). The agents, models and MCP servers per role are in [run access](doc:ai/security/run-access). Ready-made policies are in [recipes](doc:ai/security/tool-access-recipes).
 
@@ -377,7 +377,7 @@ Use a new database. Use accounts that are no administrators: an administrator by
    - the Albert page or the Albert tab is visible;
    - a question gets an answer;
    - the chat list shows only the chats of this account.
-4. With the account that only reads, tell Albert to change an object. Make sure that Albert refuses and that the object does not change.
+4. With the account that only reads, tell Albert to change an object. Make sure that Albert refuses and that the object does not change. If it does not refuse, *Administration > AI > Security > Effective rights* tells which rule allows the tool.
 5. Log in with an account without an Albert role. With the optional operation of step 3, the Albert page is not visible. Without it, the chat answers that no agent is available.
 
 ## 8. Operate the installation

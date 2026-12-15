@@ -6,21 +6,27 @@
 package test.com.top_logic.layout.view.job;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.AbortExecutionException;
+import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
@@ -29,6 +35,7 @@ import com.top_logic.layout.view.job.JobBody;
 import com.top_logic.layout.view.job.JobRunner;
 import com.top_logic.layout.view.job.JobState;
 import com.top_logic.layout.view.job.JobStatus;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -71,6 +78,32 @@ public class TestJobRunnerFailure extends TestCase {
 		assertEquals(JobStatus.FAILED, last.status());
 		assertEquals(TITLE, last.error());
 		assertEquals(List.of(PROBLEM_1, PROBLEM_2), last.errorDetails());
+	}
+
+	/**
+	 * Tests that the log entry of a failure the user can act on contains all its messages in the
+	 * language of the log.
+	 */
+	public void testAllMessagesAreLogged() {
+		List<LogEntry> entries = BasicTestCase.executeInDefaultLocale(Locale.GERMAN, () -> {
+			CollectingLogListener listener = new CollectingLogListener(Set.of(Level.WARN), true);
+			try {
+				runJob((job, arguments) -> {
+					throw failureWithProblems();
+				});
+			} catch (InterruptedException ex) {
+				throw new AssertionError(ex);
+			} finally {
+				listener.deactivate();
+			}
+			return listener.getLogEntries();
+		});
+
+		Resources log = Resources.getLogInstance();
+		assertEquals(
+			List.of("Background job failed: " + log.getString(TITLE) + " " + log.getString(PROBLEM_1) + " "
+				+ log.getString(PROBLEM_2)),
+			entries.stream().map(LogEntry::getMessage).filter(m -> m.startsWith("Background job")).toList());
 	}
 
 	/**

@@ -56,7 +56,8 @@ public interface FieldState extends com.top_logic.layout.react.state.ControlStat
 
 	/**
 	 * The value of the field. Its JSON form depends on the kind of the field, see the state of the
-	 * concrete field component.
+	 * concrete field component. While the field refuses an input it cannot read (e.g. a text that is
+	 * no number), the value is this input as the component has sent it.
 	 */
 	Object getValue();
 

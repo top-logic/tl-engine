@@ -157,6 +157,8 @@ public class TestTLScriptConfigControlProvider extends BasicTestCase {
 		leave(control);
 
 		assertTrue("A script that does not parse is reported once the field is left.", _model.hasError());
+		assertEquals("An editor created anew shows the text to correct.", "x -> ",
+			createControl().scriptingScalarState().get("value"));
 		assertEquals("The stored script is left untouched.", "x -> $x",
 			ExprFormat.INSTANCE.getSpecification(_config.getExpr()));
 	}

@@ -198,11 +198,11 @@ public class TestAnthropicRequestBuilder extends TestCase {
 	/** Which model names count as thinking without being asked. */
 	public void testThinksUnasked() {
 		for (String model : List.of("claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-sonnet-5",
-			"claude-fable-5", "claude-fable-5-1", "claude-mythos-5-1", "anthropic.claude-opus-5-5")) {
+			"claude-haiku-5-5", "claude-fable-5", "claude-fable-5-1", "claude-mythos-5-1", "anthropic.claude-opus-5-5")) {
 			assertTrue(model, AnthropicRequestBuilder.thinksUnasked(model));
 		}
 		for (String model : List.of("claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-sonnet-4-6",
-			"claude-opus-4-5-20251101", "claude-sonnet-4-5-20250929", "claude-haiku-4-5-20251001", "claude-haiku-5-5",
+			"claude-opus-4-5-20251101", "claude-sonnet-4-5-20250929", "claude-haiku-4-5-20251001",
 			"claude-3-opus-20240229")) {
 			assertFalse(model, AnthropicRequestBuilder.thinksUnasked(model));
 		}
@@ -218,11 +218,12 @@ public class TestAnthropicRequestBuilder extends TestCase {
 		assertEquals("medium", asMap(request.get("output_config")).get("effort"));
 	}
 
-	/** Haiku 5.x does not think unasked, so without an effort it gets no thinking configuration. */
-	public void testHaiku5WithoutEffortHasNoThinking() throws Exception {
+	/** Haiku 5.x thinks unasked, so without an effort it still gets the adaptive configuration. */
+	public void testHaiku5WithoutEffortThinksAdaptively() throws Exception {
 		Map<String, Object> request = thinkingRequest("claude-haiku-5-5", Map.of());
 
-		assertNull(request.get("thinking"));
+		Map<String, Object> thinking = asMap(request.get("thinking"));
+		assertEquals("adaptive", thinking.get("type"));
 		assertNull(request.get("output_config"));
 	}
 

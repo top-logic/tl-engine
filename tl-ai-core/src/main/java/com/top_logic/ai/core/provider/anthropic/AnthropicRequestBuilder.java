@@ -564,16 +564,16 @@ public final class AnthropicRequestBuilder {
 	 * Whether the model thinks adaptively when the request says nothing about thinking.
 	 *
 	 * <p>
-	 * True for the Opus and Sonnet models of {@link #modelGeneration(String) generation} 5 and later
-	 * and for Fable and Mythos; on Opus 5.5 and Fable thinking cannot even be switched off. The 4.x
-	 * models and all Haiku models do not think unless asked.
+	 * True for the Opus, Sonnet and Haiku models of {@link #modelGeneration(String) generation} 5 and
+	 * later and for Fable and Mythos; on Opus 5.5 and Fable thinking cannot even be switched off.
+	 * Earlier models do not think unless asked.
 	 * </p>
 	 */
 	static boolean thinksUnasked(String model) {
 		if (model.contains("fable") || model.contains("mythos")) {
 			return true;
 		}
-		return !model.contains(HAIKU) && modelGeneration(model) >= 5;
+		return modelGeneration(model) >= 5;
 	}
 
 	/**

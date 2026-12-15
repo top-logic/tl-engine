@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -31,14 +32,17 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
+import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.provider.LabelProviderService;
@@ -81,6 +85,7 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Row;
 import com.top_logic.table.TableView;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -99,6 +104,10 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	/** The channel holding the step whose items a table shows. */
 	private static final String STEP_CHANNEL = "step";
+
+	/** The message configured for the {@link #messageTable()}. */
+	private static final ResKey1 MESSAGE =
+		com.top_logic.layout.form.component.I18NConstants.PERFORMED__OPERATION;
 
 	/** The command a button is pressed with. */
 	private static final String CLICK = "click";
@@ -302,6 +311,68 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		assertEquals(Long.valueOf(w1.rowIndex(added)), toLong(request.get("index")));
 		assertEquals(Boolean.TRUE, request.get("editor"));
 		assertNull(request.get("col"));
+	}
+
+	/**
+	 * A row saved by the table carries the message configured for the table, filled with the label
+	 * the row has before the change.
+	 */
+	public void testConfiguredCommitMessage() throws Exception {
+		Window w1 = new Window(messageTable());
+
+		w1.click(_x);
+		w1.type(_x, "x1");
+		w1.commit(_x);
+
+		assertEquals("x1", name(_x));
+		assertLastMessage(MESSAGE.fill("x"));
+	}
+
+	/**
+	 * Without a configured message, saving a row names the updated row.
+	 */
+	public void testDefaultCommitMessage() throws Exception {
+		Window w1 = new Window(itemTable("SELECTED"));
+
+		w1.click(_x);
+		w1.type(_x, "x1");
+		w1.commit(_x);
+
+		assertEquals("x1", name(_x));
+		assertLastMessage(com.top_logic.layout.form.component.I18NConstants.UPDATED__MODEL.fill("x"));
+	}
+
+	/**
+	 * The message of saving a new row names it by the entered values.
+	 */
+	public void testCommitMessageOfNewRow() throws Exception {
+		Window w1 = new Window(messageTable());
+
+		TLObject added = w1.add();
+		w1.type(added, "added");
+		w1.commit(added);
+
+		assertTrue(allItems().stream().anyMatch(item -> "added".equals(name(item))));
+		assertLastMessage(MESSAGE.fill("added"));
+	}
+
+	/**
+	 * Deleting a row is no storing of a row: it keeps the message telling the number of rows.
+	 */
+	public void testCommitMessageOfDeletion() throws Exception {
+		Window w1 = new Window(messageTable());
+
+		w1.interaction(() -> w1.edit().deleteNow(List.of(w1.row(_x))));
+
+		assertFalse(_x.tValid());
+		assertLastMessage(com.top_logic.layout.view.I18NConstants.TABLE_ROWS_DELETED__ROWS.fill(1));
+	}
+
+	private static void assertLastMessage(ResKey expected) {
+		HistoryManager history = kb().getHistoryManager();
+		Resources resources = Resources.getInstance(Locale.ENGLISH);
+		assertEquals(resources.getString(expected),
+			resources.getString(history.getRevision(history.getLastRevision()).getLog()));
 	}
 
 	private static void assertFocus(Window window, TLObject stored, String column) throws Exception {
@@ -720,9 +791,23 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		return table(rows, type, policy, columns, null);
 	}
 
+	/** An {@link #itemTable(String)} with a commit message of its own. */
+	private static TableElement messageTable() throws ConfigurationException {
+		return table("all(`" + qualified(ITEM) + "`)", qualified(ITEM), "SELECTED",
+			"<column attribute='" + NAME + "'/>", null, MESSAGE);
+	}
+
 	private static TableElement table(String rows, String type, String policy, String columns, String input)
 			throws ConfigurationException {
-		String xml = "<table" + (input == null ? "" : " inputs='" + input + "'") + " rows='" + rows + "'"
+		return table(rows, type, policy, columns, input, null);
+	}
+
+	private static TableElement table(String rows, String type, String policy, String columns, String input,
+			ResKey1 commitMessage) throws ConfigurationException {
+		String xml = "<table"
+			+ (commitMessage == null ? ""
+				: " " + WithCommitMessage.COMMIT_MESSAGE + "='" + commitMessage.getKey() + "'")
+			+ (input == null ? "" : " inputs='" + input + "'") + " rows='" + rows + "'"
 			+ " types='" + type + "' observed-types='" + type + "' row-edit='" + policy + "'"
 			+ (type.contains(",") ? "" : " create-type='" + type + "'") + " on-remove='DELETE'>"
 			+ "<columns>" + columns + "</columns></table>";

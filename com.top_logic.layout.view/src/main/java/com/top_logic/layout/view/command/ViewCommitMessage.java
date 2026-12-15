@@ -83,6 +83,22 @@ public final class ViewCommitMessage {
 	}
 
 	/**
+	 * The commit message of storing an object the user edited in a form or a table.
+	 *
+	 * @param config
+	 *        The configuration of the form or the table, {@code null} for none.
+	 * @param edited
+	 *        The edited object.
+	 * @return The configured message filled with the label of the object, without one the message
+	 *         naming the updated object.
+	 */
+	public static ResKey forEdit(WithCommitMessage config, Object edited) {
+		return config == null
+			? WithCommitMessage.defaultCommitMessage(null, edited)
+			: config.buildCommitMessage(null, edited);
+	}
+
+	/**
 	 * The label of the command the action runs in, {@code null} when there is none.
 	 */
 	private ResKey operationLabel() {

@@ -1205,7 +1205,10 @@ public class ChatProcessor {
 				if (event instanceof AgentEvent.TextDelta delta) {
 					handler.onTextDelta(delta, log.streamedChars());
 				} else if (event instanceof AgentEvent.RunStarted started) {
-					handler.onRunStarted(started, userText(log.log()));
+					Turn turn = log.log().currentTurn();
+					handler.onRunStarted(started, turnId(turn), userText(turn));
+				} else if (event instanceof AgentEvent.LeadWoken woken) {
+					handler.onLeadWoken(woken, turnId(log.log().currentTurn()));
 				} else {
 					handler.onEvent(event);
 				}
@@ -1213,12 +1216,16 @@ public class ChatProcessor {
 		};
 	}
 
+	/** The id of the given turn, as a transcript read back names it; empty for no turn. */
+	private static String turnId(Turn turn) {
+		return turn == null ? "" : turn.id();
+	}
+
 	/**
-	 * What the user said in the message the current turn of the given log answers, as a transcript
-	 * read back shows it; empty for a turn no message of the user started.
+	 * What the user said in the message the given turn answers, as a transcript read back shows it;
+	 * empty for a turn no message of the user started, and for no turn.
 	 */
-	private static String userText(ConversationLog log) {
-		Turn turn = log.currentTurn();
+	private static String userText(Turn turn) {
 		if (turn == null) {
 			return "";
 		}

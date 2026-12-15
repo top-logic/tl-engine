@@ -152,6 +152,20 @@ public class FallbackPlaceholder {
 	}
 
 	/**
+	 * Whether an attribute holds the explicit value of an attribute with a
+	 * {@link StorageWithFallback}, see {@link StorageWithFallback#getStorageAttr()}.
+	 *
+	 * @param candidate
+	 *        The attribute that may be the storage attribute.
+	 * @param part
+	 *        The attribute that may have a fallback.
+	 */
+	static boolean isStorageAttribute(TLStructuredTypePart candidate, TLStructuredTypePart part) {
+		StorageWithFallback storage = storage(part);
+		return storage != null && candidate.getDefinition() == storage.getStorageAttr().getDefinition();
+	}
+
+	/**
 	 * The value a field displays for the given attribute of the given object.
 	 *
 	 * <p>

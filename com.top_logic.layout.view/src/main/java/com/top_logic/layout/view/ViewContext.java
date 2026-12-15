@@ -365,6 +365,38 @@ public interface ViewContext extends ReactContext {
 	ViewContext withIsolatedChannels();
 
 	/**
+	 * This context, moved to another browser window.
+	 *
+	 * <p>
+	 * Content built in the returned context is displayed in the given window, but sees the same
+	 * channels, form model, {@link #withScope(Class, Object) scopes} and
+	 * {@link #getPersonalizationKey() personalization key} as content built in this context: it
+	 * reads and writes the channels of the view it was taken from, whichever window the view is
+	 * displayed in. Everything belonging to a window comes from the given one instead: the ID
+	 * allocation, the update queue, routing, the error display and the context menus. The
+	 * {@link #getSlotRegistry() slot} and {@link #getRevealRegistry() reveal} registries are the
+	 * window's own as well.
+	 * </p>
+	 *
+	 * <p>
+	 * The returned context is a dirty-tracked scope within the scope of this one (see
+	 * {@link #getDirtyChannel()}): what a form in the other window holds unsaved is held unsaved
+	 * here as well.
+	 * </p>
+	 *
+	 * <p>
+	 * A scope standing for a part of the display of this context's window - the area a panel
+	 * maximizes into, say - does not exist in the other window. The caller removes it by
+	 * {@link #withScope(Class, Object) setting} it to {@code null}.
+	 * </p>
+	 *
+	 * @param windowContext
+	 *        The context of the window the content is displayed in.
+	 * @return A new context of the given window.
+	 */
+	ViewContext inWindow(ReactContext windowContext);
+
+	/**
 	 * Resolves a {@link ChannelRef} to its runtime {@link ViewChannel}.
 	 *
 	 * @param ref

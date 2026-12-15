@@ -113,6 +113,12 @@ declare module 'tl-react-bridge' {
   export const BACKGROUND_COMMAND: Readonly<CommandOptions>
 
   /**
+   * The {@link CommandOptions} of a report a control sends on its own about its own state: it runs in
+   * the background, and means nothing once the server no longer displays the control.
+   */
+  export const BACKGROUND_REPORT: Readonly<CommandOptions>
+
+  /**
    * The function that sends a command to the control the calling component renders, through the
    * window's FIFO command channel. It resolves with the command's answer, or with `undefined` when
    * the command failed or the page started leaving before its turn came; it never rejects.

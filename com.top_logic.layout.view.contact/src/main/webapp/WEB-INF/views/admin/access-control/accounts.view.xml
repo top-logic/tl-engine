@@ -137,7 +137,12 @@
 						<disabled-if expr="if($selectedAccount.get(`tl.accounts:Person#admin`), #('The login of an administrator cannot be removed.'@en, 'Der Login eines Administrators kann nicht entfernt werden.'@de), null)"/>
 					</executability>
 					<confirm expr="#('Remove the login {0}? The contact data of the person remain.'@en, 'Den Login {0} entfernen? Die Kontaktdaten der Person bleiben erhalten.'@de).fill($selectedAccount.get(`tl.accounts:Person#name`))"/>
-					<delete-object/>
+					<delete-object>
+						<commitMessage>
+							<en>Login removed: {0}</en>
+							<de>Login entfernt: {0}</de>
+						</commitMessage>
+					</delete-object>
 				</generic-command>
 				<generic-command name="delete-contact"
 					config:operation="add"
@@ -156,7 +161,12 @@
 						<disabled-if expr="if($selectedContact.get(`Contacts:PersonContact#account`) != null, #('Remove the login of the person first.'@en, 'Entfernen Sie zuerst den Login der Person.'@de), null)"/>
 					</executability>
 					<confirm expr="#('Delete the contact {0}?'@en, 'Den Kontakt {0} löschen?'@de).fill($selectedContact.get(`Contacts:PersonContact#fullName`))"/>
-					<delete-object/>
+					<delete-object>
+						<commitMessage>
+							<en>Contact deleted: {0}</en>
+							<de>Kontakt gelöscht: {0}</de>
+						</commitMessage>
+					</delete-object>
 					<write-channel name="selectedContact"
 						clear="true"
 					/>
@@ -214,6 +224,10 @@
 				input="selectedContact"
 				with-inset="true"
 			>
+				<commitMessage>
+					<en>Person changed: {0}</en>
+					<de>Person geändert: {0}</de>
+				</commitMessage>
 				<group>
 					<label>
 						<en>Personal data</en>

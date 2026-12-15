@@ -53,6 +53,11 @@ import com.top_logic.layout.view.command.CommandScope;
  * maximized.
  * </p>
  *
+ * <p>
+ * A detachable panel inside opens in a browser window of its own; the app bar lists the
+ * {@link DetachedPanels detached panels}.
+ * </p>
+ *
  * @implNote The slot lists are keyed by the configuration interface of their entries, which makes
  *           an entry of an overlay an update of the base's entry of the same kind.
  */
@@ -189,9 +194,12 @@ public class AppShellElement implements UIElement {
 		// Derive context with error sink and shared command scope. The context-menu overlay belongs
 		// to the browser window, so the opener is inherited from the enclosing context rather than
 		// established here.
+		// The panels detached into windows of their own are listed in the app bar, which shows the
+		// commands of the shared scope.
 		ViewContext scopedContext = context
 			.withErrorSink(errorSink)
-			.withScope(CommandScope.class, sharedScope);
+			.withScope(CommandScope.class, sharedScope)
+			.withScope(DetachedPanels.class, new DetachedPanels(sharedScope));
 
 		// Create slot controls. Each of the four structural slots (header, notices, content, footer)
 		// gets its own slot-path segment so that <slot> placeholders and <slot-content>

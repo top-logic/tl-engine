@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_29715_index_overflow"
+		module="tl"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29715_drop_physical_resource"
+			module="tl"
+		/>
+	</dependencies>
+	<processors>
+		<!--
+			On Oracle, a table stored along its primary key is created as
+			index-organized table with an overflow segment. Tables created before
+			get the overflow segment now, so that they have the same layout as
+			newly created ones and later schema changes (e.g. wide columns) apply
+			to both alike. On other databases, nothing is changed.
+		-->
+		<add-index-overflow/>
+	</processors>
+	<post-processors/>
+</migration>

@@ -41,6 +41,8 @@ public class WindowEntry {
 
 	private final Runnable _closeCallback;
 
+	private volatile Runnable _blockedCallback;
+
 	private boolean _connected;
 
 	private final SSEUpdateQueue _queue;
@@ -166,6 +168,28 @@ public class WindowEntry {
 	/** Optional callback invoked when the window is closed, or null. */
 	public Runnable getCloseCallback() {
 		return _closeCallback;
+	}
+
+	/**
+	 * Callback invoked when the browser refused to open the window, e.g. because of a pop-up
+	 * blocker, or {@code null}.
+	 *
+	 * <p>
+	 * The callback runs before the window is {@link ReactWindowRegistry#windowClosed(String)
+	 * closed}, so the {@link #getCloseCallback() close callback} follows it.
+	 * </p>
+	 *
+	 * @see ReactWindowRegistry#windowBlocked(String)
+	 */
+	public Runnable getBlockedCallback() {
+		return _blockedCallback;
+	}
+
+	/**
+	 * @see #getBlockedCallback()
+	 */
+	public void setBlockedCallback(Runnable blockedCallback) {
+		_blockedCallback = blockedCallback;
 	}
 
 	/**

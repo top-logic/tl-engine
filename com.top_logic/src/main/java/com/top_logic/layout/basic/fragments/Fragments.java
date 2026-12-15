@@ -3183,6 +3183,13 @@ public class Fragments {
 	}
 
 	/**
+	 * Creates an {@link Attribute} with name {@link HTMLConstants#ARIA_DESCRIPTION_ATTR}.
+	 */
+	public static Attribute ariaDescription(String value) {
+		return attribute(HTMLConstants.ARIA_DESCRIPTION_ATTR, value);
+	}
+
+	/**
 	 * Creates an {@link Attribute} with name {@link HTMLConstants#CHECKED_ATTR}.
 	 */
 	public static Attribute checked(String value) {

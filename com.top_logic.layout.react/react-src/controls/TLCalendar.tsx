@@ -5,6 +5,7 @@ import {
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { useRovingFocus } from './useRovingFocus';
+import { addDays, fmt, fullDate, isSameDay, startOfDay } from './calendar/days';
 
 const { useState, useRef, useCallback, useMemo, useEffect } = React;
 
@@ -20,9 +21,9 @@ const { useState, useRef, useCallback, useMemo, useEffect } = React;
  * in its category (`data-tl-role="category-N"`, categoryOf), in the brand without one, or in the
  * color the server sends with the text readable on it (textOn). The days are buttons named by their
  * full date; today is `aria-current="date"`, every other state of a day a word of `data-tl-state`.
- * The days of the month and of a mini month are one tab stop each, the arrows move from day to day
- * and from week to week. In the month the events lie in a layer of their own over the days, so that
- * the list box holds nothing but events.
+ * The days of the month and of a month of the year (part `MonthGrid`) are one tab stop each, the
+ * arrows move from day to day and from week to week. In the month the events lie in a layer of their
+ * own over the days, so that the list box holds nothing but events.
  * Moving, resizing and creating events is done with the pointer.
  */
 
@@ -69,27 +70,7 @@ const MS_MIN = 60000;
 const MS_HOUR = 3600000;
 const MS_DAY = 86400000;
 
-// --- date helpers (client-local time zone) ------------------------------
-
-function startOfDay(ms: number): number {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
-function addDays(ms: number, n: number): number {
-  const d = new Date(ms);
-  d.setDate(d.getDate() + n);
-  return d.getTime();
-}
-
-function dayKey(ms: number): number {
-  return startOfDay(ms);
-}
-
-function isSameDay(a: number, b: number): boolean {
-  return startOfDay(a) === startOfDay(b);
-}
+// --- time helpers (client-local time zone) ------------------------------
 
 function minutesOfDay(ms: number): number {
   return (ms - startOfDay(ms)) / MS_MIN;
@@ -191,18 +172,9 @@ interface Ctx {
   paint: (ev: Ev) => Paint;
 }
 
-function fmt(locale: string, options: Intl.DateTimeFormatOptions, ms: number): string {
-  return new Intl.DateTimeFormat(locale, options).format(new Date(ms));
-}
-
 function timeRange(locale: string, ev: Ev): string {
   const opts: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
   return fmt(locale, opts, ev.start) + '–' + fmt(locale, opts, ev.end);
-}
-
-/** The full date of a day, the name of the button standing for it. */
-function fullDate(locale: string, day: number): string {
-  return fmt(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, day);
 }
 
 /** The name of an event in its list: its time and title, for a whole-day event its title and "all day". */
@@ -424,9 +396,6 @@ const MONTH_OPTIONS = ':scope > .tl-calendar__overlay > [role="option"]';
 
 /** Selects the day numbers of the month, evaluated on its days. */
 const MONTH_DAYS = ':scope > .tl-calendar__day > .tl-calendar__day-number';
-
-/** Selects the days of a mini month, evaluated on its grid. */
-const MINI_DAYS = ':scope > .tl-calendar__mini-day';
 
 type TimeDrag =
   | { mode: 'move'; id: string; grabMin: number; dur: number; dayStart: number; startMin: number; origStartMs: number }
@@ -960,7 +929,7 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
   );
 };
 
-// --- Month grid ---------------------------------------------------------
+// --- Month view ---------------------------------------------------------
 
 const MAX_CHIPS = 3;
 
@@ -978,7 +947,7 @@ interface MoreEntry {
   placement: React.CSSProperties;
 }
 
-const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }> = ({ ctx, rangeStart, anchorMonth }) => {
+const MonthView: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }> = ({ ctx, rangeStart, anchorMonth }) => {
   const { events, locale, nonWorkingDays, send, editable, now, i18n } = ctx;
 
   const create = usePendingCreate(send);
@@ -1212,75 +1181,12 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
 // --- Year grid ----------------------------------------------------------
 
 /**
- * A month of the year: its name, a button to the month, and its days as buttons in a grid with one
- * tab stop - today, in a month without today the first of the month. The arrows move from day to
- * day and from week to week, Enter opens the day.
+ * The year: its months, each drawn by the part `MonthGrid` with the days of its events marked. The
+ * name of a month leads to the month, a day to the day.
  */
-const MiniMonth: React.FC<{
-  ctx: Ctx;
-  monthStart: number;
-  eventDays: Set<number>;
-  weekdayHeader: string[];
-}> = ({ ctx, monthStart, eventDays, weekdayHeader }) => {
-  const { locale, firstDayOfWeek, nonWorkingDays, send, now } = ctx;
-  const gridRef = useRef<HTMLDivElement>(null);
-
-  const first = new Date(monthStart);
-  const gridStart = startOfDay(addDays(monthStart, -(((first.getDay() - firstDayOfWeek + 7) % 7))));
-  const cells = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
-  const inMonth = (day: number) => new Date(day).getMonth() === first.getMonth();
-  const todayIndex = cells.findIndex((day) => inMonth(day) && isSameDay(day, now));
-  const preferred = todayIndex >= 0 ? todayIndex : cells.findIndex((day) => isSameDay(day, monthStart));
-  const roving = useRovingFocus(gridRef, MINI_DAYS, cells.length, preferred);
-  const name = fmt(locale, { month: 'long', year: 'numeric' }, monthStart);
-
-  return (
-    <div className="tl-calendar__mini">
-      <button
-        type="button"
-        className="tl-calendar__mini-title tl-type-label-strong"
-        aria-label={name}
-        onClick={() => send('goto', { date: monthStart, granularity: 'MONTH' })}
-      >
-        {fmt(locale, { month: 'long' }, monthStart)}
-      </button>
-      <div
-        ref={gridRef}
-        className="tl-calendar__mini-grid"
-        role="group"
-        aria-label={name}
-        onKeyDown={roving.onKeyDown}
-        onFocus={roving.onFocus}
-      >
-        {weekdayHeader.map((w, i) => (
-          <span key={'h' + i} className="tl-calendar__mini-weekday tl-type-label" aria-hidden="true">{w}</span>
-        ))}
-        {cells.map((day, index) => {
-          const weekend = nonWorkingDays.includes(new Date(day).getDay());
-          const today = isSameDay(day, now);
-          const has = eventDays.has(dayKey(day));
-          return (
-            <button
-              key={day}
-              type="button"
-              className={'tl-calendar__mini-day ' + (has ? 'tl-type-label-strong' : 'tl-type-label')}
-              aria-label={fullDate(locale, day)}
-              aria-current={today ? 'date' : undefined}
-              data-tl-state={stateAttr(!inMonth(day) && 'other', weekend && 'nonworking', has && 'event')}
-              tabIndex={roving.tabIndexOf(index)}
-              onClick={() => send('goto', { date: day, granularity: 'DAY' })}
-            >
-              {new Date(day).getDate()}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
 const YearGrid: React.FC<{ ctx: Ctx; rangeStart: number }> = ({ ctx, rangeStart }) => {
-  const { events, locale, firstDayOfWeek } = ctx;
+  const { events, locale, firstDayOfWeek, nonWorkingDays, now, send } = ctx;
+  const MonthGrid = usePart('MonthGrid');
 
   const eventDays = useMemo(() => {
     const s = new Set<number>();
@@ -1298,19 +1204,20 @@ const YearGrid: React.FC<{ ctx: Ctx; rangeStart: number }> = ({ ctx, rangeStart 
   const year = new Date(rangeStart).getFullYear();
   const months = Array.from({ length: 12 }, (_, m) => new Date(year, m, 1).getTime());
 
-  const weekdayHeader = useMemo(() => {
-    const base = new Date(2023, 0, 1); // a Sunday
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(base);
-      d.setDate(base.getDate() + ((firstDayOfWeek + i) % 7));
-      return new Intl.DateTimeFormat(locale, { weekday: 'narrow' }).format(d);
-    });
-  }, [locale, firstDayOfWeek]);
-
   return (
     <div className="tl-calendar__year">
       {months.map((monthStart) => (
-        <MiniMonth key={monthStart} ctx={ctx} monthStart={monthStart} eventDays={eventDays} weekdayHeader={weekdayHeader} />
+        <MonthGrid
+          key={monthStart}
+          month={monthStart}
+          locale={locale}
+          firstDayOfWeek={firstDayOfWeek}
+          today={now}
+          markedDays={eventDays}
+          nonWorkingDays={nonWorkingDays}
+          onSelectDay={(day) => send('goto', { date: day, granularity: 'DAY' })}
+          onSelectMonth={(month) => send('goto', { date: month, granularity: 'MONTH' })}
+        />
       ))}
     </div>
   );
@@ -1380,7 +1287,7 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
       <Toolbar title={title} granularity={granularity} i18n={i18n} send={send} />
       <div className="tl-calendar__body">
         {granularity === 'MONTH' ? (
-          <MonthGrid key={rangeStart} ctx={ctx} rangeStart={rangeStart} anchorMonth={anchor} />
+          <MonthView key={rangeStart} ctx={ctx} rangeStart={rangeStart} anchorMonth={anchor} />
         ) : granularity === 'YEAR' ? (
           <YearGrid ctx={ctx} rangeStart={rangeStart} />
         ) : (

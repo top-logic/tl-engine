@@ -559,7 +559,8 @@
 }
 .tl-calendar__year[hidden] { display: none; }
 
-.tl-calendar__mini {
+/* Der Rahmen gehört dem Mini-Monat im Jahr; im Popover eines Datumsfelds rahmt das Popover. */
+.tl-calendar__year > .tl-calendar__mini {
   padding: var(--tl-space-xs);
   border: var(--tl-border-width-sm) solid var(--tl-border-separator);
   border-radius: var(--tl-radius-md);
@@ -583,6 +584,15 @@
 .tl-calendar__mini-title:hover {
   color: var(--tl-text-link);
 }
+
+/* Ein blätternder Mini-Monat: der Monatsname zwischen den Knöpfen zum Nachbarmonat. */
+.tl-calendar__mini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: var(--tl-space-xs);
+}
+.tl-calendar__mini-head[hidden] { display: none; }
 
 .tl-calendar__mini-grid {
   display: grid;
@@ -666,4 +676,17 @@
 
 .tl-calendar__mini-day[aria-current="date"][data-tl-state~="event"]::after {
   background: var(--tl-text-on-brand);
+}
+
+/* Der gewählte Tag: Fläche und Ring der Auswahl. Ist er heute, bleibt die Marke und der Ring trägt ihre Schriftfarbe. */
+.tl-calendar__mini-day[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 var(--tl-border-width-md) var(--tl-border-selected);
+}
+
+.tl-calendar__mini-day[aria-pressed="true"]:not([aria-current="date"]) {
+  background: var(--tl-surface-selected);
+}
+
+.tl-calendar__mini-day[aria-pressed="true"][aria-current="date"] {
+  box-shadow: inset 0 0 0 var(--tl-border-width-md) currentColor;
 }

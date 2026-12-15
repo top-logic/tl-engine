@@ -1,5 +1,5 @@
 ---
-description: Read when a component library is to draw the atomic elements of the React UI - buttons, menu triggers, disclosure toggles, checkboxes, text inputs, read-only values, chips, badges, dividers, skeletons (placeholders of loading content), progress bars, spinners, the list of suggestions under a text field (Listbox) - or when a control draws one of them. Covers the part registry of tl-react-bridge (registerPart, replacePart, usePart, PartProps), the list of parts and where they are drawn, a part adapter, and adding a part.
+description: Read when a component library is to draw the atomic elements of the React UI - buttons, menu triggers, disclosure toggles, checkboxes, text inputs, read-only values, chips, badges, dividers, skeletons (placeholders of loading content), progress bars, spinners, the list of suggestions under a text field (Listbox), the days of a month (MonthGrid), the fields of a time of day (TimeFields) - or when a control draws one of them. Covers the part registry of tl-react-bridge (registerPart, replacePart, usePart, PartProps), the list of parts and where they are drawn, a part adapter, and adding a part.
 order: 38
 ---
 
@@ -63,6 +63,8 @@ All names and props are typed: `replacePart('Checkbox', C)` accepts only a compo
 | `Spinner` | `SpinnerPartProps` | a turning ring: small in place of an icon, or a busy indicator of its own | the icon popup loading its icons |
 | `Listbox` | `ListboxPartProps` | a list of entries floating at an anchor element, one of them active, from which the user picks one; an entry may carry an icon before its label and a description as a quiet second line, its accessible description; it never takes the focus, the element controlling it names the active entry by `aria-activedescendant` | the suggestions under a text field offering them (`TLTextInput`, see `useSuggestions` of `tl-react-bridge`), the "@" suggestions of the chat's input |
 | `CopyButton` | `CopyButtonPartProps` | a small button copying a text to the clipboard, showing a check mark for a moment after the copy and announcing it (`role="status"`), a warning and the failure label where the text cannot be copied; the copy is `useCopyToClipboard` of `tl-react-bridge`: the clipboard API in a secure context, the copy command of the document otherwise or where the API refuses | the read-only value of a preformatted multi-line text (`TLTextInput`, as `action` of `FieldValue`) |
+| `MonthGrid` | `MonthGridPartProps` | the days of one month as buttons in a grid with one tab stop, named in the given language, each week starting at the given day; today, marked days and days free of work are drawn apart, a selected day is `aria-pressed`; with `onShowMonth` it has buttons to the previous and the next month and the keyboard leads there too (PageUp, PageDown, an arrow beyond the days shown), with `onSelectMonth` the name of the month is a button | the months of the year view of the calendar (`TLCalendar`) |
+| `TimeFields` | `TimeFieldsPartProps` | a time of day as one number field (`spinbutton`) each for hour, minute and, with `seconds`, second; the arrows step a number and go on at the other end of its range; on a 12-hour clock (`hourCycle` `h12`) the half of the day is a choice of two segments | controls entering a time of day |
 
 A part may draw another part through `usePart`: the `FieldValue` of a color role holds a `Chip`, a
 removable `Chip` draws its remove button with the `Button`, an entry of a data list (`TLDataList`)
@@ -71,8 +73,9 @@ and its collapse toggle with the `DisclosureToggle`, the `TextInput` takes a `Bu
 end action, a multi-line `FieldValue` an action at its top end (the `CopyButton`), in a column of
 its own so that it covers no line, and the `Button` draws its badge with the `Badge` - through
 `StateBadge` of `tl-react-bridge`, which looks the part up only where a badge is drawn and derives
-its props from the state of the badge (`badgePartProps`). A replacement of the inner part then appears inside the outer
-one, whichever of them is replaced.
+its props from the state of the badge (`badgePartProps`). The `MonthGrid` draws
+the buttons to the neighboring months with the `Button`, the `TimeFields` draw each number with the
+`TextInput`. A replacement of the inner part then appears inside the outer one, whichever of them is replaced.
 
 The shared component `OptionValues` of `tl-react-bridge` shows the chosen values of a choice field
 that is not editable with the part `FieldValue`; a replacement of a choice control uses it to show
@@ -156,10 +159,12 @@ What an adapter has to keep:
   `buttonLinkAttributes(props)` those of the anchor of a link. `MuiButtonAdapter.tsx` spreads both.
   A `busy` button is not `disabled`: it keeps the focus, and the implementation drops its press.
 
-The MUI adapter of every part is in `com.top_logic.layout.react.mui/react-src/adapters/` with its
-test; tests mounting the TopLogic controls with the MUI parts (`checkboxes.test.tsx`,
-`chips.test.tsx`, `inline-buttons.test.tsx`, …) check that one replacement reaches every place
-the part is drawn.
+The MUI adapters of the parts are in `com.top_logic.layout.react.mui/react-src/adapters/`, each with its
+test. `MonthGrid` and `TimeFields` are composed of the parts `Button` and `TextInput` and take the look
+of the library through these and through the design tokens derived from its theme; a library replaces
+them as a whole with `replacePart` like any other part. Tests mounting the TopLogic controls with the
+MUI parts (`checkboxes.test.tsx`, `chips.test.tsx`, `inline-buttons.test.tsx`, …) check that one
+replacement reaches every place the part is drawn.
 
 ## Drawing a part in a control
 
@@ -233,7 +238,8 @@ margin of a text field to 0, the position of a badge to `relative`, the display 
 2. Write the TopLogic drawing (e.g. `react-src/controls/chip/ChipPart.tsx`) and register it in
    `react-src/controls-entry.ts` with `registerPart`.
 3. Draw the atom through `usePart` in every control and composition that shows it.
-4. Write the adapter of each library module: in `com.top_logic.layout.react.mui`, an
+4. Where the library has a counterpart of its own for the part, write the adapter of the library
+   module: in `com.top_logic.layout.react.mui`, an
    `adapters/Mui<Part>Adapter.tsx`, its entry in `PART_ADAPTERS` of `react-src/install.ts`, which
    adds the name to `COMPONENT_NAMES`.
 5. Test the adapter (`Mui<Part>Adapter.test.tsx`: the props drawn as the interface states) and the

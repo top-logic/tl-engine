@@ -97,6 +97,11 @@ export type {
   ListboxPartProps,
   ListboxEntry,
   CopyButtonPartProps,
+  MonthGridPartProps,
+  TimeFieldsPartProps,
+  TimeFieldsLabels,
+  TimeOfDay,
+  HourCycle,
 } from './bridge/parts';
 export {
   useSuggestions, applySuggestion, CMD_SUGGEST, ARG_SUGGEST_TEXT, ARG_SUGGEST_CARET, SUGGEST_DEBOUNCE_MS,

@@ -9,7 +9,7 @@ import { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED } from './tooltip-host'
 
 // The parts (atoms) of the React UI: the presentational elements the controls draw themselves with
 // - a button, the trigger of a menu, the toggle disclosing content, a checkbox, a text box, the value
-// of a field, a chip, a badge, a divider, a placeholder for loading content, a progress bar, a spinner, a list to pick from, a button copying a text. A part has a typed props contract and no server state: the control
+// of a field, a chip, a badge, a divider, a placeholder for loading content, a progress bar, a spinner, a list to pick from, a button copying a text, the days of a month, the fields of a time of day. A part has a typed props contract and no server state: the control
 // maps its state to the props of the part, sends its commands and handles keyboard bindings and
 // navigation, and the part only draws. The controls bundle registers a default for every part (registerPart); a customer
 // component library replaces a part (replacePart) and so changes how the part looks wherever a
@@ -469,10 +469,11 @@ export interface TextInputPartProps extends PartAttributes {
   /**
    * The role of the input: `combobox` for a box controlling a list of suggestions (part
    * {@link PartProps.Listbox}), which the passed-through `aria-autocomplete`, `aria-expanded`,
-   * `aria-controls` and `aria-activedescendant` attributes describe. Absent: the native role of
-   * the input.
+   * `aria-controls` and `aria-activedescendant` attributes describe; `spinbutton` for a box holding
+   * a number the arrow keys step through, which `aria-valuenow`, `aria-valuemin` and
+   * `aria-valuemax` describe. Absent: the native role of the input.
    */
-  role?: 'combobox';
+  role?: 'combobox' | 'spinbutton';
 
   /** The text shown. */
   value: string;
@@ -1215,6 +1216,157 @@ export interface CopyButtonPartProps extends PartAttributes {
 }
 
 /**
+ * The props of the part {@link PartProps.MonthGrid}: the days of one month, of which the user picks
+ * one - a month in the year view of the calendar, the popover of a date field.
+ *
+ * <p>A day is given by a time on it in milliseconds, on the local calendar of the browser; the days
+ * reported are the start of their day. The part shows the weeks of the {@link month}, filled up with
+ * the days of the neighboring months, each week starting at {@link firstDayOfWeek}. The names of the
+ * month and the weekdays are those of the {@link locale}.</p>
+ *
+ * <p>Every implementation guarantees:</p>
+ * <ul>
+ * <li>The days form a group named by the month and its year. Each day is a button named by its full
+ *     date; {@link today} is marked `aria-current="date"`. Where days can be selected
+ *     ({@link selectedDay} is given), each states by `aria-pressed` whether it is the selected one.</li>
+ * <li>The days are one tab stop: the selected day, else today, else the first of the month. The
+ *     arrows move from day to day and from week to week, Home and End to the first and last day
+ *     shown; Enter, Space or a click picks the day ({@link onSelectDay}).</li>
+ * <li>With {@link onShowMonth}, two buttons beside the name of the month ask for the previous and the
+ *     next month. So does an arrow leading beyond the days shown, and PageUp and PageDown for the
+ *     same day of the previous and the next month; that day takes the focus once its month is shown.</li>
+ * </ul>
+ */
+export interface MonthGridPartProps {
+  /** A time in the month shown. */
+  month: number;
+
+  /** The language of the names, as a language tag (e.g. `de-DE`). */
+  locale: string;
+
+  /** The day each week starts with, from 0 (Sunday) to 6 (Saturday). */
+  firstDayOfWeek: number;
+
+  /** A time on the current day. */
+  today: number;
+
+  /** A time on the selected day; `null`: none is selected. Absent: the days have no selection. */
+  selectedDay?: number | null;
+
+  /** The days drawn with a mark, e.g. those with events, each by its start. Absent: none. */
+  markedDays?: ReadonlySet<number>;
+
+  /** The days of the week drawn as free of work, from 0 (Sunday) to 6 (Saturday). Absent: none. */
+  nonWorkingDays?: readonly number[];
+
+  /** Called with the start of the day the user picks, also one of a neighboring month. */
+  onSelectDay: (day: number) => void;
+
+  /**
+   * Called with the first day of the month when the user presses its name, which is then a button
+   * above the days, showing the month without the year. Absent: the name cannot be pressed.
+   */
+  onSelectMonth?: (month: number) => void;
+
+  /**
+   * Called with the first day of the month the user asks to see; the control answers by passing it as
+   * {@link month}. The name of the month, with its year, then stands between the buttons asking for
+   * the previous and the next one. Absent: the part shows only the given month.
+   */
+  onShowMonth?: (month: number) => void;
+
+  /** The name of the button asking for the previous month. Required with {@link onShowMonth}. */
+  previousLabel?: string;
+
+  /** The name of the button asking for the next month. Required with {@link onShowMonth}. */
+  nextLabel?: string;
+
+  /**
+   * Classes added to the outermost drawn element. They mark the part and carry no layout.
+   */
+  className?: string;
+}
+
+/** A time of day. */
+export interface TimeOfDay {
+  /** The hour, from 0 to 23. */
+  hours: number;
+
+  /** The minute, from 0 to 59. */
+  minutes: number;
+
+  /** The second, from 0 to 59. */
+  seconds: number;
+}
+
+/**
+ * How a clock counts the hours: from 0 to 23 (`h23`), or from 1 to 12 in each half of the day
+ * (`h12`).
+ */
+export type HourCycle = 'h23' | 'h12';
+
+/** The names of the elements of a {@link TimeFieldsPartProps time}. */
+export interface TimeFieldsLabels {
+  /** The name of the whole, e.g. "Time". */
+  time: string;
+
+  /** The name of the field of the hour. */
+  hours: string;
+
+  /** The name of the field of the minute. */
+  minutes: string;
+
+  /** The name of the field of the second. */
+  seconds: string;
+
+  /** The name of the choice of the half of the day, e.g. "AM/PM". */
+  period: string;
+}
+
+/**
+ * The props of the part {@link PartProps.TimeFields}: a time of day, entered as one number each for
+ * the hour, the minute and, where asked for, the second - the popover of a time field.
+ *
+ * <p>The part is controlled: it shows {@link value} and reports every change at once as a complete
+ * time ({@link onChange}). A change of an empty time starts from midnight.</p>
+ *
+ * <p>Every implementation guarantees:</p>
+ * <ul>
+ * <li>The fields form a group named by {@link TimeFieldsLabels.time}; each is an input of the role
+ *     `spinbutton` with its name and `aria-valuenow`, `aria-valuemin` and `aria-valuemax`.</li>
+ * <li>A number can be typed; one that the field cannot hold is not accepted. ArrowUp and ArrowDown
+ *     step the number by one and go on at the other end of its range (23 to 0, on a 12-hour clock 12
+ *     to 1), leaving the other numbers and the half of the day as they are.</li>
+ * <li>On a 12-hour clock ({@link hourCycle} `h12`), the half of the day is a choice of its own, a
+ *     radio group whose two options are named in the {@link locale}.</li>
+ * </ul>
+ */
+export interface TimeFieldsPartProps {
+  /** The time shown; `null`: none, the fields are empty. */
+  value: TimeOfDay | null;
+
+  /** Whether the second can be entered. Absent: it has no field. */
+  seconds?: boolean;
+
+  /** How the hours are counted. */
+  hourCycle: HourCycle;
+
+  /** The language of the halves of the day, as a language tag (e.g. `en-US`). */
+  locale: string;
+
+  /** The names of the elements. */
+  labels: TimeFieldsLabels;
+
+  /** Called with the time after each change. */
+  onChange: (value: TimeOfDay) => void;
+
+  /**
+   * Classes added to the outermost drawn element. They mark the part and carry no layout.
+   */
+  className?: string;
+}
+
+/**
  * The parts of the React UI by name, each with its props. The name is what {@link registerPart},
  * {@link replacePart} and {@link usePart} take; the props are the contract every implementation of
  * the part fulfils.
@@ -1264,6 +1416,12 @@ export interface PartProps {
 
   /** A button copying a text to the clipboard: {@link CopyButtonPartProps}. */
   CopyButton: CopyButtonPartProps;
+
+  /** The days of a month, one to pick: {@link MonthGridPartProps}. */
+  MonthGrid: MonthGridPartProps;
+
+  /** The fields of a time of day: {@link TimeFieldsPartProps}. */
+  TimeFields: TimeFieldsPartProps;
 }
 
 /** The name of a part, see {@link PartProps}. */

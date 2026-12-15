@@ -1,0 +1,27 @@
+/* Zeitfelder: Stunde, Minute und Sekunde als schmale Felder in einer Zeile, bei der 12-Stunden-Uhr dahinter die
+   Tageshälfte als tl-segmented. Feld und Segmente zeichnen field.css und choice.css. */
+
+.tl-time-fields {
+  display: flex;
+  align-items: center;
+  gap: var(--tl-space-2xs);
+}
+.tl-time-fields[hidden] { display: none; }
+
+/* Platz für zwei Ziffern zwischen den Innenabständen des Feldes. */
+.tl-time-fields__field {
+  flex: none;
+  inline-size: var(--tl-size-8);
+}
+
+.tl-time-fields__field .tl-field {
+  text-align: center;
+}
+
+.tl-time-fields__separator {
+  color: var(--tl-text-secondary);
+}
+
+.tl-time-fields > .tl-segmented {
+  margin-inline-start: var(--tl-space-xs);
+}

@@ -38,6 +38,7 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 | Pfeiltasten in einer Termin-Liste | nächster, vorheriger Termin in der Reihenfolge der Zeit (`useRovingFocus`, im Zeitraster `linear`) |
 | `Enter`, Leertaste am Termin | wählt ihn (`selectEvent`) |
 | Pfeiltasten in den Tagen des Monats und im Mini-Monat | nächster Tag, Woche darüber und darunter; die Tage sind ein Tab-Halt — heute, wo es zu sehen ist (im Mini-Monat nur im eigenen Monat), sonst der Erste des Monats |
+| Bild auf, Bild ab, Pfeil über den Rand in einem blätternden Mini-Monat | der Nachbarmonat; der Zieltag bekommt den Fokus |
 | `Enter` an einem Tag | öffnet ihn (`goto`) |
 | Pfeiltasten in der Ansichtswahl | wie `tl-segmented` (`choice.contract.md`) |
 | `Enter` im Anlegen-Feld | legt den Termin an (`createSlot`) |
@@ -104,9 +105,11 @@ Verschieben, Länge ändern und Anlegen sind Zeiger-Bedienung, nicht Tastatur (S
 | `tl-calendar__chip` | Termin mit Uhrzeit im Monat, nicht gefüllt, `tl-type-label` |
 | `tl-calendar__chip-dot` | der Punkt in der Farbe des Termins |
 | `tl-calendar__more` | „+n weitere“, `button`, `tl-type-label` |
-| `tl-calendar__year` | das Jahr: Raster der Mini-Monate |
-| `tl-calendar__mini` | ein Mini-Monat |
-| `tl-calendar__mini-title` | sein Name, `button`, `tl-type-label-strong` |
+| `tl-calendar__year` | das Jahr: Raster der Mini-Monate, jeder mit Rahmen |
+| `tl-calendar__mini` | ein Mini-Monat: der Part `MonthGrid`, im Jahr und im Popover eines Datumsfelds |
+| `tl-calendar__mini-title` | sein Name im Jahr, `button`, `tl-type-label-strong` |
+| `tl-calendar__mini-head` | der Kopf eines blätternden Mini-Monats: zwei `tl-button` zum Nachbarmonat, dazwischen der Name |
+| `tl-calendar__mini-name` | der Name mit Jahr in diesem Kopf, `aria-live="polite"`, `tl-type-label-strong` |
 | `tl-calendar__mini-grid` | sein Raster, ein Tab-Halt; `role="group"` mit dem Monat als Name (ein Name braucht eine Rolle) |
 | `tl-calendar__mini-weekday` | Wochentag, `tl-type-label` |
 | `tl-calendar__mini-day` | Tag, `button`, `tl-type-label`; Termintag `tl-type-label-strong` |
@@ -119,6 +122,7 @@ Die Schrift setzen die Typo-Klassen im TSX; `calendar.css` setzt keine.
 |---|---|
 | `aria-current="date"` | heute: Tageskopf, Tageszahl des Monats, Tag des Mini-Monats |
 | `aria-selected="true"` | der gewählte Termin (`selected`) |
+| `aria-pressed` | Tag eines Mini-Monats, in dem ein Tag gewählt wird: `true` am gewählten |
 | `data-tl-role="category-N"` | Termin und Punkt einer Kategorie, `N` = `categoryOf(category)` (1–8); ohne Kategorie kein Attribut |
 | `data-tl-state~="nonworking"` | arbeitsfreier Tag: Tageskopf, Spalte, Tageszelle, Tag des Mini-Monats |
 | `data-tl-state~="other"` | Tag eines anderen Monats (Monat, Mini-Monat) |
@@ -156,6 +160,7 @@ außerhalb des Pakets.
 | Vorschau | `--tl-surface-brand` mit Deckkraft 0,4 |
 | Heute | Kreis `--tl-size-icon-lg`, `--tl-radius-full`, `--tl-surface-brand`, `--tl-text-on-brand` |
 | Termintag im Mini-Monat | Punkt `--tl-size-1` in `--tl-surface-brand` (heute: `--tl-text-on-brand`) |
+| Gewählter Tag im Mini-Monat | Ring `--tl-border-width-md` in `--tl-border-selected` auf `--tl-surface-selected`; ist er heute, auf der Marke in `currentColor` |
 | Zeigen | `--tl-surface-interactive-hover` (Tageskopf, Chip, Tag des Mini-Monats) |
 | „+n weitere“ | `--tl-text-link`, gezeigt `--tl-text-link-hover` |
 | Stundenspalte | `--tl-size-9` |

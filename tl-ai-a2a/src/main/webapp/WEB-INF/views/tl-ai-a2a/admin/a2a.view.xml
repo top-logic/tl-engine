@@ -11,9 +11,8 @@
 	remote conversations (ContextBook) lives in memory only.
 	
 	A task's tool calls are those of its local run: the run that served it, or the run whose agent
-	asked. A table rather than the run's transcriptHtml, which the agent activity monitor shows: a
-	macro attribute renders in a classic form only. Rows are dictionaries; every commit of a session,
-	a run, a served context or a served task computes them again. The row-key of the tables (the
+	asked. The view "Activity" shows the whole transcript of a run. Rows are dictionaries; every
+	commit of a session, a run, a served context or a served task computes them again. The row-key of the tables (the
 	served context or the remote context id of a conversation, the id of a task) keeps the selection
 	on the recomputed row, so that the detail
 	of a running conversation follows its progress; the tasks are reset only when another

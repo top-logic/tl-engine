@@ -1,12 +1,12 @@
 ---
-description: Der Bereich KI-Modelle der Administration - die Sprachmodelle, die die konfigurierten Anbieter bereitstellen, mit Grenzen, Preisen und Fähigkeiten aus dem Modellkatalog.
+description: Die Ansicht KI-Modelle im Bereich KI der Administration - die Sprachmodelle, die die konfigurierten Anbieter bereitstellen, mit Grenzen, Preisen und Fähigkeiten aus dem Modellkatalog.
 order: 60
-translated-from: b19f89d27219138fd57cc6c8f28cc7ef99e8de49ccdbe85531b55d26bbc2f77a
+translated-from: 55809895b5919e449a5dd510fad2eeab7085a7be77c6de9463848c0a528ecdc8
 ---
 
 # KI-Modelle
 
-Der Bereich *KI-Modelle* der [Administration](doc:admin) listet die Sprachmodelle, die die konfigurierten LLM-Anbieter bereitstellen, zusammen mit dem, was die Anwendung über jedes davon weiß: wie viel Text es liest und schreibt, was es kostet und was es kann. Er beantwortet die Frage, die jede Budgetrunde irgendwann stellt: „Und welches Modell ist das teure?“
+Die Ansicht *KI-Modelle* im Bereich *KI* der [Administration](doc:admin) listet die Sprachmodelle, die die konfigurierten LLM-Anbieter bereitstellen, zusammen mit dem, was die Anwendung über jedes davon weiß: wie viel Text es liest und schreibt, was es kostet und was es kann. Sie beantwortet die Frage, die jede Budgetrunde irgendwann stellt: „Und welches Modell ist das teure?“
 
 ## Der Zustand des Katalogs
 

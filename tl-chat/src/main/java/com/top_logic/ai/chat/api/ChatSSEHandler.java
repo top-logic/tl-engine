@@ -221,7 +221,12 @@ public class ChatSSEHandler implements ChatEventHandler {
 	}
 
 	/** The start of a run with the message of the user it answers, queued to keep its place. */
-	private record RunStart(AgentEvent.RunStarted started, String userText) {
+	private record RunStart(AgentEvent.RunStarted started, String turnId, String userText) {
+		// Pure data.
+	}
+
+	/** The start of a turn by the news of subagents, queued to keep its place. */
+	private record LeadWake(AgentEvent.LeadWoken woken, String turnId) {
 		// Pure data.
 	}
 
@@ -453,11 +458,11 @@ public class ChatSSEHandler implements ChatEventHandler {
 	}
 
 	@Override
-	public void onRunStarted(AgentEvent.RunStarted started, String userText) {
+	public void onRunStarted(AgentEvent.RunStarted started, String turnId, String userText) {
 		if (_closed.get()) {
 			ChatEventHandler current = ChatEventHandlerRegistry.find(_tracker);
 			if (current != null && current != this) {
-				current.onRunStarted(started, userText);
+				current.onRunStarted(started, turnId, userText);
 			} else {
 				Logger.warn("SSE handler closed, no replacement found - dropping run start.",
 					ChatSSEHandler.class);
@@ -465,7 +470,22 @@ public class ChatSSEHandler implements ChatEventHandler {
 			return;
 		}
 		_runContextWindow = backendContextWindow(_tracker);
-		_eventQueue.add(new RunStart(started, userText));
+		_eventQueue.add(new RunStart(started, turnId, userText));
+	}
+
+	@Override
+	public void onLeadWoken(AgentEvent.LeadWoken woken, String turnId) {
+		if (_closed.get()) {
+			ChatEventHandler current = ChatEventHandlerRegistry.find(_tracker);
+			if (current != null && current != this) {
+				current.onLeadWoken(woken, turnId);
+			} else {
+				Logger.warn("SSE handler closed, no replacement found - dropping the start of a woken turn.",
+					ChatSSEHandler.class);
+			}
+			return;
+		}
+		_eventQueue.add(new LeadWake(woken, turnId));
 	}
 
 	/**
@@ -634,7 +654,9 @@ public class ChatSSEHandler implements ChatEventHandler {
 				if (queued instanceof Frame frame) {
 					sendEvent(frame.type(), frame.data());
 				} else if (queued instanceof RunStart start) {
-					sendRunStarted(start.started(), start.userText());
+					sendRunStarted(start.started(), start.turnId(), start.userText());
+				} else if (queued instanceof LeadWake wake) {
+					sendLeadWoken(wake.woken(), wake.turnId());
 				} else {
 					emitAgentEvent((AgentEvent) queued);
 				}
@@ -664,7 +686,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 			return;
 		}
 		if (event instanceof AgentEvent.RunStarted e) {
-			sendRunStarted(e, "");
+			sendRunStarted(e, "", "");
 		} else if (event instanceof AgentEvent.RunCompleted e) {
 			sendEvent("run_completed", DtoMapper.toJson(withCost(RunCompletedEvent.create()
 				.setRunId(e.runId())
@@ -767,18 +789,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 				.setSubagentId(e.subagentId())
 				.setParentToolCallId(e.parentToolCallId())));
 		} else if (event instanceof AgentEvent.LeadWoken e) {
-			LeadWokenEvent woken = LeadWokenEvent.create()
-				.setFinished(e.finished())
-				.setAsking(e.asking());
-			for (SubagentNews news : e.news()) {
-				woken.addSubagent(WokenSubagent.create()
-					.setSubagentId(news.subagentId())
-					.setAgentName(news.agentName())
-					.setReason(news.reason().name())
-					.setParentToolCallId(news.parentToolCallId())
-					.setQuestion(news.question()));
-			}
-			sendEvent("lead_woken", DtoMapper.toJson(woken));
+			sendLeadWoken(e, "");
 		} else if (event instanceof AgentEvent.SubagentCompleted e) {
 			sendEvent("subagent_completed", DtoMapper.toJson(SubagentStatusEvent.create()
 				.setSubagentId(e.subagentId())
@@ -1035,13 +1046,31 @@ public class ChatSSEHandler implements ChatEventHandler {
 		_queue.enqueue(PatchEvent.create().setControlId(_listener).setPatch(patch));
 	}
 
-	private void sendRunStarted(AgentEvent.RunStarted started, String userText) {
+	/** Tells the browser that the news of subagents started the given turn. */
+	void sendLeadWoken(AgentEvent.LeadWoken e, String turnId) {
+		LeadWokenEvent woken = LeadWokenEvent.create()
+			.setFinished(e.finished())
+			.setAsking(e.asking())
+			.setTurnId(turnId);
+		for (SubagentNews news : e.news()) {
+			woken.addSubagent(WokenSubagent.create()
+				.setSubagentId(news.subagentId())
+				.setAgentName(news.agentName())
+				.setReason(news.reason().name())
+				.setParentToolCallId(news.parentToolCallId())
+				.setQuestion(news.question()));
+		}
+		sendEvent("lead_woken", DtoMapper.toJson(woken));
+	}
+
+	private void sendRunStarted(AgentEvent.RunStarted started, String turnId, String userText) {
 		sendEvent("run_started", DtoMapper.toJson(RunStartedEvent.create()
 			.setRunId(started.runId())
 			.setModel(started.model())
 			.setUsedTokens(usedTokens())
 			.setContextWindow(contextWindow())
-			.setUserText(userText)));
+			.setUserText(userText)
+			.setTurnId(turnId)));
 	}
 
 	private int usedTokens() {

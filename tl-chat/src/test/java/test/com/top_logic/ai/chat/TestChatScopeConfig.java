@@ -41,7 +41,7 @@ public class TestChatScopeConfig extends TestCase {
 	public void testContentParses() throws Exception {
 		Config config = parse("<chat %s chat-id='support'>"
 			+ "<split-panel orientation='horizontal' resizable='true'><panes>"
-			+ "<pane><chat-conversation/></pane>"
+			+ "<pane><chat-conversation input='chatSession'/></pane>"
 			+ "<pane><side-rail><section name='sources'><chat-sources/></section></side-rail></pane>"
 			+ "</panes></split-panel>"
 			+ "</chat>");
@@ -68,7 +68,7 @@ public class TestChatScopeConfig extends TestCase {
 
 	/** The point of the element: the nested elements say nothing about which chat they show. */
 	public void testNestedElementsNameNoChatId() throws Exception {
-		Config config = parse("<chat %s chat-id='support'><chat-conversation/></chat>");
+		Config config = parse("<chat %s chat-id='support'><chat-conversation input='chatSession'/></chat>");
 		ChatConversationElement.Config conversation =
 			(ChatConversationElement.Config) config.getChildren().get(0);
 		assertNull("Inheriting from <chat> is the normal case, so there is no default to fall into.",
@@ -77,7 +77,7 @@ public class TestChatScopeConfig extends TestCase {
 
 	/** A nested element may still break out, which is what an explicit id means. */
 	public void testNestedElementMayOverride() throws Exception {
-		Config config = parse("<chat %s chat-id='support'><chat-conversation chat-id='other'/></chat>");
+		Config config = parse("<chat %s chat-id='support'><chat-conversation input='chatSession' chat-id='other'/></chat>");
 		ChatConversationElement.Config conversation =
 			(ChatConversationElement.Config) config.getChildren().get(0);
 		assertEquals("other", conversation.getChatId());

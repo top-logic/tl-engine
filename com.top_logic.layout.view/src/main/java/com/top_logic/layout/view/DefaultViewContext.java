@@ -270,6 +270,13 @@ public class DefaultViewContext implements ViewContext {
 	}
 
 	@Override
+	public ViewContext inWindow(ReactContext windowContext) {
+		return new DefaultViewContext(windowContext, _personalizationPath, _channels,
+			_formModel, null, new DirtyChannel(_dirtyChannel), _reloadListeners, null,
+			_slotPath, new SlotRegistry(), new RevealRegistry(null), _scopes);
+	}
+
+	@Override
 	public <S> ViewContext withScope(Class<S> type, S scope) {
 		Map<Class<?>, Object> scopes = new HashMap<>(_scopes);
 		scopes.put(type, scope);

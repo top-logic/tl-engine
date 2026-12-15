@@ -18,6 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.annotate.security.AccessGrant;
 import com.top_logic.model.annotate.security.AccessRevoke;
 import com.top_logic.model.annotate.security.AccessRule;
@@ -160,10 +161,9 @@ public class TestAiToolAccessService extends TestCase {
 			AiToolAccessService.unknownNames(policy, Dimension.AGENT,
 				Set.of("TL_ModelExplorer", "TL_SingleAgent")));
 
-		List<String> refusals = AiToolAccessService.refusals(policy, name -> true,
-			dimension -> dimension == Dimension.AGENT ? Set.of("TL_ModelExplorer") : null);
-		assertEquals(1, refusals.size());
-		assertTrue(refusals.get(0), refusals.get(0).contains("TL_ModelExplorerr"));
+		assertEquals(List.of(I18NConstants.REFUSE_UNKNOWN_AGENT__AGENT.fill("TL_ModelExplorerr")),
+			AiToolAccessService.refusals(policy, name -> true,
+				dimension -> dimension == Dimension.AGENT ? Set.of("TL_ModelExplorer") : null));
 	}
 
 	/**
@@ -240,11 +240,12 @@ public class TestAiToolAccessService extends TestCase {
 		both.setTools(List.of("instance-browser.listInstances"));
 		ToolAccessPolicy policy = policy(role("Clerk", grants(both), grants()));
 
-		List<String> problems = AiToolAccessService.underspecifiedEntries(policy);
+		allow(policy);
 
-		assertEquals(String.valueOf(problems), 1, problems.size());
-		assertTrue(problems.get(0), problems.get(0).contains("role 'Clerk' <grants> entry 1"));
-		assertTrue(problems.get(0), problems.get(0).contains(ToolGroups.DATA_READ));
+		assertEquals(
+			List.of(I18NConstants.REFUSE_ENTRY_NAMES_BOTH__WHERE_POSITION
+				.fill(I18NConstants.WHERE_ROLE_GRANTS__ROLE.fill("Clerk"), Integer.valueOf(1))),
+			refusals(policy));
 	}
 
 	/** An entry that says nothing is refused too: it reaches nothing and admits it nowhere. */
@@ -253,9 +254,13 @@ public class TestAiToolAccessService extends TestCase {
 		baseline(policy, TypedConfiguration.newConfigItem(Grant.class));
 		allow(policy, TypedConfiguration.newConfigItem(Grant.class));
 
-		assertEquals(List.of("<baseline> entry 1 names nothing",
-			"<background-allowlist> entry 1 names nothing"),
-			AiToolAccessService.underspecifiedEntries(policy));
+		assertEquals(
+			List.of(
+				I18NConstants.REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION
+					.fill(I18NConstants.WHERE_BASELINE, Integer.valueOf(1)),
+				I18NConstants.REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION
+					.fill(I18NConstants.WHERE_BACKGROUND_ALLOWLIST, Integer.valueOf(1))),
+			refusals(policy));
 	}
 
 	/** A policy whose entries each say one thing reports nothing. */
@@ -267,7 +272,26 @@ public class TestAiToolAccessService extends TestCase {
 		baseline(policy, group(ToolGroups.MODEL_READ));
 		allow(policy, group(ToolGroups.DATA_READ));
 
-		assertEquals(List.of(), AiToolAccessService.underspecifiedEntries(policy));
+		assertEquals(List.of(), refusals(policy));
+	}
+
+	/** Every problem is told at once, in the order in which they are fixed. */
+	public void testEveryProblemIsToldAtOnce() {
+		ToolAccessPolicy policy =
+			policy(role("Clerk", grants(), grants(TypedConfiguration.newConfigItem(Grant.class))));
+
+		assertEquals(
+			List.of(
+				I18NConstants.REFUSE_UNKNOWN_ROLE__ROLE.fill("Clerk"),
+				I18NConstants.REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION
+					.fill(I18NConstants.WHERE_ROLE_DENIES__ROLE.fill("Clerk"), Integer.valueOf(1)),
+				I18NConstants.REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED),
+			AiToolAccessService.refusals(policy, name -> false, dimension -> null));
+	}
+
+	/** The refusals of a policy whose roles exist and whose other names cannot be judged. */
+	private static List<ResKey> refusals(ToolAccessPolicy policy) {
+		return AiToolAccessService.refusals(policy, name -> true, dimension -> null);
 	}
 
 	/**

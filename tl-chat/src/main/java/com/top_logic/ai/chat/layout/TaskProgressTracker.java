@@ -465,8 +465,8 @@ public class TaskProgressTracker {
 	 * <p>
 	 * A switch to another session is announced to the
 	 * {@link ChatSessionManager#addActiveSessionListener(ChatSessionManager.ActiveSessionListener)
-	 * listeners}: the chat elements displaying this window's chat write it onto their selection and
-	 * the browser opens it. A command of the browser's chat element switches with
+	 * listeners}. It selects nothing in a {@code <chat-conversation>}, which shows what its
+	 * {@code input} channel holds. A command of the browser's chat element switches with
 	 * {@link #adoptActiveSessionId(String, Person)} instead.
 	 * </p>
 	 *

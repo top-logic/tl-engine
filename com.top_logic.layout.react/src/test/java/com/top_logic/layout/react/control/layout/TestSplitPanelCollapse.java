@@ -297,6 +297,110 @@ public class TestSplitPanelCollapse extends TestCase {
 		assertChild(split, 0, 280, DisplayUnit.PIXEL, false);
 	}
 
+	/**
+	 * A panel shown elsewhere leaves the layout: its pane is hidden and not reported as collapsed,
+	 * and the remaining pane is the last open one. Coming back, the pane is laid out as before.
+	 */
+	public void testDetachedPanelLeavesTheLayout() {
+		ReactSplitPanelControl split = split();
+		ReactPanelControl first = panel();
+		ReactPanelControl second = panel();
+		split.addChild(first, ChildConstraint.percent(40));
+		split.addChild(second, ChildConstraint.percent(60));
+
+		first.setDetached(true);
+		assertEquals("HIDDEN", state(first).get("expansionState"));
+		assertHidden(split, 0, true);
+		assertChild(split, 0, 40, DisplayUnit.PERCENT, false);
+		second.executeCommand(TOGGLE_MINIMIZE, Map.of());
+		assertEquals("The only shown panel stays open.", "NORMALIZED", state(second).get("expansionState"));
+
+		first.setDetached(false);
+		assertEquals("NORMALIZED", state(first).get("expansionState"));
+		assertHidden(split, 0, false);
+		assertChild(split, 0, 40, DisplayUnit.PERCENT, false);
+		assertEquals("Leaving the layout is not remembered.", List.of(), _reported);
+	}
+
+	/**
+	 * A split panel whose panels are all shown elsewhere leaves the layout of its own split panel and
+	 * is hidden; it comes back with the first panel that comes back.
+	 */
+	public void testAllHiddenCascadesToOuterSplit() {
+		ReactSplitPanelControl outer = new ReactSplitPanelControl(_context, Orientation.HORIZONTAL, true);
+		ReactSplitPanelControl inner = new ReactSplitPanelControl(_context, Orientation.VERTICAL, true);
+		ReactPanelControl a = panel();
+		ReactPanelControl b = panel();
+		inner.addChild(a, ChildConstraint.percent(50));
+		inner.addChild(b, ChildConstraint.percent(50));
+		outer.addChild(inner, ChildConstraint.pixels(400));
+		outer.addChild(text(), ChildConstraint.percent(100));
+
+		a.setDetached(true);
+		assertHidden(outer, 0, false);
+		b.setDetached(true);
+		assertHidden(outer, 0, true);
+		assertEquals(Boolean.TRUE, state(inner).get("hidden"));
+
+		b.setDetached(false);
+		assertHidden(outer, 0, false);
+		assertNotSame(Boolean.TRUE, state(inner).get("hidden"));
+		assertChild(outer, 0, 400, DisplayUnit.PIXEL, false);
+	}
+
+	/**
+	 * A split panel whose shown panels are all minimized collapses in its own split panel, whatever
+	 * the panels shown elsewhere.
+	 */
+	public void testCollapseIgnoresHiddenChildren() {
+		ReactSplitPanelControl outer = new ReactSplitPanelControl(_context, Orientation.HORIZONTAL, true);
+		ReactSplitPanelControl inner = new ReactSplitPanelControl(_context, Orientation.VERTICAL, true);
+		ReactPanelControl a = panel();
+		ReactPanelControl b = panel();
+		inner.addChild(a, ChildConstraint.percent(50));
+		inner.addChild(b, ChildConstraint.percent(50));
+		outer.addChild(inner, ChildConstraint.pixels(400));
+		outer.addChild(text(), ChildConstraint.percent(100));
+
+		a.executeCommand(TOGGLE_MINIMIZE, Map.of());
+		assertChild(outer, 0, 400, DisplayUnit.PIXEL, false);
+
+		b.setDetached(true);
+		assertChild(outer, 0, 36, DisplayUnit.PIXEL, true);
+
+		b.setDetached(false);
+		assertChild(outer, 0, 400, DisplayUnit.PIXEL, false);
+	}
+
+	/**
+	 * The pop-out button is offered with a handler, which gets the size of the displayed panel; a
+	 * minimized panel or one shown elsewhere is not popped out.
+	 */
+	public void testPopOutHandler() {
+		ReactSplitPanelControl split = split();
+		ReactPanelControl panel = panel();
+		split.addChild(panel, ChildConstraint.percent(40));
+		split.addChild(text(), ChildConstraint.percent(60));
+		assertEquals(Boolean.FALSE, state(panel).get("showPopOut"));
+
+		List<String> poppedOut = new ArrayList<>();
+		panel.setPopOutHandler((width, height) -> poppedOut.add(width + "x" + height));
+		assertEquals(Boolean.TRUE, state(panel).get("showPopOut"));
+
+		panel.executeCommand(ReactPanelControl.POP_OUT_COMMAND,
+			Map.of(ReactPanelControl.POP_OUT_WIDTH_ARG, 500.4, ReactPanelControl.POP_OUT_HEIGHT_ARG, 300));
+		assertEquals(List.of("500x300"), poppedOut);
+
+		panel.executeCommand(TOGGLE_MINIMIZE, Map.of());
+		panel.executeCommand(ReactPanelControl.POP_OUT_COMMAND, Map.of());
+		assertEquals("A minimized panel is not popped out.", 1, poppedOut.size());
+
+		panel.executeCommand(TOGGLE_MINIMIZE, Map.of());
+		panel.setDetached(true);
+		panel.executeCommand(ReactPanelControl.POP_OUT_COMMAND, Map.of());
+		assertEquals("A panel shown elsewhere is not popped out again.", 1, poppedOut.size());
+	}
+
 	private ReactSplitPanelControl split() {
 		return new ReactSplitPanelControl(_context, Orientation.HORIZONTAL, true, null,
 			(index, collapsed) -> _reported.add(index + ":" + collapsed));
@@ -320,6 +424,11 @@ public class TestSplitPanelCollapse extends TestCase {
 		assertEquals(size, ((Number) child.get("size")).floatValue(), 0.001f);
 		assertEquals(unit.getExternalName(), child.get("unit"));
 		assertEquals(Boolean.valueOf(collapsed), child.get("collapsed"));
+	}
+
+	private static void assertHidden(ReactSplitPanelControl split, int index, boolean hidden) {
+		Map<?, ?> child = (Map<?, ?>) ((List<?>) state(split).get("children")).get(index);
+		assertEquals(hidden, Boolean.TRUE.equals(child.get("hidden")));
 	}
 
 	private static Map<?, ?> state(ReactControl control) {

@@ -23,6 +23,7 @@ import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.CollectionLabelProvider;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
@@ -427,18 +428,22 @@ public record ColumnSetup(
 	 *        whose values may follow the written one again.
 	 * @param lockHandler
 	 *        Locks the object of a row while a value of its cell is written, see
-	 *        {@link ValueCellEditing#createInPlaceModel(ReactContext, Object, LockHandler, Runnable)}.
+	 *        {@link ValueCellEditing#createInPlaceModel(ReactContext, Object, LockHandler, WithCommitMessage, Runnable)}.
+	 * @param commitMessage
+	 *        The configuration of the message annotated to the change of a written value,
+	 *        {@code null} for the default message naming the row.
 	 */
-	public Column<Object, ?> buildInPlaceColumn(Consumer<Object> written, LockHandler lockHandler) {
+	public Column<Object, ?> buildInPlaceColumn(Consumer<Object> written, LockHandler lockHandler,
+			WithCommitMessage commitMessage) {
 		Column<Object, ?> column = buildColumn();
 		if (!(editing instanceof ValueCellEditing valueEditing)) {
 			return column;
 		}
-		return inPlace(column, valueEditing, written, lockHandler);
+		return inPlace(column, valueEditing, written, lockHandler, commitMessage);
 	}
 
 	private <V> Column<Object, V> inPlace(Column<Object, V> column, ValueCellEditing editing,
-			Consumer<Object> written, LockHandler lockHandler) {
+			Consumer<Object> written, LockHandler lockHandler, WithCommitMessage commitMessage) {
 		return new DelegatingColumn<>(column) {
 			@Override
 			public CellContent renderCell(Object row) {
@@ -446,7 +451,8 @@ public record ColumnSetup(
 				CellControlFactory factory;
 				if (editing.canEdit(row)) {
 					factory = context -> createEditControl(context, row,
-						editing.createInPlaceModel(context, row, lockHandler, () -> written.accept(row)));
+						editing.createInPlaceModel(context, row, lockHandler, commitMessage,
+							() -> written.accept(row)));
 				} else if (editing.value(row) != null) {
 					// A value the row does not offer to edit is shown by the same control, disabled.
 					factory = context -> editing.createControl(context, row, editing.createReadOnlyModel(row));

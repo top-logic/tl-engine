@@ -109,6 +109,20 @@ public class TestSafeHTML extends BasicTestCase {
 	}
 
 	/**
+	 * A section the user unfolds is displayed, but no script reacts to its unfolding.
+	 */
+	public void testDisclosure() throws I18NException {
+		_safeHTML.check("<details open=\"open\"><summary>Summary</summary>Content</details>");
+
+		try {
+			_safeHTML.check("<details ontoggle=\"alert(1)\"><summary>Summary</summary>Content</details>");
+			fail("An event handler must be rejected.");
+		} catch (I18NException exception) {
+			// Expected.
+		}
+	}
+
+	/**
 	 * Test nested valid tag names, for instance <b><div>Hello World</div></b>.
 	 * 
 	 * @throws IOException

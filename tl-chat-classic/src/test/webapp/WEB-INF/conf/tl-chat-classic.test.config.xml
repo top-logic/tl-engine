@@ -4,5 +4,16 @@
 	Configuration options for testing tl-chat-classic with JUnit.
  -->
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
-	<configs />
+	<services>
+		<!--
+			Claims the conversations a test installs a backend for. For TestFollowChatBinding.
+		-->
+		<config service-class="com.top_logic.ai.chat.backend.ConversationBackendService">
+			<instance>
+				<resolvers>
+					<resolver class="com.top_logic.ai.chat.layout.ScriptedBackend"/>
+				</resolvers>
+			</instance>
+		</config>
+	</services>
 </application>

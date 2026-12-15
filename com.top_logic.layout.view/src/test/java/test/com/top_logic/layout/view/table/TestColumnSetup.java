@@ -149,7 +149,7 @@ public class TestColumnSetup extends TestCase {
 			false);
 		Column<Object, ?> column = setup.buildInPlaceColumn(row -> {
 			// Nothing to refresh.
-		}, NoTokenHandling.INSTANCE);
+		}, NoTokenHandling.INSTANCE, null);
 
 		assertTrue("An editable cell shows its control.",
 			column.renderCell(Map.of(ATTRIBUTE, fixed, editable, "yes")) instanceof CellContent.Raw);

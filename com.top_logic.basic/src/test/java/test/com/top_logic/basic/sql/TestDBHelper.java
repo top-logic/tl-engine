@@ -1283,6 +1283,83 @@ public class TestDBHelper extends AbstractConnectionTest {
 		assertTrue(dropSQL.indexOf(TABLE_NAME) >= 0);
     }
 
+	/**
+	 * Tests that a table stored along its primary key can have rows exceeding the size of an index
+	 * entry (on Oracle the maximum row length of an index-organized table without overflow
+	 * segment, ORA-01429).
+	 */
+	public void testPKeyStorageWideRows() throws SQLException {
+		String table = "TestPKeyWide";
+		int wideColumns = 5;
+		int width = 1000;
+
+		drop(table);
+		StringBuilder createSql = new StringBuilder();
+		createSql.append("CREATE TABLE ").append(tableRef(table)).append(" (");
+		createSql.append(columnDef("k1", DBType.STRING, 64, true, true)).append(", ");
+		createSql.append(columnDef("k2", DBType.LONG, 20, true, true)).append(", ");
+		for (int n = 0; n < wideColumns; n++) {
+			createSql.append(columnDef("w" + n, DBType.STRING, width, false, false)).append(", ");
+		}
+		createSql.append(columnDef("b", DBType.BLOB, 0, false, true)).append(", ");
+		createSql.append("PRIMARY KEY (").append(columnRef("k1")).append(", ").append(columnRef("k2")).append(")");
+		createSql.append(")");
+		createSql.append(tableOptions(true, 1));
+		execute(createSql.toString());
+		try {
+			String value = "x".repeat(width);
+			PreparedStatement insert = getConnection().prepareStatement(
+				"INSERT INTO " + tableRef(table) + " (" + columnRef("k1") + ", " + columnRef("k2") + ", "
+					+ columnRef("w0") + ", " + columnRef("w" + (wideColumns - 1)) + ") VALUES (?, ?, ?, ?)");
+			try {
+				insert.setString(1, "key");
+				insert.setLong(2, 1);
+				insert.setString(3, value);
+				insert.setString(4, value);
+				assertEquals(1, insert.executeUpdate());
+			} finally {
+				insert.close();
+			}
+			getConnection().commit();
+
+			Statement select = getConnection().createStatement();
+			try {
+				ResultSet result = select.executeQuery(
+					"SELECT " + columnRef("w" + (wideColumns - 1)) + " FROM " + tableRef(table));
+				try {
+					assertTrue(result.next());
+					assertEquals(value, result.getString(1));
+					assertFalse(result.next());
+				} finally {
+					result.close();
+				}
+			} finally {
+				select.close();
+			}
+		} finally {
+			drop(table);
+		}
+	}
+
+	/**
+	 * Tests that a table stored along its primary key can consist of key columns only.
+	 */
+	public void testPKeyStorageKeyColumnsOnly() throws SQLException {
+		String table = "TestPKeyOnly";
+
+		drop(table);
+		execute("CREATE TABLE " + tableRef(table) + " ("
+			+ columnDef("k1", DBType.LONG, 20, true, true) + ", "
+			+ columnDef("k2", DBType.LONG, 20, true, true) + ", "
+			+ "PRIMARY KEY (" + columnRef("k1") + ", " + columnRef("k2") + "))"
+			+ tableOptions(true, 1));
+		try {
+			execute("INSERT INTO " + tableRef(table) + " VALUES (1, 2)");
+		} finally {
+			drop(table);
+		}
+	}
+
 	public void testSupportsBatchInfo() throws SQLException {
 		String tableTestBatchInfo = "TestBatchInfo";
 		String c1 = "c1";
@@ -1369,10 +1446,14 @@ public class TestDBHelper extends AbstractConnectionTest {
 	}
 
 	private String columnDef(String name, DBType type, int size, boolean binary) {
+		return columnDef(name, type, size, false, binary);
+	}
+
+	private String columnDef(String name, DBType type, int size, boolean mandatory, boolean binary) {
 		StringBuilder sql = new StringBuilder();
 		sql.append(columnRef(name));
 		sql.append(" ");
-		getSQLDialect().appendDBType(sql, type, columnRef(name), size, 0, false, binary);
+		getSQLDialect().appendDBType(sql, type, columnRef(name), size, 0, mandatory, binary);
 		return sql.toString();
 	}
 

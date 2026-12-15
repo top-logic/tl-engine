@@ -75,7 +75,7 @@ import com.top_logic.ai.core.tools.parameters.DeclaredParameters;
  * Transcript and input almost always sit together, so they are one placeable box; a session list (a
  * {@code <data-list>} of {@code AgentSession}s) and a rail ({@code <side-rail>}) stay separate
  * because those genuinely want independent placement. Several chat elements on one page join the
- * same conversation through {@code chat-id}. The optional {@code input} channel carries the open
+ * same conversation through {@code chat-id}. The {@code input} channel carries the open
  * {@code AgentSession}; the optional {@code busy} channel is written {@code true} while the agent
  * works, so a host can disable its own commands.
  * </p>
@@ -418,28 +418,25 @@ public class ChatConversationElement implements UIElement {
 		String getChatId();
 
 		/**
-		 * Optional channel holding the open {@code AgentSession}. The conversation follows a write and
-		 * writes back the chat it creates or the user opens.
+		 * Channel holding the open {@code AgentSession}. The conversation shows the chat the channel
+		 * holds, a fresh conversation while it is empty, and writes back the chat it creates or the
+		 * user opens.
 		 *
 		 * <p>
-		 * A chat the window switches to on the server - one started by a command of the page with
-		 * {@code chatStart} - is written onto the channel as well: at once while the conversation is
-		 * displayed, otherwise when it is displayed. That includes its first display: a conversation
-		 * displayed in a window that already has an open chat of its {@code chat-id} (after a reload,
-		 * or after {@code chatStart}) shows that chat; in a window without one, the channel stays
-		 * empty, a fresh conversation. Only chats the signed-in account may read are written, and a
-		 * channel listener that refuses the chat and writes another one wins.
+		 * The channel is the only selection: to open a chat, write it onto the channel. A command that
+		 * starts a chat with {@code chatStart} writes the result there, e.g. with a
+		 * {@code <write-channel>} after the script. A channel listener that refuses a chat the
+		 * conversation writes back, and writes another one, wins.
 		 * </p>
 		 *
 		 * <p>
-		 * Leave empty when no other element of the page needs the open conversation: the element then
-		 * keeps an internal channel that behaves the same way.
+		 * Name the same channel in the chat list of the page, if it has one.
 		 * </p>
 		 */
 		@Name(INPUT)
 		@Label("Input")
 		@Format(ChannelRefFormat.class)
-		@Nullable
+		@Mandatory
 		ChannelRef getInput();
 
 		/**

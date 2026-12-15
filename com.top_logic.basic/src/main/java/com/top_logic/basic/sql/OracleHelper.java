@@ -309,6 +309,15 @@ public abstract class OracleHelper extends DBHelper {
     	}
     }
     
+	/**
+	 * @implNote For a LOB, <code>LENGTH</code> counts UCS-2 code points in <i>Oracle</i>, which are
+	 *           the Java characters.
+	 */
+	@Override
+	public String fnStringLength(String expr) {
+		return "LENGTH(" + expr + ")";
+	}
+
     /** Oracle (10) has an explicit BITAND function */ 
     @Override
     public String fnBitAnd(String expr1, String expr2)

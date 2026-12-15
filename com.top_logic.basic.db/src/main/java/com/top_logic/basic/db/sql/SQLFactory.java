@@ -725,6 +725,15 @@ public class SQLFactory {
 	}
 
 	/**
+	 * Computes the number of Java characters of the given text expression.
+	 * 
+	 * @see SQLFun#stringLength
+	 */
+	public static SQLExpression stringLength(SQLExpression expr) {
+		return function(SQLFun.stringLength, expr);
+	}
+
+	/**
 	 * Creates a call to the given SQL function.
 	 */
 	public static SQLExpression function(SQLFun fun, SQLExpression... arguments) {

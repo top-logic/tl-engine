@@ -511,6 +511,24 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
         throw new UnsupportedOperationException("There is no generic BitAdd fucntion for " + this.getClass().getSimpleName());
     }
 
+	/**
+	 * SQL expression computing the length of the given text expression.
+	 *
+	 * <p>
+	 * The length is the number of Java characters, i.e. the value of {@link String#length()} of the
+	 * text when it is read from the database. A character outside the Unicode basic multilingual
+	 * plane counts as two characters, trailing white space is included.
+	 * </p>
+	 *
+	 * @param expr
+	 *        The SQL expression of a text type, may be a CLOB.
+	 * @return An SQL expression that is <code>null</code>, if the given expression is
+	 *         <code>null</code>.
+	 */
+	public String fnStringLength(String expr) {
+		return "CHAR_LENGTH(" + expr + ")";
+	}
+
     /**
      * Return the name of the current schema for the given connection.
      * 

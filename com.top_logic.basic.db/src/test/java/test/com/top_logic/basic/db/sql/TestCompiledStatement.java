@@ -54,6 +54,7 @@ import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
+import com.top_logic.basic.sql.H2Helper;
 import com.top_logic.basic.sql.MSSQLHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.sql.SQLLoader;
@@ -826,6 +827,41 @@ public class TestCompiledStatement extends BasicTestCase {
 			connection.commit();
 		} finally {
 			_pool.releaseWriteConnection(connection);
+		}
+	}
+
+	/**
+	 * The length of a text computed by the database is the one of the Java string.
+	 */
+	public void testStringLength() throws SQLException {
+		String nodeSuffix = "testSQLFunctionStringLength";
+		String columnLabel = "result";
+		List<String> texts = new ArrayList<>(List.of("a", "ab  ", "\u00c4\u20ac"));
+		DBHelper sqlDialect = _pool.getSQLDialect();
+		if (sqlDialect.supportsUnicodeSupplementaryCharacters() || sqlDialect instanceof H2Helper) {
+			texts.add("\uD83D\uDE00x");
+		}
+		for (int n = 0; n < texts.size(); n++) {
+			simpleSetup(nodeSuffix, pair("k" + n, texts.get(n)));
+		}
+
+		SQLSelect select = select(
+			false,
+			Collections.singletonList(
+				columnDef(stringLength(column(NO_TABLE_ALIAS, VALUE_COLUMN_NAME)), columnLabel)),
+			table(TABLE_NAME, NO_TABLE_ALIAS),
+			eq(column(NO_TABLE_ALIAS, NODE_COLUMN_NAME), nodeName(nodeSuffix)),
+			Collections.singletonList(order(false, column(NO_TABLE_ALIAS, KEY_COLUMN_NAME))));
+		CompiledStatement sql = toSql(query(select));
+		PooledConnection connection = _pool.borrowReadConnection();
+		try (ResultSet result = sql.executeQuery(connection)) {
+			for (String text : texts) {
+				assertTrue(result.next());
+				assertEquals("Length of '" + text + "'", text.length(), result.getInt(columnLabel));
+			}
+			assertFalse(result.next());
+		} finally {
+			_pool.releaseReadConnection(connection);
 		}
 	}
 

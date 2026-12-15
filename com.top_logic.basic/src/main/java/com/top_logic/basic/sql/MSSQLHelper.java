@@ -371,6 +371,15 @@ public class MSSQLHelper extends DBHelper {
 		return b.toString();
 	}
 
+	/**
+	 * @implNote <code>LEN</code> ignores trailing blanks in <i>MS SQL Server</i>. Each Java
+	 *           character occupies two bytes in an <code>NVARCHAR</code> value.
+	 */
+	@Override
+	public String fnStringLength(String expr) {
+		return "(DATALENGTH(CAST(" + expr + " AS NVARCHAR(MAX))) / 2)";
+	}
+
 	@Override
 	protected Format getBlobFormat() {
 		return MSSQLBlobFormat.INSTANCE;

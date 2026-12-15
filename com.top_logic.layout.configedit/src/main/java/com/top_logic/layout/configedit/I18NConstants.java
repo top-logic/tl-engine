@@ -81,6 +81,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_ENTRY_NOT_TAKEN__REASON;
 
 	/**
+	 * @en The entry still contains errors.
+	 */
+	public static ResKey ERROR_ENTRY_HAS_ERRORS;
+
+	/**
 	 * @en Another new entry already uses "{0}".
 	 */
 	public static ResKey1 ERROR_DUPLICATE_PENDING_KEY__VALUE;

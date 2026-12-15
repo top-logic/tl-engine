@@ -43,7 +43,6 @@ import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.layout.view.command.I18NConstants;
 import com.top_logic.layout.view.form.AnnotationsFieldControlProvider;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FieldControlService;
@@ -165,6 +164,7 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 		// can be confirmed.
 		click(addButton());
 		click(addButton());
+		fillMandatoryValues();
 		List<ReactDropdownSelectControl> selectors = typeSelectors();
 		FieldModel first = selectors.get(0).getFieldModel();
 		FieldModel second = selectors.get(selectors.size() - 1).getFieldModel();
@@ -201,10 +201,10 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 	}
 
 	/**
-	 * An entry lacking a mandatory value is confirmed - confirming asks for its key only - and then
-	 * refuses the save as any other incomplete entry of the field does, staying in the field's value.
+	 * An entry lacking a mandatory value cannot be confirmed - confirming checks the whole entry -
+	 * so it stays pending and refuses the save.
 	 */
-	public void testIncompleteEntryIsConfirmedAndRefusesTheSave() {
+	public void testIncompleteEntryStaysPendingAndRefusesTheSave() {
 		_form.enterEditMode();
 		click(addButton());
 
@@ -216,10 +216,11 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 		}
 
 		assertNotNull("The incomplete entry must refuse the save.", refusal);
-		assertEquals(I18NConstants.ERROR_FORM_HAS_VALIDATION_ERRORS.getKey(), refusal.getErrorKey().getKey());
+		assertEquals(com.top_logic.layout.configedit.I18NConstants.ERROR_ENTRY_NOT_TAKEN__REASON.getKey(),
+			refusal.getErrorKey().getKey());
 		assertTrue(_form.isEditMode());
-		assertNull("The entry has been confirmed.", button(confirmLabel()));
-		assertEquals("The entry is kept in the field's value.", 1, fieldValue().size());
+		assertNotNull("The entry must still be pending.", button(confirmLabel()));
+		assertTrue("A pending entry is not part of the field's value.", fieldValue().isEmpty());
 		assertTrue("Nothing must have been stored.", storedAnnotations().isEmpty());
 	}
 
@@ -291,7 +292,11 @@ public class TestFormCommitsPendingEntries extends BasicTestCase {
 		fillMandatoryValues(_field.getInnerControl());
 	}
 
-	private static void fillMandatoryValues(ReactControl control) {
+	/**
+	 * Fills every empty mandatory text field below the given control, as a user completing the new
+	 * entries would.
+	 */
+	static void fillMandatoryValues(ReactControl control) {
 		if (control instanceof ReactFormFieldControl input
 			&& input.getFieldModel() instanceof ConfigFieldModel field
 			&& field.getProperty().isMandatory()

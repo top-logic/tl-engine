@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
@@ -57,10 +58,11 @@ public final class ConfigFieldIndex {
 	 * The entries a collection editor below the form has started and nobody has confirmed yet.
 	 *
 	 * <p>
-	 * A pending entry is not in the configuration - that is what pending means - so validation
-	 * cannot see it, and applying would rebuild the form over the original and drop it without a
-	 * word. Whoever renders one registers it here, so the form can confirm it before handing the
-	 * configuration over, see {@link #confirmPending()}.
+	 * A pending entry is not in the configuration - that is what pending means - so checking the
+	 * configuration does not reach it, and applying would rebuild the form over the original and
+	 * drop it without a word. Whoever renders one registers it here, so the form can check it
+	 * along with the configuration, see {@link ConfigValidation#recheck(Iterable, ConfigFieldIndex)},
+	 * and confirm it before handing the configuration over, see {@link #confirmPending()}.
 	 * </p>
 	 */
 	private final List<PendingEntry> _pending = new ArrayList<>();
@@ -390,7 +392,7 @@ public final class ConfigFieldIndex {
 	 * An entry is confirmed only after every pending entry nested inside it: confirming an entry
 	 * rebuilds the editor around it, which would drop an entry still pending within. An entry inside
 	 * which a confirmation was refused therefore stays pending as well, so nothing the user entered
-	 * is lost. Each refused entry shows its reason at its key field, see
+	 * is lost. Each refused entry shows its reasons at its fields, see
 	 * {@link ConfigPendingEntries#confirm(PendingEntry)}.
 	 * </p>
 	 *
@@ -398,11 +400,42 @@ public final class ConfigFieldIndex {
 	 *         collection.
 	 */
 	public ResKey confirmPending() {
+		return confirmPending(any -> true);
+	}
+
+	/**
+	 * Confirms every entry pending inside the given item, in the same order and with the same
+	 * outcome as {@link #confirmPending()}.
+	 *
+	 * <p>
+	 * What confirming the item itself runs first, see
+	 * {@link ConfigPendingEntries#confirm(PendingEntry)}: it joins its collection only with what is
+	 * pending inside it, since confirming it rebuilds the editor around it and would drop an entry
+	 * still pending within.
+	 * </p>
+	 *
+	 * @param item
+	 *        The entry whose inner pending entries to confirm.
+	 * @return The reason the first refused entry gave, or {@code null} if every entry inside the
+	 *         given item joined its collection.
+	 */
+	public ResKey confirmPendingWithin(ConfigurationItem item) {
+		return confirmPending(candidate -> {
+			ConfigurationItem target = candidate.collectionOwner();
+			return candidate.entry() != item && target != null
+				&& reaches(item, target, Collections.newSetFromMap(new IdentityHashMap<>()));
+		});
+	}
+
+	/**
+	 * Confirms the pending entries the given scope accepts, see {@link #confirmPending()}.
+	 */
+	private ResKey confirmPending(Predicate<PendingEntry> scope) {
 		Set<PendingEntry> tried = Collections.newSetFromMap(new IdentityHashMap<>());
 		Set<PendingEntry> refused = Collections.newSetFromMap(new IdentityHashMap<>());
 		ResKey result = null;
 		while (true) {
-			PendingEntry next = nextToConfirm(tried, refused);
+			PendingEntry next = nextToConfirm(scope, tried, refused);
 			if (next == null) {
 				break;
 			}
@@ -416,8 +449,8 @@ public final class ConfigFieldIndex {
 			}
 		}
 		// Confirming an entry re-examines the keys of all others and rebuilds the editor, which
-		// takes back what an earlier refusal reported. The reasons are reported once more, where the
-		// refused entries are displayed now.
+		// takes back what an earlier refusal reported. The reasons are reported once more, at the
+		// fields the refused entries are displayed in now.
 		for (PendingEntry entry : refused) {
 			entry.reportRefusalAgain();
 		}
@@ -432,8 +465,9 @@ public final class ConfigFieldIndex {
 	 * An entry is in the way if it is neither confirmed yet nor refused, or if it was refused.
 	 * </p>
 	 */
-	private PendingEntry nextToConfirm(Set<PendingEntry> tried, Set<PendingEntry> refused) {
-		List<PendingEntry> pending = List.copyOf(_pending);
+	private PendingEntry nextToConfirm(Predicate<PendingEntry> scope, Set<PendingEntry> tried,
+			Set<PendingEntry> refused) {
+		List<PendingEntry> pending = _pending.stream().filter(scope).toList();
 		for (PendingEntry candidate : pending) {
 			if (tried.contains(candidate)) {
 				continue;

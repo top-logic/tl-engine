@@ -23,6 +23,9 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.Positive;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
@@ -31,6 +34,8 @@ import com.top_logic.layout.configedit.ConfigFieldIndex;
 import com.top_logic.layout.configedit.ConfigFieldModel;
 import com.top_logic.layout.configedit.ConfigPendingEntries;
 import com.top_logic.layout.configedit.ConfigPendingEntries.PendingEntry;
+import com.top_logic.layout.configedit.ConfigValidation;
+import com.top_logic.layout.configedit.ConfigValidation.Refusal;
 import com.top_logic.layout.configedit.I18NConstants;
 
 /**
@@ -167,6 +172,84 @@ public class TestConfigPendingEntries extends TestCase {
 		List<SectionedGroup> getGroups();
 	}
 
+	/** An entry with a mandatory value besides its key, and a constrained one. */
+	public interface CheckedItem extends ConfigurationItem {
+
+		/** Property name for {@link #getName()}. */
+		String NAME = "name";
+
+		/** Property name for {@link #getLabel()}. */
+		String LABEL = "label";
+
+		/** Property name for {@link #getCount()}. */
+		String COUNT = "count";
+
+		@Name(NAME)
+		@Mandatory
+		String getName();
+
+		/** @see #getName() */
+		void setName(String value);
+
+		@Name(LABEL)
+		@Mandatory
+		String getLabel();
+
+		/** @see #getLabel() */
+		void setLabel(String value);
+
+		@Name(COUNT)
+		@IntDefault(1)
+		@Constraint(Positive.class)
+		int getCount();
+
+		/** @see #getCount() */
+		void setCount(int value);
+	}
+
+	/** A keyed collection of {@link CheckedItem}s. */
+	public interface CheckedConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getItems()}. */
+		String ITEMS = "items";
+
+		@Name(ITEMS)
+		@Key(CheckedItem.NAME)
+		List<CheckedItem> getItems();
+	}
+
+	/** An entry of {@link CheckedGroupsConfig} holding a keyed collection of {@link CheckedItem}s. */
+	public interface CheckedGroup extends ConfigurationItem {
+
+		/** Property name for {@link #getName()}. */
+		String NAME = "name";
+
+		/** Property name for {@link #getItems()}. */
+		String ITEMS = "items";
+
+		@Name(NAME)
+		@Mandatory
+		String getName();
+
+		/** @see #getName() */
+		void setName(String value);
+
+		@Name(ITEMS)
+		@Key(CheckedItem.NAME)
+		List<CheckedItem> getItems();
+	}
+
+	/** A keyed collection of {@link CheckedGroup}s. */
+	public interface CheckedGroupsConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getGroups()}. */
+		String GROUPS = "groups";
+
+		@Name(GROUPS)
+		@Key(CheckedGroup.NAME)
+		List<CheckedGroup> getGroups();
+	}
+
 	private KeyedConfig _config;
 
 	private ConfigCollectionValue _value;
@@ -186,7 +269,7 @@ public class TestConfigPendingEntries extends TestCase {
 		_value = new ConfigCollectionValue(_config, _config.descriptor().getProperty(KeyedConfig.ITEMS));
 		_rendered = new ArrayList<>();
 		_keyFields = new HashMap<>();
-		_pending = new ConfigPendingEntries(_value, _rendered::add);
+		_pending = new ConfigPendingEntries(_value, new ConfigFieldIndex(), _rendered::add);
 	}
 
 	/** Starts a pending entry and gives it the key field the control would build for it. */
@@ -433,7 +516,7 @@ public class TestConfigPendingEntries extends TestCase {
 		OptionallyKeyedConfig config = TypedConfiguration.newConfigItem(OptionallyKeyedConfig.class);
 		ConfigCollectionValue value =
 			new ConfigCollectionValue(config, config.descriptor().getProperty(OptionallyKeyedConfig.ITEMS));
-		ConfigPendingEntries pendingEntries = new ConfigPendingEntries(value, _rendered::add);
+		ConfigPendingEntries pendingEntries = new ConfigPendingEntries(value, new ConfigFieldIndex(), _rendered::add);
 
 		OptionalItem first = TypedConfiguration.newConfigItem(OptionalItem.class);
 		OptionalItem second = TypedConfiguration.newConfigItem(OptionalItem.class);
@@ -511,10 +594,11 @@ public class TestConfigPendingEntries extends TestCase {
 	 * still pending within.
 	 */
 	public void testConfirmPendingConfirmsInnerEntriesFirst() {
+		ConfigFieldIndex index = new ConfigFieldIndex();
 		GroupsConfig config = TypedConfiguration.newConfigItem(GroupsConfig.class);
 		ConfigCollectionValue groups =
 			new ConfigCollectionValue(config, config.descriptor().getProperty(GroupsConfig.GROUPS));
-		ConfigPendingEntries pendingGroups = new ConfigPendingEntries(groups, any -> {
+		ConfigPendingEntries pendingGroups = new ConfigPendingEntries(groups, index, any -> {
 			// Nothing is displayed.
 		});
 		Group group = TypedConfiguration.newConfigItem(Group.class);
@@ -523,12 +607,11 @@ public class TestConfigPendingEntries extends TestCase {
 
 		ConfigCollectionValue members =
 			new ConfigCollectionValue(group, group.descriptor().getProperty(Group.MEMBERS));
-		ConfigPendingEntries pendingMembers = new ConfigPendingEntries(members, any -> {
+		ConfigPendingEntries pendingMembers = new ConfigPendingEntries(members, index, any -> {
 			// Nothing is displayed.
 		});
 		PendingEntry member = pendingMembers.start(TypedConfiguration.newConfigItem(Item.class));
 
-		ConfigFieldIndex index = new ConfigFieldIndex();
 		// The outer entry first, as it is rendered before anything inside it.
 		index.registerPending(pendingGroup);
 		index.registerPending(member);
@@ -554,12 +637,13 @@ public class TestConfigPendingEntries extends TestCase {
 	 * what holds it.
 	 */
 	public void testConfirmPendingConfirmsEntriesBelowAnIntermediateItemFirst() {
+		ConfigFieldIndex index = new ConfigFieldIndex();
 		assertFalse("The fixture must not be a ConfigPart.",
 			com.top_logic.basic.config.container.ConfigPart.class.isAssignableFrom(Section.class));
 		SectionedGroupsConfig config = TypedConfiguration.newConfigItem(SectionedGroupsConfig.class);
 		ConfigCollectionValue groups =
 			new ConfigCollectionValue(config, config.descriptor().getProperty(SectionedGroupsConfig.GROUPS));
-		ConfigPendingEntries pendingGroups = new ConfigPendingEntries(groups, any -> {
+		ConfigPendingEntries pendingGroups = new ConfigPendingEntries(groups, index, any -> {
 			// Nothing is displayed.
 		});
 		SectionedGroup group = TypedConfiguration.newConfigItem(SectionedGroup.class);
@@ -570,12 +654,11 @@ public class TestConfigPendingEntries extends TestCase {
 
 		ConfigCollectionValue items =
 			new ConfigCollectionValue(section, section.descriptor().getProperty(Section.ITEMS));
-		ConfigPendingEntries pendingItems = new ConfigPendingEntries(items, any -> {
+		ConfigPendingEntries pendingItems = new ConfigPendingEntries(items, index, any -> {
 			// Nothing is displayed.
 		});
 		PendingEntry item = pendingItems.start(TypedConfiguration.newConfigItem(Item.class));
 
-		ConfigFieldIndex index = new ConfigFieldIndex();
 		// The outer entry first, as it is rendered before anything inside it.
 		index.registerPending(pendingGroup);
 		index.registerPending(item);
@@ -592,6 +675,245 @@ public class TestConfigPendingEntries extends TestCase {
 		Section confirmed = config.getGroups().get(0).getSections().get(0);
 		assertEquals(1, confirmed.getItems().size());
 		assertEquals("item", confirmed.getItems().get(0).getName());
+	}
+
+	/**
+	 * While an entry is filled in, a mandatory value it lacks is found but not shown; confirming it
+	 * is refused, shows the missing value at its field, and leaves the entry pending.
+	 */
+	public void testConfirmingRefusesAMissingValue() {
+		CheckedFixture fixture = new CheckedFixture();
+		PendingEntry pending = fixture.start("first");
+
+		ConfigValidation.recheckWhileEditing(fixture._config, fixture._index);
+		assertNull("A field not touched yet shows nothing.", fixture._label.getError());
+		fixture._label.setRevealed(true);
+		assertEquals("Once touched, the field shows the missing value.",
+			I18NConstants.ERROR_VALUE_REQUIRED, fixture._label.getError());
+		fixture._label.setRevealed(false);
+
+		assertEquals(I18NConstants.ERROR_ENTRY_HAS_ERRORS, fixture._pending.confirm(pending));
+		assertEquals("The refusal shows the missing value, also at a field not touched.",
+			I18NConstants.ERROR_VALUE_REQUIRED, fixture._label.getError());
+		assertEquals(Arrays.asList(pending), fixture._pending.entries());
+		assertTrue(fixture._config.getItems().isEmpty());
+	}
+
+	/**
+	 * A value a constraint rejects is shown while the entry is filled in and refuses the
+	 * confirmation; once corrected, the finding is gone and the entry is confirmed.
+	 */
+	public void testConfirmingRefusesAViolatedConstraintUntilCorrected() {
+		CheckedFixture fixture = new CheckedFixture();
+		PendingEntry pending = fixture.start("first");
+		CheckedItem entry = (CheckedItem) pending.entry();
+		entry.setLabel("label");
+		entry.setCount(-1);
+
+		ConfigValidation.recheckWhileEditing(fixture._config, fixture._index);
+		assertNotNull("A rejected value is shown at once.", fixture._count.getError());
+
+		assertEquals(I18NConstants.ERROR_ENTRY_HAS_ERRORS, fixture._pending.confirm(pending));
+		assertEquals(Arrays.asList(pending), fixture._pending.entries());
+		assertTrue(fixture._config.getItems().isEmpty());
+
+		entry.setCount(1);
+		ConfigValidation.recheckWhileEditing(fixture._config, fixture._index);
+		assertNull("The corrected value shows nothing.", fixture._count.getError());
+
+		assertNull(fixture._pending.confirm(pending));
+		assertEquals(Arrays.asList(entry), fixture._config.getItems());
+		assertTrue(fixture._pending.entries().isEmpty());
+	}
+
+	/** A valid entry is confirmed as before. */
+	public void testConfirmingTakesAValidEntry() {
+		CheckedFixture fixture = new CheckedFixture();
+		PendingEntry pending = fixture.start("first");
+		((CheckedItem) pending.entry()).setLabel("label");
+
+		assertNull(fixture._pending.confirm(pending));
+		assertEquals(Arrays.asList(pending.entry()), fixture._config.getItems());
+		assertNull(fixture._label.getError());
+		assertNull(fixture._count.getError());
+	}
+
+	/** A missing key is refused as before, and the violations of the entry are shown with it. */
+	public void testConfirmingShowsAMissingKeyAndTheViolationsOfTheEntry() {
+		CheckedFixture fixture = new CheckedFixture();
+		PendingEntry pending = fixture.start(null);
+
+		ResKey refusal = fixture._pending.confirm(pending);
+
+		assertEquals(I18NConstants.ERROR_VALUE_REQUIRED__PROPERTY, refusal.plain());
+		assertEquals(I18NConstants.ERROR_VALUE_REQUIRED, fixture._keyField.getError());
+		assertEquals(I18NConstants.ERROR_VALUE_REQUIRED, fixture._label.getError());
+		assertEquals(Arrays.asList(pending), fixture._pending.entries());
+	}
+
+	/** A key already taken is refused as before, also where the entry itself is valid. */
+	public void testConfirmingRefusesADuplicateKeyOfAValidEntry() {
+		CheckedFixture fixture = new CheckedFixture();
+		CheckedItem existing = TypedConfiguration.newConfigItem(CheckedItem.class);
+		existing.setName("first");
+		existing.setLabel("label");
+		fixture._config.getItems().add(existing);
+		PendingEntry pending = fixture.start("first");
+		((CheckedItem) pending.entry()).setLabel("label");
+
+		ResKey refusal = fixture._pending.confirm(pending);
+
+		assertEquals(I18NConstants.ERROR_DUPLICATE_KEY__PROPERTY_VALUE, refusal.plain());
+		assertEquals(I18NConstants.ERROR_DUPLICATE_KEY__VALUE, fixture._keyField.getError().plain());
+		assertEquals(Arrays.asList(pending), fixture._pending.entries());
+	}
+
+	/**
+	 * Handing the configuration over with an entry that has a violation is refused: the entry stays
+	 * pending with the violation at its field, the collection is unchanged.
+	 */
+	public void testHandOverRefusesAnEntryWithAViolation() {
+		CheckedFixture fixture = new CheckedFixture();
+		PendingEntry pending = fixture.start("first");
+
+		Refusal refusal = ConfigValidation.confirmPending(fixture._index);
+
+		assertNotNull(refusal);
+		assertEquals(I18NConstants.ERROR_ENTRY_NOT_TAKEN__REASON, refusal.message().plain());
+		assertEquals(Arrays.asList(pending), fixture._pending.entries());
+		assertTrue(fixture._config.getItems().isEmpty());
+		assertEquals(I18NConstants.ERROR_VALUE_REQUIRED, fixture._label.getError());
+
+		// The check of the configuration itself shows the violation of the entry, but leaves
+		// refusing it to the confirmation.
+		assertNull(ConfigValidation.refusalFor(fixture._config, fixture._index));
+		assertEquals("A refused entry keeps its violations on display.",
+			I18NConstants.ERROR_VALUE_REQUIRED, fixture._label.getError());
+	}
+
+	/** An entry stays pending as long as an entry inside it has a violation. */
+	public void testAnInnerEntryWithAViolationKeepsTheOuterPending() {
+		CheckedGroupsConfig config = TypedConfiguration.newConfigItem(CheckedGroupsConfig.class);
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		ConfigCollectionValue groups =
+			new ConfigCollectionValue(config, config.descriptor().getProperty(CheckedGroupsConfig.GROUPS));
+		ConfigPendingEntries pendingGroups = new ConfigPendingEntries(groups, index, any -> {
+			// Nothing is displayed.
+		});
+		CheckedGroup group = TypedConfiguration.newConfigItem(CheckedGroup.class);
+		group.setName("group");
+		PendingEntry pendingGroup = pendingGroups.start(group);
+
+		ConfigCollectionValue items =
+			new ConfigCollectionValue(group, group.descriptor().getProperty(CheckedGroup.ITEMS));
+		ConfigPendingEntries pendingItems = new ConfigPendingEntries(items, index, any -> {
+			// Nothing is displayed.
+		});
+		CheckedItem item = TypedConfiguration.newConfigItem(CheckedItem.class);
+		item.setName("item");
+		PendingEntry pendingItem = pendingItems.start(item);
+
+		index.registerPending(pendingGroup);
+		index.registerPending(pendingItem);
+
+		assertNotNull("The item lacking its label must be refused.", index.confirmPending());
+		assertTrue("The group must stay pending while an item inside it is.", config.getGroups().isEmpty());
+		assertEquals(Arrays.asList(pendingGroup), pendingGroups.entries());
+		assertEquals(Arrays.asList(pendingItem), pendingItems.entries());
+
+		item.setLabel("label");
+		assertNull(index.confirmPending());
+		assertEquals(Arrays.asList(group), config.getGroups());
+		assertEquals(Arrays.asList(item), group.getItems());
+	}
+
+	/**
+	 * Confirming an entry with its own button confirms the entries pending inside it first, as
+	 * handing the configuration over does, and keeps it pending while one of them is refused.
+	 */
+	public void testConfirmingAnOuterEntryConfirmsTheInnerEntriesFirst() {
+		CheckedGroupsConfig config = TypedConfiguration.newConfigItem(CheckedGroupsConfig.class);
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		ConfigCollectionValue groups =
+			new ConfigCollectionValue(config, config.descriptor().getProperty(CheckedGroupsConfig.GROUPS));
+		ConfigPendingEntries pendingGroups = new ConfigPendingEntries(groups, index, any -> {
+			// Nothing is displayed.
+		});
+		CheckedGroup group = TypedConfiguration.newConfigItem(CheckedGroup.class);
+		group.setName("group");
+		PendingEntry pendingGroup = pendingGroups.start(group);
+
+		ConfigCollectionValue items =
+			new ConfigCollectionValue(group, group.descriptor().getProperty(CheckedGroup.ITEMS));
+		ConfigPendingEntries pendingItems = new ConfigPendingEntries(items, index, any -> {
+			// Nothing is displayed.
+		});
+		CheckedItem item = TypedConfiguration.newConfigItem(CheckedItem.class);
+		item.setName("item");
+		PendingEntry pendingItem = pendingItems.start(item);
+
+		index.registerPending(pendingGroup);
+		index.registerPending(pendingItem);
+
+		assertEquals("The item lacking its label refuses the group.",
+			I18NConstants.ERROR_ENTRY_HAS_ERRORS, pendingGroups.confirm(pendingGroup));
+		assertTrue("The group must stay pending while an item inside it is.", config.getGroups().isEmpty());
+		assertEquals(Arrays.asList(pendingGroup), pendingGroups.entries());
+		assertEquals(Arrays.asList(pendingItem), pendingItems.entries());
+		assertTrue(group.getItems().isEmpty());
+
+		item.setLabel("label");
+		assertNull(pendingGroups.confirm(pendingGroup));
+		assertEquals(Arrays.asList(group), config.getGroups());
+		assertEquals("The item pending inside the group is confirmed with it.", Arrays.asList(item),
+			group.getItems());
+		assertTrue(pendingItems.entries().isEmpty());
+	}
+
+	/**
+	 * A collection of {@link CheckedItem}s with one pending entry whose fields are registered in an
+	 * index, as the editor renders it.
+	 */
+	private static final class CheckedFixture {
+
+		final CheckedConfig _config = TypedConfiguration.newConfigItem(CheckedConfig.class);
+
+		final ConfigFieldIndex _index = new ConfigFieldIndex();
+
+		final ConfigCollectionValue _value =
+			new ConfigCollectionValue(_config, _config.descriptor().getProperty(CheckedConfig.ITEMS));
+
+		final ConfigPendingEntries _pending = new ConfigPendingEntries(_value, _index, any -> {
+			// Nothing is displayed.
+		});
+
+		ConfigFieldModel _keyField;
+
+		ConfigFieldModel _label;
+
+		ConfigFieldModel _count;
+
+		/** Starts an entry with the given key and registers its fields. */
+		PendingEntry start(String name) {
+			CheckedItem entry = TypedConfiguration.newConfigItem(CheckedItem.class);
+			if (name != null) {
+				entry.setName(name);
+			}
+			PendingEntry pending = _pending.start(entry);
+			_keyField = register(entry, CheckedItem.NAME);
+			pending.setKeyFieldModel(_keyField);
+			_label = register(entry, CheckedItem.LABEL);
+			_count = register(entry, CheckedItem.COUNT);
+			_index.registerPending(pending);
+			return pending;
+		}
+
+		private ConfigFieldModel register(ConfigurationItem item, String propertyName) {
+			PropertyDescriptor property = item.descriptor().getProperty(propertyName);
+			ConfigFieldModel model = new ConfigFieldModel(item, property);
+			_index.register(item, property, model);
+			return model;
+		}
 	}
 
 	private PropertyDescriptor keyProperty(PendingEntry pending) {

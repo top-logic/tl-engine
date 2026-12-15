@@ -266,6 +266,8 @@ Elements and commands name channels in their configuration; a channel reference 
 - **`inputs="a as x, b"`** on a command or an action of a chain - the channels whose values are *named arguments*, which the scripts of the chain use as variables (`$x`, `$b`) without declaring them; the first input of a command is its main argument, the value its rules deciding over a single value (`<null-input-disabled/>`, …) decide over, while its script rules see all arguments: `<generic-command inputs="model">`. See [named arguments](doc:view-layer/commands#a-command-is-a-chain-of-actions-over-named-arguments).
 - **`value="ch"`** - a channel bound to an input control in both directions, as with `<value-input value="search"/>`.
 
+An element of your own takes the same properties, see [reusable view elements](doc:view-layer/reusable-elements#the-configuration).
+
 Several elements sharing one channel is all a master-detail needs. A table and a form share the selected flow node:
 
 ```xml

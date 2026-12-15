@@ -51,9 +51,9 @@ How tests are placed and run is described in [testing](doc:ai/testing).
 
 ## Code
 
-- **No hand-written POJO DTOs** - data transfer objects are msgbuf `.proto` messages (see [msgbuf](doc:engine/msgbuf) and the `create-dto` skill), and JSON is read and written with msgbuf's `JsonWriter` / `JsonReader`, not with Jackson's `ObjectMapper`.
+- **No hand-written POJO DTOs** - data transfer objects are msgbuf `.proto` messages (see [defining messages](doc:engine/msgbuf#defining-messages)), and JSON is read and written with msgbuf's `JsonWriter` / `JsonReader`, not with Jackson's `ObjectMapper`.
 - **No `@author` tags** in JavaDoc; the history is in git.
-- **Configuration property constants** carry an `@see` pointing to their getter (see the `toplogic-service` skill).
+- **Configuration property constants** carry an `@see` pointing to their getter (see [services](doc:services#the-configuration-interface)).
 - **Service start-up errors** are `RuntimeException`s; `ConfigurationError` only for errors a user acts on.
 - **All LLM providers stream** - there are no blocking request/response calls.
 - **Services** are TopLogic `ConfiguredManagedClass` singletons with a `Module`: `LLMProviderService`, `AgentRuntimeService`, `ToolRegistryService`, `McpServerRegistry`, `AiToolAccessService`, ...

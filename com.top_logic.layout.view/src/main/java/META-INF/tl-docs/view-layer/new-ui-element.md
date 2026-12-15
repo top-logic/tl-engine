@@ -450,6 +450,8 @@ my.app.module/
 
 ## See also
 
+- [Reusable view elements](doc:view-layer/reusable-elements) — designing the configuration, the
+  connection to other elements and the look so that other screens can use the element
 - [Basics](doc:view-layer/basics) — when a new component is justified at all, and how to
   compose existing ones
 - [Client and server](doc:view-layer/client-server-protocol) — how state patches and commands

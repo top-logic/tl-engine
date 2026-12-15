@@ -28,7 +28,7 @@ function stopTracks(stream: MediaStream | null) {
  *
  * <p>The button is a toggle in the danger tone: pressed while recording, with the stop icon and the
  * tooltip saying stop; its name stays "record", as the name of a toggle does. While the recording is
- * uploaded, it is busy and disabled. A device error and the error of the server are announced in the
+ * uploaded, it is busy: it ignores presses but keeps the focus. A device error and the error of the server are announced in the
  * status line.</p>
  *
  * <p>Unmounted while recording, the recorder stops without uploading and releases the microphone.</p>
@@ -143,8 +143,7 @@ const TLAudioRecorder: React.FC<TLCellProps> = ({ controlId }) => {
         appearance="secondary"
         danger
         checked={recording}
-        disabled={uploading}
-        aria-busy={uploading ? true : undefined}
+        busy={uploading}
         onClick={handleToggle}
       />
       {localError && (

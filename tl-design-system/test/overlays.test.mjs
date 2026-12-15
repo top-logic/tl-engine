@@ -72,9 +72,10 @@ test('tl-dialog__surface: Overlay-Fläche mit Rahmen, Schatten dialog, Ecke md; 
   assert.match(m, /border-radius:\s*0/);
 });
 
-test('tl-dialog: Kopf zum Ziehen, Fuß rechtsbündig und leer verborgen, acht Griffe', () => {
-  assert.match(decl('dialog', '.tl-dialog__surface > .tl-titlebar'), /cursor:\s*grab/);
-  assert.match(decl('dialog', '.tl-dialog__surface[data-tl-state~="maximized"] > .tl-titlebar'), /cursor:\s*default/);
+test('tl-dialog: Kopf zum Ziehen nur an ziehbarer Fläche, Fuß rechtsbündig und leer verborgen, acht Griffe', () => {
+  // U8: der Kamera-Dialog lässt sich nicht ziehen — der Greif-Cursor hängt an ~="movable", nicht an jedem Kopf.
+  assert.doesNotMatch(decl('dialog', '.tl-dialog__surface > .tl-titlebar'), /cursor:/);
+  assert.match(decl('dialog', '.tl-dialog__surface[data-tl-state~="movable"] > .tl-titlebar'), /cursor:\s*grab/);
   assert.match(decl('button-bar', '.tl-button-bar'), /justify-content:\s*end/);
   for (const e of ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'])
     assert.match(decl('dialog', `.tl-dialog__resize[data-tl-edge="${e}"]`), /cursor:\s*[a-z]+-resize/, e);

@@ -533,7 +533,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        data-tl-state={fullscreen ? 'maximized' : undefined}
+        data-tl-state={fullscreen ? 'maximized' : 'movable'}
       >
         <div
           className="tl-titlebar"

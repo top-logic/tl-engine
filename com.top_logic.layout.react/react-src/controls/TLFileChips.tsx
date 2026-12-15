@@ -177,8 +177,7 @@ const TLFileChips: React.FC<TLCellProps> = ({ controlId }) => {
             display={compact ? 'icon-only' : 'icon-label'}
             small={compact}
             appearance={compact ? 'ghost' : 'secondary'}
-            disabled={uploading}
-            aria-busy={uploading ? true : undefined}
+            busy={uploading}
             onClick={handleAddClick}
           />
         </>

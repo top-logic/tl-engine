@@ -130,6 +130,13 @@ export interface ButtonPartProps extends PartAttributes {
   disabled?: boolean;
 
   /**
+   * Whether the button is busy with what it started, e.g. an upload: it cannot be pressed meanwhile,
+   * but keeps the focus, which a disabled button would lose to the page. Read as `aria-disabled` and
+   * `aria-busy`; a press is not passed to {@link onClick}.
+   */
+  busy?: boolean;
+
+  /**
    * The tab index of the button; `-1` keeps it out of the tab order, e.g. the remove button of a
    * chip in a field that offers removal by its own keys. Absent: the button is in the tab order.
    */
@@ -1344,11 +1351,12 @@ export function buttonLinkAttributes(props: ButtonPartProps): {
  * <li>inside a menu the role and roving tabindex of an entry ({@link menuItemProps}),
  *     `aria-current` for the active entry and `aria-checked` for a toggle (a checkbox entry, or a radio entry, {@link ButtonPartProps.radio});</li>
  * <li>the tooltip: the explicit one, else the label - always for a button showing its icon alone,
- *     otherwise only while the label is clipped.</li>
+ *     otherwise only while the label is clipped;</li>
+ * <li>`aria-disabled` and `aria-busy` for a {@link ButtonPartProps.busy busy} button.</li>
  * </ul>
  */
 export function buttonPartAttributes(props: ButtonPartProps): Record<string, string | number | boolean | undefined> {
-  const { label, image, display, appearance, active, checked, radio, tooltip, badge } = props;
+  const { label, image, display, appearance, active, checked, radio, tooltip, badge, busy } = props;
   const asMenuItem = appearance === 'menu-item';
   const iconOnly = display === 'icon-only';
   const result: Record<string, string | number | boolean | undefined> = {
@@ -1358,6 +1366,8 @@ export function buttonPartAttributes(props: ButtonPartProps): Record<string, str
     'aria-current': asMenuItem && active ? 'true' : undefined,
     'aria-checked': asMenuItem && checked !== undefined ? checked : undefined,
     'aria-label': image || iconOnly ? labelWithBadge(label, badge) : undefined,
+    // Only when busy: an absent key keeps the aria-disabled of a disabled link (buttonLinkAttributes).
+    ...(busy ? { 'aria-disabled': true, 'aria-busy': true } : {}),
   };
   const tooltipText = tooltip ?? label;
   if (tooltipText) {

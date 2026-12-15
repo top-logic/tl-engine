@@ -630,7 +630,7 @@ const PillButton = styled(Button)(({ theme }) => ({
 
 /** Draws the part `Button` with the customer's button. */
 const AcmeButton: React.FC<ButtonPartProps> = (props) => {
-  const { id, ref, label, image, display, appearance, danger, small, disabled, tabIndex, className,
+  const { id, ref, label, image, display, appearance, danger, small, disabled, busy, tabIndex, className,
     onClick, onMouseDown } = props;
   const link = props.href === undefined ? {} : { component: 'a' as const, ...buttonLinkAttributes(props) };
   return (
@@ -644,7 +644,8 @@ const AcmeButton: React.FC<ButtonPartProps> = (props) => {
       color={danger ? 'error' : 'primary'}
       startIcon={image && display !== 'label-only' ? <ThemeIcon encoded={image} className="tl-icon-sm" /> : undefined}
       className={className}
-      onClick={onClick}
+      // Busy (an upload running): not disabled, so it keeps the focus; the press is dropped.
+      onClick={busy ? undefined : onClick}
       onMouseDown={onMouseDown}
       {...link}
       {...buttonPartAttributes(props)}
@@ -665,7 +666,8 @@ The sketch draws only part of the contract. A replacement of a part draws it *ev
 a menu entry (appearance `menu-item`), as a toggle (`checked`), as an icon-only toolbar button —
 so a production adapter covers every prop of `ButtonPartProps`; `MuiButtonAdapter.tsx` is the
 complete mapping to start from. `buttonPartAttributes` gives the accessible name, the pressed,
-current or checked state, the role of a menu entry and the tooltip every implementation sets. A
+current or checked state, the role of a menu entry, the tooltip and the marks of a busy button every
+implementation sets. A
 control adapter reads the state of the control instead (`useTLState`, `useTLCommand`,
 `useTLFieldValue` for fields), see
 [Rendering the React UI with a customer's component library](doc:view-layer/customer-component-library#a-control-adapter).

@@ -25,8 +25,8 @@ interface UploadButtonState extends Partial<ButtonStateJson> {
  * <p>Instead of dispatching a server command, a click triggers a hidden
  * {@code <input type="file">} beside the button and POSTs the chosen files as repeated
  * {@code file} parts to the upload endpoint, where the server-side
- * {@code ReactUploadButtonControl} processes them. While the upload runs, the button is disabled
- * and marked busy.</p>
+ * {@code ReactUploadButtonControl} processes them. While the upload runs, the button is busy: it
+ * ignores presses but keeps the focus.</p>
  *
  * <p>A hidden button renders nothing.</p>
  */
@@ -92,9 +92,9 @@ const TLUploadButton: React.FC<TLCellProps> = ({ controlId }) => {
         appearance={appearance}
         danger={state.tone === 'danger'}
         small={state.size === 'small'}
-        disabled={disabled || uploading}
+        disabled={disabled}
+        busy={uploading}
         tooltip={state.tooltip}
-        aria-busy={uploading ? true : undefined}
         className={rootClassName(state, state.cssClasses)}
         onClick={handleClick}
       />

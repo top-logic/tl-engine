@@ -746,16 +746,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_REORDER_POSITION;
 
 	/**
-	 * @en No value
-	 */
-	public static ResKey VALUE_NONE;
-
-	/**
-	 * @en Inherited: {0}
-	 */
-	public static ResKey1 VALUE_INHERITED__VALUE;
-
-	/**
 	 * @en Reset to inherited value
 	 */
 	public static ResKey RESET_TO_INHERITED;

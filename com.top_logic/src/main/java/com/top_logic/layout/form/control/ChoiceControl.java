@@ -12,6 +12,8 @@ import java.util.Set;
 
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.Filter;
+import com.top_logic.basic.listener.EventType.Bubble;
+import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
@@ -23,6 +25,7 @@ import com.top_logic.layout.basic.XMLTag;
 import com.top_logic.layout.form.FormConstants;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
+import com.top_logic.layout.form.I18NConstants;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.model.SelectFieldUtils;
 import com.top_logic.layout.form.model.utility.OptionModel;
@@ -34,6 +37,12 @@ import com.top_logic.util.css.CssUtil;
 
 /**
  * {@link Control} displaying a {@link SelectField} as collection of radio buttons or checkboxes.
+ * 
+ * <p>
+ * The radio buttons of a non-mandatory field start with an option for no value. It is selected while
+ * the field is empty, and choosing it clears the field. If the field has a
+ * {@link FormField#getPlaceholder() placeholder}, the option is labelled with this inherited value.
+ * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -94,73 +103,134 @@ public class ChoiceControl extends AbstractSelectControl implements OptionModelL
 		out.endBeginTag();
 
 		Set<?> selection = field.getSelectionSet();
-		List<?> options = getOptionsListSorted(field);
-		int optionsCnt = options.size();
-		for (int optionIndex = 0; optionIndex < optionsCnt; optionIndex++) {
-			Object option = options.get(optionIndex);
-			String optionName = "o" + optionIndex;
-			String widgetID = getID() + "-" + optionName;
+		int position = 0;
+		if (offersNoValue(field)) {
+			writeNoValueOption(context, out, field, selection, position++);
+		}
 
-			LabelProvider labelProvider = field.getOptionLabelProvider();
-			ThemeImage image = getIcon(labelProvider, option);
-			String cssClass = getCssClass(labelProvider, option);
-			if (labelProvider instanceof ResourceProvider) {
-				ResourceProvider resourceProvider = (ResourceProvider) labelProvider;
-				image = resourceProvider.getImage(option, null);
-				cssClass = resourceProvider.getCssClass(option);
-			} else {
-				cssClass = null;
-			}
-
-			out.beginBeginTag(DIV);
-			CssUtil.writeCombinedCssClasses(out, CSS_CLASS_OPTION, cssClass);
-			out.endBeginTag();
-			{
-				if (labelsLeft) {
-					writeIcon(context, out, image);
-					writeLabelSpan(context, out, field, option, widgetID);
-				}
-
-				out.beginBeginTag(INPUT);
-				out.writeAttribute(ID_ATTR, widgetID);
-				out.writeAttribute(TYPE_ATTR, field.isMultiple() ? CHECKBOX_TYPE_VALUE : RADIO_TYPE_VALUE);
-
-				if (field.isMultiple()) {
-					out.writeAttribute(CLASS_ATTR, FormConstants.IS_CHECKBOX_CSS_CLASS);
-				} else {
-				    out.writeAttribute(CLASS_ATTR, FormConstants.IS_RADIO_CSS_CLASS);
-				}
-
-				// Make checkboxes of the same choice group exclusively
-				// selectable by assigning them the same name.
-				writeQualifiedNameAttribute(out);
-
-				out.writeAttribute(VALUE_ATTR, field.getOptionID(option));
-				writeOnClick(out, FormConstants.CHOICE_CONTROL_CLASS, this, null);
-				if (selection.contains(option)) {
-					out.writeAttribute(CHECKED_ATTR, CHECKED_CHECKED_VALUE);
-				}
-				if (field.isDisabled() || this.isFixed(field, option)) {
-					out.writeAttribute(DISABLED_ATTR, DISABLED_DISABLED_VALUE);
-				}
-				if (hasTabIndex()) {
-					out.writeAttribute(TABINDEX_ATTR, getTabIndex() + optionIndex);
-				}
-				out.endEmptyTag();
-
-				if (! labelsLeft) {
-                    if (indent) {
-						writeIcon(context, out, image);
-						writeLabelSpan(context, out, field, option, widgetID);
-                    } else {
-						writeIcon(context, out, image);
-						writeLabel(context, out, field, option, widgetID);
-                    }
-				}
-			}
-			out.endTag(DIV);
+		int optionIndex = 0;
+		LabelProvider labelProvider = field.getOptionLabelProvider();
+		for (Object option : getOptionsListSorted(field)) {
+			writeOption(context, out, field, option, "o" + optionIndex++, position++,
+				field.getOptionLabel(option), getTooltip(labelProvider, option),
+				getIcon(labelProvider, option), getCssClass(labelProvider, option),
+				selection.contains(option), isFixed(field, option));
 		}
 		out.endTag(DIV);
+	}
+
+	/**
+	 * Whether the empty selection is offered as an option of its own.
+	 */
+	private static boolean offersNoValue(SelectField field) {
+		return !field.isMultiple() && !field.isMandatory();
+	}
+
+	/**
+	 * Writes the option that clears the {@link SelectField}.
+	 */
+	private void writeNoValueOption(DisplayContext context, TagWriter out, SelectField field, Set<?> selection,
+			int position) throws IOException {
+		String label = getNoValueLabel(context, field);
+
+		// A fixed option must not be deselected.
+		boolean fixed = selection.stream().anyMatch(option -> isFixed(field, option));
+
+		writeOption(context, out, field, SelectField.NO_OPTION, "none", position, label, label, ThemeImage.none(),
+			null, selection.isEmpty(), fixed);
+	}
+
+	/**
+	 * The label of the option for no value.
+	 *
+	 * <p>
+	 * If the field has a {@link FormField#getPlaceholder() placeholder}, this is the value that is
+	 * in effect while the field itself has no value.
+	 * </p>
+	 */
+	private static String getNoValueLabel(DisplayContext context, SelectField field) throws IOException {
+		Object placeholder = field.getPlaceholder();
+		if (Utils.isEmpty(placeholder)) {
+			return context.getResources().getString(I18NConstants.VALUE_NONE);
+		}
+		StringBuilder inherited = new StringBuilder();
+		SelectFieldUtils.writeSelectionAsTextEditable(inherited, field, SelectFieldUtils.toList(placeholder));
+		return context.getResources().getString(I18NConstants.VALUE_INHERITED__VALUE.fill(inherited.toString()));
+	}
+
+	/**
+	 * Writes a single radio button or checkbox with its label.
+	 *
+	 * @param optionName
+	 *        Identifier of the option that is unique within this control.
+	 * @param position
+	 *        Index of the option in the display.
+	 * @param tooltip
+	 *        The tooltip of the label, <code>null</code> for no tooltip.
+	 */
+	private void writeOption(DisplayContext context, TagWriter out, SelectField field, Object option,
+			String optionName, int position, String label, String tooltip, ThemeImage image, String cssClass,
+			boolean selected, boolean fixed) throws IOException {
+		String widgetID = getID() + "-" + optionName;
+		boolean disabled = fixed || field.isDisabled();
+
+		out.beginBeginTag(DIV);
+		CssUtil.writeCombinedCssClasses(out, CSS_CLASS_OPTION, cssClass);
+		out.endBeginTag();
+		{
+			if (labelsLeft) {
+				writeIcon(context, out, image);
+				writeLabelSpan(context, out, label, tooltip, disabled, widgetID);
+			}
+
+			out.beginBeginTag(INPUT);
+			out.writeAttribute(ID_ATTR, widgetID);
+			out.writeAttribute(TYPE_ATTR, field.isMultiple() ? CHECKBOX_TYPE_VALUE : RADIO_TYPE_VALUE);
+
+			if (field.isMultiple()) {
+				out.writeAttribute(CLASS_ATTR, FormConstants.IS_CHECKBOX_CSS_CLASS);
+			} else {
+				out.writeAttribute(CLASS_ATTR, FormConstants.IS_RADIO_CSS_CLASS);
+			}
+
+			// Make checkboxes of the same choice group exclusively
+			// selectable by assigning them the same name.
+			writeQualifiedNameAttribute(out);
+
+			out.writeAttribute(VALUE_ATTR, field.getOptionID(option));
+			writeOnClick(out, FormConstants.CHOICE_CONTROL_CLASS, this, null);
+			if (selected) {
+				out.writeAttribute(CHECKED_ATTR, CHECKED_CHECKED_VALUE);
+			}
+			if (disabled) {
+				out.writeAttribute(DISABLED_ATTR, DISABLED_DISABLED_VALUE);
+			}
+			if (hasTabIndex()) {
+				out.writeAttribute(TABINDEX_ATTR, getTabIndex() + position);
+			}
+			out.endEmptyTag();
+
+			if (!labelsLeft) {
+				writeIcon(context, out, image);
+				if (indent) {
+					writeLabelSpan(context, out, label, tooltip, disabled, widgetID);
+				} else {
+					writeLabel(context, out, label, tooltip, disabled, widgetID);
+				}
+			}
+		}
+		out.endTag(DIV);
+	}
+
+	/**
+	 * The tooltip for the given option, <code>null</code> for no tooltip.
+	 */
+	private static String getTooltip(LabelProvider labelProvider, Object option) {
+		if (labelProvider instanceof ResourceProvider resourceProvider) {
+			String tooltip = resourceProvider.getTooltip(option);
+			return StringServices.isEmpty(tooltip) ? labelProvider.getLabel(option) : tooltip;
+		}
+		return null;
 	}
 
 	/** The CSS class for the given option, or null. */
@@ -293,38 +363,31 @@ public class ChoiceControl extends AbstractSelectControl implements OptionModelL
 		icon.endTag(context, out);
 	}
 
-	private void writeLabelSpan(DisplayContext context, TagWriter out, SelectField field, Object option, String widgetID)
-			throws IOException {
+	private void writeLabelSpan(DisplayContext context, TagWriter out, String label, String tooltip, boolean disabled,
+			String widgetID) throws IOException {
 		String cssClassLabelPosition = labelsLeft ? "cChoice-labelLeft" : "cChoice-labelRight";
 		out.beginBeginTag(SPAN);
 		out.writeAttribute(CLASS_ATTR, cssClassLabelPosition);
 		out.endBeginTag();
 		{
-			writeLabel(context, out, field, option, widgetID);
+			writeLabel(context, out, label, tooltip, disabled, widgetID);
 		}
 		out.endTag(SPAN);
 	}
 
-	private void writeLabel(DisplayContext context, TagWriter out, SelectField field, Object option, String widgetID)
-			throws IOException {
+	private static void writeLabel(DisplayContext context, TagWriter out, String label, String tooltip,
+			boolean disabled, String widgetID) throws IOException {
 		out.beginBeginTag(LABEL);
 		out.writeAttribute(FOR_ATTR, widgetID);
-		LabelProvider theProvider = field.getOptionLabelProvider();
-		if (theProvider instanceof ResourceProvider) {
-			String theTool = ((ResourceProvider) theProvider).getTooltip(option);
-			if (StringServices.isEmpty(theTool)) {
-				theTool = field.getOptionLabel(option);
-			}
-			if (!StringServices.isEmpty(theTool)) {
-				OverlibTooltipFragmentGenerator.INSTANCE.writeTooltipAttributes(context, out, theTool);
-			}
+		if (!StringServices.isEmpty(tooltip)) {
+			OverlibTooltipFragmentGenerator.INSTANCE.writeTooltipAttributes(context, out, tooltip);
 		}
-		if (this.isFixed(field, option) || field.isDisabled()) {
+		if (disabled) {
 			out.writeAttribute(CLASS_ATTR, "disabled");
 		}
 		out.endBeginTag();
 		{
-			out.writeText(field.getOptionLabel(option));
+			out.writeText(label);
 		}
 		out.endTag(LABEL);
 	}
@@ -332,6 +395,12 @@ public class ChoiceControl extends AbstractSelectControl implements OptionModelL
 	@Override
 	protected void internalHandleValueChanged(FormField field, Object oldValue, Object newValue) {
 		requestRepaint();
+	}
+
+	@Override
+	public Bubble handleMandatoryChanged(FormField sender, Boolean oldValue, Boolean newValue) {
+		// The option for no value is only offered for a non-mandatory field.
+		return repaintOnEvent(sender);
 	}
 
 	@Override

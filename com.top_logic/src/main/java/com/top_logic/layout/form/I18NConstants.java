@@ -338,6 +338,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey SELECT_ARROW_RIGHT;
 	public static ResKey SELECT_ARROW_DOUBLE_RIGHT;
 
+	/**
+	 * @en No value
+	 */
+	public static ResKey VALUE_NONE;
+
+	/**
+	 * @en Inherited: {0}
+	 */
+	public static ResKey1 VALUE_INHERITED__VALUE;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

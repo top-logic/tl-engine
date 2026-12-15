@@ -33,6 +33,9 @@
 						columnWidth="200px"
 					/>
 					<columns>
+						<column name="_select"
+							visibility="excluded"
+						/>
 						<column name="subject"
 							columnWidth="350px"
 							visibility="mandatory"

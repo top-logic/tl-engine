@@ -8,8 +8,8 @@ package com.top_logic.ai.core.security;
 import com.top_logic.ai.tool.api.ToolGroups;
 
 /*
- * Deliberately free of resources: the sentence an administrator reads is assembled in the view
- * (com.top_logic.ai.classic.security.layout.ToolAccessLabels), so that a test can assert the decision
+ * Deliberately free of resources: the sentence an administrator reads is assembled by the report
+ * (com.top_logic.ai.core.security.report.ToolAccessLabels), so that a test can assert the decision
  * and its provenance as data rather than by matching translated prose.
  */
 

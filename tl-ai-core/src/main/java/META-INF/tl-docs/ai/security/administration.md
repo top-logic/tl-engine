@@ -119,7 +119,7 @@ The `<grants>` / `<denies>` and `<tools>` wrappers come from the typed-configura
 | `<background-allowlist>` and administrators | Applies to them too - its reason is the missing approval prompt, not the principal's authority |
 | `<background-allowlist>` and subagents | Applies to a detached one, not to a synchronous delegation, which completes inside the attended parent turn |
 | `<background-allowlist>` and MCP / A2A | Does not apply: a client's run carries the `CredentialScope` of its credential - the tool groups of its access token or OAuth grant, or none for an API key or external bearer, leaving the roles as the bound ([what a client may do](doc:ai/security/mcp-endpoint#what-a-client-may-do-the-tool-groups-of-its-credential)) |
-| `<tool-groups>` entry with `label`, `description` | How the group is shown in the policy editor and to a person choosing what a connected application may use; without a label, the technical name. `tl-ai-core` ships an entry for every group of `ToolGroups`; an entry of the same name in the application overrides single properties |
+| `<tool-groups>` entry with `label`, `description` | How the group is shown in the administration and to a person choosing what a connected application may use; without a label, the technical name. `tl-ai-core` ships an entry for every group of `ToolGroups`; an entry of the same name in the application overrides single properties |
 | `preselected="true"` | The group is checked in advance when a person creates an access token or allows an OAuth sign-in (`model.read`, `data.read` as shipped); grants nothing by itself |
 
 Design decisions worth knowing:
@@ -127,13 +127,13 @@ Design decisions worth knowing:
 - **The default baseline lives in Java** (`RoleToolAccess.DEFAULT_BASELINE`), not as a `<baseline>` element in `tl-ai-core.conf.config.xml`. A keyless configuration list composes *additively* across configuration files, so a shipped element would be unioned with an application's own rather than replaced by it. Resolving it in Java keeps "writing `<baseline>` replaces the default" exactly true; `<baseline>` is therefore a nullable *item* with three states rather than a list, the same shape `<background-allowlist>` has.
 - **The group constants live in `tl-ai-tool-api`** (`ToolGroups`), not next to the policy: a tool declares its group on `@ToolMethod`, so the legal values must be nameable from every module that can define a tool.
 - **A tool has three names** - the bare `Tool.name()` the model calls, the configured `{factory}.{tool}` name an administrator writes, and the provider-safe `factory__tool` form the registry keys it by. A `<grant tools="...">` entry matches any of them.
-- **The policy is static application configuration**, loaded at startup, like the engine's `<security-config>`. The *Policy* tab of the agent security view writes it into the application's `autoconf` and the service applies it after a restart ([the policy editor](doc:ai/security/tool-access-editor)).
+- **The policy is static application configuration**, loaded at startup, like the engine's `<security-config>`. An administrator edits it in the running application as the configuration of the service; saving writes it into the application's `autoconf`, and the service applies it after a restart ([the administration of the policy](doc:ai/security/tool-access-editor)). `AiToolAccessService` refuses to have a policy saved that it could not start with (`ServiceConfigurationCheck`), whichever editor saves it.
 
 At boot the service logs what it read, e.g. `Agent tool access: roles=2 baseline=default[model.read, data.read] backgroundAllowlist=3`, and warns about roles that reach nobody ([how the two layers combine](doc:ai/security/data-authorization#how-the-two-layers-combine)).
 
 ## Defaults for a new tool
 
-1. The tool's author sets `group` on `@ToolMethod`. If they forget, the tool is ungrouped, denied to everyone, and listed as *NO GROUP* in the tool catalog of the agent security view.
+1. The tool's author sets `group` on `@ToolMethod`. If they forget, the tool is ungrouped, denied to everyone, and listed first in the [tool catalog](doc:ai/security/tool-access-editor#tool-catalog) of the administration, as *NO GROUP*.
 2. No existing grant reaches a group it does not name, so a tool in a new group needs an administrator to add that group deliberately - a privileged one above all.
 3. If the group is an ordinary one, roles already granted that group get the tool. This is the trade-off that makes groups worth having: adding `getInvoiceById` to `data.read` grants it to everyone with `data.read`, and the compensating control is L2 - the tool still cannot return an object the user may not read.
 4. MCP tools arrive at runtime and cannot be annotated. They are ungrouped and denied until granted through `<tool-groups>` - tool by tool, or all tools of a server with `servers`, ideally into `egress`.

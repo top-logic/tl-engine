@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The skills stored in the application (tl.ai.core:Skill), with the form of the selected one. The
+	skills configured in the XML files of the application are not listed.
+	
+	The table selects several rows: Delete works on all of them (channel "selection"), the form shows
+	the selected skill while it is a single one (channel "selectedSkill"; leaving the form on a narrow
+	screen writes it back to the selection). The form takes its fields from the <form-view> of the
+	type, skill-form.view.xml, as the create dialog does.
+	
+	The two commands exchanging the skills with the file skills.objects.xml in the source tree are
+	offered during development only. A reset deletes and creates the skills of the file anew, so it
+	clears the selection before, which asks for unsaved changes of the form.
+	
+	A same-path overlay addresses the master-detail "main", the panels "list-panel" and "detail-panel",
+	the table "table" and the form "form" by their ids, and the commands of the list panel by their
+	names.
+-->
+<view help="admin/ai-skills">
+	<channels>
+		<channel name="selection"
+			type="tl.ai.core:Skill"
+		/>
+		<derived-channel name="selectedSkill"
+			expr="if($selection.size() == 1, $selection.singleElement(), null)"
+			inputs="selection"
+			reverse="$value"
+			type="tl.ai.core:Skill"
+		/>
+	</channels>
+	<adaptive-detail id="main"
+		selection="selectedSkill"
+	>
+		<home-label>
+			<en>Skills</en>
+			<de>Skills</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="50"
+		>
+			<panel id="list-panel">
+				<title>
+					<en>Skills</en>
+					<de>Skills</de>
+				</title>
+				<commands>
+					<generic-command name="new-skill"
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New</en>
+							<de>Neu</de>
+						</label>
+						<create-transient
+							include-specializations="true"
+							type="tl.ai.core:Skill"
+						>
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="tl-ai-core/admin/create-skill.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="selection"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+					<generic-command name="delete-skills"
+						clique="more"
+						image="css:bi bi-trash"
+						inputs="selection as skills"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm>
+							<expr><![CDATA[if($skills.size() == 1,
+	#('Delete skill {0}?'@en, 'Skill {0} löschen?'@de).fill($skills.singleElement().get(`tl.ai.core:Skill#name`)),
+	#('Delete {0} skills: {1}?'@en, '{0} Skills löschen: {1}?'@de).fill($skills.size(), $skills.map(x -> $x.get(`tl.ai.core:Skill#name`)).sort().join(', ')))]]></expr>
+						</confirm>
+						<delete-object/>
+						<write-channel name="selection"
+							clear="true"
+						/>
+					</generic-command>
+					<generic-command name="export-to-development"
+						clique="more"
+						image="css:bi bi-terminal"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Apply to development environment</en>
+							<de>In Entwicklungsumgebung übernehmen</de>
+						</label>
+						<action class="com.top_logic.ai.core.agent.ExportToDataFolderAction"
+							file-name="skills.objects.xml"
+							type="tl.ai.core:Skill"
+						/>
+					</generic-command>
+					<generic-command name="import-from-development"
+						clique="more"
+						image="css:bi bi-arrow-counterclockwise"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Reset from development environment</en>
+							<de>Aus Entwicklungsumgebung zurücksetzen</de>
+						</label>
+						<confirm expr="#('Reset all skills to the values committed in skills.objects.xml? Any runtime edits to existing skills will be discarded.'@en, 'Alle Skills auf die in skills.objects.xml festgehaltenen Werte zurücksetzen? Zur Laufzeit vorgenommene Änderungen an bestehenden Skills gehen verloren.'@de)"/>
+						<write-channel name="selection"
+							clear="true"
+						/>
+						<action class="com.top_logic.ai.core.agent.ImportFromDataFolderAction"
+							file-name="skills.objects.xml"
+						/>
+					</generic-command>
+				</commands>
+				<table id="table"
+					filter-bar="true"
+					observed-types="tl.ai.core:Skill"
+					personalization-key="admin-ai-skills"
+					selection="selection"
+					selection-mode="multi"
+					types="tl.ai.core:Skill"
+				>
+					<columns>
+						<column
+							attribute="name"
+							sort="ASC"
+							width="220"
+						/>
+						<column
+							attribute="description"
+							width="420"
+						/>
+						<column
+							attribute="content"
+							visible="false"
+							width="360"
+						/>
+						<column
+							attribute="tools"
+							visible="false"
+							width="260"
+						/>
+					</columns>
+					<rows>all(`tl.ai.core:Skill`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail size="50">
+			<panel id="detail-panel">
+				<title>
+					<en>Skill</en>
+					<de>Skill</de>
+				</title>
+				<form id="form"
+					input="selectedSkill"
+					with-inset="true"
+				>
+					<type-fields/>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

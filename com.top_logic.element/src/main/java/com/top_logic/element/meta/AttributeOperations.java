@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -63,6 +64,7 @@ import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.search.CompiledQuery;
 import com.top_logic.knowledge.search.Expression;
+import com.top_logic.knowledge.search.ExpressionFactory;
 import com.top_logic.knowledge.search.InstancesQueryBuilder;
 import com.top_logic.knowledge.search.MonomorphicQueryBuilder;
 import com.top_logic.knowledge.search.SetExpression;
@@ -125,6 +127,7 @@ import com.top_logic.model.annotate.ui.ReferencePresentation;
 import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.cache.TLModelCacheService;
 import com.top_logic.model.export.EmptyPreloadContribution;
+import com.top_logic.model.export.PreloadContext;
 import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.TLModelUtil;
@@ -616,6 +619,80 @@ public class AttributeOperations {
 		if (value == null) {
 			throw new IllegalArgumentException("No value given for '" + attributeName + "' of '" + type + "'.");
 		}
+		return search(type, attributeName, expectedType,
+			stored -> stored.compare(ExpressionFactory::eqBinary, value),
+			value::equals);
+	}
+
+	/**
+	 * The instances of the given type and its subtypes whose date attribute of the given name has a
+	 * value in the given time range, found by a query of the {@link KnowledgeBase} instead of
+	 * reading all instances.
+	 *
+	 * <p>
+	 * The values are compared in the storage of the attribute, and only committed objects are found,
+	 * as in {@link #instancesWithValue(TLClass, String, Object, Class)}.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the objects to find.
+	 * @param attributeName
+	 *        The name of a date attribute of the type, stored in a column or as flex attribute of the
+	 *        objects.
+	 * @param from
+	 *        The start of the range (inclusive), {@code null} for a range without start.
+	 * @param to
+	 *        The end of the range (exclusive), {@code null} for a range without end.
+	 * @param expectedType
+	 *        The Java type of the results.
+	 * @return The objects whose attribute has a value in the range. Without both limits, all
+	 *         instances, also those without a value.
+	 */
+	public static <T extends TLObject> List<T> instancesInRange(TLClass type, String attributeName, Date from, Date to,
+			Class<T> expectedType) {
+		if (from == null && to == null) {
+			return allInstances(type, expectedType);
+		}
+		return search(type, attributeName, expectedType,
+			stored -> {
+				if (to == null) {
+					return stored.compare(ExpressionFactory::ge, from);
+				}
+				Expression beforeEnd = stored.compare(ExpressionFactory::lt, to);
+				return from == null ? beforeEnd : and(stored.compare(ExpressionFactory::ge, from), beforeEnd);
+			},
+			candidate -> candidate instanceof Date date && (from == null || !date.before(from))
+				&& (to == null || date.before(to)));
+	}
+
+	/**
+	 * The stored value of an attribute in a query.
+	 *
+	 * @see AttributeOperations#search(TLClass, String, Class, Function, Predicate)
+	 */
+	private interface StoredValue {
+
+		/**
+		 * Compares the stored value with a given one.
+		 *
+		 * @param operation
+		 *        The operation, with the stored value as its first operand.
+		 * @param value
+		 *        The value of the attribute to compare with, as the application sees it.
+		 */
+		Expression compare(BinaryOperator<Expression> operation, Object value);
+	}
+
+	/**
+	 * The committed instances of the given type whose stored primitive attribute matches a condition.
+	 *
+	 * @param condition
+	 *        Builds the condition of the query on the stored value of the attribute.
+	 * @param test
+	 *        The same condition on the value of the attribute, applied to the objects the query finds.
+	 */
+	private static <T extends TLObject> List<T> search(TLClass type, String attributeName, Class<T> expectedType,
+			Function<StoredValue, Expression> condition, Predicate<Object> test) {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		MORepository repository = kb.getMORepository();
 		List<T> result = new ArrayList<>();
@@ -633,15 +710,28 @@ public class AttributeOperations {
 				throw new IllegalArgumentException(
 					"Not a primitive attribute stored with its object: '" + attributeName + "' of '" + type + "'.");
 			}
-			Object storageValue = primitive.getStorageMapping().getStorageObject(value);
 			String storageAttribute = storage.getStorageAttribute();
 			MOAttribute column = table.getAttributeOrNull(storageAttribute);
-			Expression stored = column != null ? attribute(column)
-				: flex(MOPrimitive.getPrimitive(storageValue.getClass()), storageAttribute);
-			SetExpression query = filter(tableQuery(table, tableEntry.getValue()), eqBinary(stored, literal(storageValue)));
-			for (T candidate : kb.search(queryResolved(query, expectedType))) {
-				if (value.equals(candidate.tValueByName(attributeName))) {
-					result.add(candidate);
+			StoredValue stored = (operation, value) -> {
+				Object storageValue = primitive.getStorageMapping().getStorageObject(value);
+				if (column != null) {
+					return operation.apply(attribute(column), literal(storageValue));
+				}
+				// A flex attribute stores a date as number.
+				Object flexValue = storageValue instanceof Date date ? Long.valueOf(date.getTime()) : storageValue;
+				return operation.apply(
+					flex(MOPrimitive.getPrimitive(flexValue.getClass()), storageAttribute), literal(flexValue));
+			};
+			SetExpression query =
+				filter(tableQuery(table, tableEntry.getValue()), condition.apply(stored));
+			List<T> candidates = kb.search(queryResolved(query, expectedType));
+			try (PreloadContext context = new PreloadContext()) {
+				// A flex attribute is not loaded with the row of its object.
+				MetaElementUtil.preloadAttribute(context, candidates, attribute);
+				for (T candidate : candidates) {
+					if (test.test(candidate.tValueByName(attributeName))) {
+						result.add(candidate);
+					}
 				}
 			}
 		}

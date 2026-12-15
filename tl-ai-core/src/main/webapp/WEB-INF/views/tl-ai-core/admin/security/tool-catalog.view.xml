@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The tool catalog: every registered tool, and every tool only the clients of an endpoint use, with its
+	capability group, where that group comes from, and the roles reaching the tool, as the SAVED policy says (aiToolAccessCatalog()). The tools without a
+	capability group come first and stand out: they are denied to everyone until somebody classifies
+	them.
+	
+	The channels "state" and "reload" are those of security.view.xml; a change of one of them computes the
+	rows again.
+-->
+<view>
+	<channels>
+		<channel name="state"/>
+		<channel name="reload"/>
+	</channels>
+	<table id="tool-catalog"
+		filter-bar="true"
+		fixed-columns="1"
+		inputs="state, reload"
+		personalization-key="admin-ai-tool-catalog"
+		row-role="if(aiToolAccessToolUnclassified($row), 'error', null)"
+		rows="aiToolAccessCatalog()"
+	>
+		<columns>
+			<computed-column name="tool"
+				type="tl.core:String"
+				width="270"
+			>
+				<label>
+					<en>Tool</en>
+					<de>Tool</de>
+					<tooltip>
+						<en>The name the policy knows the tool by, and the name a denial prints in the log.</en>
+						<de>Der Name, unter dem die Richtlinie das Tool kennt, und der Name, den eine Ablehnung im Protokoll nennt.</de>
+					</tooltip>
+				</label>
+				<value>aiToolAccessToolName($row)</value>
+			</computed-column>
+			<computed-column name="description"
+				type="tl.core:String"
+				width="230"
+			>
+				<label>
+					<en>Description</en>
+					<de>Beschreibung</de>
+					<tooltip>
+						<en>What the tool does, in one sentence. For tools of a connected server or of the running application, the text written for the language model is shown.</en>
+						<de>Was das Tool tut, in einem Satz. Bei Tools aus verbundenen Servern oder aus der Anwendung steht der englische Text für das Sprachmodell.</de>
+					</tooltip>
+				</label>
+				<value>aiToolAccessToolDescription($row)</value>
+			</computed-column>
+			<computed-column name="group"
+				type="tl.core:String"
+				width="250"
+			>
+				<label>
+					<en>Group</en>
+					<de>Gruppe</de>
+					<tooltip>
+						<en>The capability group is the unit a role is granted. A tool without a group is denied to everyone.</en>
+						<de>Die Tool-Gruppe ist die Einheit, die eine Rolle gewährt bekommt. Ein Tool ohne Gruppe ist für alle gesperrt.</de>
+					</tooltip>
+				</label>
+				<value>aiToolAccessToolGroup($row)</value>
+			</computed-column>
+			<computed-column name="risk"
+				cell-role="if(aiToolAccessRiskNeedsCare(aiToolAccessToolRisk($row)), 'warning', if(aiToolAccessRiskLabel(aiToolAccessToolRisk($row)) == null, null, 'info'))"
+				type="tl.core:String"
+				width="215"
+			>
+				<label>
+					<en>Note</en>
+					<de>Besonderheit</de>
+					<tooltip>
+						<en>What makes this group special: privileged (can express any other capability), sends data outward, or granted implicitly (every account holds it).</en>
+						<de>Was diese Gruppe besonders macht: privilegiert (kann jede andere Berechtigung ausdrücken), sendet Daten nach außen, oder implizit gewährt (jedes Konto hält sie).</de>
+					</tooltip>
+				</label>
+				<value>aiToolAccessRiskLabel(aiToolAccessToolRisk($row))</value>
+			</computed-column>
+			<computed-column name="groupSource"
+				type="tl.core:String"
+				width="230"
+			>
+				<label>
+					<en>Source of the group</en>
+					<de>Herkunft der Gruppe</de>
+					<tooltip>
+						<en>Whether the tool declares its group itself or the policy assigns it.</en>
+						<de>Ob das Tool seine Gruppe selbst deklariert oder ob die Richtlinie sie zuordnet.</de>
+					</tooltip>
+				</label>
+				<value>aiToolAccessToolGroupSource($row)</value>
+			</computed-column>
+			<computed-column name="reachableFor"
+				type="tl.core:String"
+				width="210"
+			>
+				<label>
+					<en>Reachable for</en>
+					<de>Erreichbar für</de>
+					<tooltip>
+						<en>The roles the policy configures that reach this tool. Administrators reach every tool and are deliberately not listed here.</en>
+						<de>Die Rollen, die die Richtlinie konfiguriert und die dieses Tool erreichen. Administratoren erreichen jedes Tool und sind hier absichtlich nicht aufgeführt.</de>
+					</tooltip>
+				</label>
+				<value>aiToolAccessToolReachableFor($row)</value>
+			</computed-column>
+		</columns>
+		<export download-name="#('Tool catalog'@en, 'Tool-Katalog'@de)"/>
+	</table>
+</view>

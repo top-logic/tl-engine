@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Dialog creating a stored skill: the form edits the transient draft in the channel "model", which the
+	opening command creates, with the fields of the <form-view> of its type. Create stores the draft
+	and writes the stored skill to the channel "selection".
+-->
+<view help="admin/ai-skills">
+	<channels>
+		<channel name="model"
+			type="tl.ai.core:Skill"
+		/>
+		<channel name="selection"/>
+	</channels>
+	<window width="800px">
+		<title>
+			<en>New skill</en>
+			<de>Neuer Skill</de>
+		</title>
+		<form id="form"
+			initial-edit-mode="true"
+			input="model"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<type-fields/>
+			<commands>
+				<generic-command
+					image="css:bi bi-check-lg"
+					inputs="model"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Create</en>
+						<de>Erstellen</de>
+					</label>
+					<store-form-state/>
+					<with-transaction>
+						<commitMessage>
+							<en>Created skill {0}.</en>
+							<de>Skill {0} angelegt.</de>
+						</commitMessage>
+						<persist-transient/>
+						<with-result>
+							<write-channel name="selection"/>
+							<close-dialog/>
+						</with-result>
+					</with-transaction>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

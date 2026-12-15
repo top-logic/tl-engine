@@ -14,10 +14,10 @@
 		module="tl-ai-core"
 	/>
 	<dependencies>
-		<dependency name="Ticket_29492_enlarge_layout_key"
+		<dependency name="Ticket_29715_drop_physical_resource"
 			module="tl"
 		/>
-		<dependency name="Ticket_30696_access_token_secrets"
+		<dependency name="Ticket_29715_binary_attribute_values"
 			module="tl-element"
 		/>
 		<dependency name="Ticket_30419_changelog_storage_algorithms"
@@ -35,10 +35,10 @@
 		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
 			module="tl-security-auth-pac4j"
 		/>
-		<dependency name="Ticket_30513_full_text_annotations"
+		<dependency name="Ticket_29715_binary_inline"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_30783_rename_html_skill"
+		<dependency name="Ticket_30831_ai_administration"
 			module="tl-ai-core"
 		/>
 	</dependencies>

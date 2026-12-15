@@ -50,9 +50,6 @@ import com.top_logic.layout.react.control.button.SimpleCommandModel;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
-import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
-import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
-import com.top_logic.layout.react.control.overlay.ContextMenuOpener.Targeted;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.table.CellContentReactAdapter;
 import com.top_logic.layout.react.control.table.CellControlFactory;
@@ -68,6 +65,7 @@ import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.TypeChoice;
 import com.top_logic.layout.view.element.CompositionTableElement;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.ReadValues;
@@ -1506,28 +1504,12 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			return;
 		}
 
-		ContextMenuOpener opener = context != null ? context.getContextMenuOpener() : null;
-		if (opener == null) {
-			opener = _context.getContextMenuOpener();
-		}
-		if (opener == null) {
+		ReactContext menuContext = context != null && context.getContextMenuOpener() != null ? context : _context;
+		// Without a triggering button, the menu hangs off the table.
+		if (!TypeChoice.open(menuContext, types, getID(), this::addRowOfType, null)) {
 			Logger.warn("No context menu overlay available to choose the type of a new row.",
 				RowSetTableControl.class);
-			return;
 		}
-
-		List<CommandModel> choices = new ArrayList<>(types.size());
-		for (TLClass type : types) {
-			choices.add(SimpleCommandModel.create(null, MetaLabelProvider.INSTANCE.getLabel(type), ctx -> {
-				addRowOfType(type);
-			}));
-		}
-		// Without a triggering button, the menu hangs off the table.
-		String trigger = CommandTrigger.currentId();
-		String anchorId = trigger != null ? trigger : getID();
-		opener.open(anchorId, List.of(new Targeted(new ContextMenuContribution(target -> {
-			// The entries carry their type, nothing to publish.
-		}, choices), null)), null);
 	}
 
 	/**

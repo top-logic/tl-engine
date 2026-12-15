@@ -28,11 +28,14 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKeyUtil;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -59,6 +62,7 @@ import com.top_logic.tool.boundsec.BoundRole;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.util.autoconf.ServiceConfigurationCheck;
 
 /*
  * The JavaDoc of this class is exported to META-INF/messages_en.properties by the build's doclet and
@@ -91,6 +95,8 @@ import com.top_logic.tool.boundsec.wrap.BoundedRole;
  */
 @ServiceDependencies({
 	PersistencyLayer.Module.class,
+	// The refusals of a policy are resources, also where the start logs them.
+	ResourcesModule.Module.class,
 	// Roles must exist before the policy naming them is validated - the same dependency
 	// SecurityConfigurationService declares, and for the same reason.
 	InitialRolesManager.Module.class,
@@ -158,11 +164,13 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 		_modelAccess = RoleAccessPolicy.models(policy);
 		_mcpAccess = RoleAccessPolicy.mcpServers(policy);
 
-		List<String> refusals = refusals(policy, name -> BoundedRole
-			.getRoleByName(PersistencyLayer.getKnowledgeBase(), name) != null,
-			AiToolAccessService::namesKnownAtStart);
+		List<String> refusals = logTexts(
+			refusals(policy, AiToolAccessService::roleExists, AiToolAccessService::namesKnownAtStart));
+		if (needsBackgroundAllowlist(policy)) {
+			refusals.add(BACKGROUND_ALLOWLIST_HINT);
+		}
 		for (String refusal : refusals) {
-			_context.error(refusal);
+			_context.error("Agent tool access policy: " + refusal);
 		}
 		warnAboutUnknownGroups(policy);
 		warnAboutRolesNobodyHoldsOnTheRoot(policy);
@@ -193,27 +201,33 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	}
 
 	/**
-	 * Everything about the given policy that must stop the service from starting.
+	 * Everything about the given policy that would stop the service of this application from
+	 * starting.
 	 *
 	 * <p>
-	 * The three hard checks, in the order an administrator would fix them, each already phrased as the
-	 * sentence the log and the editor show. Separated from the reporting so that the policy editor can
-	 * refuse an apply for exactly the reasons that would refuse the next start - a policy that can be
-	 * saved and then fails to boot is the failure mode this layer refuses to have.
+	 * The policy is judged against what the running application has. A check whose answer needs a
+	 * service that is not running is skipped.
 	 * </p>
 	 *
 	 * @param policy
 	 *        The policy to inspect.
-	 * @param roleExists
-	 *        Whether a role of the given name exists.
 	 * @return One sentence per problem, in a stable order; empty for a sound policy.
+	 *
+	 * @see #refusals(ToolAccessPolicy, Predicate, Function)
 	 */
-	public static List<String> refusals(ToolAccessPolicy policy, Predicate<String> roleExists) {
-		return refusals(policy, roleExists, dimension -> null);
+	public static List<ResKey> refusals(ToolAccessPolicy policy) {
+		return refusals(policy, AiToolAccessService::roleExists, AiToolAccessService::knownNames);
 	}
 
 	/**
 	 * Everything about the given policy that must stop the service from starting.
+	 *
+	 * <p>
+	 * The one list of hard checks, in the order an administrator would fix them. The start of the
+	 * service logs it, and everything that stores a policy in the application refuses one with a
+	 * non-empty list - a policy that can be saved and then fails to boot is the failure mode this
+	 * layer refuses to have.
+	 * </p>
 	 *
 	 * @param policy
 	 *        The policy to inspect.
@@ -225,32 +239,51 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 *        check is then skipped rather than answered wrongly.
 	 * @return One sentence per problem, in a stable order; empty for a sound policy.
 	 */
-	public static List<String> refusals(ToolAccessPolicy policy, Predicate<String> roleExists,
+	public static List<ResKey> refusals(ToolAccessPolicy policy, Predicate<String> roleExists,
 			Function<Dimension, Set<String>> knownNames) {
-		List<String> result = new ArrayList<>();
+		List<ResKey> result = new ArrayList<>();
 		for (String roleName : unknownRoles(policy, roleExists)) {
-			result.add("The role " + roleName
-				+ " in the agent tool access configuration does not exist.");
+			result.add(I18NConstants.REFUSE_UNKNOWN_ROLE__ROLE.fill(roleName));
 		}
-		for (String problem : underspecifiedEntries(policy)) {
-			result.add("The agent tool access configuration has an entry that does not name exactly"
-				+ " one thing: " + problem + ". An entry says either a capability group or one or more"
-				+ " tools.");
-		}
+		result.addAll(underspecifiedEntries(policy));
 		for (Dimension dimension : Dimension.values()) {
 			for (String name : unknownNames(policy, dimension, knownNames.apply(dimension))) {
 				result.add(unknownNameRefusal(dimension, name));
 			}
 		}
 		if (needsBackgroundAllowlist(policy)) {
-			result.add(MISSING_BACKGROUND_ALLOWLIST);
+			result.add(I18NConstants.REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED);
 		}
 		return result;
 	}
 
-	private static String unknownNameRefusal(Dimension dimension, String name) {
-		return "The " + dimension.label() + " " + name
-			+ " in the agent tool access configuration does not exist.";
+	private static ResKey unknownNameRefusal(Dimension dimension, String name) {
+		switch (dimension) {
+			case MODEL:
+				return I18NConstants.REFUSE_UNKNOWN_MODEL__MODEL.fill(name);
+			case MCP_SERVER:
+				return I18NConstants.REFUSE_UNKNOWN_MCP_SERVER__SERVER.fill(name);
+			default:
+				return I18NConstants.REFUSE_UNKNOWN_AGENT__AGENT.fill(name);
+		}
+	}
+
+	/**
+	 * Whether a role of the given name exists; also <code>true</code>, if the roles cannot be looked
+	 * up right now.
+	 */
+	private static boolean roleExists(String roleName) {
+		return !PersistencyLayer.Module.INSTANCE.isActive()
+			|| BoundedRole.getRoleByName(PersistencyLayer.getKnowledgeBase(), roleName) != null;
+	}
+
+	/** The given messages in the language of the application log. */
+	private static List<String> logTexts(List<ResKey> messages) {
+		List<String> result = new ArrayList<>();
+		for (ResKey message : messages) {
+			result.add(ResKeyUtil.getTranslation(message, ResourcesModule.getLogLocale()));
+		}
+		return result;
 	}
 
 	/**
@@ -357,13 +390,13 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 		if (unknown.isEmpty()) {
 			return;
 		}
-		List<String> refusals = new ArrayList<>();
+		List<ResKey> refusals = new ArrayList<>();
 		for (String name : unknown) {
 			refusals.add(unknownNameRefusal(Dimension.AGENT, name));
 		}
 		throw new ConfigurationError(ResKey.text("The agent tool access policy names agents this"
 			+ " application does not have, also after the initial data import: "
-			+ String.join(" ", refusals)));
+			+ String.join(" ", logTexts(refusals))));
 	}
 
 	/** The agents this application knows, or <code>null</code> if nothing can answer. */
@@ -386,7 +419,8 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	}
 
 	/**
-	 * The refusal of a policy that names roles and says nothing about unattended runs.
+	 * What to write into the configuration file of a policy that names roles and says nothing about
+	 * unattended runs, logged next to {@link I18NConstants#REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED}.
 	 *
 	 * <p>
 	 * Unattended runs ({@code aiAgentChatAsync}, schedulers, MCP clients) auto-approve every tool
@@ -397,9 +431,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 * is rejected rather than interpreted - in either direction.
 	 * </p>
 	 */
-	static final String MISSING_BACKGROUND_ALLOWLIST = "The agent tool access policy names roles but"
-		+ " declares no <background-allowlist>. Unattended agent runs approve every tool call"
-		+ " themselves, so the allowlist is what bounds them and it has to be stated. Write"
+	private static final String BACKGROUND_ALLOWLIST_HINT = "Write"
 		+ " <background-allowlist> with the groups such runs may use, or <background-allowlist/>"
 		+ " to forbid them every tool, or <background-allowlist all=\"true\"/> to accept"
 		+ " unattended runs bounded only by the acting user's grants.";
@@ -508,34 +540,43 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 *
 	 * @param policy
 	 *        The policy to inspect.
-	 * @return A description of each offending entry, in a stable order; empty if the policy is sound.
+	 * @return A message about each offending entry, in a stable order; empty if the policy is sound.
 	 */
-	public static List<String> underspecifiedEntries(ToolAccessPolicy policy) {
-		List<String> problems = new ArrayList<>();
+	private static List<ResKey> underspecifiedEntries(ToolAccessPolicy policy) {
+		List<ResKey> problems = new ArrayList<>();
 		ToolAccessPolicy.Baseline baseline = policy.getBaseline();
 		if (baseline != null) {
-			collectUnderspecified(baseline.getGrants(), "<baseline>", problems);
+			collectUnderspecified(baseline.getGrants(), I18NConstants.WHERE_BASELINE, problems);
 		}
 		ToolAccessPolicy.BackgroundAllowlist background = policy.getBackgroundAllowlist();
 		if (background != null) {
-			collectUnderspecified(background.getGrants(), "<background-allowlist>", problems);
+			collectUnderspecified(background.getGrants(), I18NConstants.WHERE_BACKGROUND_ALLOWLIST, problems);
 		}
 		for (RoleAccess role : new TreeMap<>(policy.getToolAccess()).values()) {
-			collectUnderspecified(role.getGrants(), "role '" + role.getName() + "' <grants>", problems);
-			collectUnderspecified(role.getDenies(), "role '" + role.getName() + "' <denies>", problems);
+			collectUnderspecified(role.getGrants(),
+				I18NConstants.WHERE_ROLE_GRANTS__ROLE.fill(role.getName()), problems);
+			collectUnderspecified(role.getDenies(),
+				I18NConstants.WHERE_ROLE_DENIES__ROLE.fill(role.getName()), problems);
 		}
 		return problems;
 	}
 
-	private static void collectUnderspecified(List<Grant> entries, String where, List<String> problems) {
+	/**
+	 * The entries of one list that do not name exactly one thing.
+	 *
+	 * @param where
+	 *        Names the list, so that the message can say which of several the entry is in.
+	 */
+	private static void collectUnderspecified(List<Grant> entries, ResKey where, List<ResKey> problems) {
 		for (int n = 0, size = entries.size(); n < size; n++) {
 			Grant entry = entries.get(n);
 			boolean hasGroup = entry.getGroup() != null && !entry.getGroup().isBlank();
 			boolean hasTools = !entry.getTools().isEmpty();
 			if (hasGroup == hasTools) {
-				problems.add(where + " entry " + (n + 1)
-					+ (hasGroup ? " names the group '" + entry.getGroup() + "' and tools "
-						+ entry.getTools() : " names nothing"));
+				Integer position = Integer.valueOf(n + 1);
+				problems.add(hasGroup
+					? I18NConstants.REFUSE_ENTRY_NAMES_BOTH__WHERE_POSITION.fill(where, position)
+					: I18NConstants.REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION.fill(where, position));
 			}
 		}
 	}
@@ -1340,6 +1381,26 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	}
 
 	/**
+	 * Whether the given policy differs from the one the running service applies.
+	 *
+	 * <p>
+	 * Asked about the {@link #savedPolicy()}: that it is saved but not yet in effect. Computed rather
+	 * than remembered, so that the answer is right after a page reload, in a second session, and after
+	 * somebody restarted the service elsewhere.
+	 * </p>
+	 *
+	 * @param saved
+	 *        The policy to compare, may be <code>null</code> - in which case nothing can be said and
+	 *        <code>false</code> is the honest answer.
+	 */
+	public static boolean differsFromRunningPolicy(ToolAccessPolicy saved) {
+		if (saved == null || !Module.INSTANCE.isActive()) {
+			return false;
+		}
+		return !ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(policy(), saved);
+	}
+
+	/**
 	 * The singleton {@link AiToolAccessService} instance.
 	 */
 	public static AiToolAccessService getInstance() {
@@ -1348,8 +1409,14 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 
 	/**
 	 * Module for {@link AiToolAccessService}.
+	 *
+	 * <p>
+	 * Refuses to store a policy that would stop the next start of the service, see
+	 * {@link AiToolAccessService#refusals(ToolAccessPolicy)}.
+	 * </p>
 	 */
-	public static final class Module extends TypedRuntimeModule<AiToolAccessService> {
+	public static final class Module extends TypedRuntimeModule<AiToolAccessService>
+			implements ServiceConfigurationCheck {
 
 		/** Singleton. */
 		public static final Module INSTANCE = new Module();
@@ -1357,6 +1424,11 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 		@Override
 		public Class<AiToolAccessService> getImplementation() {
 			return AiToolAccessService.class;
+		}
+
+		@Override
+		public List<ResKey> getConfigurationProblems(ServiceConfiguration<?> config) {
+			return config instanceof ToolAccessPolicy policy ? refusals(policy) : List.of();
 		}
 	}
 }

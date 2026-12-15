@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -40,6 +41,7 @@ import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.model.annotate.LabelPositionAnnotation;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.annotate.RenderWholeLineAnnotation;
+import com.top_logic.model.annotate.ui.TLCssClass;
 import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.definition.FormVisibility;
@@ -116,6 +118,26 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 	/** Shows the fallback of the displayed attribute, {@code null} while no value is displayed. */
 	private FallbackPlaceholder _fallback;
+
+	/**
+	 * The attribute the {@link #_cssClass} was resolved for, {@code null} before the first one.
+	 */
+	private TLStructuredTypePart _cssClassPart;
+
+	/**
+	 * Computes the CSS class the model annotates to the {@link #_cssClassPart displayed attribute}
+	 * from the displayed object and its value, {@code null} for an attribute without such a class,
+	 * see {@link AnnotationCssClassProvider}.
+	 */
+	private BiFunction<Object, Object, String> _cssClass;
+
+	private final FormControl.FieldChangeListener _cssClassListener = this::onCssClassDependencyChanged;
+
+	/**
+	 * Whether the {@link #_cssClassListener} observes the form, which it does while the displayed
+	 * attribute has a {@link #_cssClass class function}.
+	 */
+	private boolean _cssClassListenerRegistered;
 
 	private final AttributeModeTracker _modeTracker;
 
@@ -258,6 +280,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		applyMode(_formModel.isEditMode());
 		_fallback = new FallbackPlaceholder(_formControl, _model, _innerControl, _chrome);
 		applyUnit();
+		applyCssClass();
 
 		return _chrome;
 	}
@@ -333,6 +356,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			applyMode(source.isEditMode());
 			_fallback = new FallbackPlaceholder(_formControl, _model, _innerControl, _chrome);
 			applyUnit();
+			applyCssClass();
 			return;
 		}
 
@@ -345,11 +369,82 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		setupMode(part);
 		applyMode(source.isEditMode());
 		_fallback.update();
+		applyCssClass();
 
 		// Re-wire validation: the overlay changed, so the old listener (bound to the
 		// previous overlay by identity) won't match anymore. Remove it and re-create.
 		unwireValidation();
 		wireValidation();
+	}
+
+	/**
+	 * Puts the CSS class the model annotates to the displayed attribute ({@link TLCssClass}) on the
+	 * {@link #getChromeControl() chrome}, computed for the displayed object and the value the
+	 * attribute has on it - the edited one while the object is edited. A field displaying no value
+	 * has no such class.
+	 *
+	 * <p>
+	 * The class is computed again whenever the value of the attribute changes, the form displays
+	 * another object or the displayed object is changed, and whenever another attribute is changed
+	 * in the form: the class may be computed from any value of the object.
+	 * </p>
+	 *
+	 * <p>
+	 * The class stands beside the one the view configures for the field and the one marking the
+	 * state of the value, see {@link ReactFormFieldChromeControl#setAttributeCssClass(String)}.
+	 * </p>
+	 */
+	private void applyCssClass() {
+		if (_chrome == null) {
+			return;
+		}
+		_chrome.setAttributeCssClass(annotatedCssClass());
+	}
+
+	private String annotatedCssClass() {
+		if (_model == null) {
+			return null;
+		}
+		TLStructuredTypePart part = _model.getPart();
+		if (part != _cssClassPart) {
+			_cssClassPart = part;
+			_cssClass = AnnotationCssClassProvider.forAttribute(part);
+		}
+		observeCssClassDependencies(_cssClass != null);
+		TLObject object = _model.getObject();
+		if (_cssClass == null || object == null || !object.tValid()) {
+			return null;
+		}
+		return _cssClass.apply(object, object.tValue(part));
+	}
+
+	/**
+	 * Starts or stops following the changes of the other attributes in the form with the CSS class
+	 * of the displayed attribute.
+	 */
+	private void observeCssClassDependencies(boolean observe) {
+		if (observe == _cssClassListenerRegistered) {
+			return;
+		}
+		if (observe) {
+			_formControl.addFieldChangeListener(_cssClassListener);
+		} else {
+			_formControl.removeFieldChangeListener(_cssClassListener);
+		}
+		_cssClassListenerRegistered = observe;
+	}
+
+	/**
+	 * Computes the CSS class again when another attribute has changed in the form. A change of the
+	 * displayed attribute itself is followed by the listener of its model.
+	 */
+	private void onCssClassDependencyChanged(TLStructuredTypePart changedPart) {
+		if (_disposed || _model == null) {
+			return;
+		}
+		if (changedPart != _model.getPart()) {
+			applyCssClass();
+		}
 	}
 
 	/**
@@ -366,6 +461,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		_chrome.setVisible(false);
 		boolean hadModel = _model != null;
 		clearModel();
+		applyCssClass();
 		if (hadModel) {
 			_innerControl = newPlaceholder();
 			_chrome.setField(_innerControl);
@@ -442,6 +538,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		if (_model != null) {
 			_model.followObject();
 			_fallback.update();
+			applyCssClass();
 		}
 	}
 
@@ -479,6 +576,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			_formControl.removeFieldChangeListener(_unitListener);
 			_unitListenerRegistered = false;
 		}
+		observeCssClassDependencies(false);
 		_unitDependencies = Collections.emptySet();
 		if (_model != null) {
 			if (_modelListener != null) {
@@ -673,6 +771,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 				if (_chrome != null) {
 					_chrome.setDirty(_model.isDirty());
 				}
+				applyCssClass();
 
 				// Reveal validation errors after user interaction.
 				_model.setRevealed(true);

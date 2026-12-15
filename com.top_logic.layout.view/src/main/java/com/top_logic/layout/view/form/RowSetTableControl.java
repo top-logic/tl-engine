@@ -1986,7 +1986,10 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	/**
 	 * Builds the read-only cells of the rows again that were built from the changed value, so they
-	 * show it; the cells of rows being edited are kept, so their inputs stay as they are.
+	 * show it; the cells of rows being edited are kept, so their inputs stay as they are, and only
+	 * the CSS classes and the color roles of their cells are computed again - those of the changed
+	 * row among them, so that a class or a role computed from the value follows it while it is
+	 * edited.
 	 *
 	 * <p>
 	 * The cells are built again when the interaction has completed
@@ -2001,6 +2004,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			return;
 		}
 		boolean scheduled = !_staleRows.isEmpty();
+		_staleRows.add(row);
 		addDependentRows(row, part);
 		scheduleRebuild(scheduled);
 	}
@@ -2057,6 +2061,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	private void rebuildStaleRows() {
 		List<Object> stale = new ArrayList<>();
+		List<Object> restyled = new ArrayList<>();
 		for (TLObject row : _staleRows) {
 			EditDecisions decisions = _editDecisions.get(row);
 			if (!isRowEditable(row) || (decisions != null && decisions.changed())) {
@@ -2064,10 +2069,20 @@ public class RowSetTableControl extends AbstractCompositionControl {
 				_cellDependencies.remove(row);
 				_editDecisions.remove(row);
 				stale.add(_arrangement.key(row));
+			} else {
+				// The inputs of a row being edited stay; the classes and the roles of its cells follow
+				// the value.
+				restyled.add(_arrangement.key(row));
 			}
 		}
 		_staleRows.clear();
-		if (_tableControl != null && !stale.isEmpty()) {
+		if (_tableControl == null) {
+			return;
+		}
+		if (!restyled.isEmpty()) {
+			_tableControl.refreshCellStyling(restyled);
+		}
+		if (!stale.isEmpty()) {
 			_tableControl.invalidateRowCells(stale);
 		}
 	}

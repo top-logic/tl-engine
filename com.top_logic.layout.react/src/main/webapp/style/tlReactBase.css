@@ -39,10 +39,10 @@ body {
 }
 
 /* The busy lock (busy-overlay.tsx): while commands keep the page waiting longer than its delay, or
-   the server does not answer, a transparent layer above every surface of the page takes the pointer
-   and shows that the page is working. The page stays visible as it is; only the spinner at the
-   centre, on a small floating surface, stands out - with a message below it while the server does
-   not answer. */
+   the server does not answer, a layer above every surface of the page takes the pointer and shows
+   that the page is working, with the spinner at the centre on a small floating surface. The layer is
+   transparent while only commands hold the lock: the page stays visible as it is. While the server
+   does not answer, it dims the page, and a message stands below the spinner. */
 .tl-busy-lock {
 	position: fixed;
 	inset: 0;
@@ -51,6 +51,17 @@ body {
 	align-items: center;
 	justify-content: center;
 	cursor: progress;
+}
+
+/* Only the background fades in, not the layer: the spinner of a lock already shown does not blink
+   when the connection breaks. */
+.tl-busy-lock--disconnected {
+	background: var(--tl-surface-scrim);
+	animation: tl-busy-lock-dim var(--tl-duration-base) var(--tl-easing-entrance);
+}
+
+@keyframes tl-busy-lock-dim {
+	from { background-color: transparent; }
 }
 
 .tl-busy-lock__indicator {

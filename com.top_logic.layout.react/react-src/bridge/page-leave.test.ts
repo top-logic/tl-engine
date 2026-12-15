@@ -176,6 +176,42 @@ describe('a page that is leaving', () => {
   });
 });
 
+describe('a page that goes away with its opener', () => {
+  afterEach(() => {
+    delete document.body.dataset.closeWithOpener;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('reports no failed command when its opener closes it meanwhile', async () => {
+    vi.useFakeTimers();
+    document.body.dataset.closeWithOpener = 'true';
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { enqueueCommand, CLOSE_WITH_OPENER_GRACE_MS } = await load();
+
+    await expect(enqueueCommand(COMMAND_URL, PAYLOAD)).resolves.toBeUndefined();
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+    vi.advanceTimersByTime(CLOSE_WITH_OPENER_GRACE_MS);
+
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed command once it is still there after the grace period', async () => {
+    vi.useFakeTimers();
+    document.body.dataset.closeWithOpener = 'true';
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { enqueueCommand, CLOSE_WITH_OPENER_GRACE_MS } = await load();
+
+    await enqueueCommand(COMMAND_URL, PAYLOAD);
+    expect(error).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(CLOSE_WITH_OPENER_GRACE_MS);
+
+    expect(error).toHaveBeenCalledWith('[TLReact] Command error:', expect.any(TypeError));
+  });
+});
+
 describe('a navigation the server asks for', () => {
   it('waits for the answer of the command already sent', async () => {
     const pending = deferredAnswer();

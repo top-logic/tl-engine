@@ -115,6 +115,38 @@ public final class AgentRunner {
 			ConversationMemory memory, ToolContext context, AgentEventListener listener,
 			ToolRegistry sessionRegistry, ConversationLog log, AgentSession session,
 			AgentExecution parentExecution, AgentFactory.RunOverrides overrides) {
+		return run(agentName, conversation, memory, context, listener, sessionRegistry, log, session,
+			parentExecution, overrides, null);
+	}
+
+	/**
+	 * Runs the named agent as the next run of the conversation of the given session, which later runs
+	 * continue.
+	 *
+	 * <p>
+	 * Every run of the conversation sends the system prompt composed with its first run, see
+	 * {@link com.top_logic.ai.core.agent.environment.ConversationPrompt}. A run whose session no one
+	 * continues uses {@link #run} instead.
+	 * </p>
+	 *
+	 * @param session
+	 *        The session of the conversation; <code>null</code> for a run that is not recorded, which
+	 *        is then a conversation of its own.
+	 * @param overrides
+	 *        The choices of the client for this run; may be <code>null</code>.
+	 */
+	public static RecordedRun runTurn(String agentName, Conversation conversation,
+			ConversationMemory memory, ToolContext context, AgentEventListener listener,
+			ToolRegistry sessionRegistry, ConversationLog log, AgentSession session,
+			AgentFactory.RunOverrides overrides) {
+		return run(agentName, conversation, memory, context, listener, sessionRegistry, log, session, null,
+			overrides, session);
+	}
+
+	private static RecordedRun run(String agentName, Conversation conversation,
+			ConversationMemory memory, ToolContext context, AgentEventListener listener,
+			ToolRegistry sessionRegistry, ConversationLog log, AgentSession session,
+			AgentExecution parentExecution, AgentFactory.RunOverrides overrides, AgentSession continued) {
 		try (CancelSignalObserver cancelObserver = observeCancelMarker(context)) {
 			RunRecording recording = RunRecording.open(agentName, session, parentExecution,
 				context.executionHandle(), log, withObserver(listener, cancelObserver));
@@ -124,7 +156,7 @@ public final class AgentRunner {
 				try {
 					runResult = AgentFactory.getInstance().runAgent(agentName, conversation, memory,
 						context, recording, sessionRegistry,
-						overrides != null ? overrides : AgentFactory.RunOverrides.NONE);
+						overrides != null ? overrides : AgentFactory.RunOverrides.NONE, continued);
 				} finally {
 					stopSubagentsOfStoppedRun(context, parentExecution);
 				}

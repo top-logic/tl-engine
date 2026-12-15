@@ -30,6 +30,7 @@ import com.top_logic.ai.core.session.persist.messages.ContextCompositionDto;
 import com.top_logic.ai.core.session.persist.messages.DelegationPartDto;
 import com.top_logic.ai.core.session.persist.messages.ErrorPartDto;
 import com.top_logic.ai.core.session.persist.messages.InteractionPartDto;
+import com.top_logic.ai.core.session.persist.messages.ModelAnswerDto;
 import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
 import com.top_logic.ai.core.session.persist.messages.PersistedMessage;
 import com.top_logic.ai.core.session.persist.messages.PersistedPart;
@@ -209,8 +210,15 @@ public final class ConversationLogSerializer {
 			turn.setSources(sources);
 			turn.setUserParts(turnDto.getUserParts().stream()
 				.map(ConversationLogSerializer::fromPartDto).toList());
+			turn.setEdited(turnDto.isEdited());
 			for (PersistedPart partDto : turnDto.getAssistantParts()) {
 				turn.addAssistantPart(fromPartDto(partDto));
+			}
+			for (ModelAnswerDto answer : turnDto.getAnswers()) {
+				turn.addAnswer(answer.getPartIds());
+			}
+			for (String partId : turnDto.getWithdrawnParts()) {
+				turn.withdrawPart(partId);
 			}
 			log.completeTurn();
 		}
@@ -243,9 +251,14 @@ public final class ConversationLogSerializer {
 		for (Part part : turn.userParts()) {
 			dto.addUserPart(toPartDto(part));
 		}
+		dto.setEdited(turn.edited());
 		for (Part part : turn.assistantParts()) {
 			dto.addAssistantPart(toPartDto(part));
 		}
+		for (List<String> answer : turn.answers()) {
+			dto.addAnswer(ModelAnswerDto.create().setPartIds(answer));
+		}
+		dto.setWithdrawnParts(turn.withdrawnParts());
 		return dto;
 	}
 
@@ -261,6 +274,7 @@ public final class ConversationLogSerializer {
 			for (Citation citation : tp.citations()) {
 				data.addCitation(toCitationDto(citation));
 			}
+			data.setModelText(nullToEmpty(tp.modelText()));
 			dto.setTextData(data);
 		} else if (part instanceof Part.ThinkingPart tp) {
 			dto.setType(TYPE_THINKING);
@@ -269,9 +283,13 @@ public final class ConversationLogSerializer {
 			if (tp.provider() != null) {
 				data.setProvider(tp.provider());
 			}
+			if (tp.prefixFingerprint() != null) {
+				data.setPrefixFingerprint(tp.prefixFingerprint());
+			}
 			if (tp.continuityToken() != null) {
 				data.setContinuityToken(tp.continuityToken());
 			}
+			data.setRedacted(tp.redacted());
 			dto.setThinkingData(data);
 		} else if (part instanceof Part.ToolCallPart tc) {
 			dto.setType(TYPE_TOOL_CALL);
@@ -281,6 +299,7 @@ public final class ConversationLogSerializer {
 			data.setMode(tc.mode() != null ? tc.mode().name() : "");
 			data.setStatus(tc.status().name());
 			data.setResult(nullToEmpty(tc.result()));
+			data.setToolReferences(tc.toolReferences());
 			data.setErrorMessage(nullToEmpty(tc.errorMessage()));
 			data.setDenyReason(nullToEmpty(tc.denyReason()));
 			data.setDurationMs(tc.durationMs());
@@ -334,6 +353,7 @@ public final class ConversationLogSerializer {
 			data.setType(txp.type() != null ? txp.type().name() : "");
 			data.setRevisionNumber(txp.revisionNumber());
 			data.setReason(nullToEmpty(txp.reason()));
+			data.setNotice(nullToEmpty(txp.notice()));
 			dto.setTransactionData(data);
 		} else if (part instanceof Part.DelegationPart dp) {
 			dto.setType(TYPE_DELEGATION);
@@ -390,12 +410,14 @@ public final class ConversationLogSerializer {
 						citations.add(fromCitationDto(item));
 					}
 				}
-				return new Part.TextPart(id, timestamp, data == null ? "" : data.getText(), citations);
+				return new Part.TextPart(id, timestamp, data == null ? "" : data.getText(), citations,
+					data == null ? null : emptyToNull(data.getModelText()));
 			}
 			case TYPE_THINKING: {
 				ThinkingPartDto data = dto.getThinkingData();
 				return new Part.ThinkingPart(id, timestamp, data.getText(),
-					emptyToNull(data.getContinuityToken()), emptyToNull(data.getProvider()));
+					emptyToNull(data.getContinuityToken()), emptyToNull(data.getProvider()),
+					emptyToNull(data.getPrefixFingerprint()), data.isRedacted());
 			}
 			case TYPE_TOOL_CALL: {
 				ToolCallPartDto data = dto.getToolCallData();
@@ -406,6 +428,7 @@ public final class ConversationLogSerializer {
 					data.getMode().isEmpty() ? null : ToolMode.valueOf(data.getMode()),
 					Part.ToolCallStatus.valueOf(data.getStatus()),
 					emptyToNull(data.getResult()),
+					data.getToolReferences(),
 					emptyToNull(data.getErrorMessage()),
 					emptyToNull(data.getDenyReason()),
 					data.getDurationMs());
@@ -463,7 +486,8 @@ public final class ConversationLogSerializer {
 					data.getType().isEmpty() ? null
 						: Part.TransactionType.valueOf(data.getType()),
 					data.getRevisionNumber(),
-					emptyToNull(data.getReason()));
+					emptyToNull(data.getReason()),
+					emptyToNull(data.getNotice()));
 			}
 			case TYPE_DELEGATION: {
 				DelegationPartDto data = dto.getDelegationData();

@@ -15,6 +15,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.session.Turn;
 
 /**
  * A chat UI that observes a running agent, bound to one {@link TaskProgressTracker}.
@@ -80,11 +81,36 @@ public interface ChatEventHandler extends AgentEventListener {
 	}
 
 	/**
-	 * Delivers the start of a run, together with the message of the user it answers.
+	 * The turn a run answers, as it is when the run starts.
+	 *
+	 * @param turnId
+	 *        The {@link Turn#id() id} of the turn, by which a window recognizes a turn its transcript
+	 *        contains already; empty where the turn is not known.
+	 * @param userText
+	 *        What the user said in the message of the turn; empty for a message with attachments only,
+	 *        and for a turn no message of the user started.
+	 * @param turnNumber
+	 *        The {@link Turn#turnNumber() number} of the turn in its conversation, or zero where it is
+	 *        not known.
+	 * @param edited
+	 *        Whether the message is an {@link Turn#edited() edited} one.
+	 * @param fromUser
+	 *        Whether a message of the user started the turn.
+	 */
+	record AnsweredTurn(String turnId, String userText, int turnNumber, boolean edited, boolean fromUser) {
+
+		/** The turn of a run of which no turn is known. */
+		public static final AnsweredTurn UNKNOWN = new AnsweredTurn("", "", 0, false, false);
+
+	}
+
+	/**
+	 * Delivers the start of a run, together with the turn it answers.
 	 *
 	 * <p>
 	 * The window the message was sent from shows the message already; every other window showing the
-	 * conversation learns of it only here, and needs it to show the answer as a turn of its own.
+	 * conversation learns of it only here, and needs it to show the answer as a turn of its own, in
+	 * place of the turns that were removed for it.
 	 * </p>
 	 *
 	 * <p>
@@ -93,15 +119,10 @@ public interface ChatEventHandler extends AgentEventListener {
 	 *
 	 * @param started
 	 *        The start of the run.
-	 * @param turnId
-	 *        The {@link com.top_logic.ai.core.session.Turn#id() id} of the turn the run writes, by
-	 *        which a window recognizes a turn its transcript contains already; empty if the run writes
-	 *        none.
-	 * @param userText
-	 *        What the user said in the message the run answers; empty for a run no message of the
-	 *        user started.
+	 * @param turn
+	 *        The turn the run answers.
 	 */
-	default void onRunStarted(AgentEvent.RunStarted started, String turnId, String userText) {
+	default void onRunStarted(AgentEvent.RunStarted started, AnsweredTurn turn) {
 		onEvent(started);
 	}
 

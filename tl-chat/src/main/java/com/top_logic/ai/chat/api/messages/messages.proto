@@ -651,8 +651,8 @@ message RunStartedEvent {
 	int contextWindow;
 
 	/**
-	 * What the user said in the message the run answers; empty for a run no message of the user
-	 * started (a lead woken by its subagents).
+	 * What the user said in the message the run answers; empty for a message with attachments only, and
+	 * for a run no message of the user started (a lead woken by its subagents).
 	 *
 	 * <p>
 	 * The window a message was sent from shows it already. Another window showing the conversation
@@ -660,6 +660,25 @@ message RunStartedEvent {
 	 * </p>
 	 */
 	string userText;
+
+	/**
+	 * The number of the turn the run answers, counted from one; zero where it is not known.
+	 *
+	 * <p>
+	 * The turns from this one on that a window still shows were removed: their message was sent in
+	 * another wording, or is answered again.
+	 * </p>
+	 */
+	int turnNumber;
+
+	/** Whether {@link #userText} replaced an earlier wording of the message. */
+	bool edited;
+
+	/**
+	 * Whether a message of the user started the turn, also one with attachments only, whose
+	 * {@link #userText} is empty.
+	 */
+	bool fromUser;
 
 	/**
 	 * ID of the turn the run writes, as in {@link ChatSessionDetailResponse#turnsJson}; empty if the
@@ -1221,6 +1240,12 @@ message MessageCompleteEvent {
 
 	/** Citations the validator kept, in marker order. */
 	repeated CitationDto citations;
+
+	/**
+	 * When the answer was given, in milliseconds since the epoch: the time recorded with its text,
+	 * which a chat opened again shows. Zero when the turn recorded no text.
+	 */
+	long timestamp;
 }
 
 /** Token usage breakdown. */

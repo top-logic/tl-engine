@@ -18,6 +18,16 @@ describe('the composer placeholder', () => {
   })
 })
 
+/** The notice appears when the edited message has been sent: it says what happened and asks for nothing. */
+describe('the notice after an edited message', () => {
+  it('says how many later answers were removed', () => {
+    expect(bundle('en').laterTurnsRemoved(1)).toBe('1 later answer was removed.')
+    expect(bundle('en').laterTurnsRemoved(3)).toBe('3 later answers were removed.')
+    expect(bundle('de').laterTurnsRemoved(1)).toBe('1 spätere Antwort wurde entfernt.')
+    expect(bundle('de').laterTurnsRemoved(3)).toBe('3 spätere Antworten wurden entfernt.')
+  })
+})
+
 describe('the failed-run strip', () => {
   /**
    * #410. Every failure used to arrive as an unknown provider kind, so a write the application

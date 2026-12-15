@@ -156,6 +156,40 @@ public class TestSummarizingStrategy extends TestCase {
 		assertFalse(req.messages().isEmpty());
 	}
 
+	/**
+	 * The request ends with the instruction to summarize, also where the summarized messages end with
+	 * a tool result: a model left with that result takes the next step of the work instead, and the
+	 * step would replace the history.
+	 */
+	public void testRequestEndsWithTheInstruction() {
+		AtomicReference<ProviderRequest> captured = new AtomicReference<>();
+		LLMProvider capturingProvider = new ScriptedModel((request, turn) -> {
+			captured.set(request);
+			return Reply.text("Summary.").withUsage(USAGE);
+		});
+
+		List<Message> messages = List.of(
+			userMsg("u1", "x".repeat(400)),
+			toolCallMsg("a1", "call-1"),
+			toolResultMsg("t1", "call-1", "x".repeat(400)),
+			assistantMsg("a2", "recent"),
+			userMsg("u3", "recent"),
+			assistantMsg("a3", "recent"),
+			userMsg("u4", "recent"));
+
+		CompactionResult result =
+			new SummarizingStrategy(capturingProvider, "sum-model", 4096).compact(messages, 50, _estimator);
+
+		List<Message> sent = captured.get().messages();
+		assertTrue(textOf((UserMessage) sent.get(sent.size() - 2)).startsWith("[Tool result: someTool"));
+		assertEquals(SummarizingStrategy.SUMMARIZATION_REQUEST, textOf((UserMessage) sent.get(sent.size() - 1)));
+
+		assertFalse("The instruction belongs to the summarizer request, not to the conversation.",
+			result.replacementMessages().stream()
+				.filter(UserMessage.class::isInstance)
+				.anyMatch(m -> textOf((UserMessage) m).contains(SummarizingStrategy.SUMMARIZATION_REQUEST)));
+	}
+
 	/** A Failed tool result's error is capped and sent as plain UserMessage text. */
 	public void testFailedToolResultErrorTruncated() {
 		AtomicReference<ProviderRequest> captured = new AtomicReference<>();

@@ -24,11 +24,16 @@ public class MessageCompleteEvent extends de.haumacher.msgbuf.data.AbstractDataO
 	/** @see #getCitations() */
 	public static final String CITATIONS__PROP = "citations";
 
+	/** @see #getTimestamp() */
+	public static final String TIMESTAMP__PROP = "timestamp";
+
 	private String _contentHtml = "";
 
 	private String _contentText = "";
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.CitationDto> _citations = new java.util.ArrayList<>();
+
+	private long _timestamp = 0L;
 
 	/**
 	 * Creates a {@link MessageCompleteEvent} instance.
@@ -121,6 +126,27 @@ public class MessageCompleteEvent extends de.haumacher.msgbuf.data.AbstractDataO
 		_citations.remove(value);
 	}
 
+	/**
+	 * When the answer was given, in milliseconds since the epoch: the time recorded with its text,
+	 * which a chat opened again shows. Zero when the turn recorded no text.
+	 */
+	public final long getTimestamp() {
+		return _timestamp;
+	}
+
+	/**
+	 * @see #getTimestamp()
+	 */
+	public com.top_logic.ai.chat.api.messages.MessageCompleteEvent setTimestamp(long value) {
+		internalSetTimestamp(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getTimestamp()} without chain call utility. */
+	protected final void internalSetTimestamp(long value) {
+		_timestamp = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return MESSAGE_COMPLETE_EVENT__TYPE;
@@ -131,7 +157,8 @@ public class MessageCompleteEvent extends de.haumacher.msgbuf.data.AbstractDataO
 		java.util.List<String> local = java.util.Arrays.asList(
 			CONTENT_HTML__PROP, 
 			CONTENT_TEXT__PROP, 
-			CITATIONS__PROP);
+			CITATIONS__PROP, 
+			TIMESTAMP__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -159,6 +186,7 @@ public class MessageCompleteEvent extends de.haumacher.msgbuf.data.AbstractDataO
 			case CONTENT_HTML__PROP: return getContentHtml();
 			case CONTENT_TEXT__PROP: return getContentText();
 			case CITATIONS__PROP: return getCitations();
+			case TIMESTAMP__PROP: return getTimestamp();
 			default: return null;
 		}
 	}
@@ -169,6 +197,7 @@ public class MessageCompleteEvent extends de.haumacher.msgbuf.data.AbstractDataO
 			case CONTENT_HTML__PROP: internalSetContentHtml((String) value); break;
 			case CONTENT_TEXT__PROP: internalSetContentText((String) value); break;
 			case CITATIONS__PROP: internalSetCitations(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.CitationDto.class, value)); break;
+			case TIMESTAMP__PROP: internalSetTimestamp((long) value); break;
 		}
 	}
 
@@ -197,6 +226,8 @@ public class MessageCompleteEvent extends de.haumacher.msgbuf.data.AbstractDataO
 			x.writeTo(out);
 		}
 		out.endArray();
+		out.name(TIMESTAMP__PROP);
+		out.value(getTimestamp());
 	}
 
 	@Override
@@ -214,6 +245,7 @@ public class MessageCompleteEvent extends de.haumacher.msgbuf.data.AbstractDataO
 				setCitations(newValue);
 			}
 			break;
+			case TIMESTAMP__PROP: setTimestamp(in.nextLong()); break;
 			default: super.readField(in, field);
 		}
 	}

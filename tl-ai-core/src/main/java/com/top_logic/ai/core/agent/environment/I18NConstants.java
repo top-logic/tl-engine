@@ -85,6 +85,86 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey TURN_CONTEXT_TIME;
 
 	/**
+	 * Label of the name of the user, in the per-turn context block of a conversation
+	 * in which the value has changed. Read by the model, in the language of the account the run acts
+	 * for.
+	 *
+	 * @en User
+	 * @de Benutzer
+	 */
+	public static ResKey SITUATION_USER;
+
+	/**
+	 * Label of the language of the user, in the per-turn context block of a conversation
+	 * in which the value has changed. Read by the model, in the language of the account the run acts
+	 * for.
+	 *
+	 * @en Language
+	 * @de Sprache
+	 */
+	public static ResKey SITUATION_LANGUAGE;
+
+	/**
+	 * Label of the current date, in the per-turn context block of a conversation
+	 * in which the value has changed. Read by the model, in the language of the account the run acts
+	 * for.
+	 *
+	 * @en Date
+	 * @de Datum
+	 */
+	public static ResKey SITUATION_DATE;
+
+	/**
+	 * Label of the name of the agent, in the per-turn context block of a conversation
+	 * in which the value has changed. Read by the model, in the language of the account the run acts
+	 * for.
+	 *
+	 * @en Agent
+	 * @de Agent
+	 */
+	public static ResKey SITUATION_AGENT;
+
+	/**
+	 * Label of the model that answers, in the per-turn context block of a conversation
+	 * in which the value has changed. Read by the model, in the language of the account the run acts
+	 * for.
+	 *
+	 * @en Model
+	 * @de Modell
+	 */
+	public static ResKey SITUATION_MODEL;
+
+	/**
+	 * Label of the name of the application, in the per-turn context block of a conversation
+	 * in which the value has changed. Read by the model, in the language of the account the run acts
+	 * for.
+	 *
+	 * @en Application
+	 * @de Anwendung
+	 */
+	public static ResKey SITUATION_APPLICATION;
+
+	/**
+	 * Label of the list of capabilities the run cannot use, in the per-turn context block of a conversation
+	 * in which the value has changed. Read by the model, in the language of the account the run acts
+	 * for.
+	 *
+	 * @en Capabilities out of reach for you now
+	 * @de Fähigkeiten, die Sie jetzt nicht nutzen können
+	 */
+	public static ResKey SITUATION_CAPABILITIES;
+
+	/**
+	 * Stands for a value that is empty, in the per-turn context block of a conversation
+	 * in which the value has changed. Read by the model, in the language of the account the run acts
+	 * for.
+	 *
+	 * @en none
+	 * @de nicht vorhanden
+	 */
+	public static ResKey SITUATION_NONE;
+
+	/**
 	 * Error message when a preference text is longer than the configured cap.
 	 *
 	 * @en Your preferences are {0} characters long; at most {1} are allowed. They are sent with

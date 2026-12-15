@@ -18,7 +18,8 @@ package com.top_logic.ai.core.message;
  *
  * <p><b>Convention:</b> {@code thinkingTokens} is the share of {@code outputTokens} the model spent
  * on reasoning, not a count beside it - which is how every provider that reports it states it
- * (<code>OpenAI</code>'s {@code output_tokens_details.reasoning_tokens}). A provider that reports
+ * (<code>OpenAI</code>'s {@code output_tokens_details.reasoning_tokens}, Anthropic's
+ * {@code output_tokens_details.thinking_tokens}). A provider that reports
  * reasoning separately must add it to {@code outputTokens} when constructing this record.</p>
  *
  * @param inputTokens      non-cached tokens in the request (prompt)

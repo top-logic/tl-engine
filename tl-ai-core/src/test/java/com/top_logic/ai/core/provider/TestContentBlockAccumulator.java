@@ -44,6 +44,28 @@ public class TestContentBlockAccumulator extends TestCase {
 		assertEquals("Let me reason about this.", ((ThinkingContent) parts.get(0)).text());
 	}
 
+	/**
+	 * Redacted thinking keeps its place between the other blocks, whose content indexes stay
+	 * consecutive.
+	 */
+	public void testRedactedThinking() {
+		ContentBlockAccumulator acc = new ContentBlockAccumulator();
+		acc.addRedacted("data-1");
+		assertEquals(0, acc.openBlock(1, "thinking", null, null));
+		acc.appendText(0, "Visible.");
+		acc.addRedacted("data-2");
+		assertEquals(1, acc.openBlock(3, "text", null, null));
+		acc.appendText(1, "Answer.");
+
+		assertNull("Not streamed.", acc.contentIndex(0));
+		assertNull("Not streamed.", acc.contentIndex(2));
+		assertEquals(List.of(
+			ThinkingContent.ofRedacted("data-1", "anthropic"),
+			new ThinkingContent("Visible.", null, "anthropic"),
+			ThinkingContent.ofRedacted("data-2", "anthropic"),
+			new TextContent("Answer.")), acc.buildContentParts("anthropic"));
+	}
+
 	/** A tool_use block with accumulated argument fragments produces a {@link ToolCall}. */
 	public void testToolCallBlock() {
 		ContentBlockAccumulator acc = new ContentBlockAccumulator();

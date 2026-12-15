@@ -11,10 +11,12 @@ import { readComposerControls } from './chat-conversation'
 import { gateComposerControls, STATE_SUBJECT_FEATURES, type ConversationFeatures } from './features'
 import { bundle, PROVIDER_ERROR_NO_CREDENTIALS } from './i18n'
 import { cardsForTurn } from './subagent-card'
+import { groupTurns } from './turns'
 import type { ChatMessage, SubagentRef } from './types'
 import {
   ARG_DRAFT,
   ARG_FROM_TURN,
+  turnsJsonToMessages,
   ARG_MODE,
   ARG_REQUEST_ID,
   ARG_ATTACHMENT_ID,
@@ -700,6 +702,16 @@ describe('sending', () => {
     const texts = store.getState().messages.filter((m) => m.type === 'user').map((m) => (m as { text: string }).text)
     expect(texts).toEqual(['andere Frage'])
 
+    // The message answered again is the edited one, so it keeps its mark.
+    turnAnswer = async () => ({
+      success: true,
+      [FIELD_STATUS]: STATUS_PROCESSING,
+      [FIELD_REMOVED_TURNS]: 1,
+      [FIELD_TEXT]: 'andere Frage',
+    })
+    await store.actions.regenerate(store.getState().messages[0].id, 0)
+    expect(store.getState().messages).toMatchObject([{ type: 'user', text: 'andere Frage', edited: true }])
+
     await settle()
     release()
   })
@@ -721,6 +733,7 @@ describe('sending', () => {
 
     expect(turnCommands).toEqual([CMD_SEND, CMD_REGENERATE])
     expect(store.getState().messages.map((m) => m.type)).toEqual(['user'])
+    expect(store.getState().messages[0]).toMatchObject({ edited: undefined })
     expect(store.getState().busy).toBe(true)
 
     turnAnswer = async () => ({ success: true, [FIELD_STATUS]: STATUS_FORBIDDEN, [FIELD_REASON]: 'Nein.' })
@@ -1302,6 +1315,128 @@ describe('the stream', () => {
     release()
   })
 
+  describe('a run another window sent for', () => {
+    const USER = (id: string, text: string, edited?: boolean): ChatMessage =>
+      ({ type: 'user', id, text, timestamp: 1, ...(edited ? { edited } : {}) })
+    const ANSWER = (id: string, text: string): ChatMessage =>
+      ({ type: 'assistant_text', id, text, isStreaming: false, timestamp: 2 })
+    const TWO_TURNS = [USER('u1', 'Erste'), ANSWER('a1', 'Antwort 1'), USER('u2', 'Zweite'), ANSWER('a2', 'Antwort 2')]
+
+    /** What the window shows, as one line a message; the line of a run is left out. */
+    const shown = (store: ReturnType<typeof chatStore>) =>
+      store.getState().messages.filter((m) => m.type !== 'run_meta').map((m) => {
+        if (m.type === 'user') return `user: ${m.text}${m.edited ? ' (edited)' : ''}`
+        if (m.type === 'assistant_text') return `answer: ${m.text}`
+        return m.type === 'notice' ? m.kind : m.type
+      })
+
+    /** Has a window that shows `before` see the frames of a run, and checks it with `verify`. */
+    async function watch(
+      before: ChatMessage[],
+      frames: [string, unknown][],
+      verify: (store: ReturnType<typeof chatStore>) => void,
+    ) {
+      const store = chatStore('alpha', BOOT)
+      const release = store.subscribe(() => undefined, control(), DATA_URL)
+      store.attach(BOOT)
+      await settle()
+      store.actions.dispatch({ type: 'REPLACE', messages: before })
+      // The ratings come with a chat that is opened; here they are put in place directly.
+      const ratings = { feedback: [{ turnIndex: 0, rating: 'up' }, { turnIndex: 1, rating: 'down' }] }
+      ;(store as unknown as { patch(next: object): void }).patch(ratings)
+      for (const [name, data] of frames) streams[0].emit(name, data)
+      try {
+        verify(store)
+      } finally {
+        await settle()
+        release()
+      }
+    }
+
+    const run = (start: object, answer: string): [string, unknown][] => [
+      ['run_started', { runId: 'r1', ...start }],
+      ['turn_started', {}],
+      ['text_delta', { text: answer }],
+      ['message_complete', { contentText: answer }],
+    ]
+
+    it('takes the place of the turns an edited message removed', () =>
+      watch(TWO_TURNS, run({ turnId: 't3', userText: 'Anders', turnNumber: 1, edited: true }, 'Neu'), (store) => {
+        expect(shown(store)).toEqual(['user: Anders (edited)', 'answer: Neu'])
+        expect(store.getState().feedback).toEqual([])
+      }))
+
+    it('takes the place of the answer that is given again', () =>
+      watch(TWO_TURNS, run({ turnId: 't3', userText: 'Zweite', turnNumber: 2, edited: false }, 'Neu'), (store) => {
+        expect(shown(store)).toEqual(['user: Erste', 'answer: Antwort 1', 'user: Zweite', 'answer: Neu'])
+        expect(store.getState().feedback).toEqual([{ turnIndex: 0, rating: 'up' }])
+        // Answered again, the message opens another turn, and is named by it.
+        expect(store.getState().messages[2].id).toBe('t3-u')
+      }))
+
+    it('follows the turns before it when nothing was removed', () =>
+      watch(TWO_TURNS, run({ turnId: 't3', userText: 'Dritte', turnNumber: 3, edited: false }, 'Neu'), (store) => {
+        expect(shown(store)).toEqual([
+          'user: Erste', 'answer: Antwort 1', 'user: Zweite', 'answer: Antwort 2', 'user: Dritte', 'answer: Neu',
+        ])
+        expect(store.getState().feedback).toHaveLength(2)
+      }))
+
+    it('removes nothing when the number of its turn is not known', () =>
+      watch(TWO_TURNS, run({ userText: 'Zweite', turnNumber: 0 }, 'Neu'), (store) => {
+        expect(shown(store)).toEqual([
+          'user: Erste', 'answer: Antwort 1', 'user: Zweite', 'answer: Antwort 2', 'user: Zweite', 'answer: Neu',
+        ])
+        expect(store.getState().feedback).toHaveLength(2)
+      }))
+
+    it('shows its turn once when the transcript held it already', () =>
+      watch(
+        [...TWO_TURNS.slice(0, 2), USER('t2-u', 'Zweite', true), ANSWER('a2', 'Ne')],
+        run({ turnId: 't2', userText: 'Zweite', turnNumber: 2, edited: true }, 'Neu'),
+        (store) => {
+          expect(shown(store)).toEqual(['user: Erste', 'answer: Antwort 1', 'user: Zweite (edited)', 'answer: Neu'])
+          expect(store.getState().messages[2].id).toBe('t2-u')
+        },
+      ))
+
+    it('shows a message with attachments only, once', () => {
+      const start = { turnId: 't3', userText: '', turnNumber: 3, edited: false, fromUser: true }
+      const label = bundle(BOOT.language).attachmentOnly
+      return watch(TWO_TURNS, [...run(start, 'Neu'), ...run(start, 'Noch einmal')], (store) => {
+        expect(shown(store).slice(4)).toEqual([`user: ${label}`, 'answer: Noch einmal'])
+      })
+    })
+
+    it('keeps the line of a woken lead', () =>
+      watch(
+        TWO_TURNS,
+        [
+          ['lead_woken', { turnId: 't3', subagents: [{ subagentId: 'sa-1', reason: 'FINISHED' }] }],
+          ...run({ turnId: 't3', userText: '', turnNumber: 3 }, 'Neu'),
+        ],
+        (store) => {
+          expect(shown(store)).toEqual([
+            'user: Erste', 'answer: Antwort 1', 'user: Zweite', 'answer: Antwort 2', 'lead_woken', 'answer: Neu',
+          ])
+          expect(store.getState().feedback).toHaveLength(2)
+        },
+      ))
+
+    it('keeps the line of a woken lead in place of a turn that was removed', () =>
+      watch(
+        TWO_TURNS,
+        [
+          ['lead_woken', { turnId: 't3', subagents: [{ subagentId: 'sa-1', reason: 'FINISHED' }] }],
+          ...run({ turnId: 't3', userText: '', turnNumber: 2 }, 'Neu'),
+        ],
+        (store) => {
+          expect(shown(store)).toEqual(['user: Erste', 'answer: Antwort 1', 'lead_woken', 'answer: Neu'])
+          expect(store.getState().feedback).toEqual([{ turnIndex: 0, rating: 'up' }])
+        },
+      ))
+  })
+
   it('shows the message of a run this window sent once', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
@@ -1345,6 +1480,37 @@ describe('the stream', () => {
 
     const answer = store.getState().messages.find((m) => m.type === 'assistant_text')
     expect(answer).toMatchObject({ text: 'Die Hauptstadt von Portugal ist Lissabon.' })
+
+    await settle()
+    release()
+  })
+
+  /** The time under an answer is the recorded one, so that it stays when the chat is opened again. */
+  it('shows the time the server recorded for the answer', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    const stream = streams[0]
+
+    stream.emit('run_started', { runId: 'r1' })
+    stream.emit('turn_started', {})
+    stream.emit('run_completed', {})
+    stream.emit('message_complete', { contentText: 'Fertig.', timestamp: 5000 })
+
+    const live = store.getState().messages.find((m) => m.type === 'assistant_text')
+    const restored = turnsJsonToMessages(
+      JSON.stringify([
+        {
+          id: 't1',
+          timestamp: 1000,
+          userParts: [],
+          assistantParts: [{ id: 'a1', type: 'text', timestamp: 5000, textData: { text: 'Fertig.' } }],
+        },
+      ]),
+    ).find((m) => m.type === 'assistant_text')
+    expect(live?.timestamp).toBe(5000)
+    expect(live?.timestamp).toBe(restored?.timestamp)
 
     await settle()
     release()
@@ -2875,6 +3041,31 @@ describe('a window opened while the run is in flight', () => {
     })
   })
 
+  /** The position on screen is what an edit names the turn by, so no recorded turn may be missing. */
+  it('edits the turn that was recorded, behind one with attachments only', async () => {
+    const recorded = (id: string, turnNumber: number, text: string) => ({
+      id, turnNumber, timestamp: 1000,
+      userParts: [{ id: `${id}-u`, type: 'text', timestamp: 1000, textData: { text } }],
+      assistantParts: [{ id: `${id}-a`, type: 'text', timestamp: 1100, textData: { text: 'Antwort' } }],
+    })
+    turnsJson = JSON.stringify([recorded('t1', 1, 'Erste'), recorded('t2', 2, ''), recorded('t3', 3, 'Dritte')])
+    runState = { processing: false, tasksJson: '' }
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+
+    const turns = groupTurns(store.getState().messages)
+    expect(turns.map((turn) => turn.user?.text)).toEqual(['Erste', bundle(BOOT.language).attachmentOnly, 'Dritte'])
+    const third = turns.find((turn) => turn.user?.text === 'Dritte')!
+    await store.actions.editSend(third.user!.id, third.index, 'Anders')
+    expect(sentBodies[sentBodies.length - 1][ARG_FROM_TURN]).toBe(2)
+
+    await settle()
+    release()
+  })
+
   /**
    * The whole of the defect in one assertion: the question the approval is about stands above it.
    * Before the fix the transcript stopped at the previous turn and the card floated at the end of
@@ -3074,7 +3265,8 @@ describe('a window opened while the run is in flight', () => {
 
   /** The frames of a run that answers the given turn, as far as the first words. */
   const startRun = (turnId: string, userText: string) => {
-    streams[0].emit('run_started', { runId: `run-${turnId}`, turnId, userText })
+    const turnNumber = Number(turnId.slice(1))
+    streams[0].emit('run_started', { runId: `run-${turnId}`, turnId, turnNumber, userText, fromUser: userText !== '' })
     streams[0].emit('turn_started', {})
   }
 
@@ -3139,7 +3331,7 @@ describe('a window opened while the run is in flight', () => {
     await settle()
     await store.actions.selectSession('s1')
 
-    streams[0].emit('run_started', { runId: 'run-t1', turnId: 't1', userText: 'Bitte pruefen' })
+    streams[0].emit('run_started', { runId: 'run-t1', turnId: 't1', turnNumber: 1, userText: 'Bitte pruefen', fromUser: true })
     streams[0].emit('text_delta', { text: 'Ich pruefe das ', end: 15 })
     streams[0].emit('text_delta', { text: 'gerade.', end: 22 })
 

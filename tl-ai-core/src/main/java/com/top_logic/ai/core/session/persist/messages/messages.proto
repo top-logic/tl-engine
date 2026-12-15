@@ -135,11 +135,36 @@ message PersistedTurn {
 	/** Parts contributed by the user in this turn. */
 	repeated PersistedPart userParts;
 
+	/** Whether the user sent the message of this turn in place of an earlier one they changed. */
+	bool edited;
+
 	/** Parts contributed by the assistant in this turn. */
 	repeated PersistedPart assistantParts;
 
+	/**
+	 * The answers the model gave in this turn, in their order.
+	 *
+	 * <p>
+	 * Tells which of the {@link #assistantParts} form one message of the model. Empty in transcripts
+	 * that do not record the boundaries.
+	 * </p>
+	 */
+	repeated ModelAnswerDto answers;
+
+	/**
+	 * Identifiers of the {@link #assistantParts} that are shown to the reader, but are not in the
+	 * conversation the model is given.
+	 */
+	repeated string withdrawnParts;
+
 	/** Server-rendered HTML of the assistant's text content. Computed at load time, not persisted. */
 	string contentHtml;
+}
+
+/** One answer of the model: the parts of one assistant message. */
+message ModelAnswerDto {
+	/** Identifiers of the parts, in the order of the message's content. */
+	repeated string partIds;
 }
 
 /** A single part within a turn, representing one atomic piece of content. */
@@ -284,6 +309,12 @@ message TextPartDto {
 
 	/** Citations the validator kept for this text; empty when the turn cited nothing. */
 	repeated CitationDto citations;
+
+	/**
+	 * The text as the model wrote it, when {@link #text} was edited for the reader; empty when both
+	 * are the same.
+	 */
+	string modelText;
 }
 
 /** Thinking/reasoning content part. */
@@ -304,6 +335,22 @@ message ThinkingPartDto {
 	 * </p>
 	 */
 	string provider;
+
+	/**
+	 * Fingerprint of the request the block answers: its system prompt, tools and messages.
+	 *
+	 * <p>
+	 * Some providers bind the continuity token to everything that precedes the block, so it is given
+	 * back only behind the same prefix. Empty when it was not recorded.
+	 * </p>
+	 */
+	string prefixFingerprint;
+
+	/**
+	 * Whether the provider keeps the reasoning of the block to itself: the text is empty, and
+	 * {@link #continuityToken} is its whole content. There is nothing to show for such a block.
+	 */
+	boolean redacted;
 }
 
 /** Tool call part with invocation details and result. */
@@ -327,6 +374,9 @@ message ToolCallPartDto {
 
 	/** The result returned by the tool. */
 	string result;
+
+	/** Names of the tools the result makes available to the model. */
+	repeated string toolReferences;
 
 	/** Reference to an externally stored result. */
 	string resultRef;
@@ -556,10 +606,26 @@ message PersistedContent {
 	 */
 	string provider;
 
+	/**
+	 * Fingerprint of the request the block answers: its system prompt, tools and messages.
+	 *
+	 * <p>
+	 * Some providers bind the continuity token to everything that precedes the block, so it is given
+	 * back only behind the same prefix. Empty when it was not recorded.
+	 * </p>
+	 */
+	string prefixFingerprint;
+
+	/**
+	 * Whether the provider keeps the reasoning of the block to itself: the text is empty, and
+	 * {@link #continuityToken} is its whole content. There is nothing to show for such a block.
+	 */
+	boolean redacted;
+
 	/** ID of the tool call, for tool call content. */
 	string toolCallId;
 
-	/** Name of the called tool, for tool call content. */
+	/** Name of the called tool, for tool call content; of the referenced tool, for tool reference content. */
 	string toolName;
 
 	/** JSON-encoded arguments, for tool call content. */
@@ -630,6 +696,11 @@ message TransactionPartDto {
 
 	/** Optional reason for the transaction. */
 	string reason;
+
+	/**
+	 * What the model was told about a rollback, verbatim; empty when it was told nothing.
+	 */
+	string notice;
 }
 
 /** Agent delegation part. */
@@ -693,4 +764,55 @@ message SessionMetadataV2 {
 
 	/** The approval mode for the session. */
 	string approvalMode;
+}
+
+/**
+ * The system prompt of a conversation, as it was composed with the first run, and what is needed to
+ * tell a later run how the situation differs from what the prompt states.
+ */
+message ConversationPromptDto {
+	/** The version of this format. */
+	int version;
+
+	/** The name of the agent whose prompt this is. */
+	string agent;
+
+	/** The ID of the account the prompt was composed for; empty for a run of no account. */
+	string account;
+
+	/** The system prompt, without the standing rule the agent loop appends. */
+	string systemPrompt;
+
+	/** The part of {@link #systemPrompt} that states the situation, for the record of a run. */
+	string situation;
+
+	/**
+	 * The names of the placeholders the prompt was composed with. What is stated by another one is
+	 * not in the prompt.
+	 */
+	repeated string placeholders;
+
+	/** The values the prompt states. A value that was empty is not listed. */
+	repeated PromptValueDto values;
+
+	/**
+	 * The names of the values that differed from the prompt in some run. Each later turn states
+	 * them.
+	 */
+	repeated string changed;
+
+	/**
+	 * Digests of the per-turn blocks of earlier turns that were composed for another account and are
+	 * left out of the requests.
+	 */
+	repeated string withheldBlocks;
+}
+
+/** One value that the system prompt of a conversation states. */
+message PromptValueDto {
+	/** The name of the value, unique within its prompt. */
+	string name;
+
+	/** The value, one entry for a simple value. */
+	repeated string entries;
 }

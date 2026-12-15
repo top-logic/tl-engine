@@ -55,7 +55,7 @@ const EN = {
   readOnly: 'Read only',
   edited: 'edited',
   laterTurnsRemoved: (count: number) =>
-    `${count} later turn${count === 1 ? '' : 's'} removed. Change the message and send it again.`,
+    `${count} later answer${count === 1 ? ' was' : 's were'} removed.`,
   copyAnswer: 'Copy answer',
   copied: 'Copied',
   copyFailed: 'Could not copy - select the text and press Ctrl+C',
@@ -412,7 +412,7 @@ const DE: Bundle = {
   readOnly: 'Nur lesen',
   edited: 'bearbeitet',
   laterTurnsRemoved: (count: number) =>
-    `${count} spätere ${count === 1 ? 'Antwort wurde' : 'Antworten wurden'} entfernt. Ändere die Nachricht und sende sie erneut.`,
+    `${count} spätere ${count === 1 ? 'Antwort wurde' : 'Antworten wurden'} entfernt.`,
   copyAnswer: 'Antwort kopieren',
   copied: 'Kopiert',
   copyFailed: 'Kopieren nicht möglich - Text markieren und Strg+C drücken',

@@ -1186,6 +1186,38 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
+	 * The stored system prompt of a conversation, as
+	 * {@link com.top_logic.ai.core.agent.environment.ConversationPrompt#read(String)} reads it.
+	 *
+	 * <p>
+	 * Read on the writer thread, because the run that stored it can have ended after the revision the
+	 * calling thread reads at.
+	 * </p>
+	 *
+	 * @return The stored value; <code>null</code> for a conversation without one.
+	 */
+	public String conversationPromptOf(AgentSession session) {
+		return onWriterThread(session::getConversationPrompt);
+	}
+
+	/**
+	 * Stores the system prompt of a conversation, which every later run of it sends.
+	 *
+	 * @param prompt
+	 *        The value of
+	 *        {@link com.top_logic.ai.core.agent.environment.ConversationPrompt#toJson()}.
+	 */
+	public void saveConversationPrompt(AgentSession session, String prompt) {
+		write(() -> {
+			try (Transaction tx = beginTx("Save conversation prompt")) {
+				session.setConversationPrompt(prompt);
+				tx.commit();
+			}
+			return null;
+		});
+	}
+
+	/**
 	 * Stores the model that is actually answering this run.
 	 *
 	 * <p>
@@ -1609,6 +1641,11 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * dangles.
 	 * </p>
 	 *
+	 * <p>
+	 * A conversation of which no turn is kept starts anew, and its next run composes the system
+	 * prompt again.
+	 * </p>
+	 *
 	 * @param session
 	 *        the session to truncate; {@code null} is a no-op
 	 * @param keepTurns
@@ -1650,6 +1687,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			}
 			if (!doomed.isEmpty()) {
 				deleteExecutions(doomed);
+			}
+			if (keepTurns == 0) {
+				session.setConversationPrompt(null);
 			}
 			if (removed > 0) {
 				session.setLastUpdated(new Date());

@@ -162,6 +162,44 @@ public sealed interface AgentEvent {
 			TokenUsage turnUsage, List<ContentPart> contentParts) implements AgentEvent {}
 
 	/**
+	 * The model's answer to a request, complete, as it was added to the conversation.
+	 *
+	 * <p>
+	 * Emitted once per {@link com.top_logic.ai.core.message.AssistantMessage}, after the deltas it
+	 * was streamed as and before the first event of a tool call it makes. Unlike the deltas it holds
+	 * the {@link com.top_logic.ai.core.message.ThinkingContent#continuityToken() continuity tokens},
+	 * a thinking block without any text, and the order of the blocks.
+	 * </p>
+	 *
+	 * @param runId agent run identifier
+	 * @param turnNumber 1-based loop iteration
+	 * @param timestamp when the event occurred
+	 * @param contentParts the content of the message, in its order
+	 */
+	record AnswerReceived(String runId, int turnNumber, Instant timestamp, List<ContentPart> contentParts)
+			implements AgentEvent {
+
+		/** */
+		public AnswerReceived {
+			contentParts = List.copyOf(contentParts);
+		}
+	}
+
+	/**
+	 * Emitted when a failed run has taken every message it added back out of the conversation.
+	 *
+	 * <p>
+	 * What the run said and did stays in the transcript for the reader; the model is not given it
+	 * again.
+	 * </p>
+	 *
+	 * @param runId agent run identifier
+	 * @param turnNumber 1-based loop iteration
+	 * @param timestamp when the event occurred
+	 */
+	record RunMessagesWithdrawn(String runId, int turnNumber, Instant timestamp) implements AgentEvent {}
+
+	/**
 	 * What the prompt of the request about to be sent is made of.
 	 *
 	 * <p>
@@ -264,11 +302,27 @@ public sealed interface AgentEvent {
 	 * @param toolCallId tool call identifier
 	 * @param toolName name of the tool
 	 * @param result tool execution result
+	 * @param toolReferences names of the tools the result makes available, see
+	 *        {@link com.top_logic.ai.core.message.ToolReferenceContent}
 	 * @param duration execution time
 	 */
 	record ToolCallCompleted(String runId, int turnNumber, Instant timestamp,
-			String toolCallId, String toolName, String result, Duration duration)
-			implements AgentEvent {}
+			String toolCallId, String toolName, String result, List<String> toolReferences, Duration duration)
+			implements AgentEvent {
+
+		/** */
+		public ToolCallCompleted {
+			toolReferences = List.copyOf(toolReferences);
+		}
+
+		/**
+		 * The completion of a call whose result makes no tools available.
+		 */
+		public ToolCallCompleted(String runId, int turnNumber, Instant timestamp,
+				String toolCallId, String toolName, String result, Duration duration) {
+			this(runId, turnNumber, timestamp, toolCallId, toolName, result, List.of(), duration);
+		}
+	}
 
 	/**
 	 * Emitted when a tool throws or returns an error result.
@@ -430,9 +484,17 @@ public sealed interface AgentEvent {
 	 * @param turnNumber 1-based loop iteration
 	 * @param timestamp when the event occurred
 	 * @param reason why this occurred
+	 * @param notice verbatim the user message that tells the model its changes are void, which
+	 *        follows the results of the turn's tool calls; {@code null} when the model is told nothing
 	 */
 	record TransactionRolledBack(String runId, int turnNumber, Instant timestamp,
-			String reason) implements AgentEvent {}
+			String reason, String notice) implements AgentEvent {
+
+		/** A rollback the model is told nothing about. */
+		public TransactionRolledBack(String runId, int turnNumber, Instant timestamp, String reason) {
+			this(runId, turnNumber, timestamp, reason, null);
+		}
+	}
 
 	// ---------- Context management ----------
 
@@ -646,6 +708,23 @@ public sealed interface AgentEvent {
 	 * @param text       the text the model is shown
 	 */
 	record FinalTurnRequested(String runId, int turnNumber, Instant timestamp, String text)
+			implements AgentEvent {}
+
+	/**
+	 * Emitted when the model is told, in a user message, that skills it loaded are not loaded any
+	 * more, because the conversation does not contain their tools any more - e.g. after a compaction.
+	 *
+	 * <p>
+	 * The text is verbatim what the model is shown; a log recording the run keeps it, like the one of
+	 * {@link FinalTurnRequested}.
+	 * </p>
+	 *
+	 * @param runId      the run identifier
+	 * @param turnNumber the turn whose request carries the message
+	 * @param timestamp  when the message was added
+	 * @param text       the text the model is shown
+	 */
+	record SkillsUnloaded(String runId, int turnNumber, Instant timestamp, String text)
 			implements AgentEvent {}
 
 	/**

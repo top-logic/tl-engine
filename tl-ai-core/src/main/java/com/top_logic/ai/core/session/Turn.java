@@ -48,6 +48,10 @@ public class Turn {
 
 	private final CopyOnWriteArrayList<Part> _assistantParts = new CopyOnWriteArrayList<>();
 
+	private final CopyOnWriteArrayList<List<String>> _answers = new CopyOnWriteArrayList<>();
+
+	private final CopyOnWriteArrayList<String> _withdrawnParts = new CopyOnWriteArrayList<>();
+
 	private final CopyOnWriteArrayList<Observer> _observers = new CopyOnWriteArrayList<>();
 
 	private volatile String _model;
@@ -61,6 +65,8 @@ public class Turn {
 	private volatile AgentEvent.ContextComposition _contextComposition;
 
 	private volatile String _turnContext;
+
+	private volatile boolean _edited;
 
 	private volatile List<ReadSource> _sources = List.of();
 
@@ -123,6 +129,22 @@ public class Turn {
 	}
 
 	/**
+	 * Whether the user sent the message of this turn in place of an earlier one they changed.
+	 *
+	 * <p>
+	 * The chat marks such a message. Answering the message again keeps the mark.
+	 * </p>
+	 */
+	public boolean edited() {
+		return _edited;
+	}
+
+	/** Sets whether the message of this turn is an {@link #edited()} one. */
+	public void setEdited(boolean edited) {
+		_edited = edited;
+	}
+
+	/**
 	 * What the host stated about this turn - the facts that change while the conversation runs -
 	 * or {@code null} when it stated none.
 	 *
@@ -177,6 +199,52 @@ public class Turn {
 	/** Immutable snapshot of the assistant's response parts. */
 	public List<Part> assistantParts() {
 		return List.copyOf(_assistantParts);
+	}
+
+	/**
+	 * The answers the model gave in this turn, one entry per
+	 * {@link com.top_logic.ai.core.message.AssistantMessage}, each naming the {@link Part#id() ids} of
+	 * its parts in the order of the message's content.
+	 *
+	 * <p>
+	 * The {@link #assistantParts() parts} alone do not tell where one answer ends and the next
+	 * begins, and tool calls that run in parallel are recorded in the order they start. A provider
+	 * that signs its thinking accepts an answer back only as it gave it, so
+	 * {@link ConversationLogReplay} rebuilds the messages from this list. A tool call that was never
+	 * recorded as a part is named nevertheless. Empty for a transcript that does not record the
+	 * boundaries.
+	 * </p>
+	 */
+	public List<List<String>> answers() {
+		return List.copyOf(_answers);
+	}
+
+	/**
+	 * Records the next answer of the model.
+	 *
+	 * @param partIds
+	 *        See {@link #answers()}.
+	 */
+	public void addAnswer(List<String> partIds) {
+		_answers.add(List.copyOf(partIds));
+	}
+
+	/**
+	 * The {@link Part#id() ids} of the parts that are shown to the reader, but are not in the
+	 * model's conversation: what a request streamed before it failed, a notice that was taken back,
+	 * and everything a failed run had added before its messages were removed.
+	 */
+	public List<String> withdrawnParts() {
+		return List.copyOf(_withdrawnParts);
+	}
+
+	/**
+	 * Marks a part as not being in the model's conversation.
+	 *
+	 * @see #withdrawnParts()
+	 */
+	public void withdrawPart(String partId) {
+		_withdrawnParts.addIfAbsent(partId);
 	}
 
 	/**

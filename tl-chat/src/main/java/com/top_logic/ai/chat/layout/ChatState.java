@@ -7,14 +7,18 @@ package com.top_logic.ai.chat.layout;
 
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.ConversationLogReplay;
+import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.task.TaskStore;
 
@@ -102,6 +106,37 @@ public class ChatState {
 	/** The chat's turns, as they are recorded. */
 	public ConversationLog log() {
 		return _log;
+	}
+
+	/**
+	 * Removes the turn with the given index and everything after it, from the {@link #log() log} and
+	 * from what the model remembers.
+	 *
+	 * <p>
+	 * The skills loaded in a removed turn are no longer loaded: the model has lost their instructions
+	 * with the turn, and a skill counted as loaded would not hand them out again. The
+	 * {@link #toolRegistry() tool catalog} keeps the same account, so the next run builds it anew from
+	 * the skills that stay.
+	 * </p>
+	 *
+	 * @param fromTurn
+	 *        Zero-based index of the first turn to remove.
+	 * @return How many turns were removed.
+	 */
+	public int removeTurnsFrom(int fromTurn) {
+		int removed = _log.removeFrom(fromTurn);
+		if (_memory != null) {
+			ConversationLogReplay.rebuildMemory(_log, _memory);
+		}
+		List<Turn> remaining = _log.turns();
+		AgentEvent.ContextComposition composition =
+			remaining.isEmpty() ? null : remaining.get(remaining.size() - 1).contextComposition();
+		List<String> stillLoaded = composition == null ? List.of() : composition.loadedSkills();
+		synchronized (_loadedSkills) {
+			_loadedSkills.retainAll(stillLoaded);
+		}
+		_toolRegistry = null;
+		return removed;
 	}
 
 	/** The agent's plan in this chat. */

@@ -16,7 +16,11 @@ import com.top_logic.ai.core.message.Message;
  * @param replacementMessages messages to replace the entire conversation with
  * @param messagesSummarized  how many original messages were replaced
  * @param tokensBefore        estimated tokens before compaction
- * @param tokensAfter         estimated tokens after compaction
+ * @param tokensAfter         estimated tokens after compaction. A {@link CompactionStrategy} knows the
+ *                            messages only and reports their estimate; the result of
+ *                            {@link ConversationMemory#compact(String)} includes what a request holds
+ *                            besides its messages, like {@code tokensBefore}. Equal to
+ *                            {@code tokensBefore} when nothing was compacted.
  * @param trigger             what triggered compaction ("auto" or "manual")
  */
 public record CompactionResult(

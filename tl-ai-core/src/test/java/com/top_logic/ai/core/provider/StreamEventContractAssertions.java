@@ -148,7 +148,8 @@ public class StreamEventContractAssertions {
 	}
 
 	/**
-	 * Verifies that streamed deltas match the content parts in MessageComplete.
+	 * Verifies that streamed deltas match the content parts in MessageComplete. Redacted thinking is
+	 * part of the response only, no event is sent for it.
 	 */
 	public static void assertStreamedContentMatchesComplete(List<StreamEvent> events) {
 		StreamEvent.MessageComplete complete = extractComplete(events);
@@ -182,6 +183,9 @@ public class StreamEventContractAssertions {
 				Assert.assertTrue(
 					"TextContent text must match accumulated TextDelta text. Got: \"" + tc.text() + "\"",
 					found);
+			} else if (part instanceof ThinkingContent tc && tc.redacted()) {
+				Assert.assertEquals("Redacted thinking has no text.", "", tc.text());
+				Assert.assertNotNull("Redacted thinking must carry its data.", tc.continuityToken());
 			} else if (part instanceof ThinkingContent tc) {
 				boolean found = false;
 				for (Map.Entry<Integer, StringBuilder> entry : thinkingByIndex.entrySet()) {

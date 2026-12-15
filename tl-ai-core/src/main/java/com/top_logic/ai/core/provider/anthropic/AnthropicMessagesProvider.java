@@ -61,6 +61,9 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 
 	private static final String DEFAULT_BASE_URL = "https://api.anthropic.com";
 
+	/** The count in {@link UsageInfo#getOutputTokensDetails()} of the tokens spent on thinking. */
+	private static final String THINKING_TOKENS = "thinking_tokens";
+
 	private static final String DEFAULT_API_VERSION = "2023-06-01";
 
 	private final String _apiVersion;
@@ -134,6 +137,12 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 		return AnthropicRequestBuilder.buildRequestJson(request);
 	}
 
+	/** The share of the output tokens spent on thinking, 0 when the given usage does not report it. */
+	private static int thinkingTokens(UsageInfo usage) {
+		return usage.getOutputTokensDetails() instanceof Map<?, ?> details
+			&& details.get(THINKING_TOKENS) instanceof Number count ? count.intValue() : 0;
+	}
+
 	@Override
 	protected void processStream(InputStream input, StreamHandler handler)
 			throws IOException, ProviderException {
@@ -141,7 +150,7 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 		String messageId = null;
 		String model = null;
 		String finishReason = null;
-		int inputTokens = 0, outputTokens = 0, cacheReadTokens = 0, cacheWriteTokens = 0;
+		int inputTokens = 0, outputTokens = 0, thinkingTokens = 0, cacheReadTokens = 0, cacheWriteTokens = 0;
 		ContentBlockAccumulator accumulator = new ContentBlockAccumulator();
 
 		handler.onEvent(new StreamEvent.StreamStart());
@@ -186,10 +195,10 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 								handler.onEvent(new StreamEvent.ToolCallStart(idx, block.getId(), block.getName()));
 							}
 						}
+						// Takes no content index, so the indices of the following blocks stay consecutive.
+						case AnthropicRequestBuilder.REDACTED_THINKING -> accumulator.addRedacted(block.getData());
 						default -> {
-							// A block the response does not keep (e.g. redacted_thinking) takes no
-							// content index, so the indices of the following blocks stay
-							// consecutive.
+							// A block of unknown type is not kept and takes no content index either.
 						}
 					}
 				}
@@ -254,7 +263,9 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 					}
 					UsageInfo u = e.getUsage();
 					if (u != null) {
-						outputTokens += u.getOutputTokens();
+						// The counts of the event are cumulative: they include what message_start stated.
+						outputTokens = Math.max(outputTokens, u.getOutputTokens());
+						thinkingTokens = thinkingTokens(u);
 					}
 				}
 
@@ -262,7 +273,7 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 					handler.onEvent(new StreamEvent.MessageComplete(
 						messageId, model,
 						finishReason != null ? finishReason : "end_turn",
-						new TokenUsage(inputTokens, outputTokens, 0, cacheReadTokens, cacheWriteTokens),
+						new TokenUsage(inputTokens, outputTokens, thinkingTokens, cacheReadTokens, cacheWriteTokens),
 						accumulator.buildContentParts(_catalogProviderId)));
 				}
 

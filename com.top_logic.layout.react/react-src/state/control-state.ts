@@ -702,15 +702,16 @@ export namespace NumberInputStateJson {
 /**
  * State of a field for a date, a time of day, or both, the component `TLDatePicker`.
  *
- * The {@link FieldStateJson.value} is the ISO form of the value for the HTML input of the {@link DatePickerStateJson.inputType}, a
+ * The {@link FieldStateJson.value} is the ISO form of the value for the {@link DatePickerStateJson.inputType}, a
  * string (e.g. `2026-06-01`, `14:30`, `2026-06-01T14:30`). A time of day is
  * written with its seconds when the field has the {@link DatePickerStateJson.precision} of seconds (e.g.
- * `14:30:15`, `2026-06-01T14:30:15`).
+ * `14:30:15`, `2026-06-01T14:30:15`). The client sends a value in this form, or as the
+ * text the user has typed in the format of the {@link DatePickerStateJson.displayValue}.
  *
- * A value typed segment by segment is held back until the field is left or Enter is pressed
+ * A typed value is held back until the field is left or Enter is pressed
  * ({@link TypingFieldStateJson.sendValueOnBlur}); a value chosen in a picker is sent at once.
  *
- * The input is emptied segment by segment only, so a field that is not {@link FieldStateJson.mandatory} offers a
+ * A field that is not {@link FieldStateJson.mandatory} offers a
  * button that empties it at once while it is editable and holds a value.
  */
 export interface DatePickerStateJson extends TypingFieldStateJson {
@@ -728,10 +729,28 @@ export interface DatePickerStateJson extends TypingFieldStateJson {
 	precision: DatePickerStateJson.Precision;
 
 	/**
-	 * The value written in the display format of the current user, shown while the field is not
-	 * editable.
+	 * The text the field shows, whether it is editable or not: the value written in the display
+	 * format of the field, or the input the field has rejected, as the user has entered it. Absent:
+	 * the field is empty.
 	 */
 	displayValue: string;
+
+	/**
+	 * The language of the names of months and weekdays, the one of the current user, as a language
+	 * tag (e.g. `de-DE`).
+	 */
+	locale: string;
+
+	/**
+	 * The day a week starts with for the current user, from 0 (Sunday) to 6 (Saturday).
+	 */
+	firstDayOfWeek: number;
+
+	/**
+	 * How the hours of a time of day are counted, the way the display format of the field writes
+	 * them. A date without a time of day has `'h23'`.
+	 */
+	hourCycle: DatePickerStateJson.HourCycle;
 }
 
 export namespace DatePickerStateJson {
@@ -764,6 +783,19 @@ export namespace DatePickerStateJson {
 		 * A time of day is edited in hours, minutes and seconds.
 		 */
 		| 'seconds';
+
+	/**
+	 * How a clock counts the hours.
+	 */
+	export type HourCycle =
+		/**
+		 * From 0 to 23.
+		 */
+		| 'h23'
+		/**
+		 * From 1 to 12 in each half of the day.
+		 */
+		| 'h12';
 }
 
 /**

@@ -8,9 +8,9 @@ package com.top_logic.layout.react.control.table;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.model.SelectFieldModel;
@@ -20,6 +20,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.form.MappedFieldModel;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.form.ReactFormBuilder;
 import com.top_logic.layout.react.control.form.ReactSelectFormFieldControl;
@@ -39,6 +40,7 @@ import com.top_logic.table.filter.BoundCodec;
 import com.top_logic.table.filter.ColumnFilterEditor;
 import com.top_logic.table.filter.FilterField;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * The body of the filter dialog of a column, composed of standard React controls around a
@@ -122,8 +124,21 @@ public class ColumnFilterDialog {
 
 	/**
 	 * The filter state the user entered, see {@link ColumnFilterEditor#read()}.
+	 *
+	 * @throws TopLogicException
+	 *         If a displayed field shows an input it has {@link FieldModel#getInputError() rejected}:
+	 *         the editor does not hold what the user sees.
 	 */
 	public FilterState read() {
+		for (FilterField field : _editor.fields()) {
+			if (field.isNotice() || !field.isVisible()) {
+				continue;
+			}
+			ResKey error = field.model().getInputError();
+			if (error != null) {
+				throw new TopLogicException(error);
+			}
+		}
 		return _editor.read();
 	}
 
@@ -434,18 +449,30 @@ public class ColumnFilterDialog {
 
 	/**
 	 * A text field model editing the typed value of the given model as the text the given codec
-	 * writes and reads; a text the codec cannot read clears the value.
+	 * writes and reads; a text the codec cannot read is {@link FieldModel#rejectInput rejected}.
 	 */
 	private static <V> FieldModel textModel(FieldModel typed, BoundCodec<V> codec) {
-		@SuppressWarnings("unchecked")
-		String text = codec.format((V) typed.getValue());
-		return new AbstractFieldModel(text == null ? "" : text) {
+		return new MappedFieldModel(typed, value -> text(codec, value), text -> value(codec, text)) {
 			@Override
 			public void setValue(Object newValue) {
-				super.setValue(newValue);
-				typed.setValue(codec.parse(newValue == null ? null : newValue.toString()));
+				String text = StringServices.nonNull((String) newValue);
+				if (!text.isBlank() && value(codec, text) == null) {
+					rejectInput(I18NConstants.ERROR_INVALID_FILTER_VALUE__VALUE.fill(text), text);
+					return;
+				}
+				discardRejectedInput();
+				super.setValue(text);
 			}
 		};
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <V> String text(BoundCodec<V> codec, Object value) {
+		return StringServices.nonNull(codec.format((V) value));
+	}
+
+	private static <V> V value(BoundCodec<V> codec, Object text) {
+		return codec.parse((String) text);
 	}
 
 	private ReactStackControl column(List<? extends ReactControl> children) {

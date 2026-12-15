@@ -30,6 +30,7 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
@@ -81,6 +82,7 @@ import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Test for the filter dialog of a {@link TableViewControl} built by a {@link ColumnFilterDialog}:
@@ -456,6 +458,76 @@ public class TestColumnFilterDialog extends TestCase {
 		assertEquals("4", ((FieldModel) inputs.get(0).getModel()).getValue());
 		((FieldModel) inputs.get(0).getModel()).setValue("9");
 		assertEquals(RangeFilterState.of(ComparisonOperator.GE, Integer.valueOf(9)), dialog.read());
+	}
+
+	/**
+	 * A text that is no bound stays in its field with an error: the bound entered before is kept and
+	 * the dialog yields no filter until the text is corrected, or its field is no longer shown.
+	 */
+	public void testUnreadableBoundIsRejected() {
+		ColumnFilterDialog dialog = boundsDialog();
+		List<ReactTextInputControl> inputs = all(dialog.body(), ReactTextInputControl.class);
+		enter(inputs.get(0), "x");
+
+		FieldModel primary = (FieldModel) inputs.get(0).getModel();
+		assertEquals("x", primary.getRejectedInput());
+		assertEquals("x", state(inputs.get(0)).get(FieldState.VALUE__PROP));
+		assertEquals("4", primary.getValue());
+		try {
+			dialog.read();
+			fail("A filter not shown to the user.");
+		} catch (TopLogicException ex) {
+			assertEquals(primary.getInputError(), ex.getErrorKey());
+		}
+
+		enter(inputs.get(0), "9");
+		assertNull(primary.getInputError());
+		assertEquals(RangeFilterState.of(ComparisonOperator.GE, Integer.valueOf(9)), dialog.read());
+
+		enter(inputs.get(1), "x");
+		assertEquals("The upper bound is not shown.",
+			RangeFilterState.of(ComparisonOperator.GE, Integer.valueOf(9)), dialog.read());
+
+		enter(inputs.get(0), "");
+		assertTrue(((RangeFilterState<?>) dialog.read()).isEmpty());
+	}
+
+	/** Applying the dialog with an unreadable bound keeps the filter of the table and the dialog. */
+	public void testUnreadableBoundIsNotApplied() {
+		Dialogs dialogs = new Dialogs();
+		SSEUpdateQueue queue = new SSEUpdateQueue();
+		queue.setDialogManager(dialogs);
+		ReactContext context = new DefaultReactContext("", "test", queue, new ReactWindowRegistry("test"));
+		TableView<Row> view = view(10);
+		FilterState before = RangeFilterState.of(ComparisonOperator.GE, Integer.valueOf(4));
+		view.filter(AMOUNT, before);
+		TableViewControl<Row> table = new TableViewControl<>(context, view, false);
+		table.executeCommand(TableViewControl.CMD_OPEN_FILTER, Map.of(OpenFilterArguments.COLUMN, AMOUNT));
+		ReactControl window = dialogs._opened;
+		enter(all(window, ReactTextInputControl.class).get(0), "x");
+
+		List<ReactButtonControl> buttons = all(window, ReactButtonControl.class);
+		ReactButtonControl apply = buttons.get(buttons.size() - 1);
+		try {
+			apply.executeCommand(ReactButtonControl.CMD_CLICK, Map.of());
+			fail("The filter is applied.");
+		} catch (TopLogicException ex) {
+			// Reported to the user.
+		}
+		assertSame(window, dialogs._opened);
+		assertEquals(before, view.state().getFilters().get(AMOUNT));
+	}
+
+	private static ColumnFilterDialog boundsDialog() {
+		TableView<Row> view = view(10);
+		ColumnFilterEditor editor = FilterEditors.create(view.columnFilters(AMOUNT),
+			RangeFilterState.of(ComparisonOperator.GE, Integer.valueOf(4)), kind -> MatchCounts.NONE);
+		return new ColumnFilterDialog(context(), AMOUNT, editor, FilterFieldFactory.NONE);
+	}
+
+	private static void enter(ReactTextInputControl input, String text) {
+		input.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
+			Map.of(FieldValueArguments.VALUE, text));
 	}
 
 	/** The table opens its filter dialog with the factory set on it. */

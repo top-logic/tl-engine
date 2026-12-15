@@ -853,20 +853,26 @@ public class Formatter {
 		return _wrappedPercentFormat;
 	}
 
+	/**
+	 * What a proxy of a configured format stands for: two proxies are the same if they write the same
+	 * configured format for the same language and time zone.
+	 *
+	 * @implNote The equality of the {@link Format} classes compares the settings of a format, which a
+	 *           proxy holds none of: proxies writing different texts would count as equal.
+	 */
+	private record ProxyKey(FormatterService service, String id, TimeZone timeZone, Locale locale) {
+
+		/** The formats of the current thread. */
+		Formatter threadInstance() {
+			return service.getThreadInstance(timeZone, locale);
+		}
+	}
+
 	private static final class FormatProxy extends Format {
-		private final FormatterService _service;
-
-		private final String _id;
-
-		private final TimeZone _timeZone;
-
-		private final Locale _locale;
+		private final ProxyKey _key;
 
 		public FormatProxy(FormatterService service, String id, TimeZone timeZone, Locale locale) {
-			_service = service;
-			_id = id;
-			_timeZone = timeZone;
-			_locale = locale;
+			_key = new ProxyKey(service, id, timeZone, locale);
 		}
 
 		@Override
@@ -884,27 +890,27 @@ public class Formatter {
 			return threadFormat().clone();
 		}
 
+		@Override
+		public boolean equals(Object obj) {
+			return obj instanceof FormatProxy other && _key.equals(other._key);
+		}
+
+		@Override
+		public int hashCode() {
+			return _key.hashCode();
+		}
+
 		private Format threadFormat() {
-			Formatter threadInstance = _service.getThreadInstance(_timeZone, _locale);
-			return threadInstance.sharedFormatNonNull(_id);
+			return _key.threadInstance().sharedFormatNonNull(_key.id());
 		}
 	}
 
 	private static final class NumberFormatProxy extends NumberFormatDecorator {
 
-		private final TimeZone _timeZone;
-
-		private final Locale _locale;
-
-		private final String _id;
-
-		private final FormatterService _service;
+		private final ProxyKey _key;
 
 		public NumberFormatProxy(FormatterService service, String id, TimeZone timeZone, Locale locale) {
-			_service = service;
-			_id = id;
-			_timeZone = timeZone;
-			_locale = locale;
+			_key = new ProxyKey(service, id, timeZone, locale);
 		}
 
 		@Override
@@ -972,20 +978,23 @@ public class Formatter {
 			return threadFormat();
 		}
 
+		@Override
+		public boolean equals(Object obj) {
+			return obj instanceof NumberFormatProxy other && _key.equals(other._key);
+		}
+
+		@Override
+		public int hashCode() {
+			return _key.hashCode();
+		}
+
 		private NumberFormat threadFormat() {
-			Formatter threadInstance = _service.getThreadInstance(_timeZone, _locale);
-			return threadInstance.sharedNumberFormatNonNull(_id);
+			return _key.threadInstance().sharedNumberFormatNonNull(_key.id());
 		}
 	}
 
 	private static final class DateFormatProxy extends DateFormat {
-		private final FormatterService _service;
-
-		private final String _id;
-
-		private final TimeZone _timeZone;
-
-		private final Locale _locale;
+		private final ProxyKey _key;
 
 		public DateFormatProxy(FormatterService service, String id, TimeZone timeZone, Locale locale,
 				NumberFormat numberFormat, Calendar calendar) {
@@ -995,10 +1004,7 @@ public class Formatter {
 			this.numberFormat = numberFormat;
 			this.calendar = calendar;
 			
-			_service = service;
-			_id = id;
-			_locale = locale;
-			_timeZone = timeZone;
+			_key = new ProxyKey(service, id, timeZone, locale);
 		}
 
 		@Override
@@ -1056,9 +1062,18 @@ public class Formatter {
 			return threadFormat().getNumberFormat();
 		}
 
+		@Override
+		public boolean equals(Object obj) {
+			return obj instanceof DateFormatProxy other && _key.equals(other._key);
+		}
+
+		@Override
+		public int hashCode() {
+			return _key.hashCode();
+		}
+
 		private DateFormat threadFormat() {
-			Formatter threadInstance = _service.getThreadInstance(_timeZone, _locale);
-			return threadInstance.sharedDateFormatNonNull(_id);
+			return _key.threadInstance().sharedDateFormatNonNull(_key.id());
 		}
 	}
 

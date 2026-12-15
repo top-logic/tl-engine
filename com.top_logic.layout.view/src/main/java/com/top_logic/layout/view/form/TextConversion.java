@@ -7,15 +7,16 @@ package com.top_logic.layout.view.form;
 
 import java.text.DateFormat;
 import java.text.Format;
-import java.text.ParsePosition;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.function.Function;
 
+import com.top_logic.basic.format.DateFormats;
 import com.top_logic.basic.format.NumberFormats;
 import com.top_logic.basic.type.PrimitiveTypeUtil;
 import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.control.form.ReactDatePickerControl;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.model.TLPrimitive;
@@ -87,7 +88,8 @@ final class TextConversion {
 		}
 		if (type == Date.class) {
 			List<DateFormat> formats = dateFormats(field);
-			return text -> parseDate(formats, text);
+			boolean timeOnly = field.getDateKind() == ReactDatePickerControl.Kind.TIME;
+			return text -> parseDate(formats, text, timeOnly ? null : new Date());
 		}
 		if (isIntegral(type) || isFractional(type)) {
 			Format format = FieldControlRegistry.numberFormat(field);
@@ -153,20 +155,16 @@ final class TextConversion {
 	}
 
 	/**
-	 * The point in time the given text denotes in one of the given formats, the whole text being
-	 * consumed.
+	 * The point in time the given text denotes in one of the given formats, seen from the given one.
+	 *
+	 * @see DateFormats#parse(List, String, Date)
 	 */
-	private static Date parseDate(List<DateFormat> formats, String text) {
-		for (DateFormat format : formats) {
-			// A format is not safe to be used by several threads at once.
-			DateFormat parser = (DateFormat) format.clone();
-			ParsePosition position = new ParsePosition(0);
-			Date result = parser.parse(text, position);
-			if (result != null && position.getErrorIndex() < 0 && position.getIndex() == text.length()) {
-				return result;
-			}
+	private static Date parseDate(List<DateFormat> formats, String text, Date context) {
+		Date result = DateFormats.parse(formats, text, context);
+		if (result == null) {
+			throw new TopLogicException(I18NConstants.ERROR_INVALID_DATE__VALUE.fill(text));
 		}
-		throw new TopLogicException(I18NConstants.ERROR_INVALID_DATE__VALUE.fill(text));
+		return result;
 	}
 
 }

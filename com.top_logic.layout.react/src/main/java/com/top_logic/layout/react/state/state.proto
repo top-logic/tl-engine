@@ -699,15 +699,16 @@ message NumberInputState extends ClearableFieldState {
 /**
  * State of a field for a date, a time of day, or both, the component {@code TLDatePicker}.
  *
- * The {@link #value} is the ISO form of the value for the HTML input of the {@link #inputType}, a
+ * The {@link #value} is the ISO form of the value for the {@link #inputType}, a
  * string (e.g. {@code 2026-06-01}, {@code 14:30}, {@code 2026-06-01T14:30}). A time of day is
  * written with its seconds when the field has the {@link #precision} of seconds (e.g.
- * {@code 14:30:15}, {@code 2026-06-01T14:30:15}).
+ * {@code 14:30:15}, {@code 2026-06-01T14:30:15}). The client sends a value in this form, or as the
+ * text the user has typed in the format of the {@link #displayValue}.
  *
- * A value typed segment by segment is held back until the field is left or Enter is pressed
+ * A typed value is held back until the field is left or Enter is pressed
  * ({@link #sendValueOnBlur}); a value chosen in a picker is sent at once.
  *
- * The input is emptied segment by segment only, so a field that is not {@link #mandatory} offers a
+ * A field that is not {@link #mandatory} offers a
  * button that empties it at once while it is editable and holds a value.
  */
 message DatePickerState extends TypingFieldState {
@@ -756,10 +757,41 @@ message DatePickerState extends TypingFieldState {
 	Precision precision;
 
 	/**
-	 * The value written in the display format of the current user, shown while the field is not
-	 * editable.
+	 * The text the field shows, whether it is editable or not: the value written in the display
+	 * format of the field, or the input the field has rejected, as the user has entered it. Absent:
+	 * the field is empty.
 	 */
 	string displayValue;
+
+	/**
+	 * The language of the names of months and weekdays, the one of the current user, as a language
+	 * tag (e.g. {@code de-DE}).
+	 */
+	string locale;
+
+	/**
+	 * The day a week starts with for the current user, from 0 (Sunday) to 6 (Saturday).
+	 */
+	int32 firstDayOfWeek;
+
+	/**
+	 * How a clock counts the hours.
+	 */
+	enum HourCycle {
+		/** From 0 to 23. */
+		@Name("h23")
+		H_23;
+
+		/** From 1 to 12 in each half of the day. */
+		@Name("h12")
+		H_12;
+	}
+
+	/**
+	 * How the hours of a time of day are counted, the way the display format of the field writes
+	 * them. A date without a time of day has {@link HourCycle#H_23}.
+	 */
+	HourCycle hourCycle;
 }
 
 /**

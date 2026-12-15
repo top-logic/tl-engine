@@ -5,11 +5,15 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.text.SimpleDateFormat;
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -31,6 +35,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKeyTemplate;
@@ -41,6 +46,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
+import com.top_logic.layout.react.control.form.ReactDatePickerControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.select.EnterTextArguments;
@@ -477,6 +483,53 @@ public class TestSelectFreeEntry extends AbstractModelAccessTest {
 		control.executeCommand("loadOptions", Map.of());
 		assertEquals("The option is offered once.", 2,
 			((List<?>) control.scriptingScalarState().get(DropdownSelectState.OPTIONS__PROP)).size());
+	}
+
+	/**
+	 * A date is read from a text naming a day that exists, typed in the format of the field or the
+	 * language of the user; any other text stays in the field with the error, and the value is kept.
+	 */
+	public void testDateFromText() throws Exception {
+		ThreadContext user = ThreadContext.getThreadContext();
+		Locale before = user.getCurrentLocale();
+		try {
+			user.setCurrentLocale(Locale.GERMANY);
+			FieldSpec day = FieldSpec.of(Date.class, "Day");
+			day.setDateFormat(new SimpleDateFormat("dd.MM.yyyy", Locale.GERMANY));
+			assertDate("2026-06-01 00:00", day, "1.6.26", "31.02.2026", "01.06.2026abc");
+
+			day.setDateFormat(new SimpleDateFormat("dd.MM.", Locale.GERMANY));
+			assertDate(Year.now() + "-06-02 00:00", day, "2.6.", "31.02.");
+
+			user.setCurrentLocale(Locale.US);
+			FieldSpec moment = FieldSpec.of(Date.class, "Moment");
+			moment.setDateKind(ReactDatePickerControl.Kind.DATE_TIME);
+			assertDate("2026-06-01 14:30", moment, "6/1/26 2:30 PM", "2/31/26 2:30 PM", "6/1/26 2:30 PM x");
+		} finally {
+			user.setCurrentLocale(before);
+		}
+	}
+
+	private void assertDate(String expected, FieldSpec field, String accepted, String... refused) throws Exception {
+		ReactContext context =
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+		SelectControlProvider provider = (SelectControlProvider) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY
+			.getInstance(readConfig(FREE_TEXT));
+		ReactDropdownSelectControl control = (ReactDropdownSelectControl) provider.createControl(context, field,
+			new SimpleSelectFieldModel(null, List.of(), false));
+
+		assertSuccess(enter(control, accepted));
+		Object value = single(control);
+		assertNotNull("Refused: " + accepted, value);
+		SimpleDateFormat written = new SimpleDateFormat("yyyy-MM-dd HH:mm");
+		written.setTimeZone(ThreadContext.getTimeZone());
+		assertEquals(expected, written.format(value));
+
+		for (String text : refused) {
+			assertSuccess(enter(control, text));
+			assertRejected(com.top_logic.layout.react.I18NConstants.ERROR_INVALID_DATE__VALUE, text, control);
+			assertEquals(value, single(control));
+		}
 	}
 
 	/**

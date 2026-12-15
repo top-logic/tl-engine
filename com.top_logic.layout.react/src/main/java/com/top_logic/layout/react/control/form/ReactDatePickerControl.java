@@ -6,12 +6,14 @@
 package com.top_logic.layout.react.control.form;
 
 import java.text.DateFormat;
-import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+import com.top_logic.basic.format.DateFormats;
 import com.top_logic.basic.format.configured.Formatter;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.CalendarUtil;
@@ -19,6 +21,7 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.state.DatePickerState;
+import com.top_logic.layout.react.state.DatePickerState.HourCycle;
 import com.top_logic.layout.react.state.DatePickerState.Precision;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.mig.html.HTMLFormatter;
@@ -28,39 +31,43 @@ import com.top_logic.mig.html.HTMLFormatter;
  * both.
  *
  * <p>
- * The HTML inputs behind these ({@code <input type="date">}, {@code "time"},
- * {@code "datetime-local"}) exchange their value as a locale-independent ISO string. This control
- * translates that string into a {@link Date} on the way in - so the field model (and therefore
- * persistence) receives a typed value rather than a raw {@link String} - and formats the model
- * {@link Date} back to ISO on the way out, so an existing value populates the input. Without this
- * translation the model would receive a {@link String} and storing it fails (the date storage
- * mapping cannot convert a {@link String} to a {@link Date}).
+ * The value is exchanged with the client in two forms. The {@link FieldState#VALUE__PROP value} is a
+ * locale-independent ISO string, the form a value chosen in a calendar is sent in. The
+ * {@link DatePickerState#DISPLAY_VALUE__PROP display value} is the text the user reads and types,
+ * written by the display format - the attribute's annotated format, or the user's default format for
+ * the kind of value (via {@link HTMLFormatter}). Both forms speak of the same moment: the ISO
+ * conversion uses the user's time zone as well, so the value the client chooses from is the one the
+ * text shows.
  * </p>
  *
  * <p>
- * In addition to the ISO {@link FieldState#VALUE__PROP} (consumed by the edit-mode HTML input), the
- * control emits a {@link DatePickerState#DISPLAY_VALUE__PROP} holding the value written by the
- * display format - the attribute's annotated format, or the user's default format for the kind of
- * value (via {@link HTMLFormatter}) - in the current user's time zone. The React component shows this localized string in view (read-only) mode,
- * so a date reads as e.g. {@code 01.06.2026} (German) rather than the locale-independent ISO form or
- * the raw Java {@link Date#toString()}. Both forms speak of the same moment: the ISO conversion uses
- * the user's time zone as well, so the value in the input is the one the view mode shows.
+ * An input of the client is read in the first of these forms that reads it entirely: the ISO form,
+ * the display format of the field, the {@link Kind#inputFormats() formats} a person is used to type
+ * such a value in. It is read as {@link DateFormats#parse(DateFormat, String)} describes, so a year
+ * may be typed with two digits. An input that is no value stays in the field with its error.
+ * </p>
+ *
+ * <p>
+ * The display format may leave out parts of the value. A larger part, e.g. the year of a day shown as
+ * {@code 01.06.}, is the one of the current value, or of today in an empty field. A smaller part, e.g.
+ * the seconds of a time shown in minutes, is the first possible, unless the input does not change what
+ * the field shows: then the value is kept as it is.
  * </p>
  *
  * <p>
  * The display format also decides the {@link DatePickerState#PRECISION__PROP precision} of a time
  * of day: a field whose display format writes seconds edits seconds, exchanges its value in the ISO
- * form with seconds and tells the client so, see {@link #precision(Kind, DateFormat)}.
+ * form with seconds and tells the client so, see {@link #precision(Kind, DateFormat)}. It decides
+ * as well whether the hours are {@link DatePickerState#HOUR_CYCLE__PROP counted} up to 12 or up to
+ * 23, see {@link #hourCycle(Kind, DateFormat)}. The language and the first day of the week are those
+ * of the user.
  * </p>
  *
  * <p>
- * The HTML input forms a valid date as soon as every segment holds a number, so typing a date
- * segment by segment passes through values the user never meant - the year {@code 0002} on the
- * way to {@code 2027}, no value while a segment is cleared. The field therefore
- * {@link #setSendValueOnBlur(boolean) holds a typed value back} until it is left or Enter is
- * pressed, and {@link #commitsEdits() commits} each finished edit. A value chosen in the picker of
- * the input is a finished edit of its own and is sent at once. A value left incomplete is not sent
- * at all: the field shows the value it held before.
+ * A date being typed passes through texts the user never meant - the year {@code 2} on the way to
+ * {@code 2027}. The field therefore {@link #setSendValueOnBlur(boolean) holds a typed value back}
+ * until it is left or Enter is pressed, and {@link #commitsEdits() commits} each finished edit. A
+ * chosen value is a finished edit of its own and is sent at once.
  * </p>
  */
 public class ReactDatePickerControl extends ReactFormFieldControl {
@@ -70,8 +77,8 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 	 *
 	 * <p>
 	 * Chosen by the caller from the attribute's type, and decisive for all three representations:
-	 * the HTML input the client renders, the ISO form exchanged with it, and the localized form
-	 * shown in view mode.
+	 * the input the client renders, the ISO form exchanged with it, and the form the user reads and
+	 * types.
 	 * </p>
 	 */
 	public enum Kind {
@@ -97,7 +104,7 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 			_secondsPattern = secondsPattern;
 		}
 
-		/** The {@code type} attribute of the HTML input editing such a value. */
+		/** The {@link DatePickerState#INPUT_TYPE__PROP name} the client knows such a value by. */
 		public String inputType() {
 			return _inputType;
 		}
@@ -127,8 +134,7 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 		 *
 		 * <p>
 		 * A time of day is read with and without seconds, whatever the precision of the field: a
-		 * browser adds the seconds to a time whose seconds are not zero and may drop zero seconds,
-		 * and it is the same value either way.
+		 * client may drop zero seconds, and it is the same value either way.
 		 * </p>
 		 */
 		public List<String> parsePatterns() {
@@ -138,7 +144,7 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 			return List.of(_minutesPattern, _secondsPattern);
 		}
 
-		/** The format the value is shown in when the field is read-only. */
+		/** The default format the value is shown in. */
 		public DateFormat displayFormat() {
 			return inputFormats().get(0);
 		}
@@ -168,6 +174,9 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 	 * minutes (2026-06-01T12:00:10Z).
 	 */
 	private static final long PROBE_MOMENT = 1780315210000L;
+
+	/** The least number of digits of the year in an ISO form. */
+	private static final int ISO_YEAR_DIGITS = 4;
 
 	private final Kind _kind;
 
@@ -202,7 +211,7 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 	 * Creates a {@link ReactDatePickerControl} showing the value in the given format.
 	 *
 	 * @param displayFormat
-	 *        The format the value is shown in when the field is read-only, or {@code null} for the
+	 *        The format the value is shown and typed in, or {@code null} for the
 	 *        {@link Kind#displayFormat() default format} of the kind.
 	 * @see #ReactDatePickerControl(ReactContext, FieldModel, Kind)
 	 */
@@ -213,11 +222,13 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 		_precision = precision(kind, _displayFormat);
 		putState(DatePickerState.INPUT_TYPE__PROP, kind.inputType());
 		putState(DatePickerState.PRECISION__PROP, _precision.protocolName());
-		// The base constructor seeded the raw Date into the value state; re-emit it as an ISO
-		// string so the input can display the initial value, plus a localized string for the
-		// read-only (view-mode) display.
-		putState(FieldState.VALUE__PROP, formatIso(model.getValue()));
-		putState(DatePickerState.DISPLAY_VALUE__PROP, formatLocalized(model.getValue()));
+		putState(DatePickerState.HOUR_CYCLE__PROP, hourCycle(kind, _displayFormat).protocolName());
+		Locale locale = ThreadContext.getLocale();
+		putState(DatePickerState.LOCALE__PROP, locale.toLanguageTag());
+		putState(DatePickerState.FIRST_DAY_OF_WEEK__PROP,
+			Integer.valueOf(Calendar.getInstance(locale).getFirstDayOfWeek() - Calendar.SUNDAY));
+		// The base constructor seeded the raw Date into the value state.
+		showValue(model.getValue());
 		showRejectedInput();
 		setSendValueOnBlur(true);
 	}
@@ -260,6 +271,44 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 	}
 
 	/**
+	 * How a field of the given kind counts the hours when its value is shown in the given format.
+	 *
+	 * <p>
+	 * {@link HourCycle#H_12} if the format writes the hour from 1 to 12 together with the half of the
+	 * day, {@link HourCycle#H_23} otherwise and for a {@link Kind kind} without a time of day. This is
+	 * decided by formatting two moments of the same day twelve hours apart: such a format writes the
+	 * same digits for both, but not the same text. This holds for every {@link DateFormat}, not only
+	 * one given by a pattern.
+	 * </p>
+	 *
+	 * @param kind
+	 *        Which part of a point in time the field edits.
+	 * @param displayFormat
+	 *        The format the value is shown in.
+	 */
+	public static HourCycle hourCycle(Kind kind, DateFormat displayFormat) {
+		if (!kind.hasTime()) {
+			return HourCycle.H_23;
+		}
+		// Each copy is formatted from one thread only, a shared format may not be.
+		DateFormat format = (DateFormat) displayFormat.clone();
+		Calendar calendar = Calendar.getInstance(format.getTimeZone(), Locale.ROOT);
+		calendar.setTimeInMillis(PROBE_MOMENT);
+		calendar.set(Calendar.HOUR_OF_DAY, 1);
+		String morning = format.format(calendar.getTime());
+		calendar.set(Calendar.HOUR_OF_DAY, 13);
+		String afternoon = format.format(calendar.getTime());
+		return !morning.equals(afternoon) && digits(morning).equals(digits(afternoon)) ? HourCycle.H_12 : HourCycle.H_23;
+	}
+
+	private static String digits(String text) {
+		return text.codePoints()
+			.filter(Character::isDigit)
+			.collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+			.toString();
+	}
+
+	/**
 	 * The smallest unit of a time of day this field edits.
 	 *
 	 * @see #precision(Kind, DateFormat)
@@ -277,7 +326,7 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 			return;
 		}
 
-		Date parsed = parseIso(rawValue.toString());
+		Date parsed = parse(rawValue.toString());
 		if (parsed == null) {
 			// Shown in the chrome and as red border on the input.
 			model.rejectInput(I18NConstants.ERROR_INVALID_DATE__VALUE.fill(rawValue.toString()), rawValue);
@@ -285,6 +334,11 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 		}
 		model.discardRejectedInput();
 		model.setValue(parsed);
+		if (parsed.equals(model.getValue())) {
+			// The value may be the one the field held before, which is no change the control is told
+			// about, while the client still shows it the way it was typed.
+			putState(DatePickerState.DISPLAY_VALUE__PROP, formatLocalized(parsed));
+		}
 	}
 
 	@Override
@@ -295,15 +349,24 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 		if (rawValue == null || rawValue.toString().trim().isEmpty()) {
 			return null;
 		}
-		return parseIso(rawValue.toString());
+		return parse(rawValue.toString());
 	}
 
 	@Override
 	protected void handleModelValueChanged(FieldModel source, Object oldValue, Object newValue) {
-		// Emit an ISO string so the HTML input can display the value, plus a localized string for
-		// the read-only (view-mode) display.
-		putState(FieldState.VALUE__PROP, formatIso(newValue));
-		putState(DatePickerState.DISPLAY_VALUE__PROP, formatLocalized(newValue));
+		showValue(newValue);
+	}
+
+	/** Shows the given value of the field in both its forms. */
+	private void showValue(Object value) {
+		putState(FieldState.VALUE__PROP, formatIso(value));
+		putState(DatePickerState.DISPLAY_VALUE__PROP, formatLocalized(value));
+	}
+
+	@Override
+	protected void displayRejectedInput(Object input) {
+		super.displayRejectedInput(input);
+		putState(DatePickerState.DISPLAY_VALUE__PROP, input.toString());
 	}
 
 	@Override
@@ -325,29 +388,53 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 		return null;
 	}
 
-	private Date parseIso(String value) {
-		String trimmed = value.trim();
-		for (String pattern : _kind.parsePatterns()) {
-			SimpleDateFormat format = isoFormat(pattern);
-			format.setLenient(false);
-			// The whole text must be the value: a pattern without seconds would otherwise read the
-			// start of a time with seconds, and a time of 14:03 from the text 14:3x.
-			ParsePosition position = new ParsePosition(0);
-			Date result = format.parse(trimmed, position);
-			if (result != null && position.getIndex() == trimmed.length()) {
-				return result;
+	/**
+	 * The value the given text denotes in one of the forms the field reads, {@code null} for none.
+	 *
+	 * @see DateFormats#parse(DateFormat, String, Date)
+	 */
+	private Date parse(String text) {
+		String trimmed = text.trim();
+		Date current = getFieldModel().getValue() instanceof Date date ? date : null;
+		if (current != null && trimmed.equals(formatLocalized(current))) {
+			return current;
+		}
+		Date context = _kind == Kind.TIME ? null : current != null ? current : new Date();
+		for (DateFormat format : formats(trimmed)) {
+			Date result = DateFormats.parse(format, trimmed, context);
+			if (result != null) {
+				boolean unchanged = current != null
+					&& isWrittenAlike(format, result, current) && isWrittenAlike(_displayFormat, result, current);
+				return unchanged ? current : result;
 			}
-			// Try the next accepted pattern; reported as an error when none matches.
 		}
 		return null;
 	}
 
+	private static boolean isWrittenAlike(DateFormat format, Date first, Date second) {
+		return format.format(first).equals(format.format(second));
+	}
+
+	/** The formats the given text may be written in, in the order they are tried. */
+	private List<DateFormat> formats(String text) {
+		List<DateFormat> result = new ArrayList<>();
+		// A date typed with dashes may start with the day, or have a year of two digits.
+		if (_kind == Kind.TIME || text.indexOf('-') >= ISO_YEAR_DIGITS) {
+			for (String pattern : _kind.parsePatterns()) {
+				result.add(isoFormat(pattern));
+			}
+		}
+		result.add(_displayFormat);
+		result.addAll(_kind.inputFormats());
+		return result;
+	}
+
 	/**
-	 * A format for the locale-independent ISO form exchanged with the HTML input.
+	 * A format for the locale-independent ISO form exchanged with the client.
 	 *
 	 * <p>
 	 * In the user's time zone, matching the localized display: read in that zone, a value shown as
-	 * 14:30 must reach the input as {@code 14:30} and not as the same moment in another zone.
+	 * 14:30 must reach the client as {@code 14:30} and not as the same moment in another zone.
 	 * </p>
 	 */
 	private static SimpleDateFormat isoFormat(String pattern) {

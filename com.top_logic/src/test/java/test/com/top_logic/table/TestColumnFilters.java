@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.table;
 
+import java.text.DateFormat;
 import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.Comparator;
@@ -17,6 +18,7 @@ import java.util.function.Predicate;
 
 import junit.framework.TestCase;
 
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.format.DurationFormat;
 import com.top_logic.table.ColumnFilter;
@@ -219,6 +221,67 @@ public class TestColumnFilters extends TestCase {
 		assertNull("Text that is not a date is not a bound.", codec.parse("kein Datum"));
 		assertNull("The text of Date.toString() is not a stored bound, which is why ISO-8601 is stored.",
 			codec.fromJson(bound.toString()));
+	}
+
+	/** A typed bound is the whole text, a point in time that exists, and may have a year of two digits. */
+	public void testTypedTemporalBounds() {
+		BoundCodec<Date> codec = BoundCodec.dates(
+			List.of(new SimpleDateFormat("dd.MM.yyyy", Locale.GERMANY)), List.of("yyyy-MM-dd"));
+
+		assertNull(codec.parse("31.02.2026"));
+		assertNull(codec.parse("01.06.2026abc"));
+		assertEquals("01.06.2026", codec.format(codec.parse("1.6.26")));
+
+		BoundCodec<Date> english =
+			BoundCodec.dates(List.of(new SimpleDateFormat("M/d/yy, h:mm\u202Fa", Locale.US)),
+				List.of("yyyy-MM-dd'T'HH:mm"));
+		assertEquals("2026-06-01T14:30", english.toJson(english.parse("6/1/26 2:30 PM")));
+	}
+
+	/** Every text a codec writes, for a person or for storage, is read back as the same bound. */
+	public void testTemporalBoundsRoundTrip() {
+		for (Locale locale : List.of(Locale.GERMANY, Locale.US)) {
+			for (int style : new int[] { DateFormat.SHORT, DateFormat.MEDIUM, DateFormat.LONG }) {
+				// A long time names its zone, which the stored form does not.
+				int timeStyle = Math.max(style, DateFormat.MEDIUM);
+				assertRoundTrip(DateFormat.getDateInstance(style, locale), "yyyy-MM-dd");
+				assertRoundTrip(DateFormat.getTimeInstance(timeStyle, locale), "HH:mm:ss");
+				assertRoundTrip(DateFormat.getDateTimeInstance(style, timeStyle, locale), "yyyy-MM-dd'T'HH:mm:ss");
+				assertRoundTrip(DateFormat.getTimeInstance(DateFormat.SHORT, locale), "HH:mm");
+				assertRoundTrip(DateFormat.getDateTimeInstance(style, DateFormat.SHORT, locale),
+					"yyyy-MM-dd'T'HH:mm");
+			}
+		}
+	}
+
+	/** A bound is stored with its seconds, and one without seconds in the shorter form. */
+	public void testTemporalBoundsKeepTheirSeconds() {
+		BoundCodec<Date> codec = BoundCodec.dates(
+			List.of(new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.GERMANY)),
+			List.of("yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"));
+
+		Date seconds = codec.parse("01.06.2026 14:30:15");
+		assertEquals("2026-06-01T14:30:15", codec.toJson(seconds));
+		assertEquals(seconds, codec.fromJson(codec.toJson(seconds)));
+
+		Date minutes = codec.parse("01.06.2026 14:30:00");
+		assertEquals("2026-06-01T14:30", codec.toJson(minutes));
+		assertEquals(minutes, codec.fromJson("2026-06-01T14:30"));
+		assertEquals(minutes, codec.fromJson("2026-06-01T14:30:00"));
+
+		assertEquals("A fraction of a second is not stored.", "2026-06-01T14:30:15",
+			codec.toJson(new Date(seconds.getTime() + 123)));
+	}
+
+	private static void assertRoundTrip(DateFormat format, String isoPattern) {
+		format.setTimeZone(ThreadContext.getTimeZone());
+		BoundCodec<Date> codec = BoundCodec.dates(List.of(format), List.of(isoPattern));
+		String text = format.format(new Date(1780315200000L));
+
+		Date bound = codec.parse(text);
+		assertNotNull(text, bound);
+		assertEquals(text, codec.format(bound));
+		assertEquals(text, bound, codec.fromJson(codec.toJson(bound)));
 	}
 
 	/**

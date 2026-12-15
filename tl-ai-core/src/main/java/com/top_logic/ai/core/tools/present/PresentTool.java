@@ -152,7 +152,7 @@ public abstract class PresentTool {
 			+ "returns a transient module: {m = modelInstantiateModule('<module name=\"tmp.figures\"><class "
 			+ "name=\"Figure\"><attributes><property name=\"name\" type=\"tl.core:String\"/><property "
 			+ "name=\"amount\" type=\"tl.core:Double\"/></attributes></class></module>'); t = "
-			+ "$m.get(`tl.model:TLModule#types`).indexBy(x -> $x.get(`tl.model:TLType#name`))['Figure']; "
+			+ "$m.moduleType('Figure'); "
 			+ "list(1, 2, 3).map(n -> {o = new($t); $o.set($t.attribute('name'), ...); "
 			+ "$o;})} - the table shows its attributes as columns, in this order; a reference between "
 			+ "classes of the module gives the children of a TREE_TABLE, and 'types' may name its "

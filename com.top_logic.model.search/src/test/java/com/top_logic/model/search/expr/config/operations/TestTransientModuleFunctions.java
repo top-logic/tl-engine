@@ -69,9 +69,8 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 
 	private static final String INSTANCES = "{"
 		+ "module = " + MODULE + ";"
-		+ "types = $module.get(`tl.model:TLModule#types`).indexBy(t -> $t.get(`tl.model:TLType#name`));"
-		+ "entry = $types['Entry'];"
-		+ "month = $types['Month'];"
+		+ "entry = $module.moduleType('Entry');"
+		+ "month = $module.moduleType('Month');"
 		+ "m = $month.new();"
 		+ "$m.set($month.attribute('name'), '2026-07');"
 		+ "$m.set($month.attribute('entries'), list('B', 'A', 'C').map(n -> {"
@@ -105,8 +104,11 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 	public void testTypeByName() throws Exception {
 		TLModule module = (TLModule) run(MODULE);
 
-		assertSame(module.getType("Entry"), run("m -> $m.get(`tl.model:TLModule#types`)"
-			+ ".filter(t -> $t.get(`tl.model:TLType#name`) == 'Entry').singleElement()", module));
+		assertSame(module.getType("Entry"), run("m -> $m.moduleType('Entry')", module));
+		assertNull("No such type.", run("m -> $m.moduleType('Unknown')", module));
+		assertNull("No module.", run("t -> $t.moduleType('Entry')", module.getType("Entry")));
+		assertSame("Also a module of the application.", TLModelUtil.findType("tl.core:String"),
+			run("m -> moduleType($m, 'String')", ModelService.getApplicationModel().getModule("tl.core")));
 	}
 
 	public void testGeneralizationWithinModule() throws Exception {
@@ -166,8 +168,7 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 
 	public void testExplicitlyTransient() throws Exception {
 		TLObject entry = (TLObject) run("{"
-			+ "types = " + MODULE + ".get(`tl.model:TLModule#types`).indexBy(t -> $t.get(`tl.model:TLType#name`));"
-			+ "new($types['Entry'], transient: true);"
+			+ "new(" + MODULE + ".moduleType('Entry'), transient: true);"
 			+ "}");
 
 		assertTrue(entry.tTransient());
@@ -175,8 +176,7 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 
 	public void testNoPersistentObject() throws Exception {
 		assertFails(I18NConstants.ERROR_NO_PERSISTENT_OBJECT_OF_TRANSIENT_TYPE__TYPE, "{"
-			+ "types = " + MODULE + ".get(`tl.model:TLModule#types`).indexBy(t -> $t.get(`tl.model:TLType#name`));"
-			+ "new($types['Entry'], transient: false);"
+			+ "new(" + MODULE + ".moduleType('Entry'), transient: false);"
 			+ "}");
 	}
 

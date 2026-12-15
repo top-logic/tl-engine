@@ -2,9 +2,9 @@ import {
   BACKGROUND_REPORT, React, useTLState, useTLCommand, TLChild, useI18N, KeyboardScopeProvider, EscapeToClose, useFocusTrap,
   firstFocusable, FillBarrier, startPointerDrag, rootClassName, tooltipProps, ButtonDefaults, ThemeIcon, useTokenPx,
   ICON_CLOSE, ICON_MAXIMIZE, ICON_RESTORE, SurfaceProvider, useFloatingFrame, FloatingFrame, FloatingRail,
-  useDisplayClass,
+  useDisplayClass, useResizeGesture, RESIZE_EDGES, useViewportSize, viewportLength,
 } from 'tl-react-bridge';
-import type { TLCellProps, WindowStateJson, Surface } from 'tl-react-bridge';
+import type { TLCellProps, WindowStateJson, Surface, ResizeAnchor, ResizeSize } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
 
 const { useCallback, useEffect, useRef, useState } = React;
@@ -52,6 +52,7 @@ function firstShown(root: HTMLElement, selector: string): HTMLElement | null {
 /** The smallest size a window can be resized to. */
 const MIN_WIDTH = 200;
 const MIN_HEIGHT = 100;
+const MIN_SIZE = { width: MIN_WIDTH, height: MIN_HEIGHT };
 
 /**
  * The space a window keeps free towards each edge of the browser window before the stylesheet is
@@ -119,51 +120,10 @@ function surfaceLimit(surface: Element | null, property: 'maxWidth' | 'maxHeight
   return value.endsWith('px') ? parseFloat(value) : null;
 }
 
-/**
- * The CSS value of a configured window size: a size in percent is a share of the browser window (the token
- * `--tl-size-viewport-width` or `--tl-size-viewport-height`), any other size is used as it is. The percentage cannot
- * be left to CSS, which would relate it to the box the window is placed in.
- */
-function windowSize(size: string, axis: 'width' | 'height'): string {
-  if (!size.endsWith('%')) {
-    return size;
-  }
-  return `calc(${VIEWPORT_SIZE[axis]} * ${parseFloat(size) / 100})`;
-}
-
-/** The size of the browser window along each axis, as the design tokens give it. */
-const VIEWPORT_SIZE = {
-  width: 'var(--tl-size-viewport-width)',
-  height: 'var(--tl-size-viewport-height)',
-};
-
-/** The size of the browser window, updated when the browser window is resized. */
-function useViewportSize(): { width: number; height: number } {
-  const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
-  useEffect(() => {
-    const update = () => setSize({ width: window.innerWidth, height: window.innerHeight });
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
-  return size;
-}
-
 const I18N_KEYS = {
   'js.window.close': 'Close',
   'js.window.maximize': 'Maximize',
   'js.window.restore': 'Restore',
-};
-
-type ResizeDir = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
-
-const RESIZE_HANDLES: ResizeDir[] = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
-
-/** The cursor a resize handle shows, kept for the whole gesture by the drag shield. */
-const RESIZE_CURSORS: Record<ResizeDir, string> = {
-  n: 'ns-resize', s: 'ns-resize',
-  e: 'ew-resize', w: 'ew-resize',
-  ne: 'nesw-resize', sw: 'nesw-resize',
-  nw: 'nwse-resize', se: 'nwse-resize',
 };
 
 /**
@@ -205,8 +165,8 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   const i18n = useI18N(I18N_KEYS);
 
   const title = state.title ?? '';
-  const serverWidth = windowSize(state.width ?? '32rem', 'width');
-  const serverHeight = state.height != null ? windowSize(state.height, 'height') : null;
+  const serverWidth = viewportLength(state.width ?? '32rem', 'width');
+  const serverHeight = state.height != null ? viewportLength(state.height, 'height') : null;
   const customWidth = state.customWidth ?? null;
   const customHeight = state.customHeight ?? null;
   const resizable = state.resizable === true;
@@ -216,10 +176,6 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   const child = state.child;
   const toolbar = state.toolbar;
   const footer = state.footer;
-
-  // Local dimensions during resize (null = use server values).
-  const [localWidth, setLocalWidth] = useState<number | null>(null);
-  const [localHeight, setLocalHeight] = useState<number | null>(null);
 
   // Position state: null = centered by flexbox, set = absolute positioning.
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
@@ -233,11 +189,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   // reports. What the user did to the window on a larger screen is kept for when the browser window grows again.
   const compact = useDisplayClass() === 'compact';
   const fullscreen = maximized || compact;
-  const regularBoundsRef = useRef<{ x: number; y: number; w: number | null; h: number | null } | null>(null);
-
-  // Refs to track latest local dimensions inside event handlers (avoids stale closures).
-  const localWidthRef = useRef<number | null>(null);
-  const localHeightRef = useRef<number | null>(null);
+  const regularBoundsRef = useRef<{ x: number; y: number; size: ResizeSize | null } | null>(null);
 
   const windowRef = useRef<HTMLDivElement>(null);
   const floating = useFloatingFrame();
@@ -254,15 +206,61 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   const customFits = customWidth != null && customHeight != null
     && customWidth <= maxWindowWidth(windowRef.current, viewport.width, margin)
     && customHeight <= maxWindowHeight(windowRef.current, viewport.height, margin);
-  const dragState = useRef<{
-    dir: ResizeDir;
-    startX: number;
-    startY: number;
-    startW: number;
-    startH: number;
-    startPos: { x: number; y: number };
-    symmetric: boolean;
-  } | null>(null);
+
+  // Where the window stood when a resize started, and whether it was centered then: a centered window
+  // resizes symmetrically and stays centered, a moved one keeps the edge opposite the dragged one.
+  const resizeStartRef = useRef<{ pos: { x: number; y: number }; centered: boolean } | null>(null);
+
+  const resize = useResizeGesture({
+    surface: windowRef,
+    edges: RESIZE_EDGES,
+    minSize: MIN_SIZE,
+    // The window never grows beyond the browser window, so the size reported and remembered for it
+    // fits again when the window is opened next time.
+    maxSize: () => ({
+      width: maxWindowWidth(windowRef.current, window.innerWidth, marginRef.current),
+      height: maxWindowHeight(windowRef.current, window.innerHeight, marginRef.current),
+    }),
+    anchor: position == null ? 'center' : 'opposite',
+    onStart: (rect: DOMRect, anchor: ResizeAnchor) => {
+      const centered = anchor === 'center';
+      const startPos = positionRef.current ?? { x: rect.left, y: rect.top };
+      resizeStartRef.current = { pos: { ...startPos }, centered };
+      // Switch to absolute positioning so the backdrop click doesn't close the dialog.
+      if (centered) {
+        positionRef.current = startPos;
+        setPosition(startPos);
+      }
+    },
+    onMove: (_size, offset) => {
+      const start = resizeStartRef.current;
+      if (!start) return;
+      const newPos = { x: start.pos.x + offset.x, y: start.pos.y + offset.y };
+      positionRef.current = newPos;
+      setPosition(newPos);
+    },
+    onResize: (size) => {
+      // The size stays with the hook: the server takes it with putStateSilent() and does not push it back.
+      sendCommand('resize', { width: size.width, height: size.height }, BACKGROUND_REPORT);
+    },
+    onCancel: () => {
+      // The window returns to the place it had before the drag, a centered one to the center.
+      const start = resizeStartRef.current;
+      if (start) {
+        const restored = start.centered ? null : { ...start.pos };
+        positionRef.current = restored;
+        setPosition(restored);
+      }
+    },
+    onReset: () => {
+      // Centered again, as a window with its configured size is when it opens.
+      positionRef.current = null;
+      setPosition(null);
+      sendCommand('resetSize');
+    },
+  });
+  const localWidth = resize.size?.width ?? null;
+  const localHeight = resize.size?.height ?? null;
 
   // A window without a height of its own grows with its content but does not shrink back while it is open: the
   // tallest height it had becomes its minimum, so that a content getting shorter (another tab, no selection) moves
@@ -292,131 +290,6 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   // Trap focus within the dialog while open (initial focus see initialFocus) and restore focus to
   // the opener (e.g. a table) when it closes.
   useFocusTrap(true, windowRef, initialFocus);
-
-  const handleResizePointerDown = useCallback((dir: ResizeDir, e: React.PointerEvent) => {
-    e.preventDefault();
-    const el = windowRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-
-    // Remember whether the dialog was centered before resize started.
-    const wasCentered = !positionRef.current;
-    const startPos = positionRef.current ?? { x: rect.left, y: rect.top };
-
-    // Switch to absolute positioning so the backdrop click doesn't close the dialog.
-    if (wasCentered) {
-      positionRef.current = startPos;
-      setPosition(startPos);
-    }
-
-    dragState.current = {
-      dir,
-      startX: e.clientX,
-      startY: e.clientY,
-      startW: rect.width,
-      startH: rect.height,
-      startPos: { ...startPos },
-      symmetric: wasCentered,
-    };
-
-    startPointerDrag(e, {
-      cursor: RESIZE_CURSORS[dir],
-
-      onMove: (ev) => {
-        const ds = dragState.current;
-        if (!ds) return;
-        const dx = ev.clientX - ds.startX;
-        const dy = ev.clientY - ds.startY;
-        let w = ds.startW;
-        let h = ds.startH;
-        let posXDelta = 0;
-        let posYDelta = 0;
-
-        if (ds.symmetric) {
-          // Symmetric resize: double the size delta so the handle stays under the mouse.
-          if (ds.dir.includes('e')) w = ds.startW + 2 * dx;
-          if (ds.dir.includes('w')) w = ds.startW - 2 * dx;
-          if (ds.dir.includes('s')) h = ds.startH + 2 * dy;
-          if (ds.dir.includes('n')) h = ds.startH - 2 * dy;
-        } else {
-          // Non-symmetric: edge follows mouse, opposite edge stays anchored.
-          if (ds.dir.includes('e')) w = ds.startW + dx;
-          if (ds.dir.includes('w')) { w = ds.startW - dx; posXDelta = dx; }
-          if (ds.dir.includes('s')) h = ds.startH + dy;
-          if (ds.dir.includes('n')) { h = ds.startH - dy; posYDelta = dy; }
-        }
-
-        // The window never grows beyond the browser window, so the size reported and remembered
-        // for it fits again when the window is opened next time.
-        const surface = windowRef.current;
-        const newW = Math.min(maxWindowWidth(surface, window.innerWidth, marginRef.current), Math.max(MIN_WIDTH, w));
-        const newH = Math.min(maxWindowHeight(surface, window.innerHeight, marginRef.current), Math.max(MIN_HEIGHT, h));
-
-        if (ds.symmetric) {
-          // Keep center fixed: position shifts by half the size change.
-          posXDelta = (ds.startW - newW) / 2;
-          posYDelta = (ds.startH - newH) / 2;
-        } else {
-          // The opposite edge stays anchored, also where the size hit its minimum or maximum.
-          if (ds.dir.includes('w')) posXDelta = ds.startW - newW;
-          if (ds.dir.includes('n')) posYDelta = ds.startH - newH;
-        }
-
-        localWidthRef.current = newW;
-        localHeightRef.current = newH;
-        setLocalWidth(newW);
-        setLocalHeight(newH);
-
-        const newPos = {
-          x: ds.startPos.x + posXDelta,
-          y: ds.startPos.y + posYDelta,
-        };
-        positionRef.current = newPos;
-        setPosition(newPos);
-      },
-
-      onEnd: (_event, dragged) => {
-        // A press that stayed where it was leaves the window as it is: the local dimensions still
-        // hold what an earlier drag gave it, and reporting them again says nothing new.
-        const lw = localWidthRef.current;
-        const lh = localHeightRef.current;
-        if (dragged && (lw != null || lh != null)) {
-          sendCommand('resize', {
-            ...(lw != null ? { width: Math.round(lw) } : {}),
-            ...(lh != null ? { height: Math.round(lh) } : {}),
-          }, BACKGROUND_REPORT);
-          // Keep local dimensions — server uses putStateSilent() which does not push back.
-        }
-        dragState.current = null;
-      },
-
-      onCancel: () => {
-        // Nothing is reported, so the window returns to the size and place it had before the drag.
-        const ds = dragState.current;
-        if (ds) {
-          localWidthRef.current = ds.startW;
-          localHeightRef.current = ds.startH;
-          setLocalWidth(ds.startW);
-          setLocalHeight(ds.startH);
-          const restored = ds.symmetric ? null : { ...ds.startPos };
-          positionRef.current = restored;
-          setPosition(restored);
-        }
-        dragState.current = null;
-      },
-    });
-  }, [sendCommand]);
-
-  const handleResetSize = useCallback(() => {
-    localWidthRef.current = null;
-    localHeightRef.current = null;
-    setLocalWidth(null);
-    setLocalHeight(null);
-    // Centered again, as a window with its configured size is when it opens.
-    positionRef.current = null;
-    setPosition(null);
-    sendCommand('resetSize');
-  }, [sendCommand]);
 
   const handleTitlePointerDown = useCallback((e: React.PointerEvent) => {
     // Only left mouse button; ignore clicks on buttons inside the header.
@@ -473,9 +346,10 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
       // Restore.
       const rb = regularBoundsRef.current;
       if (rb) {
-        setPosition(rb.x !== -1 ? { x: rb.x, y: rb.y } : null);
-        setLocalWidth(rb.w);
-        setLocalHeight(rb.h);
+        const restored = rb.x !== -1 ? { x: rb.x, y: rb.y } : null;
+        positionRef.current = restored;
+        setPosition(restored);
+        resize.setSize(rb.size);
       }
       setMaximized(false);
     } else {
@@ -486,15 +360,13 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
       regularBoundsRef.current = {
         x: positionRef.current?.x ?? -1,
         y: positionRef.current?.y ?? -1,
-        w: localWidth,
-        h: localHeight,
+        size: resize.size,
       };
       setMaximized(true);
       setPosition({ x: 0, y: 0 });
-      setLocalWidth(null);
-      setLocalHeight(null);
+      resize.setSize(null);
     }
-  }, [maximized, localWidth, localHeight]);
+  }, [maximized, resize]);
 
   const style: React.CSSProperties = fullscreen
     ? {}
@@ -587,14 +459,8 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
             </div>
           </ButtonDefaults>
         )}
-        {resizable && !fullscreen && RESIZE_HANDLES.map(dir => (
-          <div
-            key={dir}
-            className="tl-dialog__resize"
-            data-tl-edge={dir}
-            onPointerDown={(e) => handleResizePointerDown(dir, e)}
-            onDoubleClick={handleResetSize}
-          />
+        {resizable && !fullscreen && resize.handles.map(({ edge, props }) => (
+          <div key={edge} className="tl-dialog__resize" {...props} />
         ))}
       </div>
     </KeyboardScopeProvider>

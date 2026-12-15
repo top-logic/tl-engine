@@ -57,7 +57,7 @@ function edgeOfWeek(key: string, index: number): number {
  * asks for the month of that day, and the day takes the focus once that month is shown.</p>
  */
 const MonthGridPart: React.FC<MonthGridPartProps> = ({
-  month, locale, firstDayOfWeek, today, selectedDay, markedDays, nonWorkingDays, onSelectDay, onSelectMonth,
+  month, locale, firstDayOfWeek, today, selectedDay, markedDays, onSelectDay, onSelectMonth,
   onShowMonth, previousLabel = '', nextLabel = '', className,
 }) => {
   const Button = usePart('Button');
@@ -172,7 +172,6 @@ const MonthGridPart: React.FC<MonthGridPartProps> = ({
               aria-pressed={selectedDay === undefined ? undefined : selectedDay !== null && isSameDay(day, selectedDay)}
               data-tl-state={stateAttr(
                 !isSameMonth(day, monthStart) && 'other',
-                nonWorkingDays?.includes(new Date(day).getDay()) === true && 'nonworking',
                 marked && 'event')}
               tabIndex={roving.tabIndexOf(index)}
               onClick={() => onSelectDay(day)}

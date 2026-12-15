@@ -141,13 +141,13 @@ describe('the days of a month', () => {
     expect(days()[0].getAttribute('aria-label')).toBe('Monday, June 1, 2026');
   });
 
-  it('show today, marks and days free of work, and no selection where there is none', () => {
-    draw({ markedDays: new Set([day(2026, 6, 10)]), nonWorkingDays: [6] });
+  it('show today and marks, and no selection where there is none', () => {
+    draw({ markedDays: new Set([day(2026, 6, 10)]) });
 
     const today = dayNamed('Mittwoch, 10. Juni 2026');
     expect(today.getAttribute('aria-current')).toBe('date');
     expect(today.getAttribute('data-tl-state')).toBe('event');
-    expect(dayNamed('Samstag, 13. Juni 2026').getAttribute('data-tl-state')).toBe('nonworking');
+    expect(dayNamed('Samstag, 13. Juni 2026').hasAttribute('data-tl-state')).toBe(false);
     expect(days().some(element => element.hasAttribute('aria-pressed'))).toBe(false);
     expect(tabStops()).toEqual(['Mittwoch, 10. Juni 2026']);
   });

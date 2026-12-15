@@ -1256,9 +1256,6 @@ export interface MonthGridPartProps {
   /** The days drawn with a mark, e.g. those with events, each by its start. Absent: none. */
   markedDays?: ReadonlySet<number>;
 
-  /** The days of the week drawn as free of work, from 0 (Sunday) to 6 (Saturday). Absent: none. */
-  nonWorkingDays?: readonly number[];
-
   /** Called with the start of the day the user picks, also one of a neighboring month. */
   onSelectDay: (day: number) => void;
 

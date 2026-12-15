@@ -415,6 +415,24 @@ public class TestXMLInstanceImporterUpdate extends AbstractSearchExpressionTest 
 		assertEquals(list(children.get(2), children.get(0)), result.get(0).tValueByName("related"));
 	}
 
+	/** The local ID of an object is optional, with and without update. */
+	public void testObjectsWithoutId() throws Exception {
+		String file = withoutId(PROJECT, "P", milestones(withoutId(MILESTONE, "A")));
+		TLObject project = importNew(file).get(0);
+		List<TLObject> milestones = children(project, "milestones");
+		assertEquals("P", project.tValueByName("name"));
+		assertEquals(list("A"), names(milestones));
+
+		assertEquals(list(project), importUpdate(
+			withoutId(PROJECT, "P", value("note", "updated"),
+				milestones(withoutId(MILESTONE, "A", value("note", "updated")), withoutId(MILESTONE, "B")))));
+
+		assertEquals("updated", project.tValueByName("note"));
+		assertEquals("updated", milestones.get(0).tValueByName("note"));
+		assertEquals(list("A", "B"), names(children(project, "milestones")));
+		assertSame(milestones.get(0), children(project, "milestones").get(0));
+	}
+
 	private List<TLObject> importNew(String... objects) throws Exception {
 		return importWithoutProblems(false, objects);
 	}
@@ -520,6 +538,11 @@ public class TestXMLInstanceImporterUpdate extends AbstractSearchExpressionTest 
 	/** A milestone that can be referenced by the given local ID. */
 	private static String identified(String id, String name, String... attributes) {
 		return object(id, MILESTONE, name, value("name", name) + String.join("", attributes));
+	}
+
+	private static String withoutId(String type, String name, String... attributes) {
+		return "<object type='" + MODULE + ":" + type + "' global-id='" + name + "'>" + value("name", name)
+			+ String.join("", attributes) + "</object>";
 	}
 
 	private static String object(String id, String type, String globalId, String contents) {

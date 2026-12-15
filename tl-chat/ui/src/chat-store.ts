@@ -23,6 +23,7 @@ import {
   TurnError,
   loadSession,
   loadSubagentTranscript,
+  NoReplyError,
   openSession,
   FRAME_PROMPT_IMPROVED,
   FRAME_RUN_WAITING,
@@ -625,6 +626,10 @@ export interface ChatActions {
    * Opens a chat. Asking for the chat the window already shows, or is already opening, changes
    * nothing; any other chat supersedes whatever was being opened, so the latest choice is the one
    * the window ends up showing.
+   *
+   * Fails when the server refuses the chat or its transcript cannot be read: the conversation is a
+   * new one then, with a notice saying so. Not a failure is that the element that asked has left the
+   * display, or that another chat was chosen meanwhile.
    */
   selectSession(id: string): Promise<void>
   newChat(): void
@@ -878,6 +883,9 @@ export class ChatStore {
    */
   private opening: { sessionId: string; held: { text: string; end: number }[] } | null = null
 
+  /** See {@link standsInForUnopened}. */
+  private unopened = false
+
   /** Whether the line now on screen must survive the next run start. */
   private noticeSticky = false
   /** Whether the strip says that the run is waiting for a busy model, see `retry_scheduled`. */
@@ -1027,6 +1035,12 @@ export class ChatStore {
    * screen; `null` for a new conversation.
    */
   chosenSession = (): string | null => this.opening?.sessionId ?? this.state.sessionId
+
+  /**
+   * Whether the new conversation on screen stands in for a chat that could not be opened. The
+   * selection still names that chat, and nobody chose to leave it.
+   */
+  standsInForUnopened = (): boolean => this.unopened
 
   /**
    * Joins an element: `listener` hears every change, `command`, `dataUrl` and `upload` are how the
@@ -1191,6 +1205,7 @@ export class ChatStore {
       return
     }
     this.snapshot = merged
+    if (merged.sessionId !== null) this.unopened = false
     this.listeners.forEach((listener) => listener())
     const draftKey = merged.sessionId ?? NEW_CONVERSATION
     if (draftKey !== this.draftKey) this.showDraftOf(draftKey)
@@ -1233,9 +1248,23 @@ export class ChatStore {
     try {
       await this.actions.selectSession(sessionId)
     } catch {
-      // The chat is in the list and the message in the composer; the notice the caller shows says
-      // that it was not sent.
+      // The chat is in the list, and the message is taken back below; the notice the caller shows
+      // says that it was not sent.
     }
+    if (this.unopened) this.takeBackNewDraft(sessionId)
+  }
+
+  /**
+   * The new conversation on screen takes back the draft that {@link carryNewDraft} gave to the chat
+   * of its first send, as that chat could not be opened. What the user has typed here since stays, and
+   * the draft then stays with that chat.
+   */
+  private takeBackNewDraft(sessionId: string): void {
+    const text = this.drafts.get(sessionId)
+    if (!text || this.drafts.has(NEW_CONVERSATION)) return
+    this.drafts.delete(sessionId)
+    this.drafts.set(NEW_CONVERSATION, text)
+    this.showDraftOf(NEW_CONVERSATION)
   }
 
   private get state(): ChatState {
@@ -2310,6 +2339,68 @@ export class ChatStore {
     return true
   }
 
+  /** Shows a conversation that has no chat yet. */
+  private showNewConversation(): void {
+    this.opening = null
+    this.assistantId = null
+    this.runId = null
+    this.noticeSticky = false
+    this.patch({
+      sessionId: null,
+      // A new chat starts with the person's last choice, never with a reset: a person who has
+      // switched auto-approve on is not asked again because they started another chat.
+      autoApprove: this.approvalChoice,
+      ...this.emptyConversation(),
+      messages: chatReducer(this.snapshot.messages, { type: 'RESET' }),
+      busy: false,
+    })
+    this.setRun((s) => ({ ...EMPTY_RUN, model: s.model, contextWindow: s.contextWindow }))
+  }
+
+  /**
+   * Gives up the chat being opened, and leaves the one that was on screen before: the selection names
+   * another chat than that, and a message typed now must not go to it.
+   */
+  private leaveUnopened(): void {
+    this.unopened = true
+    this.showNewConversation()
+  }
+
+  /**
+   * Opens a chat on the server and reads its transcript, for the given {@link choice}.
+   *
+   * The element the requests go through may leave the display meanwhile, while another one takes its
+   * place - a view that is built anew. The new element asks for the same chat and finds it being
+   * opened, so it relies on this opening, which therefore goes on through the new element.
+   *
+   * When the chat cannot be opened, the conversation is a new one afterwards ({@link leaveUnopened}).
+   *
+   * @returns `null` when another chat was chosen, which then is what the window shows, or when the
+   *   server gave no reply, as for an element that has left the display.
+   * @throws when the server refuses the chat, or its transcript cannot be read.
+   */
+  private async fetchSession(
+    id: string,
+    choice: number,
+  ): Promise<{ detail: SessionDetail; runState: RunState | undefined } | null> {
+    for (;;) {
+      const link = this.link()
+      try {
+        // The chat becomes the conversation's on the server first: the transcript is read from it.
+        const runState = await openSession(this.command, id)
+        return { detail: await loadSession(this.dataUrl(), id), runState }
+      } catch (error) {
+        if (choice !== this.choice) return null
+        if (this.links.length > 0 && this.link() !== link) continue
+        this.leaveUnopened()
+        const left = link !== null && !this.links.includes(link)
+        if (left || error instanceof NoReplyError) return null
+        this.showNotice(this.labels.chatOpenFailed)
+        throw error
+      }
+    }
+  }
+
   private declareActions(): ChatActions {
     return {
       dispatch: this.dispatch,
@@ -2331,18 +2422,10 @@ export class ChatStore {
         // the previous conversation measured is dropped.
         this.setRun((s) => ({ ...EMPTY_RUN, model: s.model, contextWindow: s.contextWindow }))
         this.opening = { sessionId: id, held: [] }
-        let detail: SessionDetail
-        let runState: RunState | undefined
-        try {
-          // The chat becomes the conversation's on the server first: the transcript is read from it.
-          runState = await openSession(this.command, id)
-          detail = await loadSession(this.dataUrl(), id)
-        } catch (error) {
-          if (choice === this.choice) this.opening = null
-          throw error
-        }
+        const opened = await this.fetchSession(id, choice)
         // Another chat was chosen while this one loaded: that choice is what the window shows.
-        if (choice !== this.choice) return
+        if (opened === null || choice !== this.choice) return
+        const { detail, runState } = opened
         this.patch({
           sessionId: id,
           sessions: withTitle(this.state.sessions, id, detail.title),
@@ -2382,20 +2465,8 @@ export class ChatStore {
        */
       newChat: () => {
         this.choice += 1
-        this.opening = null
-        this.assistantId = null
-        this.runId = null
-        this.noticeSticky = false
-        this.patch({
-          sessionId: null,
-          // A new chat starts with the person's last choice, never with a reset: a person who has
-          // switched auto-approve on is not asked again because they started another chat.
-          autoApprove: this.approvalChoice,
-          ...this.emptyConversation(),
-          messages: chatReducer(this.snapshot.messages, { type: 'RESET' }),
-          busy: false,
-        })
-        this.setRun((s) => ({ ...EMPTY_RUN, model: s.model, contextWindow: s.contextWindow }))
+        this.unopened = false
+        this.showNewConversation()
       },
 
       deleteSession: async (id: string) => {
@@ -2739,11 +2810,8 @@ export interface ChatHandle {
   runs: RunStore
   /** See {@link ChatStore.chosenSession}: read when asked, so asking re-renders nothing. */
   chosenSession(): string | null
-  /**
-   * The state of the chat as it stands now, which may be ahead of {@link chat}: an effect that runs
-   * in the commit of a render sees what the store did since that render.
-   */
-  currentState(): ChatState
+  /** See {@link ChatStore.standsInForUnopened}. */
+  standsInForUnopened(): boolean
 }
 
 /**
@@ -2782,6 +2850,6 @@ export function useChat(chatId: string, boot: ChatBootstrap): ChatHandle {
     actions: store.actions,
     runs: store.runs,
     chosenSession: store.chosenSession,
-    currentState: store.getState,
+    standsInForUnopened: store.standsInForUnopened,
   }
 }

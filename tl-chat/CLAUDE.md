@@ -1301,9 +1301,10 @@ text stays exactly what the user wrote, in the bubble, in the log and in the req
 **`stable` decides where a fact is rendered, and nothing else does.**
 
 `stable="true"` (the default) means the value holds for the whole conversation: it goes into the
-`{{context}}` section of the run's environment block, in the system prompt. That block sits in front
-of every request of the conversation and has to stay byte-identical, or the provider's prompt cache
-misses on every turn - which is why nothing that changes may be in it.
+`{{context}}` section of the run's environment block, in the system prompt. The system
+prompt is composed with the first message of a conversation and sent unchanged with every later one
+(`AgentSession#conversationPrompt`). A stable fact that has another value later is stated in the
+`<turn-context>` block of every turn from then on.
 
 `stable="false"` means the value changes while the user talks - the open object, the selected row,
 the section being read. Such a fact goes into the per-turn `<turn-context>` block, which travels in
@@ -1322,7 +1323,8 @@ which is exactly why the environment block states the date at day granularity an
 The block is composed per run (`TurnContext`, from the same facts), attached by `AgentLoop` where the
 request is built - so a compaction cannot lose the newest one - and stored on the turn
 (`Turn#turnContext`), apart from the user's text: the bubble shows what the user wrote, the
-transcript and the run detail show both. A page that states no per-turn fact gets no block at all.
+transcript and the run detail show both. A turn without a per-turn fact and without a
+changed value gets no block at all.
 See the developer article `ai/environment`.
 
 A fact that throws is sent empty with a WARN rather than taking the page down - the user is in the
@@ -1424,17 +1426,13 @@ accepts a value that stays after the user leaves the page.
 Invoices and Venues write it, and Venues is a tile stack whose venue frame states the venue.
 
 **State them from every place one conversation is reachable from.** A page that declares a
-`<context>` and a dock over the same conversation that declares none flips the environment block
-between the turns of one chat: the stable facts *and* the `{{turn_context}}` sentence are part of
-the system prompt, and a prompt that changes mid-conversation misses every provider's prompt cache.
-The demo's dock embeds the page itself, so it states the same facts by construction.
+`<context>` and a dock over the same conversation that declares none tells
+the agent that these facts have no value now: the system prompt keeps the values of the first message,
+and the turn states them as gone. The demo's dock embeds the page itself, so it states the same facts by construction.
 
 **What the agent remembers about the user** (#439) rides in the same block, under its own heading,
-and is read **once per conversation** for the same prompt-cache reason: `ChatProcessor.sendMessage`
-asks `ChatSessionManager.getMemories` when the first message of a conversation is sent, keeps
-the answer on the session state and binds it for every run of that conversation
-(`UserMemoryBinding`). A memory the agent writes in turn 3 therefore shows up in the user's memory
-list at once, and in the agent's block in the *next* conversation. The rail section that lists them
+and is fixed with the system prompt of the conversation. A memory the agent writes in turn 3 shows up
+in the user's memory list at once, and in the agent's block in the *next* conversation. The rail section that lists them
 is an ordinary `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`,
 with a Forget command that calls `aiMemoryDelete`. See the developer article `ai/environment`.
 

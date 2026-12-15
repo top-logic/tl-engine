@@ -209,6 +209,20 @@
 						ordered="true"
 						type="tl.ai.execution:GeneratedDocument"
 					/>
+					<!--
+						The system prompt every run of this conversation sends, composed with its first
+						run, and the values it was composed from: a ConversationPromptDto as JSON. It
+						holds the name, the preferences and the memories of the account it was composed
+						for, so no role may read it, see tl-ai-core.chatSecurity.config.xml.
+					-->
+					<property name="conversationPrompt"
+						type="tl.core:Text"
+					>
+						<annotations>
+							<fulltext-relevant value="false"/>
+							<visibility value="hidden"/>
+						</annotations>
+					</property>
 				</attributes>
 			</class>
 

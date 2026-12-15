@@ -18,11 +18,19 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
+
+import com.top_logic.ai.core.agent.environment.TurnContext;
+import com.top_logic.ai.core.provider.LLMProviderConfig;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.ai.core.junit.TestResources;
 
 import de.haumacher.msgbuf.io.StringW;
@@ -148,7 +156,43 @@ public final class SignatureCheckingServer implements AutoCloseable {
 	 *        The message the request was refused with, <code>null</code> if it was answered.
 	 */
 	public record Received(Map<String, Object> body, List<String> thinking, String error) {
-		// Values only.
+
+		/** The text of the system prompt. */
+		public String systemPrompt() {
+			Object system = body.get("system");
+			if (system instanceof String text) {
+				return text;
+			}
+			StringBuilder result = new StringBuilder();
+			for (Object block : list(system)) {
+				result.append(map(block).get("text"));
+			}
+			return result.toString();
+		}
+
+		/**
+		 * The {@link TurnContext} block of the last user message that has a text; empty if that message
+		 * has none.
+		 */
+		public String turnContext() {
+			String result = "";
+			for (Object message : list(body.get(MESSAGES))) {
+				if (!"user".equals(map(message).get("role"))) {
+					continue;
+				}
+				List<String> texts = textsOf(map(message).get(CONTENT));
+				if (!texts.isEmpty()) {
+					result = texts.stream().filter(text -> text.startsWith(TurnContext.OPEN_TAG)).findFirst().orElse("");
+				}
+			}
+			return result;
+		}
+
+		private static List<String> textsOf(Object content) {
+			return content instanceof String text ? List.of(text)
+				: list(content).stream().map(block -> map(block).get("text"))
+					.filter(Objects::nonNull).map(Object::toString).toList();
+		}
 	}
 
 	private SignatureCheckingServer() throws IOException {
@@ -167,6 +211,23 @@ public final class SignatureCheckingServer implements AutoCloseable {
 	/** The base URL for an {@link AnthropicMessagesProvider}. */
 	public String baseUrl() {
 		return "http://127.0.0.1:" + _server.getAddress().getPort();
+	}
+
+	/**
+	 * The configuration of a provider that talks to this server.
+	 *
+	 * @param models
+	 *        The models it serves, separated by commas.
+	 * @param attributes
+	 *        Further attributes of the configuration; may be empty.
+	 */
+	public LLMProviderConfig.Config providerConfig(String models, String attributes) throws ConfigurationException {
+		String xml = "<provider xmlns:config='http://www.top-logic.com/ns/config/6.0'"
+			+ " config:interface='" + AnthropicProviderConfig.Config.class.getName() + "'"
+			+ " class='" + AnthropicProviderConfig.class.getName() + "' name='claude'"
+			+ " base-url='" + baseUrl() + "' models='" + models + "' " + attributes + ">"
+			+ FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "key") + "</provider>";
+		return (LLMProviderConfig.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 	}
 
 	/**

@@ -36,6 +36,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String APPROVED_TOOLS_ATTR = "approvedTools";
 
 	/**
+	 * Part <code>conversationPrompt</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Text</code> in configuration.
+	 * </p>
+	 */
+	String CONVERSATION_PROMPT_ATTR = "conversationPrompt";
+
+	/**
 	 * Part <code>createdAt</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -207,6 +216,20 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void removeApprovedTool(String oldValue) {
 		tRemoveByName(APPROVED_TOOLS_ATTR, oldValue);
+	}
+
+	/**
+	 * Getter for part {@link #CONVERSATION_PROMPT_ATTR}.
+	 */
+	default String getConversationPrompt() {
+		return (String) tValueByName(CONVERSATION_PROMPT_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #CONVERSATION_PROMPT_ATTR}.
+	 */
+	default void setConversationPrompt(String newValue) {
+		tUpdateByName(CONVERSATION_PROMPT_ATTR, newValue);
 	}
 
 	/**

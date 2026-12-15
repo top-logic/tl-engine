@@ -21,7 +21,6 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
-import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.core.agent.AgentLoop;
@@ -67,7 +66,6 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.character.CharacterContents;
 
 /**
  * Tests that a conversation goes on, with as much of its thinking as possible, when something before
@@ -515,12 +513,7 @@ public class TestThinkingSignatures extends TestCase {
 	}
 
 	private LLMProviderConfig.Config claude(String attributes) throws Exception {
-		String xml = "<provider xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + AnthropicProviderConfig.Config.class.getName() + "'"
-			+ " class='" + AnthropicProviderConfig.class.getName() + "' name='claude'"
-			+ " base-url='" + _server.baseUrl() + "' models='" + MODEL + "' " + attributes + ">"
-			+ FixedSecretSource.element(AnthropicProviderConfig.Config.API_KEY, "key") + "</provider>";
-		return (LLMProviderConfig.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
+		return _server.providerConfig(MODEL, attributes);
 	}
 
 	/**

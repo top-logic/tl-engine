@@ -331,6 +331,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentSession#CONVERSATION_PROMPT_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLProperty getConversationPromptAgentSessionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.CONVERSATION_PROMPT_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentSession#CREATED_AT_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLProperty getCreatedAtAgentSessionAttr() {

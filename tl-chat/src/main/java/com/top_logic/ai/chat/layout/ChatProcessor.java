@@ -56,8 +56,6 @@ import com.top_logic.ai.core.agent.approval.InteractionListener;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.agent.environment.RunFactsBinding;
-import com.top_logic.ai.core.agent.environment.UserMemories;
-import com.top_logic.ai.core.agent.environment.UserMemoryBinding;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
@@ -389,8 +387,6 @@ public class ChatProcessor {
 				loadedSkills, cancellationToken);
 				RunFactsBinding.Binding factsBinding =
 					RunFactsBinding.bind(state.getFacts(), turnNumber);
-				UserMemoryBinding.Binding memoryBinding =
-					UserMemoryBinding.bind(state.getMemories());
 				RunLimits.Reuse spendReading = RunLimits.reuse(state.getSpendReading())) {
 
 			AgentFactory agentFactory = AgentFactory.getInstance();
@@ -451,8 +447,8 @@ public class ChatProcessor {
 					return null;
 				}
 				try {
-					AgentRunner.RecordedRun runResult = AgentRunner.run(entryPointAgent, conversation,
-						conversationMemory, toolContext, listener, sessionRegistry, convLog, agentSession, null,
+					AgentRunner.RecordedRun runResult = AgentRunner.runTurn(entryPointAgent, conversation,
+						conversationMemory, toolContext, listener, sessionRegistry, convLog, agentSession,
 						runOverrides);
 					if (ToolRegistryReloadFlag.consume()) {
 						// A tool modified a service that affects the tool catalog (e.g. FrameworkWiringTool
@@ -896,11 +892,6 @@ public class ChatProcessor {
 		state.setFacts(facts);
 		state.setSubject(subject);
 		state.setSpendReading(spendReading);
-		// Read here, on the request thread and in the acting account's context, and only once per
-		// conversation: they go into the environment block, which has to stay byte-identical
-		// across the turns of one conversation. See ChatSessionManager.getMemories.
-		state.setMemories(
-			tracker.getSessionManager().getMemories(state.getSessionId(), tracker.getSessionOwner()));
 	}
 
 	/**
@@ -1643,12 +1634,6 @@ public class ChatProcessor {
 		/** Whether the run's events delivered a provider error to the windows. */
 		private volatile boolean _errorStreamed;
 
-		/**
-		 * The memories the conversation was opened with, captured at send time; never
-		 * {@code null}.
-		 */
-		private volatile List<UserMemories.Entry> _memories = List.of();
-
 		// Lifecycle management
 		volatile Future<?> _backgroundTask = null;
 
@@ -2034,19 +2019,6 @@ public class ChatProcessor {
 		/** @see #getSpendReading() */
 		void setSpendReading(RunLimits.SpendReading reading) {
 			_spendReading = reading;
-		}
-
-		/**
-		 * The memories this conversation was opened with, captured at send time; never
-		 * {@code null}.
-		 */
-		public List<UserMemories.Entry> getMemories() {
-			return _memories;
-		}
-
-		/** Captures the conversation's memories before the background task starts. */
-		public void setMemories(List<UserMemories.Entry> memories) {
-			_memories = memories == null ? List.of() : List.copyOf(memories);
 		}
 
 		/**

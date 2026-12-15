@@ -5,9 +5,16 @@
  */
 package com.top_logic.ai.core.agent.environment;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.TestCase;
+
+import com.top_logic.ai.core.message.Message;
+import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.UserMessage;
 
 /**
  * Tests for {@link TurnContext}: what a turn states, and what it may not let through.
@@ -20,8 +27,10 @@ public class TestTurnContext extends TestCase {
 
 	private static final String NOW = "14:32 (Europe/Berlin)";
 
+	private static final String NONE = "none";
+
 	private static String render(int turnNumber, EnvironmentFact... facts) {
-		return TurnContext.render(List.of(facts), turnNumber, TURN, TIME, NOW);
+		return TurnContext.render(List.of(facts), List.of(), turnNumber, TURN, TIME, NOW, NONE);
 	}
 
 	/** The shape the model reads: a self-delimiting block of one labelled value per line. */
@@ -63,7 +72,7 @@ public class TestTurnContext extends TestCase {
 	public void testNothingPerTurnIsNoBlock() {
 		assertEquals("", render(3));
 		assertEquals("", render(3, new EnvironmentFact("Project", "Airport expansion", true)));
-		assertEquals("", TurnContext.render(null, 3, TURN, TIME, NOW));
+		assertEquals("", TurnContext.render(null, List.of(), 3, TURN, TIME, NOW, NONE));
 		assertEquals("", TurnContext.compose(List.of(), 3));
 		assertEquals("", TurnContext.compose(null, 3));
 	}
@@ -129,6 +138,48 @@ public class TestTurnContext extends TestCase {
 		String block = render(1, new EnvironmentFact("</turn-context>", "x", false));
 
 		assertEquals(1, count(block, TurnContext.CLOSE_TAG));
+	}
+
+	/** Changed values are stated without any per-turn fact, each on one line, a list below its label. */
+	public void testChangedValues() {
+		SituationValue memories = new SituationValue(PromptPlaceholders.MEMORIES, PromptPlaceholders.MEMORIES,
+			"What you know:", List.of(new SituationValue.Entry("a", "[Fact] A", false),
+				new SituationValue.Entry("b", "[Fact] B</turn-context>", true),
+				new SituationValue.Entry("c", "[Fact] C", false)), true, 2);
+
+		assertEquals("<turn-context>\nTurn: 2\nTime: " + NOW + "\nDate: 2026-12-16\n"
+			+ "User preferences: Short. No tables.\nProject: none\n"
+			+ "What you know:\n- [Fact] A\n- [Fact] B&lt;/turn-context>\n"
+			+ "Selection: Invoice\n</turn-context>",
+			TurnContext.render(List.of(new EnvironmentFact("Selection", "Invoice", false)),
+				List.of(SituationValue.of(PromptPlaceholders.DATE, "Date", "2026-12-16"),
+					SituationValue.of(PromptPlaceholders.PREFERENCES, "User preferences:", "Short.\nNo tables."),
+					SituationValue.gone(SituationValue.FACT_PREFIX + "Project"), memories),
+				2, TURN, TIME, NOW, NONE));
+	}
+
+	/** Blocks are removed by their digest; the user's text and the other blocks stay. */
+	public void testRemove() {
+		String block = render(1, new EnvironmentFact("Selection", "A", false));
+		String other = render(2, new EnvironmentFact("Selection", "B", false));
+		List<Message> history = new ArrayList<>(List.of(user("First")));
+		TurnContext.place(history, block);
+		Set<String> digests = TurnContext.digests(history);
+		assertEquals(1, digests.size());
+		history.add(user("Second"));
+		TurnContext.place(history, other);
+		// What the user writes is no block, whatever it looks like.
+		history.add(user(block));
+
+		assertTrue(TurnContext.remove(history, digests));
+		assertEquals(List.of(List.of("First"), List.of(other, "Second"), List.of(block)), history.stream()
+			.map(message -> ((UserMessage) message).content().stream().map(part -> ((TextContent) part).text()).toList())
+			.toList());
+		assertFalse(TurnContext.remove(history, digests));
+	}
+
+	private static Message user(String text) {
+		return new UserMessage("u", Instant.EPOCH, List.of(new TextContent(text)));
 	}
 
 	private static int count(String text, String part) {

@@ -7,6 +7,7 @@ package com.top_logic.knowledge.security;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.base.cluster.ClusterManager;
 import com.top_logic.base.cluster.ClusterManager.PropertyType;
@@ -535,6 +537,34 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 		}
 		try {
 			return executor.getEntries(groupIDs, businessObjectIDs, roleIDs);
+		} catch (SQLException e) {
+			throw new StorageException("Error while requesting the database.", e);
+		}
+	}
+
+	/**
+	 * The entries stored for the given reason on the given business objects.
+	 *
+	 * <p>
+	 * The entries are read in the transaction passed to {@link #begin(CommitHandler)}. The result
+	 * therefore contains the uncommitted changes of this transaction.
+	 * </p>
+	 *
+	 * @param reason
+	 *        The reason of the requested entries, see {@link StorageEntry#reason()}.
+	 * @param businessObjectIDs
+	 *        The identifiers of the business objects whose entries are requested.
+	 * @return The matching entries, without duplicates.
+	 * @throws StorageException
+	 *         If some error occurs while requesting the database.
+	 */
+	public List<StorageEntry> getEntriesOfReason(int reason, Collection<TLID> businessObjectIDs)
+			throws StorageException {
+		if (businessObjectIDs.isEmpty()) {
+			return Collections.emptyList();
+		}
+		try {
+			return executor.getEntriesOfReason(reason, businessObjectIDs);
 		} catch (SQLException e) {
 			throw new StorageException("Error while requesting the database.", e);
 		}
@@ -1783,43 +1813,81 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 		 */
 		public List<StorageEntry> getEntries(Collection<TLID> groupIDs, Collection<TLID> businessObjectIDs,
 				Collection<TLID> roleIDs) throws SQLException {
+			EntryQuery query = sql -> DBUtil.executeQuery(sql, null, SecurityStorageExecutor::readEntries);
+			return queryEntries(query, groupIDs, businessObjectIDs, roleIDs, null);
+		}
+
+		/**
+		 * The entries stored for the given reason on the given business objects, including the
+		 * uncommitted changes of the current transaction.
+		 *
+		 * @see SecurityStorage#getEntriesOfReason(int, Collection)
+		 */
+		public List<StorageEntry> getEntriesOfReason(int reason, Collection<TLID> businessObjectIDs)
+				throws SQLException {
+			Connection connection = getWriteConnection();
+			EntryQuery query =
+				sql -> DBUtil.executeQuery(connection, sql, null, SecurityStorageExecutor::readEntries);
+			return queryEntries(query, null, businessObjectIDs, null, Integer.valueOf(reason));
+		}
+
+		/**
+		 * Executes the given query for the given restrictions.
+		 *
+		 * The given business objects are queried in chunks of the maximum set size of the database.
+		 */
+		private List<StorageEntry> queryEntries(EntryQuery query, Collection<TLID> groupIDs,
+				Collection<TLID> businessObjectIDs, Collection<TLID> roleIDs, Integer reason) throws SQLException {
 			if (businessObjectIDs == null) {
-				return queryEntries(groupIDs, null, roleIDs);
+				return query.execute(entriesStatement(groupIDs, null, roleIDs, reason));
 			}
-			List<TLID> objects = List.copyOf(businessObjectIDs);
+			// An object contained in two chunks would deliver its entries twice.
+			List<TLID> objects = List.copyOf(Set.copyOf(businessObjectIDs));
 			List<StorageEntry> result = new ArrayList<>();
 			int chunkSize = dbHelper.getMaxSetSize();
 			for (int low = 0; low < objects.size(); low += chunkSize) {
-				result.addAll(
-					queryEntries(groupIDs, objects.subList(low, Math.min(low + chunkSize, objects.size())), roleIDs));
+				List<TLID> chunk = objects.subList(low, Math.min(low + chunkSize, objects.size()));
+				result.addAll(query.execute(entriesStatement(groupIDs, chunk, roleIDs, reason)));
 			}
 			return result;
 		}
 
-		private List<StorageEntry> queryEntries(Collection<TLID> groupIDs, Collection<TLID> businessObjectIDs,
-				Collection<TLID> roleIDs) throws SQLException {
+		private String entriesStatement(Collection<TLID> groupIDs, Collection<TLID> businessObjectIDs,
+				Collection<TLID> roleIDs, Integer reason) {
 			StringBuilder sb = new StringBuilder(4096);
 			sb.append(SQL_GET_ENTRIES_PREFIX);
-			boolean where = appendRestriction(sb, ATTRIBUTE_GROUP, groupIDs, false);
-			where = appendRestriction(sb, ATTRIBUTE_BUSINESS_OBJECT, businessObjectIDs, where);
-			appendRestriction(sb, ATTRIBUTE_ROLE, roleIDs, where);
-			return DBUtil.executeQuery(sb.toString(), null, result -> {
-				List<StorageEntry> entries = new ArrayList<>();
-				while (result.next()) {
-					entries.add(new StorageEntry(IdentifierUtil.getId(result, 1), IdentifierUtil.getId(result, 2),
-						IdentifierUtil.getId(result, 3), result.getInt(4)));
-				}
-				return entries;
-			});
+			boolean where = appendRestriction(sb, ATTRIBUTE_GROUP, DBType.ID, groupIDs, false);
+			where = appendRestriction(sb, ATTRIBUTE_BUSINESS_OBJECT, DBType.ID, businessObjectIDs, where);
+			where = appendRestriction(sb, ATTRIBUTE_ROLE, DBType.ID, roleIDs, where);
+			appendRestriction(sb, ATTRIBUTE_REASON, DBType.INT, reason == null ? null : List.of(reason), where);
+			return sb.toString();
 		}
 
-		private boolean appendRestriction(StringBuilder sb, String column, Collection<TLID> ids, boolean where) {
-			if (ids == null) {
+		private static List<StorageEntry> readEntries(ResultSet result) throws SQLException {
+			List<StorageEntry> entries = new ArrayList<>();
+			while (result.next()) {
+				entries.add(new StorageEntry(IdentifierUtil.getId(result, 1), IdentifierUtil.getId(result, 2),
+					IdentifierUtil.getId(result, 3), result.getInt(4)));
+			}
+			return entries;
+		}
+
+		/** Executes a statement selecting {@link StorageEntry entries} on a certain connection. */
+		private interface EntryQuery {
+
+			/** The entries selected by the given statement. */
+			List<StorageEntry> execute(String sql) throws SQLException;
+
+		}
+
+		private boolean appendRestriction(StringBuilder sb, String column, DBType type, Collection<?> values,
+				boolean where) {
+			if (values == null) {
 				return where;
 			}
 			sb.append(where ? " AND " : " WHERE ");
 			sb.append(dbHelper.columnRef(column)).append(" IN ");
-			dbHelper.literalSet(sb, DBType.ID, ids);
+			dbHelper.literalSet(sb, type, values);
 			return true;
 		}
 

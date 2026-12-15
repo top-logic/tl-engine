@@ -53,6 +53,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
+import com.top_logic.ai.core.agent.environment.TurnContext;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.agent.event.DiagnosticLoggingListener;
@@ -774,15 +775,17 @@ public class AgentLoop {
 	 *
 	 * @param resumePoint
 	 *        the last message present when the run started, or <code>null</code> if the
-	 *        conversation was empty then.
+	 *        conversation was empty then. Recognized by its id: {@link #ensureTurnContext} puts an
+	 *        extended copy in its place.
+	 * @return Whether messages of the run were removed.
 	 */
-	private static void rollbackFailedRun(Conversation conversation, Message resumePoint) {
+	private static boolean rollbackFailedRun(Conversation conversation, Message resumePoint) {
 		List<Message> current = conversation.messages();
 		int keep = 0;
 		if (resumePoint != null) {
 			keep = -1;
 			for (int n = current.size() - 1; n >= 0; n--) {
-				if (current.get(n) == resumePoint) {
+				if (current.get(n).id().equals(resumePoint.id())) {
 					keep = n + 1;
 					break;
 				}
@@ -790,12 +793,14 @@ public class AgentLoop {
 			if (keep < 0) {
 				// Compaction rewrote the history this run started from; what belongs to the run
 				// can no longer be told apart from what was summarized into it.
-				return;
+				return false;
 			}
 		}
-		if (keep < current.size()) {
-			conversation.replaceRange(keep, current.size(), List.of());
+		if (keep >= current.size()) {
+			return false;
 		}
+		conversation.replaceRange(keep, current.size(), List.of());
+		return true;
 	}
 
 	private AgentResult runLoop(Conversation conversation, ToolContext context,
@@ -826,7 +831,9 @@ public class AgentLoop {
 			totalUsage = reply.totalUsage();
 			totalCost = reply.totalCost();
 			if (reply.failure() != null) {
-				rollbackFailedRun(conversation, resumePoint);
+				if (rollbackFailedRun(conversation, resumePoint)) {
+					emit(listener, new AgentEvent.RunMessagesWithdrawn(runId, turn, now()));
+				}
 				return endOnProviderFailure(reply.failure(), context, listener, runId, turn, totalUsage, totalCost);
 			}
 			AssistantMessage assistantMsg = reply.message();
@@ -1022,6 +1029,7 @@ public class AgentLoop {
 				assistantMsg = withoutToolCalls(assistantMsg, runId);
 			}
 			conversation.add(assistantMsg);
+			emit(listener, new AgentEvent.AnswerReceived(runId, turn, now(), assistantMsg.content()));
 			totalUsage = totalUsage.add(assistantMsg.usage());
 			// Priced per request and with the model that answered it: a failover moves the run to
 			// another price list, and a tiered price depends on this request's prompt alone.
@@ -1342,12 +1350,25 @@ public class AgentLoop {
 		List<List<ToolCall>> batches = partitionBatches(toolCalls, context);
 		int messagesBefore = conversation.size();
 
-		for (List<ToolCall> batch : batches) {
+		for (int n = 0; n < batches.size(); n++) {
+			List<ToolCall> batch = batches.get(n);
 			boolean interrupted = Thread.interrupted();
 			if (interrupted || context.cancellationToken().isCancelled()) {
+				// Every call gets a result: the conversation goes on after a cancelled run, and a
+				// call without one is refused by the provider with every later request.
+				for (List<ToolCall> skipped : batches.subList(n, batches.size())) {
+					for (ToolCall call : skipped) {
+						ToolResultMessage cancelled = errorResult(call, CANCELLED_CALL);
+						conversation.add(cancelled);
+						reportResult(call, cancelled, listener, runId, turn, _turnDeniedCallIds);
+					}
+				}
 				// The rollback may touch the database, so it runs without the interrupt: one that
 				// reaches a file read closes H2's database file for the whole application.
-				rollbackTransaction(context, listener, runId, turn, "Interrupted");
+				rollbackTurn(context, conversation, listener, runId, turn, "Interrupted",
+					"Because the run was stopped during this turn, ALL data changes made by tools in this turn"
+						+ " were rolled back and NOT persisted — including changes reported as successful."
+						+ " Re-apply any changes that are still needed.");
 				if (interrupted) {
 					Thread.currentThread().interrupt();
 				}
@@ -1414,8 +1435,9 @@ public class AgentLoop {
 	 * Rolls the whole turn back and corrects the picture the model was left with.
 	 *
 	 * <p>
-	 * The one rollback route for "everything this turn wrote is gone": a failed tool call and a
-	 * commit that itself failed both go through here, so all-or-nothing means the same thing in both
+	 * The one rollback route for "everything this turn wrote is gone": a failed tool call, a
+	 * commit that itself failed and a run stopped between two calls all go through here, so
+	 * all-or-nothing means the same thing in all
 	 * cases and the model is told in the same shape. Leaving the commit-failure path out was what let an agent report a
 	 * created object, by the identifier its tool had returned, that no commit ever persisted.
 	 * </p>
@@ -1430,15 +1452,18 @@ public class AgentLoop {
 	 */
 	private void rollbackTurn(ToolContext context, Conversation conversation, AgentEventListener listener,
 			String runId, int turn, String reason, String notice) {
-		boolean hadTransaction = context.transaction().isActive();
-		rollbackTransaction(context, listener, runId, turn, reason);
-		if (hadTransaction) {
-			// The model was already told (via the individual tool results) that some
-			// tools succeeded. Correct that picture: their writes are gone now.
-			conversation.add(new UserMessage(
-				UUID.randomUUID().toString(), now(),
-				List.of(new TextContent("[Framework notice] " + notice)), UserMessage.Origin.FRAMEWORK));
+		TransactionScope scope = context.transaction();
+		if (!scope.isActive()) {
+			return;
 		}
+		scope.rollback();
+		// The model was already told (via the individual tool results) that some
+		// tools succeeded. Correct that picture: their writes are gone now.
+		String text = "[Framework notice] " + notice;
+		conversation.add(new UserMessage(
+			UUID.randomUUID().toString(), now(),
+			List.of(new TextContent(text)), UserMessage.Origin.FRAMEWORK));
+		emit(listener, new AgentEvent.TransactionRolledBack(runId, turn, now(), reason, text));
 	}
 
 	/**
@@ -1600,17 +1625,6 @@ public class AgentLoop {
 		}
 		return List.of(failure instanceof TransactionException ? message
 			: failure.getClass().getSimpleName() + ": " + message);
-	}
-
-	/** */
-	private void rollbackTransaction(ToolContext context, AgentEventListener listener, String runId, int turn,
-			String reason) {
-		TransactionScope scope = context.transaction();
-		if (!scope.isActive()) {
-			return;
-		}
-		scope.rollback();
-		emit(listener, new AgentEvent.TransactionRolledBack(runId, turn, now(), reason));
 	}
 
 	/**
@@ -1885,7 +1899,7 @@ public class AgentLoop {
 				Future<ToolResultMessage> future = futures.get(i);
 				if (abort) {
 					future.cancel(false);
-					results[i] = errorResult(batch.get(i), "Cancelled.");
+					results[i] = errorResult(batch.get(i), CANCELLED_CALL);
 					remaining--;
 					continue;
 				}
@@ -1898,10 +1912,10 @@ public class AgentLoop {
 					Thread.currentThread().interrupt();
 					abort = true;
 					future.cancel(false);
-					results[i] = errorResult(batch.get(i), "Cancelled.");
+					results[i] = errorResult(batch.get(i), CANCELLED_CALL);
 					remaining--;
 				} catch (CancellationException e) {
-					results[i] = errorResult(batch.get(i), "Cancelled.");
+					results[i] = errorResult(batch.get(i), CANCELLED_CALL);
 					remaining--;
 				} catch (ExecutionException e) {
 					Throwable cause = e.getCause() != null ? e.getCause() : e;
@@ -1935,7 +1949,7 @@ public class AgentLoop {
 			// touching the tool. This covers jobs that haven't started yet; a job already
 			// mid-execution is given up by collectBatchResults and ends by itself, its tool
 			// cooperatively checking this token.
-			return errorResult(toolCall, "Cancelled.");
+			return errorResult(toolCall, CANCELLED_CALL);
 		}
 
 		SecurityContext security = context.security();
@@ -2274,6 +2288,9 @@ public class AgentLoop {
 		return head + "\n\n[... " + droppedChars + " chars truncated ...]\n\n" + tail;
 	}
 
+	/** The error of a call that did not run, or whose result was not waited for, because the run was stopped. */
+	private static final String CANCELLED_CALL = "Cancelled.";
+
 	private static ToolResultMessage errorResult(ToolCall toolCall, String error) {
 		Instant now = Instant.now();
 		return new ToolResultMessage(
@@ -2491,6 +2508,10 @@ public class AgentLoop {
 		int last = messages.size() - 1;
 		if (last >= 0 && messages.get(last).id().equals(request.id())) {
 			conversation.replaceRange(last, last + 1, List.of());
+			ConversationLogListener log = ConversationLogListenerBinding.getListener();
+			if (log != null) {
+				log.withdrawContinuationRequest();
+			}
 		}
 	}
 
@@ -2947,53 +2968,14 @@ public class AgentLoop {
 	 * </p>
 	 *
 	 * <p>
-	 * It is prepended to the newest {@link UserMessage} rather than inserted as a message of its
-	 * own, because a lone message between an assistant's tool calls and their results is rejected by
-	 * the provider APIs. Only when a compaction left no user message at all - which a truncating
-	 * one does - is the block appended as a message, at the very end, where no such pair can be
-	 * broken.
+	 * Where the block goes is decided by {@link TurnContext#place(List, String)}.
 	 * </p>
 	 */
 	private void ensureTurnContext(Conversation conversation) {
-		String block = _config.turnContext();
-		if (block == null || block.isBlank()) {
-			return;
+		List<Message> history = new ArrayList<>(conversation.messages());
+		if (TurnContext.place(history, _config.turnContext())) {
+			conversation.replaceRange(0, conversation.size(), history);
 		}
-		List<Message> messages = conversation.messages();
-		int newestUser = -1;
-		for (int i = messages.size() - 1; i >= 0; i--) {
-			if (!(messages.get(i) instanceof UserMessage user)) {
-				continue;
-			}
-			if (carries(user, block)) {
-				// Already there - the ordinary case from the second iteration of a turn onwards.
-				return;
-			}
-			if (newestUser < 0) {
-				newestUser = i;
-			}
-		}
-		if (newestUser < 0) {
-			conversation.add(new UserMessage(UUID.randomUUID().toString(), now(),
-				List.of(new TextContent(block)), UserMessage.Origin.FRAMEWORK));
-			return;
-		}
-		UserMessage target = (UserMessage) messages.get(newestUser);
-		List<ContentPart> content = new ArrayList<>(target.content().size() + 1);
-		content.add(new TextContent(block));
-		content.addAll(target.content());
-		conversation.replaceRange(newestUser, newestUser + 1,
-			List.of(new UserMessage(target.id(), target.timestamp(), content, target.origin())));
-	}
-
-	/** Whether the given message already carries the block as one of its content parts. */
-	private static boolean carries(UserMessage message, String block) {
-		for (ContentPart part : message.content()) {
-			if (part instanceof TextContent text && block.equals(text.text())) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**

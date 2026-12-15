@@ -72,11 +72,8 @@ import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.limits.RunLimits;
-import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.screenshots.ScreenshotService;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
-import com.top_logic.ai.core.session.ConversationLog;
-import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.util.Resources;
@@ -1548,18 +1545,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * @return how many turns went, and the user text of the first of them
 	 */
 	private Removed removeTurnsFrom(ChatState chat, Person person, int fromTurn) {
-		ConversationLog log = chat.log();
-		List<Turn> turns = log.turns();
+		List<Turn> turns = chat.log().turns();
 		if (fromTurn < 0 || fromTurn >= turns.size()) {
 			return new Removed(0, "");
 		}
 		String text = userTextOf(turns.get(fromTurn));
-		int removed = log.removeFrom(fromTurn);
-
-		ConversationMemory memory = chat.memory();
-		if (memory != null) {
-			ConversationLogReplay.rebuildMemory(log, memory.conversation());
-		}
+		int removed = chat.removeTurnsFrom(fromTurn);
 		String sessionId = chat.sessionId();
 		if (sessionId != null) {
 			// Guarded again here, not only in the handler: this is the call that deletes, and it must

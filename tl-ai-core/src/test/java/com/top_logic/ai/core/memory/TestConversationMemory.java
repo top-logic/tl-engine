@@ -12,6 +12,7 @@ import junit.framework.TestCase;
 
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.UserMessage;
@@ -262,5 +263,21 @@ public class TestConversationMemory extends TestCase {
 		// Should be small — just the preserved messages + marker
 		assertTrue("Estimate should be small after compaction, was: " + estimate,
 			estimate < 100);
+	}
+
+	/** Replacing the conversation leaves exactly the given messages, and no baseline of the old ones. */
+	public void testReplaceAll() {
+		Conversation conv = new Conversation();
+		ConversationMemory memory = new ConversationMemory(
+			conv, new ByteBasedTokenEstimator(), new TruncatingStrategy(),
+			200_000, 33_000);
+		memory.add(userMsg("u1", "Old"));
+		memory.updateTokenBaseline(new TokenUsage(50000, 100, 0, 0, 0));
+
+		List<Message> replacement = List.of(userMsg("u2", "Hello, world!"));
+		memory.replaceAll(replacement);
+
+		assertEquals(replacement, memory.messages());
+		assertEquals(10, memory.estimateTokens());
 	}
 }

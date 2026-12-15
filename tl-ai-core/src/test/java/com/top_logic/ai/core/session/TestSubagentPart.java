@@ -298,7 +298,7 @@ public class TestSubagentPart extends TestCase {
 		assertEquals(Part.SubagentStatus.CANCELLED, part.status());
 
 		Conversation conversation = new Conversation();
-		ConversationLogReplay.rebuildMemory(reloaded, conversation);
+		ConversationLogReplay.appendHistory(reloaded, conversation);
 		assertTrue("A pointer for the chat is not conversation content: " + conversation.messages(),
 			conversation.messages().isEmpty());
 	}

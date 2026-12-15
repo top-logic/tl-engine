@@ -25,6 +25,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.cost.Money;
+import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.I18NConstants;
@@ -551,55 +552,10 @@ public class TestConversationLogListener extends TestCase {
 	}
 
 	/**
-	 * The continuity token of a completed turn is written into the recorded
-	 * {@link Part.ThinkingPart}.
-	 *
-	 * <p>
-	 * The provider only reveals the token when the thinking block is finished, which is after the
-	 * deltas that built the part have been flushed. Without the backfill a reloaded session replays
-	 * the thinking text without its token, and the provider can no longer continue its own
-	 * reasoning.
-	 * </p>
+	 * The complete answer takes the place of the deltas it was streamed as: the signature and the
+	 * provider that minted it are recorded, also for a turn that calls no tool.
 	 */
-	public void testContinuityTokenBackfilledIntoThinkingPart() {
-		Instant now = Instant.now();
-		_log.startTurn();
-		_listener.onEvent(new AgentEvent.RunStarted("r1", 0, now, "model"));
-		_listener.onEvent(new AgentEvent.TurnStarted("r1", 1, now));
-		_listener.onEvent(new AgentEvent.ThinkingDelta("r1", 1, now, "Let me "));
-		_listener.onEvent(new AgentEvent.ThinkingDelta("r1", 1, now, "think..."));
-		// Flushes the thinking buffer into a part, as the real event order does.
-		_listener.onEvent(new AgentEvent.ToolCallStarted("r1", 1, now, "tc1", "readFile", "{}",
-			ToolMode.READ));
-
-		Part.ThinkingPart recorded = onlyThinkingPart(_log.currentTurn());
-		assertNull("The token is unknown while the deltas stream.", recorded.continuityToken());
-
-		_listener.onEvent(new AgentEvent.TurnCompleted("r1", 1, now, TokenUsage.EMPTY,
-			List.of(new ThinkingContent("Let me think...", "sig-1"))));
-
-		Part.ThinkingPart backfilled = onlyThinkingPart(_log.currentTurn());
-		assertEquals("The provider's continuity token has to reach the recorded part.",
-			"sig-1", backfilled.continuityToken());
-		assertEquals("The part is corrected in place, not replaced by a new one.",
-			recorded.id(), backfilled.id());
-		assertEquals(recorded.timestamp(), backfilled.timestamp());
-		assertEquals("Let me think...", backfilled.text());
-	}
-
-	/**
-	 * A turn that answers without calling a tool still gets its signature.
-	 *
-	 * <p>
-	 * The second review's finding: the thinking buffer used to be flushed into a part only by a
-	 * tool call or by {@code RunCompleted}, and {@code RunCompleted} arrives <em>after</em>
-	 * {@code TurnCompleted}. So for every turn that reasoned and then simply answered, the backfill
-	 * found no part to write the signature into, and the block was persisted unsigned - stripped by
-	 * {@code MessageHistorySanitizer} on the next reload. That is the majority of turns, and it is
-	 * exactly the case the signatures exist for.
-	 * </p>
-	 */
-	public void testThinkingOfAToolFreeTurnKeepsItsSignature() {
+	public void testAnswerTakesThePlaceOfItsDeltas() {
 		Instant now = Instant.now();
 		_log.startTurn();
 		_listener.onEvent(new AgentEvent.RunStarted("r1", 0, now, "model"));
@@ -607,69 +563,45 @@ public class TestConversationLogListener extends TestCase {
 		_listener.onEvent(new AgentEvent.ThinkingDelta("r1", 1, now, "Lissabon "));
 		_listener.onEvent(new AgentEvent.ThinkingDelta("r1", 1, now, "ist es."));
 		_listener.onEvent(new AgentEvent.TextDelta("r1", 1, now, "Die Hauptstadt ist Lissabon."));
-		// No tool call: nothing has flushed the buffers when the turn completes.
-		_listener.onEvent(new AgentEvent.TurnCompleted("r1", 1, now, TokenUsage.EMPTY,
-			List.of(new ThinkingContent("Lissabon ist es.", "sig-1", "anthropic"))));
+		_listener.onEvent(new AgentEvent.AnswerReceived("r1", 1, now,
+			List.of(new ThinkingContent("Lissabon ist es.", "sig-1", "anthropic"),
+				new TextContent("Die Hauptstadt ist Lissabon."))));
+
+		assertEquals("Nothing is left to record.", "", _listener.bufferedText());
+		assertEquals("The position in the stream does not move.", "Die Hauptstadt ist Lissabon.".length(),
+			_listener.streamedChars());
+
+		_listener.onEvent(new AgentEvent.TurnCompleted("r1", 1, now, TokenUsage.EMPTY, List.of()));
 		_listener.onEvent(new AgentEvent.RunCompleted("r1", 1, now, StopReason.COMPLETE, TokenUsage.EMPTY,
 			Money.zero(Money.USD)));
 
-		Part.ThinkingPart thinking = onlyThinkingPart(_log.turns().get(0));
+		Turn turn = ConversationLogSerializer.fromJson(ConversationLogSerializer.toJson(_log)).turns().get(0);
+		assertEquals(2, turn.assistantParts().size());
+		Part.ThinkingPart thinking = onlyThinkingPart(turn);
 		assertEquals("Lissabon ist es.", thinking.text());
-		assertEquals("A turn without a tool call must carry its signature like any other.",
-			"sig-1", thinking.continuityToken());
+		assertEquals("sig-1", thinking.continuityToken());
 		assertEquals("The token means nothing without the provider that minted it.",
 			"anthropic", thinking.provider());
-
-		String json = ConversationLogSerializer.toJson(_log);
-		assertTrue("The signature has to survive into the persisted transcript: " + json,
-			json.contains("sig-1"));
-		assertTrue("So does the provider that minted it: " + json, json.contains("anthropic"));
-	}
-
-	/** A turn whose thinking carries no token leaves the recorded part untouched. */
-	public void testMissingContinuityTokenLeavesThinkingPartUntouched() {
-		Instant now = Instant.now();
-		_log.startTurn();
-		_listener.onEvent(new AgentEvent.RunStarted("r1", 0, now, "model"));
-		_listener.onEvent(new AgentEvent.TurnStarted("r1", 1, now));
-		_listener.onEvent(new AgentEvent.ThinkingDelta("r1", 1, now, "Thinking"));
-		_listener.onEvent(new AgentEvent.ToolCallStarted("r1", 1, now, "tc1", "readFile", "{}",
-			ToolMode.READ));
-
-		Part.ThinkingPart recorded = onlyThinkingPart(_log.currentTurn());
-
-		_listener.onEvent(new AgentEvent.TurnCompleted("r1", 1, now, TokenUsage.EMPTY,
-			List.of(new ThinkingContent("Thinking", null))));
-
-		Part.ThinkingPart after = onlyThinkingPart(_log.currentTurn());
-		assertNull("Nothing to backfill means nothing to change.", after.continuityToken());
-		assertEquals(recorded.id(), after.id());
-		assertEquals("Thinking", after.text());
+		assertEquals(List.of(turn.assistantParts().stream().map(Part::id).toList()), turn.answers());
 	}
 
 	/**
-	 * Thinking parts and thinking contents are paired positionally, as far as both sides reach.
-	 *
-	 * <p>
-	 * A part is only recorded once its deltas are flushed, so the turn may hold fewer parts than
-	 * the completed message holds thinking blocks. The surplus is dropped rather than mispaired.
-	 * </p>
+	 * An agent that reports deltas only, without the complete answer, has its text and thinking
+	 * recorded from them.
 	 */
-	public void testContinuityTokenBackfillPairsWhatBothSidesHave() {
+	public void testDeltasWithoutAnAnswerAreRecorded() {
 		Instant now = Instant.now();
 		_log.startTurn();
 		_listener.onEvent(new AgentEvent.RunStarted("r1", 0, now, "model"));
-		_listener.onEvent(new AgentEvent.TurnStarted("r1", 1, now));
-		_listener.onEvent(new AgentEvent.ThinkingDelta("r1", 1, now, "First"));
-		_listener.onEvent(new AgentEvent.ToolCallStarted("r1", 1, now, "tc1", "readFile", "{}",
-			ToolMode.READ));
+		_listener.onEvent(new AgentEvent.ThinkingDelta("r1", 1, now, "Thinking"));
+		_listener.onEvent(new AgentEvent.TextDelta("r1", 1, now, "Text"));
+		_listener.onEvent(new AgentEvent.TurnCompleted("r1", 1, now, TokenUsage.EMPTY, List.of()));
 
-		_listener.onEvent(new AgentEvent.TurnCompleted("r1", 1, now, TokenUsage.EMPTY,
-			List.of(new ThinkingContent("First", "sig-1"), new ThinkingContent("Second", "sig-2"))));
-
-		List<Part.ThinkingPart> parts = thinkingParts(_log.currentTurn());
-		assertEquals("The second block has no recorded part yet.", 1, parts.size());
-		assertEquals("sig-1", parts.get(0).continuityToken());
+		Turn turn = _log.currentTurn();
+		assertEquals("Thinking", onlyThinkingPart(turn).text());
+		assertEquals(2, turn.assistantParts().size());
+		assertTrue(turn.answers().isEmpty());
+		assertTrue("They are part of the conversation.", turn.withdrawnParts().isEmpty());
 	}
 
 	/** recordInteraction() creates and resolves InteractionParts. */

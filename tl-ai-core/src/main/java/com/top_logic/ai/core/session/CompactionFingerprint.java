@@ -45,11 +45,8 @@ import com.top_logic.ai.core.message.UserMessage;
  * <li><b>Token usage and finish reason.</b> Replay attributes a turn's cumulative usage to
  * every assistant message it emits and labels them all {@code "stop"}; neither says
  * anything about the content.</li>
- * <li><b>Thinking continuity tokens.</b> They are opaque provider bookkeeping, and they are
- * written into the log <em>after</em> the fact:
- * {@code ConversationLogListener#backfillContinuityTokens} patches them in when the turn
- * completes, which is after a proactive compaction in that same turn has already recorded
- * its sidecar. Hashing them would invalidate every mid-turn compaction one event later.</li>
+ * <li><b>Thinking continuity tokens.</b> They are opaque provider bookkeeping and say nothing
+ * about what the model was shown.</li>
  * </ul>
  *
  * <p>

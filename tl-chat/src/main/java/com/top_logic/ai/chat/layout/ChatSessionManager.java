@@ -833,7 +833,7 @@ public class ChatSessionManager {
 				if (json != null && !json.isEmpty()) {
 					convLog = ConversationLogSerializer.fromJson(json);
 					InterruptedTranscript.endInterruptedSubagents(convLog, PROCESS_START);
-					ConversationLogReplay.rebuildMemory(convLog, memory.conversation());
+					ConversationLogReplay.rebuildMemory(convLog, memory);
 				}
 				stored = chat;
 			}

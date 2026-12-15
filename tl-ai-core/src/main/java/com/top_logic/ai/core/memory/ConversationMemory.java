@@ -81,6 +81,20 @@ public class ConversationMemory {
 		_conversation.add(message);
 	}
 
+	/**
+	 * Replaces the whole conversation.
+	 *
+	 * <p>
+	 * Forgets what the provider reported about its size as well: the
+	 * {@link #updateTokenBaseline(TokenUsage) baseline} counts the messages that were there before.
+	 * </p>
+	 */
+	public void replaceAll(List<Message> messages) {
+		_conversation.replaceRange(0, _conversation.size(), messages);
+		_apiBaselineTokens = 0;
+		_apiBaselineMessageCount = 0;
+	}
+
 	/** All messages in the conversation. */
 	public List<Message> messages() {
 		return _conversation.messages();
@@ -141,11 +155,7 @@ public class ConversationMemory {
 
 		CompactionResult result = _strategy.compact(messages, targetTokens, _estimator, tokensBefore);
 
-		_conversation.replaceRange(0, messages.size(), result.replacementMessages());
-
-		// Baseline holds absolute message indices; after replaceRange they are stale.
-		_apiBaselineTokens = 0;
-		_apiBaselineMessageCount = 0;
+		replaceAll(result.replacementMessages());
 
 		if (!trigger.equals(result.trigger())) {
 			return new CompactionResult(result.replacementMessages(),

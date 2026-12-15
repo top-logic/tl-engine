@@ -399,7 +399,7 @@ public class ChatProcessor {
 			if (!state.isWake()) {
 				boolean hasAttachments = attachments != null && !attachments.isEmpty();
 				boolean hasText = userMessage != null && !userMessage.trim().isEmpty();
-				String trimmed = hasText ? userMessage.trim() : "[See attached files]";
+				String trimmed = hasText ? userMessage.trim() : UserMessage.ATTACHMENTS_ONLY;
 
 				// Build user message with content parts (text + attachments)
 				List<ContentPart> contentParts = new ArrayList<>();

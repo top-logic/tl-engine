@@ -138,8 +138,30 @@ message PersistedTurn {
 	/** Parts contributed by the assistant in this turn. */
 	repeated PersistedPart assistantParts;
 
+	/**
+	 * The answers the model gave in this turn, in their order.
+	 *
+	 * <p>
+	 * Tells which of the {@link #assistantParts} form one message of the model. Empty in transcripts
+	 * that do not record the boundaries.
+	 * </p>
+	 */
+	repeated ModelAnswerDto answers;
+
+	/**
+	 * Identifiers of the {@link #assistantParts} that are shown to the reader, but are not in the
+	 * conversation the model is given.
+	 */
+	repeated string withdrawnParts;
+
 	/** Server-rendered HTML of the assistant's text content. Computed at load time, not persisted. */
 	string contentHtml;
+}
+
+/** One answer of the model: the parts of one assistant message. */
+message ModelAnswerDto {
+	/** Identifiers of the parts, in the order of the message's content. */
+	repeated string partIds;
 }
 
 /** A single part within a turn, representing one atomic piece of content. */
@@ -284,6 +306,12 @@ message TextPartDto {
 
 	/** Citations the validator kept for this text; empty when the turn cited nothing. */
 	repeated CitationDto citations;
+
+	/**
+	 * The text as the model wrote it, when {@link #text} was edited for the reader; empty when both
+	 * are the same.
+	 */
+	string modelText;
 }
 
 /** Thinking/reasoning content part. */
@@ -630,6 +658,11 @@ message TransactionPartDto {
 
 	/** Optional reason for the transaction. */
 	string reason;
+
+	/**
+	 * What the model was told about a rollback, verbatim; empty when it was told nothing.
+	 */
+	string notice;
 }
 
 /** Agent delegation part. */

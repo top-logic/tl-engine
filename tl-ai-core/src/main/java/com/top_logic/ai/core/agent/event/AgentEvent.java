@@ -162,6 +162,44 @@ public sealed interface AgentEvent {
 			TokenUsage turnUsage, List<ContentPart> contentParts) implements AgentEvent {}
 
 	/**
+	 * The model's answer to a request, complete, as it was added to the conversation.
+	 *
+	 * <p>
+	 * Emitted once per {@link com.top_logic.ai.core.message.AssistantMessage}, after the deltas it
+	 * was streamed as and before the first event of a tool call it makes. Unlike the deltas it holds
+	 * the {@link com.top_logic.ai.core.message.ThinkingContent#continuityToken() continuity tokens},
+	 * a thinking block without any text, and the order of the blocks.
+	 * </p>
+	 *
+	 * @param runId agent run identifier
+	 * @param turnNumber 1-based loop iteration
+	 * @param timestamp when the event occurred
+	 * @param contentParts the content of the message, in its order
+	 */
+	record AnswerReceived(String runId, int turnNumber, Instant timestamp, List<ContentPart> contentParts)
+			implements AgentEvent {
+
+		/** */
+		public AnswerReceived {
+			contentParts = List.copyOf(contentParts);
+		}
+	}
+
+	/**
+	 * Emitted when a failed run has taken every message it added back out of the conversation.
+	 *
+	 * <p>
+	 * What the run said and did stays in the transcript for the reader; the model is not given it
+	 * again.
+	 * </p>
+	 *
+	 * @param runId agent run identifier
+	 * @param turnNumber 1-based loop iteration
+	 * @param timestamp when the event occurred
+	 */
+	record RunMessagesWithdrawn(String runId, int turnNumber, Instant timestamp) implements AgentEvent {}
+
+	/**
 	 * What the prompt of the request about to be sent is made of.
 	 *
 	 * <p>
@@ -430,9 +468,17 @@ public sealed interface AgentEvent {
 	 * @param turnNumber 1-based loop iteration
 	 * @param timestamp when the event occurred
 	 * @param reason why this occurred
+	 * @param notice verbatim the user message that tells the model its changes are void, which
+	 *        follows the results of the turn's tool calls; {@code null} when the model is told nothing
 	 */
 	record TransactionRolledBack(String runId, int turnNumber, Instant timestamp,
-			String reason) implements AgentEvent {}
+			String reason, String notice) implements AgentEvent {
+
+		/** A rollback the model is told nothing about. */
+		public TransactionRolledBack(String runId, int turnNumber, Instant timestamp, String reason) {
+			this(runId, turnNumber, timestamp, reason, null);
+		}
+	}
 
 	// ---------- Context management ----------
 

@@ -5,15 +5,21 @@
  */
 package com.top_logic.ai.core.agent.environment;
 
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.top_logic.ai.core.message.ContentPart;
+import com.top_logic.ai.core.message.Message;
+import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.util.Resources;
 
@@ -180,6 +186,68 @@ public final class TurnContext {
 		}
 		block.append(CLOSE_TAG);
 		return block.toString();
+	}
+
+	/**
+	 * Makes sure the given history carries the block exactly once.
+	 *
+	 * <p>
+	 * The block is prepended to the newest {@link UserMessage} rather than inserted as a message of
+	 * its own, because a lone message between an assistant's tool calls and their results is
+	 * rejected by the provider APIs. Only when the history holds no user message at all - which a
+	 * truncating compaction can bring about - is the block appended as a message, at the very end,
+	 * where no such pair can be broken.
+	 * </p>
+	 *
+	 * <p>
+	 * The one rule of where the block goes, for the running agent as well as for a conversation
+	 * rebuilt from its log.
+	 * </p>
+	 *
+	 * @param history
+	 *        The messages the next request carries; changed in place.
+	 * @param block
+	 *        The block of the turn; <code>null</code> or blank for a turn without one.
+	 * @return Whether the history was changed.
+	 */
+	public static boolean place(List<Message> history, String block) {
+		if (block == null || block.isBlank()) {
+			return false;
+		}
+		int newestUser = -1;
+		for (int i = history.size() - 1; i >= 0; i--) {
+			if (!(history.get(i) instanceof UserMessage user)) {
+				continue;
+			}
+			if (carries(user, block)) {
+				// Already there - the ordinary case from the second iteration of a turn onwards.
+				return false;
+			}
+			if (newestUser < 0) {
+				newestUser = i;
+			}
+		}
+		if (newestUser < 0) {
+			history.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
+				List.of(new TextContent(block)), UserMessage.Origin.FRAMEWORK));
+			return true;
+		}
+		UserMessage target = (UserMessage) history.get(newestUser);
+		List<ContentPart> content = new ArrayList<>(target.content().size() + 1);
+		content.add(new TextContent(block));
+		content.addAll(target.content());
+		history.set(newestUser, new UserMessage(target.id(), target.timestamp(), content, target.origin()));
+		return true;
+	}
+
+	/** Whether the given message already carries the block as one of its content parts. */
+	private static boolean carries(UserMessage message, String block) {
+		for (ContentPart part : message.content()) {
+			if (part instanceof TextContent text && block.equals(text.text())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** The facts of this block: the ones whose value does not hold for the whole conversation. */

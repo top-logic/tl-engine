@@ -577,7 +577,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 					continue;
 				}
 				try {
-					ConversationLogReplay.rebuildMemory(
+					ConversationLogReplay.appendHistory(
 						ConversationLogSerializer.fromDtos(store.readTurns(execution)), context._conversation);
 				} catch (RuntimeException ex) {
 					Logger.warn("Skipped the unreadable turns of a run of A2A context " + context._contextId + ": "

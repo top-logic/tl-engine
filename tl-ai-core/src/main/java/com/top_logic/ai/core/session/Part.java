@@ -38,16 +38,31 @@ public sealed interface Part {
 	 * @param timestamp when the text was produced
 	 * @param text the text content
 	 * @param citations citations the validator kept for this text; empty when none
+	 * @param modelText the text exactly as the model wrote it, when {@code text} was edited for the
+	 *        reader (citation markers resolved to footnotes); {@code null} when it was not
 	 */
-	record TextPart(String id, Instant timestamp, String text, List<Citation> citations) implements Part {
+	record TextPart(String id, Instant timestamp, String text, List<Citation> citations, String modelText)
+			implements Part {
 
 		/** Text with no citations. */
 		public TextPart(String id, Instant timestamp, String text) {
 			this(id, timestamp, text, List.of());
 		}
 
+		/** Text that reads for the user as the model wrote it. */
+		public TextPart(String id, Instant timestamp, String text, List<Citation> citations) {
+			this(id, timestamp, text, citations, null);
+		}
+
 		public TextPart {
 			citations = citations == null ? List.of() : List.copyOf(citations);
+		}
+
+		/**
+		 * The text exactly as the model wrote it, which is what its conversation history holds.
+		 */
+		public String originalText() {
+			return modelText == null ? text : modelText;
 		}
 	}
 
@@ -584,7 +599,16 @@ public sealed interface Part {
 	 * @param type the transaction event type
 	 * @param revisionNumber KB revision number, or 0
 	 * @param reason human-readable reason
+	 * @param notice for {@link TransactionType#ROLLED_BACK}: verbatim the user message that told the
+	 *        model its changes are void; {@code null} when the model was told nothing
 	 */
 	record TransactionPart(String id, Instant timestamp,
-			TransactionType type, long revisionNumber, String reason) implements Part {}
+			TransactionType type, long revisionNumber, String reason, String notice) implements Part {
+
+		/** A transaction event the model was told nothing about. */
+		public TransactionPart(String id, Instant timestamp, TransactionType type, long revisionNumber,
+				String reason) {
+			this(id, timestamp, type, revisionNumber, reason, null);
+		}
+	}
 }

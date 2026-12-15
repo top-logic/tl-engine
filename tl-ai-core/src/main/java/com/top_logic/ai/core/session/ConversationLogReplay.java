@@ -7,9 +7,13 @@ package com.top_logic.ai.core.session;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
+import com.top_logic.ai.core.agent.environment.TurnContext;
+import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
@@ -37,19 +41,38 @@ public class ConversationLogReplay {
 
 	private boolean _stopped;
 
+	/** Whether the turn being replayed has brought an answer of the model already. */
+	private boolean _requested;
+
 	private ConversationLogReplay(String stopPartId) {
 		_stopPartId = stopPartId;
 	}
 
 	/**
-	 * Replays all completed turns from the log into the conversation.
+	 * Makes the given memory hold exactly the conversation the log records.
 	 *
-	 * <p>User text parts become {@link UserMessage}s. Assistant text, thinking,
-	 * and tool call parts are accumulated and flushed as {@link AssistantMessage}s.
-	 * Completed, failed, denied and rolled-back tool calls produce
+	 * <p>What the memory held before is dropped, so the call also follows a log that lost turns.</p>
+	 *
+	 * @see #appendHistory(ConversationLog, Conversation)
+	 */
+	public static void rebuildMemory(ConversationLog log, ConversationMemory memory) {
+		memory.replaceAll(replay(log, null));
+	}
+
+	/**
+	 * Replays all completed turns from the log onto the end of the conversation.
+	 *
+	 * <p>The replayed messages are the ones the model was given and answered live - for a provider that
+	 * signs its thinking, a history that differs from them is refused. User text parts become
+	 * {@link UserMessage}s. Each of the {@link Turn#answers() answers} becomes one
+	 * {@link AssistantMessage}, followed by the results of its tool calls; in a log that records no
+	 * answers, the assistant text, thinking, and tool call parts are accumulated and flushed as
+	 * {@link AssistantMessage}s. Completed, failed, denied and rolled-back tool calls produce
 	 * {@link ToolResultMessage}s. A {@link Part.SystemEventType#SUBAGENT_RESULT} or
 	 * {@link Part.SystemEventType#CONTINUATION_REQUESTED} system part becomes the
-	 * {@link UserMessage} the run put in front of the model. Parts
+	 * {@link UserMessage} the run put in front of the model, and so does the
+	 * {@link Part.TransactionPart#notice() notice} of a rollback. Parts that were
+	 * {@link Turn#withdrawnParts() withdrawn} and parts
 	 * that are not relevant to LLM context (approvals, other system events, transactions, etc.)
 	 * are skipped.</p>
 	 *
@@ -60,7 +83,7 @@ public class ConversationLogReplay {
 	 * A sidecar that no longer matches, or that is missing because the log predates it, is
 	 * ignored and the full history is replayed.</p>
 	 */
-	public static void rebuildMemory(ConversationLog log, Conversation conversation) {
+	public static void appendHistory(ConversationLog log, Conversation conversation) {
 		List<Message> messages = replay(log, null);
 		// Appended as one range rather than message by message: the conversation copies its
 		// whole list on every add.
@@ -69,7 +92,7 @@ public class ConversationLogReplay {
 
 	/**
 	 * The message history a part sees: everything recorded in the log before it, replayed by
-	 * the rules of {@link #rebuildMemory(ConversationLog, Conversation)}.
+	 * the rules of {@link #appendHistory(ConversationLog, Conversation)}.
 	 *
 	 * <p>This is what a compaction's {@link CompactionSidecar} is fingerprinted against. It
 	 * is computed from the log rather than from the live conversation on purpose: the reader
@@ -95,53 +118,52 @@ public class ConversationLogReplay {
 	}
 
 	private void replayTurn(Turn turn) {
-		// 1. Replay user parts. The first of them carries what the host stated about this turn,
-		// ahead of the user's text, exactly where AgentLoop.ensureTurnContext put it live: a
-		// reloaded conversation has to be the one the model already saw, or the compaction
-		// sidecars fingerprinted against it stop matching.
-		String turnContext = turn.turnContext();
-		boolean contextPending = turnContext != null && !turnContext.isBlank();
+		_requested = false;
+
+		// 1. Replay user parts.
 		for (Part userPart : turn.userParts()) {
 			if (stopAt(userPart, turn)) {
 				return;
 			}
 			if (userPart instanceof Part.TextPart tp) {
-				List<ContentPart> content = contextPending
-					? List.of(new TextContent(turnContext), new TextContent(tp.text()))
-					: List.of(new TextContent(tp.text()));
-				contextPending = false;
-				_messages.add(new UserMessage(tp.id(), tp.timestamp(), content));
+				String text = tp.text() == null || tp.text().isBlank() ? UserMessage.ATTACHMENTS_ONLY : tp.text();
+				_messages.add(new UserMessage(tp.id(), tp.timestamp(), List.of(new TextContent(text))));
 			}
 		}
 
-		// 2. Process assistant parts — accumulate content, flush on tool calls.
-		for (Part part : turn.assistantParts()) {
+		// 2. Process assistant parts. The parts of a recorded answer form one message, followed by
+		// the results of its tool calls; parts of a transcript that records no answers are
+		// accumulated, and flushed on every tool call.
+		List<Part> parts = turn.assistantParts();
+		List<List<String>> answers = turn.answers();
+		Set<String> withdrawn = new HashSet<>(turn.withdrawnParts());
+		boolean[] replayed = new boolean[parts.size()];
+		int nextAnswer = 0;
+		for (int i = 0; i < parts.size(); i++) {
+			Part part = parts.get(i);
 			if (stopAt(part, turn)) {
 				return;
 			}
-			if (part instanceof Part.TextPart tp) {
-				_currentContent.add(new TextContent(tp.text()));
-			} else if (part instanceof Part.ThinkingPart tp) {
-				_currentContent.add(new ThinkingContent(tp.text(), tp.continuityToken(), tp.provider()));
-			} else if (part instanceof Part.ToolCallPart tc) {
+			if (replayed[i] || withdrawn.contains(part.id())) {
+				continue;
+			}
+			int answer = answerOf(part, answers, nextAnswer);
+			if (answer >= 0) {
+				flushAssistantMessage(turn);
+				replayAnswer(turn, answers.get(answer), parts, i, replayed);
+				nextAnswer = answer + 1;
+				continue;
+			}
+			if (part instanceof Part.ToolCallPart tc) {
 				if (tc.status() == Part.ToolCallStatus.RUNNING) {
 					// Incomplete tool call — skip gracefully.
 					continue;
 				}
-
-				// Add tool call to current content, then flush as assistant message.
-				// Arguments must be non-null, parseable JSON: no-argument tool calls are
-				// recorded with empty args, which the persist/load round-trip turns into
-				// null. Default those back to an empty JSON object.
-				String argsJson = tc.argsJson();
-				if (argsJson == null || argsJson.isBlank()) {
-					argsJson = "{}";
-				}
-				_currentContent.add(new ToolCall(tc.id(), tc.toolName(), argsJson));
+				_currentContent.add(contentOf(tc));
 				flushAssistantMessage(turn);
-
-				// Add tool result.
-				addToolResult(tc);
+				addToolResult(tc, rollbackNotice(parts, i) != null);
+			} else if (part instanceof Part.TextPart || part instanceof Part.ThinkingPart) {
+				_currentContent.add(contentOf(part));
 			} else if (part instanceof Part.CompactionPart cp) {
 				// A compaction is a message boundary: whatever it replaced ends here, so
 				// pending content is flushed before the sidecar is weighed - both here and
@@ -155,21 +177,107 @@ public class ConversationLogReplay {
 				// said nothing (#677), a message from a subagent's lead. Replaying it as the same user message the live run
 				// injected is what keeps a reloaded session saying what the live one said.
 				flushAssistantMessage(turn);
-				TextContent text = new TextContent(sp.details() == null ? "" : sp.details());
-				// A turn no user message started - one that opens with subagents' news - carried its
-				// context block on that message, the newest user message the live run had.
-				List<ContentPart> content = contextPending
-					? List.of(new TextContent(turnContext), text)
-					: List.of(text);
-				contextPending = false;
-				_messages.add(new UserMessage(sp.id(), sp.timestamp(), content, originOf(sp)));
+				_messages.add(new UserMessage(sp.id(), sp.timestamp(),
+					List.of(new TextContent(sp.details() == null ? "" : sp.details())), originOf(sp)));
+			} else if (part instanceof Part.TransactionPart tx && tx.notice() != null) {
+				// What the model was told after the results of the turn whose writes are void.
+				flushAssistantMessage(turn);
+				_messages.add(new UserMessage(tx.id(), tx.timestamp(),
+					List.of(new TextContent(tx.notice())), UserMessage.Origin.FRAMEWORK));
 			}
-			// Skip: ApprovalPart, InteractionPart, other SystemParts, TransactionPart,
+			// Skip: ApprovalPart, InteractionPart, other SystemParts, other TransactionParts,
 			//        ErrorPart, DelegationPart
 		}
 
 		// 3. Flush remaining content as final assistant message.
 		flushAssistantMessage(turn);
+		if (!_requested) {
+			// A turn whose only request failed: the block was placed when it was sent.
+			TurnContext.place(_messages, turn.turnContext());
+		}
+	}
+
+	/**
+	 * The index of the first answer from the given one on that the part belongs to, or {@code -1}.
+	 *
+	 * <p>
+	 * Searched forward from the last answer replayed, because some providers number the tool calls
+	 * of every answer anew, so that the same id occurs in several of them.
+	 * </p>
+	 */
+	private static int answerOf(Part part, List<List<String>> answers, int from) {
+		for (int i = from; i < answers.size(); i++) {
+			if (answers.get(i).contains(part.id())) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/**
+	 * Adds one answer of the model as the message it was, and after it the results of its tool calls
+	 * in the order of the calls.
+	 *
+	 * @param first
+	 *        Index of the first recorded part of the answer.
+	 * @param replayed
+	 *        Marks the parts that are done; the ones of the answer are added.
+	 */
+	private void replayAnswer(Turn turn, List<String> partIds, List<Part> parts, int first, boolean[] replayed) {
+		List<Integer> calls = new ArrayList<>();
+		for (String partId : partIds) {
+			for (int i = first; i < parts.size(); i++) {
+				if (replayed[i] || !parts.get(i).id().equals(partId)) {
+					continue;
+				}
+				replayed[i] = true;
+				Part part = parts.get(i);
+				if (part instanceof Part.ToolCallPart tc) {
+					if (tc.status() == Part.ToolCallStatus.RUNNING) {
+						// Incomplete tool call — skip gracefully.
+						break;
+					}
+					calls.add(i);
+				}
+				_currentContent.add(contentOf(part));
+				break;
+			}
+		}
+		flushAssistantMessage(turn);
+		for (int i : calls) {
+			addToolResult((Part.ToolCallPart) parts.get(i), rollbackNotice(parts, i) != null);
+		}
+	}
+
+	private static ContentPart contentOf(Part part) {
+		if (part instanceof Part.TextPart text) {
+			return new TextContent(text.originalText());
+		}
+		if (part instanceof Part.ThinkingPart thinking) {
+			return new ThinkingContent(thinking.text(), thinking.continuityToken(), thinking.provider());
+		}
+		if (part instanceof Part.ToolCallPart call) {
+			// Arguments must be non-null, parseable JSON: no-argument tool calls are
+			// recorded with empty args, which the persist/load round-trip turns into
+			// null. Default those back to an empty JSON object.
+			String argsJson = call.argsJson();
+			return new ToolCall(call.id(), call.toolName(),
+				argsJson == null || argsJson.isBlank() ? "{}" : argsJson);
+		}
+		throw new IllegalArgumentException("Not a part of a model's answer: " + part);
+	}
+
+	/**
+	 * What the model was told when the transaction of the given call was rolled back, or
+	 * {@code null} when it was committed or the model was told nothing.
+	 */
+	private static String rollbackNotice(List<Part> parts, int call) {
+		for (Part part : parts.subList(call, parts.size())) {
+			if (part instanceof Part.TransactionPart tx && tx.type() != Part.TransactionType.BEGAN) {
+				return tx.notice();
+			}
+		}
+		return null;
 	}
 
 	/** Who wrote the user message a system part of the conversation's content stands for. */
@@ -213,17 +321,26 @@ public class ConversationLogReplay {
 		if (_currentContent.isEmpty()) {
 			return;
 		}
+		// The message answers a request, and the request carried what the host stated about this turn.
+		TurnContext.place(_messages, turn.turnContext());
+		_requested = true;
 		_messages.add(new AssistantMessage(
 			UUID.randomUUID().toString(), Instant.now(),
 			List.copyOf(_currentContent), turn.cumulativeUsage(), "stop"));
 		_currentContent.clear();
 	}
 
-	private void addToolResult(Part.ToolCallPart tc) {
+	/**
+	 * @param rollbackAnnounced
+	 *        Whether a message of the conversation tells the model that the changes of a rolled-back
+	 *        call are void.
+	 */
+	private void addToolResult(Part.ToolCallPart tc, boolean rollbackAnnounced) {
 		Instant now = Instant.now();
 		ToolState state;
 
-		if (tc.status() == Part.ToolCallStatus.COMPLETED) {
+		if (tc.status() == Part.ToolCallStatus.COMPLETED
+			|| (tc.status() == Part.ToolCallStatus.ROLLED_BACK && rollbackAnnounced)) {
 			// The log persists a tool result as text, so a replayed result is text-only: an image a
 			// tool showed live is not resent on reload, its caption remains. Deliberate — the
 			// alternative is storing multi-megabyte payloads in every session log.
@@ -231,9 +348,10 @@ public class ConversationLogReplay {
 				tc.result() != null ? tc.result() : "", now, now, false);
 		} else if (tc.status() == Part.ToolCallStatus.FAILED) {
 			state = new ToolState.Failed(
-				tc.errorMessage() != null ? tc.errorMessage() : "Unknown error", now, now);
+				tc.errorMessage() != null ? tc.errorMessage() : "", now, now);
 		} else if (tc.status() == Part.ToolCallStatus.ROLLED_BACK) {
-			// The tool ran and reported success, but the turn's transaction never persisted it.
+			// The tool ran and reported success, but the turn's transaction never persisted it, and
+			// no message of the conversation says so.
 			// Replaying it as a failure is what keeps the correction the model was given live from
 			// being lost on a page reload - the alternative replays a green write for a change that
 			// does not exist and lets the model cite it again.
@@ -244,9 +362,7 @@ public class ConversationLogReplay {
 					+ " data you still need, read it again.",
 				now, now);
 		} else if (tc.status() == Part.ToolCallStatus.DENIED) {
-			String reason = tc.denyReason() != null ? tc.denyReason() : "";
-			state = new ToolState.Failed(
-				"Tool call denied by user: " + reason, now, now);
+			state = new ToolState.Failed(tc.denyReason() != null ? tc.denyReason() : "", now, now);
 		} else {
 			return;
 		}

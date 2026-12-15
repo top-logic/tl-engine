@@ -51,6 +51,12 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 	/** @see #getAssistantParts() */
 	public static final String ASSISTANT_PARTS__PROP = "assistantParts";
 
+	/** @see #getAnswers() */
+	public static final String ANSWERS__PROP = "answers";
+
+	/** @see #getWithdrawnParts() */
+	public static final String WITHDRAWN_PARTS__PROP = "withdrawnParts";
+
 	/** @see #getContentHtml() */
 	public static final String CONTENT_HTML__PROP = "contentHtml";
 
@@ -77,6 +83,10 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 	private final java.util.List<com.top_logic.ai.core.session.persist.messages.PersistedPart> _userParts = new java.util.ArrayList<>();
 
 	private final java.util.List<com.top_logic.ai.core.session.persist.messages.PersistedPart> _assistantParts = new java.util.ArrayList<>();
+
+	private final java.util.List<com.top_logic.ai.core.session.persist.messages.ModelAnswerDto> _answers = new java.util.ArrayList<>();
+
+	private final java.util.List<String> _withdrawnParts = new java.util.ArrayList<>();
 
 	private String _contentHtml = "";
 
@@ -440,6 +450,95 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 	}
 
 	/**
+	 * The answers the model gave in this turn, in their order.
+	 *
+	 * <p>
+	 * Tells which of the {@link #getAssistantParts()} form one message of the model. Empty in transcripts
+	 * that do not record the boundaries.
+	 * </p>
+	 */
+	public final java.util.List<com.top_logic.ai.core.session.persist.messages.ModelAnswerDto> getAnswers() {
+		return _answers;
+	}
+
+	/**
+	 * @see #getAnswers()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.PersistedTurn setAnswers(java.util.List<? extends com.top_logic.ai.core.session.persist.messages.ModelAnswerDto> value) {
+		internalSetAnswers(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getAnswers()} without chain call utility. */
+	protected final void internalSetAnswers(java.util.List<? extends com.top_logic.ai.core.session.persist.messages.ModelAnswerDto> value) {
+		if (value == null) throw new IllegalArgumentException("Property 'answers' cannot be null.");
+		_answers.clear();
+		_answers.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getAnswers()} list.
+	 */
+	public com.top_logic.ai.core.session.persist.messages.PersistedTurn addAnswer(com.top_logic.ai.core.session.persist.messages.ModelAnswerDto value) {
+		internalAddAnswer(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addAnswer(com.top_logic.ai.core.session.persist.messages.ModelAnswerDto)} without chain call utility. */
+	protected final void internalAddAnswer(com.top_logic.ai.core.session.persist.messages.ModelAnswerDto value) {
+		_answers.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getAnswers()} list.
+	 */
+	public final void removeAnswer(com.top_logic.ai.core.session.persist.messages.ModelAnswerDto value) {
+		_answers.remove(value);
+	}
+
+	/**
+	 * Identifiers of the {@link #getAssistantParts()} that are shown to the reader, but are not in the
+	 * conversation the model is given.
+	 */
+	public final java.util.List<String> getWithdrawnParts() {
+		return _withdrawnParts;
+	}
+
+	/**
+	 * @see #getWithdrawnParts()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.PersistedTurn setWithdrawnParts(java.util.List<? extends String> value) {
+		internalSetWithdrawnParts(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getWithdrawnParts()} without chain call utility. */
+	protected final void internalSetWithdrawnParts(java.util.List<? extends String> value) {
+		_withdrawnParts.clear();
+		_withdrawnParts.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getWithdrawnParts()} list.
+	 */
+	public com.top_logic.ai.core.session.persist.messages.PersistedTurn addWithdrawnPart(String value) {
+		internalAddWithdrawnPart(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addWithdrawnPart(String)} without chain call utility. */
+	protected final void internalAddWithdrawnPart(String value) {
+		_withdrawnParts.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getWithdrawnParts()} list.
+	 */
+	public final void removeWithdrawnPart(String value) {
+		_withdrawnParts.remove(value);
+	}
+
+	/**
 	 * Server-rendered HTML of the assistant's text content. Computed at load time, not persisted.
 	 */
 	public final String getContentHtml() {
@@ -479,6 +578,8 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 			SOURCES__PROP, 
 			USER_PARTS__PROP, 
 			ASSISTANT_PARTS__PROP, 
+			ANSWERS__PROP, 
+			WITHDRAWN_PARTS__PROP, 
 			CONTENT_HTML__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
@@ -516,6 +617,8 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case SOURCES__PROP: return getSources();
 			case USER_PARTS__PROP: return getUserParts();
 			case ASSISTANT_PARTS__PROP: return getAssistantParts();
+			case ANSWERS__PROP: return getAnswers();
+			case WITHDRAWN_PARTS__PROP: return getWithdrawnParts();
 			case CONTENT_HTML__PROP: return getContentHtml();
 			default: return null;
 		}
@@ -536,6 +639,8 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case SOURCES__PROP: internalSetSources(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.core.session.persist.messages.ReadSourceDto.class, value)); break;
 			case USER_PARTS__PROP: internalSetUserParts(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.core.session.persist.messages.PersistedPart.class, value)); break;
 			case ASSISTANT_PARTS__PROP: internalSetAssistantParts(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.core.session.persist.messages.PersistedPart.class, value)); break;
+			case ANSWERS__PROP: internalSetAnswers(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.core.session.persist.messages.ModelAnswerDto.class, value)); break;
+			case WITHDRAWN_PARTS__PROP: internalSetWithdrawnParts(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
 			case CONTENT_HTML__PROP: internalSetContentHtml((String) value); break;
 		}
 	}
@@ -597,6 +702,18 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 			x.writeTo(out);
 		}
 		out.endArray();
+		out.name(ANSWERS__PROP);
+		out.beginArray();
+		for (com.top_logic.ai.core.session.persist.messages.ModelAnswerDto x : getAnswers()) {
+			x.writeTo(out);
+		}
+		out.endArray();
+		out.name(WITHDRAWN_PARTS__PROP);
+		out.beginArray();
+		for (String x : getWithdrawnParts()) {
+			out.value(x);
+		}
+		out.endArray();
 		out.name(CONTENT_HTML__PROP);
 		out.value(getContentHtml());
 	}
@@ -641,6 +758,26 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 				}
 				in.endArray();
 				setAssistantParts(newValue);
+			}
+			break;
+			case ANSWERS__PROP: {
+				java.util.List<com.top_logic.ai.core.session.persist.messages.ModelAnswerDto> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(com.top_logic.ai.core.session.persist.messages.ModelAnswerDto.readModelAnswerDto(in));
+				}
+				in.endArray();
+				setAnswers(newValue);
+			}
+			break;
+			case WITHDRAWN_PARTS__PROP: {
+				java.util.List<String> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in));
+				}
+				in.endArray();
+				setWithdrawnParts(newValue);
 			}
 			break;
 			case CONTENT_HTML__PROP: setContentHtml(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;

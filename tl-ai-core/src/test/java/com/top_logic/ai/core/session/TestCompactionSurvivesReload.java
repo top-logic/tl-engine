@@ -165,7 +165,7 @@ public class TestCompactionSurvivesReload extends TestCase {
 	/** Reloads a session from its log, exactly as {@code ChatSessionManager} does. */
 	private static ConversationMemory reload(ConversationLog log) {
 		ConversationMemory memory = memory(new Conversation());
-		ConversationLogReplay.rebuildMemory(log, memory.conversation());
+		ConversationLogReplay.rebuildMemory(log, memory);
 		return memory;
 	}
 

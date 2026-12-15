@@ -300,7 +300,7 @@ public class TestResultInjection extends TestCase {
 
 		ConversationLog reloaded = ConversationLogSerializer.fromJson(ConversationLogSerializer.toJson(log));
 		Conversation rebuilt = new Conversation();
-		ConversationLogReplay.rebuildMemory(reloaded, rebuilt);
+		ConversationLogReplay.appendHistory(reloaded, rebuilt);
 
 		assertEquals("The user's question and the delivered result.", 2, rebuilt.size());
 		assertEquals("Any news?", text(rebuilt.messages().get(0)));

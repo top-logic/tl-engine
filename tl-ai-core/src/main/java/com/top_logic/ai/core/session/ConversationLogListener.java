@@ -27,7 +27,9 @@ import com.top_logic.ai.core.execution.RunFailure;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Message;
+import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
+import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.LLMProviderService;
 
 /**
@@ -43,7 +45,10 @@ import com.top_logic.ai.core.provider.LLMProviderService;
  * before the agent starts; this listener reuses it.</p>
  *
  * <h2>Text streaming</h2>
- * <p>Text deltas are buffered internally and flushed to a {@link Part.TextPart}
+ * <p>Text deltas are buffered internally until the model's complete
+ * {@link com.top_logic.ai.core.agent.event.AgentEvent.AnswerReceived answer} arrives, which is
+ * recorded in their place. Without one - a request that fails, or an agent outside this application
+ * that reports deltas only - they are flushed to a {@link Part.TextPart}
  * before the first tool call or at run end. Real-time SSE streaming of deltas
  * is handled separately by {@code ChatSSEHandler}.</p>
  *
@@ -95,6 +100,18 @@ public class ConversationLogListener implements AgentEventListener {
 	 * </p>
 	 */
 	private long _streamedChars;
+
+	/**
+	 * Whether a request was sent whose answer has not arrived: what is streamed meanwhile is not yet
+	 * part of the conversation, and never will be if the request fails.
+	 */
+	private volatile boolean _requestOpen;
+
+	/** The tool calls of the model's last answer that have no part yet, by their ids. */
+	private final Map<String, ToolCall> _pendingCalls = new ConcurrentHashMap<>();
+
+	/** How many parts the current turn held when the run started. */
+	private volatile int _partsBeforeRun;
 
 	private final Map<String, Part.DelegationPart> _activeDelegations = new ConcurrentHashMap<>();
 
@@ -185,6 +202,10 @@ public class ConversationLogListener implements AgentEventListener {
 			// AgentLoop internal turn — do NOT create a new ConversationLog Turn
 		} else if (event instanceof AgentEvent.ContextComposition e) {
 			handleContextComposition(e);
+		} else if (event instanceof AgentEvent.AnswerReceived e) {
+			handleAnswerReceived(e);
+		} else if (event instanceof AgentEvent.RunMessagesWithdrawn) {
+			handleRunMessagesWithdrawn();
 		} else if (event instanceof AgentEvent.TurnCompleted e) {
 			handleTurnCompleted(e);
 		} else if (event instanceof AgentEvent.TextDelta e) {
@@ -238,6 +259,9 @@ public class ConversationLogListener implements AgentEventListener {
 		}
 		turn.setModel(e.model());
 		turn.setProvider(resolveProviderId(e.model()));
+		_partsBeforeRun = turn.assistantParts().size();
+		_requestOpen = false;
+		_pendingCalls.clear();
 	}
 
 	/**
@@ -275,6 +299,7 @@ public class ConversationLogListener implements AgentEventListener {
 					Part.SystemEventType.CANCELLED, "User cancelled processing"));
 			}
 		}
+		_requestOpen = false;
 		_log.completeTurn();
 	}
 
@@ -296,20 +321,16 @@ public class ConversationLogListener implements AgentEventListener {
 	private void handleContextComposition(AgentEvent.ContextComposition e) {
 		Turn turn = _log.currentTurn();
 		if (turn != null) {
+			// What an earlier attempt of the same request streamed before it failed.
+			flushThinkingBuffer(turn);
+			flushTextBuffer(turn);
 			turn.setContextComposition(e);
 		}
+		_requestOpen = true;
 	}
 
 	/**
-	 * Closes what the turn streamed and writes the completed message's continuity tokens into it.
-	 *
-	 * <p>
-	 * The buffers are flushed here first, and not left to the tool call or the run end: a turn that
-	 * answers without calling a tool has its thinking flushed only by {@code RunCompleted}, which
-	 * arrives after this event. The backfill would then find no thinking part to write the
-	 * signature into, and the block would be persisted unsigned - stripped on the next reload,
-	 * exactly for the turns that reason without acting.
-	 * </p>
+	 * Closes what the turn streamed.
 	 */
 	private void handleTurnCompleted(AgentEvent.TurnCompleted e) {
 		Turn turn = _log.currentTurn();
@@ -317,48 +338,64 @@ public class ConversationLogListener implements AgentEventListener {
 			flushThinkingBuffer(turn);
 			flushTextBuffer(turn);
 			turn.addUsage(e.turnUsage());
-			backfillContinuityTokens(turn, e.contentParts());
+		}
+		_requestOpen = false;
+	}
+
+	/**
+	 * Records the model's complete answer, one part per content block and in the order of the
+	 * message, and which parts form it.
+	 *
+	 * <p>
+	 * The answer takes the place of the deltas it was streamed as: they carry neither the
+	 * continuity tokens, nor a thinking block without text, nor where one block ends and the next
+	 * begins, and {@link ConversationLogReplay} has to give the provider back exactly what it
+	 * answered. The tool calls become parts when they run.
+	 * </p>
+	 */
+	private void handleAnswerReceived(AgentEvent.AnswerReceived e) {
+		_requestOpen = false;
+		_pendingCalls.clear();
+		Turn turn = _log.currentTurn();
+		if (turn == null) {
+			return;
+		}
+		synchronized (_buffers) {
+			_textBuffer.setLength(0);
+			_thinkingBuffer.setLength(0);
+		}
+		List<String> partIds = new ArrayList<>();
+		for (ContentPart content : e.contentParts()) {
+			if (content instanceof ThinkingContent thinking) {
+				// The origin travels with the token: a signature says nothing about which provider
+				// will accept it back unless it is recorded next to it.
+				Part part = new Part.ThinkingPart(UUID.randomUUID().toString(), e.timestamp(),
+					StringServices.nonNull(thinking.text()), thinking.continuityToken(), thinking.provider());
+				turn.addAssistantPart(part);
+				partIds.add(part.id());
+			} else if (content instanceof TextContent text) {
+				Part part = new Part.TextPart(UUID.randomUUID().toString(), e.timestamp(), text.text());
+				turn.addAssistantPart(part);
+				partIds.add(part.id());
+			} else if (content instanceof ToolCall call) {
+				_pendingCalls.put(call.id(), call);
+				partIds.add(call.id());
+			}
+		}
+		if (!partIds.isEmpty()) {
+			turn.addAnswer(partIds);
 		}
 	}
 
 	/**
-	 * Writes the continuity tokens of a completed turn into the {@link Part.ThinkingPart}s recorded
-	 * for it.
-	 *
-	 * <p>
-	 * The parts are built from streamed deltas, which carry no token - the provider only reveals it
-	 * once the thinking block is complete. Without this correction a reloaded session replays the
-	 * thinking text without its token, and the provider cannot continue its own reasoning.
-	 * </p>
-	 *
-	 * <p>
-	 * Parts and contents are paired positionally as far as both sides reach: a part exists only
-	 * once its deltas were flushed, so the completed message may hold more thinking blocks than the
-	 * turn holds parts.
-	 * </p>
+	 * Marks what the failed run recorded as not being in the model's conversation any more.
 	 */
-	private void backfillContinuityTokens(Turn turn, List<ContentPart> contentParts) {
-		List<ThinkingContent> thinkingContents = contentParts.stream()
-			.filter(ThinkingContent.class::isInstance)
-			.map(ThinkingContent.class::cast)
-			.toList();
-		if (thinkingContents.isEmpty()) {
-			return;
-		}
-		List<Part.ThinkingPart> thinkingParts = turn.assistantParts().stream()
-			.filter(Part.ThinkingPart.class::isInstance)
-			.map(Part.ThinkingPart.class::cast)
-			.toList();
-		int count = Math.min(thinkingParts.size(), thinkingContents.size());
-		for (int i = 0; i < count; i++) {
-			ThinkingContent content = thinkingContents.get(i);
-			String token = content.continuityToken();
-			if (token != null) {
-				Part.ThinkingPart old = thinkingParts.get(i);
-				// The origin travels with the token: a signature says nothing about which provider
-				// will accept it back unless it is recorded next to it.
-				turn.updatePart(old.id(), new Part.ThinkingPart(
-					old.id(), old.timestamp(), old.text(), token, content.provider()));
+	private void handleRunMessagesWithdrawn() {
+		Turn turn = _log.currentTurn();
+		if (turn != null) {
+			List<Part> parts = turn.assistantParts();
+			for (Part part : parts.subList(Math.min(_partsBeforeRun, parts.size()), parts.size())) {
+				turn.withdrawPart(part.id());
 			}
 		}
 	}
@@ -370,6 +407,7 @@ public class ConversationLogListener implements AgentEventListener {
 		if (turn != null) {
 			flushThinkingBuffer(turn);
 			flushTextBuffer(turn);
+			_pendingCalls.remove(e.toolCallId());
 			Part.ToolCallPart part = Part.ToolCallPart.started(
 				e.toolCallId(), e.timestamp(), e.toolName(), e.argsJson(), e.mode());
 			turn.addAssistantPart(part);
@@ -391,9 +429,20 @@ public class ConversationLogListener implements AgentEventListener {
 		}
 	}
 
+	/**
+	 * Records the failure of a call, also of one that failed without having started: a call blocked as
+	 * a duplicate, or one the run was stopped before.
+	 */
 	private void handleToolCallFailed(AgentEvent.ToolCallFailed e) {
 		Turn turn = _log.currentTurn();
 		if (turn != null) {
+			ToolCall notStarted = _pendingCalls.remove(e.toolCallId());
+			if (notStarted != null) {
+				turn.addAssistantPart(Part.ToolCallPart
+					.started(e.toolCallId(), e.timestamp(), e.toolName(), notStarted.arguments(), null)
+					.failed(e.errorMessage(), e.duration()));
+				return;
+			}
 			Part existing = turn.findPart(e.toolCallId());
 			if (existing instanceof Part.ToolCallPart tc) {
 				turn.updatePart(e.toolCallId(),
@@ -405,9 +454,11 @@ public class ConversationLogListener implements AgentEventListener {
 	private void handleToolCallDenied(AgentEvent.ToolCallDenied e) {
 		Turn turn = _log.currentTurn();
 		if (turn != null) {
+			flushThinkingBuffer(turn);
 			flushTextBuffer(turn);
+			ToolCall call = _pendingCalls.remove(e.toolCallId());
 			Part.ToolCallPart denied = Part.ToolCallPart.denied(
-				e.toolCallId(), e.timestamp(), e.toolName(), "", null, e.reason());
+				e.toolCallId(), e.timestamp(), e.toolName(), call == null ? "" : call.arguments(), null, e.reason());
 			turn.addAssistantPart(denied);
 		}
 	}
@@ -595,7 +646,7 @@ public class ConversationLogListener implements AgentEventListener {
 			retractCompletedWrites(turn, open, e.reason());
 			turn.addAssistantPart(new Part.TransactionPart(
 				UUID.randomUUID().toString(), e.timestamp(),
-				Part.TransactionType.ROLLED_BACK, -1, e.reason()));
+				Part.TransactionType.ROLLED_BACK, -1, e.reason(), e.notice()));
 		}
 	}
 
@@ -773,6 +824,26 @@ public class ConversationLogListener implements AgentEventListener {
 		turn.addAssistantPart(new Part.SystemPart(
 			UUID.randomUUID().toString(), Instant.now(),
 			Part.SystemEventType.CONTINUATION_REQUESTED, text));
+	}
+
+	/**
+	 * Records that the request to continue recorded last was taken back out of the conversation.
+	 *
+	 * @see #recordContinuationRequested(String)
+	 */
+	public void withdrawContinuationRequest() {
+		Turn turn = _log.currentTurn();
+		if (turn == null) {
+			return;
+		}
+		List<Part> parts = turn.assistantParts();
+		for (int i = parts.size() - 1; i >= 0; i--) {
+			if (parts.get(i) instanceof Part.SystemPart part
+				&& part.eventType() == Part.SystemEventType.CONTINUATION_REQUESTED) {
+				turn.withdrawPart(part.id());
+				return;
+			}
+		}
 	}
 
 	// ---- Delegation lifecycle ----
@@ -1205,8 +1276,7 @@ public class ConversationLogListener implements AgentEventListener {
 			text = _textBuffer.toString();
 			_textBuffer.setLength(0);
 		}
-		turn.addAssistantPart(new Part.TextPart(
-			UUID.randomUUID().toString(), Instant.now(), text));
+		addStreamed(turn, new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), text));
 	}
 
 	private void flushThinkingBuffer(Turn turn) {
@@ -1218,8 +1288,18 @@ public class ConversationLogListener implements AgentEventListener {
 			text = _thinkingBuffer.toString();
 			_thinkingBuffer.setLength(0);
 		}
-		turn.addAssistantPart(new Part.ThinkingPart(
-			UUID.randomUUID().toString(), Instant.now(), text, null));
+		addStreamed(turn, new Part.ThinkingPart(UUID.randomUUID().toString(), Instant.now(), text, null));
+	}
+
+	/**
+	 * Records what was streamed. While its request is still open, it is kept for the reader only: the
+	 * request ended without an answer, so the conversation does not hold it.
+	 */
+	private void addStreamed(Turn turn, Part part) {
+		if (_requestOpen) {
+			turn.withdrawPart(part.id());
+		}
+		turn.addAssistantPart(part);
 	}
 
 	/**

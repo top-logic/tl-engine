@@ -1963,7 +1963,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
      *                       false - use default way to store data and primary key.
      * @param compress       if supported by the DB compress the first part of the primary key.
      * 
-     * (e.g. for Oracle this will result in <code>ORGANISATION INDEX COMPRES compress</code>)
+     * (e.g. for Oracle this will result in <code>ORGANIZATION INDEX COMPRESS compress OVERFLOW</code>)
      */
     public final Appendable appendTableOptions(Appendable out, boolean usePKeyStorage, int compress) {
     	try {

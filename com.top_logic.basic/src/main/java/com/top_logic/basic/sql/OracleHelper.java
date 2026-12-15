@@ -391,19 +391,27 @@ public abstract class OracleHelper extends DBHelper {
     }
     
     /**
-     * Appends in <code>[ORGANISATION INDEX [COMPRES compress]]</code>.
-     * 
-     * @see DBHelper#internalAppendTableOptions(Appendable, boolean, int) 
+     * Appends in <code>[ORGANIZATION INDEX [COMPRESS compress] OVERFLOW]</code>.
+     *
+     * <p>
+     * An index-organized table always gets an overflow segment. Without it, Oracle refuses to
+     * create a table whose rows may exceed the size limit of an index entry
+     * (<code>PCTTHRESHOLD</code>, ORA-01429), e.g. a table with several wide character columns.
+     * Whether a row actually uses the overflow segment depends on its actual length, so rows
+     * that fit stay completely in the index.
+     * </p>
+     *
+     * @see DBHelper#internalAppendTableOptions(Appendable, boolean, int)
      */
     @Override
     protected void internalAppendTableOptions(Appendable out, boolean usePKeyStorage, int compress) throws IOException {
         if (usePKeyStorage) {
+            out.append(" ORGANIZATION INDEX");
             if (compress > 0) {
-                out.append(" ORGANIZATION INDEX COMPRESS ");
+                out.append(" COMPRESS ");
                 out.append(Integer.toString(compress));
-            } else {
-            	out.append(" ORGANIZATION INDEX");
             }
+            out.append(" OVERFLOW");
         }
     }
     

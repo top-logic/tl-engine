@@ -1,5 +1,5 @@
 ---
-description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and how the chat shows screenshots and archived web pages (data keys screenshot/<id> and archived-page/<handle>).
+description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, which conversation a <chat-conversation> shows (its input channel, chatStart, <follow-chat>), ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and how the chat shows screenshots and archived web pages (data keys screenshot/<id> and archived-page/<handle>).
 order: 67
 ---
 
@@ -249,6 +249,39 @@ One front end consumes that API: the React chat in `tl-chat/ui/` (TypeScript, Vi
 
 - **React pages** (`/view/`), where the view elements stand in a `.view.xml`.
 - **Classic LayoutServlet pages**, through `tl-chat-classic`: `ReactViewComponent` writes a React view into a classic tab, with the classic window as the React window. A host gets the chat tab by depending on `tl-chat-classic` and chooses the view it shows. The bridge works around gaps of the classic layout, each marked in the code; `tl-chat-classic/CLAUDE.md` lists them.
+
+#### Which conversation the element shows
+
+`<chat-conversation>` shows the conversation of its `input` channel and no other one. The attribute is mandatory, and the channel is the only selection:
+
+```xml
+<channels>
+    <channel name="chatSession"/>
+</channels>
+...
+<chat-conversation input="chatSession"/>
+```
+
+- **An empty channel** is a new conversation. Its first message creates the session, and the element writes the session to the channel. A chat list of the view has the same channel as its `selection`.
+- **An element that is built again** - the frame of a tile stack, a tab - shows what the channel holds at that time, not the conversation that the window showed last under the same `chat-id`.
+- **A command of a React view that calls `chatStart`** writes the result to the channel, with a `<write-channel>` in the `<with-result>` of its `<execute-script>` ([example](doc:ai/environment#turn-it-on)).
+- **A command of the classic user interface** has no channel of the view. There, the `ReactViewComponent` that embeds the view connects the two with the view binding `<follow-chat>`:
+
+```xml
+<component class="com.top_logic.ai.chat.classic.ReactViewComponent"
+    name="MyChat"
+    view="my-app/chat.view.xml"
+>
+    <view-bindings>
+        <follow-chat
+            channel="chatSession"
+            chat-id="classic"
+        />
+    </view-bindings>
+</component>
+```
+
+`chat-id` is the one of the `<chat>` in the view and the first argument of `chatStart`; `channel` is the `input` of the `<chat-conversation>`. The binding writes each conversation that the server starts to the channel at once, also while the tab is hidden, and the conversation that was started before the first display of the tab when it is displayed. The chat tab of `tl-chat-classic` is configured this way.
 
 The answer text is model output and is rendered through an allow-list on both sides - [rendering the answer](doc:ai/security/output-guard-and-audit#rendering-the-answer) is a security boundary.
 

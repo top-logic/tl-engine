@@ -34,8 +34,12 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
- * Which conversation a {@code <chat-conversation>} shows is up to its {@code input} channel: the
- * caller writes the started conversation there.
+ * Which conversation a {@code <chat-conversation>} shows is up to its {@code input} channel: a
+ * command of a React view writes the started conversation there. A command of the classic UI has no
+ * channel of the view; there, the component embedding the view writes it ({@code <follow-chat>} of
+ * the module {@code tl-chat-classic}), told by the
+ * {@link TaskProgressTracker#getActiveSessionId() active session} of the
+ * window's chat.
  * </p>
  */
 public final class ChatStart {

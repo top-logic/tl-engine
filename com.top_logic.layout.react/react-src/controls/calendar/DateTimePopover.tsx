@@ -1,5 +1,5 @@
 import { React, useI18N, usePart, isCompositionKey } from 'tl-react-bridge';
-import type { HourCycle, MonthGridPartProps, TimeFieldsPartProps, TimeOfDay } from 'tl-react-bridge';
+import type { HourCycle, MonthGridPartProps, TimeBandsPartProps, TimeOfDay } from 'tl-react-bridge';
 import { PickerPopover } from '../picker/PickerPopover';
 import { startOfDay, startOfMonth } from './days';
 import { hasDay, hasTime, writeDay, writeDayTime, writeTime } from './isoPointInTime';
@@ -21,13 +21,21 @@ const I18N_KEYS = {
 const MIDNIGHT: TimeOfDay = { hours: 0, minutes: 0, seconds: 0 };
 
 /**
+ * The time of day the bands stand at while the field holds none: beside the days of a month the one a
+ * chosen day gets, otherwise the hour it is now.
+ */
+function startTime(kind: PointInTimeKind): TimeOfDay {
+  return hasDay(kind) ? MIDNIGHT : { ...MIDNIGHT, hours: new Date().getHours() };
+}
+
+/**
  * The day that takes the focus when the popover opens: the selected one, else today. A popover
- * without days gives the focus to its first number.
+ * without days gives the focus to its first band.
  */
 function initialFocus(root: HTMLElement): HTMLElement | null {
   return root.querySelector<HTMLElement>('button[aria-pressed="true"]')
     ?? root.querySelector<HTMLElement>('button[aria-current="date"]')
-    ?? root.querySelector<HTMLElement>('input');
+    ?? root.querySelector<HTMLElement>('[role="listbox"]');
 }
 
 export interface DateTimePopoverProps {
@@ -62,12 +70,12 @@ export interface DateTimePopoverProps {
 
 /**
  * The popover of a field for a date, a time of day or both: the days of a month (part `MonthGrid`)
- * above the numbers of the time (part `TimeFields`), each where the field edits it.
+ * above the bands of the time (part `TimeBands`), each where the field edits it.
  *
  * <p>Every choice counts at once. The popover follows the value: it shows the month of the chosen
  * day. A chosen day keeps the time of day of the value and starts at midnight without one, a changed
  * time keeps the day and is one of today without one. The popover closes by itself when nothing is
- * left to choose - after the day, where there is no time of day -, otherwise on Enter in a number of
+ * left to choose - after the day, where there is no time of day -, otherwise on Enter in a band of
  * the time; Escape and a press outside close it always (PickerPopover).</p>
  */
 export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
@@ -77,6 +85,7 @@ export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
   const day = value?.day ?? null;
   const time = value?.time ?? null;
   const now = Date.now();
+  const [start] = useState(() => startTime(kind));
 
   const [month, setMonth] = useState(() => startOfMonth(day ?? now));
   useEffect(() => {
@@ -98,8 +107,8 @@ export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
     onPick(hasDay(kind) ? writeDayTime(day ?? startOfDay(now), picked, seconds) : writeTime(picked, seconds));
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
-    // Enter on a button - a day, a month button, a half of the day - presses that button.
-    if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !isCompositionKey(event.nativeEvent)) {
+    // Enter on a button of the time presses that button.
+    if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement) && !isCompositionKey(event.nativeEvent)) {
       // Not the default button of a dialog around the field.
       event.preventDefault();
       onClose();
@@ -125,6 +134,7 @@ export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
         <div onKeyDown={handleKeyDown}>
           <TimePart
             value={time}
+            start={start}
             seconds={seconds}
             hourCycle={hourCycle}
             locale={locale}
@@ -149,8 +159,8 @@ const DayPart: React.FC<MonthGridPartProps> = props => {
   return <MonthGrid {...props} />;
 };
 
-/** The part `TimeFields`, looked up only for a field editing a time of day. */
-const TimePart: React.FC<TimeFieldsPartProps> = props => {
-  const TimeFields = usePart('TimeFields');
-  return <TimeFields {...props} />;
+/** The part `TimeBands`, looked up only for a field editing a time of day. */
+const TimePart: React.FC<TimeBandsPartProps> = props => {
+  const TimeBands = usePart('TimeBands');
+  return <TimeBands {...props} />;
 };

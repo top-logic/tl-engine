@@ -47,7 +47,7 @@ import MenuTriggerPart from './button/MenuTriggerPart';
 import BadgePart from './chip/BadgePart';
 import TLDatePicker from './TLDatePicker';
 import MonthGridPart from './calendar/MonthGridPart';
-import TimeFieldsPart from './calendar/TimeFieldsPart';
+import TimeBandsPart from './calendar/TimeBandsPart';
 import { initKeyboardDispatcher } from '../bridge/keyboard-dispatcher';
 
 declare global {
@@ -134,7 +134,7 @@ beforeAll(() => {
   register('TableTestText', TextCell);
   register('TLTableView', TLTableView);
   registerPart('MonthGrid', MonthGridPart);
-  registerPart('TimeFields', TimeFieldsPart);
+  registerPart('TimeBands', TimeBandsPart);
   register('TLDatePicker', TLDatePicker);
   initKeyboardDispatcher();
   register('TLTextInput', TLTextInput);
@@ -345,8 +345,8 @@ describe('the popover of a date in a table editing all rows', () => {
       element.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
     });
 
-    // From a day and from a field of the time of day, which is an editor itself.
-    for (const target of ['button[aria-pressed="true"]', 'input']) {
+    // From a day and from a band of the time of day.
+    for (const target of ['button[aria-pressed="true"]', '[role="listbox"]']) {
       act(() => input.focus());
       pressIn(input, { key: 'ArrowDown', altKey: true });
       await settle();

@@ -25,7 +25,7 @@ import ButtonPart from './button/ButtonPart';
 import MenuTriggerPart from './button/MenuTriggerPart';
 import TextInputPart from './form/TextInputPart';
 import MonthGridPart from './calendar/MonthGridPart';
-import TimeFieldsPart from './calendar/TimeFieldsPart';
+import TimeBandsPart, { SETTLE_MS } from './calendar/TimeBandsPart';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -58,7 +58,7 @@ beforeAll(() => {
   registerPart('MenuTrigger', MenuTriggerPart);
   registerPart('TextInput', TextInputPart);
   registerPart('MonthGrid', MonthGridPart);
-  registerPart('TimeFields', TimeFieldsPart);
+  registerPart('TimeBands', TimeBandsPart);
   register('TLDatePicker', TLDatePicker);
 });
 
@@ -177,7 +177,19 @@ const inPopover = <T extends HTMLElement>(selector: string) => popover()!.queryS
 
 const day = (name: string) => inPopover<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
 
-const number = (name: string) => inPopover<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+const band = (name: string) => inPopover<HTMLElement>(`[role="listbox"][aria-label="${name}"]`)!;
+
+const entry = (name: string, text: string) =>
+  Array.from(band(name).querySelectorAll<HTMLElement>('[role="option"]')).find(element => element.textContent === text)!;
+
+/** The entry in the middle of the band. */
+const middle = (name: string) => document.getElementById(band(name).getAttribute('aria-activedescendant')!)!.textContent;
+
+/** Waits until the bands have come to rest and the commands are handed to fetch. */
+async function rest(): Promise<void> {
+  await act(() => new Promise<void>(resolve => setTimeout(resolve, SETTLE_MS + 50)));
+  await settle();
+}
 
 const DATE = { inputType: 'date', value: '2026-06-01', displayValue: '01.06.2026', locale: 'de-DE', firstDayOfWeek: 1 };
 
@@ -299,7 +311,7 @@ describe('TLDatePicker popover of a date', () => {
     expect(dialog.getAttribute('aria-label')).toBe('Choose a date');
     expect(dialog.textContent).toContain('Juni 2026');
     expect(dialog.querySelector('.tl-calendar__mini-weekday')!.textContent).toBe('M');
-    expect(dialog.querySelector('.tl-time-fields')).toBeNull();
+    expect(dialog.querySelector('.tl-time-bands')).toBeNull();
     expect(document.activeElement).toBe(day('Montag, 1. Juni 2026'));
     // Portaled to the body: no cell and no dialog around the field clips it.
     expect(dialog.parentElement).toBe(document.body);
@@ -452,7 +464,7 @@ describe('TLDatePicker popover of a date with a time of day', () => {
     expect(sent).toEqual([changedTo('2026-06-15T14:30')]);
     expect(popover()).not.toBeNull();
     expect(day('Montag, 15. Juni 2026').getAttribute('aria-pressed')).toBe('true');
-    expect(number('Hours').value).toBe('14');
+    expect(middle('Hours')).toBe('14');
   });
 
   it('shows the month of a chosen day of the neighboring month and keeps the focus on it', async () => {
@@ -470,9 +482,10 @@ describe('TLDatePicker popover of a date with a time of day', () => {
   it('keeps the day of a changed time', async () => {
     mountDate(DATE_TIME);
     await openPopover();
-    press(number('Hours'), 'ArrowUp');
-    press(number('Minutes'), 'ArrowDown');
-    await settle();
+    press(band('Hours'), 'ArrowDown');
+    await rest();
+    press(band('Minutes'), 'ArrowUp');
+    await rest();
 
     expect(sent).toEqual([changedTo('2026-06-01T15:30'), changedTo('2026-06-01T15:29')]);
   });
@@ -480,13 +493,13 @@ describe('TLDatePicker popover of a date with a time of day', () => {
   it('counts on from the last choice while an earlier one is being answered', async () => {
     mountDate(DATE_TIME);
     await openPopover();
-    press(number('Hours'), 'ArrowUp');
-    press(number('Hours'), 'ArrowUp');
-    // The late answer to the first step.
+    click(entry('Hours', '15'));
+    click(entry('Hours', '16'));
+    // The late answer to the first choice.
     answer({ value: '2026-06-01T15:30', displayValue: '01.06.2026 15:30' });
-    expect(number('Hours').value).toBe('16');
-    press(number('Hours'), 'ArrowUp');
-    await settle();
+    expect(middle('Hours')).toBe('16');
+    press(band('Hours'), 'ArrowDown');
+    await rest();
 
     expect(sent[sent.length - 1]).toEqual(changedTo('2026-06-01T17:30'));
   });
@@ -503,19 +516,35 @@ describe('TLDatePicker popover of a date with a time of day', () => {
     await removeField();
     mountDate(empty);
     await openPopover();
-    change(number('Hours'), '9');
+    expect(middle('Hours')).toBe('00');
+    click(entry('Hours', '09'));
     await settle();
     expect(sent).toEqual([changedTo(`${today}T09:00`)]);
   });
 
-  it('closes on Enter in a number, without pressing the default button of a dialog', async () => {
+  it('closes on Enter in a band, without pressing the default button of a dialog', async () => {
     const input = mountDate(DATE_TIME);
     await openPopover();
-    focus(number('Minutes'));
-    expect(press(number('Minutes'), 'Enter')).toBe(true);
+    focus(band('Minutes'));
+    press(band('Minutes'), 'ArrowDown');
+    expect(press(band('Minutes'), 'Enter')).toBe(true);
+    await settle();
 
     expect(popover()).toBeNull();
     expect(document.activeElement).toBe(input);
+    expect(sent).toEqual([changedTo('2026-06-01T14:31')]);
+  });
+
+  it('sends the number a band is moving to when Escape closes the popover', async () => {
+    mountDate(DATE_TIME);
+    await openPopover();
+    focus(band('Hours'));
+    press(band('Hours'), 'ArrowDown');
+    press(band('Hours'), 'Escape');
+    await settle();
+
+    expect(popover()).toBeNull();
+    expect(sent).toEqual([changedTo('2026-06-01T15:30')]);
   });
 });
 
@@ -526,21 +555,39 @@ describe('TLDatePicker popover of a time of day', () => {
 
     expect(dialog.getAttribute('aria-label')).toBe('Choose a time');
     expect(dialog.querySelector('.tl-calendar__mini')).toBeNull();
-    expect(dialog.querySelectorAll('input')).toHaveLength(2);
-    expect(dialog.querySelector('[role="radiogroup"]')).toBeNull();
-    expect(document.activeElement).toBe(number('Hours'));
+    expect(dialog.querySelectorAll('[role="listbox"]')).toHaveLength(2);
+    expect(dialog.querySelector('input')).toBeNull();
+    expect(document.activeElement).toBe(band('Hours'));
 
-    press(number('Hours'), 'ArrowUp');
-    await settle();
+    press(band('Hours'), 'ArrowDown');
+    await rest();
     expect(sent).toEqual([changedTo('15:30')]);
     expect(popover()).not.toBeNull();
+  });
+
+  it('stands at the hour it is now without a value and stores nothing until one is chosen', async () => {
+    mountDate({ ...TIME, value: null, displayValue: null });
+    await openPopover();
+    const hour = String(new Date().getHours()).padStart(2, '0');
+    expect([middle('Hours'), middle('Minutes')]).toEqual([hour, '00']);
+    await rest();
+    press(band('Hours'), 'Escape');
+    await settle();
+    expect(sent).toEqual([]);
+
+    await openPopover();
+    focus(band('Hours'));
+    press(band('Hours'), 'Enter');
+    await settle();
+    expect(popover()).toBeNull();
+    expect(sent).toEqual([changedTo(`${hour}:00`)]);
   });
 
   it('edits and sends the seconds of a field with their precision', async () => {
     mountDate({ ...TIME, value: '14:30:15', displayValue: '14:30:15', precision: 'seconds' });
     await openPopover();
-    press(number('Seconds'), 'ArrowUp');
-    await settle();
+    press(band('Seconds'), 'ArrowDown');
+    await rest();
 
     expect(sent).toEqual([changedTo('14:30:16')]);
   });
@@ -548,11 +595,10 @@ describe('TLDatePicker popover of a time of day', () => {
   it('counts to twelve with the half of the day where the format of the field does', async () => {
     mountDate({ ...TIME, displayValue: '2:30 PM', hourCycle: 'h12', locale: 'en-US' });
     await openPopover();
-    expect(number('Hours').value).toBe('2');
+    expect(middle('Hours')).toBe('2');
 
-    const halves = popover()!.querySelectorAll<HTMLButtonElement>('[role="radio"]');
-    expect(Array.from(halves).map(half => half.textContent)).toEqual(['AM', 'PM']);
-    click(halves[0]);
+    expect(middle('AM/PM')).toBe('PM');
+    click(entry('AM/PM', 'AM'));
     await settle();
     expect(sent).toEqual([changedTo('02:30')]);
   });

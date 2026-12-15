@@ -9,7 +9,7 @@ import { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED } from './tooltip-host'
 
 // The parts (atoms) of the React UI: the presentational elements the controls draw themselves with
 // - a button, the trigger of a menu, the toggle disclosing content, a checkbox, a text box, the value
-// of a field, a chip, a badge, a divider, a placeholder for loading content, a progress bar, a spinner, a list to pick from, a button copying a text, the days of a month, the fields of a time of day. A part has a typed props contract and no server state: the control
+// of a field, a chip, a badge, a divider, a placeholder for loading content, a progress bar, a spinner, a list to pick from, a button copying a text, the days of a month, the bands of a time of day. A part has a typed props contract and no server state: the control
 // maps its state to the props of the part, sends its commands and handles keyboard bindings and
 // navigation, and the part only draws. The controls bundle registers a default for every part (registerPart); a customer
 // component library replaces a part (replacePart) and so changes how the part looks wherever a
@@ -469,11 +469,10 @@ export interface TextInputPartProps extends PartAttributes {
   /**
    * The role of the input: `combobox` for a box controlling a list of suggestions (part
    * {@link PartProps.Listbox}), which the passed-through `aria-autocomplete`, `aria-expanded`,
-   * `aria-controls` and `aria-activedescendant` attributes describe; `spinbutton` for a box holding
-   * a number the arrow keys step through, which `aria-valuenow`, `aria-valuemin` and
-   * `aria-valuemax` describe. Absent: the native role of the input.
+   * `aria-controls` and `aria-activedescendant` attributes describe. Absent: the native role of
+   * the input.
    */
-  role?: 'combobox' | 'spinbutton';
+  role?: 'combobox';
 
   /** The text shown. */
   value: string;
@@ -1306,47 +1305,56 @@ export interface TimeOfDay {
  */
 export type HourCycle = 'h23' | 'h12';
 
-/** The names of the elements of a {@link TimeFieldsPartProps time}. */
-export interface TimeFieldsLabels {
+/** The names of the elements of a {@link TimeBandsPartProps time}. */
+export interface TimeBandsLabels {
   /** The name of the whole, e.g. "Time". */
   time: string;
 
-  /** The name of the field of the hour. */
+  /** The name of the band of the hours. */
   hours: string;
 
-  /** The name of the field of the minute. */
+  /** The name of the band of the minutes. */
   minutes: string;
 
-  /** The name of the field of the second. */
+  /** The name of the band of the seconds. */
   seconds: string;
 
-  /** The name of the choice of the half of the day, e.g. "AM/PM". */
+  /** The name of the band of the halves of the day, e.g. "AM/PM". */
   period: string;
 }
 
 /**
- * The props of the part {@link PartProps.TimeFields}: a time of day, entered as one number each for
- * the hour, the minute and, where asked for, the second - the popover of a time field.
+ * The props of the part {@link PartProps.TimeBands}: a time of day, chosen without typing on one
+ * scrolling band each for the hours, the minutes and, where asked for, the seconds - the popover of
+ * a time field. The chosen entry of a band stands in its middle, its neighbors above and below it.
  *
- * <p>The part is controlled: it shows {@link value} and reports every change at once as a complete
- * time ({@link onChange}). A change of an empty time starts from midnight.</p>
+ * <p>The part is controlled: it shows {@link value} and reports each choice as a complete time
+ * ({@link onChange}). The numbers passing by while a band is moved are not reported, only the one it
+ * comes to rest on. A {@link value} changed from outside moves the bands and is not reported. Without
+ * a time, the bands stand at {@link start}; the first choice keeps what the other bands show.</p>
  *
  * <p>Every implementation guarantees:</p>
  * <ul>
- * <li>The fields form a group named by {@link TimeFieldsLabels.time}; each is an input of the role
- *     `spinbutton` with its name and `aria-valuenow`, `aria-valuemin` and `aria-valuemax`.</li>
- * <li>A number can be typed; one that the field cannot hold is not accepted. ArrowUp and ArrowDown
- *     step the number by one and go on at the other end of its range (23 to 0, on a 12-hour clock 12
- *     to 1), leaving the other numbers and the half of the day as they are.</li>
- * <li>On a 12-hour clock ({@link hourCycle} `h12`), the half of the day is a choice of its own, a
- *     radio group whose two options are named in the {@link locale}.</li>
+ * <li>The bands form a group named by {@link TimeBandsLabels.time}; each is an element of the role
+ *     `listbox` with its name and one tab stop, which names the entry in its middle by
+ *     `aria-activedescendant`. The chosen entry is `aria-selected`, none without a time.</li>
+ * <li>A band is moved by the mouse wheel, by dragging it and by the keyboard: ArrowUp and ArrowDown
+ *     lead to the previous and the next entry, PageUp and PageDown further, Home and End to the
+ *     first and the last one. A click on a visible entry chooses it at once, Space and Enter the one
+ *     in the middle. Enter also reaches the element around the part.</li>
+ * <li>On a 12-hour clock ({@link hourCycle} `h12`), the halves of the day are a band of their own,
+ *     named in the {@link locale}; the hours start with 12.</li>
+ * <li>Nothing moves gradually where the user asks for reduced motion.</li>
  * </ul>
  */
-export interface TimeFieldsPartProps {
-  /** The time shown; `null`: none, the fields are empty. */
+export interface TimeBandsPartProps {
+  /** The chosen time; `null`: none. */
   value: TimeOfDay | null;
 
-  /** Whether the second can be entered. Absent: it has no field. */
+  /** The time the bands stand at while there is none. */
+  start: TimeOfDay;
+
+  /** Whether the second can be chosen. Absent: it has no band. */
   seconds?: boolean;
 
   /** How the hours are counted. */
@@ -1356,9 +1364,9 @@ export interface TimeFieldsPartProps {
   locale: string;
 
   /** The names of the elements. */
-  labels: TimeFieldsLabels;
+  labels: TimeBandsLabels;
 
-  /** Called with the time after each change. */
+  /** Called with the time after each choice. */
   onChange: (value: TimeOfDay) => void;
 
   /**
@@ -1421,8 +1429,8 @@ export interface PartProps {
   /** The days of a month, one to pick: {@link MonthGridPartProps}. */
   MonthGrid: MonthGridPartProps;
 
-  /** The fields of a time of day: {@link TimeFieldsPartProps}. */
-  TimeFields: TimeFieldsPartProps;
+  /** The scrolling bands of a time of day: {@link TimeBandsPartProps}. */
+  TimeBands: TimeBandsPartProps;
 }
 
 /** The name of a part, see {@link PartProps}. */

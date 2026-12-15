@@ -25,7 +25,7 @@ import SpinnerPart from './controls/progress/SpinnerPart';
 import CopyButtonPart from './controls/button/CopyButtonPart';
 import ListboxPart from './controls/listbox/ListboxPart';
 import MonthGridPart from './controls/calendar/MonthGridPart';
-import TimeFieldsPart from './controls/calendar/TimeFieldsPart';
+import TimeBandsPart from './controls/calendar/TimeBandsPart';
 
 import TLTextInput from './controls/TLTextInput';
 import TLPasswordInput from './controls/TLPasswordInput';
@@ -136,7 +136,7 @@ registerPart('Spinner', SpinnerPart);
 registerPart('Listbox', ListboxPart);
 registerPart('CopyButton', CopyButtonPart);
 registerPart('MonthGrid', MonthGridPart);
-registerPart('TimeFields', TimeFieldsPart);
+registerPart('TimeBands', TimeBandsPart);
 
 register('TLButton', TLButton);
 register('TLUploadButton', TLUploadButton);

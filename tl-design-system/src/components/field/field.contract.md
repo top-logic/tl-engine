@@ -39,7 +39,7 @@ Zusätze je Control:
 | Control | Schlüssel | Bedeutung |
 |---|---|---|
 | `TLTextInput`, `TLPasswordInput` | `inputType` | Welche Art Wert das Feld bearbeitet: das HTML-`type` des `input`. Fehlt er, gilt `text`. |
-| `TLDatePicker` | `inputType` | Was das Feld bearbeitet: `date`, `time` oder `datetime-local`. Es entscheidet über das Icon des Öffners (Kalender, Uhr) und den Inhalt des Popovers: Monatsraster (`tl-calendar__mini`), Zeitfelder (`tl-time-fields`) oder beides. |
+| `TLDatePicker` | `inputType` | Was das Feld bearbeitet: `date`, `time` oder `datetime-local`. Es entscheidet über das Icon des Öffners (Kalender, Uhr) und den Inhalt des Popovers: Monatsraster (`tl-calendar__mini`), Zeitbänder (`tl-time-bands`) oder beides. |
 | `TLDatePicker` | `displayValue` | Der Text, den das Feld zeigt, beim Bearbeiten und im Lesewert: der Wert im Format der Anwendung oder die abgelehnte Eingabe. |
 | `TLDatePicker` | `mandatory` | Ein bearbeitbares, nicht pflichtiges Feld mit Wert bietet den Löschknopf; er steht in der Gruppe vor dem Öffner des Popovers. Ein Klick sendet `null` sofort. |
 | `TLNumberInput` | `inputMode` | Welche Bildschirmtastatur das Feld anfordert: `numeric`, `decimal` oder `text`. |

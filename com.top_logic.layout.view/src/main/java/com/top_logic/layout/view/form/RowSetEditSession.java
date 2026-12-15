@@ -235,7 +235,7 @@ public class RowSetEditSession implements FormParticipant {
 
 	/**
 	 * The persistent object each new row was stored as by the last save, see
-	 * {@link #savedObject(TLObject)}.
+	 * {@link #savedObject(TLObject)}. Filled when the transaction of the save is committed.
 	 */
 	private final Map<TLObject, TLObject> _savedObjects = new IdentityHashMap<>();
 
@@ -1227,6 +1227,31 @@ public class RowSetEditSession implements FormParticipant {
 		}
 	}
 
+	/**
+	 * Announces the rows and the objects edited with them, which {@link #persist(Transaction)}
+	 * stores.
+	 *
+	 * <p>
+	 * The editing buffer of the owner gets the rows as the session holds them, with the rows
+	 * adopted since the last change of the membership: the save of the form writes them.
+	 * </p>
+	 */
+	@Override
+	public void announceBuffers(BufferSave save) {
+		if (_fieldModel == null || _owner.isTransient()) {
+			return;
+		}
+		_binding.updateMembership(_owner.object(), _fieldModel.getCurrentList());
+		save.add(storedBuffers(), _owner.base(), rowReference());
+	}
+
+	/**
+	 * The reference of the owner holding the rows, {@code null} for rows no reference holds.
+	 */
+	private TLReference rowReference() {
+		return _binding.getBoundPart() instanceof TLReference reference ? reference : null;
+	}
+
 	@Override
 	public void persist(Transaction tx) {
 		if (_fieldModel == null) {
@@ -1239,36 +1264,42 @@ public class RowSetEditSession implements FormParticipant {
 		}
 
 		// Store the buffers of the rows - changed rows, new rows, and the changes within their
-		// compositions - and build the persisted row list.
-		TLStructuredTypePart boundPart = _binding.getBoundPart();
+		// compositions - and build the persisted row list. The save of the form stores the editing
+		// buffer of the owner through the same BufferSave, which writes the new rows it holds as the
+		// objects created here.
 		List<TLObject> currentList = _fieldModel.getCurrentList();
-		List<TLObject> buffers = storedBuffers();
-		List<TLObjectOverlay> holders = new ArrayList<>();
-		for (TLObjectOverlay edited : _editedObjects) {
-			if (!isOwnEditedObject(edited)) {
-				// The editing buffer of the owner, stored by the form: the buffers and new objects of
-				// this session it holds must be the stored objects when the form stores it.
-				holders.add(edited);
-			}
-		}
-		List<TLObject> persistedList = BufferSave.save(buffers, _owner.base(),
-			boundPart instanceof TLReference reference ? reference : null, holders)
+		List<TLObject> persistedList = formSave().store(storedBuffers(), _owner.base(), rowReference())
 			.subList(0, currentList.size());
 
+		// The rows are saved when the outermost transaction is committed.
+		Map<TLObject, TLObject> saved = new IdentityHashMap<>();
 		for (int n = 0; n < currentList.size(); n++) {
 			TLObject row = currentList.get(n);
 			if (EditLevel.isNew(row)) {
-				_savedObjects.put(baseObject(row), persistedList.get(n));
+				saved.put(baseObject(row), persistedList.get(n));
 			}
 		}
+		tx.afterCommit(changes -> _savedObjects.putAll(saved));
 
-		// Write the row set back and apply the binding's remove semantics to orphaned objects.
+		// Apply the binding's remove semantics to orphaned objects.
 		_binding.commit(_owner.object(), persistedList, _originalPersistentObjects);
 	}
 
 	/**
+	 * The {@link BufferSave} of the save of the form this session takes part in.
+	 */
+	private BufferSave formSave() {
+		FormControl form = _owner.form();
+		BufferSave save = form == null ? null : form.bufferSave();
+		if (save == null) {
+			throw new IllegalStateException("The rows of a form are stored by the save of the form.");
+		}
+		return save;
+	}
+
+	/**
 	 * The persistent object the given new object of a row was stored as when the form was saved
-	 * last.
+	 * last. A row is saved when the outermost transaction storing it is committed.
 	 *
 	 * <p>
 	 * A display keyed by the new objects of the rows takes up the stored objects with it - the
@@ -1438,8 +1469,8 @@ public class RowSetEditSession implements FormParticipant {
 	 * <p>
 	 * The row is {@link #checkRowErrors(TLObject) checked} first, then the right to write its
 	 * changes or to create it. A refusal stores nothing and leaves the buffers as they are, so the
-	 * user can correct the row. The buffers are left as they are after the save as well; a
-	 * display showing the stored values starts the session anew.
+	 * user can correct the row, and so does a commit that fails. The buffers are left as they are
+	 * after the save as well; a display showing the stored values starts the session anew.
 	 * </p>
 	 *
 	 * @param row
@@ -1476,15 +1507,17 @@ public class RowSetEditSession implements FormParticipant {
 					.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
 			try {
 				TLObject result = BufferSave.save(List.of(row)).get(0);
+				if (rowModel.isNew()) {
+					// The row is saved when the outermost transaction is committed.
+					TLObject newObject = baseObject(row);
+					tx.afterCommit(changes -> _savedObjects.put(newObject, result));
+				}
 				tx.commit();
 				return result;
 			} finally {
 				tx.rollback();
 			}
 		});
-		if (rowModel.isNew()) {
-			_savedObjects.put(baseObject(row), stored);
-		}
 		return stored;
 	}
 

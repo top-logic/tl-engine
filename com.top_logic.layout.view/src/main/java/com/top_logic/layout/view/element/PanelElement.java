@@ -210,9 +210,15 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		 * there is minimized again when the view is shown the next time. Elsewhere, a panel starts
 		 * open.
 		 * </p>
+		 *
+		 * <p>
+		 * Not set, a panel with a title can be minimized where its place shrinks with it: as the
+		 * content of a pane of a split panel, or of a side of a master-detail displayed as split.
+		 * </p>
 		 */
 		@Name(MINIMIZABLE)
-		boolean getMinimizable();
+		@Nullable
+		Boolean getMinimizable();
 
 		/**
 		 * Whether the panel offers to maximize it over the content area of the application.
@@ -289,7 +295,8 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 
 	private final InsetOptions _insetOptions;
 
-	private final boolean _minimizable;
+	/** Whether the panel can be minimized, {@code null} if its place decides. */
+	private final Boolean _minimizable;
 
 	private final boolean _maximizable;
 
@@ -353,7 +360,9 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		ReactControl body = InsetOptions.insetIfRequested(context, _insetOptions, content);
 		ReactMaximizeRootControl maximizeRoot = _maximizable ? context.getScope(ReactMaximizeRootControl.class) : null;
 		ReactPanelControl panel = new ReactPanelControl(context, title, body, toolbar, buttonBar,
-			_minimizable, maximizeRoot != null, false);
+			Boolean.TRUE.equals(_minimizable), maximizeRoot != null, false);
+		// Without a title, the strip of a minimized panel would not tell what it stands for.
+		panel.setMinimizeInContainer(_minimizable == null && _title != null);
 		panel.setMaximizeRoot(maximizeRoot);
 		panel.setFill(_fill);
 		ViewDetachment shownIn = ViewDetachment.shownIn(this, context);

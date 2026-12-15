@@ -136,7 +136,10 @@ dock, measures the area it stands in once the frame is shown; an area without wi
 
 ## A collapsible list
 
-A `<data-list>` has no collapse of its own. A list that collapses to a strip and opens as a drawer
+A `<data-list>` has no collapse of its own. A list that is the master of a detail stands in a titled
+`<panel>` in the `<selector>` of an
+[`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail),
+where the panel can be minimized. Any other list that collapses to a strip and opens as a drawer
 where its place is narrow stands in a rail with one section - `header="false"` when the list has a
 title of its own, and `dismiss-on` naming the list's `selection`, so that a pick closes the drawer.
 See [lists](doc:view-layer/lists).

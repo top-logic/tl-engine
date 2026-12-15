@@ -58,6 +58,12 @@ public class TestPanelMinimizeMaximize extends BasicTestCase {
 	/** A split panel with a minimizable panel in its first pane. */
 	private static final String SPLIT_FIXTURE = "panel-split.view.xml";
 
+	/**
+	 * A split panel with panes holding a titled panel, a panel without title, and a titled panel that
+	 * must not be minimized.
+	 */
+	private static final String SPLIT_DEFAULT_FIXTURE = "panel-split-default.view.xml";
+
 	/** The personalization key of the split panel in {@link #SPLIT_FIXTURE}. */
 	private static final String SPLIT_KEY = "view.split-panel";
 
@@ -109,6 +115,28 @@ public class TestPanelMinimizeMaximize extends BasicTestCase {
 
 		assertEquals(Boolean.TRUE, state(panels.get(2)).get(SHOW_MINIMIZE));
 		assertEquals(Boolean.FALSE, state(panels.get(2)).get(SHOW_MAXIMIZE));
+	}
+
+	/**
+	 * Tests that a panel with a title can be minimized in a pane of a split panel without the
+	 * attribute, and not when switched off or without a title.
+	 */
+	public void testMinimizableByDefaultInSplit() {
+		List<ReactPanelControl> panels = panels(build(SPLIT_DEFAULT_FIXTURE));
+		assertEquals(3, panels.size());
+		assertEquals(Boolean.TRUE, state(panels.get(0)).get(SHOW_MINIMIZE));
+		assertEquals("Without title.", Boolean.FALSE, state(panels.get(1)).get(SHOW_MINIMIZE));
+		assertEquals("Switched off.", Boolean.FALSE, state(panels.get(2)).get(SHOW_MINIMIZE));
+
+		panels.get(0).executeCommand(ReactPanelControl.TOGGLE_MINIMIZE_COMMAND, Map.of());
+		assertEquals(ExpansionState.MINIMIZED.name(), state(panels.get(0)).get(EXPANSION_STATE));
+
+		ReactPanelControl rebuilt = find(build(SPLIT_DEFAULT_FIXTURE), ReactPanelControl.class);
+		assertEquals("The split panel remembers it.", ExpansionState.MINIMIZED.name(),
+			state(rebuilt).get(EXPANSION_STATE));
+
+		rebuilt.setCollapseContainer(null);
+		assertEquals("Out of the split panel.", Boolean.FALSE, state(rebuilt).get(SHOW_MINIMIZE));
 	}
 
 	/**

@@ -5,6 +5,7 @@
  * generated document - prepared a file, and the client fetches it as a download, so that the
  * browser saves it under its name instead of displaying it.
  */
+import { followLink } from './own-link';
 import { getApiBase } from './page-context';
 
 /** Data shape of the msgbuf-generated DownloadEvent. */
@@ -20,12 +21,5 @@ export function handleDownload(event: DownloadEventData): void {
   // A link carrying the download attribute makes the browser save the response; the server sends
   // it as attachment as well, so the file is saved also where the attribute is ignored. Navigating
   // to the address directly keeps the file out of the page's memory, however large it is.
-  const link = document.createElement('a');
-  link.href = getApiBase() + event.url;
-  link.download = event.fileName;
-  link.rel = 'noopener';
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+  followLink(getApiBase() + event.url, { download: event.fileName, rel: 'noopener' });
 }

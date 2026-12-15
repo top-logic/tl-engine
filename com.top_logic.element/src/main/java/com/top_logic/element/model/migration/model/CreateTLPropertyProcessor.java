@@ -69,27 +69,26 @@ public class CreateTLPropertyProcessor extends AbstractCreateTypePartProcessor<C
 	public boolean migrateTLModel(MigrationContext context, Log log, PooledConnection connection, Document tlModel) {
 		try {
 			_util = context.getSQLUtils();
-			internalDoMigration(log, connection, tlModel);
-			return true;
+			return internalDoMigration(log, connection, tlModel);
 		} catch (Exception ex) {
 			log.error("Creating part migration failed at " + getConfig().location(), ex);
 			return false;
 		}
 	}
 
-	private void internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
+	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
 		QualifiedPartName partName = getConfig().getName();
 
-		Type owner = _util.getTLTypeOrNull(connection, partName.getOwner());
+		Type owner = _util.getTLTypeOrWarn(log, connection, partName.getOwner(),
+			"Creating property '" + _util.qualifiedName(partName) + "'");
 		if (owner == null) {
-			log.info("Owner type for property does not exists: " + partName.getName(), Log.WARN);
-			return;
+			return false;
 		}
 
 		TypePart existing = _util.getTLTypePart(connection, owner, partName.getPartName());
 		if (existing != null) {
 			log.info("Property already exists: " + partName.getName(), Log.WARN);
-			return;
+			return false;
 		}
 
 		QualifiedTypeName targetType = (getConfig().getType());
@@ -97,7 +96,7 @@ public class CreateTLPropertyProcessor extends AbstractCreateTypePartProcessor<C
 		Type target = _util.getTLTypeOrNull(connection, targetType);
 		if (target == null) {
 			log.info("Type of property '" + partName.getName() + "' does not exist: " + targetType.getName(), Log.WARN);
-			return;
+			return false;
 		}
 
 		_util.createTLProperty(log, connection, partName,
@@ -110,6 +109,7 @@ public class CreateTLPropertyProcessor extends AbstractCreateTypePartProcessor<C
 				getConfig());
 		}
 		log.info("Created part " + _util.qualifiedName(partName));
+		return true;
 	}
 
 }

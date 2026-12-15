@@ -20,12 +20,16 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.component.I18NConstants;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -35,9 +39,11 @@ import com.top_logic.layout.view.command.StoreFormStateAction;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.WithTransactionAction;
 import com.top_logic.layout.view.element.FormElement;
+import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.util.Resources;
 
 /**
@@ -152,6 +158,29 @@ public class TestFormCommitMessage extends AbstractModelAccessTest {
 		checkStoreAlong(CUSTOM_FORM, FORM_MESSAGE, false);
 	}
 
+	/**
+	 * The rows of a table in the form are committed with the form, under the message of the form,
+	 * not the one of the table.
+	 */
+	public void testRowsStoredWithForm() throws Exception {
+		FormControl form = form("<" + FORM + " input='" + INPUT + "' " + WithCommitMessage.COMMIT_MESSAGE + "='"
+			+ FORM_MESSAGE.getKey() + "'>" + NO_LOCK
+			+ "<table inputs='" + INPUT + "' rows='$" + INPUT + ".get(`" + qualified(PROJECT) + "#" + TASKS + "`)'"
+			+ " types='" + qualified(TASK) + "' row-edit='ALL' " + WithCommitMessage.COMMIT_MESSAGE + "='"
+			+ TRANSACTION_MESSAGE.getKey() + "'><columns><column attribute='" + NAME + "'/></columns></table>"
+			+ "</" + FORM + ">", _project);
+		RowSetTableControl table = (RowSetTableControl) form.displayedChildren().iterator().next();
+		assertTrue(form.enterEditMode());
+		table.session().findRow(_task).tUpdateByName(NAME, CHANGED);
+		long before = lastRevision();
+
+		form.executeSave();
+
+		assertEquals(CHANGED, _task.tValueByName(NAME));
+		assertEquals("The changes are stored in one revision.", before + 1, lastRevision());
+		assertLastMessage(FORM_MESSAGE.fill(ORIGINAL));
+	}
+
 	private void checkStoreAlong(String formXml, ResKey1 message, boolean newHolder) throws Exception {
 		TLObject detail = newObject(OBJECT_FIELDS_MODULE + ":Detail", "detail");
 		TLObject holder = newObject(OBJECT_FIELDS_MODULE + ":Holder", "holder");
@@ -236,10 +265,13 @@ public class TestFormCommitMessage extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The test suite.
+	 * The test suite, starting the services building the fields and the columns of a table.
 	 */
 	public static Test suite() {
-		return suite(TestFormCommitMessage.class);
+		return suiteWith(TestFormCommitMessage.class, TypeIndex.Module.INSTANCE, ThemeFactory.Module.INSTANCE,
+			ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
+			ColumnProviderService.Module.INSTANCE, LabelProviderService.Module.INSTANCE,
+			SearchBuilder.Module.INSTANCE);
 	}
 
 }

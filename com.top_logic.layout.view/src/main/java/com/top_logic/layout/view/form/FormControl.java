@@ -51,6 +51,7 @@ import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.layout.view.command.ViewCommitMessage;
 import com.top_logic.util.Resources;
 
 /**
@@ -419,15 +420,6 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 */
 	public void setCommitMessage(WithCommitMessage commitMessage) {
 		_commitMessage = commitMessage;
-	}
-
-	/**
-	 * The message annotated to the transaction storing changes of the given object.
-	 */
-	private ResKey commitMessage(TLObject stored) {
-		return _commitMessage == null
-			? WithCommitMessage.defaultCommitMessage(null, stored)
-			: _commitMessage.buildCommitMessage(null, stored);
 	}
 
 	/**
@@ -1376,7 +1368,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			} else {
 				// Without unsaved changes, the transaction changes nothing and needs no observer.
 				boolean unsaved = overlay.isDirty() || hasParticipantChanges();
-				Transaction tx = base.tKnowledgeBase().beginTransaction(commitMessage(base));
+				Transaction tx = base.tKnowledgeBase().beginTransaction(ViewCommitMessage.forEdit(_commitMessage, base));
 				try {
 					// Storing transfers the values, which is no change the listeners react to.
 					_valueListenerDispatch.suspended(() -> {
@@ -1500,7 +1492,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			buffer.apply();
 			return;
 		}
-		Transaction tx = base.tKnowledgeBase().beginTransaction(commitMessage(base));
+		Transaction tx = base.tKnowledgeBase().beginTransaction(ViewCommitMessage.forEdit(_commitMessage, base));
 		try {
 			bufferSave().store(buffer);
 			tx.afterCommit(changes -> buffer.reset());

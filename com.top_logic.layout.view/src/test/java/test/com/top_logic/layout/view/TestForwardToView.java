@@ -49,6 +49,7 @@ import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.react.resource.ClientResources;
 import com.top_logic.layout.react.theme.UIThemeService;
 import com.top_logic.layout.react.window.WindowName;
+import com.top_logic.layout.servlet.CacheControlFilter;
 import com.top_logic.layout.view.ViewServlet;
 import com.top_logic.layout.view.login.PendingSessionAction;
 import com.top_logic.util.CachePolicy;
@@ -83,6 +84,11 @@ public class TestForwardToView extends BasicTestCase {
 	private static final String PLAIN_SERVLET = "/plain-forward";
 
 	private static final String TL_SERVLET = "/tl-forward";
+
+	private static final String OTHER_SERVLET = "/other";
+
+	/** The directive of the cache header that keeps the browser from storing a response. */
+	private static final String NO_STORE = "no-store";
 
 	/** A value of {@link #NR_PARAM} only the rendered view can contain. */
 	private static final String NR_VALUE = "nr-4711-forwarded";
@@ -122,6 +128,19 @@ public class TestForwardToView extends BasicTestCase {
 
 	}
 
+	/**
+	 * A {@link TopLogicServlet} answering its requests without a view.
+	 */
+	public static class OtherServlet extends TopLogicServlet {
+
+		@Override
+		protected void doGet(HttpServletRequest request, HttpServletResponse response)
+				throws ServletException, IOException {
+			response.setStatus(HttpServletResponse.SC_OK);
+		}
+
+	}
+
 	static void forward(HttpServletRequest request, HttpServletResponse response)
 			throws ServletException, IOException {
 		ViewServlet.forwardToView(request, response, VIEW, STATUS,
@@ -143,6 +162,7 @@ public class TestForwardToView extends BasicTestCase {
 		runner.registerServlet(VIEW_SERVLET, ViewServlet.class.getName());
 		runner.registerServlet(PLAIN_SERVLET, PlainForwardServlet.class.getName());
 		runner.registerServlet(TL_SERVLET, TLForwardServlet.class.getName());
+		runner.registerServlet(OTHER_SERVLET, OtherServlet.class.getName());
 		_client = runner.newClient();
 		// The pages are answered with an error status, and their content is what the test reads.
 		_client.setExceptionsThrownOnErrorStatus(false);
@@ -383,6 +403,43 @@ public class TestForwardToView extends BasicTestCase {
 	}
 
 	/**
+	 * A page requested from the {@link ViewServlet} itself and the bootstrap page preceding it are
+	 * not stored by the browser.
+	 */
+	public void testViewPagesAreNotStored() throws Exception {
+		// The session a page is displayed in.
+		request(PLAIN_SERVLET);
+
+		String url = HOST + ViewServlet.ROOT_PATH + VIEW + "?" + NR_PARAM + "=" + NR_VALUE;
+		WebResponse bootstrap = service(_client.newInvocation(new GetMethodWebRequest(url)));
+		assertEquals(HttpServletResponse.SC_OK, bootstrap.getResponseCode());
+		assertTrue("Without a window name, the bootstrap page is answered.",
+			bootstrap.getText().contains(BOOTSTRAP_MARKER));
+		assertNotStored(bootstrap);
+
+		WebResponse page = service(_client.newInvocation(new GetMethodWebRequest(
+			url + "&" + ViewServlet.WINDOW_PARAM + "=" + WindowName.create())));
+		assertEquals(HttpServletResponse.SC_OK, page.getResponseCode());
+		assertFalse("With a window name, the page itself is answered.",
+			page.getText().contains(BOOTSTRAP_MARKER));
+		assertTrue("The view is rendered: " + page.getText(), page.getText().contains(NR_VALUE));
+		assertNotStored(page);
+	}
+
+	/**
+	 * The responses of another {@link TopLogicServlet} keep the {@link CachePolicy} of the
+	 * application.
+	 */
+	public void testOtherServletKeepsCachePolicy() throws Exception {
+		// The session the TopLogicServlet requires.
+		request(PLAIN_SERVLET);
+
+		String cacheControl = request(OTHER_SERVLET).getHeaderField(CacheControlFilter.CACHE_CONTROL_HEADER);
+		assertFalse("Only the pages of the view application are excluded from storing: " + cacheControl,
+			cacheControl != null && cacheControl.contains(NO_STORE));
+	}
+
+	/**
 	 * Only an anonymous entry point can be forwarded to.
 	 */
 	public void testOnlyAnonymousEntryPoints() throws Exception {
@@ -408,6 +465,13 @@ public class TestForwardToView extends BasicTestCase {
 		assertFalse("The view is rendered without bootstrap page.", page.contains(BOOTSTRAP_MARKER));
 		assertTrue("The page keeps the URL of the servlet.", page.contains(ViewServlet.FIXED_URL_ATTR));
 		assertTrue("The parameter reaches the view's channel: " + page, page.contains(NR_VALUE));
+		assertNotStored(response);
+	}
+
+	private static void assertNotStored(WebResponse response) {
+		String cacheControl = response.getHeaderField(CacheControlFilter.CACHE_CONTROL_HEADER);
+		assertNotNull("The page has a cache policy.", cacheControl);
+		assertTrue("The browser must not store the page: " + cacheControl, cacheControl.contains(NO_STORE));
 	}
 
 	private WebResponse request(String servlet) throws Exception {

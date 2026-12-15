@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.contact;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import junit.framework.Test;
@@ -25,12 +26,14 @@ import com.top_logic.contact.business.AbstractContact;
 import com.top_logic.contact.business.ContactFactory;
 import com.top_logic.contact.business.PersonContact;
 import com.top_logic.gui.ThemeFactory;
+import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
@@ -58,6 +61,7 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
+import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -253,7 +257,7 @@ public class TestPeopleView extends BasicTestCase {
 
 	/**
 	 * "Remove login" deletes the account of the selected contact after a confirmation; the contact
-	 * remains, and can be deleted afterwards only.
+	 * remains, and can be deleted afterwards only. The history tells what was removed.
 	 */
 	public void testRemoveLogin() {
 		ThreadContext.withoutSecurityChecks(() -> {
@@ -263,15 +267,30 @@ public class TestPeopleView extends BasicTestCase {
 			assertSame(account, channel(SELECTED_ACCOUNT).get());
 			assertFalse("A contact with login is not deleted.", isExecutable(DELETE_CONTACT));
 
+			String accountLabel = MetaLabelProvider.INSTANCE.getLabel(account);
 			perform(REMOVE_LOGIN);
 			_dialogs.confirm();
 
+			assertLastMessage("Login removed: " + accountLabel);
 			assertFalse(account.tValid());
 			assertTrue(contact.tValid());
 			assertNull(contact.getPerson());
 			assertEquals(LOGIN, contact.tValueByName(ContactFactory.LOGIN_NAME));
 			assertTrue("The contact without login can be deleted.", isExecutable(DELETE_CONTACT));
+
+			String contactLabel = MetaLabelProvider.INSTANCE.getLabel(contact);
+			perform(DELETE_CONTACT);
+			_dialogs.confirm();
+
+			assertLastMessage("Contact deleted: " + contactLabel);
+			assertFalse(contact.tValid());
 		});
+	}
+
+	private static void assertLastMessage(String expected) {
+		HistoryManager history = kb().getHistoryManager();
+		assertEquals(expected, Resources.getInstance(Locale.ENGLISH)
+			.getString(history.getRevision(history.getLastRevision()).getLog()));
 	}
 
 	private PersonContact newContact(String name) {

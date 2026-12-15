@@ -93,6 +93,9 @@ public class SchemaExtraction {
 			
 			while (tables.next()) {
 				String tableName = tables.getString(TABLE_NAME);
+				if (sqlDialect.isSystemTable(tableName)) {
+					continue;
+				}
 				String comment = tables.getString(REMARKS);
 				
 				DBTable table = addTable(schema, tableName);

@@ -623,6 +623,29 @@ public final class ModelAccessPolicy {
 	}
 
 	/**
+	 * The concrete types offered for choosing the type of an object to create: the concrete ones
+	 * among the given type and its specializations.
+	 *
+	 * <p>
+	 * A type local to an object is offered only for a creation in that object.
+	 * </p>
+	 *
+	 * @param type
+	 *        The common type of the created objects.
+	 * @param container
+	 *        The object created in, {@code null} for none.
+	 */
+	public static Set<TLClass> concreteSpecializations(TLClass type, TLObject container) {
+		Set<TLClass> result = new LinkedHashSet<>();
+		for (TLClass candidate : TLModelUtil.getConcreteSpecializations(type)) {
+			if (TLModelUtil.isGlobal(candidate) || candidate.getScope() == container) {
+				result.add(candidate);
+			}
+		}
+		return result;
+	}
+
+	/**
 	 * Whether the current user can create objects of the given type at all, independent of the
 	 * context they are created in.
 	 *

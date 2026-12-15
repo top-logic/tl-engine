@@ -1,12 +1,12 @@
 ---
-description: Der Bereich A2A der Administration - die Agent-zu-Agent-Unterhaltungen der Anwendung in beiden Richtungen, mit ihren Aufgaben, Nachrichten und Tool-Aufrufen.
+description: Die Ansicht A2A im Bereich KI der Administration - die Agent-zu-Agent-Unterhaltungen der Anwendung in beiden Richtungen, mit ihren Aufgaben, Nachrichten und Tool-Aufrufen.
 order: 70
-translated-from: 7145d579685369bc90f8292c1ce4491121bbde43040d14665be58513c839ea70
+translated-from: 07ce2dc5457c75d15591ea4fd6425a292d4bae5a7aa27b7907d053618a9dbbb8
 ---
 
 # A2A
 
-Der Bereich *A2A* der [Administration](doc:admin) zeigt die Unterhaltungen, die die Agenten dieser Anwendung über das A2A-Protokoll mit Agenten anderer Anwendungen führen – die, die andere Anwendungen mit uns begonnen haben, und die, die unsere Agenten mit ihnen begonnen haben. Er ist nur zum Ansehen: Sie hören den Agenten zu, Sie reden nicht mit. So ordentlich organisiert war Lauschen selten.
+Die Ansicht *A2A* im Bereich *KI* der [Administration](doc:admin) zeigt die Unterhaltungen, die die Agenten dieser Anwendung über das A2A-Protokoll mit Agenten anderer Anwendungen führen – die, die andere Anwendungen mit uns begonnen haben, und die, die unsere Agenten mit ihnen begonnen haben. Sie ist nur zum Ansehen: Sie hören den Agenten zu, Sie reden nicht mit. So ordentlich organisiert war Lauschen selten.
 
 Drei Ebenen stehen nebeneinander: die Unterhaltungen, die Aufgaben der ausgewählten Unterhaltung und die Details der ausgewählten Aufgabe. Auf einem schmalen Bildschirm folgen sie aufeinander, mit einer Brotkrumen-Navigation zurück. Die Ansicht folgt den gespeicherten Daten, wenn sie sich ändern, sodass sich eine laufende Unterhaltung von selbst aktualisiert.
 

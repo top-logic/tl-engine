@@ -78,18 +78,6 @@
 				visibility="excluded"
 			/>
 		</columns>
-		<configurationProviders>
-			<configurationProvider class="com.top_logic.model.search.providers.ComputedColumnProviderByExpression"
-				columnId="tokenCount"
-				columnLabel="admin.ai.agentActivity.turns.tokenCount"
-				columnType="tl.core:Long"
-			>
-				<accessor><![CDATA[
-					t -> ifElse(isEmpty($t.get(`tl.ai.execution:Turn#inputTokens`)), 0, $t.get(`tl.ai.execution:Turn#inputTokens`))
-						+ ifElse(isEmpty($t.get(`tl.ai.execution:Turn#outputTokens`)), 0, $t.get(`tl.ai.execution:Turn#outputTokens`))
-				]]></accessor>
-			</configurationProvider>
-		</configurationProviders>
 	</table>
 	<buttons>
 		<button id="exportExcel"

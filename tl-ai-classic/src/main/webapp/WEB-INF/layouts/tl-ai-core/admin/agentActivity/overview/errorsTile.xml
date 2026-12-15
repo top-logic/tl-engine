@@ -25,37 +25,15 @@
 		<preview class="com.top_logic.model.search.tiles.ModelBasedTilePreview"
 			model="model(aiOverviewPeriod)"
 		>
-			<label><![CDATA[
-					model -> {
-						period = ifElse(isEmpty($model),
-							new(`tl.ai.monitor:Period`, transient: true)
-								..set(`tl.ai.monitor:Period#preset`, 30),
-							$model);
-						#('Failures ({0})'@en, 'Fehler ({0})'@de)
-							.fill($period.get(`tl.ai.monitor:Period#label`)).localize();
-					}
-			]]></label>
+			<label>period -&gt; #('Failures ({0})'@en, 'Fehler ({0})'@de).fill(aiActivityPeriodLabel($period)).localize()</label>
 			<description><![CDATA[
-					model -> {
-						period = ifElse(isEmpty($model),
-							new(`tl.ai.monitor:Period`, transient: true)
-								..set(`tl.ai.monitor:Period#preset`, 30),
-							$model);
-						executions = all(`tl.ai.execution:AgentExecution`);
-						startedAt = e -> $e.get(`tl.ai.execution:AgentExecution#startedAt`);
-						start = $period.get(`tl.ai.monitor:Period#windowStart`);
-						end = $period.get(`tl.ai.monitor:Period#windowEnd`);
-						// A bound that is empty is dropped rather than tested. A period is normally a closed day
-						// range with both ends filled - even "Alle", which reads them off the data - but one that
-						// was never filled has no edges, and then it selects everything.
-						recent = $executions.filter(e -> (isEmpty($start) || $startedAt($e) >= $start)
-							&& (isEmpty($end) || $startedAt($e) < $end));
-						failed = $recent.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#ERROR`).size();
+					period -> {
+						figures = aiActivityPeriodFigures($period);
 						{{{
 							<div class="aiKpi">
-								<div class="aiKpiValue">{numberFormat('#,##0').format($failed)}</div>
+								<div class="aiKpiValue">{numberFormat('#,##0').format($figures['failures'])}</div>
 								<div class="aiKpiNote">
-									{#('of {0} runs'@en, 'von {0} Läufen'@de).fill($recent.size())}
+									{#('of {0} runs'@en, 'von {0} Läufen'@de).fill($figures['runs'])}
 								</div>
 							</div>
 						}}};
@@ -71,24 +49,7 @@
 			titleKey="admin.ai.agentActivity.overview.errors.title"
 		>
 			<modelBuilder class="com.top_logic.model.search.providers.ListModelByExpression">
-				<elements><![CDATA[
-					model -> {
-						period = ifElse(isEmpty($model),
-							new(`tl.ai.monitor:Period`, transient: true)
-								..set(`tl.ai.monitor:Period#preset`, 30),
-							$model);
-						executions = all(`tl.ai.execution:AgentExecution`);
-						startedAt = e -> $e.get(`tl.ai.execution:AgentExecution#startedAt`);
-						start = $period.get(`tl.ai.monitor:Period#windowStart`);
-						end = $period.get(`tl.ai.monitor:Period#windowEnd`);
-						// A bound that is empty is dropped rather than tested. A period is normally a closed day
-						// range with both ends filled - even "Alle", which reads them off the data - but one that
-						// was never filled has no edges, and then it selects everything.
-						recent = $executions.filter(e -> (isEmpty($start) || $startedAt($e) >= $start)
-							&& (isEmpty($end) || $startedAt($e) < $end));
-						$recent.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#ERROR`);
-					}
-				]]></elements>
+				<elements>period -&gt; aiActivityFailedRuns($period)</elements>
 				<supportsElement>element -&gt; $element.instanceOf(`tl.ai.execution:AgentExecution`)</supportsElement>
 			</modelBuilder>
 			<table

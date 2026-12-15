@@ -52,7 +52,7 @@ public class TestChatSelectionConfig extends TestCase {
 
 	private static Selection parse(String selectionTag) throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'>"
+			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "' input='chatSession'>"
 			+ selectionTag
 			+ "</chat-conversation>";
 		ChatConversationElement.Config config = (ChatConversationElement.Config) TypedConfiguration

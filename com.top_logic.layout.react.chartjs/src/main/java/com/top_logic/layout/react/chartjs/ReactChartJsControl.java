@@ -21,6 +21,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.model.search.expr.ReadDenied;
+import com.top_logic.util.TLContext;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -42,6 +43,9 @@ public class ReactChartJsControl extends ReactControl {
 	private static final String INTERACTIONS = "interactions";
 
 	private static final String ZOOM_ENABLED = "zoomEnabled";
+
+	/** State key for the locale of the user (language tag) the numbers of the chart are formatted with. */
+	private static final String LOCALE = "locale";
 
 	private static final String ERROR = "error";
 
@@ -113,6 +117,7 @@ public class ReactChartJsControl extends ReactControl {
 		_noDataMessage = noDataMessage;
 
 		putState(ZOOM_ENABLED, zoomEnabled);
+		putState(LOCALE, TLContext.getLocale().toLanguageTag());
 		setCssClass(cssClass);
 
 		evaluateAndSetChartData(initialInputValues);

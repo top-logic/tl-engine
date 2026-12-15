@@ -42,6 +42,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.thread.ExecutorShutdown;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObject;
@@ -53,7 +54,6 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
-import com.top_logic.ai.core.execution.WriterShutdown;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.util.model.ModelService;
@@ -271,7 +271,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	protected void shutDown() {
 		if (_worker != null) {
 			flush(pendingHandles());
-			WriterShutdown.stop(_worker, "page archive");
+			ExecutorShutdown.stop(_worker, "page archive");
 			_worker = null;
 		}
 		super.shutDown();

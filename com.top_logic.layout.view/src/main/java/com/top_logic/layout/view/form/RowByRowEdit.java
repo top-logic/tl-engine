@@ -18,6 +18,7 @@ import com.top_logic.base.locking.token.TokenService;
 import com.top_logic.basic.StringServices;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonTone;
@@ -152,6 +153,9 @@ public class RowByRowEdit implements StateHandler {
 
 	private DirtyChannel _dirtyChannel;
 
+	/** See {@link #setCommitMessage(WithCommitMessage)}. */
+	private WithCommitMessage _commitMessage;
+
 	private final SimpleCommandModel _saveCommand;
 
 	private final SimpleCommandModel _discardCommand;
@@ -193,6 +197,19 @@ public class RowByRowEdit implements StateHandler {
 	 */
 	public void setDirtyChannel(DirtyChannel dirtyChannel) {
 		_dirtyChannel = dirtyChannel;
+	}
+
+	/**
+	 * Sets the message annotated to the change when a row is {@link #saveEditedRow() saved}.
+	 *
+	 * @param commitMessage
+	 *        The configuration of the message, {@code null} for the default message naming the
+	 *        saved row.
+	 *
+	 * @see RowSetEditSession#saveRow(TLObject, WithCommitMessage)
+	 */
+	public void setCommitMessage(WithCommitMessage commitMessage) {
+		_commitMessage = commitMessage;
 	}
 
 	/**
@@ -372,7 +389,7 @@ public class RowByRowEdit implements StateHandler {
 	 *         If the row has errors, or the user may not write its changes. The row keeps its
 	 *         changes and its lock.
 	 *
-	 * @see RowSetEditSession#saveRow(TLObject)
+	 * @see RowSetEditSession#saveRow(TLObject, WithCommitMessage)
 	 */
 	public void saveEditedRow() {
 		TLObject row = _editedRow;
@@ -383,7 +400,7 @@ public class RowByRowEdit implements StateHandler {
 		if (stored != null) {
 			renewLock(stored);
 		}
-		_display.session().saveRow(row);
+		_display.session().saveRow(row, _commitMessage);
 		_editedRow = null;
 		_focus = null;
 		_lockHandler.releaseLock();

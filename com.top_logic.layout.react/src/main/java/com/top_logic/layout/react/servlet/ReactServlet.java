@@ -698,8 +698,13 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 		if ("windowBlocked".equals(commandName)) {
-			// Popup was blocked by the browser. Could enqueue a snackbar event.
-			// For now, just acknowledge.
+			// The browser refused to open the window. Whoever opened it learns so, and the window,
+			// which never displayed anything, is torn down like a closed one.
+			String blockedWindowId = arguments != null ? (String) arguments.get("windowId") : null;
+			ReactWindowRegistry registry = ReactWindowRegistry.forSession(request.getSession());
+			try (Interaction interaction = registry.beginInteraction()) {
+				registry.windowBlocked(blockedWindowId);
+			}
 			sendSuccess(response);
 			return;
 		}

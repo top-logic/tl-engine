@@ -37,7 +37,7 @@ public class TestChatPromptsConfig extends TestCase {
 	 */
 	public void testTheDocumentedShapeParses() throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'>"
+			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "' input='chatSession'>"
 			+ "<prompts>"
 			+ "<inputs><input channel='paneObject'/></inputs>"
 			+ "<prompt icon='css:bi bi-receipt'>"
@@ -101,7 +101,7 @@ public class TestChatPromptsConfig extends TestCase {
 
 	private static Prompts parsePrompts(String attributes) throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'>"
+			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "' input='chatSession'>"
 			+ "<prompts" + attributes + ">"
 			+ "<prompt><label><en>Ask</en><de>Fragen</de></label><value>\"Ask this.\"</value></prompt>"
 			+ "</prompts>"

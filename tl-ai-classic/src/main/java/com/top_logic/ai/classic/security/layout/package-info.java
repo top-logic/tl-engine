@@ -25,7 +25,8 @@
  * </ul>
  *
  * <p>
- * Nothing here decides who may do what. The decisions come from
+ * Nothing here decides who may do what. The rows and sentences of the catalog and of the effective
+ * permissions come from {@link com.top_logic.ai.core.security.report}, the decisions from
  * {@link com.top_logic.ai.core.security.EffectiveToolAccess}, which is the read-only twin of the
  * enforcement path; what the editor writes is the same configuration file the engine's service editor
  * writes, which remains the raw view of the same policy. The catalog and the editor report the

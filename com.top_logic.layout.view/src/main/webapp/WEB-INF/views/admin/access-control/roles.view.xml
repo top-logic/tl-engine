@@ -91,6 +91,10 @@
 					input="selectedRole"
 					with-inset="true"
 				>
+					<commitMessage>
+						<en>Role changed: {0}</en>
+						<de>Rolle geändert: {0}</de>
+					</commitMessage>
 					<field attribute="name"/>
 					<field attribute="isSystem"/>
 					<field attribute="description"/>

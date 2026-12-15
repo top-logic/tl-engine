@@ -68,6 +68,7 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.react.window.WindowName;
 import com.top_logic.layout.react.window.WindowOptions;
+import com.top_logic.layout.servlet.CacheControl;
 import com.top_logic.layout.view.login.PendingSessionAction;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.Resources;
@@ -179,6 +180,12 @@ public class ViewServlet extends TopLogicServlet {
 	 * @see ReactWindowRegistry#issuePageLoad(String)
 	 */
 	private static final String PAGE_LOAD_ATTRIBUTE = "data-page-load";
+
+	/**
+	 * Attribute of the body of a page that goes away with the page that opened it, see
+	 * {@link WindowOptions#isCloseWithOpener()}.
+	 */
+	private static final String CLOSE_WITH_OPENER_ATTR = "data-close-with-opener";
 
 	/**
 	 * Attribute of the page body naming the {@link ViewConfig#getBusyDelay() delay} in milliseconds
@@ -318,6 +325,21 @@ public class ViewServlet extends TopLogicServlet {
 	protected boolean isCookieCheckRequired(HttpServletRequest request) {
 		// A forwarded request is answered with the page itself: the check's redirect would replace it.
 		return forwardedView(request) == null && super.isCookieCheckRequired(request);
+	}
+
+	/**
+	 * Keeps the browser from storing the page.
+	 *
+	 * <p>
+	 * A page belongs to a window that the server discards after the browser has left the page.
+	 * Returning through the browser history must therefore request the page anew instead of showing
+	 * a stored document, whose commands would address a window that is gone.
+	 * </p>
+	 */
+	@Override
+	protected void setCachePolicy(HttpServletResponse response) {
+		super.setCachePolicy(response);
+		CacheControl.setNoCache(response);
 	}
 
 	@Override
@@ -708,6 +730,15 @@ public class ViewServlet extends TopLogicServlet {
 	 * Derives a context whose {@link ReactContext#getErrorSink()} routes to the window snackbar, so
 	 * command errors and action feedback are user-visible in every view window.
 	 */
+	/**
+	 * Whether the window of the given context goes away with the window that opened it.
+	 */
+	private static boolean closesWithOpener(ReactContext context) {
+		ReactWindowRegistry registry = context.getWindowRegistry();
+		WindowEntry window = registry == null ? null : registry.getWindow(context.getWindowName());
+		return window != null && window.getOptions().isCloseWithOpener();
+	}
+
 	private static ReactContext withWindowErrorSink(ReactContext context, ReactSnackbarControl snackbar) {
 		ErrorSink errorSink = snackbar.asErrorSink();
 		return new ForwardingReactContext(context) {
@@ -1549,6 +1580,9 @@ public class ViewServlet extends TopLogicServlet {
 		writeBusyDelay(out, ApplicationConfig.getInstance().getConfig(ViewConfig.class));
 		if (forwardedView(request) != null) {
 			out.writeAttribute(FIXED_URL_ATTR, true);
+		}
+		if (closesWithOpener(context)) {
+			out.writeAttribute(CLOSE_WITH_OPENER_ATTR, true);
 		}
 		out.endBeginTag();
 

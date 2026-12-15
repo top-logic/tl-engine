@@ -88,7 +88,7 @@ public class TestChatWorkingIndicator extends TestCase {
 
 	private static ChatConversationElement.Config parse(String attributes) throws Exception {
 		String xml = "<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
-			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
+			+ " config:interface='" + ChatConversationElement.Config.class.getName() + "' input='chatSession'"
 			+ attributes + "/>";
 		return (ChatConversationElement.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));
 	}

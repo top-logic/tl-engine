@@ -32,7 +32,7 @@ Vom Server über `useTLState()`, gemeinsam aus `ReactFormFieldControl`:
 | `hidden` | boolean | Das Control ist auf dem Client verborgen: es bleibt im DOM, aber nicht zu sehen (wie `visible` in `form.contract.md`) — die Brücke blendet seinen Einhängepunkt aus, das Control bleibt montiert und behält seinen Zustand. |
 | `submitOnEnter` | boolean, optional | Enter im Feld sendet `submit`. |
 | `commitOnBlur` | boolean, optional | Verlässt der Fokus das Feld, sendet es `commit`. |
-| `sendValueOnBlur` | boolean, optional | Der getippte Wert wird bis zum Verlassen des Feldes zurückgehalten, statt schon beim Tippen gesendet zu werden. |
+| `sendValueOnBlur` | boolean, optional | Der getippte Wert wird bis zum Verlassen des Feldes oder bis Enter im einzeiligen Feld zurückgehalten, statt schon beim Tippen gesendet zu werden. |
 
 Zusätze je Control:
 
@@ -50,7 +50,7 @@ Zusätze je Control:
 
 | Auslöser | Aktion |
 |---|---|
-| Eingabe | `sendCommand('valueChanged', { value })`, entprellt um `debounceMs`; bei `sendValueOnBlur: true` erst beim Verlassen des Feldes. |
+| Eingabe | `sendCommand('valueChanged', { value })`, entprellt um `debounceMs`; bei `sendValueOnBlur: true` erst beim Verlassen des Feldes oder mit Enter im einzeiligen Feld. |
 | Verlassen des Feldes (Blur) | `sendCommand('commit')`, wenn `commitOnBlur: true`. |
 | Enter | `sendCommand('submit')`, wenn `submitOnEnter: true`. |
 

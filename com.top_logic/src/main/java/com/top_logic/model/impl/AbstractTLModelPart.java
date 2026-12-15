@@ -11,9 +11,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import com.top_logic.basic.Protocol;
+import com.top_logic.model.ModelKind;
+import com.top_logic.model.StorageDetail;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLNamedPart;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TransientObject;
@@ -49,9 +52,36 @@ public abstract class AbstractTLModelPart extends TransientObject implements TLM
 				return getModel();
 			case ANNOTATIONS_ATTR:
 				return getAnnotations();
+			case T_TYPE_ATTR:
+				return tType();
 			default:
-				return super.tValue(part);
+				return unansweredValue(part);
 		}
+	}
+
+	/**
+	 * The value of an attribute that no implementation answers by a getter.
+	 *
+	 * <p>
+	 * A derived attribute is computed by its storage implementation, as for a transient object of
+	 * the application (see {@link TransientTLObjectImpl}). A backwards reference finds no referers,
+	 * since a transient model part knows none (see {@link #tReferers(TLReference)}). Any other
+	 * attribute has no value in a transient model part and reads as its empty value, e.g. an empty
+	 * list for a multiple attribute.
+	 * </p>
+	 */
+	private Object unansweredValue(TLStructuredTypePart part) {
+		if (part.isDerived() && !isBackwardsReference(part)) {
+			StorageDetail storage = part.getStorageImplementation();
+			if (storage != null) {
+				return storage.getAttributeValue(this, part);
+			}
+		}
+		return TLModelUtil.getEmptyValue(part);
+	}
+
+	private static boolean isBackwardsReference(TLStructuredTypePart part) {
+		return part.getModelKind() == ModelKind.REFERENCE && ((TLReference) part).isBackwards();
 	}
 
 	@Override

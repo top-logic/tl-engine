@@ -7,6 +7,7 @@ package com.top_logic.ai.a2a.server;
 
 import static junit.framework.Assert.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +27,7 @@ import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -39,9 +41,9 @@ import com.top_logic.util.model.ModelService;
  * side.
  *
  * <p>
- * No language model is involved: a run is refused before its first request, because no agent
- * service runs. What the backend records before that point - the session, the context, the task -
- * is there all the same.
+ * With the services of {@link #suite(Class, BasicRuntimeModule...)} alone, no language model is
+ * involved: a run is refused before its first request, because no agent service runs. What the
+ * backend records before that point - the session, the context, the task - is there all the same.
  * </p>
  */
 final class ServedRuns {
@@ -73,31 +75,48 @@ final class ServedRuns {
 	 */
 	static Run runTask(Person caller, String contextId, String taskId, TLObject found) throws Exception {
 		AgentRunBackend backend = new AgentRunBackend(service(found));
-		A2ATask task = new A2ATask(taskId, contextId, AGENT, caller.getName());
+		A2ATask task;
 		try {
-			backend.start(task,
-				A2AJson.textMessage(A2AJson.ROLE_USER, contextId, task.id(), "Which tickets are still open here?"),
-				Map.of());
-			long end = System.currentTimeMillis() + TIMEOUT_MILLIS;
-			while (!task.state().isTerminal()) {
-				assertTrue("The run did not end in time.", System.currentTimeMillis() < end);
-				Thread.sleep(50);
-			}
+			task = runTask(backend, caller, contextId, taskId);
 		} finally {
-			backend.shutDown();
+			stop(backend);
 		}
+		return new Run(task, backend);
+	}
+
+	/** Runs one task on a backend that goes on running, until the run ends. */
+	static A2ATask runTask(AgentRunBackend backend, Person caller, String contextId, String taskId) throws Exception {
+		A2ATask task = new A2ATask(taskId, contextId, AGENT, caller.getName());
+		backend.start(task,
+			A2AJson.textMessage(A2AJson.ROLE_USER, contextId, task.id(), "Which tickets are still open here?"),
+			Map.of());
+		long end = System.currentTimeMillis() + TIMEOUT_MILLIS;
+		while (!task.state().isTerminal()) {
+			assertTrue("The run did not end in time.", System.currentTimeMillis() < end);
+			Thread.sleep(50);
+		}
+		return task;
+	}
+
+	/** Stops the backend, as the application does when it ends, and waits for what it records. */
+	static void stop(AgentRunBackend backend) throws InterruptedException {
+		backend.shutDown();
 		assertTrue("The run did not end in time.", backend.awaitTermination(TIMEOUT_MILLIS));
 		HistoryUtils.updateSessionRevision();
-		return new Run(task, backend);
 	}
 
 	/** The service the backend serves: one exposed agent, and a resolver that finds the given object. */
 	static A2AService service(TLObject found) throws Exception {
+		return service(found, "TL_ModelExplorer");
+	}
+
+	/** {@link #service(TLObject)} that exposes the agent with the given name. */
+	static A2AService service(TLObject found, String agent) throws Exception {
 		A2AService.Config<?> config = (A2AService.Config<?>) TypedConfiguration.parse(CharacterContents.newContent(
 			"<service xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 				+ " config:interface='" + A2AService.Config.class.getName() + "'"
 				+ " class='" + A2AService.class.getName() + "' app='alpha-app'>"
-				+ "<agents><agent path='" + AGENT + "' agent='TL_ModelExplorer'/></agents>"
+				+ "<agents><agent path='" + AGENT + "' agent='" + agent + "'/></agents>"
 				+ "</service>"));
 		return new A2AService(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config) {
 			@Override
@@ -123,15 +142,19 @@ final class ServedRuns {
 	/**
 	 * The services of the conversations and of their access policy, and the tool access the context
 	 * of a run is built with.
+	 *
+	 * @param further
+	 *        The services the test needs besides these.
 	 */
-	static Test suite(Class<?> testClass) {
-		return PersonManagerSetup.createPersonManagerSetup(
-			ServiceTestSetup.createSetup(
-				new TestSuite(testClass),
-				ModelService.Module.INSTANCE,
-				AccessManager.Module.INSTANCE,
-				SecurityConfigurationService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE,
-				AiToolAccessService.Module.INSTANCE));
+	static Test suite(Class<?> testClass, BasicRuntimeModule<?>... further) {
+		List<BasicRuntimeModule<?>> modules = new ArrayList<>(List.of(
+			ModelService.Module.INSTANCE,
+			AccessManager.Module.INSTANCE,
+			SecurityConfigurationService.Module.INSTANCE,
+			AgentExecutionStore.Module.INSTANCE,
+			AiToolAccessService.Module.INSTANCE));
+		modules.addAll(List.of(further));
+		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(new TestSuite(testClass),
+			modules.toArray(new BasicRuntimeModule<?>[0])));
 	}
 }

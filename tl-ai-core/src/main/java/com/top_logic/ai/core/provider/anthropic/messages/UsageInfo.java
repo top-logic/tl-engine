@@ -21,6 +21,9 @@ public class UsageInfo extends de.haumacher.msgbuf.data.AbstractDataObject imple
 	/** @see #getOutputTokens() */
 	public static final String OUTPUT_TOKENS__PROP = "output_tokens";
 
+	/** @see #getOutputTokensDetails() */
+	public static final String OUTPUT_TOKENS_DETAILS__PROP = "output_tokens_details";
+
 	/** @see #getCacheReadInputTokens() */
 	public static final String CACHE_READ_INPUT_TOKENS__PROP = "cache_read_input_tokens";
 
@@ -30,6 +33,8 @@ public class UsageInfo extends de.haumacher.msgbuf.data.AbstractDataObject imple
 	private int _inputTokens = 0;
 
 	private int _outputTokens = 0;
+
+	private Object _outputTokensDetails = null;
 
 	private int _cacheReadInputTokens = 0;
 
@@ -85,6 +90,38 @@ public class UsageInfo extends de.haumacher.msgbuf.data.AbstractDataObject imple
 	}
 
 	/**
+	 * Breakdown of {@link #getOutputTokens()} by category, an object with the count {@code thinking_tokens}.
+	 *
+	 * <p>
+	 * A stream reports it on the final {@code message_delta} event only. An untyped value, because the
+	 * API may state {@code null} for it.
+	 * </p>
+	 */
+	public final Object getOutputTokensDetails() {
+		return _outputTokensDetails;
+	}
+
+	/**
+	 * @see #getOutputTokensDetails()
+	 */
+	public com.top_logic.ai.core.provider.anthropic.messages.UsageInfo setOutputTokensDetails(Object value) {
+		internalSetOutputTokensDetails(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getOutputTokensDetails()} without chain call utility. */
+	protected final void internalSetOutputTokensDetails(Object value) {
+		_outputTokensDetails = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getOutputTokensDetails()} has a value.
+	 */
+	public final boolean hasOutputTokensDetails() {
+		return _outputTokensDetails != null;
+	}
+
+	/**
 	 * Number of input tokens read from cache.
 	 */
 	public final int getCacheReadInputTokens() {
@@ -134,6 +171,7 @@ public class UsageInfo extends de.haumacher.msgbuf.data.AbstractDataObject imple
 		java.util.List<String> local = java.util.Arrays.asList(
 			INPUT_TOKENS__PROP, 
 			OUTPUT_TOKENS__PROP, 
+			OUTPUT_TOKENS_DETAILS__PROP, 
 			CACHE_READ_INPUT_TOKENS__PROP, 
 			CACHE_CREATION_INPUT_TOKENS__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
@@ -162,6 +200,7 @@ public class UsageInfo extends de.haumacher.msgbuf.data.AbstractDataObject imple
 		switch (field) {
 			case INPUT_TOKENS__PROP: return getInputTokens();
 			case OUTPUT_TOKENS__PROP: return getOutputTokens();
+			case OUTPUT_TOKENS_DETAILS__PROP: return getOutputTokensDetails();
 			case CACHE_READ_INPUT_TOKENS__PROP: return getCacheReadInputTokens();
 			case CACHE_CREATION_INPUT_TOKENS__PROP: return getCacheCreationInputTokens();
 			default: return null;
@@ -173,6 +212,7 @@ public class UsageInfo extends de.haumacher.msgbuf.data.AbstractDataObject imple
 		switch (field) {
 			case INPUT_TOKENS__PROP: internalSetInputTokens((int) value); break;
 			case OUTPUT_TOKENS__PROP: internalSetOutputTokens((int) value); break;
+			case OUTPUT_TOKENS_DETAILS__PROP: internalSetOutputTokensDetails((Object) value); break;
 			case CACHE_READ_INPUT_TOKENS__PROP: internalSetCacheReadInputTokens((int) value); break;
 			case CACHE_CREATION_INPUT_TOKENS__PROP: internalSetCacheCreationInputTokens((int) value); break;
 		}
@@ -197,6 +237,10 @@ public class UsageInfo extends de.haumacher.msgbuf.data.AbstractDataObject imple
 		out.value(getInputTokens());
 		out.name(OUTPUT_TOKENS__PROP);
 		out.value(getOutputTokens());
+		if (hasOutputTokensDetails()) {
+			out.name(OUTPUT_TOKENS_DETAILS__PROP);
+			de.haumacher.msgbuf.json.JsonUtil.writeJsonValue(out, getOutputTokensDetails());
+		}
 		out.name(CACHE_READ_INPUT_TOKENS__PROP);
 		out.value(getCacheReadInputTokens());
 		out.name(CACHE_CREATION_INPUT_TOKENS__PROP);
@@ -208,6 +252,7 @@ public class UsageInfo extends de.haumacher.msgbuf.data.AbstractDataObject imple
 		switch (field) {
 			case INPUT_TOKENS__PROP: setInputTokens(in.nextInt()); break;
 			case OUTPUT_TOKENS__PROP: setOutputTokens(in.nextInt()); break;
+			case OUTPUT_TOKENS_DETAILS__PROP: setOutputTokensDetails(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
 			case CACHE_READ_INPUT_TOKENS__PROP: setCacheReadInputTokens(in.nextInt()); break;
 			case CACHE_CREATION_INPUT_TOKENS__PROP: setCacheCreationInputTokens(in.nextInt()); break;
 			default: super.readField(in, field);

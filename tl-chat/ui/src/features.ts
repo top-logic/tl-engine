@@ -9,9 +9,14 @@ export interface AttachmentPolicy {
   accept: string
   /**
    * The allowed types: MIME types (`text/csv`), MIME patterns (`text/*`) and file patterns
-   * (`*.zip`). Empty, or holding `*\/*` or `*.*`, when every type is allowed.
+   * (`*.zip`). Empty, or holding `*\/*`, `*.*` or `*`, when every type is allowed.
    */
   types: string[]
+  /**
+   * The names of the `types` in the user's language, for the hint and the refusal of a file; empty
+   * when every type is allowed.
+   */
+  typeNames: string[]
   /** How many files one message may carry; 0 when it may carry none. */
   maxFiles: number
   /** The largest file in bytes; 0 for no limit. */
@@ -98,11 +103,16 @@ export function readAttachmentPolicy(raw: unknown): AttachmentPolicy | null {
   const value = raw as Record<string, unknown>
   return {
     accept: typeof value.accept === 'string' ? value.accept : '',
-    types: Array.isArray(value.types) ? value.types.map((type) => String(type)) : [],
+    types: strings(value.types),
+    typeNames: strings(value.typeNames),
     maxFiles: count(value.maxFiles),
     maxFileSize: count(value.maxFileSize),
     maxMessageSize: count(value.maxMessageSize),
   }
+}
+
+function strings(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.map((entry) => String(entry)) : []
 }
 
 function count(raw: unknown): number {

@@ -69,7 +69,7 @@ public class TestExternalRunHistory extends BasicTestCase {
 		assertEquals("Morgen auch.", ((Part.TextPart) parts.get(1)).text());
 
 		Conversation conversation = new Conversation();
-		ConversationLogReplay.rebuildMemory(ConversationLogSerializer.fromJson(json), conversation);
+		ConversationLogReplay.appendHistory(ConversationLogSerializer.fromJson(json), conversation);
 		List<Message> messages = conversation.messages();
 		assertEquals("Messages: " + messages, 2, messages.stream().filter(UserMessage.class::isInstance).count());
 	}

@@ -46,6 +46,8 @@ export { FieldExplanation, explanationTooltip, EXPLANATION_ICON } from './bridge
 export type { FieldExplanationProps } from './bridge/field-explanation';
 export { CompactFieldMessages } from './bridge/field-messages';
 export type { CompactFieldMessagesProps, FieldMessage } from './bridge/field-messages';
+export { useDiscardInput } from './bridge/discard-input';
+export type { DiscardInputOptions } from './bridge/discard-input';
 export { FormLayoutContext, useFormLayout } from './bridge/form-layout';
 export type { FormLayout } from './bridge/form-layout';
 export { useTabList } from './bridge/tab-list';

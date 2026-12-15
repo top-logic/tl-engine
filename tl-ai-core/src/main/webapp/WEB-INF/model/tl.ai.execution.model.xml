@@ -209,6 +209,20 @@
 						ordered="true"
 						type="tl.ai.execution:GeneratedDocument"
 					/>
+					<!--
+						The system prompt every run of this conversation sends, composed with its first
+						run, and the values it was composed from: a ConversationPromptDto as JSON. It
+						holds the name, the preferences and the memories of the account it was composed
+						for, so no role may read it, see tl-ai-core.chatSecurity.config.xml.
+					-->
+					<property name="conversationPrompt"
+						type="tl.core:Text"
+					>
+						<annotations>
+							<fulltext-relevant value="false"/>
+							<visibility value="hidden"/>
+						</annotations>
+					</property>
 					<!-- How many runs the session has, sub-agents included. -->
 					<property name="runCount"
 						type="tl.core:Integer"
@@ -597,6 +611,9 @@
 												}}};
 											};
 
+											// A model may keep its thinking to itself; such a part has no text, so there is nothing to show.
+											shown = parts -> $parts.filter(p -> isEmpty($p['thinkingData']) || !isEmpty($p['thinkingData']['text']));
+
 											// A sub-agent's own parts. A delegation nested inside one of them is
 											// only announced by its header line: rendering it in full would need a
 											// self-referencing function, and a TL-Script closure captures its
@@ -606,7 +623,7 @@
 											}}};
 
 											part = p -> {
-												children = ifElse(isEmpty($p['delegationData']), list(), $p['delegationData']['childParts']);
+												children = ifElse(isEmpty($p['delegationData']), list(), $shown($p['delegationData']['childParts']));
 												{{{
 													<div class="aiTrPart">
 														{$body($p)}
@@ -652,7 +669,7 @@
 														}}} }
 														{ isEmpty($t) ? "" : {{{
 															{foreach($t['userParts'], p -> {{{ <div class="aiTrUser">{$part($p)}</div> }}})}
-															{foreach($t['assistantParts'], p -> $part($p))}
+															{foreach($shown($t['assistantParts']), p -> $part($p))}
 														}}} }
 													</details>
 												}}};

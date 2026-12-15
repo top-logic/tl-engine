@@ -819,6 +819,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setTooltipText("Tooltip");
 		control.setHidden(false);
 		control.requestFocus();
+		control.setInputDiscardable(true);
 		control.setCssClass("css");
 		control.setResetAction(() -> {
 			// Nothing to reset.

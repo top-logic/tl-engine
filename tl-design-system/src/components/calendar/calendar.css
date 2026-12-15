@@ -288,15 +288,25 @@
   pointer-events: auto;
 }
 
-/* Im Zeitraster bricht der Titel um, solange der Termin hoch genug ist; was darunter nicht mehr passt, schneidet der
-   Termin ab. Die Uhrzeit bleibt eine Zeile und schrumpft nie: Platz gibt nur der Titel her. */
+/* Im Zeitraster steht zuerst, worum es geht, darunter die Uhrzeit mit einem Uhr-Icon (wie macOS); die Zeit zeigt das
+   Raster ohnehin. Der Titel bricht um, solange der Termin hoch genug ist. Die Uhrzeit bleibt eine Zeile und schrumpft nie:
+   Platz gibt nur der Titel her. */
 .tl-calendar__column .tl-calendar__event-time {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--tl-space-2xs);
 }
+
+/* Der Titel endet auf einer ganzen Zeile mit „…“ (U94): TLCalendar setzt -webkit-line-clamp aus der Höhe des Termins, nach den
+   Zeilen, die über der Uhrzeit hineinpassen; ohne Messung bleibt er ungekürzt wie zuvor. */
 
 /* Umbrochen wird an Wortgrenzen; ein Wort, das breiter ist als der Termin, wird nach Silben getrennt (Sprache aus
    lang) und erst, wo das nicht reicht, hart gebrochen — nie „Quartalsplanun/g“. */
 .tl-calendar__column .tl-calendar__event-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   white-space: normal;
   overflow-wrap: break-word;
   hyphens: auto;
@@ -305,7 +315,13 @@
 /* Ein schmaler Termin (narrow: schmaler als ein Zwanzigstel des Rasters, in der Woche ab drei nebeneinander) behält den Titel in einer Zeile mit „…“, statt ihn
    mitten im Wort umzubrechen. */
 .tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title {
+  display: block;
   white-space: nowrap;
+}
+
+/* Ein schmaler Termin zeigt nur den Titel, bis auf einen Buchstaben (wie macOS): Uhr und Zeit passten nur angeschnitten. */
+.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-time {
+  display: none;
 }
 
 .tl-calendar__overlay .tl-calendar__event {
@@ -483,7 +499,9 @@
 .tl-calendar__overlay {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  grid-auto-rows: var(--tl-size-5);
+  /* Eine Zeile so hoch wie ein Balken (Schrift und Innenabstand): er bleibt in ihr, der Auswahlring liegt im Innenabstand,
+     nicht auf der Schrift. */
+  grid-auto-rows: var(--tl-size-6);
   gap: var(--tl-space-2xs);
   padding-inline: var(--tl-space-2xs);
   padding-block-start: var(--tl-size-6);
@@ -513,6 +531,10 @@
   background: var(--tl-surface-interactive-hover);
 }
 
+/* Der Titel zuerst, die Zeit leise rechtsbündig (wie macOS): der Titel bekommt den Platz und kürzt mit „…“. */
+.tl-calendar__chip .tl-calendar__event-title {
+  flex: 1 1 auto;
+}
 .tl-calendar__chip .tl-calendar__event-time {
   flex: none;
   color: var(--tl-text-secondary);
@@ -640,11 +662,10 @@
   background: var(--tl-surface-brand);
 }
 
-/* --- Eine Tageszelle (V26): Zeitraster-Kopf, Monat und Mini-Monat zeichnen gleich -------------------- */
+/* --- Eine Tageszelle (V26): Zeitraster-Kopf, Spalte und Monat zeichnen gleich; der Mini-Monat markiert kein Wochenende (U93) -------------------- */
 
 .tl-calendar__day-head[data-tl-state~="nonworking"],
-.tl-calendar__column[data-tl-state~="nonworking"],
-.tl-calendar__mini-day[data-tl-state~="nonworking"] {
+.tl-calendar__column[data-tl-state~="nonworking"] {
   background: var(--tl-surface-base);
 }
 
@@ -659,7 +680,7 @@
   color: var(--tl-text-secondary);
 }
 
-/* Zeigen nach arbeitsfrei, damit es dort sichtbar bleibt; heute steht danach und bleibt die Marke. */
+/* Zeigen nach arbeitsfrei (Tageskopf), damit es dort sichtbar bleibt; heute steht danach und bleibt die Marke. */
 .tl-calendar__day-head:hover,
 .tl-calendar__mini-day:hover {
   background: var(--tl-surface-interactive-hover);

@@ -28,8 +28,8 @@ const { useCallback, useRef } = React;
  * server-side error reporting impossible.
  *
  * Typing updates the local value immediately. Since the server rewrites the text it is given (12,5
- * comes back as 12,50), state.sendValueOnBlur holds the value back until the field is left, so a
- * mid-edit round-trip cannot re-render the input from the normalized text.
+ * comes back as 12,50), state.sendValueOnBlur holds the value back until the field is left or Enter
+ * is pressed, so a mid-edit round-trip cannot re-render the input from the normalized text.
  *
  * When state.commitEdits is set, each finished edit - leaving the field or pressing Enter after a
  * change - sends a 'commit' command once. When state.submitOnEnter is set, Enter sends a 'submit'

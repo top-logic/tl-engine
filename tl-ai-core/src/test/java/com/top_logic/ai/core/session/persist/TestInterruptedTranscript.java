@@ -117,7 +117,7 @@ public class TestInterruptedTranscript extends TestCase {
 
 		// Continued later, the model is told the truth about the retracted write.
 		Conversation replayed = new Conversation();
-		ConversationLogReplay.rebuildMemory(closed(log), replayed);
+		ConversationLogReplay.appendHistory(closed(log), replayed);
 		ToolState secondResult = resultOf(replayed.messages(), "second");
 		assertTrue("Replayed as a failure, not as a write that happened: " + secondResult,
 			secondResult instanceof ToolState.Failed);

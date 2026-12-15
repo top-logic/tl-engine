@@ -10,8 +10,14 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Set;
 
 import org.apache.commons.codec.binary.Base64;
 
@@ -33,8 +39,11 @@ import com.top_logic.basic.io.Content;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataURI;
+import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.knowledge.service.KBUtils;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
@@ -102,12 +111,24 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	private Object _context;
 
 	/**
-	 * The object whose attribute value is currently resolved, <code>null</code> while resolving
-	 * top-level objects.
+	 * The attribute whose value is currently resolved, <code>null</code> while resolving top-level
+	 * objects.
 	 * 
-	 * @see #createObject(ObjectConf, TLStructuredTypePart)
+	 * @see #createObject(ObjectConf)
 	 */
-	private TLObject _owner;
+	private Storage _storage;
+
+	/**
+	 * @see #isUpdateExisting()
+	 */
+	private boolean _updateExisting;
+
+	/**
+	 * Objects that an update has removed from a composition of their owner.
+	 * 
+	 * @see #deleteRemovedChildren()
+	 */
+	private final Set<TLObject> _removedChildren = new LinkedHashSet<>();
 
 	/**
 	 * Creates a {@link XMLInstanceImporter}.
@@ -185,6 +206,57 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 */
 	public void setDefaultResolver(InstanceResolver defaultResolver) {
 		_defaultResolver = defaultResolver;
+	}
+
+	/**
+	 * Whether objects that already exist in the target system are updated with the values of the
+	 * import description.
+	 * 
+	 * <p>
+	 * By default, an object whose {@link ObjectConf#getGlobalId() global ID} can be resolved is used
+	 * as it is, the {@link ObjectConf#getAttributes() attribute values} of its description are
+	 * ignored.
+	 * </p>
+	 * 
+	 * <p>
+	 * When updating, the attribute values of the description are stored to the existing object. An
+	 * attribute that is described without value is cleared, an attribute that is not described at all
+	 * keeps its value. An object referenced by a {@link GlobalRefConf} is not modified.
+	 * </p>
+	 * 
+	 * <p>
+	 * An object described within a composition reference is searched only among the objects its owner
+	 * currently has in this reference: It is the one of the same type for which the
+	 * {@link InstanceResolver} of that type {@link InstanceResolver#buildId(TLObject) builds} the
+	 * global ID of the description. The global ID of such an object therefore must be unique only
+	 * within its owner. If no such object exists, or the type has no resolver, a new object is created.
+	 * </p>
+	 * 
+	 * <p>
+	 * A global ID that occurs more than once in the same composition reference of an owner, either
+	 * among the existing objects or among the descriptions, matches nothing: A warning is logged, all
+	 * described objects with this global ID are created, and the existing ones are removed.
+	 * </p>
+	 * 
+	 * <p>
+	 * At the end of the import, all objects are deleted that were removed from a composition reference
+	 * and not added to another one. Top-level objects are never deleted.
+	 * </p>
+	 * 
+	 * <p>
+	 * If the import reports errors to the {@link #getLog() log}, its transaction must not be
+	 * committed: an object that could not be imported is missing in the composition of its owner.
+	 * </p>
+	 */
+	public boolean isUpdateExisting() {
+		return _updateExisting;
+	}
+
+	/**
+	 * @see #isUpdateExisting()
+	 */
+	public void setUpdateExisting(boolean updateExisting) {
+		_updateExisting = updateExisting;
 	}
 
 	/**
@@ -266,7 +338,22 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		}
 		_delayed.clear();
 
+		deleteRemovedChildren();
+
 		return result;
+	}
+
+	/**
+	 * Deletes the objects that were removed from the composition of their owner.
+	 * 
+	 * <p>
+	 * This must happen after all values are assigned: only then it is decided, whether an object was
+	 * moved to another container, and no assignment accesses a deleted object.
+	 * </p>
+	 */
+	private void deleteRemovedChildren() {
+		KBUtils.deleteAll(_removedChildren.iterator(), child -> child.tContainer() == null);
+		_removedChildren.clear();
 	}
 
 	/**
@@ -282,26 +369,24 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 * 
 	 * @param config
 	 *        The description of the object to create.
-	 * @param part
-	 *        The attribute of {@link #_owner} whose value the object becomes, <code>null</code>
-	 *        for a top-level object.
 	 */
-	private TLObject createObject(ObjectConf config, TLStructuredTypePart part) {
+	private TLObject createObject(ObjectConf config) {
 		TLClass type = (TLClass) TLModelUtil.findType(_model, config.getType());
-		TLObject obj = _factory.createObject(type, creationContext(part));
+		return _factory.createObject(type, inComposition() ? _storage.getOwner() : null);
+	}
+
+	/**
+	 * Whether the currently resolved object becomes the value of a composite reference.
+	 */
+	private boolean inComposition() {
+		return _storage != null && _storage.isComposite();
+	}
+
+	/**
+	 * Stores the values of the given description to the given object.
+	 */
+	private TLObject importObject(ObjectConf config, TLObject obj) {
 		addObject(config.getId(), obj);
-		return obj;
-	}
-
-	private TLObject creationContext(TLStructuredTypePart part) {
-		if (part instanceof TLReference reference && reference.isComposite()) {
-			return _owner;
-		}
-		return null;
-	}
-
-	private TLObject importObject(ObjectConf config) {
-		TLObject obj = _objectById.get(config.getId());
 		TLClass type = (TLClass) obj.tType();
 		for (AttributeValueConf valueConf : config.getAttributes()) {
 			String attrName = valueConf.getName();
@@ -312,7 +397,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			}
 
 			try {
-				loadValue(storage(obj, part, valueConf), valueConf);
+				loadValue(new Storage(obj, part, valueConf), valueConf);
 			} catch (Exception ex) {
 				_log.error(I18NConstants.FAILED_TO_RESOLVE_VALUE__VAL_LOC_MSG.fill(valueConf.getValue(),
 					valueConf.location(), ExceptionUtil.reasonKey(ex)), ex);
@@ -320,51 +405,6 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			}
 		}
 		return obj;
-	}
-
-	private Storage storage(TLObject obj, TLStructuredTypePart part, AttributeValueConf valueConf) {
-		return new Storage() {
-			@Override
-			public TLObject getOwner() {
-				return obj;
-			}
-
-			@Override
-			public TLStructuredTypePart getPart() {
-				return part;
-			}
-
-			@Override
-			public void set(Object value) {
-				Object storageValue;
-
-				if (part.isMultiple()) {
-					storageValue = asCollection(value);
-				} else {
-					if (value instanceof Collection<?> coll) {
-						if (coll.size() > 1) {
-							_log.error(
-								I18NConstants.ERROR_STORING_COLLECTION_TO_SINGLE_REF__ATTR_LOC.fill(part,
-									valueConf.location()));
-							storageValue = CollectionUtil.getFirst(coll);
-						} else {
-							storageValue = CollectionUtil.getSingleValueFromCollection(coll);
-						}
-					} else {
-						storageValue = value;
-					}
-				}
-
-				try {
-					obj.tUpdate(part, storageValue);
-				} catch (Exception ex) {
-					_log.error(
-						I18NConstants.FAILED_SETTING_VALUE__VAL_ATTR_LOC_MSG.fill(value, part, valueConf.location(),
-							ExceptionUtil.reasonKey(ex)),
-						ex);
-				}
-			}
-		};
 	}
 
 	private static Collection<?> asCollection(Object value) {
@@ -439,22 +479,48 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 
 	private void loadCollection(Storage storage, List<? extends ValueConf> references) throws UnresolvedRef {
 		ArrayList<Object> result = new ArrayList<>(references.size());
+		UnresolvedRef unresolved = null;
 		for (ValueConf ref : references) {
-			Object element = resolveSingle(storage, ref);
-			if (element != null) {
-				result.add(element);
+			try {
+				Object element = resolveSingle(storage, ref);
+				if (element != null) {
+					result.add(element);
+				}
+			} catch (UnresolvedRef ex) {
+				// Import the remaining elements nevertheless, they may be referenced from elsewhere.
+				if (unresolved == null) {
+					unresolved = ex;
+				}
 			}
+		}
+		if (unresolved != null) {
+			throw unresolved;
 		}
 		storage.set(result);
 	}
 
+	/**
+	 * Resolves the given element of the value of the given attribute.
+	 * 
+	 * <p>
+	 * An element is resolved only once, even if loading the value is repeated because another element
+	 * is a forwards reference. Otherwise, the repetition would create the described objects again.
+	 * </p>
+	 */
 	private Object resolveSingle(Storage storage, ValueConf ref) throws UnresolvedRef {
-		TLObject before = _owner;
-		_owner = storage.getOwner();
+		Map<ValueConf, Object> resolved = storage.getResolved();
+		if (resolved.containsKey(ref)) {
+			return resolved.get(ref);
+		}
+
+		Storage before = _storage;
+		_storage = storage;
 		try {
-			return ref.visit(this, storage.getPart());
+			Object result = ref.visit(this, storage.getPart());
+			resolved.put(ref, result);
+			return result;
 		} finally {
-			_owner = before;
+			_storage = before;
 		}
 	}
 
@@ -482,22 +548,96 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	@Override
 	public Object visit(ObjectConf ref, TLStructuredTypePart arg) {
 		try {
-			String globalId = ref.getGlobalId();
-			if (globalId != null) {
-				// Check, whether the object is already present in the target system.
-				String kind = ref.getType();
-				TLObject existing = resolver(kind).resolve(_log, _context, kind, globalId);
-				if (existing != null) {
-					addObject(ref.getId(), existing);
-					return existing;
-				}
+			TLObject existing = findExisting(ref);
+			if (existing == null) {
+				return importObject(ref, createObject(ref));
 			}
-			createObject(ref, arg);
-			return importObject(ref);
+			if (_updateExisting) {
+				return importObject(ref, existing);
+			}
+			addObject(ref.getId(), existing);
+			return existing;
 		} catch (Exception ex) {
 			_log.error(I18NConstants.FAILED_TO_IMPORT__ID_TYPE_MSG.fill(ref.getId(), ref.getType(), ExceptionUtil.reasonKey(ex)), ex);
 			return null;
 		}
+	}
+
+	/**
+	 * Looks up the object in the target system that is described by the given configuration.
+	 * 
+	 * @return The existing object, or <code>null</code>, if a new one must be created.
+	 */
+	private TLObject findExisting(ObjectConf ref) {
+		if (_updateExisting && inComposition()) {
+			return _storage.findChild(ref);
+		}
+
+		String globalId = ref.getGlobalId();
+		if (globalId == null) {
+			return null;
+		}
+		String kind = ref.getType();
+		return resolver(kind).resolve(_log, _context, kind, globalId);
+	}
+
+	/**
+	 * Associates the descriptions in the value of a composite reference with the objects that are
+	 * currently stored there, see {@link #isUpdateExisting()}.
+	 * 
+	 * @param owner
+	 *        The object whose composite reference is imported.
+	 * @param part
+	 *        The composite reference.
+	 * @param valueConf
+	 *        The description of the value to import.
+	 * @return The existing object for each description that has one.
+	 */
+	private Map<ObjectConf, TLObject> matchChildren(TLObject owner, TLStructuredTypePart part,
+			AttributeValueConf valueConf) {
+		Map<ChildKey, List<ObjectConf>> configsByKey = new HashMap<>();
+		Set<String> kinds = new HashSet<>();
+		for (ValueConf element : valueConf.getCollectionValue()) {
+			if (element instanceof ObjectConf config && config.getGlobalId() != null) {
+				ChildKey key = new ChildKey(config.getType(), config.getGlobalId());
+				configsByKey.computeIfAbsent(key, x -> new ArrayList<>()).add(config);
+				kinds.add(config.getType());
+			}
+		}
+
+		Map<ChildKey, List<TLObject>> childrenByKey = new LinkedHashMap<>();
+		for (Object element : asCollection(owner.tValue(part))) {
+			TLObject child = (TLObject) element;
+			String kind = TLModelUtil.qualifiedName(child.tType());
+			if (!kinds.contains(kind)) {
+				continue;
+			}
+			InstanceResolver resolver = resolver(kind);
+			if (resolver == NoInstanceResolver.INSTANCE) {
+				continue;
+			}
+			ChildKey key = new ChildKey(kind, resolver.buildId(child));
+			childrenByKey.computeIfAbsent(key, x -> new ArrayList<>()).add(child);
+		}
+
+		Map<ObjectConf, TLObject> result = new IdentityHashMap<>();
+		for (Entry<ChildKey, List<TLObject>> entry : childrenByKey.entrySet()) {
+			ChildKey key = entry.getKey();
+			List<ObjectConf> configs = configsByKey.get(key);
+			if (configs == null) {
+				continue;
+			}
+			List<TLObject> candidates = entry.getValue();
+			if (configs.size() > 1 || candidates.size() > 1) {
+				// Do not update an arbitrary object.
+				_log.log(Level.WARN, I18NConstants.AMBIGUOUS_CHILD__OWNER_ATTR_TYPE_ID_LOC.fill(
+					MetaLabelProvider.INSTANCE.getLabel(owner), TLModelUtil.qualifiedName(part), key.kind(), key.id(),
+					valueConf.location()));
+				continue;
+			}
+			result.put(configs.get(0), candidates.get(0));
+		}
+		return result;
 	}
 
 	@Override
@@ -818,23 +958,134 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	}
 
 	/**
+	 * Identification of an object within a composite reference of its owner.
+	 * 
+	 * @param kind
+	 *        The qualified name of the object's type.
+	 * @param id
+	 *        The {@link ObjectConf#getGlobalId() global ID} of the object.
+	 */
+	private record ChildKey(String kind, String id) {
+		// Pure value.
+	}
+
+	/**
 	 * A storage location, where a value can be stored.
 	 */
-	interface Storage {
+	private class Storage {
+
+		private final TLObject _owner;
+
+		private final TLStructuredTypePart _part;
+
+		private final AttributeValueConf _valueConf;
+
+		private final Map<ValueConf, Object> _resolved = new IdentityHashMap<>();
+
+		/**
+		 * @see #findChild(ObjectConf)
+		 */
+		private Map<ObjectConf, TLObject> _existingChildren;
+
+		/**
+		 * Creates a {@link Storage}.
+		 * 
+		 * @param owner
+		 *        See {@link #getOwner()}.
+		 * @param part
+		 *        See {@link #getPart()}.
+		 * @param valueConf
+		 *        The description of the value to store.
+		 */
+		Storage(TLObject owner, TLStructuredTypePart part, AttributeValueConf valueConf) {
+			_owner = owner;
+			_part = part;
+			_valueConf = valueConf;
+		}
+
 		/**
 		 * The object that owns this storage location.
 		 */
-		TLObject getOwner();
+		TLObject getOwner() {
+			return _owner;
+		}
 
 		/**
 		 * The attribute that describes this storage location.
 		 */
-		TLStructuredTypePart getPart();
+		TLStructuredTypePart getPart() {
+			return _part;
+		}
+
+		/**
+		 * Whether objects stored here are parts of the {@link #getOwner() owner}.
+		 */
+		boolean isComposite() {
+			return _part instanceof TLReference reference && reference.isComposite();
+		}
+
+		/**
+		 * The already resolved elements of the value, indexed by the identity of their description.
+		 */
+		Map<ValueConf, Object> getResolved() {
+			return _resolved;
+		}
+
+		/**
+		 * The object stored here before the import that is described by the given configuration.
+		 * 
+		 * @return The existing object, or <code>null</code>, if there is none.
+		 */
+		TLObject findChild(ObjectConf config) {
+			if (_existingChildren == null) {
+				// Match all children at once, before importing the first one modifies the attributes
+				// from which the IDs are built.
+				_existingChildren = matchChildren(_owner, _part, _valueConf);
+			}
+			return _existingChildren.get(config);
+		}
 
 		/**
 		 * The setter that accepts the value to be stored.
 		 */
-		void set(Object value);
+		void set(Object value) {
+			Object storageValue;
+
+			if (_part.isMultiple()) {
+				storageValue = asCollection(value);
+			} else {
+				if (value instanceof Collection<?> coll) {
+					if (coll.size() > 1) {
+						_log.error(
+							I18NConstants.ERROR_STORING_COLLECTION_TO_SINGLE_REF__ATTR_LOC.fill(_part,
+								_valueConf.location()));
+						storageValue = CollectionUtil.getFirst(coll);
+					} else {
+						storageValue = CollectionUtil.getSingleValueFromCollection(coll);
+					}
+				} else {
+					storageValue = value;
+				}
+			}
+
+			try {
+				if (_updateExisting && isComposite()) {
+					List<Object> removed = new ArrayList<>(asCollection(_owner.tValue(_part)));
+					_owner.tUpdate(_part, storageValue);
+					removed.removeAll(new HashSet<>(asCollection(storageValue)));
+					for (Object child : removed) {
+						_removedChildren.add((TLObject) child);
+					}
+				} else {
+					_owner.tUpdate(_part, storageValue);
+				}
+			} catch (Exception ex) {
+				_log.error(
+					I18NConstants.FAILED_SETTING_VALUE__VAL_ATTR_LOC_MSG.fill(value, _part, _valueConf.location(),
+						ExceptionUtil.reasonKey(ex)),
+					ex);
+			}
+		}
 	}
 
 }

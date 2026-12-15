@@ -6,12 +6,14 @@
 package com.top_logic.ai.core.memory;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 import junit.framework.TestCase;
 
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.UserMessage;
@@ -181,7 +183,8 @@ public class TestConversationMemory extends TestCase {
 		ConversationMemory memory = ConversationMemory.withDefaults(
 			new TruncatingStrategy(2), 5_000);
 
-		memory.add(userMsg("u1", "Hello"));
+		// More than the quarter of the budget the messages are left in any case.
+		memory.add(userMsg("u1", "x".repeat(4_000)));
 		memory.add(assistantMsg("a1", "Hi"));
 
 		// Anthropic-style cached response: 18 non-cached input, 43_000 read from cache
@@ -253,14 +256,142 @@ public class TestConversationMemory extends TestCase {
 		// Set a baseline before compaction
 		memory.updateTokenBaseline(new TokenUsage(50000, 100, 0, 0, 0));
 
-		// Compact resets baseline
+		int overhead = 50_000 - estimate(memory.messages().subList(0, 3));
+
 		memory.compact();
 
-		// After compaction, estimate should use full estimation (no baseline)
-		// because baseline was reset
-		int estimate = memory.estimateTokens();
-		// Should be small — just the preserved messages + marker
-		assertTrue("Estimate should be small after compaction, was: " + estimate,
-			estimate < 100);
+		// The baseline counted the messages that are gone; what the request cost besides them
+		// stays.
+		assertEquals(overhead + estimate(memory.messages()), memory.estimateTokens());
+		assertTrue("The two long messages are gone.", estimate(memory.messages()) < 100);
+	}
+
+	/**
+	 * What a request costs besides its messages is taken from its answer, which is in the conversation
+	 * by then but was not in the request; an answer without a token count leaves what is known.
+	 */
+	public void testOverheadIsMeasuredWithoutTheAnswer() {
+		ConversationMemory memory = new ConversationMemory(
+			new Conversation(), new ByteBasedTokenEstimator(), new TruncatingStrategy(),
+			200_000, 33_000);
+		memory.add(userMsg("u1", "Hello, world!"));
+		memory.add(assistantMsg("a1", "x".repeat(4_000)));
+		memory.updateTokenBaseline(new TokenUsage(5_010, 1_000, 0, 0, 0));
+
+		memory.replaceAll(List.of());
+		assertEquals("The request held the 10 tokens of the question.", 5_000, memory.estimateTokens());
+
+		memory.updateTokenBaseline(TokenUsage.EMPTY);
+		assertEquals(5_000, memory.estimateTokens());
+	}
+
+	/**
+	 * The strategy gets what the rest of the request leaves for the messages, and the result counts
+	 * that rest before and after.
+	 */
+	public void testCompactionLeavesRoomForTheOverhead() {
+		RecordingStrategy strategy = new RecordingStrategy();
+		ConversationMemory memory = new ConversationMemory(
+			new Conversation(), new ByteBasedTokenEstimator(), strategy, 2_000, 1_000);
+		fill(memory);
+		measure(memory, 400);
+		int before = memory.estimateTokens();
+
+		CompactionResult result = memory.compact("proactive");
+
+		assertEquals(List.of(600), strategy._targets);
+		assertEquals(before, result.tokensBefore());
+		assertEquals(400 + estimate(memory.messages()), result.tokensAfter());
+		assertEquals(memory.estimateTokens(), result.tokensAfter());
+		assertEquals("proactive", result.trigger());
+	}
+
+	/** As long as no request was measured, the messages alone count and get the whole budget. */
+	public void testCompactionWithoutMeasurement() {
+		RecordingStrategy strategy = new RecordingStrategy();
+		ConversationMemory memory = new ConversationMemory(
+			new Conversation(), new ByteBasedTokenEstimator(), strategy, 2_000, 1_000);
+		fill(memory);
+		int before = estimate(memory.messages());
+
+		CompactionResult result = memory.compact();
+
+		assertEquals(List.of(1_000), strategy._targets);
+		assertEquals(before, result.tokensBefore());
+		assertEquals(estimate(memory.messages()), result.tokensAfter());
+		assertEquals(estimate(memory.messages()), memory.estimateTokens());
+	}
+
+	/**
+	 * Where the rest of the request takes the whole budget, the messages are still left a quarter of
+	 * it.
+	 */
+	public void testMessagesKeepAQuarterOfTheBudget() {
+		RecordingStrategy strategy = new RecordingStrategy();
+		ConversationMemory memory = new ConversationMemory(
+			new Conversation(), new ByteBasedTokenEstimator(), strategy, 2_000, 1_000);
+		fill(memory);
+		measure(memory, 1_200);
+
+		memory.compact();
+
+		assertEquals(List.of(250), strategy._targets);
+		List<Message> compacted = memory.messages();
+		assertEquals("The last question stays.", "last", compacted.get(compacted.size() - 2).id());
+		assertTrue("Every request is over the budget.", memory.estimateTokens() >= memory.usableTokens());
+		assertFalse("The messages have nothing more to give.", memory.shouldCompact());
+	}
+
+	/** Messages of more than 1000 tokens, the last two of them short. */
+	private void fill(ConversationMemory memory) {
+		for (int n = 0; n < 12; n++) {
+			memory.add(userMsg("u" + n, "x".repeat(400)));
+		}
+		memory.add(userMsg("last", "And now?"));
+		memory.add(assistantMsg("answer", "Done."));
+	}
+
+	/** Reports a request with the given tokens besides its messages. */
+	private static void measure(ConversationMemory memory, int overhead) {
+		List<Message> messages = memory.messages();
+		int requested = estimate(messages.subList(0, messages.size() - 1));
+		memory.updateTokenBaseline(new TokenUsage(overhead + requested, 1, 0, 0, 0));
+	}
+
+	private static int estimate(List<Message> messages) {
+		return new ByteBasedTokenEstimator().estimateTokens(messages);
+	}
+
+	/** Keeps the last two messages and writes down the targets it was given. */
+	private static final class RecordingStrategy implements CompactionStrategy {
+
+		final List<Integer> _targets = new ArrayList<>();
+
+		@Override
+		public CompactionResult compact(List<Message> messages, int targetTokens, TokenEstimator estimator,
+				int tokensBefore) {
+			_targets.add(targetTokens);
+			return new TruncatingStrategy(2).compact(messages, targetTokens, estimator, tokensBefore);
+		}
+	}
+
+	/**
+	 * Replacing the conversation leaves exactly the given messages, and no baseline of the old ones;
+	 * what a request costs besides its messages stays known.
+	 */
+	public void testReplaceAll() {
+		Conversation conv = new Conversation();
+		ConversationMemory memory = new ConversationMemory(
+			conv, new ByteBasedTokenEstimator(), new TruncatingStrategy(),
+			200_000, 33_000);
+		memory.add(userMsg("u1", "Old"));
+		memory.updateTokenBaseline(new TokenUsage(50000, 100, 0, 0, 0));
+
+		List<Message> replacement = List.of(userMsg("u2", "Hello, world!"));
+		memory.replaceAll(replacement);
+
+		assertEquals(replacement, memory.messages());
+		// The old message was estimated with 3 + 4 tokens.
+		assertEquals(50_000 - 7 + 10, memory.estimateTokens());
 	}
 }

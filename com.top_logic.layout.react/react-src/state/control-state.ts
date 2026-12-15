@@ -505,8 +505,9 @@ export interface TypingFieldStateJson extends FieldStateJson {
 	debounceMs: number;
 
 	/**
-	 * Whether a typed value is held back until the field loses focus, instead of being sent while
-	 * the user is still typing. Takes precedence over {@link TypingFieldStateJson.debounceMs}.
+	 * Whether a typed value is held back until the field loses focus or Enter is pressed in a
+	 * single-line input, instead of being sent while the user is still typing. Takes precedence over
+	 * {@link TypingFieldStateJson.debounceMs}.
 	 */
 	sendValueOnBlur: boolean;
 
@@ -1796,6 +1797,14 @@ export interface FormFieldStateJson extends ControlStateJson {
 	 * beside the input.
 	 */
 	compact: boolean;
+
+	/**
+	 * Whether the {@link FormFieldStateJson.field} shows an input that was rejected and that Escape discards. The key
+	 * sends the command `discardInput`, upon which the field shows its value again, without the
+	 * {@link FormFieldStateJson.error}; the focus stays in the field. Absent or `false`: Escape is not handled by
+	 * the field.
+	 */
+	discardInput: boolean;
 }
 
 export namespace FormFieldStateJson {

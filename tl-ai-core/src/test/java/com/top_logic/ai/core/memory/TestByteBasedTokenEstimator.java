@@ -116,6 +116,13 @@ public class TestByteBasedTokenEstimator extends TestCase {
 		assertEquals(5 + 0 + 4, _estimator.estimateTokens(msg));
 	}
 
+	/** Redacted thinking has no text; what is sent of it is its opaque data. */
+	public void testRedactedThinking() {
+		AssistantMessage msg = new AssistantMessage("a1", T0,
+			List.of(ThinkingContent.ofRedacted("01234567890123456789", "anthropic")), TokenUsage.EMPTY, "stop");
+		assertEquals(5 + 4, _estimator.estimateTokens(msg));
+	}
+
 	/** SystemMessage text content + overhead. */
 	public void testSystemMessage() {
 		SystemMessage msg = new SystemMessage("s1", T0, "You are helpful.");

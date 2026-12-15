@@ -8,7 +8,7 @@
 // check was merged (review focus 5).
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, cleanup, createEvent, fireEvent, render } from '@testing-library/react';
+import { act, screen, cleanup, createEvent, fireEvent, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   React, replacePart, register, isInteractiveTarget, isInteractiveWithin, isOperableTarget, categoryOf, textOn,
@@ -1665,7 +1665,11 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     expect(toolbar.classList).toContain('tl-calendar__toolbar');
     expect(toolbar.getAttribute('role')).toBe('toolbar');
     expect(toolbar.getAttribute('aria-label')).toBe('js.calendar.toolbar');
-    expect(toolbar.querySelectorAll(':scope > .tl-toolbar__group button')).toHaveLength(3);
+    expect(toolbar.querySelectorAll(':scope > .tl-toolbar__group:first-child button')).toHaveLength(3);
+    // The "+" stands alone in a group of its own after the view choice.
+    const add = toolbar.querySelectorAll(':scope > div.tl-segmented ~ .tl-toolbar__group button');
+    expect(add).toHaveLength(1);
+    expect(add[0].getAttribute('aria-label')).toBe('js.calendar.newEvent');
     const title = toolbar.querySelector(':scope > .tl-calendar__title')!;
     expect(title.classList).toContain('tl-type-heading-sm');
     expect(title.textContent).toBe('Zeitraum');
@@ -1967,7 +1971,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     });
 
     it('keeps the list box to the events: the days are a group with one tab stop, "+n more" stands outside', async () => {
-      const busy = [9, 10, 11, 12].map(hour => event('busy' + hour, oct(14, hour), oct(14, hour, 30), { title: 'Termin ' + hour }));
+      const busy = [9, 10, 11, 12, 13].map(hour => event('busy' + hour, oct(14, hour), oct(14, hour, 30), { title: 'Termin ' + hour }));
       const sent = mountAdapter(TLCalendar, calendar('MONTH', [...MONTH, ...busy], {
         rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
       }));
@@ -1990,12 +1994,59 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(document.activeElement).toBe(next);
       expect(next.tabIndex).toBe(0);
 
-      const more = screen.getByRole('button', { name: '+1 js.calendar.more, Mittwoch, 14. Oktober 2026' });
+      const more = screen.getByRole('button', { name: '+2 js.calendar.more, Mittwoch, 14. Oktober 2026' });
       expect(list.contains(more)).toBe(false);
       expect(group.contains(more)).toBe(false);
       fireEvent.click(more);
       await settle();
       expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: oct(14), granularity: 'DAY' }]]);
+    });
+
+    it('shows the title of a timed event in the month first and its start after it', async () => {
+      mountAdapter(TLCalendar, calendar('MONTH', MONTH, {
+        rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
+      }));
+      await settle();
+      const chip = root().querySelector<HTMLElement>('.tl-calendar__chip')!;
+      expect([...chip.children].map((child) => child.className.split(' ')[0]))
+        .toEqual(['tl-calendar__chip-dot', 'tl-calendar__event-title', 'tl-calendar__event-time']);
+    });
+
+    it('moves the focus of an event a smaller month hides to the "+n more" of its day', async () => {
+      const observers: (() => void)[] = [];
+      const resize = () => observers.forEach(callback => callback());
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(callback: () => void) { observers.push(callback); }
+        observe() {}
+        disconnect() {}
+      });
+      try {
+        const busy = [9, 10, 11].map(hour => event('busy' + hour, oct(14, hour), oct(14, hour, 30), { title: 'Termin ' + hour }));
+        mountAdapter(TLCalendar, calendar('MONTH', [...MONTH, ...busy], {
+          rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
+        }));
+        await settle();
+        const option = screen.getByRole('option', { name: /Termin 11/ });
+        option.focus();
+
+        // The month shrinks to two rows: Termin 9 and "+2 more".
+        const list = screen.getByRole('listbox', { name: 'js.calendar.events' });
+        const overlay = list.querySelector<HTMLElement>(':scope > .tl-calendar__overlay')!;
+        Object.defineProperty(overlay, 'clientHeight', { value: 24 + 24 + 4 + 24 });
+        // jsdom computes no grid; the style of the month in rows of 24 px with gaps of 4 px under a head of 24 px.
+        const computed = window.getComputedStyle.bind(window);
+        vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el === overlay
+          ? { gridAutoRows: '24px', rowGap: '4px', paddingBlockStart: '24px' } as CSSStyleDeclaration
+          : computed(el, pseudo)));
+        resize();
+        await settle();
+
+        expect(option.isConnected).toBe(false);
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: '+2 js.calendar.more, Mittwoch, 14. Oktober 2026' }));
+      } finally {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+      }
     });
 
     it('marks the day an event is dragged over and moves the event there on the drop', async () => {
@@ -2112,7 +2163,8 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(october[0].getAttribute('aria-label')).toBe('Montag, 28. September 2026');
       expect(october[0].getAttribute('data-tl-state')).toBe('other');
       const saturday = october.find(day => day.getAttribute('aria-label') === 'Samstag, 3. Oktober 2026')!;
-      expect(saturday.getAttribute('data-tl-state')).toBe('nonworking');
+      // The year marks no weekend (U93).
+      expect(saturday.hasAttribute('data-tl-state')).toBe(false);
 
       // A month without today has its first day as the tab stop.
       expect(daysOf('September 2026').filter(day => day.tabIndex === 0).map(day => day.getAttribute('aria-label')))
@@ -2285,6 +2337,396 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await userEvent.keyboard('{Escape}');
       await settle();
       expect(sent).toHaveBeenCalledWith('close', {});
+    });
+  });
+
+  describe('the new event button', () => {
+    /** The clock of the client: the "+" takes the hour from it. */
+    function clock(ms: number) {
+      vi.spyOn(Date, 'now').mockReturnValue(ms);
+    }
+
+    function plus() {
+      return screen.getByRole('button', { name: 'js.calendar.newEvent' });
+    }
+
+    const oct = (day: number, hour = 0) => new Date(2026, 9, day, hour).getTime();
+
+    function month(extra: Record<string, unknown> = {}) {
+      return calendar('MONTH', [], {
+        rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15), ...extra,
+      });
+    }
+
+    function year() {
+      return calendar('YEAR', [], { rangeStart: new Date(2026, 0, 1).getTime(), rangeEnd: new Date(2027, 0, 1).getTime() });
+    }
+
+    /** The field, with the time of its slot as the grid draws it. */
+    function field() {
+      return document.querySelector<HTMLTextAreaElement>('.tl-calendar__create')!;
+    }
+
+    it('gives the focus to the "+n more" of the day where the month has no row for the new event', async () => {
+      // A month of two rows a week: 76 px of overlay, rows of 24 px with gaps of 4 px under a head of 24 px.
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+        configurable: true,
+        get(this: HTMLElement) { return this.classList.contains('tl-calendar__overlay') ? 76 : 0; },
+      });
+      const computed = window.getComputedStyle.bind(window);
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el.classList?.contains('tl-calendar__overlay')
+        ? { gridAutoRows: '24px', rowGap: '4px', paddingBlockStart: '24px' } as CSSStyleDeclaration
+        : computed(el, pseudo)));
+      try {
+        clock(oct(14, 8));
+        const busy = [9, 10].map((hour) => event('busy' + hour, oct(14, hour), oct(14, hour) + 30 * 60000, { title: 'Termin ' + hour }));
+        mountAdapter(TLCalendar, month({ events: busy }));
+        await settle();
+
+        await userEvent.click(plus());
+        await settle();
+        await userEvent.keyboard('Neu{Enter}');
+        await settle();
+        patchState({ events: [...busy, event('neu', oct(14, 12), oct(14, 13), { title: 'Neu', selected: true })] });
+        await settle();
+
+        expect(screen.queryByRole('option', { name: /Neu/ })).toBeNull();
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: '+2 js.calendar.more, Mittwoch, 14. Oktober 2026' }));
+      } finally {
+        delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+      }
+    });
+
+    it('opens the field for the next full hour on today in the week, with the focus in it', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+
+      expect(document.activeElement).toBe(field());
+      const stub = field().parentElement!;
+      expect(stub.style.top).toBe('484px');
+      expect(stub.style.height).toBe('44px');
+      expect(stub.parentElement!.style.gridColumn).toBe('3');
+      await userEvent.keyboard('Neu{Enter}');
+      await settle();
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: at(2, 11), end: at(2, 12), allDay: false, title: 'Neu' }]]);
+
+      // The server sends the new event while another one is still selected, and selects the new one after it: the
+      // focus waits for that and goes to the new event, not to the old one or the page.
+      const old = WEEK.map((ev, i) => (i === 0 ? { ...ev, selected: true } : ev));
+      patchState({ events: [...old, event('neu', at(2, 11), at(2, 12), { title: 'Neu' })] });
+      await settle();
+      expect(document.activeElement).toBe(document.body);
+      patchState({ events: [...WEEK, event('neu', at(2, 11), at(2, 12), { title: 'Neu', selected: true })] });
+      await settle();
+      expect(document.activeElement).toBe(screen.getByRole('option', { name: /Neu/ }));
+    });
+
+    it('opens the field on the first day shown at the start of the working day where today is not shown', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK, { rangeStart: at(7), rangeEnd: at(14) }));
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+      await userEvent.keyboard('Neu{Enter}');
+      await settle();
+
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: at(7, 8), end: at(7, 9), allDay: false, title: 'Neu' }]]);
+    });
+
+    it('starts at 23:00 at the latest, so that the hour ends on the same day', async () => {
+      clock(at(2, 23, 30));
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+      await userEvent.keyboard('Neu{Enter}');
+      await settle();
+
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: at(2, 23), end: at(3), allDay: false, title: 'Neu' }]]);
+    });
+
+    it('opens the field in the cell of today in the month, without going to another view', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, month());
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+
+      expect(document.activeElement).toBe(field());
+      expect(field().closest('.tl-calendar__day')).toBe(cellOf('Mittwoch, 21. Oktober 2026'));
+      await userEvent.keyboard('Neu{Enter}');
+      await settle();
+      expect(sentOf(sent, CMD_GOTO)).toEqual([]);
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: at(2, 11), end: at(2, 12), allDay: false, title: 'Neu' }]]);
+    });
+
+    it('opens the field on the first of the month in a month without today', async () => {
+      clock(new Date(2026, 11, 14, 9, 0).getTime());
+      const sent = mountAdapter(TLCalendar, month());
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+      await userEvent.keyboard('Neu{Enter}');
+      await settle();
+
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: oct(1, 8), end: oct(1, 9), allDay: false, title: 'Neu' }]]);
+    });
+
+    it('goes from the year to the month of today, which opens the field once it is shown', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, year());
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: at(2), granularity: 'MONTH' }]]);
+      expect(field()).toBeNull();
+
+      patchState(month());
+      await settle();
+
+      expect(document.activeElement).toBe(field());
+      expect(field().closest('.tl-calendar__day')).toBe(cellOf('Mittwoch, 21. Oktober 2026'));
+    });
+
+    it('goes from a year without today to the first of January', async () => {
+      clock(new Date(2027, 2, 3, 9).getTime());
+      const sent = mountAdapter(TLCalendar, year());
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: new Date(2026, 0, 1).getTime(), granularity: 'MONTH' }]]);
+    });
+
+    it('is not offered where the calendar cannot be edited', async () => {
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK, { editable: false }));
+      await settle();
+
+      expect(screen.queryByRole('button', { name: 'js.calendar.newEvent' })).toBeNull();
+    });
+
+    it('creates the event of an open field with a title before it opens the new one, empty', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      await userEvent.click(plus());
+      await settle();
+      await userEvent.keyboard('Erster');
+      await userEvent.click(plus());
+      await settle();
+
+      expect(sentOf(sent, CMD_CREATE_SLOT))
+        .toEqual([[CMD_CREATE_SLOT, { start: at(2, 11), end: at(2, 12), allDay: false, title: 'Erster' }]]);
+      expect(field().value).toBe('');
+      expect(document.activeElement).toBe(field());
+    });
+
+    it('gives one empty field for a second press without input, and Enter without a title creates nothing', async () => {
+      clock(at(2, 10, 20));
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      await userEvent.click(plus());
+      await userEvent.click(plus());
+      await settle();
+
+      expect(document.querySelectorAll('.tl-calendar__create')).toHaveLength(1);
+      expect(document.activeElement).toBe(field());
+      await userEvent.keyboard('{Enter}');
+      await settle();
+      expect(sentOf(sent, CMD_CREATE_SLOT)).toEqual([[CMD_CREATE_SLOT, { start: at(2, 11), end: at(2, 12), allDay: false, title: '' }]]);
+    });
+  });
+
+  describe('the roll of the time grid', () => {
+    const HOUR_HEIGHT = 44;
+    const HEIGHT = 600;
+
+    // jsdom lays nothing out: the scrolling part has the height a browser would give it.
+    beforeEach(() => {
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => HEIGHT });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => 24 * HOUR_HEIGHT });
+    });
+    afterEach(() => {
+      delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+      delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+    });
+
+    function scroller() {
+      return root().querySelector<HTMLElement>('.tl-calendar__scroll')!;
+    }
+
+    it('opens on a third of its height above the line of now where today is shown', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+
+    it('waits with the roll until the grid can scroll, as on the first load of a page before its styles apply', async () => {
+      const observers: (() => void)[] = [];
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(callback: () => void) { observers.push(callback); }
+        observe() { /* the test calls the callbacks */ }
+        unobserve() { /* nothing to do */ }
+        disconnect() { /* nothing to do */ }
+      });
+      let height = 24 * HOUR_HEIGHT;
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => height });
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      expect(scroller().scrollTop).toBe(0);
+
+      height = HEIGHT;
+      act(() => observers.forEach((callback) => callback()));
+      await settle();
+      expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+
+    it('opens on the start of the working day where today is not shown, on an earlier event if there is one', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', [], { rangeStart: at(7), rangeEnd: at(14) }));
+      await settle();
+      expect(scroller().scrollTop).toBe(8 * HOUR_HEIGHT);
+
+      cleanup();
+      mountAdapter(TLCalendar, calendar('WEEK', [event('early', at(8, 7), at(8, 8))], { rangeStart: at(7), rangeEnd: at(14) }));
+      await settle();
+      expect(scroller().scrollTop).toBe(7 * HOUR_HEIGHT);
+    });
+
+    it('rolls where the view changes to another time grid', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      scroller().scrollTop = 100;
+
+      patchState({ granularity: 'DAY', rangeStart: at(2), rangeEnd: at(3) });
+      await settle();
+
+      expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+
+    it('does not roll when paging, and rolls after "Today" once the grid shows today again', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      scroller().scrollTop = 100;
+
+      patchState({ rangeStart: at(7), rangeEnd: at(14) });
+      await settle();
+      expect(scroller().scrollTop).toBe(100);
+
+      await userEvent.click(screen.getByRole('button', { name: 'js.calendar.today' }));
+      await settle();
+      expect(scroller().scrollTop).toBe(100);
+
+      patchState({ rangeStart: at(0), rangeEnd: at(7) });
+      await settle();
+      expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+
+    it('rolls again after "Today" where today is shown already', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      scroller().scrollTop = 100;
+
+      await userEvent.click(screen.getByRole('button', { name: 'js.calendar.today' }));
+      await settle();
+
+      expect(scroller().scrollTop).toBe(14 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+
+    it('rolls to the hour of the field of a new event that is out of sight', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(at(2, 14));
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      scroller().scrollTop = 0;
+
+      await userEvent.click(screen.getByRole('button', { name: 'js.calendar.newEvent' }));
+      await settle();
+
+      expect(scroller().scrollTop).toBe(15 * HOUR_HEIGHT - HEIGHT / 3);
+    });
+  });
+
+  describe('the title of an event in the time grid (U94)', () => {
+    /** The title of the event with the given title: its inline line clamp. */
+    function clampOf(title: string) {
+      return Array.from(document.querySelectorAll<HTMLElement>('.tl-calendar__event-title'))
+        .find(element => element.textContent === title)!.style.webkitLineClamp;
+    }
+
+    /** jsdom computes no style: the measures of the tokens, as the browser gives them. */
+    function measure(padding: number, time: number, line: number) {
+      const computed = window.getComputedStyle.bind(window);
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+        const classes = el.classList;
+        if (classes.contains('tl-calendar__event-title')) {
+          return { lineHeight: line + 'px' } as CSSStyleDeclaration;
+        }
+        if (classes.contains('tl-calendar__event-time')) {
+          return { lineHeight: time + 'px' } as CSSStyleDeclaration;
+        }
+        if (classes.contains('tl-calendar__event') && el.getAttribute('role') === 'option') {
+          return { paddingTop: padding + 'px', paddingBottom: padding + 'px' } as CSSStyleDeclaration;
+        }
+        return computed(el, pseudo);
+      });
+    }
+
+    it('shows the title first and the time below it, after a clock', async () => {
+      mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+      const option = root().querySelector<HTMLElement>('.tl-calendar__column > [role="option"]')!;
+      const parts = [...option.children].map((child) => child.className.split(' ')[0]);
+      expect(parts.slice(0, 2)).toEqual(['tl-calendar__event-title', 'tl-calendar__event-time']);
+      expect(option.querySelector('.tl-calendar__event-time > i.tl-icon-glyph')).not.toBeNull();
+    });
+
+    it('clamps to the whole lines that fit above the time: 2 in an hour of 44 px', async () => {
+      measure(4, 12, 12);
+      mountAdapter(TLCalendar, calendar('WEEK', [event('e', at(0, 9), at(0, 10), { title: 'Langer Titel' })], { granularity: 'DAY' }));
+      await settle();
+
+      expect(clampOf('Langer Titel')).toBe('2');
+    });
+
+    it('does not clamp where no whole line fits, in a narrow event, or without measures', async () => {
+      measure(4, 12, 12);
+      mountAdapter(TLCalendar, calendar('WEEK', [
+        event('short', at(0, 9), at(0, 9, 30), { title: 'Kurz' }),
+        ...[1, 2, 3].map(i => event('n' + i, at(1, 9), at(1, 10), { title: 'Schmal' + i })),
+      ]));
+      await settle();
+      expect(clampOf('Kurz')).toBe('');
+      expect(clampOf('Schmal1')).toBe('');
+      cleanup();
+      vi.restoreAllMocks();
+
+      mountAdapter(TLCalendar, calendar('WEEK', [event('e', at(0, 9), at(0, 10), { title: 'Ohne' })]));
+      await settle();
+      expect(clampOf('Ohne')).toBe('');
     });
   });
 });

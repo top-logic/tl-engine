@@ -19,6 +19,7 @@ import com.top_logic.ai.core.message.SystemMessage;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
@@ -64,6 +65,8 @@ public final class MessageSerializer {
 	private static final String CONTENT_IMAGE = "image";
 
 	private static final String CONTENT_PDF = "pdf";
+
+	private static final String CONTENT_TOOL_REFERENCE = "tool_reference";
 
 	private static final String STATE_PENDING = "pending";
 
@@ -181,6 +184,13 @@ public final class MessageSerializer {
 			if (thinking.continuityToken() != null) {
 				dto.setContinuityToken(thinking.continuityToken());
 			}
+			if (thinking.provider() != null) {
+				dto.setProvider(thinking.provider());
+			}
+			if (thinking.prefixFingerprint() != null) {
+				dto.setPrefixFingerprint(thinking.prefixFingerprint());
+			}
+			dto.setRedacted(thinking.redacted());
 		} else if (part instanceof ToolCall call) {
 			dto.setType(CONTENT_TOOL_CALL);
 			dto.setToolCallId(call.id());
@@ -194,6 +204,9 @@ public final class MessageSerializer {
 			dto.setType(CONTENT_PDF);
 			dto.setData(pdf.data());
 			dto.setMediaType(pdf.mediaType());
+		} else if (part instanceof ToolReferenceContent reference) {
+			dto.setType(CONTENT_TOOL_REFERENCE);
+			dto.setToolName(reference.toolName());
 		}
 		return dto;
 	}
@@ -211,13 +224,16 @@ public final class MessageSerializer {
 			case CONTENT_TEXT:
 				return new TextContent(dto.getText());
 			case CONTENT_THINKING:
-				return new ThinkingContent(dto.getText(), emptyToNull(dto.getContinuityToken()));
+				return new ThinkingContent(dto.getText(), emptyToNull(dto.getContinuityToken()),
+					emptyToNull(dto.getProvider()), emptyToNull(dto.getPrefixFingerprint()), dto.isRedacted());
 			case CONTENT_TOOL_CALL:
 				return new ToolCall(dto.getToolCallId(), dto.getToolName(), dto.getArguments());
 			case CONTENT_IMAGE:
 				return new ImageContent(dto.getUrl(), dto.getMediaType());
 			case CONTENT_PDF:
 				return new PdfContent(dto.getData(), dto.getMediaType());
+			case CONTENT_TOOL_REFERENCE:
+				return new ToolReferenceContent(dto.getToolName());
 			default:
 				throw new IllegalArgumentException("Unknown content type: " + dto.getType());
 		}

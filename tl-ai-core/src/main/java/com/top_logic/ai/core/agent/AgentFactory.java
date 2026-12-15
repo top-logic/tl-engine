@@ -25,9 +25,11 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.TLContext;
 import com.top_logic.ai.core.agent.environment.AgentFact;
+import com.top_logic.ai.core.agent.environment.ConversationPrompt;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.agent.environment.RunFactsBinding;
+import com.top_logic.ai.core.agent.environment.RunPrompt;
 import com.top_logic.ai.core.agent.environment.SubjectTypes;
 import com.top_logic.ai.core.agent.environment.TurnContext;
 import com.top_logic.ai.core.agent.environment.UserMemorySettings;
@@ -38,6 +40,8 @@ import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.memory.ConversationMemory;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
@@ -210,6 +214,25 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	public RunResult runAgent(String name, Conversation conversation,
 			ConversationMemory conversationMemory, ToolContext context,
 			AgentEventListener listener, ToolRegistry sessionRegistry, RunOverrides overrides) {
+		return runAgent(name, conversation, conversationMemory, context, listener, sessionRegistry, overrides, null);
+	}
+
+	/**
+	 * Runs the named agent as a run of a conversation that later runs continue.
+	 *
+	 * <p>
+	 * All runs of the conversation send the system prompt composed with the first one, see
+	 * {@link ConversationPrompt}. It is read from the given session and stored there.
+	 * </p>
+	 *
+	 * @param continued
+	 *        The session of the conversation. <code>null</code> for a run that is a conversation of its
+	 *        own: a delegate, a subagent, a call from a script.
+	 */
+	public RunResult runAgent(String name, Conversation conversation,
+			ConversationMemory conversationMemory, ToolContext context,
+			AgentEventListener listener, ToolRegistry sessionRegistry, RunOverrides overrides,
+			AgentSession continued) {
 		// A run needs the agent services as it needs the providers. While one restarts, what it holds
 		// would silently fall back to a default - no capacity limit and the shipped approval, no
 		// budget, no standing instructions - so a run is refused rather than started without them.
@@ -225,7 +248,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		try (RunSecurityBinding.Binding security = RunSecurityBinding.bind(context.security());
 				RunLimits.Admission admission = RunLimits.admit(context)) {
 			return runAdmitted(name, conversation, conversationMemory,
-				context.withBudgetAllowance(admission.allowance()), listener, sessionRegistry, overrides);
+				context.withBudgetAllowance(admission.allowance()), listener, sessionRegistry, overrides, continued);
 		}
 	}
 
@@ -241,13 +264,14 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * {@link #runAgent(String, Conversation, ConversationMemory, ToolContext, AgentEventListener, ToolRegistry, RunOverrides)}
+	 * {@link #runAgent(String, Conversation, ConversationMemory, ToolContext, AgentEventListener, ToolRegistry, RunOverrides, AgentSession)}
 	 * for a run that has been let through, with the budget it may spend already on its
 	 * {@code context}.
 	 */
 	private RunResult runAdmitted(String name, Conversation conversation,
 			ConversationMemory conversationMemory, ToolContext context,
-			AgentEventListener listener, ToolRegistry sessionRegistry, RunOverrides overrides) {
+			AgentEventListener listener, ToolRegistry sessionRegistry, RunOverrides overrides,
+			AgentSession continued) {
 		// The run's own model rights: a stored agent the account may not read is unknown to it, and
 		// the answer is the same as for a name that nothing has.
 		AgentDefinition agentDef =
@@ -278,7 +302,12 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		AgentCapabilities capabilities = AgentCapabilities.forRun(context.security());
 
-		AgentParams coreConfig = buildConfig(agentDef, assignment, capabilities, context.security().principal());
+		Conversation effectiveConversation =
+			conversationMemory != null ? conversationMemory.conversation() : conversation;
+
+		RunPrompt prompt = composePrompt(agentDef, assignment, capabilities, context.security().principal(),
+			continued, effectiveConversation.messages());
+		AgentParams coreConfig = buildConfig(assignment, prompt);
 		LLMProvider provider = buildProvider(assignment.model());
 
 		// Tell the run's tools which agent they are serving, as plain data. The name is resolved
@@ -300,8 +329,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		int maxToolResultChars = resolveMaxToolResultChars(assignment);
 
-		Conversation effectiveConversation =
-			conversationMemory != null ? conversationMemory.conversation() : conversation;
+		keepPrompt(continued, prompt, effectiveConversation);
 		int messageCountBefore = effectiveConversation.messages().size();
 
 		AgentLoop loop;
@@ -827,7 +855,84 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 */
 	AgentParams buildConfig(AgentDefinition agent, AgentModelAssignment assignment,
 			AgentCapabilities capabilities, RunPrincipal run) {
+		return buildConfig(assignment, composePrompt(agent, assignment, capabilities, run, null, List.of()));
+	}
+
+	/**
+	 * Composes what the run sends as its system prompt and as the context of its turn, see
+	 * {@link #buildConfig(AgentDefinition, AgentModelAssignment, AgentCapabilities, RunPrincipal)}.
+	 *
+	 * @param continued
+	 *        The session of the conversation, if later runs can continue it; otherwise
+	 *        <code>null</code>.
+	 * @param history
+	 *        The messages of the conversation.
+	 */
+	RunPrompt composePrompt(AgentDefinition agent, AgentModelAssignment assignment,
+			AgentCapabilities capabilities, RunPrincipal run, AgentSession continued, List<Message> history) {
 		TLObject subject = run == null ? null : run.subject();
+
+		String composed = agent.systemPrompt();
+		composed = injectSkills(agent, composed, capabilities);
+		composed = injectDelegateDescriptions(agent, composed, capabilities);
+		composed = appendContributions(agent, assignment, run, composed,
+			AgentApplicationService.promptContributors());
+
+		// The environment block is composed last, so that a placeholder written into a skill or a
+		// delegate description is filled too, and so that the block is the last thing the model reads
+		// when the prompt does not say where it goes.
+		SubjectTypes.Knowledge knowledge = subjectKnowledge(agent, subject);
+		List<EnvironmentFact> facts = runFacts(agent, subject, knowledge.facts());
+		String model = assignment.model().model();
+		if (continued == null) {
+			RunEnvironment environment = RunEnvironment.compose(agent.displayName(), agent.name(), model, facts);
+			return RunPrompt.single(environment, composed, knowledge.instructions(), facts);
+		}
+		RunEnvironment environment = RunEnvironment.compose(agent.displayName(), agent.name(), model, facts,
+			capabilities.outOfReach(agent), continued);
+		TLID account = accountOfRun();
+		return RunPrompt.continued(storedPrompt(continued), history, agent.name(),
+			account == null ? "" : account.toExternalForm(), environment, composed, knowledge.instructions(), facts);
+	}
+
+	/** The stored prompt of the conversation, <code>null</code> for a conversation without one. */
+	private static ConversationPrompt storedPrompt(AgentSession session) {
+		try {
+			return ConversationPrompt.read(AgentExecutionStore.getInstance().conversationPromptOf(session));
+		} catch (RuntimeException ex) {
+			Logger.error("Could not read the system prompt of a conversation; it is composed anew: "
+				+ ex.getMessage(), ex, AgentFactory.class);
+			return ConversationPrompt.UNREADABLE;
+		}
+	}
+
+	/**
+	 * Stores the prompt of the conversation and takes out of its history what was stated to another
+	 * account.
+	 *
+	 * <p>
+	 * A prompt that cannot be stored does not fail the run: the next run composes one.
+	 * </p>
+	 */
+	private static void keepPrompt(AgentSession session, RunPrompt prompt, Conversation conversation) {
+		if (prompt.conversation() == null) {
+			return;
+		}
+		List<Message> history = new ArrayList<>(conversation.messages());
+		if (TurnContext.remove(history, prompt.conversation().withheldBlocks())) {
+			conversation.replaceRange(0, conversation.size(), history);
+		}
+		if (prompt.changed()) {
+			try {
+				AgentExecutionStore.getInstance().saveConversationPrompt(session, prompt.conversation().toJson());
+			} catch (RuntimeException ex) {
+				Logger.error("Could not store the system prompt of a conversation: " + ex.getMessage(), ex,
+					AgentFactory.class);
+			}
+		}
+	}
+
+	private AgentParams buildConfig(AgentModelAssignment assignment, RunPrompt prompt) {
 		LLMProviderService llmRegistry = LLMProviderService.getInstance();
 		String model = assignment.model().model();
 
@@ -838,31 +943,6 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 				AgentFactory.class);
 			modelInfo = defaultModelInfo(model);
 		}
-
-		String systemPrompt = agent.systemPrompt();
-		systemPrompt = injectSkills(agent, systemPrompt, capabilities);
-		systemPrompt = injectDelegateDescriptions(agent, systemPrompt, capabilities);
-		systemPrompt = appendContributions(agent, assignment, run, systemPrompt,
-			AgentApplicationService.promptContributors());
-
-		// The environment block is composed last, so that a placeholder written into a skill or a
-		// delegate description is filled too, and so that the block is the last thing the model reads
-		// when the prompt does not say where it goes.
-		SubjectTypes.Knowledge knowledge = subjectKnowledge(agent, subject);
-		List<EnvironmentFact> facts = runFacts(agent, subject, knowledge.facts());
-		RunEnvironment environment =
-			RunEnvironment.compose(agent.displayName(), agent.name(), model, facts);
-		systemPrompt = environment.apply(systemPrompt, knowledge.instructions());
-		// The run record shows all that the system prompt says about the situation of the run: the
-		// instructions by subject type and the environment block.
-		String situation = knowledge.instructions().isEmpty() ? environment.block()
-			: knowledge.instructions() + "\n\n" + environment.block();
-
-		// The same facts, split by the one question the host answered on each: what holds for the
-		// conversation went into the prompt above, what changes with the next click goes into the
-		// turn. AgentLoop puts this block beside the user's text; it must never reach the prompt,
-		// which has to stay byte-identical across the turns of one conversation.
-		String turnContext = TurnContext.compose(facts, RunFactsBinding.turnNumber());
 
 		// maxOutputTokens: assignment override > catalog
 		Integer assignedMaxTokens = assignment.maxTokens();
@@ -891,9 +971,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		Map<String, Object> modelOptions = buildModelOptions(assignment, modelInfo);
 
-		return new AgentParams(model, systemPrompt, maxTurns,
+		return new AgentParams(model, prompt.systemPrompt(), maxTurns,
 			maxOutputTokens, modelOptions, contextWindowTokens,
-			maxRetries, timeoutSeconds, toolChoice, msg -> true, situation, turnContext);
+			maxRetries, timeoutSeconds, toolChoice, msg -> true, prompt.situation(), prompt.turnContext());
 	}
 
 	/**

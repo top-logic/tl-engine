@@ -36,6 +36,10 @@
 	belongs to, a run and a plan item to their session, a turn and a question to its run. Whoever may read a session may read
 	its parts, and nobody else.
 
+	The stored system prompt of a conversation (AgentSession#conversationPrompt) is readable for
+	administrators only: it holds the instructions of the agent, and the preferences and memories of
+	the account the prompt was composed for.
+
 	A memory decides through its own owner, not through its session: the session reference is
 	optional, and a memory outlives the conversation it came out of. A document decides through its
 	own owner as well, the owner of the conversation when it was written, so that a reader the
@@ -120,6 +124,14 @@
 							roles="AiChatOwner"
 						/>
 					</class>
+					<!--
+						The stored system prompt of a conversation. Grants naming no role: nobody but an
+						administrator reads or writes it, not even the owner of the conversation.
+					-->
+					<part name="tl.ai.execution:AgentSession#conversationPrompt">
+						<grant operation="Read"/>
+						<grant operation="Write"/>
+					</part>
 					<class name="tl.ai.execution:UserMemory">
 						<grant
 							inherit="true"

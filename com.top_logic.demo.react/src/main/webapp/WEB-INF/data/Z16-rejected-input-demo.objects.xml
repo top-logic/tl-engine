@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!--
+		Demo items whose values are edited in place in a table, where the constraints of their attributes
+		reject an input. The object holding them satisfies all constraints of its type.
+	-->
+	<object id="rejected-input-demo"
+		type="test.constraints:ConstraintTestType"
+	>
+		<attribute name="name"
+			value="Rejected input"
+		/>
+		<attribute name="mandatorySizedString"
+			value="Valid text"
+		/>
+		<attribute name="sizedString"
+			value="Valid text"
+		/>
+		<attribute name="minSizedString"
+			value="Valid text"
+		/>
+		<attribute name="items">
+			<object id="rejected-input-demo-bolt"
+				type="test.constraints:ConstraintTestItem"
+			>
+				<attribute name="name"
+					value="Bolt"
+				/>
+				<attribute name="articleNumber"
+					value="B-100"
+				/>
+				<attribute name="quantity"
+					value="40"
+				/>
+				<attribute name="status">
+					<model-ref name="test.constraints:ItemStatus#open"/>
+				</attribute>
+			</object>
+			<object id="rejected-input-demo-nut"
+				type="test.constraints:ConstraintTestItem"
+			>
+				<attribute name="name"
+					value="Nut"
+				/>
+				<attribute name="articleNumber"
+					value="N-200"
+				/>
+				<attribute name="quantity"
+					value="60"
+				/>
+				<attribute name="status">
+					<model-ref name="test.constraints:ItemStatus#approved"/>
+				</attribute>
+			</object>
+			<object id="rejected-input-demo-washer"
+				type="test.constraints:ConstraintTestItem"
+			>
+				<attribute name="name"
+					value="Washer"
+				/>
+				<attribute name="articleNumber"
+					value="W-300"
+				/>
+				<attribute name="quantity"
+					value="80"
+				/>
+				<attribute name="status">
+					<model-ref name="test.constraints:ItemStatus#open"/>
+				</attribute>
+			</object>
+		</attribute>
+	</object>
+</objects>

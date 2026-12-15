@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -826,10 +827,7 @@ public class AgentCapabilities {
 	 * @return The section to append to the generated skill catalog, or the empty string.
 	 */
 	public String notice(Collection<String> agentToolNames, Collection<SkillDefinition> skills) {
-		List<String> reachable = new ArrayList<>(agentToolNames);
-		for (SkillDefinition skill : skills) {
-			reachable.addAll(skill.tools());
-		}
+		List<String> reachable = withSkillTools(agentToolNames, skills);
 		Set<String> lacking = lacking(reachable);
 		boolean nothingDenied = lacking.isEmpty() && reachable.stream()
 			.map(_toolResolver)
@@ -876,6 +874,26 @@ public class AgentCapabilities {
 			+ " lacks, and continue with what you can do. Do not retry the call and do not route"
 			+ " around it with another tool.\n");
 		return notice.toString();
+	}
+
+	/**
+	 * The capabilities {@link #notice} lists for the given agent: those that its tools and the tools
+	 * of its skills require and this run cannot reach, for whatever reason.
+	 *
+	 * @return The names, in a stable order.
+	 */
+	public Set<String> outOfReach(AgentDefinition agent) {
+		return lacking(withSkillTools(agent.tools(),
+			agent.skills().stream().map(_graph::skill).filter(Objects::nonNull).toList()));
+	}
+
+	private static List<String> withSkillTools(Collection<String> agentToolNames,
+			Collection<SkillDefinition> skills) {
+		List<String> result = new ArrayList<>(agentToolNames);
+		for (SkillDefinition skill : skills) {
+			result.addAll(skill.tools());
+		}
+		return result;
 	}
 
 	/**

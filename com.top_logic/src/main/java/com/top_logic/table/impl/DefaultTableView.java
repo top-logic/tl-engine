@@ -719,6 +719,12 @@ public class DefaultTableView<R> implements TableView<R> {
 		}
 	}
 
+	@Override
+	public boolean updateCell(Row<R> row, String column, Object display) {
+		Column<R, ?> definition = _columns.get(column);
+		return definition != null && row.kind() == RowKind.DATA && definition.updateCell(row.data(), display);
+	}
+
 	/**
 	 * {@inheritDoc}
 	 *

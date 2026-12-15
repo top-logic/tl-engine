@@ -63,7 +63,7 @@ const TLDatePicker: React.FC<TLCellProps> = ({ controlId }) => {
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
   const { text: value, setText, commit, onBlur, onKeyDown } =
-    useTLTypingField({ emptyValue: null, finishOnEnter: true, normalize: trimmed });
+    useTLTypingField({ emptyValue: null, normalize: trimmed });
   const i18n = useI18N(I18N_KEYS);
   const FieldValue = usePart('FieldValue');
   const TextInput = usePart('TextInput');

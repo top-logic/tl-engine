@@ -111,7 +111,8 @@ for (const density of ['normal', 'compact']) {
       const e = document.createElement('i'); e.style.cssText = 'position:absolute;width:var(--tl-border-width-sm)'; document.body.append(e);
       const bw = e.getBoundingClientRect().width; e.remove();
       const knoepfe = document.querySelectorAll('#ed-panel .tl-field-group > .tl-button, #ed-panel .tl-select__controls > .tl-button, #ed-panel .tl-compact-field > .tl-button');
-      return { bw, list: [...knoepfe].map((k) => {
+      // Ein Knopf ohne Kasten steht in der Zelle nicht (das Leeren neben dem Kalenderknopf).
+      return { bw, list: [...knoepfe].filter((k) => k.getClientRects().length > 0).map((k) => {
         const f = k.closest('.tl-field-group')?.querySelector('.tl-field') ?? k.closest('.tl-field');
         const kr = k.getBoundingClientRect(), fr = f.getBoundingClientRect();
         return { name: k.closest('.tl-table__cell').dataset.test + ' ' + [...k.classList].filter((c) => c.includes('__')).join(''),

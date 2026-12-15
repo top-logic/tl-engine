@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { conversationTotals, totalsText } from './context-usage'
+import { conversationTotals, readContext, totalsText } from './context-usage'
 import { bundle } from './i18n'
+import { EMPTY_RUN } from './store'
 import type { ChatMessage, RunMeta, TokenUsage } from './types'
 
 const labels = bundle('en')
@@ -9,6 +10,12 @@ const labels = bundle('en')
 function runMeta(id: string, figures: { usage?: TokenUsage; cost?: number; currency?: string }): RunMeta {
   return { type: 'run_meta', id, runId: id, startedAt: 0, durationMs: 1000, timestamp: 0, ...figures }
 }
+
+/** Thinking is a share of the output tokens, not a count beside them. */
+it('counts the thinking of the last answer once', () => {
+  const lastUsage = { inputTokens: 12, outputTokens: 348, thinkingTokens: 312 }
+  expect(readContext({ ...EMPTY_RUN, lastUsage }).answer).toBe(348)
+})
 
 /** The sum of a conversation the popup of the context ring shows. */
 describe('the totals of a conversation', () => {

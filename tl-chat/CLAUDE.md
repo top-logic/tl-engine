@@ -33,8 +33,8 @@ The browser component reaches the server only through the chat controls of its w
    - `TestChatCommandOwnership`, `TestChatRunAccess`, `TestChatBackendFeatures`, `TestApprovalModeSwitch` and `TestChatDraftCommands` drive these commands through `ChatCommandDriver` (test sources).
 
 3. **Push** (real-time frames, on the window's event stream): `ChatSSEHandler` receives `AgentEvent`s and emits structured frames: `connected`, `run_state`, `run_started`, `turn_started`, `text_delta`, `tool_started`, `tool_completed`, `approval_required`, `approval_resolved`, `interaction_resolved`, `message_complete`, `heartbeat`, etc.
-   - **`run_started` carries the user's message** (`userText`, read from the turn by `ChatProcessor.streamForwarder`, empty for a woken lead). The window that sent it shows it already (`sentAwaitingRun` in `chat-store.ts`); every other window showing the chat - another tab, a reader, a run `ChatStart` began - shows it before the answer, which would otherwise read as more of the turn before.
-   - **`run_started` and `lead_woken` name their turn** (`turnId`, `Turn#id()`, the id the turn has in the transcript). `ChatProcessor.sendMessage` records the turn before the run starts, so a window that opens the chat in between has the turn from the transcript and gets its start afterwards. `chat-store.ts` recognizes the turn by this id (`showsTurn`, `userMessageId`, `wokenNoticeId`), shows its message once, and goes on from where the snapshot ends. Never compare the texts: a user may send the same words twice.
+   - **`run_started` carries the user's message** (`userText`, read from the turn by `ChatProcessor.streamForwarder`, empty for a woken lead). The window that sent it shows it already (`sentAwaitingRun` in `chat-store.ts`); every other window showing the chat - another tab, a reader, a run `ChatStart` began - shows it before the answer, which would otherwise read as more of the turn before. With it come the number of the turn (`turnNumber`, from one, zero where it is not known) and whether its message is an edited one (`edited`), and whether a message of the user started it (`fromUser`), which tells a message with attachments only, shown as the label `attachmentOnly`, from a woken lead: such a window drops the turns from that number on, which an edit or an answer given again removed, and their ratings, so it shows what the sending window shows.
+   - **`run_started` and `lead_woken` name their turn** (`turnId`, `Turn#id()`, the id the turn has in the transcript). `ChatProcessor.sendMessage` records the turn before the run starts, so a window that opens the chat in between has the turn from the transcript and gets its start afterwards. `chat-store.ts` recognizes the turn by this id (`openingOf`, `userMessageId`, `wokenNoticeId`), shows its message once, and goes on from where the snapshot ends. Never compare the texts: a user may send the same words twice.
    - **Attach** is the technical React command `attachStream` (`ChatControl.CMD_ATTACH_STREAM`, argument `stream` = the token, answered with `attached`), which every chat control answers - `ChatConversationControl`, `ChatDockControl`, `ChatSectionControl` all extend `ChatControl`. The store sends it through the command function of whichever of its elements joined last (`useChat` hands the element's `useTLCommand()` to `ChatStore.subscribe`), so it travels the window's FIFO command channel like every other command, and its answer is what tells the window's stream that the first frames are due (`expectEvents`). The frames travel on the event stream the browser window already holds for the React layer (`/react-api/events`), as one `PatchEvent` per 50 ms flush to the listener id `tl-chat-stream:<token>`, which the browser subscribes with the bridge's `subscribe` before it asks (`chat-stream.ts`). The token is new for every attach, so the frames of a replaced handler reach nobody. The handler registers that id with the window's queue (`SSEUpdateQueue.registerListener`): the first frames are written inside the command's interaction, and an interaction drops a patch to an id that names no displayed control.
    - **Detach** is `detachStream` with the same token, sent when the last chat element of the conversation leaves a page that stays open, or when the store attaches again after a silence.
    - **Lifetime.** The stream belongs to the conversation of the window, not to the control it was attached through: `ChatViewBinding` keeps it and the set of the conversation's chat controls displayed in the window, and stops it when the last of them is detached or disposed - the server half of the store's "first element opens, last one closes". That is also what ends the stream of a page that is left (reloaded, closed): `command-channel.ts` sends no command once the page is leaving, while the window's unload detaches its controls and `windowClosed` disposes them. The handler further stops itself once its window is no longer displayed (`isWindowShown`). It lives, therefore, while its window shows the chat, and that is what "a window shows this chat" means for waking a lead and marking a result seen.
@@ -1302,9 +1302,10 @@ text stays exactly what the user wrote, in the bubble, in the log and in the req
 **`stable` decides where a fact is rendered, and nothing else does.**
 
 `stable="true"` (the default) means the value holds for the whole conversation: it goes into the
-`{{context}}` section of the run's environment block, in the system prompt. That block sits in front
-of every request of the conversation and has to stay byte-identical, or the provider's prompt cache
-misses on every turn - which is why nothing that changes may be in it.
+`{{context}}` section of the run's environment block, in the system prompt. The system
+prompt is composed with the first message of a conversation and sent unchanged with every later one
+(`AgentSession#conversationPrompt`). A stable fact that has another value later is stated in the
+`<turn-context>` block of every turn from then on.
 
 `stable="false"` means the value changes while the user talks - the open object, the selected row,
 the section being read. Such a fact goes into the per-turn `<turn-context>` block, which travels in
@@ -1323,7 +1324,8 @@ which is exactly why the environment block states the date at day granularity an
 The block is composed per run (`TurnContext`, from the same facts), attached by `AgentLoop` where the
 request is built - so a compaction cannot lose the newest one - and stored on the turn
 (`Turn#turnContext`), apart from the user's text: the bubble shows what the user wrote, the
-transcript and the run detail show both. A page that states no per-turn fact gets no block at all.
+transcript and the run detail show both. A turn without a per-turn fact and without a
+changed value gets no block at all.
 See the developer article `ai/environment`.
 
 A fact that throws is sent empty with a WARN rather than taking the page down - the user is in the
@@ -1425,17 +1427,13 @@ accepts a value that stays after the user leaves the page.
 Invoices and Venues write it, and Venues is a tile stack whose venue frame states the venue.
 
 **State them from every place one conversation is reachable from.** A page that declares a
-`<context>` and a dock over the same conversation that declares none flips the environment block
-between the turns of one chat: the stable facts *and* the `{{turn_context}}` sentence are part of
-the system prompt, and a prompt that changes mid-conversation misses every provider's prompt cache.
-The demo's dock embeds the page itself, so it states the same facts by construction.
+`<context>` and a dock over the same conversation that declares none tells
+the agent that these facts have no value now: the system prompt keeps the values of the first message,
+and the turn states them as gone. The demo's dock embeds the page itself, so it states the same facts by construction.
 
 **What the agent remembers about the user** (#439) rides in the same block, under its own heading,
-and is read **once per conversation** for the same prompt-cache reason: `ChatProcessor.sendMessage`
-asks `ChatSessionManager.getMemories` when the first message of a conversation is sent, keeps
-the answer on the session state and binds it for every run of that conversation
-(`UserMemoryBinding`). A memory the agent writes in turn 3 therefore shows up in the user's memory
-list at once, and in the agent's block in the *next* conversation. The rail section that lists them
+and is fixed with the system prompt of the conversation. A memory the agent writes in turn 3 shows up
+in the user's memory list at once, and in the agent's block in the *next* conversation. The rail section that lists them
 is an ordinary `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`,
 with a Forget command that calls `aiMemoryDelete`. See the developer article `ai/environment`.
 

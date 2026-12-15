@@ -47,6 +47,9 @@ export const ICON_CONFIRM = 'css:fa-solid fa-check';
 /** Adds an entry. */
 export const ICON_ADD = 'css:fa-solid fa-plus';
 
+/** Marks a time of day, before the time. */
+export const ICON_TIME = 'css:fa-regular fa-clock';
+
 /** The toggle of an expandable row; pointing right while closed, turned down by the stylesheet. */
 export const ICON_EXPAND = 'css:fa-solid fa-chevron-right';
 

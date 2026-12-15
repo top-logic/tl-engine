@@ -13,6 +13,7 @@ import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.ImageContent;
 import com.top_logic.ai.core.message.PdfContent;
 import com.top_logic.ai.core.message.TextContent;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 
 /**
  * Translates the tool contract's {@link ToolContent} into the conversation's {@link ContentPart}.
@@ -53,6 +54,9 @@ public final class ToolContents {
 		}
 		if (part instanceof ToolContent.Document document) {
 			return new PdfContent(document.data(), document.mediaType());
+		}
+		if (part instanceof ToolContent.ToolReference reference) {
+			return new ToolReferenceContent(reference.toolName());
 		}
 		throw new IllegalArgumentException("Unknown tool content type: " + part.getClass());
 	}

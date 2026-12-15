@@ -35,10 +35,12 @@ import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-re
 import { React, register, registerPart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLTableView from './TLTableView';
+import TLTextInput from './TLTextInput';
 import ButtonPart from './button/ButtonPart';
 import DisclosureTogglePart from './button/DisclosureTogglePart';
 import CheckboxPart from './form/CheckboxPart';
 import TextInputPart from './form/TextInputPart';
+import FieldValuePart from './form/FieldValuePart';
 import ChipPart from './chip/ChipPart';
 import SkeletonPart from './skeleton/SkeletonPart';
 import MenuTriggerPart from './button/MenuTriggerPart';
@@ -107,6 +109,9 @@ function textId(index: number): string {
 
 let sent: Sent[] = [];
 
+/** The commands the controls in the cells sent. */
+let sentByCells: Sent[] = [];
+
 beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   // The DOM observer of the bridge looks for mounts below a removed element with CSS.escape, which jsdom does not
@@ -120,6 +125,7 @@ beforeAll(() => {
   registerPart('DisclosureToggle', DisclosureTogglePart);
   registerPart('Checkbox', CheckboxPart);
   registerPart('TextInput', TextInputPart);
+  registerPart('FieldValue', FieldValuePart);
   registerPart('Chip', ChipPart);
   registerPart('Skeleton', SkeletonPart);
   // The gear of the view is on every table.
@@ -133,6 +139,7 @@ beforeAll(() => {
   registerPart('TimeFields', TimeFieldsPart);
   register('TLDatePicker', TLDatePicker);
   initKeyboardDispatcher();
+  register('TLTextInput', TLTextInput);
 });
 
 afterEach(async () => {
@@ -150,6 +157,7 @@ afterAll(async () => {
 /** Mounts a table of three rows with the given state, and records the commands it sends. */
 function mountTable(state: Record<string, unknown>, parent: HTMLElement = document.body): void {
   sent = [];
+  sentByCells = [];
   enqueued.length = 0;
   vi.stubGlobal('ResizeObserver', class {
     observe(): void {}
@@ -160,6 +168,8 @@ function mountTable(state: Record<string, unknown>, parent: HTMLElement = docume
     const body = JSON.parse(String(init?.body ?? '{}'));
     if (body.controlId === TABLE_ID) {
       sent.push({ command: body.command, args: body.arguments });
+    } else if (body.command !== undefined) {
+      sentByCells.push({ command: body.command, args: body.arguments });
     }
     return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
   }));
@@ -906,5 +916,50 @@ describe('a table transferring values', () => {
     await settle();
 
     expect(sent).toEqual([{ command: CMD_TRANSFER_VALUE, args: { [ARG_ROW_ID]: 'r0', [ARG_COLUMN]: COL_NAME } }]);
+  });
+});
+
+describe('an input kept in its cell while the table is updated', () => {
+  /** A row whose input has the given stored value; the control displaying the other column is given. */
+  function editedRow(index: number, value: string, infoId: string): Record<string, unknown> {
+    return {
+      id: 'r' + index,
+      index,
+      cells: {
+        [COL_NAME]: { controlId: editorId(index), module: 'TLTextInput',
+          state: { value, editable: true, sendValueOnBlur: true } },
+        [COL_INFO]: { controlId: infoId, module: 'TableTestText', state: {} },
+      },
+    };
+  }
+
+  function inputOf(index: number): HTMLInputElement {
+    return document.getElementById(editorId(index))!.closest('[data-row]')!.querySelector('input')!;
+  }
+
+  it('keeps the focus and the typed text, which is sent once when the input is left', async () => {
+    mountTable({ rows: [editedRow(0, 'a', 'i0'), editedRow(1, 'b', 'i1'), editedRow(2, 'c', 'i2')] });
+    const input = inputOf(1);
+    act(() => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'typed');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    // The other cells are built again, the order of the rows changes, and so does the value of the cell.
+    update({ rows: [editedRow(2, 'c', 'j2'), editedRow(1, 'foreign', 'j1'), editedRow(0, 'a', 'j0')]
+      .map((changed, index) => ({ ...changed, index })) });
+    await settle();
+    expect(inputOf(1)).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('typed');
+    expect(document.getElementById('i1')).toBeNull();
+    expect(document.getElementById('j1')).not.toBeNull();
+    expect(sentByCells).toEqual([]);
+
+    act(() => input.blur());
+    await settle();
+    expect(sentByCells).toEqual([{ command: 'valueChanged', args: { value: 'typed' } }]);
+    expect(input.value).toBe('typed');
   });
 });

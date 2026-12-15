@@ -32,7 +32,7 @@ export type ChatAction =
   | { type: 'REMOVE_FROM_USER'; id: string }
   | { type: 'ADD_ASSISTANT'; id: string; text: string; isStreaming: boolean }
   | { type: 'APPEND_TEXT'; id: string; delta: string }
-  | { type: 'SET_TEXT'; id: string; text: string; citations?: Citation[] }
+  | { type: 'SET_TEXT'; id: string; text: string; citations?: Citation[]; timestamp?: number }
   | { type: 'FINALIZE_TEXT'; id: string }
   | { type: 'RESUME_TEXT'; id: string }
   | { type: 'ADD_TOOL'; toolUseId: string; name: string; input: unknown; depth?: number }
@@ -159,10 +159,18 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
     case 'SET_TEXT':
       // The authoritative answer, from message_complete. It replaces whatever the deltas built -
       // they are a preview of it - and closes the message to further deltas, so a fragment that
-      // arrives late cannot append itself to the finished text.
+      // arrives late cannot append itself to the finished text. With it comes the time the server
+      // recorded for the answer, the one a chat opened again shows; the time the message was opened
+      // at stands in for it until then.
       return messages.map((m) =>
         m.type === 'assistant_text' && m.id === action.id
-          ? { ...m, text: action.text, authoritative: true, citations: action.citations }
+          ? {
+              ...m,
+              text: action.text,
+              authoritative: true,
+              citations: action.citations,
+              timestamp: action.timestamp || m.timestamp,
+            }
           : m,
       )
     case 'FINALIZE_TEXT':

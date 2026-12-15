@@ -7,15 +7,19 @@ order: 66
 
 ## Conversation memory and compaction
 
-`ConversationMemory` (package `com.top_logic.ai.core.memory`) wraps a conversation with a hybrid token estimate: the token count the provider reported last as the baseline, plus a byte heuristic for what was added since. The `CompactionStrategy` interface has two implementations, `SummarizingStrategy` (the model summarizes older turns) and `TruncatingStrategy`.
+`ConversationMemory` (package `com.top_logic.ai.core.memory`) wraps a conversation with a hybrid token estimate: the token count the provider reported last as the baseline, plus a byte heuristic for what was added since. Each reported count also tells what a request costs besides its messages - the system prompt, the tool definitions, also those of loaded skills, and the error of the heuristic. The `CompactionStrategy` interface has two implementations, `SummarizingStrategy` (the model summarizes older turns) and `TruncatingStrategy`.
+
+**What a compaction compacts to.** A strategy sees the messages only, so its target is the usable budget (context window minus reserve) less the measured cost of everything else in a request: the next request then fits the budget as a whole. The target is at least a quarter of the usable budget, however large the rest is, so that the question just asked is not summarized with the history. Messages below the target are not compacted ahead of a request, also when the system prompt and the tools alone exceed the budget (a small window with many tools): there is nothing to gain, and the history would be lost turn by turn. The measured cost survives the compaction, so the estimate before the next answer includes it, and `CompactionResult` reports both token counts including it. Before the first answer of a conversation nothing is measured and the messages count alone.
+
+**How the model is asked for a summary.** The messages to summarize end in the middle of the work, mostly with a tool result. The summarizer request therefore ends with a message that asks for the summary (`SummarizingStrategy.SUMMARIZATION_REQUEST`); with the instruction in the system prompt only, a model may take the next step of the work instead, and that text would replace the history. The prompt limits the length of the summary; the output limit of the call is well above it, because a summary cut off there loses its end, the pending work.
 
 **When the budget is checked.** `AgentLoop` checks it at the **start of every turn** - after the injections between turns and *before* the turn's request is built - so a conversation that is already over budget is compacted rather than sent, refused and compacted. The same position covers the other direction: a turn's tool results are measured at the start of the next turn, the next moment that history is used. Consequences:
 
 - a run does not compact after its last turn; the next run compacts before its first request, so no summarizer call is spent on a conversation nobody continues;
 - the `CompactionStarted` / `CompactionCompleted` pair of a proactive compaction precedes the turn's `ContextComposition` event, it does not follow it;
-- a provider that reports `CONTEXT_WINDOW_EXCEEDED` anyway - the estimate cannot see the system prompt or the tool schemas - is still caught by the reactive retry in `callProviderWithReactiveCompaction`, which is the fallback, not the normal path.
+- a provider that reports `CONTEXT_WINDOW_EXCEEDED` anyway - the estimate does not know the system prompt and the tools before the first answer, nor tools added since the last one - is still caught by the reactive retry in `callProviderWithReactiveCompaction`, which is the fallback, not the normal path.
 
-`TestCompactionOrder` pins it. A compaction leaves the tool array as it is and only makes a skill's instructions loadable again ([skill overlays](doc:ai/tools-and-skills#skills-and-tool-overlays)); a subagent compacts its own conversation ([delegation](doc:ai/delegation#a-child-compacts-too)).
+`TestCompactionOrder` pins it. A compaction leaves the tool array as it is and makes a skill's instructions loadable again; where the tools of skills are deferred and the compaction removed the references to them, the model is told to load the skill again ([skill overlays](doc:ai/tools-and-skills#skills-and-tool-overlays)); a subagent compacts its own conversation ([delegation](doc:ai/delegation#a-child-compacts-too)).
 
 ## Citations
 

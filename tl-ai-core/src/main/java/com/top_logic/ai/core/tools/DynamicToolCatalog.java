@@ -7,6 +7,8 @@ package com.top_logic.ai.core.tools;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,15 +17,21 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.TLID;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.message.ToolResultMessage;
+import com.top_logic.ai.core.provider.ToolLoading;
 
 /**
  * Layered tool catalog that grows at runtime.
@@ -56,6 +64,16 @@ import com.top_logic.ai.core.message.ToolResultMessage;
  * </p>
  *
  * <p>
+ * That is {@link ToolLoading#APPEND}. The other two ways keep the tools of the request the same when a
+ * skill is loaded, because a model whose thinking is bound to the tools loses all of it otherwise. The
+ * requests then hold the tools of all {@link #declareSkills declared} skills, in the order of the
+ * skills, and no skill is evicted. With {@link ToolLoading#UPFRONT}, they belong to the stable prefix
+ * and are callable without loading the skill. With {@link ToolLoading#DEFERRED}, they follow the stable
+ * prefix and are callable when their skill is loaded or the conversation references them. Which way
+ * applies is decided anew with each {@link #offer(ToolLoading, List, Predicate) request}.
+ * </p>
+ *
+ * <p>
  * Thread-safe for concurrent reads during overlay additions.
  * </p>
  *
@@ -84,8 +102,11 @@ public class DynamicToolCatalog implements ToolRegistry {
 	 *        The tools.
 	 * @param order
 	 *        When it was appended, by the ticks of {@link #_clock}.
+	 * @param deferrable
+	 *        Whether a tool result of the conversation references the tools of the server, so that they
+	 *        can be deferred. Without meaning for a skill.
 	 */
-	private record Appended(String skillId, ToolCatalog tools, long order) {
+	private record Appended(String skillId, ToolCatalog tools, long order, boolean deferrable) {
 		boolean isSkill() {
 			return skillId != null;
 		}
@@ -125,6 +146,23 @@ public class DynamicToolCatalog implements ToolRegistry {
 	private final AtomicLong _clock = new AtomicLong();
 
 	private Set<String> _reachableBySkill = Set.of();
+
+	/** The permitted tools of each skill the agent offers, see {@link #declareSkills}. */
+	private volatile Map<String, ToolCatalog> _declared = Map.of();
+
+	/** The skills loaded, see {@link #declareSkills}. */
+	private Supplier<? extends Collection<String>> _loadedSkills = this::skillOverlays;
+
+	/** Told about a skill that is not loaded any more, see {@link #declareSkills}. */
+	private Consumer<String> _onUnload = skillId -> {
+		// Nothing to forget.
+	};
+
+	/** How the tools of skills are offered in the last request. */
+	private volatile ToolLoading _loading = ToolLoading.APPEND;
+
+	/** The tools the conversation of the last request references, with {@link ToolLoading#DEFERRED}. */
+	private volatile Set<String> _referenced = Set.of();
 
 	/** Run when the conversation this catalog serves was compacted. */
 	private final CopyOnWriteArrayList<Runnable> _compactionListeners = new CopyOnWriteArrayList<>();
@@ -202,6 +240,26 @@ public class DynamicToolCatalog implements ToolRegistry {
 	}
 
 	/**
+	 * Declares the tools of all skills the agent offers, for the ways to offer them before the skill is
+	 * loaded.
+	 *
+	 * @param tools
+	 *        The tools each skill brings the account of the run, by skill ID in the order of the skills:
+	 *        exactly the tools loading it would add. A tool the agent has anyway may be among them.
+	 * @param loadedSkills
+	 *        The skills currently loaded, including those without an overlay of their own.
+	 * @param onUnload
+	 *        Told the ID of a skill whose tools the model does not see any more, so that loading it again
+	 *        makes them available.
+	 */
+	public void declareSkills(Map<String, ToolCatalog> tools, Supplier<? extends Collection<String>> loadedSkills,
+			Consumer<String> onUnload) {
+		_declared = Collections.unmodifiableMap(new LinkedHashMap<>(tools));
+		_loadedSkills = loadedSkills;
+		_onUnload = onUnload;
+	}
+
+	/**
 	 * Appends a frozen framework overlay - a tool every agent carries, such as {@code loadSkill}.
 	 *
 	 * <p>
@@ -221,6 +279,11 @@ public class DynamicToolCatalog implements ToolRegistry {
 	 * Appends the tools of one loaded skill, evicting the least recently used skills if that puts
 	 * the catalog over its ceiling.
 	 *
+	 * <p>
+	 * Only {@link ToolLoading#APPEND} has a ceiling: otherwise an eviction would not make the requests
+	 * smaller.
+	 * </p>
+	 *
 	 * @param skillId
 	 *        The skill these tools came with. Loading the same id twice replaces nothing and
 	 *        evicts nothing.
@@ -230,6 +293,23 @@ public class DynamicToolCatalog implements ToolRegistry {
 	 *         case; the caller has to tell the model about a non-empty one.
 	 */
 	public List<String> addSkillOverlay(String skillId, ToolCatalog overlay) {
+		return addSkillOverlay(skillId, overlay, _loading == ToolLoading.APPEND);
+	}
+
+	/**
+	 * Appends the tools of a skill an earlier run of the session loaded, without evicting another one.
+	 *
+	 * <p>
+	 * The session may have loaded more skills than the ceiling allows, for a model that has none.
+	 * </p>
+	 *
+	 * @see #addSkillOverlay(String, ToolCatalog)
+	 */
+	public void restoreSkillOverlay(String skillId, ToolCatalog overlay) {
+		addSkillOverlay(skillId, overlay, false);
+	}
+
+	private List<String> addSkillOverlay(String skillId, ToolCatalog overlay, boolean evict) {
 		if (!overlay.isFrozen()) {
 			throw new IllegalArgumentException("Overlay catalog must be frozen.");
 		}
@@ -239,9 +319,9 @@ public class DynamicToolCatalog implements ToolRegistry {
 				return List.of();
 			}
 			long now = _clock.incrementAndGet();
-			_skills.put(skillId, new Appended(skillId, overlay, now));
+			_skills.put(skillId, new Appended(skillId, overlay, now, false));
 			_lastUse.put(skillId, now);
-			while (_skills.size() > _maxSkillOverlays) {
+			while (evict && _skills.size() > _maxSkillOverlays) {
 				String victim = leastRecentlyUsed(skillId);
 				if (victim == null) {
 					break;
@@ -261,12 +341,18 @@ public class DynamicToolCatalog implements ToolRegistry {
 
 	/**
 	 * Appends the tools an MCP server offers the person, after the person signed in there while the
-	 * agent ran.
+	 * agent ran and the result of a tool call references them.
 	 *
 	 * <p>
 	 * Not part of the stable prefix, and never evicted: the person signed in for this agent, and
 	 * the tools stay as long as the catalog. Appending the same server again replaces its tools, e.g.
 	 * after a new sign-in.
+	 * </p>
+	 *
+	 * <p>
+	 * With {@link ToolLoading#DEFERRED}, the tools are deferred as long as the conversation references
+	 * them, so that the sign-in does not change what precedes the thinking of the model. When the
+	 * references are gone, e.g. after a compaction, they are offered like the agent's own tools.
 	 * </p>
 	 *
 	 * @param overlay
@@ -277,10 +363,16 @@ public class DynamicToolCatalog implements ToolRegistry {
 			throw new IllegalArgumentException("Overlay catalog must be frozen.");
 		}
 		synchronized (_skillLock) {
-			_servers.remove(server);
-			_servers.put(server, new Appended(null, overlay, _clock.incrementAndGet()));
-			publish();
+			Appended present = _servers.get(server);
+			putServer(server, overlay, present == null || present.deferrable());
 		}
+	}
+
+	/** Replaces the tools of the server. Call under the lock. */
+	private void putServer(String server, ToolCatalog overlay, boolean deferrable) {
+		_servers.remove(server);
+		_servers.put(server, new Appended(null, overlay, _clock.incrementAndGet(), deferrable));
+		publish();
 	}
 
 	/**
@@ -306,7 +398,8 @@ public class DynamicToolCatalog implements ToolRegistry {
 				present.tools().tools().forEach(merged::register);
 			}
 			missing.forEach(merged::register);
-			addServerOverlay(server, merged.freeze());
+			// No tool call of the conversation announces them.
+			putServer(server, merged.freeze(), false);
 			return missing.stream().map(Tool::name).toList();
 		}
 	}
@@ -329,9 +422,9 @@ public class DynamicToolCatalog implements ToolRegistry {
 	 * Registers a callback for {@link #historyCompacted()}.
 	 *
 	 * <p>
-	 * The one thing a compaction changes for the catalog: the tools stay, but the instructions that
-	 * came with them may have been summarized away. {@code SkillTool} listens so that a reload
-	 * delivers the text again.
+	 * The instructions that came with the tools of a skill may have been summarized away.
+	 * {@code SkillTool} listens so that a reload delivers the text again. Whether the model still sees
+	 * the tools is checked with each {@link #offer(ToolLoading, List, Predicate) request}.
 	 * </p>
 	 */
 	public void onHistoryCompacted(Runnable listener) {
@@ -361,6 +454,32 @@ public class DynamicToolCatalog implements ToolRegistry {
 
 	@Override
 	public Tool getTool(String name) {
+		Tool tool = carriedTool(name);
+		if (tool == null && (_loading == ToolLoading.UPFRONT || _referenced.contains(name))) {
+			return declaredTool(name);
+		}
+		return tool;
+	}
+
+	/**
+	 * The tool of that name if the agent has it or a loaded skill brought it, whatever the last request
+	 * offered.
+	 */
+	public Tool carriedTool(String name) {
+		Tool tool = stableTool(name);
+		if (tool != null) {
+			return tool;
+		}
+		for (Appended overlay : _snapshot) {
+			tool = overlay.tools().getTool(name);
+			if (tool != null) {
+				return tool;
+			}
+		}
+		return null;
+	}
+
+	private Tool stableTool(String name) {
 		Tool tool = _base.getTool(name);
 		if (tool != null) {
 			return tool;
@@ -371,8 +490,12 @@ public class DynamicToolCatalog implements ToolRegistry {
 				return tool;
 			}
 		}
-		for (Appended overlay : _snapshot) {
-			tool = overlay.tools().getTool(name);
+		return null;
+	}
+
+	private Tool declaredTool(String name) {
+		for (ToolCatalog skill : _declared.values()) {
+			Tool tool = skill.getTool(name);
 			if (tool != null) {
 				return tool;
 			}
@@ -384,11 +507,138 @@ public class DynamicToolCatalog implements ToolRegistry {
 	public List<ToolSchema> toolSchemas(Predicate<Tool> filter) {
 		Map<String, ToolSchema> merged = stablePrefix(filter);
 		for (Appended overlay : _snapshot) {
-			for (ToolSchema schema : overlay.tools().toolSchemas(filter)) {
-				merged.putIfAbsent(schema.name(), schema);
+			addSchemas(merged, overlay.tools(), filter);
+		}
+		Set<String> referenced = _referenced;
+		if (!referenced.isEmpty()) {
+			for (ToolCatalog skill : _declared.values()) {
+				addSchemas(merged, skill, filter.and(tool -> referenced.contains(tool.name())));
 			}
 		}
 		return List.copyOf(merged.values());
+	}
+
+	@Override
+	public ToolOffer offer(ToolLoading loading, List<Message> history, Predicate<Tool> filter) {
+		synchronized (_skillLock) {
+			_loading = loading;
+			_referenced = Set.of();
+			// A request needs a tool that is not deferred.
+			if (loading != ToolLoading.DEFERRED || stablePrefix(filter).isEmpty()) {
+				return ToolRegistry.super.offer(loading, history, filter);
+			}
+			Set<String> referenced = ToolReferenceContent.namesIn(history);
+			settleServers(referenced, filter);
+
+			Map<String, ToolSchema> stable = stablePrefix(filter);
+			Map<String, ToolSchema> appended = new LinkedHashMap<>();
+			Map<String, ToolSchema> deferred = new LinkedHashMap<>();
+			for (Appended overlay : _snapshot) {
+				if (!overlay.isSkill() && !overlay.deferrable()) {
+					addSchemas(appended, overlay.tools(), filter);
+				}
+			}
+			appended.keySet().removeAll(stable.keySet());
+			for (ToolCatalog skill : _declared.values()) {
+				addSchemas(deferred, skill, filter);
+			}
+			for (Appended overlay : _snapshot) {
+				if (overlay.isSkill() || overlay.deferrable()) {
+					addSchemas(deferred, overlay.tools(), filter);
+				}
+			}
+			deferred.keySet().removeAll(stable.keySet());
+			deferred.keySet().removeAll(appended.keySet());
+
+			List<String> unloaded = unloadSkills(deferred.keySet(), referenced);
+			_referenced = referenced;
+
+			List<ToolSchema> tools = new ArrayList<>(stable.values());
+			tools.addAll(deferred.values());
+			tools.addAll(appended.values());
+			return new ToolOffer(List.copyOf(tools), stable.size(), Set.copyOf(deferred.keySet()), loadedSkills(),
+				unloaded);
+		}
+	}
+
+	/**
+	 * Offers the tools of a server whose references are gone from the conversation like the agent's own
+	 * tools from now on: no call of the model would bring the references back. Call under the lock.
+	 */
+	private void settleServers(Set<String> referenced, Predicate<Tool> filter) {
+		for (Map.Entry<String, Appended> entry : _servers.entrySet()) {
+			Appended overlay = entry.getValue();
+			if (overlay.deferrable()
+				&& !overlay.tools().tools(filter).stream().allMatch(tool -> referenced.contains(tool.name()))) {
+				entry.setValue(new Appended(null, overlay.tools(), overlay.order(), false));
+			}
+		}
+		publish();
+	}
+
+	/**
+	 * Unloads the skills of which the model does not see all tools any more. Call under the lock.
+	 *
+	 * <p>
+	 * That is decided by the conversation alone, so it holds whatever took the references out of it: a
+	 * compaction, a removed turn, a withdrawn run.
+	 * </p>
+	 *
+	 * @param deferred
+	 *        The deferred tools of the request.
+	 * @param referenced
+	 *        The tools the conversation references.
+	 * @return The unloaded skills.
+	 */
+	private List<String> unloadSkills(Set<String> deferred, Set<String> referenced) {
+		List<String> loaded = List.copyOf(_loadedSkills.get());
+		List<String> unloaded = new ArrayList<>();
+		for (String skillId : loaded) {
+			if (deferredTools(skillId, deferred).anyMatch(name -> !referenced.contains(name))) {
+				unloaded.add(skillId);
+				_skills.remove(skillId);
+				_lastUse.remove(skillId);
+			}
+		}
+		if (unloaded.isEmpty()) {
+			return unloaded;
+		}
+		publish();
+		for (String skillId : loaded) {
+			// A tool of several skills is in the overlay of the first one only.
+			if (!unloaded.contains(skillId)
+				&& deferredTools(skillId, deferred).anyMatch(name -> carriedTool(name) == null)) {
+				unloaded.add(skillId);
+				_skills.remove(skillId);
+				_lastUse.remove(skillId);
+			}
+		}
+		publish();
+		unloaded.forEach(_onUnload);
+		return List.copyOf(unloaded);
+	}
+
+	/** The names of those tools of the skill that are among the given deferred ones. */
+	private Stream<String> deferredTools(String skillId, Set<String> deferred) {
+		ToolCatalog tools = _declared.get(skillId);
+		if (tools == null) {
+			Appended overlay = _skills.get(skillId);
+			if (overlay == null) {
+				return Stream.empty();
+			}
+			tools = overlay.tools();
+		}
+		return tools.tools().stream().map(Tool::name).filter(deferred::contains);
+	}
+
+	private List<String> skillOverlays() {
+		return List.copyOf(_skills.keySet());
+	}
+
+	private static void addSchemas(Map<String, ToolSchema> schemas, ToolCatalog tools, Predicate<Tool> filter) {
+		for (ToolSchema schema : tools.toolSchemas(filter)) {
+			schemas.putIfAbsent(schema.name(), schema);
+		}
 	}
 
 	@Override
@@ -396,15 +646,19 @@ public class DynamicToolCatalog implements ToolRegistry {
 		return stablePrefix(filter).size();
 	}
 
-	/** The schemas that are fixed for the agent's lifetime, keyed by name in advertising order. */
+	/**
+	 * The schemas that are fixed for the agent's lifetime, keyed by name in advertising order. With
+	 * {@link ToolLoading#UPFRONT}, the tools of all skills are among them.
+	 */
 	private Map<String, ToolSchema> stablePrefix(Predicate<Tool> filter) {
 		Map<String, ToolSchema> merged = new LinkedHashMap<>();
-		for (ToolSchema schema : _base.toolSchemas(filter)) {
-			merged.putIfAbsent(schema.name(), schema);
-		}
+		addSchemas(merged, _base, filter);
 		for (ToolCatalog overlay : _framework) {
-			for (ToolSchema schema : overlay.toolSchemas(filter)) {
-				merged.putIfAbsent(schema.name(), schema);
+			addSchemas(merged, overlay, filter);
+		}
+		if (_loading == ToolLoading.UPFRONT) {
+			for (ToolCatalog skill : _declared.values()) {
+				addSchemas(merged, skill, filter);
 			}
 		}
 		return merged;

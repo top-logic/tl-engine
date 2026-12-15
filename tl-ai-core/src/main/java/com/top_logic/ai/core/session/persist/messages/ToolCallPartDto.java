@@ -30,6 +30,9 @@ public class ToolCallPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 	/** @see #getResult() */
 	public static final String RESULT__PROP = "result";
 
+	/** @see #getToolReferences() */
+	public static final String TOOL_REFERENCES__PROP = "toolReferences";
+
 	/** @see #getResultRef() */
 	public static final String RESULT_REF__PROP = "resultRef";
 
@@ -51,6 +54,8 @@ public class ToolCallPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 	private String _status = "";
 
 	private String _result = "";
+
+	private final java.util.List<String> _toolReferences = new java.util.ArrayList<>();
 
 	private String _resultRef = "";
 
@@ -173,6 +178,47 @@ public class ToolCallPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 	}
 
 	/**
+	 * Names of the tools the result makes available to the model.
+	 */
+	public final java.util.List<String> getToolReferences() {
+		return _toolReferences;
+	}
+
+	/**
+	 * @see #getToolReferences()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.ToolCallPartDto setToolReferences(java.util.List<? extends String> value) {
+		internalSetToolReferences(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getToolReferences()} without chain call utility. */
+	protected final void internalSetToolReferences(java.util.List<? extends String> value) {
+		_toolReferences.clear();
+		_toolReferences.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getToolReferences()} list.
+	 */
+	public com.top_logic.ai.core.session.persist.messages.ToolCallPartDto addToolReference(String value) {
+		internalAddToolReference(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addToolReference(String)} without chain call utility. */
+	protected final void internalAddToolReference(String value) {
+		_toolReferences.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getToolReferences()} list.
+	 */
+	public final void removeToolReference(String value) {
+		_toolReferences.remove(value);
+	}
+
+	/**
 	 * Reference to an externally stored result.
 	 */
 	public final String getResultRef() {
@@ -265,6 +311,7 @@ public class ToolCallPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 			MODE__PROP, 
 			STATUS__PROP, 
 			RESULT__PROP, 
+			TOOL_REFERENCES__PROP, 
 			RESULT_REF__PROP, 
 			ERROR_MESSAGE__PROP, 
 			DENY_REASON__PROP, 
@@ -298,6 +345,7 @@ public class ToolCallPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 			case MODE__PROP: return getMode();
 			case STATUS__PROP: return getStatus();
 			case RESULT__PROP: return getResult();
+			case TOOL_REFERENCES__PROP: return getToolReferences();
 			case RESULT_REF__PROP: return getResultRef();
 			case ERROR_MESSAGE__PROP: return getErrorMessage();
 			case DENY_REASON__PROP: return getDenyReason();
@@ -314,6 +362,7 @@ public class ToolCallPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 			case MODE__PROP: internalSetMode((String) value); break;
 			case STATUS__PROP: internalSetStatus((String) value); break;
 			case RESULT__PROP: internalSetResult((String) value); break;
+			case TOOL_REFERENCES__PROP: internalSetToolReferences(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
 			case RESULT_REF__PROP: internalSetResultRef((String) value); break;
 			case ERROR_MESSAGE__PROP: internalSetErrorMessage((String) value); break;
 			case DENY_REASON__PROP: internalSetDenyReason((String) value); break;
@@ -346,6 +395,12 @@ public class ToolCallPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 		out.value(getStatus());
 		out.name(RESULT__PROP);
 		out.value(getResult());
+		out.name(TOOL_REFERENCES__PROP);
+		out.beginArray();
+		for (String x : getToolReferences()) {
+			out.value(x);
+		}
+		out.endArray();
 		out.name(RESULT_REF__PROP);
 		out.value(getResultRef());
 		out.name(ERROR_MESSAGE__PROP);
@@ -364,6 +419,16 @@ public class ToolCallPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 			case MODE__PROP: setMode(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case STATUS__PROP: setStatus(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case RESULT__PROP: setResult(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case TOOL_REFERENCES__PROP: {
+				java.util.List<String> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in));
+				}
+				in.endArray();
+				setToolReferences(newValue);
+			}
+			break;
 			case RESULT_REF__PROP: setResultRef(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case ERROR_MESSAGE__PROP: setErrorMessage(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case DENY_REASON__PROP: setDenyReason(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;

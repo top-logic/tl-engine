@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.search.expr.interpreter;
 
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
@@ -130,10 +131,12 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 
 	@Override
 	protected TLType composeTuple(TupleExpression expr, TLType arg, List<TLType> results) {
+		// A coordinate whose type cannot be derived has the type "any".
+		List<TLType> coordTypes = new ArrayList<>(results.size());
 		for (int cnt = expr.getCoords().length, n = 0; n < cnt; n++) {
-			setType(expr.getCoords()[n], results.get(n));
+			coordTypes.add(setType(expr.getCoords()[n], results.get(n)));
 		}
-		return setType(expr, tupleType(expr, results));
+		return setType(expr, tupleType(expr, coordTypes));
 	}
 
 	private TLType tupleType(TupleExpression expr, List<TLType> coordTypes) {
@@ -186,7 +189,7 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 			} else {
 				buffer.append(",");
 			}
-			buffer.append(type.toString());
+			buffer.append(String.valueOf(type));
 		}
 		buffer.append(">");
 		return buffer.toString();

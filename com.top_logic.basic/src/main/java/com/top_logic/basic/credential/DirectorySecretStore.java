@@ -192,25 +192,27 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 		return path;
 	}
 
-	private boolean canStoreKey(String key) {
+	private ResKey storeKeyProblem(String key) {
 		Path path = path(key);
 		if (path == null) {
-			return false;
+			return I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(key);
 		}
-		if (Files.exists(path)) {
-			return Files.isWritable(path);
+		boolean writable = Files.exists(path) ? Files.isWritable(path) : isDirectoryWritable();
+		if (!writable) {
+			return I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(path.toString());
 		}
-		return isDirectoryWritable();
+		return null;
 	}
 
 	private void storeKey(String key, String secret) {
 		if (secret == null || secret.isBlank()) {
 			throw new I18NRuntimeException(I18NConstants.ERROR_SECRET_EMPTY__NAME.fill(key));
 		}
-		Path path = file(key).getPath();
-		if (!canStoreKey(key)) {
-			throw new I18NRuntimeException(I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(path.toString()));
+		ResKey problem = storeKeyProblem(key);
+		if (problem != null) {
+			throw new I18NRuntimeException(problem);
 		}
+		Path path = path(key);
 		try {
 			Path temp = Files.createTempFile(_directory, "." + key + ".", TEMP_SUFFIX, ownerOnly());
 			try {
@@ -268,12 +270,14 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 		}
 
 		/**
-		 * Whether the name is a valid file name and the file holding the secret is writable: an
-		 * existing file must be writable itself, a missing file needs a writable directory.
+		 * {@link I18NConstants#ERROR_SECRET_NAME_INVALID__NAME}, if the name is no valid file name
+		 * in the directory, {@link I18NConstants#ERROR_SECRET_FILE_NOT_WRITABLE__PATH}, if the file
+		 * holding the secret is not writable: an existing file must be writable itself, a missing
+		 * file needs a writable directory.
 		 */
 		@Override
-		public boolean canStore(String name) {
-			return canStoreKey(key(name));
+		public ResKey storeProblem(String name) {
+			return storeKeyProblem(key(name));
 		}
 
 		@Override

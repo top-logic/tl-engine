@@ -6,6 +6,7 @@
 package com.top_logic.basic.credential;
 
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.util.ResKey;
 
 /**
  * {@link SecretStore} to which the application itself writes secrets, e.g. an access token a user
@@ -60,21 +61,22 @@ public interface WritableSecretStore extends SecretStore {
 	boolean remove(String name);
 
 	/**
-	 * Whether a secret with the given name can be written to this store and is then delivered by
-	 * it under this name.
+	 * The reason why a secret with the given name cannot be written to this store or would not be
+	 * delivered by it under this name.
 	 *
 	 * <p>
 	 * The answer reflects the current state, e.g. the permissions of a file, and may change
-	 * between calls. A store composed of other stores answers <code>false</code> for a name one of
-	 * its other stores takes precedence for, because a written secret would not be delivered.
+	 * between calls. A store composed of other stores reports a name one of its other stores takes
+	 * precedence for, because a written secret would not be delivered.
 	 * </p>
 	 *
 	 * @param name
 	 *        The name of the secret.
-	 * @return Whether {@link #store(String, String)} for this name succeeds and takes effect.
+	 * @return The reason, <code>null</code> if {@link #store(String, String)} for this name
+	 *         succeeds and takes effect.
 	 */
-	default boolean canStore(String name) {
-		return true;
+	default ResKey storeProblem(String name) {
+		return null;
 	}
 
 	@Override

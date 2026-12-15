@@ -6,7 +6,6 @@
 package com.top_logic.ai.chat.view;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 
 import junit.framework.Test;
@@ -17,10 +16,6 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
-import com.top_logic.ai.core.execution.model.ResearchRun;
-import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
-import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -65,7 +60,7 @@ public class TestPresentationPaneDetach extends BasicTestCase {
 
 	/** Detached, the pane shows nothing and says so; back, it shows what stands on the channel. */
 	public void testThePaneLeavesAndComesBack() {
-		ResearchRun first = run("first");
+		Person first = run("first");
 		_input.set(first);
 		PresentationPaneControl pane = new PresentationPaneControl(_context, _input, _detached);
 		try {
@@ -77,7 +72,7 @@ public class TestPresentationPaneDetach extends BasicTestCase {
 			assertEquals(Boolean.TRUE, _detached.get());
 
 			// What is presented meanwhile shows in the window, not here.
-			ResearchRun second = run("second");
+			Person second = run("second");
 			_input.set(second);
 			assertFalse(pane.isOpen());
 
@@ -138,18 +133,11 @@ public class TestPresentationPaneDetach extends BasicTestCase {
 		}
 	}
 
-	private static ResearchRun run(String question) {
-		TlAiExecutionFactory factory = TlAiExecutionFactory.getInstance();
-		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			ResearchRun run = factory.createResearchRun();
-			run.setOwner(owner);
-			run.setQuestion(question);
-			run.setStatus(TlAiExecutionFactory.getCOMPLETEResearchStatusClassifier());
-			run.setEffort(TlAiExecutionFactory.getQUICKResearchEffortClassifier());
-			run.setFinished(new Date());
-			tx.commit();
-			return run;
-		}
+	private static int _nextPerson;
+
+	/** A new object to show: the pane shows a person as its form. */
+	private static Person run(String name) {
+		return TestPerson.createPerson("pane-detach-" + name + "-" + (_nextPerson++));
 	}
 
 	/** The model, and what the pane's form is built with. */

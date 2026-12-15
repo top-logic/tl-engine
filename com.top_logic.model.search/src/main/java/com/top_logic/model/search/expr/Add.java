@@ -7,12 +7,12 @@ package com.top_logic.model.search.expr;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
@@ -85,7 +85,7 @@ public class Add extends GenericMethodWithSecurity {
 				// Only filter duplicates if the reference does not allow duplicates. The value of the
 				// object must not be modified, it may even be unmodifiable (e.g. an empty value of a
 				// transient object).
-				Set<Object> existingElements = new HashSet<>(oldValue);
+				Set<Object> existingElements = new AttributeValueSet<>(oldValue);
 
 				// Filter out duplicates from insertion collection
 				List<Object> filtered = null;

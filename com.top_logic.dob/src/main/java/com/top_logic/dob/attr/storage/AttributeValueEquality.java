@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.col.equal.EqualityRedirect;
 import com.top_logic.basic.col.equal.EqualitySpecification;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
@@ -30,8 +31,9 @@ import com.top_logic.basic.io.binary.BinaryDataSource;
  * </p>
  *
  * <p>
- * A {@link List} is compared element by element, a {@link Set} without regard to the order. All
- * other values are compared by {@link Object#equals(Object)}.
+ * A {@link List} containing files is compared element by element, a {@link Set} containing files
+ * without regard to the order. All other values, also collections without files, are compared by
+ * {@link Object#equals(Object)}.
  * </p>
  *
  * @see AttributeValueSet
@@ -53,12 +55,43 @@ public final class AttributeValueEquality extends EqualitySpecification<Object> 
 			return sameFile(leftFile, rightFile);
 		}
 		if (left instanceof List<?> leftList && right instanceof List<?> rightList) {
-			return sameElements(leftList, rightList);
-		}
-		if (left instanceof Set<?> leftSet && right instanceof Set<?> rightSet) {
-			return new AttributeValueSet<>(leftSet).equals(new AttributeValueSet<>(rightSet));
+			if (containsFile(leftList) && containsFile(rightList)) {
+				return sameElements(leftList, rightList);
+			}
+		} else if (left instanceof Set<?> leftSet && right instanceof Set<?> rightSet) {
+			if (containsFile(leftSet) && containsFile(rightSet)) {
+				return new AttributeValueSet<>(leftSet).equals(new AttributeValueSet<>(rightSet));
+			}
 		}
 		return left.equals(right);
+	}
+
+	/**
+	 * A key standing for the given value in a hash based collection or map that tells values apart
+	 * by {@link AttributeValueEquality}.
+	 *
+	 * @return The value itself, if it neither is nor contains a file: such a value is compared by
+	 *         {@link Object#equals(Object)} anyway.
+	 */
+	public static Object key(Object value) {
+		return isFile(value) ? new EqualityRedirect<>(value, INSTANCE) : value;
+	}
+
+	/**
+	 * Whether the given values contain a file, either themselves or in one of the collections they
+	 * contain.
+	 */
+	static boolean containsFile(Collection<?> values) {
+		for (Object value : values) {
+			if (isFile(value)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isFile(Object value) {
+		return value instanceof BinaryDataSource || value instanceof Collection<?> values && containsFile(values);
 	}
 
 	private static boolean sameFile(BinaryDataSource left, BinaryDataSource right) {

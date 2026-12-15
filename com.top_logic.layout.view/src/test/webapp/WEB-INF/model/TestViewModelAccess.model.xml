@@ -58,6 +58,13 @@
 								<free-entry/>
 							</annotations>
 						</property>
+						<property name="contract"
+							type="tl.core:Binary"
+						/>
+						<property name="photos"
+							multiple="true"
+							type="tl.core:Binary"
+						/>
 						<property name="count"
 							type="tl.core:Long"
 						>

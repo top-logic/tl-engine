@@ -8,7 +8,7 @@ package com.top_logic.model.search.expr;
 import java.util.Collection;
 import java.util.Set;
 
-import com.top_logic.basic.CollectionUtil;
+import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
 
@@ -41,7 +41,7 @@ public class Intersection extends BinaryOperation {
 		Collection<?> result1 = asCollection(getLeft().evalWith(definitions, args));
 		Collection<?> result2 = asCollection(getRight().evalWith(definitions, args));
 		@SuppressWarnings({ "unchecked", "rawtypes" })
-		Set<?> result = CollectionUtil.intersection((Collection) result1, result2);
+		Set<?> result = AttributeValueSet.intersection((Collection) result1, result2);
 		return result;
 	}
 }

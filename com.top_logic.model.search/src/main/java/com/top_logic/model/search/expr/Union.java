@@ -7,7 +7,7 @@ package com.top_logic.model.search.expr;
 
 import java.util.Collection;
 
-import com.top_logic.basic.CollectionUtil;
+import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
 
@@ -39,6 +39,6 @@ public class Union extends BinaryOperation {
 	public Object internalEval(EvalContext definitions, Args args) {
 		Collection<?> result1 = asCollection(getLeft().evalWith(definitions, args));
 		Collection<?> result2 = asCollection(getRight().evalWith(definitions, args));
-		return CollectionUtil.union(result1, result2);
+		return AttributeValueSet.union(result1, result2);
 	}
 }

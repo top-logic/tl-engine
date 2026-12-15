@@ -10,6 +10,8 @@ import java.util.List;
 
 import junit.framework.TestCase;
 
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
@@ -63,6 +65,53 @@ public class TestAbstractFieldModel extends TestCase {
 
 		assertFalse(model.isDirty());
 		assertEquals(0, listener._valueChanges.size());
+	}
+
+	/**
+	 * A file with equal content and another name or content type is another value, the same file
+	 * given again is not.
+	 */
+	public void testSetFile() {
+		BinaryData original = file("one.txt", "text/plain", 1, 2);
+		for (BinaryData other : List.of(file("renamed.txt", "text/plain", 1, 2), file("one.txt", "text/csv", 1, 2),
+			file("one.txt", "text/plain", 1, 3))) {
+			AbstractFieldModel model = createModel(original);
+			RecordingListener listener = new RecordingListener();
+			model.addListener(listener);
+
+			model.setValue(file("one.txt", "text/plain", 1, 2));
+			assertSame(original, model.getValue());
+			assertEquals(0, listener._valueChanges.size());
+
+			model.setValue(other);
+			assertSame(other, model.getValue());
+			assertTrue(model.isDirty());
+			assertEquals(1, listener._valueChanges.size());
+
+			model.setValue(file("one.txt", "text/plain", 1, 2));
+			assertFalse(model.isDirty());
+		}
+	}
+
+	/** Several files are compared like a single one. */
+	public void testSetFiles() {
+		BinaryData first = file("one.txt", "text/plain", 1);
+		AbstractFieldModel model = createModel(List.of(first, first));
+
+		model.setValue(List.of(first, file("one.txt", "text/plain", 1)));
+		assertFalse(model.isDirty());
+
+		model.setValue(List.of(first, file("renamed.txt", "text/plain", 1)));
+		assertTrue(model.isDirty());
+		assertEquals("renamed.txt", ((BinaryData) ((List<?>) model.getValue()).get(1)).getName());
+	}
+
+	private static BinaryData file(String name, String contentType, int... content) {
+		byte[] bytes = new byte[content.length];
+		for (int n = 0; n < content.length; n++) {
+			bytes[n] = (byte) content[n];
+		}
+		return BinaryDataFactory.createBinaryData(bytes, contentType, name);
 	}
 
 	/**

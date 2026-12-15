@@ -17,6 +17,7 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.element.meta.form.AttributeFormContext;
 import com.top_logic.element.meta.form.AttributeFormFactory;
 import com.top_logic.element.meta.form.FallbackFieldDisplay;
@@ -41,7 +42,6 @@ import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.util.Utils;
 
 /**
  * Container for a pending edit/input operation for a {@link TLStructuredTypePart} of an
@@ -552,7 +552,7 @@ public class AttributeUpdate extends SimpleEditContext implements Comparable<Att
 	public void updateValues(Object newValue, Object newOptionalToValue) {
 		Object previousValues = getCorrectValues();
 		setValues(newValue, newOptionalToValue);
-		if (!Utils.equals(previousValues, getCorrectValues())) {
+		if (!AttributeValueEquality.INSTANCE.equals(previousValues, getCorrectValues())) {
 			_changed = true;
 		}
 	}

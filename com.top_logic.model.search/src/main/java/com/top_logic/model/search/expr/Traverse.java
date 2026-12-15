@@ -13,6 +13,7 @@ import java.util.Map;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
@@ -142,6 +143,7 @@ public class Traverse extends GenericMethod {
 
 		private final SearchExpression _compose;
 
+		/** The last results, by the {@link AttributeValueEquality#key(Object) key} of their node. */
 		private final Map<Object, Object> _resultByInput = new HashMap<>();
 
 		/**
@@ -156,11 +158,12 @@ public class Traverse extends GenericMethod {
 		}
 
 		public Object descend(Object parent, Object node) {
-			Object lastResult = _resultByInput.get(node);
+			Object key = AttributeValueEquality.key(node);
+			Object lastResult = _resultByInput.get(key);
 			Object result = _mapping == null ? node : _mapping.eval(_definitions, node, parent, lastResult);
 			Collection<?> children = asCollection(_descend.eval(_definitions, node, parent, lastResult));
 
-			_resultByInput.put(node, result);
+			_resultByInput.put(key, result);
 
 			if (_compose == null) {
 				// Optimization for "identity" composition.

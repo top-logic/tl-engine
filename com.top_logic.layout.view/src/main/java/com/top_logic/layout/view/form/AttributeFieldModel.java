@@ -7,9 +7,9 @@ package com.top_logic.layout.view.form;
 
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Objects;
 import java.util.Set;
 
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.layout.react.control.form.ModelDisplay;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -315,7 +315,7 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 		}
 		if (_writing) {
 			boolean announcesWrittenValue = storagePart || FallbackPlaceholder.storage(_part) == null;
-			if (announcesWrittenValue && !Objects.equals(newValue, _writtenValue)) {
+			if (announcesWrittenValue && !AttributeValueEquality.INSTANCE.equals(newValue, _writtenValue)) {
 				_rewritten = true;
 			}
 			return;
@@ -414,7 +414,7 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 		}
 		Object shownValue = getCachedValue();
 		setDefaultValue(value);
-		if (!Objects.equals(shownValue, value)) {
+		if (!AttributeValueEquality.INSTANCE.equals(shownValue, value)) {
 			setValueInternal(value);
 			fireStoredValue(shownValue, value);
 		}
@@ -523,7 +523,7 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 		setModelValidationError(null);
 		setModelValidationWarnings(java.util.Collections.emptyList());
 
-		if (!Objects.equals(oldValue, newValue)) {
+		if (!AttributeValueEquality.INSTANCE.equals(oldValue, newValue)) {
 			fireStoredValue(oldValue, newValue);
 		}
 	}

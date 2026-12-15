@@ -9,11 +9,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.model.copy.I18NConstants;
 import com.top_logic.knowledge.service.AfterCommitAction;
@@ -560,7 +560,7 @@ public class BufferSave {
 			for (Object element : collection) {
 				result.add(resolve(element));
 			}
-			return collection instanceof Set<?> ? new LinkedHashSet<>(result) : result;
+			return collection instanceof Set<?> ? AttributeValueSet.copyOf(result) : result;
 		}
 		if (value instanceof TLObjectOverlay overlay) {
 			return resolve(overlay.getBase());

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Objects;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.ValueNormalizer;
@@ -80,7 +81,7 @@ public class AbstractFieldModel implements FieldModel {
 	public void setValue(Object value) {
 		Object newValue = normalize(value);
 		Object oldValue = _value;
-		if (Objects.equals(oldValue, newValue)) {
+		if (AttributeValueEquality.INSTANCE.equals(oldValue, newValue)) {
 			fireIfRewritten(value, newValue);
 			return;
 		}
@@ -139,7 +140,7 @@ public class AbstractFieldModel implements FieldModel {
 	 *        already holds.
 	 */
 	protected final void fireIfRewritten(Object value, Object normalized) {
-		if (!Objects.equals(value, normalized)) {
+		if (!AttributeValueEquality.INSTANCE.equals(value, normalized)) {
 			fireValueChanged(normalized, normalized);
 		}
 	}
@@ -202,7 +203,7 @@ public class AbstractFieldModel implements FieldModel {
 	 *        The value the field is compared with.
 	 */
 	protected boolean isSameValue(Object value, Object defaultValue) {
-		return Objects.equals(value, defaultValue);
+		return AttributeValueEquality.INSTANCE.equals(value, defaultValue);
 	}
 
 	/**
@@ -476,7 +477,7 @@ public class AbstractFieldModel implements FieldModel {
 	 * </p>
 	 */
 	protected void fireValueChanged(Object oldValue, Object newValue) {
-		if (_rejectedInput != null && !Objects.equals(oldValue, newValue)) {
+		if (_rejectedInput != null && !AttributeValueEquality.INSTANCE.equals(oldValue, newValue)) {
 			discardRejectedInput();
 		}
 		FieldModelListener[] snapshot = _listeners.toArray(new FieldModelListener[0]);

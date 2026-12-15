@@ -11,14 +11,13 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.And;
@@ -228,10 +227,7 @@ public class ConstantFolding {
 				if (isEmptyCollection(leftResult)) {
 					return rightResult;
 				} else if (isLiteral(rightResult)) {
-					Set<Object> union = new HashSet<>();
-					union.addAll(literalCollection(leftResult));
-					union.addAll(literalCollection(rightResult));
-					return literal(union);
+					return literal(AttributeValueSet.union(literalCollection(leftResult), literalCollection(rightResult)));
 				}
 			} else if (isLiteral(rightResult)) {
 				if (isEmptyCollection(rightResult)) {

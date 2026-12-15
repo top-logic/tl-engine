@@ -8,8 +8,8 @@ package com.top_logic.layout.react.control.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 
@@ -85,7 +85,7 @@ public class ListElementFieldModel extends AbstractFieldModel {
 	@Override
 	public void setValue(Object value) {
 		Object oldValue = getValue();
-		if (Objects.equals(oldValue, value)) {
+		if (AttributeValueEquality.INSTANCE.equals(oldValue, value)) {
 			return;
 		}
 		setValueInternal(value);

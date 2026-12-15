@@ -9,8 +9,11 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -18,8 +21,10 @@ import junit.framework.Test;
 import junit.framework.TestCase;
 
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.dob.DOBTestSetup;
 
 import com.top_logic.basic.io.binary.AbstractBinaryData;
+import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
@@ -94,6 +99,76 @@ public class TestAttributeValueEquality extends TestCase {
 		assertSameValue(Collections.singleton(a), Collections.singleton(copy));
 		assertOtherValue(Collections.singleton(a), Collections.singleton(renamed));
 		assertOtherValue(Collections.singleton(a), List.of(a));
+	}
+
+	/** Collections without files are compared as they compare themselves. */
+	public void testCollectionsWithoutFiles() {
+		List<Object> identity = new ArrayList<>(List.of("a")) {
+			@Override
+			public boolean equals(Object other) {
+				return other == this;
+			}
+
+			@Override
+			public int hashCode() {
+				return System.identityHashCode(this);
+			}
+		};
+		assertSameValue(identity, identity);
+		assertFalse(AttributeValueEquality.INSTANCE.equals(identity, List.of("a")));
+		assertSameValue(Set.of("a", "b"), new LinkedHashSet<>(List.of("b", "a")));
+		assertOtherValue(List.of("a", "b"), List.of("b", "a"));
+		assertOtherValue(List.of("a"), Set.of("a"));
+		assertOtherValue(List.of(), null);
+	}
+
+	/** The copy tells files apart, also the ones in nested collections. */
+	public void testCopyOf() {
+		BinaryData a = file(CONTENT, "text/plain", "a.txt");
+		BinaryData b = file(CONTENT, "text/plain", "b.txt");
+
+		assertEquals(LinkedHashSet.class, AttributeValueSet.copyOf(List.of("b", "a", "b")).getClass());
+		assertEquals(List.of("b", "a"), new ArrayList<>(AttributeValueSet.copyOf(List.of("b", "a", "b"))));
+		assertEquals(Set.of(), AttributeValueSet.copyOf(List.of()));
+
+		List<Object> files = new ArrayList<>(AttributeValueSet.copyOf(List.of(b, "x", a, b)));
+		assertEquals(3, files.size());
+		assertSame(b, files.get(0));
+		assertSame(a, files.get(2));
+		assertEquals(2, AttributeValueSet.copyOf(List.of(List.of(a), List.of(b), List.of(a))).size());
+	}
+
+	/** A set tells files apart that are added after other values. */
+	public void testMixedSet() {
+		BinaryData a = file(CONTENT, "text/plain", "a.txt");
+		BinaryData b = file(CONTENT, "text/plain", "b.txt");
+		Set<Object> set = new AttributeValueSet<>();
+		assertTrue(set.add("x"));
+		assertTrue(set.add(null));
+		assertFalse(set.add(null));
+		assertTrue(set.add(a));
+		assertTrue(set.add(b));
+		assertFalse(set.add(file(CONTENT, "text/plain", "a.txt")));
+		assertFalse(set.add("x"));
+		assertTrue(set.contains("x"));
+		assertFalse(set.contains(file(CONTENT, "text/plain", "c.txt")));
+		assertEquals(Arrays.asList("x", null, a, b), new ArrayList<>(set));
+		assertTrue(set.remove(a));
+		assertEquals(3, set.size());
+	}
+
+	/** Union and intersection of collections without files are the ones of {@link CollectionUtil}. */
+	public void testSetOperations() {
+		BinaryData a = file(CONTENT, "text/plain", "a.txt");
+		BinaryData b = file(CONTENT, "text/plain", "b.txt");
+
+		assertEquals(2, AttributeValueSet.union(List.of(a), List.of(b, a)).size());
+		assertEquals(2, AttributeValueSet.union(List.of("x"), List.of(b)).size());
+		assertEquals(HashSet.class, AttributeValueSet.union(List.of("x"), List.of("y")).getClass());
+
+		assertEquals(0, AttributeValueSet.intersection(List.of(a), List.of(b)).size());
+		assertEquals(1, AttributeValueSet.intersection(List.of(a, b, a), List.of("x", a)).size());
+		assertEquals(Set.of("x"), AttributeValueSet.intersection(List.of("x", a), List.of("x", "y")));
 	}
 
 	public void testSet() {
@@ -202,8 +277,8 @@ public class TestAttributeValueEquality extends TestCase {
 	 */
 	public static Test suite() {
 		// Reading the content of a plain BinaryDataSource needs a thread.
-		return ServiceTestSetup.createSetup(TestAttributeValueEquality.class, SchedulerService.Module.INSTANCE,
-			ThreadContextManager.Module.INSTANCE);
+		return DOBTestSetup.createDOBTestSetup(ServiceTestSetup.createSetup(TestAttributeValueEquality.class,
+			SchedulerService.Module.INSTANCE, ThreadContextManager.Module.INSTANCE));
 	}
 
 }

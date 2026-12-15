@@ -7,11 +7,11 @@ package com.top_logic.model.search.expr;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
+import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
 
@@ -105,7 +105,7 @@ public class Recursion extends SearchExpression {
 		Collection<?> startCollection = toCollection(_start.evalWith(definitions, args));
 
 		List<Object> result = new ArrayList<>();
-		Set<Object> all = new HashSet<>();
+		Set<Object> all = new AttributeValueSet<>();
 		fill(result, all, args, definitions, startCollection, 0, minDepth, maxDepth);
 		return result;
 	}

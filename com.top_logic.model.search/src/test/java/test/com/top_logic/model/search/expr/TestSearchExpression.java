@@ -40,6 +40,7 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.thread.ThreadContext;
@@ -2745,6 +2746,89 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals(set("a"), execute(search("list('a').toSet()")));
 		assertEquals(set("a", "b", "c"), execute(search("list('a', 'b', 'c').toSet()")));
 		assertEquals(set("a"), execute(search("list('a', 'a').toSet()")));
+	}
+
+	/** Files with equal content and another name are different elements of a set. */
+	public void testFilesToSet() throws ParseException {
+		assertEquals(list("one.txt", "two.txt"), fileNames("a -> b -> c -> list($a, $b, $c).toSet()"));
+
+		assertFalse(((Set<?>) execute(search("a -> $a.toSet()"), file("one.txt"))).contains(file("two.txt")));
+	}
+
+	/** Files with equal content and another name are different elements of a union. */
+	public void testFileUnion() throws ParseException {
+		assertEquals(list("one.txt", "two.txt"), fileNames("a -> b -> c -> union(list($a, $b), $c)"));
+		assertEquals(list("one.txt", "two.txt"), fileNames("a -> b -> c -> union(list($a), list($b, $c))"));
+		assertEquals(list("one.txt", "two.txt"),
+			names(execute(search("union(" + LITERAL_ONE + ", " + LITERAL_TWO + ")"))));
+	}
+
+	private static final String LITERAL_ONE = "binary(name: 'one.txt', data: 'content', encoding: 'utf-8')";
+
+	private static final String LITERAL_TWO = "binary(name: 'two.txt', data: 'content', encoding: 'utf-8')";
+
+	/** A file with equal content and another name is not common to two sets. */
+	public void testFileIntersection() throws ParseException {
+		assertEquals(list("one.txt"), fileNames("a -> b -> c -> intersection(list($a, $c), $b)"));
+		assertEquals(list(), fileNames("a -> b -> c -> intersection($a, $c)"));
+	}
+
+	/** A recursion reaching several files with equal content and another name visits each of them once. */
+	public void testFileRecursion() throws ParseException {
+		assertEquals(list("one.txt", "two.txt"),
+			fileNames("a -> b -> c -> recursion(list($a, $b), x -> list($c, $x))"));
+	}
+
+	/** The last result given to a traversal is the one of the same file. */
+	public void testFileTraversal() throws ParseException {
+		Object result = execute(search("a -> b -> c -> 'root'.traverse("
+			+ "n -> p -> $p == null ? list($a, $c, $b) : list(), "
+			+ "n -> p -> last -> $last == null ? 'first' : 'again', "
+			+ "r -> results -> n -> p -> $p == null ? $results : $r)"), file("one.txt"), file("one.txt"),
+			file("two.txt"));
+		assertEquals(list("first", "first", "again"), result);
+	}
+
+	/**
+	 * A file with another name is added to an attribute without duplicates, also if its content is
+	 * already there, the same file is not.
+	 */
+	public void testAddFile() throws ParseException {
+		TLObject object = (TLObject) execute(search("new(`TestSearchExpression:WithFiles`)"));
+		String add = "o -> f -> $o.add(`TestSearchExpression:WithFiles#files`, $f)";
+
+		execute(search(add), object, file("one.txt"));
+		execute(search(add), object, file("one.txt"));
+		assertEquals(list("one.txt"), names(value(object, "files")));
+
+		execute(search(add), object, file("two.txt"));
+		assertEquals(list("one.txt", "two.txt"), names(value(object, "files")));
+
+		execute(search(add), object, list(file("two.txt"), file("three.txt"), file("three.txt")));
+		assertEquals(list("one.txt", "two.txt", "three.txt"), names(value(object, "files")));
+
+		execute(search("o -> f -> $o.remove(`TestSearchExpression:WithFiles#files`, $f)"), object, file("two.txt"));
+		assertEquals(list("one.txt", "three.txt"), names(value(object, "files")));
+	}
+
+	/**
+	 * The names of the files the script delivers for two copies of the same file and a file with
+	 * equal content and another name.
+	 */
+	private List<String> fileNames(String script) throws ParseException {
+		return names(execute(search(script), file("one.txt"), file("one.txt"), file("two.txt")));
+	}
+
+	private static List<String> names(Object files) {
+		List<String> result = new ArrayList<>();
+		for (Object file : (Collection<?>) files) {
+			result.add(((BinaryDataSource) file).getName());
+		}
+		return result;
+	}
+
+	private static BinaryData file(String name) {
+		return BinaryDataFactory.createBinaryData(new byte[] { 1, 2 }, "text/plain", name);
 	}
 
 	public void testEquals() throws ParseException {

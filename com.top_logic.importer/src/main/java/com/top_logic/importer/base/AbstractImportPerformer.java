@@ -20,6 +20,8 @@ import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.defaults.InstanceDefault;
 import com.top_logic.basic.tools.NameBuilder;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
+import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.element.meta.gui.AbstractCreateAttributedCommandHandler;
 import com.top_logic.element.meta.kbbased.PersistentObjectImpl;
 import com.top_logic.importer.ImportUtils;
@@ -32,7 +34,6 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.tool.boundsec.assistent.EVAAssistantController.ProcessFileHandler;
-import com.top_logic.util.Utils;
 
 /**
  * Common superclass for importers.
@@ -343,9 +344,10 @@ public abstract class AbstractImportPerformer<C extends AbstractImportPerformer.
 		PersistentObjectImpl.setValue(anObject, aKey, aValue);
 
 		if ((theOldValue instanceof Collection) && (aValue instanceof Collection)) {
-			return !CollectionUtil.containsSame((Collection<?>) theOldValue, (Collection<?>) aValue);
+			return !CollectionUtil.containsSame(AttributeValueSet.copyOf((Collection<?>) theOldValue),
+				AttributeValueSet.copyOf((Collection<?>) aValue));
 		} else {
-			return !Utils.equals(theOldValue, aValue);
+			return !AttributeValueEquality.INSTANCE.equals(theOldValue, aValue);
 		}
 	}
 

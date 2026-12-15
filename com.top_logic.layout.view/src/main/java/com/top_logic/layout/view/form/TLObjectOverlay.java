@@ -12,10 +12,12 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
+import org.apache.commons.collections4.MultiSet;
+
 import com.top_logic.basic.CollectionUtil;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.layout.form.FormMember;
@@ -496,6 +498,11 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * in which the storage delivers them arbitrarily. How often a value occurs always counts.
 	 * </p>
 	 *
+	 * <p>
+	 * Files are the same only if their name and content type are the same, too, see
+	 * {@link AttributeValueEquality}.
+	 * </p>
+	 *
 	 * @param part
 	 *        The attribute holding the values. {@code null} for values without attribute, whose order
 	 *        counts.
@@ -505,11 +512,19 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 			List<Object> storedObjects = resolveAll(storedValues);
 			List<Object> baseObjects = resolveAll(baseValues);
 			if (part != null && part.isMultiple() && !part.isOrdered()) {
-				return !CollectionUtil.toMultiSet(storedObjects).equals(CollectionUtil.toMultiSet(baseObjects));
+				return !toMultiSet(storedObjects).equals(toMultiSet(baseObjects));
 			}
-			return !storedObjects.equals(baseObjects);
+			return !AttributeValueEquality.INSTANCE.equals(storedObjects, baseObjects);
 		}
-		return !Objects.equals(resolve(stored), resolve(baseValue));
+		return !AttributeValueEquality.INSTANCE.equals(resolve(stored), resolve(baseValue));
+	}
+
+	/**
+	 * The given values without regard to their order, with files told apart by
+	 * {@link AttributeValueEquality}.
+	 */
+	private static MultiSet<Object> toMultiSet(List<Object> values) {
+		return CollectionUtil.toMultiSet(values.stream().map(AttributeValueEquality::key).toList());
 	}
 
 	private static List<Object> resolveAll(Collection<?> values) {

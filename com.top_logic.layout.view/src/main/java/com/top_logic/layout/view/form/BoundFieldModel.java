@@ -7,8 +7,8 @@ package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.model.TLObject;
 
@@ -110,7 +110,7 @@ public abstract class BoundFieldModel extends AbstractFieldModel {
 		}
 		Object newValue = normalize(value);
 		Object oldValue = getValue();
-		if (Objects.equals(oldValue, newValue)) {
+		if (AttributeValueEquality.INSTANCE.equals(oldValue, newValue)) {
 			fireIfRewritten(value, newValue);
 			return;
 		}
@@ -144,7 +144,7 @@ public abstract class BoundFieldModel extends AbstractFieldModel {
 		}
 		Object cachedValue = getCachedValue();
 		Object liveValue = readValue();
-		if (!Objects.equals(cachedValue, liveValue)) {
+		if (!AttributeValueEquality.INSTANCE.equals(cachedValue, liveValue)) {
 			setValueInternal(liveValue);
 			if (holdsStoredValue()) {
 				fireStoredValue(cachedValue, liveValue);
@@ -177,12 +177,12 @@ public abstract class BoundFieldModel extends AbstractFieldModel {
 			return;
 		}
 		Object shownValue = getCachedValue();
-		if (Objects.equals(readValue(), shownValue)) {
+		if (AttributeValueEquality.INSTANCE.equals(readValue(), shownValue)) {
 			discardWrittenValue();
 		}
 		Object liveValue = readValue();
 		setDefaultValue(liveValue);
-		if (!Objects.equals(shownValue, liveValue)) {
+		if (!AttributeValueEquality.INSTANCE.equals(shownValue, liveValue)) {
 			setValueInternal(liveValue);
 			fireStoredValue(shownValue, liveValue);
 		}

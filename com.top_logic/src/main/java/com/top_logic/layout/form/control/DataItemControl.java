@@ -35,9 +35,9 @@ import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.listener.EventType.Bubble;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.basic.xml.TagWriter;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.knowledge.gui.layout.upload.DefaultDataItem;
@@ -222,7 +222,7 @@ public class DataItemControl extends AbstractFormFieldControl implements Content
 
 	@Override
 	protected void internalHandleValueChanged(FormField field, Object oldValue, Object newValue) {
-		if (Utils.equals(normalize(oldValue), normalize(newValue))) {
+		if (AttributeValueEquality.INSTANCE.equals(normalize(oldValue), normalize(newValue))) {
 			return;
 		}
 		requestRepaint();

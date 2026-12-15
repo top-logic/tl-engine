@@ -6,10 +6,10 @@
 package com.top_logic.layout.view.channel;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -20,7 +20,7 @@ import com.top_logic.model.listen.ObservedObjects;
  * Default {@link ViewChannel} implementation that holds a mutable value.
  *
  * <p>
- * The {@link #set(Object)} method uses {@link Objects#equals(Object, Object)} to detect changes and
+ * The {@link #set(Object)} method uses {@link AttributeValueEquality} to detect changes and
  * only notifies listeners when the value actually changes. A listener whose {@link Registration} is
  * disposed while a notification runs is not called by that notification anymore.
  * </p>
@@ -122,7 +122,7 @@ public class DefaultViewChannel implements ObservingChannel {
 	@Override
 	public boolean set(Object newValue) {
 		Object oldValue = _value;
-		if (Objects.equals(oldValue, newValue)) {
+		if (AttributeValueEquality.INSTANCE.equals(oldValue, newValue)) {
 			return false;
 		}
 
@@ -150,7 +150,7 @@ public class DefaultViewChannel implements ObservingChannel {
 	 * @return Whether the value changed, i.e. the listeners were notified.
 	 */
 	protected boolean replace(Object newValue) {
-		if (Objects.equals(_value, newValue)) {
+		if (AttributeValueEquality.INSTANCE.equals(_value, newValue)) {
 			return false;
 		}
 		update(newValue);

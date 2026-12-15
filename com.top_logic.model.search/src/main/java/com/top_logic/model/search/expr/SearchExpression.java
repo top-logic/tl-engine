@@ -14,7 +14,6 @@ import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,6 +35,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.Flavor;
@@ -217,14 +217,18 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 
 	/**
 	 * Converts the given value to a {@link Set}.
+	 *
+	 * @see AttributeValueSet#copyOf(Collection)
 	 */
 	public static Set<?> asSet(Object value) {
 		if (value instanceof Set<?> set) {
 			return set;
 		} else if (value instanceof Collection<?> coll) {
-			return new LinkedHashSet<>(coll);
+			return AttributeValueSet.copyOf(coll);
 		} else if (value == null) {
 			return Collections.emptySet();
+		} else if (value instanceof BinaryDataSource) {
+			return AttributeValueSet.copyOf(Collections.singleton(value));
 		} else {
 			return Collections.singleton(value);
 		}

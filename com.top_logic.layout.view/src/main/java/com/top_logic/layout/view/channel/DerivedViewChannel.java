@@ -6,12 +6,12 @@
 package com.top_logic.layout.view.channel;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredType;
@@ -26,7 +26,7 @@ import com.top_logic.model.listen.ModelScope;
  * edited. An expression reading an attribute of the object on its input channel therefore follows
  * that attribute being stored, although the channel keeps pointing to the same object. Listeners
  * are only notified if the recomputed value is different from the current value (using
- * {@link Objects#equals}).
+ * {@link AttributeValueEquality}).
  * </p>
  *
  * <p>
@@ -258,7 +258,7 @@ public class DerivedViewChannel implements ObservingChannel {
 	private void recompute() {
 		Object newValue = _evaluator.apply(_binding.arguments());
 		Object oldValue = _value;
-		if (!Objects.equals(oldValue, newValue)) {
+		if (!AttributeValueEquality.INSTANCE.equals(oldValue, newValue)) {
 			_value = newValue;
 			_listeners.notifyChange(oldValue, newValue);
 		}

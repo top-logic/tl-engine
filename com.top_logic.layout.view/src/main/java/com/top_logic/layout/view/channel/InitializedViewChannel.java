@@ -6,10 +6,10 @@
 package com.top_logic.layout.view.channel;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.listen.ModelScope;
@@ -162,7 +162,7 @@ public class InitializedViewChannel extends DefaultViewChannel {
 	 */
 	private void refresh() {
 		Object initValue = computeInit();
-		if (!Objects.equals(initValue, _initValue)) {
+		if (!AttributeValueEquality.INSTANCE.equals(initValue, _initValue)) {
 			_initValue = initValue;
 			replace(initValue);
 		}

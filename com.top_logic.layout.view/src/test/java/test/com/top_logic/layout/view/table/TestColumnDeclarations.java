@@ -294,6 +294,12 @@ public class TestColumnDeclarations extends TestCase {
 		assertEquals(ResKey.text("Not counted"), setup.emptyGroupLabel());
 		assertEquals(ResKey.text("Not counted"), setup.buildColumn().emptyGroupLabel());
 
+		assertNotNull("The column is edited.", setup.editing());
+		ColumnSetup restricted = setup.restrictedTo(row -> true);
+		assertNotSame(setup, restricted);
+		assertEquals("Restricting the edited rows keeps the label.",
+			ResKey.text("Not counted"), restricted.buildColumn().emptyGroupLabel());
+
 		ColumnSetup plain = single(attributeColumn("count", null));
 		assertNull(plain.emptyGroupLabel());
 		assertEquals(com.top_logic.table.I18NConstants.EMPTY_GROUP, plain.buildColumn().emptyGroupLabel());

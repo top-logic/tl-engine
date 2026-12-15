@@ -34,8 +34,8 @@ import com.top_logic.layout.react.state.NumberInputState.InputMode;
  * Typed text is read back through the same format, and the whole text must be a number in it -
  * otherwise {@link I18NConstants#ERROR_INVALID_NUMBER__VALUE} is set on the field. Since the format
  * rewrites what it is given ({@code 12,5} comes back as {@code 12,50} with two decimal places), the
- * field {@link #setSendValueOnBlur(boolean) holds a typed value back} until it is left, so that a
- * mid-edit round-trip cannot re-render the input from the normalized text.
+ * field {@link #setSendValueOnBlur(boolean) holds a typed value back} until it is left
+ * or Enter is pressed, so that a mid-edit round-trip cannot re-render the input from the normalized text.
  * </p>
  *
  * <p>

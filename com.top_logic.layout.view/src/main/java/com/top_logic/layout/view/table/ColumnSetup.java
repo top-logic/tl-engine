@@ -27,6 +27,7 @@ import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
@@ -36,6 +37,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.BoundFieldModel;
+import com.top_logic.layout.view.form.FunctionFieldModel;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.security.DiscoverRight;
@@ -365,7 +367,7 @@ public record ColumnSetup(
 		}
 		return new ColumnSetup(name, label, type, value, viewContext, binding, width, editing.restrictedTo(rows),
 			aggregate, comparator, hiddenByDefault, export, tooltip, cellClass, cellRole, display, sortable, align,
-			exists, cellExists, header, released);
+			exists, cellExists, header, released, emptyGroupLabel);
 	}
 
 	/**
@@ -423,45 +425,92 @@ public record ColumnSetup(
 	 * displays it. The cell keeps the tooltip, the cell class and the cell role the column computes.
 	 * </p>
 	 *
+	 * <p>
+	 * While the row offers the edit, the input stays in its cell when the table is updated and takes
+	 * the value stored then, so that neither the focus nor what is being typed is lost, see
+	 * {@link Column#updateCell(Object, Object)}.
+	 * </p>
+	 *
 	 * @param written
-	 *        Called with the row after a value of its cell was written, e.g. to build the cells
-	 *        whose values may follow the written one again.
+	 *        Called with the row after a value of its cell was written, e.g. to update the cells
+	 *        whose values may follow the written one.
 	 * @param lockHandler
 	 *        Locks the object of a row while a value of its cell is written, see
 	 *        {@link ValueCellEditing#createInPlaceModel(ReactContext, Object, LockHandler, WithCommitMessage, Runnable)}.
 	 * @param commitMessage
 	 *        The configuration of the message annotated to the change of a written value,
 	 *        {@code null} for the default message naming the row.
+	 * @param rejections
+	 *        Remembers the inputs rejected in the cells of the table, so that a cell built again
+	 *        still shows them.
 	 */
 	public Column<Object, ?> buildInPlaceColumn(Consumer<Object> written, LockHandler lockHandler,
-			WithCommitMessage commitMessage) {
+			WithCommitMessage commitMessage, CellRejections rejections) {
 		Column<Object, ?> column = buildColumn();
 		if (!(editing instanceof ValueCellEditing valueEditing)) {
 			return column;
 		}
-		return inPlace(column, valueEditing, written, lockHandler, commitMessage);
+		return inPlace(column, valueEditing, written, lockHandler, commitMessage, rejections);
 	}
 
 	private <V> Column<Object, V> inPlace(Column<Object, V> column, ValueCellEditing editing,
-			Consumer<Object> written, LockHandler lockHandler, WithCommitMessage commitMessage) {
+			Consumer<Object> written, LockHandler lockHandler, WithCommitMessage commitMessage,
+			CellRejections rejections) {
 		return new DelegatingColumn<>(column) {
 			@Override
 			public CellContent renderCell(Object row) {
 				CellContent content = super.renderCell(row);
 				CellControlFactory factory;
 				if (editing.canEdit(row)) {
-					factory = context -> createEditControl(context, row,
-						editing.createInPlaceModel(context, row, lockHandler, commitMessage,
-							() -> written.accept(row)));
-				} else if (editing.value(row) != null) {
+					factory = context -> {
+						FunctionFieldModel model =
+							editing.createInPlaceModel(context, row, lockHandler, commitMessage, null);
+						// The cell may outlive the object its row is represented by.
+						model.setAfterSetValue(() -> written.accept(model.getObject()));
+						rejections.follow(name, row, model);
+						ReactFormFieldChromeControl cell = createEditControl(context, row, model);
+						cell.setInputDiscardable(true);
+						holdTypedValue(cell);
+						return cell;
+					};
+				} else {
+					rejections.forget(name, row);
+					if (editing.value(row) == null) {
+						return content;
+					}
 					// A value the row does not offer to edit is shown by the same control, disabled.
 					factory = context -> editing.createControl(context, row, editing.createReadOnlyModel(row));
-				} else {
-					return content;
 				}
 				return CellContent.withTooltip(new CellContent.Raw(factory), content.tooltip());
 			}
+
+			@Override
+			public boolean updateCell(Object row, Object display) {
+				// Keeps the focus and what is being typed. A cell that is not edited is built again.
+				return display instanceof ReactFormFieldChromeControl cell
+					&& cell.getFieldModel() instanceof FunctionFieldModel model
+					&& model.isEditable()
+					&& editing.updateInPlaceModel(model, row);
+			}
 		};
+	}
+
+	/**
+	 * Makes the input displayed in the given control send what is typed only when the edit is
+	 * finished, also where another control wraps it.
+	 *
+	 * <p>
+	 * Each value a cell edited in place sends is stored at once, so a typing pause must not send a
+	 * half-typed one.
+	 * </p>
+	 */
+	private static void holdTypedValue(ReactControl control) {
+		if (control instanceof ReactFormFieldControl field) {
+			field.setSendValueOnBlur(true);
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			holdTypedValue(child);
+		}
 	}
 
 	/**
@@ -484,7 +533,7 @@ public record ColumnSetup(
 	 * @param model
 	 *        The field model of that cell.
 	 */
-	public ReactControl createEditControl(ReactContext context, Object row, BoundFieldModel model) {
+	public ReactFormFieldChromeControl createEditControl(ReactContext context, Object row, BoundFieldModel model) {
 		ReactControl input = editing.createControl(context, row, model);
 		ReactFormFieldChromeControl chrome = new ReactFormFieldChromeControl(context,
 			label == null ? null : Resources.getInstance().getString(label), input);

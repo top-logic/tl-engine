@@ -765,8 +765,8 @@ export interface TLFieldValueOptions {
 
   /**
    * When `true`, no typed value is sent while the user is still in the field: `setValue` only
-   * updates the local store, and the pending value is sent by `flush` (on blur), before any action
-   * command (see {@link enqueueCommand}), or on unmount. Overrides
+   * updates the local store, and the pending value is sent by `flush` (on blur, on Enter), before
+   * any action command (see {@link enqueueCommand}), or on unmount. Overrides
    * {@link TLFieldValueOptions.debounceMs}.
    *
    * For a field whose server-side model rewrites the text it is given - a value parsed and
@@ -778,6 +778,25 @@ export interface TLFieldValueOptions {
    * from under the cursor.
    */
   sendOnBlur?: boolean;
+
+  /** Called when the input is dropped by {@link revertPendingInput}, whether a value was pending or not. */
+  onRevert?: () => void;
+}
+
+/** Whether the given values of a field are the same to the user: an empty text is no value. */
+function sameInput(a: unknown, b: unknown): boolean {
+  return (a ?? '') === (b ?? '');
+}
+
+/** How a mounted field drops its input, by the ID of its control. */
+const _pendingInputReverts = new Map<string, () => void>();
+
+/**
+ * Drops the value the field of the given control holds back instead of sending it: the field shows
+ * the value the server holds. Does nothing for a field holding back none.
+ */
+export function revertPendingInput(controlId: string): void {
+  _pendingInputReverts.get(controlId)?.();
 }
 
 /**
@@ -788,12 +807,13 @@ export interface TLFieldValueOptions {
  * server `valueChanged` is debounced and `flush` sends any pending value at once (call it on
  * blur).</p>
  *
- * <p>`revert` drops a pending value instead of sending it: the local store gets back the value it
- * held before the first change that is still pending - the value the server holds - and `revert`
- * returns it. Without a pending value it returns the current value and changes nothing.</p>
+ * <p>`revert` drops a pending value instead of sending it: the local store gets back the value the
+ * server holds - the one sent last, also while the value was pending - and `revert` returns it. Without a pending value it returns the current value and changes nothing.</p>
  *
  * <p>A value the server sends while another one is pending - the answer to the edit before, for
- * instance - does not replace what the user is typing: the pending value stays shown, and is sent.</p>
+ * instance - does not replace what the user is typing: the pending value stays shown, and is sent.
+ * Only a held back value the user has changed back to the one the edit started with is dropped in
+ * favor of the value sent by the server.</p>
  */
 export function useTLFieldValue(
   options?: TLFieldValueOptions
@@ -806,7 +826,10 @@ export function useTLFieldValue(
   const debounceMs = sendOnBlur ? 0 : (options?.debounceMs ?? 0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef = useRef<{ value: unknown } | null>(null);
-  // The value of the store before the first change still pending, restored by revert.
+  // The value of the store before the first change still pending.
+  const editedRef = useRef<unknown>(undefined);
+  // The value of the server while a change is pending, restored by revert: the edited one, until the
+  // server sends another.
   const baseRef = useRef<unknown>(undefined);
 
   // Identity-stable flush wrapper, registered on the command channel while a debounced value is
@@ -820,6 +843,17 @@ export function useTLFieldValue(
     [sendCommand]
   );
 
+  // Notes a value the server has sent since the last change, which the store holds in place of the
+  // pending one.
+  const followServer = useCallback((): void => {
+    if (pendingRef.current !== null && ctx !== null) {
+      const current = ctx.store.getSnapshot().value;
+      if (current !== pendingRef.current.value) {
+        baseRef.current = current;
+      }
+    }
+  }, [ctx]);
+
   const flush = useCallback((): Promise<void> => {
     if (stableFlushRef.current !== null) {
       unregisterPendingFlush(stableFlushRef.current);
@@ -830,7 +864,13 @@ export function useTLFieldValue(
     }
     const pending = pendingRef.current;
     if (pending !== null) {
+      followServer();
       pendingRef.current = null;
+      if (sendOnBlur && sameInput(pending.value, editedRef.current) && !sameInput(baseRef.current, editedRef.current)) {
+        // The user has changed nothing in the end, the server has: its value must not be overwritten.
+        ctx?.store.applyPatch({ value: baseRef.current });
+        return Promise.resolve();
+      }
       if (ctx !== null && ctx.store.getSnapshot().value !== pending.value) {
         // The server has sent another value meanwhile: the one sent now stays shown.
         ctx.store.applyPatch({ value: pending.value });
@@ -838,7 +878,7 @@ export function useTLFieldValue(
       return send(pending.value);
     }
     return Promise.resolve();
-  }, [send, ctx]);
+  }, [send, ctx, sendOnBlur, followServer]);
 
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -848,8 +888,11 @@ export function useTLFieldValue(
 
   const setValue = useCallback(
     (newValue: unknown) => {
-      if (pendingRef.current === null && (sendOnBlur || debounceMs > 0)) {
-        baseRef.current = ctx?.store.getSnapshot().value;
+      if (pendingRef.current !== null) {
+        followServer();
+      } else if (sendOnBlur || debounceMs > 0) {
+        editedRef.current = ctx?.store.getSnapshot().value;
+        baseRef.current = editedRef.current;
       }
       // Optimistically update the local store so the controlled input reflects the new value
       // immediately, without waiting for a server round-trip.
@@ -873,8 +916,11 @@ export function useTLFieldValue(
         send(newValue);
       }
     },
-    [send, ctx, debounceMs, sendOnBlur]
+    [send, ctx, debounceMs, sendOnBlur, followServer]
   );
+
+  const onRevertRef = useRef(options?.onRevert);
+  onRevertRef.current = options?.onRevert;
 
   const revert = useCallback((): unknown => {
     if (pendingRef.current === null) {
@@ -887,13 +933,28 @@ export function useTLFieldValue(
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    const current = ctx?.store.getSnapshot().value;
-    const sentMeanwhile = current !== pendingRef.current.value;
+    followServer();
     pendingRef.current = null;
-    const base = sentMeanwhile ? current : baseRef.current;
-    ctx?.store.applyPatch({ value: base });
-    return base;
-  }, [ctx]);
+    ctx?.store.applyPatch({ value: baseRef.current });
+    return baseRef.current;
+  }, [ctx, followServer]);
+
+  const fieldId = ctx?.controlId;
+  useEffect(() => {
+    if (fieldId === undefined) {
+      return undefined;
+    }
+    const drop = (): void => {
+      revert();
+      onRevertRef.current?.();
+    };
+    _pendingInputReverts.set(fieldId, drop);
+    return () => {
+      if (_pendingInputReverts.get(fieldId) === drop) {
+        _pendingInputReverts.delete(fieldId);
+      }
+    };
+  }, [fieldId, revert]);
 
   // Flush a pending value if the field is unmounted mid-edit (e.g. a dialog closes before blur).
   useEffect(() => () => { void flushRef.current(); }, []);
@@ -916,15 +977,6 @@ export interface TLTypingFieldOptions {
    * is still typing, where it would fight the cursor.
    */
   normalize?: (text: string) => string;
-
-  /**
-   * Whether plain Enter in a single-line input finishes the edit - sends a value held back, and
-   * the {@link CMD_COMMIT} command as `state.commitEdits` says - even where the state asks for
-   * nothing on Enter. For a field whose value held back until it is left must also be sent from
-   * the keyboard. Default `false`: {@link TLTypingField.onKeyDown} exists only while the state asks
-   * for something on Enter.
-   */
-  finishOnEnter?: boolean;
 }
 
 /**
@@ -970,13 +1022,13 @@ export interface TLTypingField {
  *
  * <p>The text typed is shown at once. It is sent as {@link CMD_VALUE_CHANGED} after
  * `state.debounceMs` (default {@link VALUE_DEBOUNCE_MS}), or - with `state.sendValueOnBlur` - only
- * when the field is left; leaving the field always sends a value still held back.</p>
+ * when the edit is finished: when the field is left, or with plain Enter in a single-line input.
+ * Leaving the field always sends a value still held back.</p>
  *
  * <p>With `state.commitEdits` each finished edit sends {@link CMD_COMMIT} once: leaving the field
  * after a change, or plain Enter in a single-line input after a change. A field left right after
  * such an Enter, without typing in between, sends no second commit; Enter or leaving the field
- * without a change sends none. With the option {@link TLTypingFieldOptions.finishOnEnter} plain
- * Enter sends a value held back even without `state.commitEdits`.</p>
+ * without a change sends none.</p>
  *
  * <p>{@link TLTypingField.revert} drops a value held back, for a field whose input is left
  * holding something that is no value.</p>
@@ -1000,17 +1052,18 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
     submitOnEnter?: boolean;
   }>();
   const sendCommand = useTLCommand();
+  const dirtyRef = useRef(false);
+  const sendOnBlur = state.sendValueOnBlur === true;
   const [value, setValue, flush, revertValue] = useTLFieldValue({
     debounceMs: state.debounceMs ?? VALUE_DEBOUNCE_MS,
-    sendOnBlur: state.sendValueOnBlur === true,
+    sendOnBlur,
+    onRevert: () => { dirtyRef.current = false; },
   });
   // Not `??`: a `null` given is the value asked for.
   const emptyValue = options?.emptyValue === null ? null : '';
   const normalize = options?.normalize;
   const commitEdits = state.commitEdits === true;
   const submitOnEnter = state.submitOnEnter === true;
-  const finishOnEnter = options?.finishOnEnter === true;
-  const dirtyRef = useRef(false);
 
   const text = value == null ? '' : String(value);
 
@@ -1079,7 +1132,7 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
     commit: commitEdit,
     revert,
     onBlur,
-    onKeyDown: commitEdits || submitOnEnter || finishOnEnter ? handleKeyDown : undefined,
+    onKeyDown: commitEdits || submitOnEnter || sendOnBlur ? handleKeyDown : undefined,
   };
 }
 

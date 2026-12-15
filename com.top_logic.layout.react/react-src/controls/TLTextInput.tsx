@@ -74,9 +74,10 @@ const SuggestionList: React.FC<ListboxPartProps> = props => {
  *
  * Typing updates the local value immediately but the server `valueChanged` is debounced (and
  * always flushed on blur), so a field is not round-tripped on every keystroke. When
- * state.sendValueOnBlur is set, nothing is sent while the user is still in the field at all - for a
- * field whose model rewrites the text it is given, where any mid-edit round-trip would re-render
- * the field from the normalized value and throw away what was being typed. When state.commitEdits
+ * state.sendValueOnBlur is set, nothing is sent while the user is still typing at all, only when the
+ * field is left or Enter is pressed in the single-line input - for a field whose model rewrites the
+ * text it is given, where any mid-edit round-trip would re-render the field from the normalized value
+ * and throw away what was being typed, or whose value is stored at once. When state.commitEdits
  * is set, each finished edit - leaving the field after a change, or Enter in the single-line input
  * after a change - sends a 'commit' command once, so the server can run per-edit work (e.g. i18n
  * auto-translation, a command bound to the field). When state.submitOnEnter is set, Enter in the
@@ -92,10 +93,10 @@ const SuggestionList: React.FC<ListboxPartProps> = props => {
  * link while the field is empty or holds a value the server rejected. The link is the action of the
  * box, which comes and goes beside an input that keeps its place, so that typing keeps the focus.
  *
- * A 'url' is completed to an `https` address when the field is left and when it is submitted with
+ * A 'url' is completed to an `https` address when the field is left and when the edit is finished with
  * Enter, so that a typed bare host is stored as an address a browser can follow; a value naming its
  * own scheme ('mailto:', 'ftp:') is left as typed. The server holds such a field back until it is
- * left (state.sendValueOnBlur), so that the half-typed address in between is never judged.
+ * left or Enter is pressed (state.sendValueOnBlur), so that the half-typed address in between is never judged.
  *
  * Three further states turn the single-line input into a search field. state.icon is the icon of
  * the box ahead of what is typed - the magnifier of a search box -, decoration hidden from assistive

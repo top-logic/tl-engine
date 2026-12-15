@@ -489,6 +489,17 @@ function hasText(el: Element): boolean {
   return false;
 }
 
+/** The line inputs whose value is read as text: neither a password nor a value in a wire form. */
+const TEXT_INPUT_SELECTOR = 'input[type="text"]';
+
+/** The text standing in an input in the given element, which is no text of the document. */
+function enteredText(el: Element): string {
+  return collapse(el.querySelector<HTMLInputElement>(TEXT_INPUT_SELECTOR)?.value ?? '');
+}
+
+/** A character without any width, as a library keeps an empty line open with. */
+const ZERO_WIDTH = /\u200B/g;
+
 /** The text the given element shows, whitespace collapsed. */
 function shownText(el: Element): string {
   let text = '';
@@ -496,7 +507,7 @@ function shownText(el: Element): string {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     text += node.nodeValue ?? '';
   }
-  return collapse(text);
+  return collapse(text.replace(ZERO_WIDTH, ''));
 }
 
 /** Walks the text nodes in the given element, leaving out text for screen readers only. */
@@ -642,7 +653,7 @@ function resolveSpec(spec: Spec, target: Element): Promise<TooltipData | null> |
     case 'content': {
       // The rendered text, read as one line: the tooltip repeats what the element says, not how
       // its markup happens to lay it out.
-      const text = shownText(spec.el);
+      const text = shownText(spec.el) || enteredText(spec.el);
       return text ? Promise.resolve({ text }) : null;
     }
     case 'key':

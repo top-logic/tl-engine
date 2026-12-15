@@ -124,6 +124,20 @@ public class SummarizingStrategy implements CompactionStrategy {
 		+ "Be precise. Include type names, object identifiers, tool names, and specific values.\n"
 		+ "Do not include meta-commentary about the summarization process.";
 
+	/**
+	 * The last message of the summarizer request.
+	 *
+	 * <p>
+	 * The summarized messages end in the middle of the work, mostly with a tool result. With the
+	 * instruction in the system prompt only, a model may take the next step of the conversation instead
+	 * of summarizing it, and that step would replace the history.
+	 * </p>
+	 */
+	static final String SUMMARIZATION_REQUEST =
+		"The conversation to summarize ends here. Do not continue it, do not answer it and do not call a tool:"
+		+ " write the structured summary of everything above now. Where the conversation starts with the summary"
+		+ " of an earlier part, carry over what it holds.";
+
 	private final LLMProvider _provider;
 
 	private final String _model;
@@ -366,6 +380,8 @@ public class SummarizingStrategy implements CompactionStrategy {
 	private String callSummarizer(List<Message> messagesToSummarize)
 			throws com.top_logic.ai.core.provider.ProviderException {
 		List<Message> prepared = prepareForSummarization(messagesToSummarize);
+		prepared.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
+			List.of(new TextContent(SUMMARIZATION_REQUEST)), UserMessage.Origin.FRAMEWORK));
 
 		// The standing rule travels with the messages: what is summarized here includes tool results
 		// whose marked blocks somebody else wrote, and the summary this call produces re-enters the

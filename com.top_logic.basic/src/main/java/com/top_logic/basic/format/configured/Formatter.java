@@ -112,6 +112,13 @@ public class Formatter {
 	 */
 	public static final String MEDIUM_DATE_TIME_STYLE = "medium-date-time";
 
+	/**
+	 * Default format ID for {@link #getShortDateMediumTimeFormat()}.
+	 *
+	 * @see #getFormatNonNull(String)
+	 */
+	public static final String SHORT_DATE_MEDIUM_TIME_STYLE = "short-date-medium-time";
+
     /** Standard Formatter for number */
 	private final NumberFormat _sharedNumberFormat, _wrappedNumberFormat;
 
@@ -148,6 +155,9 @@ public class Formatter {
 
     /** Standard Formatter for mixed Date and Time. */
 	private final DateFormat _sharedMediumDateTimeFormat, _wrappedMediumDateTimeFormat;
+
+	/** Format for a short date with a time of day including the seconds. */
+	private final DateFormat _wrappedShortDateMediumTimeFormat;
     
 
     /** The locale this instance represents. */
@@ -214,6 +224,8 @@ public class Formatter {
 
 		_sharedMediumDateTimeFormat = sharedDateFormatNonNull(MEDIUM_DATE_TIME_STYLE);
 		_wrappedMediumDateTimeFormat = getDateFormatNonNull(MEDIUM_DATE_TIME_STYLE);
+
+		_wrappedShortDateMediumTimeFormat = getDateFormatNonNull(SHORT_DATE_MEDIUM_TIME_STYLE);
     }
 
 	private Map<String, Format> createSharedFormats(Map<String, FormatDefinition<?>> formats) {
@@ -805,6 +817,13 @@ public class Formatter {
 	 */
 	public DateFormat getMediumDateTimeFormat() {
 		return _wrappedMediumDateTimeFormat;
+	}
+
+	/**
+	 * Format for a short date with a time of day including the seconds.
+	 */
+	public DateFormat getShortDateMediumTimeFormat() {
+		return _wrappedShortDateMediumTimeFormat;
 	}
 
     /**

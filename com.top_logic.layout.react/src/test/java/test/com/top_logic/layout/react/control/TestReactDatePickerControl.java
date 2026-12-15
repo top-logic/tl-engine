@@ -25,10 +25,12 @@ import com.top_logic.basic.format.configured.FormatterService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
@@ -461,6 +463,75 @@ public class TestReactDatePickerControl extends TestCase {
 		DateControl changed = control(Kind.DATE_TIME, format("dd.MM.yyyy HH:mm"), moment());
 		changed.type("01.06.2026 14:31");
 		assertEquals("14:31:00", format("HH:mm:ss").format(model(changed).getValue()));
+	}
+
+	/**
+	 * A day or a minute chosen in the popover of a field hiding the seconds names a point in time up to
+	 * the minute, as the same value typed does: it starts with the minute.
+	 */
+	public void testChosenValueStartsWithTheMinute() {
+		SimpleDateFormat full = format("dd.MM.yyyy HH:mm:ss");
+		for (String[] choice : new String[][] {
+			{ "2026-06-02T14:30", "02.06.2026 14:30:00" },
+			{ "2026-06-01T14:31", "01.06.2026 14:31:00" },
+			// The day and the minute the value already has are no change.
+			{ "2026-06-01T14:30", "01.06.2026 14:30:15" },
+		}) {
+			DateControl field = control(Kind.DATE_TIME, format("dd.MM.yyyy HH:mm"), moment());
+			field.type(choice[0]);
+			assertEquals(choice[0], choice[1], full.format(model(field).getValue()));
+		}
+
+		DateControl time = control(Kind.TIME, format("HH:mm"), moment());
+		time.type("14:31");
+		assertEquals("14:31:00", format("HH:mm:ss").format(model(time).getValue()));
+	}
+
+	/** The date and the time of day of a point in time may each be typed in the long or the short form. */
+	public void testDateAndTimeAreShortenedIndependently() {
+		for (Locale locale : new Locale[] { Locale.GERMANY, Locale.US, Locale.UK, Locale.FRANCE, Locale.JAPAN,
+			new Locale("pl", "PL") }) {
+			inLocale(locale, () -> {
+				for (int dateStyle : new int[] { DateFormat.MEDIUM, DateFormat.SHORT }) {
+					for (int timeStyle : new int[] { DateFormat.MEDIUM, DateFormat.SHORT }) {
+						DateFormat written = DateFormat.getDateTimeInstance(dateStyle, timeStyle, locale);
+						written.setTimeZone(ThreadContext.getTimeZone());
+						DateControl field = control(Kind.DATE_TIME, null, null);
+						String text = written.format(moment());
+						field.type(text);
+						assertFalse(locale + ": " + text, model(field).hasError());
+						assertEquals(locale + ": " + text,
+							timeStyle == DateFormat.MEDIUM ? "2026-06-01T14:30:15" : "2026-06-01T14:30:00", field.value());
+					}
+				}
+			});
+		}
+		inLocale(Locale.US, () -> {
+			DateControl field = control(Kind.DATE_TIME, null, null);
+			for (String text : new String[] { "6/2/26 1:02:03 AM", "Jun 2, 2026 1:02:03 AM" }) {
+				field.type(text);
+				assertAccepted(text, "2026-06-02T01:02:03", field);
+			}
+			for (String text : new String[] { "6/2/26 1:02 AM", "Jun 2, 2026 1:02 AM" }) {
+				field.type(text);
+				assertAccepted(text, "2026-06-02T01:02:00", field);
+			}
+			field.type("2/31/26 1:02:03 AM");
+			assertTrue(model(field).hasError());
+		});
+	}
+
+	/** The error names what the field holds. */
+	public void testErrorFitsTheKind() {
+		assertRefusedWith(Kind.DATE, I18NConstants.ERROR_INVALID_DATE__VALUE);
+		assertRefusedWith(Kind.TIME, I18NConstants.ERROR_INVALID_TIME__VALUE);
+		assertRefusedWith(Kind.DATE_TIME, I18NConstants.ERROR_INVALID_DATE_TIME__VALUE);
+	}
+
+	private static void assertRefusedWith(Kind kind, ResKey1 error) {
+		DateControl field = control(kind, null, null);
+		field.type("abc");
+		assertEquals(error.fill("abc"), model(field).getInputError());
 	}
 
 	/** Seconds the field shows are no hidden part: a time typed without them has none. */

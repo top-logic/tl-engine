@@ -1230,8 +1230,9 @@ export interface CopyButtonPartProps extends PartAttributes {
  *     date; {@link today} is marked `aria-current="date"`. Where days can be selected
  *     ({@link selectedDay} is given), each states by `aria-pressed` whether it is the selected one.</li>
  * <li>The days are one tab stop: the selected day, else today, else the first of the month. The
- *     arrows move from day to day and from week to week, Home and End to the first and last day
- *     shown; Enter, Space or a click picks the day ({@link onSelectDay}).</li>
+ *     arrows move from day to day and from week to week, Home and End to the first and last day of
+ *     the week, also where that day belongs to the neighboring month; Enter, Space or a click picks
+ *     the day ({@link onSelectDay}).</li>
  * <li>With {@link onShowMonth}, two buttons beside the name of the month ask for the previous and the
  *     next month. So does an arrow leading beyond the days shown, and PageUp and PageDown for the
  *     same day of the previous and the next month; that day takes the focus once its month is shown.</li>

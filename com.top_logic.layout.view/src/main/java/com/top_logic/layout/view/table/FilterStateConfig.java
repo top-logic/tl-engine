@@ -129,7 +129,8 @@ public interface FilterStateConfig extends ConfigPart {
 		 * of a comparison against a range.
 		 *
 		 * <p>
-		 * An expression yielding nothing filters nothing.
+		 * An expression yielding nothing filters nothing. In a comparison against a range, it sets no
+		 * lower limit: the range is bounded by its upper bound alone.
 		 * </p>
 		 */
 		@Name(PRIMARY)
@@ -140,6 +141,10 @@ public interface FilterStateConfig extends ConfigPart {
 		/**
 		 * TL-Script expression computing the upper bound of a comparison against a range, which is
 		 * the only comparison using a second bound.
+		 *
+		 * <p>
+		 * Without a value, the range has no upper limit.
+		 * </p>
 		 */
 		@Name(SECONDARY)
 		@Nullable

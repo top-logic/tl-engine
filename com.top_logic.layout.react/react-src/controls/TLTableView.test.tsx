@@ -43,6 +43,11 @@ import ChipPart from './chip/ChipPart';
 import SkeletonPart from './skeleton/SkeletonPart';
 import MenuTriggerPart from './button/MenuTriggerPart';
 import BadgePart from './chip/BadgePart';
+import FieldValuePart from './form/FieldValuePart';
+import TLDatePicker from './TLDatePicker';
+import MonthGridPart from './calendar/MonthGridPart';
+import TimeFieldsPart from './calendar/TimeFieldsPart';
+import { initKeyboardDispatcher } from '../bridge/keyboard-dispatcher';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -123,6 +128,11 @@ beforeAll(() => {
   register('TableTestEditor', EditorCell);
   register('TableTestText', TextCell);
   register('TLTableView', TLTableView);
+  registerPart('FieldValue', FieldValuePart);
+  registerPart('MonthGrid', MonthGridPart);
+  registerPart('TimeFields', TimeFieldsPart);
+  register('TLDatePicker', TLDatePicker);
+  initKeyboardDispatcher();
 });
 
 afterEach(async () => {
@@ -298,6 +308,55 @@ describe('a table editing its rows one by one', () => {
     await settle();
 
     expect(rowEdits()).toEqual([]);
+  });
+});
+
+describe('the popover of a date in a table editing all rows', () => {
+  /** A row whose name is a point in time. */
+  const datedRow = (index: number) => ({
+    ...row(index),
+    cells: {
+      [COL_NAME]: {
+        controlId: editorId(index),
+        module: 'TLDatePicker',
+        state: {
+          inputType: 'datetime-local', value: '2026-06-01T14:30', displayValue: '01.06.2026 14:30',
+          precision: 'minutes', locale: 'de-DE', hourCycle: 'h23', firstDayOfWeek: 1, sendValueOnBlur: true,
+        },
+      },
+    },
+  });
+  const popover = () => document.querySelector<HTMLElement>('[role="dialog"]');
+
+  it('is closed by Escape, which neither discards the row nor selects another', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, [SELECT_ON_EDITOR_FOCUS]: true, selectedRows: [1],
+      rows: [datedRow(0), datedRow(1), datedRow(2)] });
+    const cell = document.getElementById(editorId(1))!;
+    const input = cell.querySelector('input')!;
+    const pressIn = (element: Element, init: KeyboardEventInit) => act(() => {
+      element.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    });
+
+    // From a day and from a field of the time of day, which is an editor itself.
+    for (const target of ['button[aria-pressed="true"]', 'input']) {
+      act(() => input.focus());
+      pressIn(input, { key: 'ArrowDown', altKey: true });
+      await settle();
+      const element = popover()!.querySelector<HTMLElement>(target)!;
+      act(() => element.focus());
+      pressIn(element, { key: 'Escape' });
+      await settle();
+
+      expect(popover()).toBeNull();
+      expect(document.activeElement).toBe(input);
+      expect(rowEdits()).toEqual([]);
+      expect(selections()).toEqual([]);
+    }
+
+    // With the popover closed, Escape is the row's again.
+    pressIn(input, { key: 'Escape' });
+    await settle();
+    expect(rowEdits()).toEqual([{ command: CMD_DISCARD_ROW, args: { [ARG_ROW_ID]: 'r1', column: COL_NAME } }]);
   });
 });
 

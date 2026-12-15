@@ -1,4 +1,4 @@
-import { React, useTLState, useUpload, useI18N, useListReorder, reorderState, usePendingValue, moveItem, useFocusAfterRemove, TLChild, rootClassName, stateAttr, useFieldLabelProps, ICON_ADD, ICON_REMOVE, ICON_HANDLE, usePart } from 'tl-react-bridge';
+import { React, useTLState, useUpload, useI18N, useListReorder, reorderState, usePendingValue, moveItem, useFocusAfterRemove, TLChild, rootClassName, stateAttr, useFieldLabelProps, useElementLabel, FieldLabelContext, ICON_ADD, ICON_REMOVE, ICON_HANDLE, usePart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { showsValueOnly } from './form/fieldState';
 import { isFull } from './form/valueCount';
@@ -95,11 +95,15 @@ function keyOf(element: ValueElement): string {
  * A removed or moved value is shown as such at once; after the server has answered, its list applies,
  * also where it refused the edit.
  *
+ * The edited values are a group named by the label of the field, and so is the input of each value
+ * (useElementLabel).
+ *
  * A disabled field shows the rows of an edited one, with the buttons that remove and append a value
  * natively `disabled` and without the handles (see showsValueOnly).
  */
 const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
   const labelProps = useFieldLabelProps(controlId, controlId);
+  const elementLabel = useElementLabel(controlId);
   const state = useTLState();
   const { uploading, upload } = useUpload();
   const t = useI18N(I18N_KEYS);
@@ -231,7 +235,9 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
               />
             )}
             <span className="tl-value-list__item">
-              <TLChild control={element} />
+              <FieldLabelContext.Provider value={elementLabel(element.controlId)}>
+                <TLChild control={element} />
+              </FieldLabelContext.Provider>
             </span>
             <Button
               label={t['js.valueList.remove']}

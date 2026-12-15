@@ -193,6 +193,29 @@ describe('the keyboard in a month', () => {
     expect(tabStops()).toEqual(['Mittwoch, 10. Juni 2026']);
   });
 
+  it('moves to the first and the last day of the week with Home and End', () => {
+    draw({ month: day(2026, 4, 1) });
+    focus('Mittwoch, 15. April 2026');
+
+    press('Home');
+    expect(focusedName()).toBe('Montag, 13. April 2026');
+    press('Home');
+    expect(focusedName()).toBe('Montag, 13. April 2026');
+    press('End');
+    expect(focusedName()).toBe('Sonntag, 19. April 2026');
+    expect(tabStops()).toEqual(['Sonntag, 19. April 2026']);
+  });
+
+  it('starts the week of Home and End with the given day', () => {
+    draw({ month: day(2026, 4, 1), firstDayOfWeek: SUNDAY });
+    focus('Mittwoch, 15. April 2026');
+
+    press('Home');
+    expect(focusedName()).toBe('Sonntag, 12. April 2026');
+    press('End');
+    expect(focusedName()).toBe('Samstag, 18. April 2026');
+  });
+
   it('leaves Enter to the button of the day, which picks it', () => {
     draw();
     focus('Mittwoch, 10. Juni 2026');
@@ -244,6 +267,21 @@ describe('a grid showing other months', () => {
 
     press('ArrowRight');
     expect(focusedName()).toBe('Montag, 1. Juni 2026');
+  });
+
+  it('follows Home and End into the days shown of the neighboring month', () => {
+    drawPaging();
+    act(() => button('Zurück').click());
+    act(() => button('Zurück').click());
+    expect(grid().getAttribute('aria-label')).toBe('April 2026');
+    focus('Mittwoch, 1. April 2026');
+
+    press('Home');
+    expect(focusedName()).toBe('Montag, 30. März 2026');
+    focus('Donnerstag, 30. April 2026');
+    press('End');
+    expect(focusedName()).toBe('Sonntag, 3. Mai 2026');
+    expect(grid().getAttribute('aria-label')).toBe('April 2026');
   });
 
   it('moves by a month with PageUp and PageDown, to the last day of a shorter month', () => {

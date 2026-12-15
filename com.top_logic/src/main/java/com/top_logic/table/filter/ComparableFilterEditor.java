@@ -21,7 +21,8 @@ import com.top_logic.util.Resources;
  * The bound fields {@link FilterField#following(com.top_logic.layout.form.model.FieldModel,
  * java.util.function.Function, java.util.function.Predicate) follow} the operator: a comparison
  * with a single value shows one field, the value; {@link ComparisonOperator#BETWEEN} shows the
- * lower and the upper bound of the range. A new filter starts as a range.
+ * lower and the upper bound of the range, either of which may stay empty for no limit on that side. A
+ * new filter starts as a range.
  * </p>
  *
  * <p>

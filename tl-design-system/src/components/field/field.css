@@ -130,6 +130,24 @@
   padding-inline-end: calc(var(--tl-space-2xs) + 2 * var(--tl-size-control-sm) + var(--tl-space-xs));
 }
 
+/* Ein schmales Feld (Zelle der Tabelle) zeigt statt des Löschens den ganzen Wert: beide Knöpfe neben dem längsten
+   Zeitpunkt („May 30, 2030, 10:44 AM“) brauchen 15rem. Löschen des Texts leert das Feld ebenso. Der Behälter misst nur
+   seine Breite, darum nennt er eine, wo er sie selbst bestimmen soll. */
+.tl-field-group:has(> .tl-button + .tl-button) {
+  container: tl-field-group / inline-size;
+  contain-intrinsic-inline-size: var(--tl-size-12);
+}
+
+@container tl-field-group (max-width: 15rem) {
+  .tl-field-group > .tl-button:has(+ .tl-button) {
+    display: none;
+  }
+
+  .tl-field-group:has(> .tl-button + .tl-button) > .tl-field {
+    padding-inline-end: calc(var(--tl-space-2xs) + var(--tl-size-control-sm) + var(--tl-space-xs));
+  }
+}
+
 /* Der Endplatz gehört dem Löschknopf (button, nicht der Öffnen-Link a): ein Suchfeld (type="search") zeigt
    daneben nicht auch das Löschen des Browsers. Nur Chromium und WebKit kennen das Pseudo-Element; die Regel
    steht darum allein. */

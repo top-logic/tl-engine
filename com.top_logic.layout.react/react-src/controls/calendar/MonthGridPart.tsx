@@ -35,6 +35,20 @@ function dayBeyond(key: string, days: readonly number[], index: number): number 
 }
 
 /**
+ * The position of the day Home and End lead to from the given one, the first and the last day of its
+ * week; `-1` for any other key. The grid shows whole weeks, so it shows that day, also where it belongs
+ * to the neighboring month.
+ */
+function edgeOfWeek(key: string, index: number): number {
+  const weekStart = index - index % WEEK;
+  switch (key) {
+    case 'Home': return weekStart;
+    case 'End': return weekStart + WEEK - 1;
+    default: return -1;
+  }
+}
+
+/**
  * The TopLogic drawing of the part `MonthGrid` ({@link MonthGridPartProps}): the mini month of the
  * calendar of the design system (tl-calendar__mini).
  *
@@ -78,8 +92,14 @@ const MonthGridPart: React.FC<MonthGridPartProps> = ({
   }, [days]);
 
   const onKeyDown = (event: React.KeyboardEvent) => {
-    const index = onShowMonth ? dayButtons().indexOf(event.target as HTMLElement) : -1;
-    const day = index >= 0 ? dayBeyond(event.key, days, index) : null;
+    const index = dayButtons().indexOf(event.target as HTMLElement);
+    const edge = index >= 0 ? edgeOfWeek(event.key, index) : -1;
+    if (edge >= 0) {
+      event.preventDefault();
+      dayButtons()[edge].focus();
+      return;
+    }
+    const day = onShowMonth && index >= 0 ? dayBeyond(event.key, days, index) : null;
     if (day === null) {
       roving.onKeyDown(event);
       return;

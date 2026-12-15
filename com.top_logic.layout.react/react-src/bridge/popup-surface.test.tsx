@@ -108,10 +108,12 @@ interface HostProps {
   onClose?: () => void;
   /** What the surface lays out, see PopoverOptions.layoutKey. */
   layoutKey?: unknown;
+  /** What the surface holds, two buttons if not given. */
+  content?: React.ReactNode;
 }
 
 /** A trigger and the surface it opens, wired as the menus and popovers of the bridge wire them. */
-function Host({ label = 'Trigger', mounted = false, inside = false, trapFocus, initialFocus = 'first', onClose, layoutKey }: HostProps) {
+function Host({ label = 'Trigger', mounted = false, inside = false, trapFocus, initialFocus = 'first', onClose, layoutKey, content }: HostProps) {
   const [open, setOpen] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
   const close = () => {
@@ -136,8 +138,12 @@ function Host({ label = 'Trigger', mounted = false, inside = false, trapFocus, i
       {label === 'Trigger' && <span>Outside</span>}
       {(open || mounted) && (
         <div ref={popup.setRefs} data-surface={label} className="tl-popover" hidden={!open} style={open ? popup.style : undefined}>
-          <button type="button">{label === 'Trigger' ? 'One' : label + ' one'}</button>
-          <button type="button">{label === 'Trigger' ? 'Two' : label + ' two'}</button>
+          {content ?? (
+            <>
+              <button type="button">{label === 'Trigger' ? 'One' : label + ' one'}</button>
+              <button type="button">{label === 'Trigger' ? 'Two' : label + ' two'}</button>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -301,6 +307,173 @@ describe('usePopupSurface', () => {
     act(() => button('Two').focus());
     act(() => frames.splice(0).forEach(frame => frame(0)));
     expect(document.activeElement).toBe(button('Two'));
+  });
+});
+
+/**
+ * Presses Tab on the focused element; answers whether the surface moved the focus itself. Otherwise the
+ * browser moves it to the next tab stop, which jsdom does not.
+ */
+function tab(init: KeyboardEventInit = {}): boolean {
+  const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true, ...init });
+  act(() => {
+    document.activeElement!.dispatchEvent(event);
+  });
+  return event.defaultPrevented;
+}
+
+const BACKWARD: KeyboardEventInit = { shiftKey: true };
+
+/** The focused elements while the action runs. */
+function focusedDuring(action: () => void): (string | null)[] {
+  const focused: (string | null)[] = [];
+  const note = (event: FocusEvent) => focused.push((event.target as Element).textContent);
+  document.addEventListener('focusin', note, true);
+  try {
+    action();
+  } finally {
+    document.removeEventListener('focusin', note, true);
+  }
+  return focused;
+}
+
+/** Opens a surface with the given content. */
+function open(content: React.ReactNode, props: HostProps = {}): void {
+  render(<Host content={content} {...props} />);
+  keyboardClick(button('Trigger'));
+}
+
+/** A picker: a button, items sharing a roving tab stop on the second one, and a field. */
+const PICKER = (
+  <>
+    <button type="button">Previous</button>
+    <div>
+      <button type="button" tabIndex={-1}>Day 1</button>
+      <button type="button" tabIndex={0}>Day 2</button>
+      <button type="button" tabIndex={-1}>Day 3</button>
+    </div>
+    <input aria-label="Minutes" />
+  </>
+);
+
+describe('Tab in a surface confining the focus', () => {
+  it('leads from the last stop to the first and back, without reaching the page', () => {
+    open(PICKER);
+    const minutes = surface()!.querySelector('input')!;
+    act(() => minutes.focus());
+
+    expect(focusedDuring(() => expect(tab()).toBe(true))).toEqual(['Previous']);
+    expect(document.activeElement).toBe(button('Previous'));
+
+    expect(focusedDuring(() => expect(tab(BACKWARD)).toBe(true))).toEqual(['']);
+    expect(document.activeElement).toBe(minutes);
+  });
+
+  it('is left to the browser between the stops', () => {
+    open(PICKER);
+    expect(document.activeElement).toBe(button('Previous'));
+    expect(tab()).toBe(false);
+    act(() => button('Day 2').focus());
+    expect(tab()).toBe(false);
+    expect(tab(BACKWARD)).toBe(false);
+    act(() => surface()!.querySelector('input')!.focus());
+    expect(tab(BACKWARD)).toBe(false);
+  });
+
+  it('takes the items of a roving tab stop for one stop', () => {
+    open(
+      <div>
+        <button type="button" tabIndex={-1}>Day 1</button>
+        <button type="button" tabIndex={0}>Day 2</button>
+        <button type="button" tabIndex={-1}>Day 3</button>
+      </div>
+    );
+    // The last stop, though a further item follows.
+    act(() => button('Day 2').focus());
+    expect(tab()).toBe(true);
+    expect(document.activeElement).toBe(button('Day 2'));
+    expect(tab(BACKWARD)).toBe(true);
+    expect(document.activeElement).toBe(button('Day 2'));
+  });
+
+  it('wraps from the last day of a grid at the end of the surface to the first stop', () => {
+    open(
+      <>
+        <button type="button">Previous</button>
+        <button type="button" tabIndex={0}>Day 1</button>
+        <button type="button" tabIndex={-1}>Day 2</button>
+      </>
+    );
+    act(() => button('Day 1').focus());
+    expect(tab()).toBe(true);
+    expect(document.activeElement).toBe(button('Previous'));
+    expect(tab(BACKWARD)).toBe(true);
+    expect(document.activeElement).toBe(button('Day 1'));
+  });
+
+  it('counts the buttons of a radio group as one stop', () => {
+    open(
+      <>
+        <input type="radio" name="choice" aria-label="A" />
+        <input type="radio" name="choice" aria-label="B" defaultChecked />
+        <input type="radio" name="choice" aria-label="C" />
+      </>
+    );
+    const checked = surface()!.querySelector<HTMLInputElement>('input:checked')!;
+    act(() => checked.focus());
+    expect(tab()).toBe(true);
+    expect(tab(BACKWARD)).toBe(true);
+    expect(document.activeElement).toBe(checked);
+  });
+
+  it('counts a radio group without a choice as one stop', () => {
+    open(
+      <>
+        <button type="button">Previous</button>
+        <input type="radio" name="choice" aria-label="A" />
+        <input type="radio" name="choice" aria-label="B" />
+      </>
+    );
+    act(() => surface()!.querySelector('input')!.focus());
+    expect(tab()).toBe(true);
+    expect(document.activeElement).toBe(button('Previous'));
+  });
+
+  it('reaches an editor, and leaves Tab to one that takes it', () => {
+    open(
+      <>
+        <button type="button">Bold</button>
+        <div contentEditable suppressContentEditableWarning>Text</div>
+      </>
+    );
+    act(() => button('Bold').focus());
+    expect(tab()).toBe(false);
+
+    const onTab = vi.fn((event: Event) => event.preventDefault());
+    button('Bold').addEventListener('keydown', onTab);
+    tab(BACKWARD);
+    expect(onTab).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button('Bold'));
+  });
+
+  it('leads from the surface itself backward to its last stop', () => {
+    open(PICKER, { initialFocus: 'container' });
+    act(() => {
+      surface()!.tabIndex = -1;
+      surface()!.focus();
+    });
+    expect(tab()).toBe(false);
+    expect(tab(BACKWARD)).toBe(true);
+    expect(document.activeElement).toBe(surface()!.querySelector('input'));
+  });
+
+  it('leaves the surface that does not confine the focus, and is the page\'s without one', () => {
+    open(PICKER, { trapFocus: false });
+    act(() => surface()!.querySelector('input')!.focus());
+    expect(tab()).toBe(false);
+    key(document.activeElement!, 'Escape');
+    act(() => button('Elsewhere').focus());
+    expect(tab()).toBe(false);
   });
 });
 

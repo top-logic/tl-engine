@@ -276,9 +276,9 @@ public class TestColumnProviderService extends TestCase {
 	public void testShippedWidths() {
 		assertEquals(80, config().getBooleanWidth());
 		assertEquals(100, config().getNumberWidth());
-		assertEquals(110, config().getDateWidth());
-		assertEquals(90, config().getTimeWidth());
-		assertEquals(160, config().getDateTimeWidth());
+		assertEquals(150, config().getDateWidth());
+		assertEquals(140, config().getTimeWidth());
+		assertEquals(220, config().getDateTimeWidth());
 		assertEquals(120, config().getEnumerationWidth());
 		assertEquals(150, config().getStringWidth());
 		assertEquals(150, config().getLabelWidth());

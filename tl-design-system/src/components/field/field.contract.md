@@ -71,7 +71,7 @@ Zusätze je Control:
 | deaktiviert (vom Kontrast-Gate ausgenommen) | Fläche `--tl-surface-disabled`, Text `--tl-text-disabled`, Rand `--tl-border-disabled` |
 | Icon | Farbe `--tl-icon-secondary`, Abstand zum Rand `--tl-space-control-x` |
 | Endknopf | ein `tl-button--icon` mit `--sm` und `--ghost` (`button.contract.md`): Farben und Deaktiviert von dort; Abstand zum Rand `--tl-space-2xs`, senkrecht in der Mitte. Als Knopf im Feld zeigt er `--tl-surface-interactive-strong` und drückt `--tl-surface-interactive-active` — die Ghost-Stufe `--tl-surface-interactive-hover` ist auf `--tl-surface-field` hell nicht zu sehen (`docs/skalen.md` „Knöpfe im Feld zeigen eine Stufe kräftiger“) |
-| reservierter Platz im Feld | Icon: `--tl-space-control-x` + `--tl-size-icon-sm` + `--tl-space-xs`. Endknopf: `--tl-space-2xs` + `--tl-size-control-sm` je Knopf (höchstens zwei) + eine Lücke `--tl-space-xs` |
+| reservierter Platz im Feld | Icon: `--tl-space-control-x` + `--tl-size-icon-sm` + `--tl-space-xs`. Endknopf: `--tl-space-2xs` + `--tl-size-control-sm` je Knopf (höchstens zwei) + eine Lücke `--tl-space-xs`. Bis 15rem Breite der Gruppe zeigt ein Feld mit zwei Knöpfen nur den letzten: der Wert steht ganz da, und Löschen des Texts leert das Feld ebenso; wo eine solche Gruppe ihre Breite selbst bestimmt, ist sie `--tl-size-12` breit |
 | Lesewert | Text `--tl-text-primary`, Abstand `--tl-space-xs` |
 | Lesewert mit Aktion | Lücke zwischen Wert und Aktion `--tl-space-xs` |
 | Suffix (Einheit) | beim Bearbeiten außerhalb des Rahmens, Lücke zum Feld `--tl-space-xs`, Text `--tl-text-secondary`; der Endknopf bleibt im Rahmen. Im Lesewert nach dem Text im Abstand `--tl-space-xs`, Farbe des Werts |

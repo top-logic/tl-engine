@@ -350,7 +350,7 @@ describe('TLDatePicker popover of a date', () => {
     expect(popover()!.textContent).toContain('Juli 2026');
     expect(document.activeElement).toBe(day('Donnerstag, 2. Juli 2026'));
     press(document.activeElement!, 'Home');
-    expect(document.activeElement).toBe(inPopover('.tl-calendar__mini-day'));
+    expect(document.activeElement).toBe(day('Montag, 29. Juni 2026'));
     expect(sent).toEqual([]);
   });
 

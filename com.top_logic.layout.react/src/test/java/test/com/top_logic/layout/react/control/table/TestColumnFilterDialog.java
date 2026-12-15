@@ -518,6 +518,27 @@ public class TestColumnFilterDialog extends TestCase {
 		assertEquals(before, view.state().getFilters().get(AMOUNT));
 	}
 
+	/** A range with one bound entered filters the table by it; the empty side is no limit. */
+	public void testRangeWithOneBoundIsApplied() {
+		for (int entered = 0; entered < 2; entered++) {
+			Dialogs dialogs = new Dialogs();
+			SSEUpdateQueue queue = new SSEUpdateQueue();
+			queue.setDialogManager(dialogs);
+			ReactContext context = new DefaultReactContext("", "test", queue, new ReactWindowRegistry("test"));
+			TableView<Row> view = view(10);
+			TableViewControl<Row> table = new TableViewControl<>(context, view, false);
+			table.executeCommand(TableViewControl.CMD_OPEN_FILTER, Map.of(OpenFilterArguments.COLUMN, AMOUNT));
+			enter(all(dialogs._opened, ReactTextInputControl.class).get(entered), "4");
+
+			List<ReactButtonControl> buttons = all(dialogs._opened, ReactButtonControl.class);
+			buttons.get(buttons.size() - 1).executeCommand(ReactButtonControl.CMD_CLICK, Map.of());
+
+			Integer bound = Integer.valueOf(4);
+			assertEquals(entered == 0 ? RangeFilterState.between(bound, null) : RangeFilterState.between(null, bound),
+				view.state().getFilters().get(AMOUNT));
+		}
+	}
+
 	private static ColumnFilterDialog boundsDialog() {
 		TableView<Row> view = view(10);
 		ColumnFilterEditor editor = FilterEditors.create(view.columnFilters(AMOUNT),

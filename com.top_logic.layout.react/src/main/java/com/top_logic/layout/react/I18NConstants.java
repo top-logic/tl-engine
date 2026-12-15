@@ -652,6 +652,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_INVALID_DATE__VALUE;
 
 	/**
+	 * @en Invalid time of day: {0}
+	 */
+	public static ResKey1 ERROR_INVALID_TIME__VALUE;
+
+	/**
+	 * @en Invalid date and time: {0}
+	 */
+	public static ResKey1 ERROR_INVALID_DATE_TIME__VALUE;
+
+	/**
 	 * @en Invalid value: {0}
 	 *
 	 * @see com.top_logic.layout.react.control.table.ColumnFilterDialog

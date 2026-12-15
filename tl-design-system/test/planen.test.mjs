@@ -107,12 +107,25 @@ test('calendar: der Ring des Anlegen-Felds liegt im Innenabstand, nicht auf der 
 test('calendar: heute überall derselbe Kreis', () => {
   for (const sel of ['.tl-calendar__day-head[aria-current="date"] .tl-calendar__day-number',
     '.tl-calendar__day > .tl-calendar__day-number[aria-current="date"]',
-    '.tl-calendar__mini-day[aria-current="date"]']) {
+    '.tl-calendar__mini-day[aria-current="date"]:not([aria-pressed])']) {
     const d = kalenderRegel(sel);
     assert.match(d, /background:\s*var\(--tl-surface-brand\)/, sel);
     assert.match(d, /color:\s*var\(--tl-text-on-brand\)/, sel);
     assert.match(d, /border-radius:\s*var\(--tl-radius-full\)/, sel);
   }
+});
+
+test('calendar: wo ein Tag gewählt wird, gehört die volle Fläche dem gewählten, heute ist ein Ring', () => {
+  const gewaehlt = kalenderRegel('.tl-calendar__mini-day[aria-pressed="true"]');
+  assert.match(gewaehlt, /background:\s*var\(--tl-surface-brand\)/);
+  assert.match(gewaehlt, /color:\s*var\(--tl-text-on-brand\)/);
+  const heute = kalenderRegel('.tl-calendar__mini-day[aria-current="date"][aria-pressed="false"]');
+  assert.match(heute, /box-shadow:\s*inset 0 0 0 var\(--tl-border-width-md\) var\(--tl-border-selected\)/);
+  // Keine Regel füllt heute, solange ein anderer oder kein Tag gewählt ist.
+  for (const [sel, d] of rulesOf(KALENDER).filter(([s]) => /mini-day[^,]*aria-current="date"/.test(s)))
+    if (/background:\s*var\(--tl-surface-brand\)/.test(d)) assert.match(sel, /mini-day\[aria-current="date"\]:not\(\[aria-pressed\]\)/, sel);
+  // Heute gewählt: ein Ring in der Schriftfarbe auf der Fläche der Wahl.
+  assert.match(kalenderRegel('.tl-calendar__mini-day[aria-pressed="true"][aria-current="date"]'), /box-shadow:[^;]*var\(--tl-text-on-brand\)/);
 });
 
 test('calendar: Flächen', () => {

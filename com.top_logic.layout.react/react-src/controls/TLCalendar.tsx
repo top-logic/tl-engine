@@ -22,7 +22,8 @@ const { useState, useRef, useCallback, useMemo, useEffect } = React;
  * color the server sends with the text readable on it (textOn). The days are buttons named by their
  * full date; today is `aria-current="date"`, every other state of a day a word of `data-tl-state`.
  * The days of the month and of a month of the year (part `MonthGrid`) are one tab stop each, the
- * arrows move from day to day and from week to week. In the month the events lie in a layer of their
+ * arrows move from day to day and from week to week, in a month of the year Home and End to the first
+ * and last day of the week. In the month the events lie in a layer of their
  * own over the days, so that the list box holds nothing but events.
  * Moving, resizing and creating events is done with the pointer.
  */

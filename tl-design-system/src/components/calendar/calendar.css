@@ -665,28 +665,34 @@
   background: var(--tl-surface-interactive-hover);
 }
 
-/* Heute: ein Kreis auf der Marke um die Tageszahl, in jeder Ansicht derselbe. */
+/* Heute: ein Kreis auf der Marke um die Tageszahl, in jeder Ansicht derselbe. Wo ein Tag gewählt wird (aria-pressed an
+   jedem Tag), gehört die volle Fläche dem gewählten, und heute ist ein Ring (unten): ohne Wahl sähe heute sonst
+   gewählt aus. */
 .tl-calendar__day-head[aria-current="date"] .tl-calendar__day-number,
 .tl-calendar__day > .tl-calendar__day-number[aria-current="date"],
-.tl-calendar__mini-day[aria-current="date"] {
+.tl-calendar__mini-day[aria-current="date"]:not([aria-pressed]) {
   border-radius: var(--tl-radius-full);
   background: var(--tl-surface-brand);
   color: var(--tl-text-on-brand);
 }
 
-.tl-calendar__mini-day[aria-current="date"][data-tl-state~="event"]::after {
+.tl-calendar__mini-day:is([aria-current="date"]:not([aria-pressed]), [aria-pressed="true"])[data-tl-state~="event"]::after {
   background: var(--tl-text-on-brand);
 }
 
-/* Der gewählte Tag: Fläche und Ring der Auswahl. Ist er heute, bleibt die Marke und der Ring trägt ihre Schriftfarbe. */
-.tl-calendar__mini-day[aria-pressed="true"] {
+/* Heute, wo ein Tag gewählt wird: ein Ring. */
+.tl-calendar__mini-day[aria-current="date"][aria-pressed="false"] {
   box-shadow: inset 0 0 0 var(--tl-border-width-md) var(--tl-border-selected);
 }
 
-.tl-calendar__mini-day[aria-pressed="true"]:not([aria-current="date"]) {
-  background: var(--tl-surface-selected);
+/* Der gewählte Tag: ein Kreis auf der Marke. */
+.tl-calendar__mini-day[aria-pressed="true"] {
+  background: var(--tl-surface-brand);
+  color: var(--tl-text-on-brand);
 }
 
+/* Heute gewählt: die Fläche der Wahl, darin der Ring von heute, von ihrem Rand abgesetzt. */
 .tl-calendar__mini-day[aria-pressed="true"][aria-current="date"] {
-  box-shadow: inset 0 0 0 var(--tl-border-width-md) currentColor;
+  box-shadow: inset 0 0 0 var(--tl-border-width-md) var(--tl-surface-brand),
+    inset 0 0 0 calc(var(--tl-border-width-md) + var(--tl-border-width-sm)) var(--tl-text-on-brand);
 }

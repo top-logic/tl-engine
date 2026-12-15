@@ -89,7 +89,7 @@ final class TextConversion {
 		if (type == Date.class) {
 			List<DateFormat> formats = dateFormats(field);
 			boolean timeOnly = field.getDateKind() == ReactDatePickerControl.Kind.TIME;
-			return text -> parseDate(formats, text, timeOnly ? null : new Date());
+			return text -> parseDate(field.getDateKind(), formats, text, timeOnly ? null : new Date());
 		}
 		if (isIntegral(type) || isFractional(type)) {
 			Format format = FieldControlRegistry.numberFormat(field);
@@ -156,13 +156,15 @@ final class TextConversion {
 
 	/**
 	 * The point in time the given text denotes in one of the given formats, seen from the given one.
+	 * A text denoting none is refused with the {@link ReactDatePickerControl.Kind#invalidInput(String)
+	 * error} of the given kind of value.
 	 *
 	 * @see DateFormats#parse(List, String, Date)
 	 */
-	private static Date parseDate(List<DateFormat> formats, String text, Date context) {
+	private static Date parseDate(ReactDatePickerControl.Kind kind, List<DateFormat> formats, String text, Date context) {
 		Date result = DateFormats.parse(formats, text, context);
 		if (result == null) {
-			throw new TopLogicException(I18NConstants.ERROR_INVALID_DATE__VALUE.fill(text));
+			throw new TopLogicException(kind.invalidInput(text));
 		}
 		return result;
 	}

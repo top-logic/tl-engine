@@ -17,6 +17,7 @@ import com.top_logic.basic.format.DateFormats;
 import com.top_logic.basic.format.configured.Formatter;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.CalendarUtil;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
@@ -151,8 +152,13 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 
 		/**
 		 * The formats a value may be typed in, e.g. as the bound of a table filter:
-		 * {@link #displayFormat()} first, then its shorter variant - someone who leaves the seconds
+		 * {@link #displayFormat()} first, then its shorter variants - someone who leaves the seconds
 		 * off a time means the same time.
+		 *
+		 * <p>
+		 * The date of a {@link #DATE_TIME point in time} and its time of day are shortened
+		 * independently of each other: a short date may be followed by a time with seconds.
+		 * </p>
 		 */
 		public List<DateFormat> inputFormats() {
 			Formatter formatter = HTMLFormatter.getInstance();
@@ -160,10 +166,29 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 				case TIME:
 					return List.of(formatter.getTimeFormat(), formatter.getShortTimeFormat());
 				case DATE_TIME:
-					return List.of(formatter.getDateTimeFormat(), formatter.getShortDateTimeFormat());
+					return List.of(formatter.getDateTimeFormat(), formatter.getMediumDateTimeFormat(),
+						formatter.getShortDateMediumTimeFormat(), formatter.getShortDateTimeFormat());
 				case DATE:
 				default:
 					return List.of(formatter.getDateFormat(), formatter.getShortDateFormat());
+			}
+		}
+
+		/**
+		 * The error reported for a text that denotes no value of this kind.
+		 *
+		 * @param text
+		 *        The text entered.
+		 */
+		public ResKey invalidInput(String text) {
+			switch (this) {
+				case TIME:
+					return I18NConstants.ERROR_INVALID_TIME__VALUE.fill(text);
+				case DATE_TIME:
+					return I18NConstants.ERROR_INVALID_DATE_TIME__VALUE.fill(text);
+				case DATE:
+				default:
+					return I18NConstants.ERROR_INVALID_DATE__VALUE.fill(text);
 			}
 		}
 
@@ -329,7 +354,7 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 		Date parsed = parse(rawValue.toString());
 		if (parsed == null) {
 			// Shown in the chrome and as red border on the input.
-			model.rejectInput(I18NConstants.ERROR_INVALID_DATE__VALUE.fill(rawValue.toString()), rawValue);
+			model.rejectInput(_kind.invalidInput(rawValue.toString()), rawValue);
 			return;
 		}
 		model.discardRejectedInput();

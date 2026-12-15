@@ -248,9 +248,13 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 
 		/**
 		 * The width in pixels of a column showing a date, used when the column configures none.
+		 *
+		 * @implNote The default shows the longest date of the medium format - {@code May 30, 2030} -
+		 *           completely in the field a cell is edited in, beside the button opening the
+		 *           calendar. The other two kinds of dates are measured the same way.
 		 */
 		@Name(DATE_WIDTH)
-		@IntDefault(110)
+		@IntDefault(150)
 		@Constraint(Positive.class)
 		int getDateWidth();
 
@@ -259,7 +263,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		 * none.
 		 */
 		@Name(TIME_WIDTH)
-		@IntDefault(90)
+		@IntDefault(140)
 		@Constraint(Positive.class)
 		int getTimeWidth();
 
@@ -268,7 +272,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		 * configures none.
 		 */
 		@Name(DATE_TIME_WIDTH)
-		@IntDefault(160)
+		@IntDefault(220)
 		@Constraint(Positive.class)
 		int getDateTimeWidth();
 

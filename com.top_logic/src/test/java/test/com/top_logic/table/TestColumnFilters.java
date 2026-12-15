@@ -98,9 +98,32 @@ public class TestColumnFilters extends TestCase {
 		assertFalse(p.test(11));
 	}
 
+	/** A missing bound is no limit on its side. */
+	public void testComparableBetweenWithOneBound() {
+		ComparableColumnFilter<Integer> filter = ComparableColumnFilter.integers();
+		Predicate<Integer> from = filter.predicate(RangeFilterState.between(5, null));
+		assertFalse(from.test(4));
+		assertTrue(from.test(5));
+		assertTrue(from.test(1000));
+		assertFalse(from.test(null));
+
+		Predicate<Integer> to = filter.predicate(RangeFilterState.between(null, 10));
+		assertTrue(to.test(-1000));
+		assertTrue(to.test(10));
+		assertFalse(to.test(11));
+		assertFalse(to.test(null));
+
+		for (RangeFilterState<Integer> state : List.of(RangeFilterState.<Integer> between(5, null),
+			RangeFilterState.<Integer> between(null, 10))) {
+			assertEquals("Stored and read back.", state, filter.fromJson(filter.toJson(state)));
+		}
+	}
+
 	public void testRangeStateEmpty() {
 		assertTrue(RangeFilterState.of(ComparisonOperator.EQ, null).isEmpty());
-		assertTrue(RangeFilterState.between(5, null).isEmpty());
+		assertTrue(RangeFilterState.between(null, null).isEmpty());
+		assertFalse(RangeFilterState.between(5, null).isEmpty());
+		assertFalse(RangeFilterState.between(null, 5).isEmpty());
 		assertFalse(RangeFilterState.of(ComparisonOperator.EQ, 5).isEmpty());
 	}
 

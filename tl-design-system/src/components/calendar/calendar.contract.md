@@ -37,6 +37,7 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 | `Tab` | Leiste (Knöpfe, Ansichtswahl), dann je Raster: Tagesköpfe, eine Termin-Liste je Raster (ein Tab-Halt); im Monat die Tage (ein Tab-Halt), die Termin-Liste, dann „+n weitere“ |
 | Pfeiltasten in einer Termin-Liste | nächster, vorheriger Termin in der Reihenfolge der Zeit (`useRovingFocus`, im Zeitraster `linear`) |
 | `Enter`, Leertaste am Termin | wählt ihn (`selectEvent`) |
+| `Home`, `End` im Mini-Monat | erster, letzter Tag der Woche, auch wenn er zum Nachbarmonat gehört |
 | Pfeiltasten in den Tagen des Monats und im Mini-Monat | nächster Tag, Woche darüber und darunter; die Tage sind ein Tab-Halt — heute, wo es zu sehen ist (im Mini-Monat nur im eigenen Monat), sonst der Erste des Monats |
 | Bild auf, Bild ab, Pfeil über den Rand in einem blätternden Mini-Monat | der Nachbarmonat; der Zieltag bekommt den Fokus |
 | `Enter` an einem Tag | öffnet ihn (`goto`) |
@@ -158,9 +159,9 @@ außerhalb des Pakets.
 | Termin | Ecke `--tl-radius-sm`, Innenabstand `--tl-space-2xs` `--tl-space-xs` |
 | Ausgewählt | Ring innen `--tl-border-width-md` auf `::after`, wie `tl-item`: am Termin in der Schriftfarbe (`currentColor`, hält gegen jede Füllung), am Chip in `--tl-border-selected`; die Fläche bleibt die Kategorie |
 | Vorschau | `--tl-surface-brand` mit Deckkraft 0,4 |
-| Heute | Kreis `--tl-size-icon-lg`, `--tl-radius-full`, `--tl-surface-brand`, `--tl-text-on-brand` |
-| Termintag im Mini-Monat | Punkt `--tl-size-1` in `--tl-surface-brand` (heute: `--tl-text-on-brand`) |
-| Gewählter Tag im Mini-Monat | Ring `--tl-border-width-md` in `--tl-border-selected` auf `--tl-surface-selected`; ist er heute, auf der Marke in `currentColor` |
+| Heute | Kreis `--tl-size-icon-lg`, `--tl-radius-full`, `--tl-surface-brand`, `--tl-text-on-brand`. Im Mini-Monat mit Wahl (`aria-pressed` an jedem Tag) ein Ring `--tl-border-width-md` in `--tl-border-selected`: die volle Fläche gehört dort dem gewählten Tag |
+| Termintag im Mini-Monat | Punkt `--tl-size-1` in `--tl-surface-brand` (auf der Marke, heute oder gewählt: `--tl-text-on-brand`) |
+| Gewählter Tag im Mini-Monat | Kreis `--tl-surface-brand`, `--tl-text-on-brand`; ist er heute, darin ein Ring `--tl-border-width-sm` in `--tl-text-on-brand`, um `--tl-border-width-md` vom Rand abgesetzt |
 | Zeigen | `--tl-surface-interactive-hover` (Tageskopf, Chip, Tag des Mini-Monats) |
 | „+n weitere“ | `--tl-text-link`, gezeigt `--tl-text-link-hover` |
 | Stundenspalte | `--tl-size-9` |

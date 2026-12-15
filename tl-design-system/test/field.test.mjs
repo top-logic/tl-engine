@@ -126,6 +126,19 @@ test('zwei Endknöpfe stehen nebeneinander, und das Feld macht beiden Platz', ()
   assert.match(declarationsOf(css, '.tl-field-group:has(> .tl-button + .tl-button) > .tl-field') ?? '', /padding-inline-end:[^;]*2 \* var\(--tl-size-control-sm\)/);
 });
 
+test('ein schmales Feld mit zwei Endknöpfen zeigt nur den letzten, und der Wert bekommt den Platz', () => {
+  // Nur die Gruppe mit zwei Knöpfen ist ein Behälter: er bestimmt seine Breite nicht mehr aus dem Inhalt.
+  assert.match(declarationsOf(css, '.tl-field-group:has(> .tl-button + .tl-button)') ?? '', /container:\s*tl-field-group \/ inline-size/);
+  assert.match(declarationsOf(css, '.tl-field-group:has(> .tl-button + .tl-button)') ?? '', /contain-intrinsic-inline-size:/);
+  assert.doesNotMatch(declarationsOf(css, '.tl-field-group') ?? '', /container/);
+  const schmal = /@container tl-field-group \(max-width: 15rem\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/.exec(css)?.[1];
+  assert.ok(schmal, '@container fehlt');
+  assert.match(declarationsOf(schmal, '.tl-field-group > .tl-button:has(+ .tl-button)') ?? '', /display:\s*none/);
+  const platz = declarationsOf(schmal, '.tl-field-group:has(> .tl-button + .tl-button) > .tl-field') ?? '';
+  assert.match(platz, /padding-inline-end:[^;]*var\(--tl-size-control-sm\)/);
+  assert.doesNotMatch(platz, /2 \*/);
+});
+
 // Ein Suchfeld mit eigenem Löschknopf (Filterleiste der Tabelle) zeigte in Chromium und WebKit daneben das
 // Löschen des Browsers: zwei Kreuze an einem Feld.
 // Nur ein Löschknopf (button) ersetzt das Löschen des Browsers; ein Öffnen-Link (a.tl-button) nicht.

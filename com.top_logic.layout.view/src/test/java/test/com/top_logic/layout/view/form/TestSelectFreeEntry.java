@@ -511,6 +511,9 @@ public class TestSelectFreeEntry extends AbstractModelAccessTest {
 	}
 
 	private void assertDate(String expected, FieldSpec field, String accepted, String... refused) throws Exception {
+		ResKeyTemplate error = field.getDateKind() == ReactDatePickerControl.Kind.DATE_TIME
+			? com.top_logic.layout.react.I18NConstants.ERROR_INVALID_DATE_TIME__VALUE
+			: com.top_logic.layout.react.I18NConstants.ERROR_INVALID_DATE__VALUE;
 		ReactContext context =
 			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
 		SelectControlProvider provider = (SelectControlProvider) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY
@@ -527,7 +530,7 @@ public class TestSelectFreeEntry extends AbstractModelAccessTest {
 
 		for (String text : refused) {
 			assertSuccess(enter(control, text));
-			assertRejected(com.top_logic.layout.react.I18NConstants.ERROR_INVALID_DATE__VALUE, text, control);
+			assertRejected(error, text, control);
 			assertEquals(value, single(control));
 		}
 	}

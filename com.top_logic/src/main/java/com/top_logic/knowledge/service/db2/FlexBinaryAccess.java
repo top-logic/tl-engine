@@ -18,6 +18,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
+import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.annotation.FrameworkInternal;
@@ -409,6 +410,10 @@ public class FlexBinaryAccess {
 			try (InputStream content =
 				_sqlDialect.getBinaryStream(result, firstContentColumn + contentColumnIndex(_content.getDataColumn()))) {
 				if (content == null) {
+					if (size == 0) {
+						// Empty content, e.g. Oracle stores an empty BLOB as NULL.
+						return BinaryDataFactory.createBinaryData(ArrayUtil.EMPTY_BYTE_ARRAY, contentType, name);
+					}
 					throw new SQLException("No content of attribute '" + attribute + "' of '" + id + "'.");
 				}
 				return BinaryDataFactory.createMemoryBinaryData(content, size, contentType, name);

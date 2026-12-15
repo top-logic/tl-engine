@@ -58,7 +58,8 @@ Ihr {0}-Team</p>]]></de>
 					</body>
 				</invitation-text>
 				<invitation-mail><![CDATA[invitation -> applicationName -> link -> subject -> body -> {
-  mailBody = $body.fill($applicationName, $link).localize();
+  // The content is HTML, where the separator of the link's parameters has to be escaped.
+  mailBody = $body.fill($applicationName, regex('&').regexReplace($link, '&amp;')).localize();
   mailSubject = $subject.fill($applicationName).localize();
   emailAddr = $invitation.get(`tl.security.selfservice:Invitation#email`);
 

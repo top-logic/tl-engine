@@ -1134,12 +1134,9 @@ public class TLDoclet implements Doclet {
 		 * configuration type to the given result set.
 		 *
 		 * <p>
-		 * A property of the value type {@code PolymorphicConfiguration<F>} (directly, through a
-		 * sub-interface of {@code PolymorphicConfiguration} binding <code>F</code>, or as element
-		 * type of a collection or map property) can be implemented by a TL-Script, if
-		 * <code>F</code> is an interface without type parameters whose source is part of this
-		 * doclet run. The JavaDoc of an interface with type parameters is generic, the
-		 * documentation of the property describes the script there.
+		 * Only interfaces whose source is part of this doclet run are added, see
+		 * {@link #scriptImplementedInterface(ExecutableElement)} for the properties that accept a
+		 * TL-Script.
 		 * </p>
 		 */
 		private void collectImplementableInterfaces(TypeElement configType, Set<TypeElement> included,
@@ -1148,14 +1145,8 @@ public class TLDoclet implements Doclet {
 				if (!isPropertyGetter(method)) {
 					continue;
 				}
-				TypeElement implementedInterface = implementedInterface(method.getReturnType());
+				TypeElement implementedInterface = scriptImplementedInterface(method);
 				if (implementedInterface == null) {
-					continue;
-				}
-				if (implementedInterface.getKind() != ElementKind.INTERFACE) {
-					continue;
-				}
-				if (!implementedInterface.getTypeParameters().isEmpty()) {
 					continue;
 				}
 				if (!included.contains(implementedInterface)) {
@@ -1167,30 +1158,262 @@ public class TLDoclet implements Doclet {
 		}
 
 		/**
-		 * The type <code>F</code> of a property value type {@code PolymorphicConfiguration<F>}, or
-		 * of the elements of a collection or map value type, or <code>null</code> if the value
-		 * type is no such type or <code>F</code> is no declared type.
+		 * The interface that a TL-Script implements as value of the property with the given getter.
+		 *
+		 * <p>
+		 * The rule follows the configuration at runtime, which offers a script implementation for:
+		 * </p>
+		 *
+		 * <ul>
+		 * <li>A single valued property without a format of its own (neither on the property nor on
+		 * its value type), and a list, collection, set or array property without key property.
+		 * Map properties, derived properties and properties with a value binding (on the property
+		 * or on its value type) accept no script.</li>
+		 * <li>Its values (entries) are {@code PolymorphicConfiguration<F>} (exactly this type, not a
+		 * sub-interface of it), or instances of <code>F</code> annotated with
+		 * <code>@InstanceFormat</code>, where <code>F</code> is no <code>ConfiguredInstance</code>.
+		 * A format of a collection whose entries are configurations applies to its text form only,
+		 * the entries still accept scripts.</li>
+		 * <li><code>F</code> is an interface without type parameters. The JavaDoc of an interface
+		 * with type parameters is generic, the documentation of the property describes the script
+		 * there.</li>
+		 * <li>Neither the property, nor <code>F</code>, nor a super interface of <code>F</code> is
+		 * annotated <code>@NoScriptImplementation</code>.</li>
+		 * <li>No abstract method of <code>F</code> is overloaded or generic.</li>
+		 * </ul>
+		 *
+		 * @return The implemented interface, or <code>null</code>, if the property accepts no
+		 *         script.
 		 */
-		private TypeElement implementedInterface(TypeMirror valueType) {
-			TypeMirror type = upperBound(valueType);
+		private TypeElement scriptImplementedInterface(ExecutableElement getter) {
+			if (hasPropertyAnnotation(getter, _wellKnown::hasDerivedAnnotation)
+				|| hasPropertyAnnotation(getter, _wellKnown::hasBindingAnnotation)
+				|| hasPropertyAnnotation(getter, _wellKnown::hasNoScriptImplementationAnnotation)) {
+				return null;
+			}
+
+			TypeMirror valueType = getter.getReturnType();
+			TypeMirror entryType;
+			if (valueType.getKind() == TypeKind.ARRAY) {
+				entryType = ((ArrayType) valueType).getComponentType();
+			} else if (valueType.getKind() == TypeKind.DECLARED) {
+				if (_wellKnown.hasBindingAnnotation(types().asElement(valueType))) {
+					return null;
+				}
+				if (isCollectionType(valueType)) {
+					entryType = upperBound(typeArgument(valueType, _wellKnown._collectionType, 0));
+				} else if (isRawType(valueType, _wellKnown._mapType)) {
+					return null;
+				} else {
+					entryType = null;
+				}
+			} else {
+				return null;
+			}
+
+			boolean multiple = entryType != null;
+			boolean format = hasPropertyAnnotation(getter, _wellKnown::hasFormatAnnotation);
+			TypeMirror type;
+			if (multiple) {
+				if (hasPropertyAnnotation(getter, _wellKnown::hasKeyAnnotation)) {
+					// A script configuration has no key.
+					return null;
+				}
+				type = entryType;
+			} else {
+				if (format || _wellKnown.hasFormatAnnotation(types().asElement(valueType))) {
+					// The text form of the property is defined by its own format.
+					return null;
+				}
+				type = valueType;
+			}
 			if (type == null || type.getKind() != TypeKind.DECLARED) {
 				return null;
 			}
-			if (isSubType(type, _wellKnown._collectionType)) {
-				return implementedInterface(typeArgument(type, _wellKnown._collectionType, 0));
+
+			TypeMirror implementedType;
+			if (isSubType(type, _wellKnown._configType)) {
+				if (!isRawType(type, _wellKnown._polymorphicConfigurationType)) {
+					// Script configurations implement the plain polymorphic configuration only.
+					return null;
+				}
+				implementedType = upperBound(typeArgument(type, _wellKnown._polymorphicConfigurationType, 0));
+			} else {
+				if (format) {
+					// The entries are given in the format of the collection.
+					return null;
+				}
+				if (!hasPropertyAnnotation(getter, _wellKnown::hasInstanceFormatAnnotation)) {
+					return null;
+				}
+				if (_wellKnown._configuredInstanceType != null
+					&& isSubType(type, _wellKnown._configuredInstanceType)) {
+					// The instance is created from a specific configuration type.
+					return null;
+				}
+				implementedType = type;
 			}
-			if (isSubType(type, _wellKnown._mapType)) {
-				return implementedInterface(typeArgument(type, _wellKnown._mapType, 1));
-			}
-			if (!isPolymorphicConfiguration(type)) {
+			if (implementedType == null || implementedType.getKind() != TypeKind.DECLARED) {
 				return null;
 			}
-			TypeMirror implementationType =
-				upperBound(typeArgument(type, _wellKnown._polymorphicConfigurationType, 0));
-			if (implementationType == null || implementationType.getKind() != TypeKind.DECLARED) {
+			TypeElement result = asTypeElement(types().asElement(implementedType));
+			if (result.getKind() != ElementKind.INTERFACE) {
 				return null;
 			}
-			return asTypeElement(types().asElement(implementationType));
+			if (!result.getTypeParameters().isEmpty()) {
+				return null;
+			}
+			if (isScriptExcluded(result)) {
+				return null;
+			}
+			if (hasOverloadedOrGenericAbstractMethod(result)) {
+				return null;
+			}
+			return result;
+		}
+
+		/**
+		 * Whether the given value type is a collection type of a list or array property: exactly
+		 * {@link List}, {@link Collection} or {@link Set}.
+		 */
+		private boolean isCollectionType(TypeMirror valueType) {
+			if (!isSubType(valueType, _wellKnown._collectionType)) {
+				return false;
+			}
+			Name name = asTypeElement(types().asElement(valueType)).getQualifiedName();
+			return name.contentEquals(List.class.getName())
+				|| name.contentEquals(Collection.class.getName())
+				|| name.contentEquals(Set.class.getName());
+		}
+
+		/**
+		 * Whether the erasure of the given type is the erasure of the given generic type.
+		 */
+		private boolean isRawType(TypeMirror type, TypeMirror genericType) {
+			return genericType != null && types().isSameType(erasure(type), erasure(genericType));
+		}
+
+		/**
+		 * Whether the given property getter or a getter it overrides is annotated as tested by the
+		 * given annotation test.
+		 */
+		private boolean hasPropertyAnnotation(ExecutableElement getter, Predicate<Element> annotationTest) {
+			Name name = getter.getSimpleName();
+			List<? extends VariableElement> parameters = getter.getParameters();
+			for (ExecutableElement method = getter; method != null;
+					method = overriddenMethod(method, name, parameters)) {
+				if (annotationTest.test(method)) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/**
+		 * Whether the given interface or one of its super interfaces is annotated
+		 * <code>@NoScriptImplementation</code>.
+		 */
+		private boolean isScriptExcluded(TypeElement type) {
+			if (_wellKnown.hasNoScriptImplementationAnnotation(type)) {
+				return true;
+			}
+			for (TypeMirror superInterface : type.getInterfaces()) {
+				if (isScriptExcluded(asTypeElement(types().asElement(superInterface)))) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/**
+		 * Whether an abstract method of the given interface (declared or inherited, not
+		 * implemented by a default method and not a method of {@link Object}) is generic, or
+		 * whether two of them with different signatures have the same name.
+		 */
+		private boolean hasOverloadedOrGenericAbstractMethod(TypeElement type) {
+			DeclaredType site = (DeclaredType) type.asType();
+			List<ExecutableElement> methods = interfaceMethods(type);
+
+			Map<Name, List<ExecutableType>> signaturesByName = new HashMap<>();
+			for (ExecutableElement method : methods) {
+				if (!method.getModifiers().contains(Modifier.ABSTRACT)) {
+					continue;
+				}
+				ExecutableType signature = (ExecutableType) types().asMemberOf(site, method);
+				if (isObjectMethod(method.getSimpleName(), signature)
+					|| isImplemented(method, signature, methods, site)) {
+					continue;
+				}
+				if (!method.getTypeParameters().isEmpty()) {
+					return true;
+				}
+				List<ExecutableType> signatures =
+					signaturesByName.computeIfAbsent(method.getSimpleName(), x -> new ArrayList<>());
+				if (signatures.stream().noneMatch(other -> sameSignature(other, signature))) {
+					signatures.add(signature);
+				}
+				if (signatures.size() > 1) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/**
+		 * The instance methods of the given interface, declared or inherited, without the methods
+		 * declared in {@link Object}.
+		 */
+		private List<ExecutableElement> interfaceMethods(TypeElement type) {
+			List<ExecutableElement> result = new ArrayList<>();
+			for (ExecutableElement method : ElementFilter.methodsIn(elements().getAllMembers(type))) {
+				Set<Modifier> modifiers = method.getModifiers();
+				if (modifiers.contains(Modifier.STATIC) || modifiers.contains(Modifier.PRIVATE)) {
+					continue;
+				}
+				if (containingClass(method).equals(_wellKnown._objectType)) {
+					continue;
+				}
+				result.add(method);
+			}
+			return result;
+		}
+
+		/**
+		 * Whether a default method in the given methods of the given interface implements the
+		 * given abstract method.
+		 */
+		private boolean isImplemented(ExecutableElement abstractMethod, ExecutableType signature,
+				List<ExecutableElement> methods, DeclaredType site) {
+			for (ExecutableElement method : methods) {
+				if (!method.isDefault() || !method.getSimpleName().equals(abstractMethod.getSimpleName())) {
+					continue;
+				}
+				if (sameSignature(signature, (ExecutableType) types().asMemberOf(site, method))) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/**
+		 * Whether a method with the given name and signature overrides a public method of
+		 * {@link Object}, such as {@link Object#equals(Object)} redeclared in an interface.
+		 */
+		private boolean isObjectMethod(Name name, ExecutableType signature) {
+			for (ExecutableElement objectMethod : ElementFilter.methodsIn(_wellKnown._objectType.getEnclosedElements())) {
+				if (!objectMethod.getModifiers().contains(Modifier.PUBLIC)
+					|| !objectMethod.getSimpleName().equals(name)) {
+					continue;
+				}
+				if (sameSignature(signature, (ExecutableType) objectMethod.asType())) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		private boolean sameSignature(ExecutableType signature1, ExecutableType signature2) {
+			return types().isSubsignature(signature1, signature2) || types().isSubsignature(signature2, signature1);
 		}
 
 		/**
@@ -1255,10 +1478,47 @@ public class TLDoclet implements Doclet {
 				&& isImplementableMethod().test((ExecutableElement) element);
 		}
 
+		/**
+		 * Whether a method of an interface that a TL-Script implements is implemented through a
+		 * property of the script configuration.
+		 *
+		 * <p>
+		 * The rule follows the configuration at runtime: an instance method that does not override
+		 * a method of {@link Object} and is not annotated <code>@ScriptHidden</code>. A generic
+		 * default method keeps its Java implementation. Of overloaded methods, only the abstract
+		 * one is implemented, overloaded default methods keep their Java implementation.
+		 * </p>
+		 */
 		private Predicate<ExecutableElement> isImplementableMethod() {
 			return method -> {
 				Set<Modifier> modifiers = method.getModifiers();
-				return !modifiers.contains(Modifier.STATIC) && !modifiers.contains(Modifier.PRIVATE);
+				if (modifiers.contains(Modifier.STATIC) || modifiers.contains(Modifier.PRIVATE)) {
+					return false;
+				}
+				TypeElement type = containingClass(method);
+				DeclaredType site = (DeclaredType) type.asType();
+				ExecutableType signature = (ExecutableType) types().asMemberOf(site, method);
+				if (isObjectMethod(method.getSimpleName(), signature)) {
+					return false;
+				}
+				if (hasPropertyAnnotation(method, _wellKnown::hasScriptHiddenAnnotation)) {
+					return false;
+				}
+				boolean isAbstract = modifiers.contains(Modifier.ABSTRACT);
+				if (isAbstract) {
+					return true;
+				}
+				if (!method.getTypeParameters().isEmpty()) {
+					return false;
+				}
+				for (ExecutableElement other : interfaceMethods(type)) {
+					if (other.getSimpleName().equals(method.getSimpleName())
+						&& !sameSignature(signature, (ExecutableType) types().asMemberOf(site, other))) {
+						// Overloaded default method.
+						return false;
+					}
+				}
+				return true;
 			};
 		}
 

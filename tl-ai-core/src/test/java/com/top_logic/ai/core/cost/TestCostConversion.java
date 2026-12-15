@@ -5,9 +5,13 @@
  */
 package com.top_logic.ai.core.cost;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.OptionalDouble;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -17,6 +21,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.base.services.CurrencySystem;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -29,8 +34,8 @@ import com.top_logic.knowledge.wrap.currency.Currency;
  * <p>
  * A real knowledge base and a running {@link CurrencySystem}, because what is pinned here is how
  * the engine's rates are meant: the direction of a rate, which rate a day takes, and that a currency
- * without a dated rate has none. Every rate is entered in a transaction that is rolled back, so the
- * tests do not see each other's rates.
+ * without a dated rate has none. A rate is entered in a transaction that is rolled back, or set back
+ * where another thread has to see it, so the tests do not see each other's rates.
  * </p>
  */
 public class TestCostConversion extends BasicTestCase {
@@ -120,6 +125,69 @@ public class TestCostConversion extends BasicTestCase {
 		assertEquals("1.234,50 EUR", CostConversion.format(new Money(1234.5, "EUR"), Locale.GERMANY));
 		assertEquals("Not the system currency: written as Java writes money.",
 			new Money(12.4, Money.USD).format(Locale.US), CostConversion.format(new Money(12.4, Money.USD), Locale.US));
+	}
+
+	/**
+	 * A thread without an interaction, such as the one that writes the stream of a chat, gets the
+	 * converted amount and the format of the system currency as well.
+	 */
+	public void testAThreadWithoutInteractionReadsTheRates() throws Exception {
+		Currency usd = usd();
+		commitFactor(usd, 0.8);
+		try {
+			inPlainThread(() -> {
+				assertEquals("EUR", CostConversion.systemCurrency());
+				assertEquals(0.8, CostConversion.usdRate(null).getAsDouble(), 1e-9);
+				assertEquals(new Money(8, "EUR"), CostConversion.shown(new Money(10, Money.USD), null));
+				assertEquals("1.234,50 EUR", CostConversion.format(new Money(1234.5, "EUR"), Locale.GERMANY));
+			});
+
+			CostConversion.Rates rates = CostConversion.usdRates();
+			inPlainThread(() -> assertEquals("Rates looked up elsewhere are read here.", 0.8,
+				rates.usdRate(new Date()).getAsDouble(), 1e-9));
+		} finally {
+			commitFactor(usd, 1.0);
+		}
+	}
+
+	/** In an interaction, the conversion runs in it and leaves its identity alone. */
+	public void testTheConversionKeepsTheInteraction() {
+		Object interaction = ThreadContextManager.getInteraction();
+		String identity = ThreadContextManager.getSubSession().getContextId();
+		assertNotNull(interaction);
+
+		List<String> seen = new ArrayList<>();
+		try (var rates = CostConversion.override("EUR", day -> {
+			seen.add(ThreadContextManager.getSubSession().getContextId());
+			return OptionalDouble.of(0.5);
+		})) {
+			CostConversion.shown(new Money(10, Money.USD), null);
+		}
+
+		assertEquals(List.of(identity), seen);
+		assertSame(interaction, ThreadContextManager.getInteraction());
+		assertEquals(identity, ThreadContextManager.getSubSession().getContextId());
+	}
+
+	/** Runs the given checks in a thread that has no interaction, and that has none afterwards. */
+	private static void inPlainThread(Runnable checks) throws Exception {
+		ExecutorService thread = Executors.newSingleThreadExecutor();
+		try {
+			thread.submit(() -> {
+				assertNull(ThreadContextManager.getInteraction());
+				checks.run();
+				assertNull(ThreadContextManager.getInteraction());
+			}).get();
+		} finally {
+			thread.shutdown();
+		}
+	}
+
+	private static void commitFactor(Currency currency, double factor) {
+		try (Transaction tx = kb().beginTransaction()) {
+			currency.setConversionFactor(Double.valueOf(factor));
+			tx.commit();
+		}
 	}
 
 	/** Without a rate the log is told once, and not again within the interval. */

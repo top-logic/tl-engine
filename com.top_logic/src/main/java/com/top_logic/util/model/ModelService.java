@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -315,9 +316,19 @@ public class ModelService extends ConfiguredManagedClass<ModelService.Config<?>>
 		super.shutDown();
 	}
 
+	/**
+	 * Runs the {@link TLObjectInitializer}s of the created objects, informs the
+	 * {@link TLLifecycleHandler}s about the created objects and calls the {@link TLChangeHandler}s.
+	 * 
+	 * <p>
+	 * The {@link TLObjectInitializer}s do not run for an object that is
+	 * {@link PendingChanges#isReplayed(ObjectKey) re-created from recorded changes}: Its state is
+	 * restored from the recorded changes. The handlers are informed about all created objects.
+	 * </p>
+	 */
 	@Override
 	public Modification createModification(KnowledgeBase kb, CommitActions commitActions, PendingChanges changes) {
-		return applyInitializers(changes.getCreated())
+		return applyInitializers(changes)
 			.andThen(notifyCreated(commitActions, changes.getCreated()))
 			.andThen(createChangeHandling(kb, commitActions, changes));
 	}
@@ -349,12 +360,15 @@ public class ModelService extends ConfiguredManagedClass<ModelService.Config<?>>
 		return Modification.NONE;
 	}
 
-	private Modification applyInitializers(Map<ObjectKey, ? extends KnowledgeItem> createdObjects) {
+	private Modification applyInitializers(PendingChanges changes) {
 		TLModelOperations operations = TLModelCacheService.getOperations();
 		List<TLObject> objects = new ArrayList<>();
 		List<List<TLObjectInitializer>> initializersByObject = new ArrayList<>();
-		for (KnowledgeItem created : createdObjects.values()) {
-			TLObject object = created.getWrapper();
+		for (Entry<ObjectKey, ? extends KnowledgeItem> created : changes.getCreated().entrySet()) {
+			if (changes.isReplayed(created.getKey())) {
+				continue;
+			}
+			TLObject object = created.getValue().getWrapper();
 			TLStructuredType type = object.tType();
 			if (type == null) {
 				continue;

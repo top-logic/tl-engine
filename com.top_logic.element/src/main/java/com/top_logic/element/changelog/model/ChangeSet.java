@@ -32,6 +32,9 @@ import com.top_logic.element.changelog.model.trans.TransientModification;
 import com.top_logic.element.changelog.model.trans.TransientUpdate;
 import com.top_logic.knowledge.objects.identifier.ObjectReference;
 import com.top_logic.knowledge.service.KBUtils;
+import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.ReplaySection;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -94,9 +97,28 @@ public interface ChangeSet extends com.top_logic.element.changelog.model.impl.Ch
 	/**
 	 * Applies the changes recorded in this change set to the current version of the model.
 	 * 
+	 * <p>
+	 * The changes are applied in a {@link KnowledgeBase#beginReplay() replay section} of the
+	 * current transaction: An object whose deletion is reverted gets its state from this change
+	 * set, the initializers of newly created objects do not run for it.
+	 * </p>
+	 * 
 	 * @return A list of problems that were detected during execution.
+	 * 
+	 * @throws IllegalStateException
+	 *         If there is no current transaction.
 	 */
 	default List<ResKey> apply() {
+		try (ReplaySection replay = PersistencyLayer.getKnowledgeBase().beginReplay()) {
+			return applyChanges();
+		}
+	}
+
+	/**
+	 * Applies the changes recorded in this change set within the replay section opened by
+	 * {@link #apply()}.
+	 */
+	private List<ResKey> applyChanges() {
 		TLFactory factory = ModelService.getInstance().getFactory();
 
 		List<ResKey> problems = new ArrayList<>();

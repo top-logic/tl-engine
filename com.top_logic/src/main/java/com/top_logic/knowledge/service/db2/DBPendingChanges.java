@@ -33,6 +33,8 @@ final class DBPendingChanges implements PendingChanges {
 
 	private final Map<ObjectKey, DBKnowledgeItem> _removed;
 
+	private final Set<ObjectKey> _replayed;
+
 	/**
 	 * The changed items grouped by their table, <code>null</code> until requested.
 	 */
@@ -52,12 +54,20 @@ final class DBPendingChanges implements PendingChanges {
 	 *        See {@link #getUpdated()}.
 	 * @param removed
 	 *        See {@link #getRemoved()}.
+	 * @param replayed
+	 *        See {@link #isReplayed(ObjectKey)}.
 	 */
 	DBPendingChanges(Map<ObjectKey, DBKnowledgeItem> created, Map<ObjectKey, DBKnowledgeItem> updated,
-			Map<ObjectKey, DBKnowledgeItem> removed) {
+			Map<ObjectKey, DBKnowledgeItem> removed, Set<ObjectKey> replayed) {
 		_created = created;
 		_updated = updated;
 		_removed = removed;
+		_replayed = replayed;
+	}
+
+	@Override
+	public boolean isReplayed(ObjectKey key) {
+		return _replayed.contains(key);
 	}
 
 	@Override

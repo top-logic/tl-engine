@@ -140,6 +140,12 @@ export const ICON_PREVIOUS = 'css:fa-solid fa-chevron-left';
 /** The button moving to the next period, e.g. of a calendar. */
 export const ICON_NEXT = 'css:fa-solid fa-chevron-right';
 
+/** Opens the choice of a date, with or without a time of day (the date field). */
+export const ICON_CALENDAR = 'css:fa-regular fa-calendar';
+
+/** Opens the choice of a time of day (the date field editing a time). */
+export const ICON_CLOCK = 'css:fa-regular fa-clock';
+
 /** Bold text (the toolbar of the rich text editor). */
 export const ICON_BOLD = 'css:fa-solid fa-bold';
 

@@ -1,23 +1,31 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 
-// A date typed segment by segment is held back until the field is left or Enter is pressed, a
-// date chosen in the picker is sent at once, and an incomplete input never clears a stored value
-// (ticket #30197).
+// A typed date is held back until the field is left or Enter is pressed and goes to the server as
+// typed (tickets #30197, #29595); a choice in the popover is sent at once in ISO form.
+
+/** The receivers of the state updates of the server, by the ID of their control. */
+const updates = new Map<string, (patch: Record<string, unknown>) => void>();
 
 vi.mock('../bridge/sse-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../bridge/sse-client')>()),
   connect: () => {},
-  subscribe: () => {},
-  unsubscribe: () => {},
+  subscribe: (controlId: string, listener: (patch: Record<string, unknown>) => void) => updates.set(controlId, listener),
+  unsubscribe: (controlId: string) => updates.delete(controlId),
 }));
 
 // The bridge first, as the page loads it, so that the modules it imports see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { CMD_COMMIT, CMD_VALUE_CHANGED, register, registerPart } from 'tl-react-bridge';
 import TLDatePicker from './TLDatePicker';
+import { addBinding, createScope, registerScope } from '../bridge/keyboard-dispatcher';
+import { writeDay } from './calendar/isoPointInTime';
 import FieldValuePart from './form/FieldValuePart';
 import ButtonPart from './button/ButtonPart';
+import MenuTriggerPart from './button/MenuTriggerPart';
+import TextInputPart from './form/TextInputPart';
+import MonthGridPart from './calendar/MonthGridPart';
+import TimeFieldsPart from './calendar/TimeFieldsPart';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -47,14 +55,16 @@ beforeAll(() => {
   }
   registerPart('FieldValue', FieldValuePart);
   registerPart('Button', ButtonPart);
+  registerPart('MenuTrigger', MenuTriggerPart);
+  registerPart('TextInput', TextInputPart);
+  registerPart('MonthGrid', MonthGridPart);
+  registerPart('TimeFields', TimeFieldsPart);
   register('TLDatePicker', TLDatePicker);
 });
 
 afterEach(async () => {
-  act(() => unmount(CONTROL_ID));
-  findMountPoint(CONTROL_ID)?.remove();
   // A value still held back is sent on unmount, still to the stubbed fetch.
-  await settle();
+  await removeField();
   vi.unstubAllGlobals();
 });
 
@@ -80,6 +90,16 @@ function mountDate(state: Record<string, unknown>): HTMLInputElement {
   return element.querySelector('input')!;
 }
 
+/**
+ * Removes the mounted field and waits until the DOM observer has seen it, which else takes a field
+ * mounted under the same ID for the removed one.
+ */
+async function removeField(): Promise<void> {
+  act(() => unmount(CONTROL_ID));
+  findMountPoint(CONTROL_ID)?.remove();
+  await settle();
+}
+
 /** Waits until the command channel has handed all queued commands to fetch. */
 async function settle(): Promise<void> {
   await act(async () => {
@@ -98,174 +118,450 @@ function change(input: HTMLInputElement, value: string): void {
   });
 }
 
-/** Presses the given key in the input: a segment key changes the input to the given value. */
-function press(input: HTMLInputElement, key: string, value?: string): void {
+/** Sends the given state from the server to the mounted field. */
+function answer(patch: Record<string, unknown>): void {
+  act(() => updates.get(CONTROL_ID)!(patch));
+}
+
+/** Presses the given key on the element; answers whether its default action was prevented. */
+function press(element: Element, key: string, init: KeyboardEventInit = {}): boolean {
+  let prevented = false;
   act(() => {
-    input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    prevented = !element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
   });
-  if (value !== undefined) {
-    change(input, value);
-  }
+  return prevented;
+}
+
+function focus(element: HTMLElement): void {
+  act(() => element.focus());
+}
+
+function blur(element: HTMLElement): void {
+  act(() => element.blur());
+}
+
+function click(element: HTMLElement): void {
+  act(() => element.click());
+}
+
+/** A press beside everything, as the browser reports it. */
+function pressOutside(): void {
   act(() => {
-    input.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
   });
-}
-
-/** Lets the input report incomplete segments, as the browser does for a date half typed. */
-function markIncomplete(input: HTMLInputElement): void {
-  Object.defineProperty(input, 'validity', { configurable: true, value: { badInput: true } });
-}
-
-function focus(input: HTMLInputElement): void {
-  act(() => input.focus());
-}
-
-function blur(input: HTMLInputElement): void {
-  act(() => input.blur());
 }
 
 function changedTo(value: string | null): Sent {
   return { command: CMD_VALUE_CHANGED, arguments: { [ARG_VALUE]: value } };
 }
 
-/** Types the date 01.03.2027 segment by segment, passing through the year 0002. */
-function typeDate(input: HTMLInputElement): void {
-  press(input, '0');
-  press(input, '1');
-  press(input, '0');
-  press(input, '3');
-  press(input, '2', '0002-03-01');
-  press(input, '0', '0020-03-01');
-  press(input, '2', '0202-03-01');
-  press(input, '7', '2027-03-01');
+const COMMITTED: Sent = { command: CMD_COMMIT, arguments: {} };
+
+function button(label: string): HTMLButtonElement | null {
+  return document.getElementById(CONTROL_ID)!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 }
 
-describe('TLDatePicker typing', () => {
-  it('sends nothing while a date is typed, and the date when the field is left', async () => {
-    const input = mountDate({ value: null });
-    focus(input);
+const clearButton = () => button('Clear the input');
 
-    typeDate(input);
+const trigger = () => document.getElementById(CONTROL_ID)!.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+
+const popover = () => document.querySelector<HTMLElement>('[role="dialog"]');
+
+async function openPopover(): Promise<HTMLElement> {
+  click(trigger()!);
+  await settle();
+  return popover()!;
+}
+
+const inPopover = <T extends HTMLElement>(selector: string) => popover()!.querySelector<T>(selector);
+
+const day = (name: string) => inPopover<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+
+const number = (name: string) => inPopover<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+
+const DATE = { inputType: 'date', value: '2026-06-01', displayValue: '01.06.2026', locale: 'de-DE', firstDayOfWeek: 1 };
+
+const TIME = { inputType: 'time', value: '14:30', displayValue: '14:30', precision: 'minutes', locale: 'de-DE', hourCycle: 'h23' };
+
+const DATE_TIME = {
+  ...TIME, inputType: 'datetime-local', value: '2026-06-01T14:30', displayValue: '01.06.2026 14:30', firstDayOfWeek: 1,
+};
+
+describe('TLDatePicker typing', () => {
+  it('shows the value as the server writes it in a text input', () => {
+    const input = mountDate(DATE);
+    expect(input.type).toBe('text');
+    expect(input.value).toBe('01.06.2026');
+  });
+
+  it('sends nothing while a date is typed, and the text when the field is left', async () => {
+    const input = mountDate(DATE);
+    focus(input);
+    change(input, '1.6');
+    change(input, '1.6.27');
     await settle();
 
     expect(sent).toEqual([]);
+    expect(input.value).toBe('1.6.27');
+
+    blur(input);
+    await settle();
+
+    expect(sent).toEqual([changedTo('1.6.27')]);
+    expect(input.value).toBe('1.6.27');
+
+    answer({ value: '2027-06-01', displayValue: '01.06.2027' });
+    expect(input.value).toBe('01.06.2027');
+  });
+
+  it('sends the typed text on Enter, without commitEdits', async () => {
+    const input = mountDate({ ...DATE, value: null, displayValue: null });
+    focus(input);
+    change(input, '1.6.27');
+    press(input, 'Enter');
+    await settle();
+
+    expect(sent).toEqual([changedTo('1.6.27')]);
+  });
+
+  it('commits the typed text once on Enter and blur with commitEdits', async () => {
+    const input = mountDate({ ...DATE, commitEdits: true });
+    focus(input);
+    change(input, '1.6.27');
+    press(input, 'Enter');
+    blur(input);
+    await settle();
+
+    expect(sent).toEqual([changedTo('1.6.27'), COMMITTED]);
+  });
+
+  it('keeps a typed ISO form while it is typed and shows the written text afterwards', async () => {
+    const input = mountDate(DATE);
+    focus(input);
+    change(input, '2027-03-01');
     expect(input.value).toBe('2027-03-01');
 
     blur(input);
     await settle();
-
-    expect(sent).toEqual([changedTo('2027-03-01')]);
+    answer({ displayValue: '01.03.2027' });
+    expect(input.value).toBe('01.03.2027');
   });
 
-  it('sends the typed date on Enter, without commitEdits', async () => {
-    const input = mountDate({ value: null });
+  it('sends no value for an emptied field', async () => {
+    const input = mountDate(DATE);
     focus(input);
-
-    typeDate(input);
-    press(input, 'Enter');
-    await settle();
-
-    expect(sent).toEqual([changedTo('2027-03-01')]);
-  });
-
-  it('commits the typed date once on Enter and blur with commitEdits', async () => {
-    const input = mountDate({ value: null, commitEdits: true });
-    focus(input);
-
-    typeDate(input);
-    press(input, 'Enter');
-    blur(input);
-    await settle();
-
-    expect(sent).toEqual([changedTo('2027-03-01'), { command: CMD_COMMIT, arguments: {} }]);
-  });
-
-  it('sends a date chosen without a key in a segment at once', async () => {
-    const input = mountDate({ value: '2026-06-01', commitEdits: true });
-    focus(input);
-
-    change(input, '2026-06-15');
-    await settle();
-
-    expect(sent).toEqual([changedTo('2026-06-15'), { command: CMD_COMMIT, arguments: {} }]);
-
-    blur(input);
-    await settle();
-
-    expect(sent).toHaveLength(2);
-  });
-
-  it('holds back the empty value of a segment being cleared', async () => {
-    const input = mountDate({ value: '2026-06-01' });
-    focus(input);
-
-    markIncomplete(input);
-    press(input, 'Backspace', '');
-    await settle();
-
-    expect(sent).toEqual([]);
-  });
-
-  it('sends nothing for an incomplete input when left and shows the stored value again', async () => {
-    const input = mountDate({ value: '2026-06-01' });
-    focus(input);
-
-    markIncomplete(input);
-    press(input, 'Backspace', '');
-    blur(input);
-    await settle();
-
-    expect(sent).toEqual([]);
-    expect(input.value).toBe('2026-06-01');
-  });
-
-  it('sends nothing for an incomplete input on Enter and shows the stored value again', async () => {
-    const input = mountDate({ value: '2026-06-01', commitEdits: true });
-    focus(input);
-
-    press(input, '2', '0002-06-01');
-    markIncomplete(input);
-    press(input, 'Backspace', '');
-    press(input, 'Enter');
-    await settle();
-
-    expect(sent).toEqual([]);
-    expect(input.value).toBe('2026-06-01');
-
-    blur(input);
-    await settle();
-
-    expect(sent).toEqual([]);
-  });
-
-  it('sends no value for a field whose segments were all cleared', async () => {
-    const input = mountDate({ value: '2026-06-01' });
-    focus(input);
-
-    press(input, 'Backspace', '');
-    await settle();
-
-    expect(sent).toEqual([]);
-
+    change(input, ' ');
     blur(input);
     await settle();
 
     expect(sent).toEqual([changedTo(null)]);
   });
+
+  it('keeps a rejected text with its error', async () => {
+    const input = mountDate(DATE);
+    focus(input);
+    change(input, '31.02.2026');
+    blur(input);
+    await settle();
+    answer({ hasError: true, errorMessage: 'No date' });
+
+    expect(input.value).toBe('31.02.2026');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+
+    // The popover starts without a day and changes neither the text nor the error.
+    await openPopover();
+    expect(inPopover('button[aria-pressed="true"]')).toBeNull();
+    expect(input.value).toBe('31.02.2026');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(sent).toEqual([changedTo('31.02.2026')]);
+  });
+
+  it('shows a rejected text in a field built again', () => {
+    const input = mountDate({ ...DATE, value: 'abc', displayValue: 'abc', hasError: true });
+    expect(input.value).toBe('abc');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('shows the placeholder only as such', () => {
+    const input = mountDate({ ...DATE, value: null, displayValue: null, placeholder: '24.12.2026' });
+    expect(input.value).toBe('');
+    expect(input.placeholder).toBe('24.12.2026');
+  });
 });
 
-/** The clear button of the mounted field, or `null` where it offers none. */
-function clearButton(): HTMLButtonElement | null {
-  return document.getElementById(CONTROL_ID)!.querySelector<HTMLButtonElement>('button');
-}
+describe('TLDatePicker popover of a date', () => {
+  it('shows the month of the value in the language of the application', async () => {
+    mountDate(DATE);
+    expect(trigger()!.getAttribute('aria-expanded')).toBe('false');
+    const dialog = await openPopover();
+
+    expect(trigger()!.getAttribute('aria-expanded')).toBe('true');
+    expect(dialog.getAttribute('aria-label')).toBe('Choose a date');
+    expect(dialog.textContent).toContain('Juni 2026');
+    expect(dialog.querySelector('.tl-calendar__mini-weekday')!.textContent).toBe('M');
+    expect(dialog.querySelector('.tl-time-fields')).toBeNull();
+    expect(document.activeElement).toBe(day('Montag, 1. Juni 2026'));
+    // Portaled to the body: no cell and no dialog around the field clips it.
+    expect(dialog.parentElement).toBe(document.body);
+  });
+
+  it('sends a chosen day at once, closes and gives the focus to the input', async () => {
+    const input = mountDate({ ...DATE, commitEdits: true });
+    await openPopover();
+    click(day('Montag, 15. Juni 2026'));
+
+    expect(popover()).toBeNull();
+    expect(document.activeElement).toBe(input);
+    await settle();
+    expect(sent).toEqual([changedTo('2026-06-15'), COMMITTED]);
+
+    // Until the server has written the day, the field shows no ISO form.
+    expect(input.value).toBe('01.06.2026');
+    answer({ displayValue: '15.06.2026' });
+    expect(input.value).toBe('15.06.2026');
+
+    blur(input);
+    await settle();
+    expect(sent).toHaveLength(2);
+  });
+
+  it('sends nothing for the day the field already holds', async () => {
+    mountDate(DATE);
+    await openPopover();
+    click(day('Montag, 1. Juni 2026'));
+    await settle();
+
+    expect(popover()).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it('opens from the input with Alt+ArrowDown and is operated with the keyboard', async () => {
+    const input = mountDate(DATE);
+    focus(input);
+    expect(press(input, 'ArrowDown')).toBe(false);
+    await settle();
+    expect(popover()).toBeNull();
+
+    expect(press(input, 'ArrowDown', { altKey: true })).toBe(true);
+    await settle();
+    press(document.activeElement!, 'ArrowRight');
+    expect(document.activeElement).toBe(day('Dienstag, 2. Juni 2026'));
+    press(document.activeElement!, 'PageDown');
+    expect(popover()!.textContent).toContain('Juli 2026');
+    expect(document.activeElement).toBe(day('Donnerstag, 2. Juli 2026'));
+    press(document.activeElement!, 'Home');
+    expect(document.activeElement).toBe(inPopover('.tl-calendar__mini-day'));
+    expect(sent).toEqual([]);
+  });
+
+  it('closes on Escape without a change and gives the focus to the input, leaving the dialog around it open', async () => {
+    const outer = vi.fn(() => true);
+    const scope = createScope(() => true, true);
+    addBinding(scope, 'ESCAPE', outer);
+    const remove = registerScope(scope);
+    try {
+      const input = mountDate(DATE);
+      await openPopover();
+      press(document.activeElement!, 'PageDown');
+      press(document.activeElement!, 'Escape');
+
+      expect(popover()).toBeNull();
+      expect(outer).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(input);
+      await settle();
+      expect(sent).toEqual([]);
+      expect(input.value).toBe('01.06.2026');
+
+      press(input, 'Escape');
+      expect(outer).toHaveBeenCalledTimes(1);
+    } finally {
+      remove();
+    }
+  });
+
+  it('closes on a press outside, and stays closed on the click of its button', async () => {
+    mountDate(DATE);
+    await openPopover();
+    pressOutside();
+    expect(popover()).toBeNull();
+
+    await openPopover();
+    act(() => {
+      trigger()!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    act(() => {
+      trigger()!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    });
+    await settle();
+    expect(popover()).toBeNull();
+  });
+
+  it('sends a typed text before it opens and starts from its value', async () => {
+    const input = mountDate(DATE);
+    focus(input);
+    change(input, '24.12.26');
+    press(input, 'ArrowDown', { altKey: true });
+    await settle();
+
+    expect(sent).toEqual([changedTo('24.12.26')]);
+    expect(input.value).toBe('24.12.26');
+    expect(popover()).not.toBeNull();
+
+    // The answer arrives while the popover is open.
+    answer({ value: '2026-12-24', displayValue: '24.12.2026' });
+    expect(input.value).toBe('24.12.2026');
+    expect(popover()!.textContent).toContain('Dezember 2026');
+    expect(day('Donnerstag, 24. Dezember 2026').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('waits with opening until the typed text is answered, also when the button is pressed', async () => {
+    const input = mountDate(DATE);
+    let respond: () => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => {
+      respond = () => resolve(new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    })));
+    focus(input);
+    change(input, '24.12.26');
+    blur(input);
+    click(trigger()!);
+    await settle();
+    expect(popover()).toBeNull();
+
+    respond();
+    await settle();
+    expect(popover()).not.toBeNull();
+  });
+
+  it('closes when the field is no longer editable and does not come back', async () => {
+    mountDate(DATE);
+    await openPopover();
+    answer({ editable: false });
+    expect(popover()).toBeNull();
+    answer({ editable: true });
+    expect(popover()).toBeNull();
+  });
+});
+
+describe('TLDatePicker popover of a date with a time of day', () => {
+  it('keeps the time of day of a chosen day and stays open', async () => {
+    mountDate(DATE_TIME);
+    await openPopover();
+    click(day('Montag, 15. Juni 2026'));
+    await settle();
+
+    expect(sent).toEqual([changedTo('2026-06-15T14:30')]);
+    expect(popover()).not.toBeNull();
+    expect(day('Montag, 15. Juni 2026').getAttribute('aria-pressed')).toBe('true');
+    expect(number('Hours').value).toBe('14');
+  });
+
+  it('shows the month of a chosen day of the neighboring month and keeps the focus on it', async () => {
+    mountDate(DATE_TIME);
+    await openPopover();
+    const chosen = day('Mittwoch, 1. Juli 2026');
+    focus(chosen);
+    click(chosen);
+    await settle();
+
+    expect(popover()!.textContent).toContain('Juli 2026');
+    expect(document.activeElement).toBe(day('Mittwoch, 1. Juli 2026'));
+  });
+
+  it('keeps the day of a changed time', async () => {
+    mountDate(DATE_TIME);
+    await openPopover();
+    press(number('Hours'), 'ArrowUp');
+    press(number('Minutes'), 'ArrowDown');
+    await settle();
+
+    expect(sent).toEqual([changedTo('2026-06-01T15:30'), changedTo('2026-06-01T15:29')]);
+  });
+
+  it('counts on from the last choice while an earlier one is being answered', async () => {
+    mountDate(DATE_TIME);
+    await openPopover();
+    press(number('Hours'), 'ArrowUp');
+    press(number('Hours'), 'ArrowUp');
+    // The late answer to the first step.
+    answer({ value: '2026-06-01T15:30', displayValue: '01.06.2026 15:30' });
+    expect(number('Hours').value).toBe('16');
+    press(number('Hours'), 'ArrowUp');
+    await settle();
+
+    expect(sent[sent.length - 1]).toEqual(changedTo('2026-06-01T17:30'));
+  });
+
+  it('starts an empty field at midnight, and today for a time', async () => {
+    const empty = { ...DATE_TIME, value: null, displayValue: null };
+    mountDate(empty);
+    await openPopover();
+    click(inPopover('button[aria-current="date"]')!);
+    await settle();
+    const today = writeDay(Date.now());
+    expect(sent).toEqual([changedTo(`${today}T00:00`)]);
+
+    await removeField();
+    mountDate(empty);
+    await openPopover();
+    change(number('Hours'), '9');
+    await settle();
+    expect(sent).toEqual([changedTo(`${today}T09:00`)]);
+  });
+
+  it('closes on Enter in a number, without pressing the default button of a dialog', async () => {
+    const input = mountDate(DATE_TIME);
+    await openPopover();
+    focus(number('Minutes'));
+    expect(press(number('Minutes'), 'Enter')).toBe(true);
+
+    expect(popover()).toBeNull();
+    expect(document.activeElement).toBe(input);
+  });
+});
+
+describe('TLDatePicker popover of a time of day', () => {
+  it('has no days and starts at the hour', async () => {
+    mountDate(TIME);
+    const dialog = await openPopover();
+
+    expect(dialog.getAttribute('aria-label')).toBe('Choose a time');
+    expect(dialog.querySelector('.tl-calendar__mini')).toBeNull();
+    expect(dialog.querySelectorAll('input')).toHaveLength(2);
+    expect(dialog.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(document.activeElement).toBe(number('Hours'));
+
+    press(number('Hours'), 'ArrowUp');
+    await settle();
+    expect(sent).toEqual([changedTo('15:30')]);
+    expect(popover()).not.toBeNull();
+  });
+
+  it('edits and sends the seconds of a field with their precision', async () => {
+    mountDate({ ...TIME, value: '14:30:15', displayValue: '14:30:15', precision: 'seconds' });
+    await openPopover();
+    press(number('Seconds'), 'ArrowUp');
+    await settle();
+
+    expect(sent).toEqual([changedTo('14:30:16')]);
+  });
+
+  it('counts to twelve with the half of the day where the format of the field does', async () => {
+    mountDate({ ...TIME, displayValue: '2:30 PM', hourCycle: 'h12', locale: 'en-US' });
+    await openPopover();
+    expect(number('Hours').value).toBe('2');
+
+    const halves = popover()!.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    expect(Array.from(halves).map(half => half.textContent)).toEqual(['AM', 'PM']);
+    click(halves[0]);
+    await settle();
+    expect(sent).toEqual([changedTo('02:30')]);
+  });
+});
 
 describe('TLDatePicker clear button', () => {
   it('empties an optional field at once and hands the focus back to the input', async () => {
-    const input = mountDate({ value: '2026-06-01', editable: true, mandatory: false });
-
-    const button = clearButton();
-    expect(button).not.toBeNull();
-    act(() => button!.click());
+    const input = mountDate({ ...DATE, editable: true, mandatory: false });
+    click(clearButton()!);
     await settle();
 
     expect(sent).toEqual([changedTo(null)]);
@@ -275,47 +571,40 @@ describe('TLDatePicker clear button', () => {
   });
 
   it('commits the cleared value with commitEdits', async () => {
-    mountDate({ value: '2026-06-01', editable: true, commitEdits: true });
-
-    act(() => clearButton()!.click());
+    mountDate({ ...DATE, commitEdits: true });
+    click(clearButton()!);
     await settle();
 
-    expect(sent).toEqual([changedTo(null), { command: CMD_COMMIT, arguments: {} }]);
+    expect(sent).toEqual([changedTo(null), COMMITTED]);
   });
 
-  it('is offered for a time of day', async () => {
-    mountDate({ value: '14:30', inputType: 'time', editable: true });
-    await settle();
-    expect(clearButton()).not.toBeNull();
+  it('is offered for every kind of field', async () => {
+    for (const state of [DATE, TIME, DATE_TIME]) {
+      mountDate(state);
+      expect(clearButton()).not.toBeNull();
+      await removeField();
+    }
   });
 
-  it('is offered for a date with a time of day', async () => {
-    mountDate({ value: '2026-06-01T14:30', inputType: 'datetime-local', editable: true });
-    await settle();
-    expect(clearButton()).not.toBeNull();
+  it('is not offered for a mandatory or an empty field, which still open their popover', async () => {
+    for (const state of [{ ...DATE, mandatory: true }, { ...DATE, value: null, displayValue: null }]) {
+      mountDate(state);
+      expect(clearButton()).toBeNull();
+      expect(trigger()).not.toBeNull();
+      await removeField();
+    }
   });
 
-  it('is not offered for a mandatory field', async () => {
-    mountDate({ value: '2026-06-01', editable: true, mandatory: true });
-    await settle();
-    expect(clearButton()).toBeNull();
-  });
+  it('is offered by neither a read-only nor a disabled field, and neither opens a popover', async () => {
+    mountDate({ ...DATE, editable: false });
+    const root = document.getElementById(CONTROL_ID)!;
+    expect(root.textContent).toBe('01.06.2026');
+    expect(document.querySelector('input')).toBeNull();
+    expect(document.querySelector('button')).toBeNull();
+    await removeField();
 
-  it('is not offered for an empty field', async () => {
-    mountDate({ value: null, editable: true });
-    await settle();
-    expect(clearButton()).toBeNull();
-  });
-
-  it('is not offered for a read-only field', async () => {
-    mountDate({ value: '2026-06-01', displayValue: '01.06.2026', editable: false });
-    await settle();
-    expect(clearButton()).toBeNull();
-  });
-
-  it('is not offered for a disabled field', async () => {
-    mountDate({ value: '2026-06-01', editable: false, disabled: true });
-    await settle();
-    expect(clearButton()).toBeNull();
+    const input = mountDate({ ...DATE, editable: false, disabled: true });
+    expect(input.disabled).toBe(true);
+    expect(document.querySelector('button')).toBeNull();
   });
 });

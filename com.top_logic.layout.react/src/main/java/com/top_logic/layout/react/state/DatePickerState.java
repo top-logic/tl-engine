@@ -10,7 +10,7 @@ package com.top_logic.layout.react.state;
  * text the user has typed in the format of the {@link #getDisplayValue()}.
  *
  * A typed value is held back until the field is left or Enter is pressed
- * ({@link #isSendValueOnBlur()}); a value chosen in a picker is sent at once.
+ * ({@link #isSendValueOnBlur()}); a value chosen in the popover of the field is sent at once.
  *
  * A field that is not {@link #isMandatory()} offers a
  * button that empties it at once while it is editable and holds a value.
@@ -18,7 +18,7 @@ package com.top_logic.layout.react.state;
 public interface DatePickerState extends com.top_logic.layout.react.state.TypingFieldState {
 
 	/**
-	 * The part of a point in time a field edits, the {@code type} of the HTML input.
+	 * The part of a point in time a field edits.
 	 */
 	public enum InputType implements de.haumacher.msgbuf.data.ProtocolEnum {
 

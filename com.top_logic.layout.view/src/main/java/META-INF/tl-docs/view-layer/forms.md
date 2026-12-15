@@ -346,13 +346,20 @@ A value that may also be unknown (`tl.core:Tristate`, a tri-state field) stays a
 a switch is asked for: a switch has no third position for "no value".
 
 **A point in time** — `DatePickerControlProvider`: a date, a time of day or both
-(`tl.core:Date`, `tl.core:Time`, `tl.core:DateTime`) are each edited in the browser's own input for
-that part. All three are stored as a `Date`; the `ConfigType` annotation of the type says which part
-a value holds (`ReactDatePickerControl.Kind`). The field exchanges its value in ISO form, so no
-locale format reads it. The display format of the field decides both how a value reads in view mode
-and the precision of the input: a format that writes seconds gives an input editing seconds, a
-format without seconds an input editing minutes. The display format is the `<format>` annotation of
-the attribute, else the default the engine gives attributes of that type - `short-time` for
+(`tl.core:Date`, `tl.core:Time`, `tl.core:DateTime`) are each edited in a text input showing the value
+in the display format of the field, with a button that opens a popover (from the input: Alt+ArrowDown)
+with the days of a month, the numbers of the time of day, or both. The names and the first day of
+the week follow the user's language in the application, the 12- or 24-hour clock the display format;
+the language of the browser decides nothing. Typed text is sent when the field is left or on Enter;
+a text that is no value stays with its error. A choice in the popover counts at once.
+
+All three are stored as a `Date`; the `ConfigType` annotation of the type says which part a value
+holds (`ReactDatePickerControl.Kind`). A typed value is read in ISO form, in the display format of
+the field, or in one of the user's default formats for that kind of value. The display format also
+decides how a value reads in view mode and the precision of the input: a format that writes seconds
+gives an input editing seconds, a format without seconds an input editing minutes. The display
+format is the `<format>` annotation of the attribute, else the default the engine gives attributes
+of that type - `short-time` for
 `tl.core:Time` (attribute settings) and `medium-date-time` for `tl.core:DateTime` (the type's own
 annotation). Neither writes seconds, so an attribute edits minutes unless its format writes them:
 

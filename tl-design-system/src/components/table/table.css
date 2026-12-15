@@ -872,12 +872,6 @@
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
-/* Der native Kalenderknopf des Datumsfelds rechnet mit dem Innenabstand des Formularfelds (field.css); in der Zelle
-   ist der um space-2xs kleiner (S7). */
-.tl-table__cell .tl-field::-webkit-calendar-picker-indicator {
-  margin-inline-end: calc(2 * var(--tl-space-2xs) - var(--tl-space-control-x));
-}
-
 /* Ein Feld, in das man schreiben kann: Fläche und Rahmen in border-control. Ein Feld mit disabled, readonly oder
    aria-disabled (die Auswahl ist ein div, H1) bleibt durchsichtig und ohne Rahmen — es liest sich wie eine
    Lesezelle. Auf gezeigter und gewählter Zeile trägt border-emphasis den Rahmen (border-control hielte dort hell

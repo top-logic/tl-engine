@@ -39,10 +39,9 @@ Zusätze je Control:
 | Control | Schlüssel | Bedeutung |
 |---|---|---|
 | `TLTextInput`, `TLPasswordInput` | `inputType` | Welche Art Wert das Feld bearbeitet: das HTML-`type` des `input`. Fehlt er, gilt `text`. |
-| `TLDatePicker` | `inputType` | Welches HTML-`input` der Client rendert. |
-| `TLDatePicker` | `displayValue` | Der Wert als lokalisierter Text für die Leseansicht. |
-| `TLDatePicker` | `mandatory` | Ein bearbeitbares, nicht pflichtiges Feld mit Wert bietet den Löschknopf: das `input` steht dann in einem `tl-field-group`, der Knopf ist dessen Aktion. Ein Klick sendet `null` sofort. Das native Feld lässt sich sonst nur Segment für Segment leeren. |
-| `TLDatePicker` | `placeholder` | Das native Datumsfeld zeigt keinen Platzhalter: ein leeres Feld zeigt ihn als Hinweis `tl-field-hint` neben dem `input` (Wurzel dann `tl-field-hint-host`), der die Eingabe beschreibt (`aria-describedby`). |
+| `TLDatePicker` | `inputType` | Was das Feld bearbeitet: `date`, `time` oder `datetime-local`. Es entscheidet über das Icon des Öffners (Kalender, Uhr) und den Inhalt des Popovers: Monatsraster (`tl-calendar__mini`), Zeitfelder (`tl-time-fields`) oder beides. |
+| `TLDatePicker` | `displayValue` | Der Text, den das Feld zeigt, beim Bearbeiten und im Lesewert: der Wert im Format der Anwendung oder die abgelehnte Eingabe. |
+| `TLDatePicker` | `mandatory` | Ein bearbeitbares, nicht pflichtiges Feld mit Wert bietet den Löschknopf; er steht in der Gruppe vor dem Öffner des Popovers. Ein Klick sendet `null` sofort. |
 | `TLNumberInput` | `inputMode` | Welche Bildschirmtastatur das Feld anfordert: `numeric`, `decimal` oder `text`. |
 | `TLNumberInput` | `unit` | Einheit nach dem Wert, optional (`min` in „120 min“): beim Bearbeiten im `tl-field-group__suffix` nach dem Feld, im Lesewert im `tl-field-value__suffix` nach dem Text. Nur Anzeige: nicht getippt, nicht Teil von `value`. |
 | `TLSelect` | `options` | Die Auswahlmöglichkeiten, je ein Eintrag mit `value` und `label`. |
@@ -72,8 +71,7 @@ Zusätze je Control:
 | deaktiviert (vom Kontrast-Gate ausgenommen) | Fläche `--tl-surface-disabled`, Text `--tl-text-disabled`, Rand `--tl-border-disabled` |
 | Icon | Farbe `--tl-icon-secondary`, Abstand zum Rand `--tl-space-control-x` |
 | Endknopf | ein `tl-button--icon` mit `--sm` und `--ghost` (`button.contract.md`): Farben und Deaktiviert von dort; Abstand zum Rand `--tl-space-2xs`, senkrecht in der Mitte. Als Knopf im Feld zeigt er `--tl-surface-interactive-strong` und drückt `--tl-surface-interactive-active` — die Ghost-Stufe `--tl-surface-interactive-hover` ist auf `--tl-surface-field` hell nicht zu sehen (`docs/skalen.md` „Knöpfe im Feld zeigen eine Stufe kräftiger“) |
-| Kalenderknopf (Datum, Zeit, Zeitpunkt) | das native `::-webkit-calendar-picker-indicator` als Knopf im Feld: Quadrat `--tl-size-control-sm`, Ecke `--tl-radius-sm`, das native Icon in `--tl-size-icon-sm` mittig, Abstand zum Text `--tl-space-xs`, zum Rand `--tl-space-2xs`; Zeigen `--tl-surface-interactive-strong`, Drücken `--tl-surface-interactive-active`, Übergang `--tl-duration-fast` `--tl-easing-standard`; deaktiviert ohne Fläche. Das Icon zeichnet der Browser und folgt `color-scheme` aus `tokens.css`. Nur Chromium und WebKit; Firefox zeichnet einen eigenen Knopf, den kein Stylesheet erreicht |
-| reservierter Platz im Feld | Icon: `--tl-space-control-x` + `--tl-size-icon-sm` + `--tl-space-xs`. Endknopf: `--tl-space-2xs` + `--tl-size-control-sm` (der Knopf) + eine Lücke `--tl-space-xs` |
+| reservierter Platz im Feld | Icon: `--tl-space-control-x` + `--tl-size-icon-sm` + `--tl-space-xs`. Endknopf: `--tl-space-2xs` + `--tl-size-control-sm` je Knopf (höchstens zwei) + eine Lücke `--tl-space-xs` |
 | Lesewert | Text `--tl-text-primary`, Abstand `--tl-space-xs` |
 | Lesewert mit Aktion | Lücke zwischen Wert und Aktion `--tl-space-xs` |
 | Suffix (Einheit) | beim Bearbeiten außerhalb des Rahmens, Lücke zum Feld `--tl-space-xs`, Text `--tl-text-secondary`; der Endknopf bleibt im Rahmen. Im Lesewert nach dem Text im Abstand `--tl-space-xs`, Farbe des Werts |
@@ -113,7 +111,8 @@ Jeden Lesewert — im Formular, im Select und in der Tabellenzelle — zeichnet 
 
 Die Aktion in der Gruppe ist ein `tl-button--icon --sm --ghost` (`tl-button tl-button--ghost tl-button--sm tl-button--icon`),
 unmittelbares Kind von `tl-field-group`: `button type="button"` (Löschen) oder `a` (Öffnen), mit
-`aria-label`. Die Feldgruppe hat **einen** Endplatz: solange Text steht und `clearable` gilt, ersetzt der
+`aria-label`. Das Datumsfeld hat zwei Knöpfe am Ende: Löschen und dahinter der Öffner seines Popovers
+(`aria-haspopup="dialog"`, `aria-expanded`). Jedes andere Feld hat **einen** Endplatz: solange Text steht und `clearable` gilt, ersetzt der
 Löschknopf den Öffnen-Link. Ein Suchfeld (`type="search"`) mit Löschknopf (`button`) zeigt das Löschen des
 Browsers nicht daneben; ein Öffnen-Link lässt es stehen. Icon und Endknopf ändern nur die Klasse der Gruppe, nicht die Lage des
 Feldes im DOM, damit das Feld beim Tippen den Fokus behält.

@@ -706,7 +706,7 @@ message NumberInputState extends ClearableFieldState {
  * text the user has typed in the format of the {@link #displayValue}.
  *
  * A typed value is held back until the field is left or Enter is pressed
- * ({@link #sendValueOnBlur}); a value chosen in a picker is sent at once.
+ * ({@link #sendValueOnBlur}); a value chosen in the popover of the field is sent at once.
  *
  * A field that is not {@link #mandatory} offers a
  * button that empties it at once while it is editable and holds a value.
@@ -714,7 +714,7 @@ message NumberInputState extends ClearableFieldState {
 message DatePickerState extends TypingFieldState {
 
 	/**
-	 * The part of a point in time a field edits, the {@code type} of the HTML input.
+	 * The part of a point in time a field edits.
 	 */
 	enum InputType {
 		/** A date without a time of day. */

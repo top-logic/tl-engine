@@ -683,6 +683,66 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_CLEAR_BUTTON_LABEL;
 
 	/**
+	 * @en Previous month
+	 */
+	@CustomKey("js.datePicker.previousMonth")
+	public static ResKey JS_DATE_PICKER_PREVIOUS_MONTH;
+
+	/**
+	 * @en Next month
+	 */
+	@CustomKey("js.datePicker.nextMonth")
+	public static ResKey JS_DATE_PICKER_NEXT_MONTH;
+
+	/**
+	 * @en Time
+	 */
+	@CustomKey("js.datePicker.time")
+	public static ResKey JS_DATE_PICKER_TIME;
+
+	/**
+	 * @en Hours
+	 */
+	@CustomKey("js.datePicker.hours")
+	public static ResKey JS_DATE_PICKER_HOURS;
+
+	/**
+	 * @en Minutes
+	 */
+	@CustomKey("js.datePicker.minutes")
+	public static ResKey JS_DATE_PICKER_MINUTES;
+
+	/**
+	 * @en Seconds
+	 */
+	@CustomKey("js.datePicker.seconds")
+	public static ResKey JS_DATE_PICKER_SECONDS;
+
+	/**
+	 * @en AM/PM
+	 */
+	@CustomKey("js.datePicker.period")
+	public static ResKey JS_DATE_PICKER_PERIOD;
+
+	/**
+	 * @en Choose a date
+	 */
+	@CustomKey("js.datePicker.chooseDate")
+	public static ResKey JS_DATE_PICKER_CHOOSE_DATE;
+
+	/**
+	 * @en Choose a time
+	 */
+	@CustomKey("js.datePicker.chooseTime")
+	public static ResKey JS_DATE_PICKER_CHOOSE_TIME;
+
+	/**
+	 * @en Choose date and time
+	 */
+	@CustomKey("js.datePicker.chooseDateTime")
+	public static ResKey JS_DATE_PICKER_CHOOSE_DATE_TIME;
+
+	/**
 	 * @en Copy to clipboard
 	 */
 	@CustomKey("js.textInput.copy")

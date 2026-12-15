@@ -77,7 +77,7 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 	 *
 	 * <p>
 	 * Chosen by the caller from the attribute's type, and decisive for all three representations:
-	 * the input the client renders, the ISO form exchanged with it, and the form the user reads and
+	 * the popover the client offers, the ISO form exchanged with it, and the form the user reads and
 	 * types.
 	 * </p>
 	 */
@@ -334,9 +334,10 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 		}
 		model.discardRejectedInput();
 		model.setValue(parsed);
-		if (parsed.equals(model.getValue())) {
+		if (parsed.equals(model.getValue()) || model.getInputError() != null) {
 			// The value may be the one the field held before, which is no change the control is told
-			// about, while the client still shows it the way it was typed.
+			// about, while the client still shows it the way it was typed. A value the model refuses
+			// is none either, while the client does not know how a chosen one is written.
 			putState(DatePickerState.DISPLAY_VALUE__PROP, formatLocalized(parsed));
 		}
 	}
@@ -366,7 +367,8 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 	@Override
 	protected void displayRejectedInput(Object input) {
 		super.displayRejectedInput(input);
-		putState(DatePickerState.DISPLAY_VALUE__PROP, input.toString());
+		Date refused = parse(input.toString());
+		putState(DatePickerState.DISPLAY_VALUE__PROP, refused == null ? input.toString() : formatLocalized(refused));
 	}
 
 	@Override

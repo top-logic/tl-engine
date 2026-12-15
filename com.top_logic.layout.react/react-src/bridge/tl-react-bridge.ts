@@ -950,7 +950,7 @@ export interface TLTypingField {
   /**
    * Drops a value held back instead of sending it and ends the edit without a commit: the field
    * shows the value the server holds again. Returns that text, `''` for no value - for an input
-   * that keeps text of its own beyond the value (the segments of a native date input) and must be
+   * that keeps text of its own beyond the value (the segments of a date input) and must be
    * reset to it.
    */
   revert: () => string;

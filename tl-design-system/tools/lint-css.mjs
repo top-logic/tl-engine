@@ -180,8 +180,6 @@ const MODIFIERS = {
   'tl-chart': new Set([]),
   // Blöcke ohne Modifier — der leere Eintrag ist die Entscheidung „keine“ (Punkt 11a: jeder Block braucht einen Eintrag).
   'tl-copy-button': new Set([]), // field.css
-  'tl-field-hint': new Set([]), // field.css
-  'tl-field-hint-host': new Set([]), // field.css
   'tl-field-value-group': new Set([]), // field.css
   'tl-drag-image': new Set([]), // drag.css
   'tl-drag-shield': new Set([]), // drag.css

@@ -24,6 +24,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.format.configured.FormatterService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
@@ -368,6 +369,47 @@ public class TestReactDatePickerControl extends TestCase {
 		field.type(" 14:30:15 ");
 
 		assertEquals(List.of("14:30:15"), sent);
+	}
+
+	/**
+	 * A chosen day the model refuses is sent back the way the field writes it: the client has chosen
+	 * it in ISO form and shows the text written for it, together with the error.
+	 */
+	public void testChosenValueRefusedByModel() {
+		AbstractFieldModel model = new AbstractFieldModel(moment()) {
+			@Override
+			public void setValue(Object value) {
+				setError(ResKey.text("Refused"));
+			}
+		};
+		List<String> sent = new ArrayList<>();
+		DateControl field = new DateControl(context(), model, Kind.DATE, format("dd.MM.yyyy")) {
+			private boolean _silent;
+
+			@Override
+			protected void displayRejectedInput(Object input) {
+				// Recorded in the state without sending it, the client holds the input already.
+				_silent = true;
+				super.displayRejectedInput(input);
+				_silent = false;
+			}
+
+			@Override
+			protected void putState(String key, Object value) {
+				super.putState(key, value);
+				if (DatePickerState.DISPLAY_VALUE__PROP.equals(key) && !_silent) {
+					sent.add((String) value);
+				}
+			}
+		};
+		sent.clear();
+		field.type("2026-06-15");
+
+		assertEquals(moment(), model.getValue());
+		assertEquals("2026-06-15", model.getRejectedInput());
+		assertEquals("15.06.2026", field.displayValue());
+		assertEquals(List.of("15.06.2026"), sent);
+		assertEquals("15.06.2026", controlOf(Kind.DATE, format("dd.MM.yyyy"), model).displayValue());
 	}
 
 	/** A year the field does not show is the one of its value, or the current one in an empty field. */

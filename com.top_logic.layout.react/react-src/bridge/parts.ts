@@ -509,8 +509,8 @@ export interface TextInputPartProps extends PartAttributes {
   /**
    * The action at the end of the box, inside its frame - in a {@link multiline} box at the end of
    * its first line: a part `Button` drawn `icon-only`, `ghost` and `small`, e.g. the button emptying
-   * the box. It replaces the browser's own clear button of a `search` box, which the box then does
-   * not show. Absent: none.
+   * the box. Two such buttons in a fragment stand side by side. It replaces the browser's own clear
+   * button of a `search` box, which the box then does not show. Absent: none.
    */
   action?: React.ReactNode;
 

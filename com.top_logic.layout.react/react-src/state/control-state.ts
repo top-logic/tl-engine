@@ -709,7 +709,7 @@ export namespace NumberInputStateJson {
  * text the user has typed in the format of the {@link DatePickerStateJson.displayValue}.
  *
  * A typed value is held back until the field is left or Enter is pressed
- * ({@link TypingFieldStateJson.sendValueOnBlur}); a value chosen in a picker is sent at once.
+ * ({@link TypingFieldStateJson.sendValueOnBlur}); a value chosen in the popover of the field is sent at once.
  *
  * A field that is not {@link FieldStateJson.mandatory} offers a
  * button that empties it at once while it is editable and holds a value.
@@ -755,7 +755,7 @@ export interface DatePickerStateJson extends TypingFieldStateJson {
 
 export namespace DatePickerStateJson {
 	/**
-	 * The part of a point in time a field edits, the `type` of the HTML input.
+	 * The part of a point in time a field edits.
 	 */
 	export type InputType =
 		/**

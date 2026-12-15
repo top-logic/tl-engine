@@ -65,8 +65,6 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 
 	private boolean _monomorphic;
 
-	private Map<String, ?> _linkFilter = Collections.emptyMap();
-
 	private PreloadContribution _preload = NoPreload.INSTANCE;
 
 	private PreloadContribution _reversePreload = NoPreload.INSTANCE;
@@ -175,7 +173,6 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 			_outgoingQuery = linkStorage.getIncomingQuery();
 			_table = _outgoingQuery.getAssociationTypeName();
 			_monomorphic = linkStorage.monomophicTable();
-			_linkFilter = linkStorage.getLinkFilter();
 
 			AbstractAssociationQuery<KnowledgeAssociation, ? extends Collection<KnowledgeAssociation>> otherOutgoing =
 					linkStorage.getOutgoingQuery();
@@ -317,11 +314,6 @@ public class ReverseStorage<C extends ReverseStorage.Config<?>> extends Abstract
 	@Override
 	public boolean monomophicTable() {
 		return _monomorphic;
-	}
-
-	@Override
-	public Map<String, ?> getLinkFilter() {
-		return _linkFilter;
 	}
 
 	@Override

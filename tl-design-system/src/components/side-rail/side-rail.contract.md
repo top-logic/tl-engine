@@ -43,6 +43,8 @@ Die Controls sind `TLSideRail` (`ReactSideRailControl`, Zustand `SideRailState`)
   schmaler als `drawerBelow`, bleibt nur der Streifen, und an Stelle der Spalte steht die modale Schublade
   (`drawer.contract.md`): Scrim, Fokus darin, Escape und Scrim schließen, der Fokus kehrt zum Streifen-Icon zurück.
   Sie steht neben dem Streifen, nicht über ihm, und ist nach den Beschriftungen der gezeigten Abschnitte benannt.
+  Stehen die Flächen eines Splits untereinander (Telefon), liegt der Streifen quer in einer eigenen Zeile, und die
+  Schublade deckt den ganzen Bereich.
   Die Leiste selbst hat keine Scrim- oder Fokuslogik.
 
 ## Tokens

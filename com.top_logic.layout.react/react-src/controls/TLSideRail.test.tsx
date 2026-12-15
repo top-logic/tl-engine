@@ -323,6 +323,13 @@ describe('the rail in a narrow area', () => {
     expect(style.width).toBe('280px');
   });
 
+  it('opens the drawer over the whole area where the strip lies across it', async () => {
+    await mountRail({ side: 'right', drawerBelow: 80 }, 390);
+    measureStrip(390, 0, 390);
+    expect(drawer()!.style.insetInlineEnd).toBe('0px');
+    expect(drawer()!.style.width).toBe('390px');
+  });
+
   it('opens the drawer of a rail without strip at the edge, over the whole area', async () => {
     await mountRail({ strip: false, drawerBelow: 80 }, 500);
     // The rail spans the area, as where the panes of a split panel stand below each other.

@@ -40,6 +40,16 @@
   border-inline-start: var(--tl-border-width-sm) solid var(--tl-border-separator);
 }
 
+/* Als Schublade in einer Fläche, die über die ganze Breite unter ihrer Nachbarin steht (ein Split auf dem Telefon):
+   der Streifen liegt quer, eine Zeile hoch, statt eine Spalte neben leerem Raum zu sein. */
+:is(.tl-split--vertical, .tl-split[data-tl-state~="stacked"]) > .tl-split__pane
+  > .tl-side-rail[data-tl-state~="drawer"] > .tl-side-rail__strip {
+  flex: 1 1 auto;
+  flex-flow: row wrap;
+  align-content: center;
+  border-inline: 0;
+}
+
 .tl-side-rail__column {
   position: relative;
   display: flex;

@@ -7,8 +7,6 @@ package test.com.top_logic.knowledge.service.db2;
 
 import static com.top_logic.basic.db.sql.SQLFactory.*;
 
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,16 +17,9 @@ import test.com.top_logic.basic.AssertProtocol;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.db.model.DBColumn;
-import com.top_logic.basic.db.model.DBSchemaFactory;
-import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.schema.setup.config.TypeProvider;
 import com.top_logic.basic.db.sql.SQLStatement;
-import com.top_logic.basic.sql.DBHelper;
-import com.top_logic.basic.sql.DBType;
-import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.ex.DuplicateTypeException;
-import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -223,72 +214,20 @@ public class TestWidenFlexVarcharData extends AbstractBinaryMigrationTest {
 		return "<processor class='" + WidenFlexVarcharDataProcessor.class.getName() + "' " + settings + "/>";
 	}
 
-	/**
-	 * Brings the table to the layout with a small text column: texts from the size of the column on
-	 * are stored in the column for long texts.
-	 */
 	private void narrow(String tableName) throws SQLException {
-		execute(update(table(tableName),
-			and(
-				eqSQL(column(AbstractFlexDataManager.DATA_TYPE_DBNAME),
-					literal(DBType.INT, AbstractFlexDataManager.STRING_TYPE)),
-				ge(stringLength(column(AbstractFlexDataManager.VARCHAR_DATA_DBNAME)), literalInteger(OLD_SIZE))),
-			columnNames(AbstractFlexDataManager.CLOB_DATA_DBNAME, AbstractFlexDataManager.VARCHAR_DATA_DBNAME,
-				AbstractFlexDataManager.DATA_TYPE_DBNAME),
-			expressions(column(AbstractFlexDataManager.VARCHAR_DATA_DBNAME), literalNull(DBType.STRING),
-				literal(DBType.INT, AbstractFlexDataManager.CLOB_TYPE))));
-		execute(modifyColumnType(table(tableName), AbstractFlexDataManager.VARCHAR_DATA_DBNAME, DBType.STRING, false,
-			false, OLD_SIZE, 0));
+		FlexTextTables.narrow(kb().getConnectionPool(), tableName, OLD_SIZE);
 	}
 
 	private void execute(SQLStatement statement) throws SQLException {
-		PooledConnection connection = kb().getConnectionPool().borrowWriteConnection();
-		try {
-			query(statement).toSql(connection.getSQLDialect()).executeUpdate(connection);
-			connection.commit();
-		} finally {
-			kb().getConnectionPool().releaseWriteConnection(connection);
-		}
+		FlexTextTables.execute(kb().getConnectionPool(), statement);
 	}
 
 	private long textColumnSize(String tableName) throws SQLException {
-		for (DBColumn column : DBSchemaUtils
-			.extractTable(kb().getConnectionPool(), DBSchemaFactory.createDBSchema(), tableName).getColumns()) {
-			if (AbstractFlexDataManager.VARCHAR_DATA_DBNAME.equalsIgnoreCase(column.getDBName())) {
-				return column.getSize();
-			}
-		}
-		throw new AssertionError("No text column in table '" + tableName + "'.");
+		return FlexTextTables.textColumnSize(kb().getConnectionPool(), tableName);
 	}
 
-	/**
-	 * All values of all rows of the given table in the order of the primary key.
-	 */
 	private List<List<Object>> rows(String tableName) throws SQLException {
-		PooledConnection connection = kb().getConnectionPool().borrowReadConnection();
-		try {
-			DBHelper sql = connection.getSQLDialect();
-			List<DBColumn> columns = DBSchemaUtils
-				.extractTable(connection, DBSchemaFactory.createDBSchema(), tableName).getColumns();
-			String query = "SELECT * FROM " + sql.tableRef(tableName) + " ORDER BY "
-				+ sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + ", "
-				+ sql.columnRef(AbstractFlexDataManager.ATTRIBUTE_DBNAME) + ", "
-				+ sql.columnRef(BasicTypes.REV_MAX_DB_NAME);
-			List<List<Object>> result = new ArrayList<>();
-			try (PreparedStatement statement = connection.prepareStatement(query);
-					ResultSet rows = statement.executeQuery()) {
-				while (rows.next()) {
-					List<Object> row = new ArrayList<>();
-					for (int n = 0; n < columns.size(); n++) {
-						row.add(sql.mapToJava(rows, n + 1, columns.get(n).getType()));
-					}
-					result.add(row);
-				}
-			}
-			return result;
-		} finally {
-			kb().getConnectionPool().releaseReadConnection(connection);
-		}
+		return FlexTextTables.rows(kb().getConnectionPool(), tableName);
 	}
 
 	/**

@@ -11,8 +11,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 import com.top_logic.basic.Log;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -31,6 +33,7 @@ import com.top_logic.basic.db.sql.SQLSelect;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.basic.sql.ResultSetProxy;
 import com.top_logic.basic.sql.SQLH;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.meta.BasicTypes;
@@ -40,6 +43,7 @@ import com.top_logic.dob.sql.DBTableMetaObject;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
+import com.top_logic.knowledge.service.migration.MigrationUtil;
 
 /**
  * Abstract superclass for {@link MigrationProcessor} that modify a {@link String} valued column.
@@ -128,7 +132,8 @@ public abstract class StringColumnTransformProcessor<C extends StringColumnTrans
 					keyColumns.add(keyColumnName);
 				}
 
-				process(log, connection, table, valueColumn, columns, keyColumns, SQLFactory.literalTrueLogical());
+				process(log, connection, table, valueColumn, columns, keyColumns, SQLFactory.literalTrueLogical(),
+					Function.identity());
 			} else {
 				MORepository repository = context.getPersistentRepository();
 				MOStructure tableDef = (MOStructure) repository.getMetaObject(config.getTable());
@@ -155,45 +160,31 @@ public abstract class StringColumnTransformProcessor<C extends StringColumnTrans
 					columns.add(columnDef(AbstractFlexDataManager.ATTRIBUTE_DBNAME));
 					keyColumns.add(AbstractFlexDataManager.ATTRIBUTE_DBNAME);
 
-					{
-						log.info("Processing VARCHAR flex data for table '" + config.getTable() + "' and attribute '"
-							+ config.getColumn() + "'.");
+					log.info("Processing flex data for table '" + config.getTable() + "' and attribute '"
+						+ config.getColumn() + "'.");
 
-						String valueColumn = AbstractFlexDataManager.VARCHAR_DATA_DBNAME;
+					columns.add(0, columnDef(AbstractFlexDataManager.VARCHAR_DATA_DBNAME));
+					columns.add(columnDef(AbstractFlexDataManager.DATA_TYPE_DBNAME));
+					int dataTypeIndex = columns.size();
+					columns.add(columnDef(AbstractFlexDataManager.CLOB_DATA_DBNAME));
+					int clobIndex = columns.size();
 
-						List<SQLColumnDefinition> allColumns = new ArrayList<>();
-						allColumns.add(columnDef(valueColumn));
-						allColumns.addAll(columns);
+					int limit = MigrationUtil.flexTextLimit(connection, flexTable);
 
-						process(log, connection, table, valueColumn, allColumns, keyColumns,
-							and(
-								eqSQL(column(AbstractFlexDataManager.TYPE_DBNAME),
-									literal(DBType.STRING, config.getTable())),
-								eqSQL(column(AbstractFlexDataManager.ATTRIBUTE_DBNAME),
-									literal(DBType.STRING, config.getColumn())),
+					// Note: All texts are processed with a single query, since a text may change its
+					// column and must not be transformed twice.
+					process(log, connection, table, config.getColumn(), columns, keyColumns,
+						and(
+							eqSQL(column(AbstractFlexDataManager.TYPE_DBNAME),
+								literal(DBType.STRING, config.getTable())),
+							eqSQL(column(AbstractFlexDataManager.ATTRIBUTE_DBNAME),
+								literal(DBType.STRING, config.getColumn())),
+							or(
 								eqSQL(column(AbstractFlexDataManager.DATA_TYPE_DBNAME),
-									literal(DBType.BYTE, AbstractFlexDataManager.STRING_TYPE))));
-					}
-
-					{
-						log.info("Processing CLOB flex data for table '" + config.getTable() + "' and attribute '"
-							+ config.getColumn() + "'.");
-
-						String valueColumn = AbstractFlexDataManager.CLOB_DATA_DBNAME;
-
-						List<SQLColumnDefinition> allColumns = new ArrayList<>();
-						allColumns.add(columnDef(valueColumn));
-						allColumns.addAll(columns);
-
-						process(log, connection, table, valueColumn, allColumns, keyColumns,
-							and(
-								eqSQL(column(AbstractFlexDataManager.TYPE_DBNAME),
-									literal(DBType.STRING, config.getTable())),
-								eqSQL(column(AbstractFlexDataManager.ATTRIBUTE_DBNAME),
-									literal(DBType.STRING, config.getColumn())),
+									literal(DBType.BYTE, AbstractFlexDataManager.STRING_TYPE)),
 								eqSQL(column(AbstractFlexDataManager.DATA_TYPE_DBNAME),
-									literal(DBType.BYTE, AbstractFlexDataManager.CLOB_TYPE))));
-					}
+									literal(DBType.BYTE, AbstractFlexDataManager.CLOB_TYPE)))),
+						rows -> new FlexTextRows(rows, dataTypeIndex, clobIndex, limit));
 				} else {
 					// Use row data.
 					table = tableDef.getDBMapping().getDBName();
@@ -212,7 +203,8 @@ public abstract class StringColumnTransformProcessor<C extends StringColumnTrans
 					columns.add(columnDef(BasicTypes.REV_MAX_DB_NAME));
 					keyColumns.add(BasicTypes.REV_MAX_DB_NAME);
 
-					process(log, connection, table, valueColumn, columns, keyColumns, SQLFactory.literalTrueLogical());
+					process(log, connection, table, valueColumn, columns, keyColumns, SQLFactory.literalTrueLogical(),
+						Function.identity());
 				}
 			}
 		} catch (SQLException ex) {
@@ -223,7 +215,8 @@ public abstract class StringColumnTransformProcessor<C extends StringColumnTrans
 	}
 
 	private void process(Log log, PooledConnection connection, String table, String column,
-			List<SQLColumnDefinition> columns, List<String> keyColumns, SQLExpression where) throws SQLException {
+			List<SQLColumnDefinition> columns, List<String> keyColumns, SQLExpression where,
+			Function<ResultSet, ResultSet> access) throws SQLException {
 		SQLQuery<SQLSelect> select = query(select(columns, table(table), where));
 
 		DBHelper sqlDialect = connection.getSQLDialect();
@@ -231,7 +224,7 @@ public abstract class StringColumnTransformProcessor<C extends StringColumnTrans
 		query.setResultSetConfiguration(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_UPDATABLE);
 
 		try (ResultSet resultSet = query.executeQuery(connection)) {
-			processRows(log, resultSet, table, column, keyColumns);
+			processRows(log, access.apply(resultSet), table, column, keyColumns);
 		}
 	}
 
@@ -246,16 +239,95 @@ public abstract class StringColumnTransformProcessor<C extends StringColumnTrans
 	 *        {@link Log} to write infos and errors to.
 	 * @param rows
 	 *        All rows in {@link Config#getTable()}. The first column in the result set is the
-	 *        actual column to modify.
+	 *        actual column to modify. Its value is read with {@link ResultSet#getString(int)} and
+	 *        modified with {@link ResultSet#updateString(int, String)}. For a dynamic attribute, this
+	 *        access chooses the column of the generic table in which a text of the given length is
+	 *        stored.
 	 * @param table
 	 *        The database name of the table. See {@link Config#getTable()}.
 	 * @param column
-	 *        The database name of the column. See {@link Config#getColumn()}.
+	 *        The database name of the column, for a dynamic attribute its name. See
+	 *        {@link Config#getColumn()}.
 	 * @param keyColumns
 	 *        All key columns in the result set.
 	 */
 	protected abstract void processRows(Log log, ResultSet rows, String table, String column, List<String> keyColumns)
 			throws SQLException;
 
-}
+	/**
+	 * Access to the texts of a dynamic attribute as if they were stored in a single column.
+	 *
+	 * <p>
+	 * The text has the index {@link #TEXT_INDEX}, independent of the column in which it is stored.
+	 * </p>
+	 */
+	private static class FlexTextRows extends ResultSetProxy {
 
+		/**
+		 * Index of the text, at the same time the index of the regular text column.
+		 */
+		private static final int TEXT_INDEX = 1;
+
+		private final ResultSet _impl;
+
+		private final int _dataTypeIndex;
+
+		private final int _clobIndex;
+
+		private final int _limit;
+
+		/**
+		 * Creates a {@link FlexTextRows}.
+		 *
+		 * @param dataTypeIndex
+		 *        Index of {@link AbstractFlexDataManager#DATA_TYPE_DBNAME}.
+		 * @param clobIndex
+		 *        Index of {@link AbstractFlexDataManager#CLOB_DATA_DBNAME}.
+		 * @param limit
+		 *        See {@link MigrationUtil#flexTextLimit(PooledConnection, MOStructure)}.
+		 */
+		FlexTextRows(ResultSet impl, int dataTypeIndex, int clobIndex, int limit) {
+			_impl = impl;
+			_dataTypeIndex = dataTypeIndex;
+			_clobIndex = clobIndex;
+			_limit = limit;
+		}
+
+		@Override
+		protected ResultSet impl() {
+			return _impl;
+		}
+
+		@Override
+		public String getString(int index) throws SQLException {
+			if (index != TEXT_INDEX) {
+				return super.getString(index);
+			}
+			return super.getString(isLongText() ? _clobIndex : TEXT_INDEX);
+		}
+
+		@Override
+		public void updateString(int index, String value) throws SQLException {
+			if (index != TEXT_INDEX) {
+				super.updateString(index, value);
+				return;
+			}
+
+			boolean wasLong = isLongText();
+			// Without characters, there is nothing that requires another column.
+			boolean isLong = StringServices.isEmpty(value) ? wasLong : value.length() > _limit;
+			super.updateString(isLong ? _clobIndex : TEXT_INDEX, value);
+			if (isLong != wasLong) {
+				super.updateNull(wasLong ? _clobIndex : TEXT_INDEX);
+				super.updateByte(_dataTypeIndex,
+					isLong ? AbstractFlexDataManager.CLOB_TYPE : AbstractFlexDataManager.STRING_TYPE);
+			}
+		}
+
+		private boolean isLongText() throws SQLException {
+			return super.getByte(_dataTypeIndex) == AbstractFlexDataManager.CLOB_TYPE;
+		}
+
+	}
+
+}

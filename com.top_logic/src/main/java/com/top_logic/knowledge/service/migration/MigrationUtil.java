@@ -50,7 +50,13 @@ import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.equal.ConfigEquality;
+import com.top_logic.basic.db.model.DBColumn;
+import com.top_logic.basic.db.model.DBSchemaFactory;
+import com.top_logic.basic.db.model.DBTable;
+import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.schema.properties.DBProperties;
+import com.top_logic.basic.db.sql.SQLExpression;
+import com.top_logic.basic.db.sql.SQLFactory;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.shared.collection.CyclicDependencyException;
 import com.top_logic.basic.sql.ConnectionPool;
@@ -60,8 +66,11 @@ import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.tooling.ModuleLayout;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
 import com.top_logic.basic.xml.XMLPrettyPrinter;
+import com.top_logic.dob.meta.MOStructure;
+import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.dsa.DataAccessProxy;
 import com.top_logic.dsa.DatabaseAccessException;
+import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.migration.DumpReader;
 import com.top_logic.knowledge.service.migration.model.MigrationRef;
 import com.top_logic.knowledge.service.migration.model.VersionID;
@@ -1948,6 +1957,64 @@ public class MigrationUtil {
 		} catch (SQLException ex) {
 			log.error("Failed to analyze tables " + dbTableNames + ": " + ex.getMessage(), ex);
 		}
+	}
+
+	/**
+	 * The number of characters the regular text column of a table of dynamic attribute values has in
+	 * the database.
+	 *
+	 * <p>
+	 * The type of such a table is contributed by the application code. Therefore, the persistent
+	 * schema tells the size the column gets in a newly created table, not the size it has.
+	 * </p>
+	 *
+	 * @param connection
+	 *        The connection to read the size with.
+	 * @param flexType
+	 *        The type of the table with the layout of {@link AbstractFlexDataManager#FLEX_DATA}.
+	 *
+	 * @see AbstractFlexDataManager#VARCHAR_DATA
+	 */
+	public static long flexTextColumnSize(PooledConnection connection, MOStructure flexType) throws SQLException {
+		String tableName = flexType.getDBMapping().getDBName();
+		DBAttribute declared = flexType.getAttributeOrNull(AbstractFlexDataManager.VARCHAR_DATA).getDbMapping()[0];
+
+		DBTable table = DBSchemaUtils.extractTable(connection, DBSchemaFactory.createDBSchema(), tableName);
+		if (table == null) {
+			throw new SQLException("No table '" + tableName + "' in the database.");
+		}
+		for (DBColumn column : table.getColumns()) {
+			if (declared.getDBName().equalsIgnoreCase(column.getDBName())) {
+				return connection.getSQLDialect().analyzeStringSize(column.getSize(), declared.isBinary());
+			}
+		}
+		throw new SQLException("No column '" + declared.getDBName() + "' in table '" + tableName + "'.");
+	}
+
+	/**
+	 * The maximum number of characters of a text, with which a {@link MigrationProcessor} stores it
+	 * in the regular text column of a table of dynamic attribute values. A longer text is stored in
+	 * the column for long texts.
+	 *
+	 * <p>
+	 * The limit is that of the application,
+	 * {@link AbstractFlexDataManager#VARCHAR_DATA_ATTR_LEN}, unless the column in the database is
+	 * smaller because it is not yet migrated. The limit is valid for all texts written until the
+	 * column is changed, it needs to be requested only once per table.
+	 * </p>
+	 *
+	 * <p>
+	 * The length of a text is {@link String#length()}, in SQL
+	 * {@link SQLFactory#stringLength(SQLExpression)}.
+	 * </p>
+	 *
+	 * @param connection
+	 *        The connection to read the size of the column with.
+	 * @param flexType
+	 *        The type of the table with the layout of {@link AbstractFlexDataManager#FLEX_DATA}.
+	 */
+	public static int flexTextLimit(PooledConnection connection, MOStructure flexType) throws SQLException {
+		return (int) Math.min(flexTextColumnSize(connection, flexType), AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN);
 	}
 
 }

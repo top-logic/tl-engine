@@ -67,6 +67,15 @@ public class TestDB2Helper extends TestCase {
 	}
 
 	/**
+	 * The size of a non-binary string column is reported in bytes.
+	 */
+	public void testAnalyzeStringSize() {
+		assertEquals(254, _sql.analyzeStringSize(1016, false));
+		assertEquals(1333, _sql.analyzeStringSize(5332, false));
+		assertEquals(100, _sql.analyzeStringSize(100, true));
+	}
+
+	/**
 	 * Suite of tests to execute.
 	 */
 	public static Test suite() {

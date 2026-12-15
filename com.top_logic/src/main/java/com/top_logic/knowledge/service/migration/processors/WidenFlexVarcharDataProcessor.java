@@ -19,9 +19,6 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
-import com.top_logic.basic.db.model.DBColumn;
-import com.top_logic.basic.db.model.DBSchemaFactory;
-import com.top_logic.basic.db.model.DBTable;
 import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
@@ -139,10 +136,7 @@ public class WidenFlexVarcharDataProcessor extends AbstractConfiguredInstance<Wi
 	private static boolean widenColumn(Log log, PooledConnection connection, MOStructure type, String tableName)
 			throws SQLException {
 		DBAttribute declared = type.getAttributeOrNull(AbstractFlexDataManager.VARCHAR_DATA).getDbMapping()[0];
-		long currentSize = columnSize(connection, tableName, declared.getDBName());
-
-		// Note: DB2 reports the size in bytes, where the declared size is multiplied by 4. The column
-		// created for 254 characters has 1016 bytes there, which is also less than the declared size.
+		long currentSize = MigrationUtil.flexTextColumnSize(connection, type);
 		if (currentSize >= declared.getSQLSize()) {
 			log.info("Column '" + declared.getDBName() + "' of table '" + tableName + "' already has size "
 				+ currentSize + ".");
@@ -155,17 +149,6 @@ public class WidenFlexVarcharDataProcessor extends AbstractConfiguredInstance<Wi
 		log.info("Widened column '" + declared.getDBName() + "' of table '" + tableName + "' from size " + currentSize
 			+ " to " + declared.getSQLSize() + ".");
 		return true;
-	}
-
-	private static long columnSize(PooledConnection connection, String tableName, String columnName)
-			throws SQLException {
-		DBTable table = DBSchemaUtils.extractTable(connection, DBSchemaFactory.createDBSchema(), tableName);
-		for (DBColumn column : table.getColumns()) {
-			if (columnName.equalsIgnoreCase(column.getDBName())) {
-				return column.getSize();
-			}
-		}
-		throw new SQLException("No column '" + columnName + "' in table '" + tableName + "'.");
 	}
 
 	/**

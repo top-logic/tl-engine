@@ -34,6 +34,11 @@ public class DB2Helper extends DBHelper
 	private static final String SIZE_CHECK_UNIT = "CODEUNITS16";
 
 	/**
+	 * Number of bytes reserved for each character of a non-binary string column.
+	 */
+	private static final int BYTES_PER_CHARACTER = 4;
+
+	/**
 	 * Configuration options for {@link DB2Helper}.
 	 */
 	public interface Config extends DBHelper.Config {
@@ -233,8 +238,13 @@ public class DB2Helper extends DBHelper
 	private long varcharColumnSize(long size) {
 		/* Size in database is byte size not character size. If unicode char needs more than one
 		 * byte, the size is not enough. */
-		long actualSize = 4 * size;
+		long actualSize = BYTES_PER_CHARACTER * size;
 		return actualSize;
+	}
+
+	@Override
+	public long analyzeStringSize(long reportedSize, boolean binary) {
+		return binary ? reportedSize : reportedSize / BYTES_PER_CHARACTER;
 	}
 
 	@Override

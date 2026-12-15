@@ -2960,6 +2960,21 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	}
 
 	/**
+	 * The number of characters for which a column of type {@link DBType#STRING} was declared.
+	 * 
+	 * @param reportedSize
+	 *        The size of the column reported by the meta data, see
+	 *        {@link DatabaseMetaData#getColumns(String, String, String, String)}.
+	 * @param binary
+	 *        Whether the column was declared with a binary modifier.
+	 * @return The size that was given when creating the column with
+	 *         {@link #appendDBType(Appendable, DBType, String, long, int, boolean, boolean)}.
+	 */
+	public long analyzeStringSize(long reportedSize, boolean binary) {
+		return reportedSize;
+	}
+
+	/**
 	 * Whether the given connection is still alive.
 	 * 
 	 * @param connection

@@ -7,7 +7,6 @@ package com.top_logic.ai.chat.api;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -69,7 +68,7 @@ public class TestStreamedRunCost extends BasicTestCase {
 		BlockingQueue<Delivery> deliveries = new LinkedBlockingQueue<>();
 		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
 		ChatSSEHandler handler = new ChatSSEHandler(new TaskProgressTracker(), null, registry, "w1",
-			registry.getOrCreateQueue("w1"), "t1", Locale.ENGLISH) {
+			registry.getOrCreateQueue("w1"), "t1") {
 			@Override
 			void deliver(String patch) {
 				deliveries.add(new Delivery(Thread.currentThread().getName(), patch));

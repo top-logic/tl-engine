@@ -16,8 +16,8 @@
   content: "";
   position: absolute;
   inset-inline: 0;
-  inset-block-start: calc((100% - var(--tl-size-control-sm)) / 2);
-  block-size: var(--tl-size-control-sm);
+  inset-block-start: calc((100% - var(--tl-size-control)) / 2);
+  block-size: var(--tl-size-control);
   border-radius: var(--tl-radius-sm);
   background: var(--tl-surface-selected);
 }
@@ -34,8 +34,8 @@
   flex: none;
   box-sizing: border-box;
   inline-size: var(--tl-size-8);
-  block-size: calc(5 * var(--tl-size-control-sm));
-  padding-block: calc(2 * var(--tl-size-control-sm));
+  block-size: calc(5 * var(--tl-size-control));
+  padding-block: calc(2 * var(--tl-size-control));
   border-radius: var(--tl-radius-sm);
   overflow-x: hidden;
   overflow-y: auto;
@@ -55,7 +55,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  block-size: var(--tl-size-control-sm);
+  block-size: var(--tl-size-control);
   color: var(--tl-text-secondary);
   font-variant-numeric: tabular-nums;
   scroll-snap-align: center;

@@ -367,7 +367,7 @@ const Band: React.FC<{
         <div
           key={index}
           id={entryId(index)}
-          className={'tl-time-bands__entry ' + (index === current ? 'tl-type-body-strong' : 'tl-type-body')}
+          className={'tl-time-bands__entry ' + (index === current && chosen !== null ? 'tl-type-body-strong' : 'tl-type-body')}
           role="option"
           aria-selected={index === chosen}
           data-tl-state={index === current ? 'current' : undefined}

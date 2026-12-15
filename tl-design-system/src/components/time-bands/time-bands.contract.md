@@ -9,7 +9,7 @@ Eine Uhrzeit, ohne Tippen gewählt: je ein senkrecht rollendes Band für Stunde,
 |---|---|
 | `tl-time-bands` | die Wurzel, eine Zeile; `role="group"` mit Namen. `::before` ist der Streifen hinter der Mitte aller Bänder |
 | `tl-time-bands__band` | ein Band, fünf Einträge hoch, der Rollbalken verborgen: Stunde, Minute, Sekunde, bei der 12-Stunden-Uhr die Tageshälfte |
-| `tl-time-bands__entry` | ein Eintrag, `tl-type-body`, in der Mitte `tl-type-body-strong` |
+| `tl-time-bands__entry` | ein Eintrag, `tl-type-body`, in der Mitte einer gewählten Uhrzeit `tl-type-body-strong` |
 | `tl-time-bands__separator` | der Doppelpunkt, `aria-hidden`, `tl-type-body` |
 
 ## Zustände
@@ -41,7 +41,7 @@ bewegt die Bänder und meldet nichts. Bei `prefers-reduced-motion: reduce` sprin
 
 | Teil | Token |
 |---|---|
-| Eintrag | Höhe `--tl-size-control-sm`, Text `--tl-text-secondary`, in der Mitte und beim Zeigen `--tl-text-primary` |
+| Eintrag | Höhe `--tl-size-control`, Text `--tl-text-secondary`, in der Mitte und beim Zeigen `--tl-text-primary` |
 | Band | Breite `--tl-size-8`, Ecke `--tl-radius-sm` |
 | Streifen | `--tl-surface-selected`, Ecke `--tl-radius-sm`; ohne Uhrzeit Rahmen `--tl-border-width-sm` in `--tl-border-separator` |
 | Lücke | `--tl-space-2xs` |

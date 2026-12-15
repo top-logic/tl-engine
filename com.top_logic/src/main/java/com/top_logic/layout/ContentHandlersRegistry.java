@@ -32,6 +32,7 @@ import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.internal.SubsessionHandler;
 import com.top_logic.layout.internal.WindowId;
 import com.top_logic.layout.internal.WindowRegistry;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -53,6 +54,13 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 
 	/**
 	 * Request parameter to specify an alternative language.
+	 * 
+	 * <p>
+	 * The value is a language tag such as <code>de</code> or <code>en-US</code>, with a hyphen
+	 * before the country, see {@link Locale#toLanguageTag()}. It is matched against the supported
+	 * locales of the application with {@link Resources#findSupportedLocale(String)}. A value
+	 * matching none of them is ignored.
+	 * </p>
 	 */
 	public static final String LANG_PARAMETER = "lang";
 
@@ -181,7 +189,8 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 		}
 		final TLSessionContext session = TLContextManager.getSession();
 
-		Locale locale = locale(context.asRequest().getParameter(ContentHandlersRegistry.LANG_PARAMETER));
+		Locale locale =
+			Resources.findSupportedLocale(context.asRequest().getParameter(ContentHandlersRegistry.LANG_PARAMETER));
 		TimeZone zone =
 			zone(StringServices.nonEmpty(context.asRequest().getParameter(ContentHandlersRegistry.ZONE_PARAMETER)));
 
@@ -193,13 +202,6 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 			return null;
 		}
 		return TimeZone.getTimeZone(zone);
-	}
-
-	private Locale locale(String lang) {
-		if (StringServices.isEmpty(lang)) {
-			return null;
-		}
-		return new Locale(lang);
 	}
 
 	/**

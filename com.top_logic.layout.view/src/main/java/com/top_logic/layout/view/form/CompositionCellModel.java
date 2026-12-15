@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.Objects;
+
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 
@@ -82,6 +84,14 @@ public class CompositionCellModel extends AttributeFieldModel {
 	@Override
 	protected Object readValue() {
 		return _level.current(super.readValue());
+	}
+
+	/**
+	 * Objects shown as they are edited in their buffers are no stored value.
+	 */
+	@Override
+	protected boolean holdsStoredValue() {
+		return super.holdsStoredValue() && Objects.equals(super.readValue(), readValue());
 	}
 
 }

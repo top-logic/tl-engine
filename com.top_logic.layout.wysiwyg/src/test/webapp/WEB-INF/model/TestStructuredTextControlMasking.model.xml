@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestStructuredTextControlMasking">
+			<types>
+				<class name="Topic">
+					<annotations>
+						<table name="GenericObject"/>
+						<instance-presentation icon="css:fas fa-flask"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="reader"
+							type="tl.accounts:Person"
+						/>
+						<reference name="finder"
+							type="tl.accounts:Person"
+						/>
+						<reference name="navigator"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

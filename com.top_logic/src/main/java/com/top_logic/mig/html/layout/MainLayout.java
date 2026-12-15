@@ -1076,18 +1076,13 @@ public abstract class MainLayout extends Layout implements WindowScopeProvider {
 			throws IOException {
 		super.writeInOnPageHide(context, anOut, request);
 
+		getWindowManager().writeInOnPageHide(DefaultDisplayContext.getDisplayContext(request), anOut);
+
 		HTMLUtil.writeJavaScriptContent(anOut, "if (!" + SKIP_NOTIFY_UNLOAD_JS_VARIABLE + ") {");
 		HTMLUtil.writeJavaScriptContent(anOut, NotifyUnload.COMMAND_ID + "();");
 		HTMLUtil.writeJavaScriptContent(anOut, "}");
 	}
 
-    @Override
-	protected final void writeInOnUnload(String context, TagWriter anOut, HttpServletRequest request) throws IOException {
-    	super.writeInOnUnload(context, anOut, request);
-
-    	getWindowManager().writeInOnUnload(DefaultDisplayContext.getDisplayContext(request), anOut);
-    }
-    
     /**
      * At this time all child-components have been loaded, now set them up.
      */

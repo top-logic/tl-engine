@@ -123,6 +123,8 @@ public class SummarizingStrategy implements CompactionStrategy {
 		+ "7. Pending tasks and next steps\n\n"
 		+ "Be precise. Include type names, object identifiers, tool names, and specific values.\n"
 		+ "Do not include meta-commentary about the summarization process.\n"
+		+ "A text marked [truncated] was shortened for you only, the conversation had it in full:"
+		+ " do not report it as cut off. Where its missing part is still needed, name the tool to call again.\n"
 		+ "Write at most 1000 words. Shorten what is done rather than what is still to do.";
 
 	/**

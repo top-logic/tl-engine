@@ -2,8 +2,9 @@
 
 <!--
 	Creates tl.ai.execution:AgentSession#conversationPrompt, the system prompt every run of a
-	conversation sends. The attribute uses the generic storage, so no table changes. An existing
-	conversation has no value: its next run composes the prompt and stores it.
+	conversation sends, and places it before runCount, where the model declares it. The attribute uses
+	the generic storage, so no table changes. An existing conversation has no value: its next run
+	composes the prompt and stores it.
 	
 	A database whose automatic model upgrade already created the attribute keeps it: the processor
 	skips what already exists.
@@ -52,6 +53,9 @@
 				<visibility value="hidden"/>
 			</annotations>
 		</create-property>
+		<reorder-part name="tl.ai.execution:AgentSession#conversationPrompt"
+			before="runCount"
+		/>
 	</processors>
 	<migration>
 		<type-mapping class=""/>

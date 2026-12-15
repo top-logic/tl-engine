@@ -66,7 +66,9 @@ import io.modelcontextprotocol.spec.HttpHeaders;
  * account is opened around the rest of the chain. The session-based MCP server is built with
  * {@code immediateExecution(true)}, and the stateless transport resolves a request blocking on the
  * calling thread, so on both paths the protocol handlers run on this very thread while the
- * transport blocks it - which is what makes a filter the right place for this.</li>
+ * transport blocks it - which is what makes a filter the right place for this. The interaction
+ * belongs to the request, so a tool finds the absolute address of the application in
+ * {@link DiscoveryContext#current()}.</li>
  * <li>The account that opened an MCP session owns it ({@link McpSessionPrincipals}). Without that,
  * two accounts holding valid credentials could take turns on one {@code mcp-session-id}. A request of
  * the stateless protocol revision ({@link MCPTransportServlet#isStatelessRequest(HttpServletRequest)})
@@ -81,9 +83,9 @@ import io.modelcontextprotocol.spec.HttpHeaders;
  * {@code user-id} on a secret as "process this in system context", which is the engine's super-user
  * bypass; for this endpoint that is never right, so it is refused rather than honoured.</li>
  * <li>A request for a session another account opened.</li>
- * <li>A request whose thread already carries a TopLogic interaction. {@code inPersonContext} would
- * then put the account on the sub-session of that interaction for the request, so the request would
- * run in a session that belongs to somebody else. Nothing in the shipped deployment produces this - {@code MCPTransportServlet} is a plain
+ * <li>A request whose thread already carries a TopLogic interaction. The request needs an
+ * interaction of its own: in the one of somebody else it would run in a session that belongs to
+ * them. Nothing in the shipped deployment produces this - {@code MCPTransportServlet} is a plain
  * {@code HttpServlet} - and the check is here because the failure it prevents is an identity
  * confusion that no test would catch by accident.</li>
  * </ul>
@@ -193,7 +195,7 @@ public class McpAuthenticationFilter implements Filter {
 			throws IOException, ServletException {
 		McpCallerContext.<Void, IOException, ServletException> withCaller(caller.account(), caller.toolGroups(),
 			() -> TLContextManager.<Void, IOException, ServletException> inPersonContext(caller.account(),
-				() -> {
+				req.getServletContext(), req, resp, () -> {
 					chain.doFilter(req, resp);
 					return null;
 				}));

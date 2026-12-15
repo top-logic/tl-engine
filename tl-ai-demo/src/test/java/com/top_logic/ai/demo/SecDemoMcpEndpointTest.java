@@ -1496,6 +1496,7 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 				case "getServerName" -> "localhost";
 				case "getServerPort" -> Integer.valueOf(8080);
 				case "getContextPath" -> "/tl-ai-demo";
+				case "getServletContext" -> null;
 				case "toString" -> "MCP request";
 				default -> throw new UnsupportedOperationException(method.getName());
 			});

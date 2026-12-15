@@ -125,6 +125,48 @@ public class TLContextManager extends ThreadContextManager {
 	}
 
 	/**
+	 * Computes the given job in context of the given person, on behalf of the given HTTP request.
+	 *
+	 * <p>
+	 * For a servlet or filter that authenticates each request on its own, without a login session:
+	 * the job runs with the given {@link Person} and with
+	 * {@link ThreadContext#withSecurityChecks(boolean, ComputationEx2) security checks}, in a new
+	 * interaction that gives access to the request ({@link InteractionContext#asRequest()}), e.g.
+	 * to build the absolute address of the application. No {@link HttpSession} is looked up or
+	 * created. After the job, also if it fails, the interaction is removed and its session is
+	 * unbound.
+	 * </p>
+	 *
+	 * <p>
+	 * The call is refused within an interaction. An interaction belongs to one request for its whole
+	 * life: the job would run in a session of somebody else and would not see the given request. A
+	 * job within an interaction uses {@link #inPersonContext(Person, ComputationEx2)}, which keeps
+	 * the interaction with its request.
+	 * </p>
+	 *
+	 * @param p
+	 *        The person to run the job for, <code>null</code> for a context without a person, in
+	 *        which every access is denied.
+	 * @param servletContext
+	 *        The web application serving the request.
+	 * @param request
+	 *        The request the job is executed for.
+	 * @param response
+	 *        The response to the given request.
+	 * @param job
+	 *        Callback to execute.
+	 * @return The result of the given job.
+	 * @throws IllegalStateException
+	 *         If the current thread already has an interaction.
+	 */
+	public static <T, E1 extends Throwable, E2 extends Throwable> T inPersonContext(Person p,
+			ServletContext servletContext, HttpServletRequest request, HttpServletResponse response,
+			ComputationEx2<T, E1, E2> job) throws E1, E2 {
+		return getManager().<T, E1, E2> inRequestIdentity(servletContext, request, response,
+			subSession -> ((TLSubSessionContext) subSession).setPerson(p), true, job);
+	}
+
+	/**
 	 * Records the person, context id, locale, time zone and personal configuration of the given
 	 * sub-session.
 	 */

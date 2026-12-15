@@ -69,7 +69,7 @@ import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.citation.ArchivedPageView;
 import com.top_logic.ai.core.citation.PageArchive;
-import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.memory.ConversationMemory;
@@ -832,7 +832,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		// the send fails, so that no subject is left without its conversation.
 		boolean keep = false;
 		if (sessionId == null) {
-			TLObject subject = _binding.subject();
+			TLObject subject = newSubject();
 			ChatSubjectFactory factory = subject == null ? _binding.subjectFactory() : null;
 			// What refuses the first message without the chat is asked before the chat exists, so that
 			// a refused first message leaves nothing behind. A subject the factory would create does not
@@ -854,9 +854,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 					return status(STATUS_FORBIDDEN).setReason(Resources.getInstance().getString(ex.getErrorKey()));
 				}
 			}
-			// The first send is what brings a chat into being, titled after what was said, with the
-			// mode the user set on it before it existed, about what the page shows now.
-			created = ChatHistoryService.createSession(blankToDefault(stringArg(args, ARG_TITLE), DEFAULT_TITLE),
+			// The first send is what stores a chat, titled after what was said if it has no title yet,
+			// with the mode the user set on it before it was stored, about its own subject or else
+			// about what the page shows now.
+			created = ChatHistoryService.createSession(newTitle(args),
 				person, shown == null ? ApprovalMode.MANUAL : shown, subject);
 			if (created == null) {
 				if (factory != null) {
@@ -1744,7 +1745,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * </p>
 	 *
 	 * @param session
-	 *        The session; <code>null</code> for a new conversation.
+	 *        The session: a {@link TLObject#tTransient() transient} one for a new conversation,
+	 *        <code>null</code> for a new one in a control without a {@link #draft() draft}.
 	 * @param subject
 	 *        What the conversation is about: the subject of the session, for a new conversation the
 	 *        object it would be created about; <code>null</code> for none.
@@ -1764,8 +1766,41 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	/**
 	 * The object the given session is about, <code>null</code> for none.
 	 */
-	private static TLObject subjectOf(TLObject session) {
-		return session instanceof AgentSession agentSession ? agentSession.getSubject() : null;
+	protected static TLObject subjectOf(TLObject session) {
+		return session == null ? null
+			: (TLObject) session.tValue(TlAiExecutionFactory.getSubjectAgentSessionAttr());
+	}
+
+	/**
+	 * The new conversation the first message is sent into, a {@link TLObject#tTransient() transient}
+	 * {@code tl.ai.execution:AgentSession}; <code>null</code> when this control shows none.
+	 */
+	protected TLObject draft() {
+		return null;
+	}
+
+	/**
+	 * Whether this control is in a state to begin a new conversation, apart from what
+	 * {@link #isWritable(TLObject, TLObject)} says about it.
+	 */
+	protected boolean mayBegin() {
+		return true;
+	}
+
+	/**
+	 * What a conversation begun now is about: the subject of the {@link #draft() draft}, else what the
+	 * chat offers as its {@link ChatViewBinding#subject() subject}; <code>null</code> for nothing.
+	 */
+	private TLObject newSubject() {
+		TLObject ofDraft = subjectOf(draft());
+		return ofDraft == null ? _binding.subject() : ofDraft;
+	}
+
+	/** The title of a conversation begun now: the one of the {@link #draft() draft}, else the sent one. */
+	private String newTitle(Map<String, Object> args) {
+		TLObject draft = draft();
+		Object ofDraft = draft == null ? null : draft.tValue(TlAiExecutionFactory.getTitleAgentSessionAttr());
+		return blankToDefault((String) ofDraft, blankToDefault(stringArg(args, ARG_TITLE), DEFAULT_TITLE));
 	}
 
 	/**
@@ -1774,12 +1809,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 *
 	 * <p>
 	 * {@link #STATUS_FORBIDDEN} when the conversation may not be
-	 * {@link #isWritable(TLObject, TLObject) begun} here about the object the chat offers as its
-	 * subject ({@link ChatViewBinding#subject()}).
+	 * {@link #isWritable(TLObject, TLObject) begun} here about its {@link #newSubject() subject}, or
+	 * when this control shows no new conversation ({@link #mayBegin()}).
 	 * </p>
 	 */
 	private String newConversationRefusal() {
-		return isWritable(null, _binding.subject()) ? null : STATUS_FORBIDDEN;
+		return mayBegin() && isWritable(draft(), newSubject()) ? null : STATUS_FORBIDDEN;
 	}
 
 	/**

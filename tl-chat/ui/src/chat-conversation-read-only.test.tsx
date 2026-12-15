@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
-import { readOnlyConversation, STATE_READ_ONLY, TLChatConversation } from './chat-conversation'
+import { noConversation, readOnlyConversation, STATE_NONE_CHOSEN, STATE_READ_ONLY, TLChatConversation } from './chat-conversation'
 import { bundle } from './i18n'
 import { answerCommands, resetTLBridge, setTLState } from '../test/tl-react-bridge'
 import { eventually } from '../test/eventually'
@@ -83,6 +83,28 @@ describe('a read-only conversation', () => {
     expect(buttons()).toContain(LABELS.goodAnswer)
     expect(buttons()).toContain(LABELS.regenerate)
     expect(buttons()).toContain(LABELS.editAndSendAgain)
+  })
+})
+
+describe('a conversation element without a chosen chat', () => {
+  it('invites to choose one and offers no composer', async () => {
+    render({ selected: '', [STATE_NONE_CHOSEN]: true })
+
+    await eventually(() => expect(container!.textContent).toContain(LABELS.noneChosen))
+    expect(container!.querySelector('.composer')).toBeNull()
+  })
+
+  it('offers the composer for a new chat', async () => {
+    render({ selected: '', [STATE_NONE_CHOSEN]: false })
+
+    await eventually(() => expect(container!.querySelector('.composer')).not.toBeNull())
+    expect(container!.textContent).not.toContain(LABELS.noneChosen)
+  })
+
+  it('does not hide a chat the server has not heard of yet', () => {
+    expect(noConversation({ [STATE_NONE_CHOSEN]: true }, null)).toBe(true)
+    expect(noConversation({ [STATE_NONE_CHOSEN]: true }, 'created')).toBe(false)
+    expect(noConversation({}, null)).toBe(false)
   })
 })
 

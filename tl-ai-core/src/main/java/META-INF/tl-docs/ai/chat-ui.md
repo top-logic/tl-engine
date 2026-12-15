@@ -199,13 +199,13 @@ Who may write a conversation is decided by the model-based security: Read on the
 ```xml
 <chat-conversation input="chatSession" subject="project"
     writable="session -> subject -> $subject.get(`my.module:Project#closed`) != true
-        and ($session != null or $subject.get(`my.module:Project#owner`) == currentUser())"/>
+        and (!$session.transient() or $subject.get(`my.module:Project#owner`) == currentUser())"/>
 ```
 
 - **An existing conversation** gets its session and the session's subject. The account writes it where it has Write and the function answers `true`; otherwise the conversation is shown read-only - the transcript without the input line and without the actions that change it - and the server refuses such commands. Here: a conversation about a closed project.
-- **A new conversation** gets no session and the object it would be created about - what stands in the `subject` channel, nothing while a `subject-factory` would create it. The account may begin it where the function answers `true`; otherwise the empty chat shows no input line, and the server refuses its first message with a reason and the upload of a file, before a session or a run comes into being. Here: a closed project, a project of another account, and no project at all. The decision follows the `subject` channel.
+- **A new conversation** gets a transient session and the object it would be created about - the subject of that session, else what stands in the `subject` channel, nothing while a `subject-factory` would create it. The account may begin it where the function answers `true`; otherwise the empty chat shows no input line, and the server refuses its first message with a reason and the upload of a file, before a session or a run comes into being. Here: a closed project, a project of another account, and no project at all. The decision follows the `subject` channel.
 
-Without `writable`, Write alone decides an existing conversation, and everybody the page shows the chat may begin a new one. A function of one argument (`s -> ...`) is called with both and ignores the subject; for a new conversation its argument is empty.
+Without `writable`, Write alone decides an existing conversation, and everybody the page shows the chat may begin a new one. A function of one argument (`s -> ...`) is called with both and ignores the subject; for a new conversation its argument is a transient session.
 
 ### Attachments
 
@@ -256,13 +256,15 @@ One front end consumes that API: the React chat in `tl-chat/ui/` (TypeScript, Vi
 
 ```xml
 <channels>
-    <channel name="chatSession"/>
+    <channel name="chatSession" init="chatNew()"/>
 </channels>
 ...
 <chat-conversation input="chatSession"/>
 ```
 
-- **An empty channel** is a new conversation. Its first message creates the session, and the element writes the session to the channel. A chat list of the view has the same channel as its `selection`.
+- **A transient session** is a new conversation. `chatNew()` creates it, optionally about an object: `chatNew($project)`. The first message stores the session, and the element writes the stored one to the channel; until then nothing is in the database or in a chat list. When the first message is refused, the channel keeps the transient session and the composer keeps the text. `$session.transient()` tells a new conversation from a stored one.
+- **An empty channel** means that no conversation is chosen. The element says so and shows no input line. Initialize the channel with `chatNew()` where the user is to write at once, and write `chatNew()` to it for a command "New chat".
+- **A chat list** of the view has the same channel as its `selection`. The shipped pages put both into an [`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail): the list as `<selector>`, the conversation as `<detail>`. On a phone the link back from the conversation empties the channel and shows the list.
 - **An element that is built again** - the frame of a tile stack, a tab - shows what the channel holds at that time, not the conversation that the window showed last under the same `chat-id`.
 - **A command of a React view that calls `chatStart`** writes the result to the channel, with a `<write-channel>` in the `<with-result>` of its `<execute-script>` ([example](doc:ai/environment#turn-it-on)).
 - **A command of the classic user interface** has no channel of the view. There, the `ReactViewComponent` that embeds the view connects the two with the view binding `<follow-chat>`:

@@ -163,6 +163,22 @@ export function readOnlyConversation(state: Record<string, unknown>, sessionId: 
 }
 
 /**
+ * State entry of a `<chat-conversation/>` control: whether its channel holds no conversation at all,
+ * not even a new one. Must match `SessionSelection.NONE_CHOSEN`.
+ */
+export const STATE_NONE_CHOSEN = 'noneChosen'
+
+/**
+ * Whether the element shows no conversation, only the invitation to choose one.
+ *
+ * As for {@link readOnlyConversation}, the store must show no chat either: one it has just opened or
+ * created is shown while the server has not heard of it yet.
+ */
+export function noConversation(state: Record<string, unknown>, sessionId: string | null | undefined): boolean {
+  return state[STATE_NONE_CHOSEN] === true && !sessionId
+}
+
+/**
  * Whether the cards are shown right now: on a new chat, and nowhere else.
  *
  * Two conditions, and both are load-bearing. `sessionId` is what "new chat" means - nothing is
@@ -366,11 +382,12 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   const promptCards = useMemo(() => readPromptCards(state.prompts), [state.prompts])
   const onPickPrompt = useCallback((text: string) => actions.setDraft(text), [actions])
 
-  // Follow the selection channel. A non-empty value selects that session; clearing it (a transition
-  // to empty) means "new chat" - a deselect shows a fresh, empty conversation, and a chat still on
-  // its way is dropped. An empty channel that has always been empty changes nothing.
+  // Follow the selection channel. A non-empty value selects that session. An empty one is a chat that
+  // is not stored yet, or none at all (`noneChosen`): either way the store leaves the chat it shows
+  // for a fresh, empty conversation, and a chat still on its way is dropped. A value that has always
+  // been empty changes nothing.
   //
-  // Mounting on an empty channel means "new chat" as well, as long as the store holds a chat. The
+  // Mounting on an empty value means a fresh conversation as well, as long as the store holds a chat. The
   // store of a `chat-id` outlives its elements - a tab bar builds the active tab only, a `<switch>`
   // builds its current case - so an element built anew finds the chat the last one showed, which
   // may be the chat of another subject. Whether the store holds one is read when the effect runs,
@@ -609,6 +626,32 @@ export function TLChatConversation({ controlId }: TLCellProps) {
         <div className="signed-out">
           <h2>{labels.signInHeading}</h2>
           <p>{labels.signInBody}</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (noConversation(state, chat.sessionId)) {
+    return (
+      <div id={controlId} className={rootClassName(state, 'tl-chat-conversation')}>
+        <div className="stage is-empty">
+          <div className="thread-shell">
+            <div className="thread-bar">
+              <h1 />
+              {state[HEADER_COMMANDS] ? (
+                <div className="thread-bar-end">
+                  <TLChild control={state[HEADER_COMMANDS]} />
+                </div>
+              ) : null}
+            </div>
+            <div className="thread">
+              <div className="thread-column">
+                <div className="welcome" role="status">
+                  <p>{labels.noneChosen}</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     )

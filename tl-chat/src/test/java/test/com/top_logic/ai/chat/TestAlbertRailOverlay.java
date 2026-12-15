@@ -30,6 +30,7 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.element.AdaptiveDetailElement;
 import com.top_logic.layout.view.element.SideRailElement;
 import com.top_logic.layout.view.element.SideRailElement.SectionConfig;
 import com.top_logic.layout.view.element.SplitPanelElement;
@@ -48,7 +49,7 @@ import com.top_logic.model.search.expr.config.ExprFormat;
  */
 public class TestAlbertRailOverlay extends TestCase {
 
-	/** The id of the rail beside the conversation; the chat list stands in a rail of its own. */
+	/** The id of the rail beside the conversation. */
 	private static final String RAIL_ID = "rail";
 
 	/** The shipped page, read from the sources of this module. */
@@ -175,9 +176,11 @@ public class TestAlbertRailOverlay extends TestCase {
 		assertTrue("The page is one <chat>.", view.getContent() instanceof ChatScopeElement.Config);
 		List<UIElement.Config> content = ((ChatScopeElement.Config) view.getContent()).getChildren();
 		assertEquals("A <chat> holds one element.", 1, content.size());
-		assertTrue("The <chat> holds the split panel of list, conversation and rail.",
-			content.get(0) instanceof SplitPanelElement.Config);
-		for (PaneConfig pane : ((SplitPanelElement.Config) content.get(0)).getPanes()) {
+		assertTrue("The <chat> holds the list and the conversation as master and detail.",
+			content.get(0) instanceof AdaptiveDetailElement.Config);
+		List<UIElement.Config> detail = ((AdaptiveDetailElement.Config) content.get(0)).getDetail().getChildren();
+		assertEquals("The detail is one element.", 1, detail.size());
+		for (PaneConfig pane : ((SplitPanelElement.Config) detail.get(0)).getPanes()) {
 			for (UIElement.Config child : pane.getChildren()) {
 				if (child instanceof SideRailElement.Config rail && RAIL_ID.equals(rail.getId())) {
 					return rail;

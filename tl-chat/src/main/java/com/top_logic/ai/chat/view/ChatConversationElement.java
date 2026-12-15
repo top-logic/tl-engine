@@ -419,8 +419,18 @@ public class ChatConversationElement implements UIElement {
 
 		/**
 		 * Channel holding the open {@code AgentSession}. The conversation shows the chat the channel
-		 * holds, a fresh conversation while it is empty, and writes back the chat it creates or the
-		 * user opens.
+		 * holds and writes back the chat the first message stores or the user opens.
+		 *
+		 * <p>
+		 * A new chat is a transient {@code AgentSession}, as {@code chatNew()} creates it: the first
+		 * message stores it, and the channel then holds the stored chat. While the channel is empty,
+		 * no chat is chosen and there is no input line. To let the user write at once when the page
+		 * opens, initialize the channel with a new chat:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;channel name="chatSession" init="chatNew()"/&gt;
+		 * </pre>
 		 *
 		 * <p>
 		 * The channel is the only selection: to open a chat, write it onto the channel. A command that
@@ -572,20 +582,20 @@ public class ChatConversationElement implements UIElement {
 		 * Who may read or write an existing conversation is decided by the model-based security: Read
 		 * on the session shows it, Write lets the account send into it and change it. This function
 		 * narrows Write for reasons that are no question of rights, e.g. a conversation about an
-		 * object that has been archived. For a new conversation, which has no session yet, it decides
-		 * whether the account may begin one about the object in the {@link #getSubject() subject}
-		 * channel. Here, a conversation about a closed project is read-only, and only the owner of a
+		 * object that has been archived. For a new conversation, whose session is transient, it decides
+		 * whether the account may begin one about its subject, else about the object in the
+		 * {@link #getSubject() subject} channel. Here, a conversation about a closed project is read-only, and only the owner of a
 		 * project begins one about it:
 		 * </p>
 		 *
 		 * <pre>
 		 * &lt;chat-conversation input="chatSession" subject="project"
 		 *     writable="session -&gt; subject -&gt; $subject.get(`my.module:Project#closed`) != true
-		 *         and ($session != null or $subject.get(`my.module:Project#owner`) == currentUser())"/&gt;
+		 *         and (!$session.transient() or $subject.get(`my.module:Project#owner`) == currentUser())"/&gt;
 		 * </pre>
 		 *
 		 * <p>
-		 * The function gets the session, empty for a new conversation, and the subject: the
+		 * The function gets the session, a transient one for a new conversation, and the subject: the
 		 * {@code tl.ai.execution:AgentSession#subject} of an existing session, the object a new
 		 * conversation would be about - empty when there is none, also while a
 		 * {@link #getSubjectFactory() subject factory} would create it with the first message.
@@ -617,8 +627,8 @@ public class ChatConversationElement implements UIElement {
 			 * Whether the given conversation may be written here.
 			 *
 			 * @param session
-			 *        The open {@code tl.ai.execution:AgentSession}, <code>null</code> for a new
-			 *        conversation.
+			 *        The open {@code tl.ai.execution:AgentSession}, a
+			 *        {@link TLObject#tTransient() transient} one for a new conversation.
 			 * @param subject
 			 *        The object the conversation is about: the subject of the session, for a new
 			 *        conversation the object it would be created about; <code>null</code> for none.

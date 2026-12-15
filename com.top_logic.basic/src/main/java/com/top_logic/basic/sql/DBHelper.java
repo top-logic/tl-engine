@@ -2468,8 +2468,12 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
     /**
      * Ignore the given table name as reserved for System usage.
      * 
-     * This is a workaround for drivers not implementing {@link DatabaseMetaData#getTables(java.lang.String, java.lang.String, java.lang.String, java.lang.String[])} 
-     * correctly. (as of now MSSQL)
+     * <p>
+     * {@link DatabaseMetaData#getTables(java.lang.String, java.lang.String, java.lang.String, java.lang.String[])}
+     * also reports tables of the database system itself (e.g. system tables of MSSQL, the segments
+     * of index-organized tables in Oracle). Code enumerating the tables of a schema to process
+     * each of them (e.g. to copy, dump or drop them) must skip these tables.
+     * </p>
      */
     public boolean isSystemTable(String aTableName) {
         return false; 

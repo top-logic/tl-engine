@@ -24,6 +24,7 @@ import com.top_logic.element.boundsec.manager.coverage.FindingKind;
 import com.top_logic.element.boundsec.manager.coverage.I18NConstants;
 import com.top_logic.element.boundsec.manager.coverage.SecurityCoverageAnalysis;
 import com.top_logic.element.boundsec.manager.coverage.TypeCoverage;
+import com.top_logic.element.boundsec.manager.rule.NavigationRule;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.security.AccessParentFunction;
@@ -293,6 +294,25 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 		SecurityCoverageAnalysis analysis = SecurityCoverageAnalysis.newInstance(Set.of(EXCLUDED_MODULE));
 		assertTrue(analysis.isLiveGrant(coverage.type(), SimpleBoundCommandGroup.READ,
 			BoundedRole.getRoleByName(ROLE_ROOT_CREATOR)));
+		assertFalse("A role delivered nowhere stays undeliverable.",
+			analysis.isLiveGrant(coverage.type(), SimpleBoundCommandGroup.READ,
+				BoundedRole.getRoleByName(ROLE_GHOST)));
+	}
+
+	/**
+	 * A document inherits the roles of the folder owning it through the role parent rule of
+	 * {@code tl.folder}.
+	 */
+	public void testDocumentInheritsRolesOfOwningFolder() {
+		TypeCoverage coverage = coverage("tl.folder:Document");
+		assertFalse(coverage.toString(), coverage.hasFinding(FindingKind.NO_ROLE_SOURCE));
+		assertEquals(List.of("FolderForDocument"),
+			coverage.roleParentRules().stream().map(NavigationRule::getId).toList());
+
+		SecurityCoverageAnalysis analysis = SecurityCoverageAnalysis.newInstance(Set.of(EXCLUDED_MODULE));
+		assertTrue("A role the owning folder holds is held on its documents.",
+			analysis.isLiveGrant(coverage.type(), SimpleBoundCommandGroup.READ,
+				BoundedRole.getRoleByName(ROLE_ROOT_CREATOR)));
 		assertFalse("A role delivered nowhere stays undeliverable.",
 			analysis.isLiveGrant(coverage.type(), SimpleBoundCommandGroup.READ,
 				BoundedRole.getRoleByName(ROLE_GHOST)));

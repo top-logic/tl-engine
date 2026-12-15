@@ -50,8 +50,6 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.tool.boundsec.BoundHelper;
-import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.wrap.AbstractBoundWrapper;
 import com.top_logic.util.error.TopLogicException;
 
@@ -732,17 +730,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	public long getSize() {
 		return tGetDataLongValue(SIZE);
 	}
-
-    /**
-	 * The {@link WebFolder} which contains the document is a security parent in addition to the
-	 * configured ones.
-	 * 
-	 * @see com.top_logic.tool.boundsec.wrap.BoundWrapper#getSecurityParents()
-	 */
-    @Override
-	public Collection<? extends BoundObject> getSecurityParents() {
-		return BoundHelper.withSecurityParent(super.getSecurityParents(), WebFolder.getWebFolder(this));
-    }
 
 	/**
 	 * Returns the {@link DocumentVersion} corresponding to the content of this document.

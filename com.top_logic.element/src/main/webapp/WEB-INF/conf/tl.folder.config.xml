@@ -18,6 +18,25 @@
 				</declarations>
 			</instance>
 		</config>
+		<!-- A document inherits the roles of the folder owning it. -->
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<security-parents>
+					<rule
+						id="FolderForDocument"
+						inherit="true"
+						meta-element="tl.folder:Document"
+					>
+						<path>
+							<step
+								attribute="tl.folder:WebFolder#ownedContent"
+								inverse="true"
+							/>
+						</path>
+					</rule>
+				</security-parents>
+			</instance>
+		</config>
 		<!-- A folder is decided by the object holding it. -->
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance>

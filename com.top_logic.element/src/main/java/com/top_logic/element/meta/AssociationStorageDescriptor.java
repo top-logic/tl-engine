@@ -61,7 +61,9 @@ public interface AssociationStorageDescriptor {
 	 *
 	 * @param row
 	 *        Values of a {@link #getTable() table} row.
-	 * @return ID of the object for which a value is stored in the given row.
+	 * @return ID of the object for which a value is stored in the given row, or
+	 *         <code>null</code> when the given row stores no value of an attribute of this
+	 *         {@link AssociationStorageDescriptor}.
 	 */
 	ObjectKey getBaseObjectId(Map<String, Object> row);
 

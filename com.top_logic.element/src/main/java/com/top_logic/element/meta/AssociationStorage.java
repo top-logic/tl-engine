@@ -8,6 +8,7 @@ package com.top_logic.element.meta;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
@@ -29,6 +30,21 @@ public interface AssociationStorage extends ReferenceStorage, SeparateTableStora
 	 * {@link TLStructuredTypePart} or for many.
 	 */
 	boolean monomophicTable();
+
+	/**
+	 * Values of further columns of the {@link #getTable() table} that a link must have to store a
+	 * value of the attribute, indexed by the column name.
+	 *
+	 * <p>
+	 * A value may be <code>null</code> for a column without value. The result must not be
+	 * modified.
+	 * </p>
+	 *
+	 * @see com.top_logic.element.meta.kbbased.storage.LinkStorage.LinkStorageConfig#getFilter()
+	 */
+	default Map<String, ?> getLinkFilter() {
+		return Collections.emptyMap();
+	}
 
 	/**
 	 * The {@link AbstractAssociationQuery} describing the reference from the target of the reference to the

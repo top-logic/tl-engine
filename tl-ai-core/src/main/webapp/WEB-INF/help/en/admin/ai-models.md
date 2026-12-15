@@ -1,11 +1,11 @@
 ---
-description: The section AI models of the administration - the language models the configured providers serve, with limits, prices and capabilities from the model catalog.
+description: The view AI models in the section AI of the administration - the language models the configured providers serve, with limits, prices and capabilities from the model catalog.
 order: 60
 ---
 
 # AI models
 
-The section *AI models* of the [administration](doc:admin) lists the language models the
+The view *AI models* in the section *AI* of the [administration](doc:admin) lists the language models the
 configured LLM providers serve, together with what the application knows about each of them: how
 much text it reads and writes, what it costs and what it can do. It answers the question every
 budget meeting eventually asks: "and which model is the expensive one?"

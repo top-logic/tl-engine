@@ -14,6 +14,10 @@ import junit.framework.Test;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.col.Sink;
+import com.top_logic.basic.config.AbstractConfiguredInstance;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.element.config.annotation.TLStorage;
@@ -29,9 +33,16 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.model.TLClassProperty;
 import com.top_logic.model.TLModule;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.DynamicVisibility;
+import com.top_logic.model.annotate.ModeSelector;
+import com.top_logic.model.annotate.TLDynamicVisibility;
 import com.top_logic.model.annotate.TLValueListeners;
+import com.top_logic.model.form.OverlayLookup;
+import com.top_logic.model.form.definition.FormVisibility;
+import com.top_logic.model.util.Pointer;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.ModelService;
 
@@ -61,6 +72,12 @@ public class TestFallbackPlaceholder extends AbstractTicketFormTest {
 	/** Name of an attribute whose change sets the {@link #BRANCH} to {@link #OPEN}. */
 	private static final String COMPONENT = "component";
 
+	/** Name of an attribute without a field the mode of the {@link #BRANCH} may depend on. */
+	private static final String PRIORITY = "priority";
+
+	/** Name of the property {@link TLDynamicVisibility#getModeSelector()}. */
+	private static final String MODE_SELECTOR = "mode-selector";
+
 	/** The fallback of the {@link #BRANCH} for the status of the ticket. */
 	private static final String OPEN = "open";
 
@@ -88,17 +105,19 @@ public class TestFallbackPlaceholder extends AbstractTicketFormTest {
 		TLModelUtil.addProperty(_ticketType, DEFAULT_BRANCH, text).setAnnotation(JoinedValues.annotation(STATUS));
 		TLClassProperty branch = TLModelUtil.addProperty(_ticketType, BRANCH, text);
 		branch.setAnnotation(fallbackStorage(CUSTOM_BRANCH, DEFAULT_BRANCH));
+		branch.setAnnotation(modeByBranchVisibility());
 		// A part of a transient model does not initialize its storage, which the fallback storage
 		// needs to resolve the attributes it reads.
 		((StorageImplementation) branch.getStorageImplementation()).init(branch);
-		_ticketType.getPart(TITLE).setAnnotation(assignBranch(null));
-		TLModelUtil.addProperty(_ticketType, COMPONENT, text).setAnnotation(assignBranch(OPEN));
+		_ticketType.getPart(TITLE).setAnnotation(assign(BRANCH, null));
+		TLModelUtil.addProperty(_ticketType, COMPONENT, text).setAnnotation(assign(BRANCH, OPEN));
+		TLModelUtil.addProperty(_ticketType, PRIORITY, text);
 	}
 
-	private static TLValueListeners assignBranch(String value) {
+	private static TLValueListeners assign(String target, String value) {
 		TestFormValueListeners.AssignValue.Config assign =
 			TypedConfiguration.newConfigItem(TestFormValueListeners.AssignValue.Config.class);
-		assign.setTarget(BRANCH);
+		assign.setTarget(target);
 		assign.setValue(value);
 		TLValueListeners result = TypedConfiguration.newConfigItem(TLValueListeners.class);
 		result.getListeners().add(assign);
@@ -416,6 +435,118 @@ public class TestFallbackPlaceholder extends AbstractTicketFormTest {
 		assertEquals("closed", _ticket.tValueByName(STATUS));
 	}
 
+	/**
+	 * A value entered into a field whose dynamic mode reads the attribute makes the field dirty.
+	 */
+	public void testDynamicModeEnteredValueIsDirty() {
+		useDynamicMode(FormVisibility.EDITABLE);
+		_form.enterEditMode();
+
+		model(_branch).setValue("dev");
+
+		assertEquals("dev", shown(_branch));
+		assertTrue(_branch.isDirty());
+		assertNotNull(resetLabel(_branch));
+	}
+
+	/**
+	 * A value listener resetting an entered value equal to the fallback is shown by a field whose
+	 * dynamic mode reads the attribute.
+	 */
+	public void testDynamicModeListenerResetOfValueEqualToFallback() {
+		checkDynamicModeListenerReset(OPEN);
+	}
+
+	/**
+	 * A value listener resetting an entered value different from the fallback is shown by a field
+	 * whose dynamic mode reads the attribute.
+	 */
+	public void testDynamicModeListenerResetOfValueDifferentFromFallback() {
+		checkDynamicModeListenerReset("dev");
+	}
+
+	private void checkDynamicModeListenerReset(String entered) {
+		useDynamicMode(FormVisibility.EDITABLE);
+		_form.enterEditMode();
+		model(_branch).setValue(entered);
+		assertEquals(entered, shown(_branch));
+		assertNotNull(resetLabel(_branch));
+
+		model(_title).setValue("Logout fails");
+
+		assertNull("The field shows the reset explicit value.", shown(_branch));
+		assertEquals(OPEN, placeholder(_branch));
+		assertEquals(CSS_FALLBACK, _branch.getChromeControl().getCssClass());
+		assertNull("Without explicit value, there is nothing to reset.", resetLabel(_branch));
+		assertFalse("The field holds the stored value again.", _branch.isDirty());
+		TestFormValueListeners.CALLS.clear();
+	}
+
+	/**
+	 * A mode computed again with the same editability while the field has not yet taken the entered
+	 * value - a value listener of the storage attribute changes an attribute the mode depends on -
+	 * leaves value and default of the field alone: the entered value makes it dirty.
+	 */
+	public void testModeRecalculationWithSameEditabilityKeepsDirty() {
+		part(CUSTOM_BRANCH).setAnnotation(assign(PRIORITY, "high"));
+		useDynamicMode(FormVisibility.EDITABLE);
+		_form.enterEditMode();
+		List<Object> changes = recordValueChanges(_branch);
+		int computations = modeByBranch().getComputations();
+
+		model(_branch).setValue("dev");
+
+		assertTrue("The mode is computed again.", modeByBranch().getComputations() > computations);
+		assertEquals("dev", shown(_branch));
+		assertEquals(List.of("dev"), changes);
+		assertTrue(_branch.isDirty());
+
+		model(_branch).setValue(null);
+		assertFalse("The default is still the stored value.", _branch.isDirty());
+		TestFormValueListeners.CALLS.clear();
+	}
+
+	/**
+	 * The own input does not change the mode of the field, but the change of another attribute the
+	 * mode depends on does.
+	 */
+	public void testOwnInputDoesNotChangeMode() {
+		useDynamicMode(FormVisibility.READ_ONLY);
+		_form.enterEditMode();
+		assertTrue(model(_branch).isEditable());
+
+		model(_branch).setValue("dev");
+
+		assertTrue("The field is not locked by its own input.", model(_branch).isEditable());
+		assertEquals("dev", shown(_branch));
+		assertTrue(_branch.isDirty());
+
+		_form.getOverlay().tUpdate(part(PRIORITY), "high");
+
+		assertFalse("The mode follows the other attribute.", model(_branch).isEditable());
+	}
+
+	/**
+	 * Makes the mode of the {@link #BRANCH} dynamic, to be called before the form is edited.
+	 *
+	 * @param modeWithBranch
+	 *        The mode while the {@link #BRANCH} has an explicit value.
+	 */
+	private void useDynamicMode(FormVisibility modeWithBranch) {
+		modeByBranch().setModeWithBranch(modeWithBranch);
+	}
+
+	private ModeByBranch modeByBranch() {
+		return (ModeByBranch) DynamicVisibility.modeSelector(part(BRANCH));
+	}
+
+	private static TLDynamicVisibility modeByBranchVisibility() {
+		TLDynamicVisibility annotation = TypedConfiguration.newConfigItem(TLDynamicVisibility.class);
+		annotation.update(annotation.descriptor().getProperty(MODE_SELECTOR),
+			TypedConfiguration.newConfigItem(ModeByBranch.Config.class));
+		return annotation;
+	}
+
 	private TLStructuredTypePart part(String name) {
 		return _ticketType.getPart(name);
 	}
@@ -465,6 +596,68 @@ public class TestFallbackPlaceholder extends AbstractTicketFormTest {
 		TLStorage annotation = TypedConfiguration.newConfigItem(TLStorage.class);
 		annotation.setImplementation(storageConfig);
 		return annotation;
+	}
+
+	/**
+	 * {@link ModeSelector} making the {@link #BRANCH} editable while it has no explicit value,
+	 * depending on the {@link #CUSTOM_BRANCH} and the {@link #PRIORITY}.
+	 *
+	 * <p>
+	 * Until {@link #setModeWithBranch(FormVisibility)} is called, the static visibility applies.
+	 * </p>
+	 */
+	public static class ModeByBranch extends AbstractConfiguredInstance<ModeByBranch.Config<?>>
+			implements ModeSelector {
+
+		/**
+		 * Configuration options for {@link ModeByBranch}.
+		 */
+		public interface Config<I extends ModeByBranch> extends PolymorphicConfiguration<I> {
+			// No options.
+		}
+
+		private FormVisibility _modeWithBranch;
+
+		private int _computations;
+
+		/**
+		 * Creates a {@link ModeByBranch} from configuration.
+		 */
+		public ModeByBranch(InstantiationContext context, Config<?> config) {
+			super(context, config);
+		}
+
+		/**
+		 * Sets the mode while the {@link TestFallbackPlaceholder#BRANCH} has an explicit value.
+		 */
+		public void setModeWithBranch(FormVisibility value) {
+			_modeWithBranch = value;
+		}
+
+		/**
+		 * How often a mode was computed.
+		 */
+		public int getComputations() {
+			return _computations;
+		}
+
+		@Override
+		public FormVisibility getMode(TLObject object, TLStructuredTypePart attribute, boolean editMode) {
+			_computations++;
+			if (_modeWithBranch == null) {
+				return FormVisibility.DEFAULT;
+			}
+			return object.tValueByName(CUSTOM_BRANCH) == null ? FormVisibility.EDITABLE : _modeWithBranch;
+		}
+
+		@Override
+		public void traceDependencies(TLObject object, TLStructuredTypePart attribute, boolean editMode,
+				Sink<Pointer> trace, OverlayLookup overlays) {
+			if (_modeWithBranch != null) {
+				trace.add(Pointer.create(object, object.tType().getPart(CUSTOM_BRANCH)));
+				trace.add(Pointer.create(object, object.tType().getPart(PRIORITY)));
+			}
+		}
 	}
 
 	/**

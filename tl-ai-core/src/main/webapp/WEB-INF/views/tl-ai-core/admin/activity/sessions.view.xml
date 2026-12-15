@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The sessions with at least one run in the period, the one worked in last first, and the details of the
+	selected one: its data and settings, and all of its runs, whenever they started. Activating one of these
+	runs shows it in the view of the runs.
+	
+	A command of another view leads to an object here by showing this view with the channel "session". The object
+	is displayed even if the period does not contain it. The address bar carries it, so that a link opens it.
+	
+	A same-path overlay addresses the master-detail "main", the panels "list-panel" and "detail-panel", the
+	table "table", the tab bar "details" and the forms by their ids, and the commands by their names.
+-->
+<view>
+	<channels>
+		<channel name="period"/>
+		<channel name="session"
+			type="tl.ai.execution:AgentSession"
+		/>
+		<derived-channel name="sessionId"
+			expr="objectId($session)"
+			inputs="session"
+			reverse="$value.objectResolve(`tl.ai.execution:AgentSession`)"
+		/>
+	</channels>
+	<param-bindings>
+		<bind
+			channel="sessionId"
+			prefix="session"
+			route-param="session"
+		/>
+	</param-bindings>
+	<adaptive-detail id="main"
+		selection="session"
+	>
+		<home-label>
+			<en>Sessions</en>
+			<de>Sitzungen</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="50"
+		>
+			<panel id="list-panel">
+				<title>
+					<en>Sessions</en>
+					<de>Sitzungen</de>
+				</title>
+				<table id="table"
+					filter-bar="true"
+					fixed-columns="1"
+					inputs="period"
+					observed-types="tl.ai.execution:AgentSession, tl.ai.execution:AgentExecution, tl.ai.execution:InteractionRequest"
+					personalization-key="admin-ai-activity-sessions"
+					selection="session"
+					types="tl.ai.execution:AgentSession"
+				>
+					<columns>
+						<column
+							attribute="displayName"
+							width="190"
+						/>
+						<column
+							attribute="kind"
+							width="125"
+						/>
+						<column
+							attribute="owner"
+							width="130"
+						/>
+						<column
+							attribute="runCount"
+							width="90"
+						/>
+						<column
+							attribute="errorCount"
+							width="90"
+						/>
+						<column
+							attribute="pendingCount"
+							width="90"
+						/>
+						<column
+							attribute="tokenCount"
+							width="100"
+						/>
+						<column
+							attribute="costTotal"
+							width="120"
+						/>
+						<column
+							attribute="lastUpdated"
+							sort="DESC"
+							width="145"
+						/>
+						<column
+							attribute="title"
+							visible="false"
+							width="190"
+						/>
+						<column
+							attribute="subject"
+							visible="false"
+							width="160"
+						/>
+						<column
+							attribute="status"
+							visible="false"
+							width="110"
+						/>
+						<column
+							attribute="createdAt"
+							visible="false"
+							width="145"
+						/>
+						<column
+							attribute="approvalMode"
+							visible="false"
+							width="140"
+						/>
+						<column
+							attribute="lastEffort"
+							visible="false"
+							width="120"
+						/>
+						<column
+							attribute="approvedTools"
+							visible="false"
+							width="240"
+						/>
+						<column
+							attribute="loadedSkills"
+							visible="false"
+							width="240"
+						/>
+						<column
+							attribute="newsSeen"
+							visible="false"
+							width="180"
+						/>
+						<column
+							attribute="screenshots"
+							visible="false"
+							width="160"
+						/>
+					</columns>
+					<rows>aiActivitySessions($period)</rows>
+					<export download-name="#('Sessions'@en, 'Sitzungen'@de)"/>
+				</table>
+			</panel>
+		</selector>
+		<detail size="50">
+			<panel id="detail-panel">
+				<title>
+					<en>Session details</en>
+					<de>Sitzungsdetail</de>
+				</title>
+				<tab-bar id="details"
+					active-tab="session-data"
+				>
+					<tabs>
+						<tab id="session-data">
+							<label>
+								<en>Details</en>
+								<de>Details</de>
+							</label>
+							<access-control operation="Administration"/>
+							<form id="form"
+								input="session"
+								with-inset="true"
+								withEditMode="false"
+							>
+								<group>
+									<label>
+										<en>Session</en>
+										<de>Sitzung</de>
+									</label>
+									<field attribute="displayName"/>
+									<field attribute="kind"/>
+									<field attribute="owner"/>
+									<field attribute="createdAt"/>
+									<field attribute="lastUpdated"/>
+								</group>
+								<group>
+									<label>
+										<en>Settings</en>
+										<de>Einstellungen</de>
+									</label>
+									<field attribute="approvalMode"/>
+									<field attribute="lastEffort"/>
+									<field
+										attribute="approvedTools"
+										full-line="true"
+									/>
+									<field
+										attribute="loadedSkills"
+										full-line="true"
+									/>
+									<field
+										attribute="newsSeen"
+										full-line="true"
+									/>
+								</group>
+							</form>
+						</tab>
+						<tab id="session-runs">
+							<label>
+								<en>Runs</en>
+								<de>Läufe</de>
+							</label>
+							<access-control operation="Administration"/>
+							<table id="session-runs-table"
+								fixed-columns="1"
+								inputs="session"
+								observed-types="tl.ai.execution:AgentExecution"
+								personalization-key="admin-ai-activity-session-runs"
+								types="tl.ai.execution:AgentExecution"
+							>
+								<columns>
+									<column
+										attribute="displayName"
+										width="190"
+									/>
+									<column
+										attribute="status"
+										width="130"
+									/>
+									<column
+										attribute="model"
+										width="155"
+									/>
+									<column
+										attribute="startedAt"
+										sort="DESC"
+										width="145"
+									/>
+									<column
+										attribute="durationSeconds"
+										width="95"
+									/>
+									<column
+										attribute="tokenCount"
+										width="100"
+									/>
+									<column
+										attribute="displayCost"
+										width="90"
+									/>
+									<column
+										attribute="displayCurrency"
+										width="100"
+									/>
+									<column
+										attribute="agentName"
+										visible="false"
+										width="150"
+									/>
+									<column
+										attribute="session"
+										visible="false"
+										width="160"
+									/>
+									<column
+										attribute="provider"
+										visible="false"
+										width="130"
+									/>
+									<column
+										attribute="parentExecution"
+										visible="false"
+										width="190"
+									/>
+									<column
+										attribute="endedAt"
+										visible="false"
+										width="145"
+									/>
+									<column
+										attribute="stopReason"
+										visible="false"
+										width="150"
+									/>
+									<column
+										attribute="cancelRequested"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="inputTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="outputTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="thinkingTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="cacheReadTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="cacheWriteTokens"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="cost"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="childCount"
+										visible="false"
+										width="100"
+									/>
+									<column
+										attribute="pendingCount"
+										visible="false"
+										width="110"
+									/>
+									<column
+										attribute="runId"
+										visible="false"
+										width="260"
+									/>
+									<column
+										attribute="errorMessage"
+										visible="false"
+										width="320"
+									/>
+									<column
+										attribute="environment"
+										visible="false"
+										width="320"
+									/>
+								</columns>
+								<rows>if($session == null, [], $session.referers(`tl.ai.execution:AgentExecution#session`))</rows>
+								<export download-name="#('Runs of the session'@en, 'Läufe der Sitzung'@de)"/>
+								<on-activate class="com.top_logic.layout.view.command.GenericViewCommand"
+									image="css:bi bi-play-circle"
+								>
+									<label>
+										<en>Show run</en>
+										<de>Lauf anzeigen</de>
+									</label>
+									<show-view view="tl-ai-core/admin/activity/runs.view.xml">
+										<bind channel="run"/>
+									</show-view>
+								</on-activate>
+							</table>
+						</tab>
+					</tabs>
+				</tab-bar>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

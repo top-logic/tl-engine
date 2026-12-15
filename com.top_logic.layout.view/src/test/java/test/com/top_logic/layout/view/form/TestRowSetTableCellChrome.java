@@ -179,7 +179,7 @@ public class TestRowSetTableCellChrome extends AbstractModelAccessTest {
 			null, ColumnBinding.TYPE_DERIVED, 0, editing, null, null, false);
 		Column<Object, ?> column = setup.buildInPlaceColumn(r -> {
 			// Nothing to refresh.
-		}, NoTokenHandling.INSTANCE, new CellRejections(null));
+		}, NoTokenHandling.INSTANCE, null, new CellRejections(null));
 
 		CellContent cell = column.renderCell(row);
 		assertTrue("Not shown through a control: " + cell, cell instanceof CellContent.Raw);

@@ -16,6 +16,7 @@ import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
@@ -28,6 +29,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.RowSetOwner;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.layout.view.command.ViewCommitMessage;
 import com.top_logic.layout.view.form.FunctionFieldModel;
 import com.top_logic.layout.view.form.FunctionFieldModel.Rejection;
 import com.top_logic.layout.view.form.FunctionSelectFieldModel;
@@ -192,7 +194,7 @@ public class ValueCellEditing implements CellEditing {
 	 * <p>
 	 * The result is a {@link ValueCellEditing} as well, so that its cells are still edited in place
 	 * where the table edits in place, see
-	 * {@link ColumnSetup#buildInPlaceColumn(java.util.function.Consumer, LockHandler, CellRejections)}.
+	 * {@link ColumnSetup#buildInPlaceColumn(java.util.function.Consumer, LockHandler, WithCommitMessage, CellRejections)}.
 	 * </p>
 	 */
 	@Override
@@ -241,15 +243,19 @@ public class ValueCellEditing implements CellEditing {
 	 * @param lockHandler
 	 *        Locks the row object while a value is written. It holds no lock between two writes,
 	 *        so the cells of one table share it.
+	 * @param commitMessage
+	 *        The configuration of the message annotated to the change, filled with the label the row
+	 *        has before the change. {@code null} for the default message naming the row.
 	 * @param written
 	 *        Called after a value was written, when the field shows it, e.g. to update the other
 	 *        cells of the table; {@code null} for nothing.
 	 */
 	public FunctionFieldModel createInPlaceModel(ReactContext context, Object row, LockHandler lockHandler,
-			Runnable written) {
+			WithCommitMessage commitMessage, Runnable written) {
 		BiConsumer<Object, Object> update = _update;
 		FunctionFieldModel result =
-			newModel(row, (object, value) -> inTransaction(() -> update.accept(object, value)), options(row));
+			newModel(row, (object, value) -> inTransaction(ViewCommitMessage.forEdit(commitMessage, object),
+				() -> update.accept(object, value)), options(row));
 		result.setWriteGuard((object, write) -> lockedWrite(context, object, lockHandler, write));
 		result.setRejectionReason(ValueCellEditing::rejectionReason);
 		result.setAfterSetValue(written);
@@ -381,8 +387,8 @@ public class ValueCellEditing implements CellEditing {
 		return _value.apply(row);
 	}
 
-	private static void inTransaction(Runnable write) {
-		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+	private static void inTransaction(ResKey commitMessage, Runnable write) {
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(commitMessage)) {
 			write.run();
 			tx.commit();
 		}

@@ -15,13 +15,11 @@
 		<preview class="com.top_logic.model.search.tiles.ModelBasedTilePreview">
 			<description><![CDATA[
 					model -> {
-						running = all(`tl.ai.execution:AgentExecution`)
-							.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#RUNNING`);
-						first = $running.sort(comparator(e -> $e.get(`tl.ai.execution:AgentExecution#startedAt`))).firstElement();
-						oldest = ifElse(isEmpty($first), null, $first.get(`tl.ai.execution:AgentExecution#startedAt`));
+						figures = aiActivityCurrentFigures();
+						oldest = $figures['oldestRun'];
 						{{{
 							<div class="aiKpi">
-								<div class="aiKpiValue">{$running.size()}</div>
+								<div class="aiKpiValue">{$figures['running']}</div>
 								<div class="aiKpiNote">
 									{ isEmpty($oldest)
 										? #('nothing running'@en, 'nichts in Arbeit'@de)
@@ -40,10 +38,7 @@
 			titleKey="admin.ai.agentActivity.overview.running.title"
 		>
 			<modelBuilder class="com.top_logic.model.search.providers.ListModelByExpression">
-				<elements><![CDATA[
-					model -> all(`tl.ai.execution:AgentExecution`)
-						.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#RUNNING`)
-				]]></elements>
+				<elements>model -&gt; aiActivityRunningRuns()</elements>
 				<supportsElement>element -&gt; $element.instanceOf(`tl.ai.execution:AgentExecution`)</supportsElement>
 			</modelBuilder>
 			<table
@@ -84,12 +79,7 @@
 						columnLabel="admin.ai.agentActivity.overview.running.seconds"
 						columnType="tl.core:Long"
 					>
-						<accessor><![CDATA[
-							e -> {
-								started = $e.get(`tl.ai.execution:AgentExecution#startedAt`);
-								isEmpty($started) ? null : (now().toMillis() - $started.toMillis()) / 1000;
-							}
-						]]></accessor>
+						<accessor>run -&gt; $run.get(`tl.ai.execution:AgentExecution#durationSeconds`)</accessor>
 					</configurationProvider>
 				</configurationProviders>
 			</table>
@@ -100,7 +90,7 @@
 					target="selection(self())"
 				>
 					<confirmation class="com.top_logic.tool.boundsec.confirm.CustomConfirmation">
-						<confirmMessage key="admin.ai.agentActivity.executions.requestCancel.confirm"/>
+						<confirmMessage key="class.com.top_logic.ai.core.activity.I18NConstants.REQUEST_CANCEL_CONFIRM"/>
 					</confirmation>
 				</button>
 				<button id="refreshRunning"

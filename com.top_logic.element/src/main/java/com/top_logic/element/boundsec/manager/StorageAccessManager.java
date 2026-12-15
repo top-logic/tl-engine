@@ -668,14 +668,16 @@ public class StorageAccessManager extends ElementAccessManager {
 	}
 
 	@Override
-	protected void startUp() {
-		super.startUp();
+	void startStorage() {
+		super.startStorage();
 		securityStorage.startUp(this);
 		securityUpdateManager.startUp(this, securityStorage);
 	}
 
 	@Override
 	protected void shutDown() {
+		// A running load updates the storage.
+		stopRefresh();
 		securityUpdateManager.shutDown();
 		securityStorage.shutDown();
 		super.shutDown();

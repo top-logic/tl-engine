@@ -52,6 +52,8 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.button.CommandModel;
@@ -152,7 +154,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * selected, filtered, activated and dragged - whatever computes the rows.
 	 */
 	@TypeIcon("css:bi bi-table")
-	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition, RowAsConfig, LockHandlerOptions {
+	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition, RowAsConfig, LockHandlerOptions,
+			WithCommitMessage {
 
 	/** Access to the default methods of this interface for the configuration proxy. */
 	Lookup LOOKUP = MethodHandles.lookup();
@@ -344,6 +347,27 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 */
 		@Name(ROW_EDIT)
 		RowEditPolicy getRowEdit();
+
+		/**
+		 * The message to annotate to the change when an edited row is stored.
+		 *
+		 * <p>
+		 * If not set, the message names the stored row.
+		 * </p>
+		 *
+		 * <p>
+		 * A message may contain the placeholder '{0}' that is replaced with the label of the stored
+		 * row.
+		 * </p>
+		 *
+		 * <p>
+		 * The message applies to the values of a changed or new row the table saves on its own, and
+		 * to a value entered in a cell that is edited in place. The rows edited in a form are stored
+		 * together with the form under the message of the form.
+		 * </p>
+		 */
+		@Override
+		ResKey1 getCommitMessage();
 
 		/**
 		 * What removing a row means when the form is saved.
@@ -1156,6 +1180,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			control = RowSetTableControl.forTable(context, LockHandlerOptions.createLockHandler(_config), binding,
 				declarations, _config.getRowEdit());
 			control.getRowEdit().setDirtyChannel(context.getDirtyChannel());
+			control.getRowEdit().setCommitMessage(_config);
 		}
 		if (!types.isEmpty()) {
 			// Without configured types, the columns follow the type of the rows the binding creates.
@@ -1391,7 +1416,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		CellRejections rejections = new CellRejections(rowKey);
 		List<Column<Object, ?>> columns = new ArrayList<>(setups.size());
 		for (ColumnSetup setup : setups) {
-			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler, rejections)
+			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler, _config, rejections)
 				: setup.buildColumn());
 		}
 		columns.addAll(this.<Object> rowCommandColumns(context, activation, activate));

@@ -34,6 +34,7 @@ The browser component reaches the server only through the chat controls of its w
 
 3. **Push** (real-time frames, on the window's event stream): `ChatSSEHandler` receives `AgentEvent`s and emits structured frames: `connected`, `run_state`, `run_started`, `turn_started`, `text_delta`, `tool_started`, `tool_completed`, `approval_required`, `approval_resolved`, `interaction_resolved`, `message_complete`, `heartbeat`, etc.
    - **`run_started` carries the user's message** (`userText`, read from the turn by `ChatProcessor.streamForwarder`, empty for a woken lead). The window that sent it shows it already (`sentAwaitingRun` in `chat-store.ts`); every other window showing the chat - another tab, a reader, a run `ChatStart` began - shows it before the answer, which would otherwise read as more of the turn before.
+   - **`run_started` and `lead_woken` name their turn** (`turnId`, `Turn#id()`, the id the turn has in the transcript). `ChatProcessor.sendMessage` records the turn before the run starts, so a window that opens the chat in between has the turn from the transcript and gets its start afterwards. `chat-store.ts` recognizes the turn by this id (`showsTurn`, `userMessageId`, `wokenNoticeId`), shows its message once, and goes on from where the snapshot ends. Never compare the texts: a user may send the same words twice.
    - **Attach** is the technical React command `attachStream` (`ChatControl.CMD_ATTACH_STREAM`, argument `stream` = the token, answered with `attached`), which every chat control answers - `ChatConversationControl`, `ChatDockControl`, `ChatSectionControl` all extend `ChatControl`. The store sends it through the command function of whichever of its elements joined last (`useChat` hands the element's `useTLCommand()` to `ChatStore.subscribe`), so it travels the window's FIFO command channel like every other command, and its answer is what tells the window's stream that the first frames are due (`expectEvents`). The frames travel on the event stream the browser window already holds for the React layer (`/react-api/events`), as one `PatchEvent` per 50 ms flush to the listener id `tl-chat-stream:<token>`, which the browser subscribes with the bridge's `subscribe` before it asks (`chat-stream.ts`). The token is new for every attach, so the frames of a replaced handler reach nobody. The handler registers that id with the window's queue (`SSEUpdateQueue.registerListener`): the first frames are written inside the command's interaction, and an interaction drops a patch to an id that names no displayed control.
    - **Detach** is `detachStream` with the same token, sent when the last chat element of the conversation leaves a page that stays open, or when the store attaches again after a silence.
    - **Lifetime.** The stream belongs to the conversation of the window, not to the control it was attached through: `ChatViewBinding` keeps it and the set of the conversation's chat controls displayed in the window, and stops it when the last of them is detached or disposed - the server half of the store's "first element opens, last one closes". That is also what ends the stream of a page that is left (reloaded, closed): `command-channel.ts` sends no command once the page is leaving, while the window's unload detaches its controls and `windowClosed` disposes them. The handler further stops itself once its window is no longer displayed (`isWindowShown`). It lives, therefore, while its window shows the chat, and that is what "a window shows this chat" means for waking a lead and marking a result seen.
@@ -690,7 +691,7 @@ registerMenuItem('my-item', { id: 'my-item', label: '…', action: (composer) =>
 ```
 
 ```xml
-<chat-conversation menu-items="my-item"/>
+<chat-conversation input="chatSession" menu-items="my-item"/>
 ```
 
 | Registry (`registry.ts`) | Named by | What it adds |
@@ -733,7 +734,7 @@ While the agent works and has written nothing yet, the answer's place holds thre
 with one attribute:
 
 ```xml
-<chat-conversation working-indicator="/images/app-working.svg"/>
+<chat-conversation input="chatSession" working-indicator="/images/app-working.svg"/>
 ```
 
 It is a `ThemeImage`, named like every other icon of the chat, in one of three forms:
@@ -969,7 +970,7 @@ flags as render guards on the existing `Thread` and `Composer` props.
 
 | Channel | Direction | Value |
 |--|--|--|
-| `input` | two-way | The open `tl.ai.execution:AgentSession`, as the object. Empty means a fresh conversation, so "new chat" is the list clearing it. |
+| `input` | two-way, mandatory | The open `tl.ai.execution:AgentSession`, as the object. Empty means a fresh conversation, so "new chat" is the list clearing it. |
 | `subject` | in | The object a conversation *created here* is about, written onto it as `AgentSession#subject` - see below. |
 | `busy` | out | `Boolean`, `true` while the agent works. |
 | `agent` | two-way | The agent's **name** (`String`). |
@@ -1173,7 +1174,7 @@ Two existing engine actions, no new class. What to know about it:
   `quote` takes the token itself, as a map:
 
   ```xml
-  <chat-conversation quote="chatQuote"/>
+  <chat-conversation input="chatSession" quote="chatQuote"/>
   ```
 
   ```
@@ -1506,6 +1507,12 @@ writes its own session back (so a chat created on first send gets highlighted). 
 means a fresh, empty conversation, so "new chat" is just the list clearing the channel — a
 `<data-list create-action="clear-selection">`, no separate binding element. (This replaced the former
 `<chat-session-binding>`.)
+
+**The element follows only its channel.** The active session of the window's `TaskProgressTracker`
+is what runs, progress and stop are found by, not a second selection: an element that is built again
+shows what its channel holds. A command of a React view that calls `chatStart` writes the result to
+the channel itself (`<write-channel>`); for a command of the classic UI, `<follow-chat>` of
+`tl-chat-classic` does it. `TestChatFollowsItsChannel` pins it.
 
 **The channel is the selection; what the conversation writes back is a proposal** (#576). A host may
 bind the channel to something else on its page - one conversation per project, say - and

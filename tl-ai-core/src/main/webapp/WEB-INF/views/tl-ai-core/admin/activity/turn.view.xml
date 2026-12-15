@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	One turn of an agent run in a dialog: the question and the answer, what it consumed, and how it was
+	rated. Opened from the turns of a run (runs.view.xml) with the turn in the channel "turn".
+	
+	The form is addressed by a same-path overlay by its id "form".
+-->
+<view>
+	<channels>
+		<channel name="turn"
+			type="tl.ai.execution:Turn"
+		/>
+	</channels>
+	<window width="960px">
+		<title>
+			<en>Turn of the run</en>
+			<de>Turn des Laufs</de>
+		</title>
+		<form id="form"
+			input="turn"
+			with-inset="true"
+			withEditMode="false"
+		>
+			<group>
+				<label>
+					<en>Turn</en>
+					<de>Turn</de>
+				</label>
+				<field attribute="turnNumber"/>
+				<field attribute="startedAt"/>
+				<field attribute="model"/>
+				<field attribute="provider"/>
+			</group>
+			<group>
+				<label>
+					<en>Content</en>
+					<de>Inhalt</de>
+				</label>
+				<field
+					attribute="question"
+					full-line="true"
+				/>
+				<field
+					attribute="answer"
+					full-line="true"
+				/>
+			</group>
+			<group>
+				<label>
+					<en>Tokens</en>
+					<de>Token</de>
+				</label>
+				<field attribute="tokenCount"/>
+				<field attribute="inputTokens"/>
+				<field attribute="outputTokens"/>
+				<field attribute="thinkingTokens"/>
+				<field attribute="cacheReadTokens"/>
+				<field attribute="cacheWriteTokens"/>
+			</group>
+			<group>
+				<label>
+					<en>Rating</en>
+					<de>Bewertung</de>
+				</label>
+				<field attribute="rating"/>
+				<field attribute="ratedAt"/>
+				<field
+					attribute="ratingNote"
+					full-line="true"
+				/>
+			</group>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Close</en>
+						<de>Schließen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

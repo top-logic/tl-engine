@@ -23,6 +23,7 @@ import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.CollectionLabelProvider;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
@@ -435,22 +436,26 @@ public record ColumnSetup(
 	 *        whose values may follow the written one.
 	 * @param lockHandler
 	 *        Locks the object of a row while a value of its cell is written, see
-	 *        {@link ValueCellEditing#createInPlaceModel(ReactContext, Object, LockHandler, Runnable)}.
+	 *        {@link ValueCellEditing#createInPlaceModel(ReactContext, Object, LockHandler, WithCommitMessage, Runnable)}.
+	 * @param commitMessage
+	 *        The configuration of the message annotated to the change of a written value,
+	 *        {@code null} for the default message naming the row.
 	 * @param rejections
 	 *        Remembers the inputs rejected in the cells of the table, so that a cell built again
 	 *        still shows them.
 	 */
 	public Column<Object, ?> buildInPlaceColumn(Consumer<Object> written, LockHandler lockHandler,
-			CellRejections rejections) {
+			WithCommitMessage commitMessage, CellRejections rejections) {
 		Column<Object, ?> column = buildColumn();
 		if (!(editing instanceof ValueCellEditing valueEditing)) {
 			return column;
 		}
-		return inPlace(column, valueEditing, written, lockHandler, rejections);
+		return inPlace(column, valueEditing, written, lockHandler, commitMessage, rejections);
 	}
 
 	private <V> Column<Object, V> inPlace(Column<Object, V> column, ValueCellEditing editing,
-			Consumer<Object> written, LockHandler lockHandler, CellRejections rejections) {
+			Consumer<Object> written, LockHandler lockHandler, WithCommitMessage commitMessage,
+			CellRejections rejections) {
 		return new DelegatingColumn<>(column) {
 			@Override
 			public CellContent renderCell(Object row) {
@@ -459,7 +464,7 @@ public record ColumnSetup(
 				if (editing.canEdit(row)) {
 					factory = context -> {
 						FunctionFieldModel model =
-							editing.createInPlaceModel(context, row, lockHandler, null);
+							editing.createInPlaceModel(context, row, lockHandler, commitMessage, null);
 						// The cell may outlive the object its row is represented by.
 						model.setAfterSetValue(() -> written.accept(model.getObject()));
 						rejections.follow(name, row, model);

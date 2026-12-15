@@ -40,8 +40,9 @@ import com.top_logic.layout.View;
 import com.top_logic.layout.basic.AbstractControlBase;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.ControlCommand;
+import com.top_logic.layout.basic.PopupMenuModel;
 import com.top_logic.layout.basic.contextmenu.ContextMenuProvider;
-import com.top_logic.layout.basic.contextmenu.NoContextMenuProvider;
+import com.top_logic.layout.basic.contextmenu.ElementContextMenu;
 import com.top_logic.layout.basic.contextmenu.control.ContextMenuOpener;
 import com.top_logic.layout.basic.contextmenu.control.ContextMenuOwner;
 import com.top_logic.layout.basic.contextmenu.menu.Menu;
@@ -241,8 +242,6 @@ public class TreeControl extends AbstractControlBase implements TreeModelListene
 	private View titleBar;
 
 	Optional<DoubleClickAction<Control, Object>> _dblClickAction;
-
-	private ContextMenuProvider _contextMenuProvider = NoContextMenuProvider.INSTANCE;
 
 	/**
 	 * Create a {@link TreeControl} with active nodes.
@@ -625,14 +624,14 @@ public class TreeControl extends AbstractControlBase implements TreeModelListene
 	 * The {@link ContextMenuProvider} for displayed nodes in this tree.
 	 */
 	public ContextMenuProvider getContextMenuProvider() {
-		return _contextMenuProvider;
+		return getData().getContextMenu();
 	}
 
 	/**
 	 * @see #getContextMenuProvider()
 	 */
 	public void setContextMenuProvider(ContextMenuProvider contextMenuProvider) {
-		_contextMenuProvider = contextMenuProvider;
+		getData().setContextMenu(contextMenuProvider);
 		requestRepaint();
 	}
 
@@ -643,18 +642,17 @@ public class TreeControl extends AbstractControlBase implements TreeModelListene
 	 * @see ContextMenuProvider#hasContextMenu(Object)
 	 */
 	public boolean hasContextMenu(Object node) {
-		if (node == null) {
-			return false;
-		}
-		return _contextMenuProvider.hasContextMenu(node);
+		return getData().hasContextMenu(node);
 	}
 
 	@Override
 	public Menu createContextMenu(String contextInfo) {
-		Object directTarget = getNodeById(contextInfo);
-		Set<?> selection = getSelectionModel().getSelection();
-		Object extendedTarget = ContextMenuProvider.getContextMenuTarget(directTarget, selection);
-		return _contextMenuProvider.getContextMenu(directTarget, extendedTarget);
+		return getData().createContextMenu(getNodeById(contextInfo));
+	}
+
+	@Override
+	public PopupMenuModel createContextMenuModel(String contextInfo, Menu menu) {
+		return new ElementContextMenu(menu, getData(), getNodeById(contextInfo));
 	}
 
 	@Override

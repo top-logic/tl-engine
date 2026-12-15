@@ -47,7 +47,7 @@ import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
-import com.top_logic.layout.form.component.I18NConstants;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.layout.view.ViewMessages;
@@ -236,6 +236,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 */
 	private TLStructuredTypePart _editedAttribute;
 
+	/** See {@link #setCommitMessage(WithCommitMessage)}. */
+	private WithCommitMessage _commitMessage;
+
 	/**
 	 * Creates a new {@link FormControl}.
 	 *
@@ -399,6 +402,32 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	public void setEditedAttribute(TLStructuredTypePart attribute) {
 		_editedAttribute = attribute;
 		fireFormStateChanged();
+	}
+
+	/**
+	 * Sets the message annotated to the changes this form stores.
+	 *
+	 * <p>
+	 * The message is filled with the label the stored object has before the change. It applies to
+	 * the object of the form and to an object {@link #storeAlong(TLObjectOverlay) stored along}
+	 * with it. Within an outer transaction, the message of that transaction is used instead.
+	 * </p>
+	 *
+	 * @param commitMessage
+	 *        The configuration of the message, {@code null} for the default message naming the
+	 *        stored object.
+	 */
+	public void setCommitMessage(WithCommitMessage commitMessage) {
+		_commitMessage = commitMessage;
+	}
+
+	/**
+	 * The message annotated to the transaction storing changes of the given object.
+	 */
+	private ResKey commitMessage(TLObject stored) {
+		return _commitMessage == null
+			? WithCommitMessage.defaultCommitMessage(null, stored)
+			: _commitMessage.buildCommitMessage(null, stored);
 	}
 
 	/**
@@ -1347,8 +1376,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			} else {
 				// Without unsaved changes, the transaction changes nothing and needs no observer.
 				boolean unsaved = overlay.isDirty() || hasParticipantChanges();
-				Transaction tx = base.tKnowledgeBase().beginTransaction(
-					I18NConstants.UPDATED__MODEL.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
+				Transaction tx = base.tKnowledgeBase().beginTransaction(commitMessage(base));
 				try {
 					// Storing transfers the values, which is no change the listeners react to.
 					_valueListenerDispatch.suspended(() -> {
@@ -1472,8 +1500,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			buffer.apply();
 			return;
 		}
-		Transaction tx = base.tKnowledgeBase().beginTransaction(
-			I18NConstants.UPDATED__MODEL.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
+		Transaction tx = base.tKnowledgeBase().beginTransaction(commitMessage(base));
 		try {
 			bufferSave().store(buffer);
 			tx.afterCommit(changes -> buffer.reset());

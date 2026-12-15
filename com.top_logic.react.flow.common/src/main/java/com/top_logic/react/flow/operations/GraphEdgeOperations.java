@@ -265,7 +265,7 @@ public interface GraphEdgeOperations extends WidgetOperations, SVGClickHandler {
 				out.writeAttribute(Interactivity.POINTER_EVENTS_ATTR, Interactivity.POINTER_EVENTS_ALL);
 			}
 			{
-				decoration.draw(out);
+				out.write(decoration);
 			}
 			out.endGroup();
 		}

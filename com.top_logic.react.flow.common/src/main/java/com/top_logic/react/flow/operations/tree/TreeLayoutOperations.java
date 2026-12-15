@@ -5,8 +5,6 @@
  */
 package com.top_logic.react.flow.operations.tree;
 
-import java.util.List;
-
 import com.top_logic.react.flow.svg.RenderContext;
 import com.top_logic.react.flow.svg.SvgWriter;
 import com.top_logic.react.flow.data.DiagramDirection;
@@ -130,8 +128,8 @@ public interface TreeLayoutOperations extends FloatingLayoutOperations {
 		}
 
 		// Draw central bus structure for grid-mode parents (primary bus, bottom bridge, follow-up
-		// column buses). Per-connection drawing then only adds the horizontal stub from the
-		// relevant sub-column bus into the child's left edge.
+		// column buses). Per-connection drawing then adds the line from the parent to the primary
+		// bus and the stub from the relevant sub-column bus into the child.
 		for (TreeNode parent : info.getNodes()) {
 			GridInfo gi = info.getGridInfo(parent);
 			if (gi != null) {
@@ -145,113 +143,31 @@ public interface TreeLayoutOperations extends FloatingLayoutOperations {
 	}
 
 	/**
-	 * Dispatches to the kind-specific bus rendering for a sub-grid parent.
+	 * Draws the central bus structure for a sub-grid parent: the vertical buses and, for a
+	 * {@link GridInfo.Kind#COLUMN_WISE} sub-grid, the bottom bridge connecting them.
+	 *
+	 * @see TreeConnectionOperations#draw(SvgWriter)
 	 */
 	default void drawGridBuses(SvgWriter out, TreeNode parent, GridInfo gi) {
-		switch (gi.getKind()) {
-			case COLUMN_WISE:
-				drawGridBusesColumnWise(out, parent, gi);
-				break;
-			case ROW_WISE:
-				drawGridBusesRowWise(out, parent, gi);
-				break;
-		}
-	}
-
-	/**
-	 * Draws the central bus structure for a column-wise sub-grid parent: the parent → primary
-	 * bus segment, the primary bus down to the bottom bridge, the bottom bridge across all
-	 * sub-column buses, and each follow-up sub-column's vertical bus.
-	 */
-	default void drawGridBusesColumnWise(SvgWriter out, TreeNode parent, GridInfo gi) {
-		TreeOrientation orientation = treeInfo().getOrientation();
-		double parentRight = parent.getX() + parent.getAnchorX() + parent.getAnchorWidth();
-		double parentMidY = anchorMidY(parent);
-
+		TreeRenderInfo info = treeInfo();
+		TreeOrientation orientation = info.getOrientation();
 		double[] busX = gi.getBusX();
-		double bridgeY = gi.getBridgeY();
-		int colCount = gi.getColCount();
-		List<List<TreeNode>> cols = gi.getCols();
-
-		// Primary column: parent → primary bus, primary bus from top connection (or parentMidY)
-		// down to the bottom bridge.
-		List<TreeNode> primary = cols.get(0);
-		double primaryFirstMidY = anchorMidY(primary.get(0));
-		double primaryTopY = Math.min(parentMidY, primaryFirstMidY);
 
 		out.beginPath();
 		out.setStrokeWidth(self().getThickness());
 		out.setStroke(self().getStrokeStyle());
 		out.setFill("none");
 		out.beginData();
-		// Parent → primary bus.
-		orientation.moveTo(out, parentRight, parentMidY);
-		orientation.lineToX(out, busX[0]);
-		// Primary bus vertical down to bridge.
-		orientation.moveTo(out, busX[0], primaryTopY);
-		orientation.lineToY(out, bridgeY);
-		// Bottom bridge.
-		if (colCount > 1) {
-			orientation.moveTo(out, busX[0], bridgeY);
-			orientation.lineToX(out, busX[colCount - 1]);
+		for (int index = 0; index < busX.length; index++) {
+			orientation.moveTo(out, busX[index], info.getGridBusTop(parent, index));
+			orientation.lineToY(out, info.getGridBusBottom(parent, index));
 		}
-		// Follow-up column buses (from each column's first child connection up... drawn from
-		// bridge upwards via a single vertical segment).
-		for (int c = 1; c < colCount; c++) {
-			double firstMidY = anchorMidY(cols.get(c).get(0));
-			orientation.moveTo(out, busX[c], firstMidY);
-			orientation.lineToY(out, bridgeY);
+		if (gi.getKind() == GridInfo.Kind.COLUMN_WISE) {
+			orientation.moveTo(out, busX[0], gi.getBridgeY());
+			orientation.lineToX(out, busX[busX.length - 1]);
 		}
 		out.endData();
 		out.endPath();
-	}
-
-	/**
-	 * Draws the central bus structure for a row-wise sub-grid parent: parent → main bus segment,
-	 * a single vertical main bus that spans all direct children's anchor mid-Ys (plus the parent
-	 * mid-Y to ensure the parent stem touches the bus). The per-connection drawing
-	 * ({@code TreeConnection}) adds the entry stubs from the bus into each child.
-	 */
-	default void drawGridBusesRowWise(SvgWriter out, TreeNode parent, GridInfo gi) {
-		TreeOrientation orientation = treeInfo().getOrientation();
-		double parentRight = parent.getX() + parent.getAnchorX() + parent.getAnchorWidth();
-		double parentMidY = anchorMidY(parent);
-
-		double mainBusX = gi.getBusX()[0];
-
-		// Y range of the main bus: covers parent mid-Y and all direct children's anchor mid-Ys.
-		double busTop = parentMidY;
-		double busBot = parentMidY;
-		for (TreeNode child : parent.getChildren()) {
-			double midY = anchorMidY(child);
-			if (midY < busTop) {
-				busTop = midY;
-			}
-			if (midY > busBot) {
-				busBot = midY;
-			}
-		}
-
-		out.beginPath();
-		out.setStrokeWidth(self().getThickness());
-		out.setStroke(self().getStrokeStyle());
-		out.setFill("none");
-		out.beginData();
-		// Parent → main bus.
-		orientation.moveTo(out, parentRight, parentMidY);
-		orientation.lineToX(out, mainBusX);
-		// Main bus vertical.
-		orientation.moveTo(out, mainBusX, busTop);
-		orientation.lineToY(out, busBot);
-		out.endData();
-		out.endPath();
-	}
-
-	/**
-	 * Logical Y coordinate of the anchor's mid-point across the siblings in the global frame.
-	 */
-	default double anchorMidY(TreeNode node) {
-		return node.getY() + node.getAnchorY() + 0.5 * node.getAnchorHeight();
 	}
 
 	/**

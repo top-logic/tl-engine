@@ -426,11 +426,11 @@ message TreeConnection extends Widget {
 
 	/** The SVG <code>stroke</code> style. If not set, the default from the {@link TreeLayout} is used. */
 	@Nullable
-	string strokeStyle = "black";
+	string strokeStyle;
 	
 	/** The thickness of the drawn border. If not set, the default from the {@link TreeLayout} is used. */
 	@Nullable
-	double thickness = 1.0;
+	double thickness;
 	
 	/** Length of dashes for a dashed border. */
 	repeated double dashes;
@@ -1751,6 +1751,9 @@ message GanttLayout extends Layout {
 
 	/** The part of the chart dragged by the current pan gesture. */
 	transient GanttPanTarget panTarget;
+
+	/** Internal field to store the mouse wheel handler registration (client-side only). */
+	transient com.top_logic.react.flow.svg.event.Registration wheelHandler;
 
 	/**
 	 * The rows in display order with their geometry, as placed by the last layout pass.

@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -30,6 +31,10 @@ import com.top_logic.react.flow.data.Alignment;
 import com.top_logic.react.flow.data.Border;
 import com.top_logic.react.flow.data.Box;
 import com.top_logic.react.flow.data.ColumnAlign;
+import com.top_logic.react.flow.data.ConnectorSymbol;
+import com.top_logic.react.flow.data.DiagramDirection;
+import com.top_logic.react.flow.data.Empty;
+import com.top_logic.react.flow.operations.ConnectorSymbolRenderer;
 import com.top_logic.react.flow.operations.tree.TreeNode;
 import com.top_logic.react.flow.operations.tree.TreeRenderInfo;
 import com.top_logic.react.flow.data.Diagram;
@@ -1858,6 +1863,494 @@ public class TestTreeLayout extends TestCase {
 
 	private static boolean touches(double[] segment, double x) {
 		return Math.abs(segment[0] - x) < 0.01 || Math.abs(segment[2] - x) < 0.01;
+	}
+
+	/**
+	 * A simple tree drawn in each direction.
+	 */
+	public void testDirectionSimple() throws IOException {
+		assertDirections("simple", tree -> {
+			tree.add("R", null);
+			tree.add("A", "R");
+			tree.add("B", "R");
+			tree.add("C", "R");
+			tree.add("A1", "A");
+			tree.add("A2", "A");
+		});
+	}
+
+	/**
+	 * A compact tree with anchors that do not cover their nodes drawn in each direction.
+	 */
+	public void testDirectionCompact() throws IOException {
+		assertDirections("compact", tree -> {
+			tree._tree.setCompact(true);
+			tree.addPadded("R", null);
+			tree.addPadded("A", "R");
+			tree.addPadded("A1", "A");
+			tree.addPadded("A1a", "A1");
+			tree.addPadded("A2", "A");
+			tree.addPadded("B", "R");
+			tree.addPadded("C", "R");
+			tree.addPadded("C1", "C");
+		});
+	}
+
+	/**
+	 * A column-wise sub-grid drawn in each direction.
+	 */
+	public void testDirectionColumnWiseGrid() throws IOException {
+		assertDirections("grid-columnwise", tree -> {
+			tree._tree.setChildSplitThreshold(3).setBridgeGapY(20);
+			buildDirectionGrid(tree);
+		});
+	}
+
+	/**
+	 * A row-wise sub-grid drawn in each direction.
+	 */
+	public void testDirectionRowWiseGrid() throws IOException {
+		assertDirections("grid-rowwise", tree -> {
+			tree._tree.setChildSplitThreshold(2).setRowWise(true);
+			buildDirectionGrid(tree);
+		});
+	}
+
+	/**
+	 * A compact tree with a column offset drawn in each direction.
+	 */
+	public void testDirectionColumnOffset() throws IOException {
+		assertDirections("column-offset", tree -> {
+			tree._tree.setCompact(true).setSibblingGapY(OFFSET_SIBLING_GAP).setSubtreeGapY(OFFSET_SUBTREE_GAP);
+			tree.add("R", null);
+			tree.add("A", "R").setColumnOffset(1);
+			for (int i = 1; i <= 3; i++) {
+				tree.add("A" + i, "A");
+				tree.add("A" + i + "x", "A" + i);
+			}
+			tree.add("B", "R");
+			tree.add("B1", "B");
+			tree.add("B2", "B");
+			tree.add("C", "R");
+			tree.add("C1", "C");
+		});
+	}
+
+	/**
+	 * A tree whose columns are aligned at the anchors of their nodes drawn in each direction.
+	 */
+	public void testDirectionColumnAlignAnchor() throws IOException {
+		assertDirections("column-align-anchor", tree -> {
+			tree._tree.setColumnAlign(ColumnAlign.ANCHOR);
+			tree.addPadded("R", null);
+			tree.addPadded("A", "R");
+			tree.addPadded("B", "R");
+			tree.add("C", "R");
+			tree.addPadded("D", "R");
+			tree.addPadded("A1", "A");
+			tree.add("D1", "D");
+			tree.addPadded("D2", "D");
+		});
+	}
+
+	/**
+	 * Connections with decorations and symbols drawn in each direction.
+	 */
+	public void testDirectionDecorationsAndSymbols() throws IOException {
+		assertDirections("decorations", tree -> {
+			tree.add("R", null);
+			tree.add("A", "R").addDecoration(tree.decoration(50, 14)).addDecoration(tree.decoration(30, 10));
+			TreeConnection toB = tree.add("B", "R").addDecoration(tree.decoration(80, 20));
+			toB.getChild().setSymbol(ConnectorSymbol.FILLED_ARROW);
+			toB.getParent().setSymbol(ConnectorSymbol.DIAMOND);
+			TreeConnection toC = tree.add("C", "R");
+			toC.getChild().setSymbol(ConnectorSymbol.CLOSED_ARROW);
+			toC.getParent().setSymbol(ConnectorSymbol.FILLED_DIAMOND);
+			tree.add("B1", "B").addDecoration(tree.decoration(24, 30));
+			tree.add("B2", "B").getChild().setSymbol(ConnectorSymbol.ARROW);
+		});
+	}
+
+	/**
+	 * Nodes whose anchors cover only a part of the node drawn in each direction.
+	 */
+	public void testDirectionPartialAnchor() throws IOException {
+		assertDirections("partial-anchor", tree -> {
+			tree.addPadded("R", null);
+			tree.addPadded("A", "R");
+			tree.addPadded("B", "R");
+			tree.addPadded("A1", "A");
+			tree.addPadded("A2", "A");
+			tree.addPadded("B1", "B");
+		});
+	}
+
+	/**
+	 * Root with six children in a sub-grid, some of them with an anchor of their own and with
+	 * children.
+	 */
+	private static void buildDirectionGrid(DirectionTree tree) {
+		tree.add("Root", null);
+		for (int i = 1; i <= 6; i++) {
+			if (i % 2 == 0) {
+				tree.addPadded("G" + i, "Root");
+			} else {
+				tree.add("G" + i, "Root");
+			}
+		}
+		tree.add("G1a", "G1");
+		tree.addPadded("G1b", "G1");
+		tree.add("G2a", "G2");
+		tree.addPadded("G4a", "G4");
+	}
+
+	/**
+	 * Builds the same logical tree into a {@link DirectionTree}.
+	 */
+	private interface DirectionTreeBuilder {
+		void build(DirectionTree tree);
+	}
+
+	/**
+	 * Asserts for the tree created by the given builder:
+	 *
+	 * <ul>
+	 * <li>(a) In each direction, the position of each node and decoration is the position of the
+	 * layout from left to right of the same logical tree, mapped to the direction.</li>
+	 * <li>(b) No two nodes overlap, no line crosses a node except at the node's anchor.</li>
+	 * <li>(c) Each connection starts and ends on the anchor edge that points to the child or
+	 * parent, respectively.</li>
+	 * <li>(d) Without a direction and with {@link DiagramDirection#LTR} the drawing is the same.</li>
+	 * </ul>
+	 *
+	 * <p>
+	 * The expected positions are computed by a mapping of the test, independent of the layout's
+	 * implementation: the nodes of the tree in a direction are created from their logical sizes
+	 * (along and across the direction) by swapping width and height for {@link DiagramDirection#TOPDOWN}
+	 * and {@link DiagramDirection#BOTTOMUP} and mirroring the anchor along the direction for
+	 * {@link DiagramDirection#RTL} and {@link DiagramDirection#BOTTOMUP}.
+	 * </p>
+	 */
+	private void assertDirections(String name, DirectionTreeBuilder builder) throws IOException {
+		DirectionTree reference = DirectionTree.create(builder, DiagramDirection.LTR, null);
+		String referenceSvg =
+			writeToFile(diagram(reference._tree), "./target/TestTreeLayout-direction-" + name + "-unset.svg");
+
+		// (d)
+		DirectionTree ltr = DirectionTree.create(builder, DiagramDirection.LTR, DiagramDirection.LTR);
+		assertEquals("Layout with direction ltr differs from the layout without direction.", referenceSvg,
+			writeToFile(diagram(ltr._tree), "./target/TestTreeLayout-direction-" + name + "-ltr.svg"));
+
+		double width = reference._tree.getWidth();
+		double height = reference._tree.getHeight();
+		List<double[]> referencePositions = translations(referenceSvg);
+		List<Box> referenceItems = reference.drawnItems();
+		assertEquals(referenceItems.size(), referencePositions.size());
+
+		for (DiagramDirection direction : DiagramDirection.values()) {
+			String context = name + " " + direction.protocolName() + ": ";
+			DirectionTree tree = DirectionTree.create(builder, direction, direction);
+			String svg = writeToFile(diagram(tree._tree),
+				"./target/TestTreeLayout-direction-" + name + "-" + direction.protocolName() + ".svg");
+			boolean transposed = direction == DiagramDirection.TOPDOWN || direction == DiagramDirection.BOTTOMUP;
+
+			// (a) Size of the layout and positions of nodes and decorations.
+			assertEquals(context + "width", transposed ? height : width, tree._tree.getWidth(), 0.01);
+			assertEquals(context + "height", transposed ? width : height, tree._tree.getHeight(), 0.01);
+			List<double[]> positions = translations(svg);
+			assertEquals(context + "number of drawn items", referencePositions.size(), positions.size());
+			for (int n = 0; n < positions.size(); n++) {
+				double[] logical = referencePositions.get(n);
+				double logicalWidth = referenceItems.get(n).getWidth();
+				double[] expected = mapPosition(direction, logical[0], logical[1], logicalWidth, width);
+				assertEquals(context + "X of item " + n, expected[0], positions.get(n)[0], 0.01);
+				assertEquals(context + "Y of item " + n, expected[1], positions.get(n)[1], 0.01);
+			}
+
+			// (b) No overlapping nodes, no line through a node.
+			List<String> labels = new ArrayList<>(tree._boxes.keySet());
+			List<double[]> segments = lineSegments(svg);
+			for (int i = 0; i < labels.size(); i++) {
+				double[] bounds = tree.bounds(labels.get(i), positions.get(i));
+				for (int j = i + 1; j < labels.size(); j++) {
+					double[] other = tree.bounds(labels.get(j), positions.get(j));
+					boolean overlaps = bounds[0] < other[2] && other[0] < bounds[2]
+						&& bounds[1] < other[3] && other[1] < bounds[3];
+					assertFalse(context + "Nodes " + labels.get(i) + " and " + labels.get(j) + " overlap.", overlaps);
+				}
+				double[] anchor = tree.anchorBounds(labels.get(i), positions.get(i));
+				for (double[] segment : segments) {
+					if (!crosses(segment, bounds)) {
+						continue;
+					}
+					boolean atAnchor = !crosses(segment, anchor)
+						&& (onBoundary(segment[0], segment[1], anchor) || onBoundary(segment[2], segment[3], anchor));
+					assertTrue(context + "Segment " + Arrays.toString(segment) + " crosses node " + labels.get(i)
+						+ " " + Arrays.toString(bounds) + ".", atAnchor);
+				}
+			}
+
+			// (c) Connections start and end on the anchor edges pointing to each other.
+			double[] dir = physicalDirection(direction);
+			for (TreeConnection connection : tree._tree.getConnections()) {
+				TreeConnector child = connection.getChild();
+				TreeConnector parent = connection.getParent();
+				double[] childAnchor = tree.anchorBounds(tree.label(child.getAnchor()),
+					positions.get(labels.indexOf(tree.label(child.getAnchor()))));
+				double[] parentAnchor = tree.anchorBounds(tree.label(parent.getAnchor()),
+					positions.get(labels.indexOf(tree.label(parent.getAnchor()))));
+				double[] childPoint = edgePoint(childAnchor, dir, -1, child.getConnectPosition());
+				double[] parentPoint = edgePoint(parentAnchor, dir, 1, parent.getConnectPosition());
+
+				String connectionName = context + tree.label(parent.getAnchor()) + " -> " + tree.label(child.getAnchor());
+				assertEquals(connectionName + " child X", childPoint[0], child.getX(), 0.01);
+				assertEquals(connectionName + " child Y", childPoint[1], child.getY(), 0.01);
+				assertEquals(connectionName + " parent X", parentPoint[0], parent.getX(), 0.01);
+				assertEquals(connectionName + " parent Y", parentPoint[1], parent.getY(), 0.01);
+
+				double childInset = ConnectorSymbolRenderer.inset(child.getSymbol(), 0.5);
+				double parentInset = ConnectorSymbolRenderer.inset(parent.getSymbol(), 0.5);
+				assertLineEnd(connectionName + " child line end", segments, dir,
+					childPoint[0] - dir[0] * childInset, childPoint[1] - dir[1] * childInset);
+				assertLineEnd(connectionName + " parent line end", segments, dir,
+					parentPoint[0] + dir[0] * parentInset, parentPoint[1] + dir[1] * parentInset);
+			}
+		}
+	}
+
+	/**
+	 * Physical position of a box at the logical position {@code (x, y)} with the logical width
+	 * {@code w} in a layout of the logical width {@code layoutWidth}.
+	 */
+	private static double[] mapPosition(DiagramDirection direction, double x, double y, double w,
+			double layoutWidth) {
+		switch (direction) {
+			case LTR:
+				return new double[] { x, y };
+			case RTL:
+				return new double[] { layoutWidth - x - w, y };
+			case TOPDOWN:
+				return new double[] { y, x };
+			case BOTTOMUP:
+				return new double[] { y, layoutWidth - x - w };
+		}
+		throw new IllegalArgumentException(String.valueOf(direction));
+	}
+
+	/**
+	 * The physical unit vector from a parent towards its children.
+	 */
+	private static double[] physicalDirection(DiagramDirection direction) {
+		switch (direction) {
+			case LTR:
+				return new double[] { 1, 0 };
+			case RTL:
+				return new double[] { -1, 0 };
+			case TOPDOWN:
+				return new double[] { 0, 1 };
+			case BOTTOMUP:
+				return new double[] { 0, -1 };
+		}
+		throw new IllegalArgumentException(String.valueOf(direction));
+	}
+
+	/**
+	 * The point on the edge of the anchor {@code [left, top, right, bottom]} that points in
+	 * direction {@code side * dir}, at the relative position {@code position} along the edge.
+	 */
+	private static double[] edgePoint(double[] anchor, double[] dir, int side, double position) {
+		double sx = side * dir[0];
+		double sy = side * dir[1];
+		if (sx != 0) {
+			return new double[] { sx > 0 ? anchor[2] : anchor[0], anchor[1] + position * (anchor[3] - anchor[1]) };
+		}
+		return new double[] { anchor[0] + position * (anchor[2] - anchor[0]), sy > 0 ? anchor[3] : anchor[1] };
+	}
+
+	/**
+	 * Asserts that a line segment parallel to {@code dir} ends at {@code (x, y)}.
+	 */
+	private static void assertLineEnd(String message, List<double[]> segments, double[] dir, double x, double y) {
+		for (double[] segment : segments) {
+			boolean parallel = dir[0] != 0 ? segment[1] == segment[3] : segment[0] == segment[2];
+			if (!parallel || segment[0] == segment[2] && segment[1] == segment[3]) {
+				continue;
+			}
+			if (near(segment[0], segment[1], x, y) || near(segment[2], segment[3], x, y)) {
+				return;
+			}
+		}
+		fail(message + ": no line ends at (" + x + ", " + y + ").");
+	}
+
+	private static boolean near(double x1, double y1, double x2, double y2) {
+		return Math.abs(x1 - x2) < 0.01 && Math.abs(y1 - y2) < 0.01;
+	}
+
+	/**
+	 * Whether the point lies on the boundary of the box {@code [left, top, right, bottom]}.
+	 */
+	private static boolean onBoundary(double x, double y, double[] box) {
+		boolean inX = x >= box[0] - 0.01 && x <= box[2] + 0.01;
+		boolean inY = y >= box[1] - 0.01 && y <= box[3] + 0.01;
+		return inX && inY && (Math.abs(x - box[0]) < 0.01 || Math.abs(x - box[2]) < 0.01
+			|| Math.abs(y - box[1]) < 0.01 || Math.abs(y - box[3]) < 0.01);
+	}
+
+	/**
+	 * The translations of all groups of the SVG markup in document order, without the outer
+	 * padding of {@link #diagram(TreeLayout)}: the nodes in the order of the tree layout, then the
+	 * decorations in the order of the connections.
+	 */
+	private static List<double[]> translations(String svg) {
+		List<double[]> result = new ArrayList<>();
+		Matcher matcher = Pattern.compile("translate\\(([-0-9.E]+),([-0-9.E]+)\\)").matcher(svg);
+		boolean first = true;
+		while (matcher.find()) {
+			if (first) {
+				first = false;
+				continue;
+			}
+			result.add(new double[] { Double.parseDouble(matcher.group(1)), Double.parseDouble(matcher.group(2)) });
+		}
+		return result;
+	}
+
+	/**
+	 * A tree layout in a direction, built from nodes and decorations given by their logical sizes.
+	 */
+	private static final class DirectionTree {
+
+		/** Logical node sizes {@code [width, height]}, used in turn. */
+		private static final double[][] SIZES = { { 60, 24 }, { 36, 30 }, { 48, 18 }, { 80, 40 }, { 40, 26 } };
+
+		/** Logical paddings {@code [start, top, end, bottom]} around an anchor, used in turn. */
+		private static final double[][] PADDINGS =
+			{ { 4, 20, 30, 2 }, { 24, 6, 3, 14 }, { 0, 0, 40, 10 }, { 12, 30, 0, 0 } };
+
+		final DiagramDirection _physical;
+
+		final TreeLayout _tree = TreeLayout.create();
+
+		final Map<String, Box> _boxes = new LinkedHashMap<>();
+
+		final Map<String, Box> _anchors = new HashMap<>();
+
+		final List<Box> _decorations = new ArrayList<>();
+
+		private int _count;
+
+		private DirectionTree(DiagramDirection physical) {
+			_physical = physical;
+		}
+
+		/**
+		 * Builds the tree with nodes for the given physical direction and sets the layout's
+		 * direction.
+		 */
+		static DirectionTree create(DirectionTreeBuilder builder, DiagramDirection physical,
+				DiagramDirection direction) {
+			DirectionTree result = new DirectionTree(physical);
+			if (direction != null) {
+				result._tree.setDirection(direction);
+			}
+			builder.build(result);
+			return result;
+		}
+
+		boolean transposed() {
+			return _physical == DiagramDirection.TOPDOWN || _physical == DiagramDirection.BOTTOMUP;
+		}
+
+		boolean mirrored() {
+			return _physical == DiagramDirection.RTL || _physical == DiagramDirection.BOTTOMUP;
+		}
+
+		/** Adds a node that is its own anchor. */
+		TreeConnection add(String label, String parent) {
+			double[] size = SIZES[_count++ % SIZES.length];
+			Box box = empty(size[0], size[1]);
+			return enter(label, box, box, parent);
+		}
+
+		/** Adds a node whose anchor covers only a part of it. */
+		TreeConnection addPadded(String label, String parent) {
+			int index = _count++;
+			double[] size = SIZES[index % SIZES.length];
+			double[] padding = PADDINGS[index % PADDINGS.length];
+			double start = padding[0];
+			double top = padding[1];
+			double end = padding[2];
+			double bottom = padding[3];
+			Box anchor = empty(size[0], size[1]);
+			Padding box = Padding.create();
+			if (transposed()) {
+				box.setLeft(top).setRight(bottom);
+				box.setTop(mirrored() ? end : start).setBottom(mirrored() ? start : end);
+			} else {
+				box.setTop(top).setBottom(bottom);
+				box.setLeft(mirrored() ? end : start).setRight(mirrored() ? start : end);
+			}
+			box.setContent(anchor);
+			return enter(label, box, anchor, parent);
+		}
+
+		/** A decoration of the given logical size. */
+		EdgeDecoration decoration(double width, double height) {
+			Box content = empty(width, height);
+			_decorations.add(content);
+			return EdgeDecoration.create().setContent(content);
+		}
+
+		private Box empty(double width, double height) {
+			return transposed() ? Empty.create().setMinWidth(height).setMinHeight(width)
+				: Empty.create().setMinWidth(width).setMinHeight(height);
+		}
+
+		private TreeConnection enter(String label, Box box, Box anchor, String parent) {
+			_tree.addNode(box);
+			_boxes.put(label, box);
+			_anchors.put(label, anchor);
+			if (parent == null) {
+				return null;
+			}
+			TreeConnection connection = TreeConnection.create()
+				.setParent(TreeConnector.create().setAnchor(_anchors.get(parent)).setConnectPosition(0.5))
+				.setChild(TreeConnector.create().setAnchor(anchor).setConnectPosition(0.5));
+			_tree.addConnection(connection);
+			return connection;
+		}
+
+		/** The nodes and decorations in drawing order. */
+		List<Box> drawnItems() {
+			List<Box> result = new ArrayList<>(_boxes.values());
+			result.addAll(_decorations);
+			return result;
+		}
+
+		String label(Box anchor) {
+			for (Map.Entry<String, Box> entry : _anchors.entrySet()) {
+				if (entry.getValue() == anchor) {
+					return entry.getKey();
+				}
+			}
+			throw new IllegalArgumentException("No such anchor: " + anchor);
+		}
+
+		/** Bounds {@code [left, top, right, bottom]} of the node drawn at the given position. */
+		double[] bounds(String label, double[] position) {
+			Box box = _boxes.get(label);
+			return new double[] { position[0], position[1], position[0] + box.getWidth(),
+				position[1] + box.getHeight() };
+		}
+
+		/** Bounds {@code [left, top, right, bottom]} of the anchor of the node drawn at the given position. */
+		double[] anchorBounds(String label, double[] position) {
+			Box anchor = _anchors.get(label);
+			double left = position[0] + anchor.getX();
+			double top = position[1] + anchor.getY();
+			return new double[] { left, top, left + anchor.getWidth(), top + anchor.getHeight() };
+		}
 	}
 
 }

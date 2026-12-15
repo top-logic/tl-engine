@@ -1051,19 +1051,32 @@ public class FlowFactory extends TLScriptFunctions {
 	 * @param connections
 	 *        Connections between nodes.
 	 * @param gapX
-	 *        Gap between columns of tree nodes.
+	 *        Gap between the columns (levels) of tree nodes in the {@code direction} of the tree:
+	 *        horizontal for {@code ltr} and {@code rtl}, vertical for {@code topdown} and
+	 *        {@code bottomup}.
 	 * @param gapY
-	 *        Vertical gap between children (for both siblings and non-siblings).
+	 *        Gap between children across the {@code direction} of the tree (for both siblings
+	 *        and non-siblings): vertical for {@code ltr} and {@code rtl}, horizontal for
+	 *        {@code topdown} and {@code bottomup}.
 	 * @param sibblingGapY
-	 *        Vertical gap between children if they belong to the same parent.
+	 *        Gap between children across the {@code direction} of the tree if they belong to the
+	 *        same parent.
 	 * @param subtreeGapY
-	 *        Vertical gap between children if they belong to different subtrees.
+	 *        Gap between children across the {@code direction} of the tree if they belong to
+	 *        different subtrees.
 	 * @param stroke
 	 *        The stroke style for connections.
 	 * @param strokeWidth
 	 *        The stroke width used for connections.
 	 * @param direction
-	 *        The layout direction.
+	 *        The direction in which the tree grows from a parent to its children: {@code ltr}
+	 *        (from left to right, the default), {@code rtl} (from right to left), {@code topdown}
+	 *        (from top to bottom) or {@code bottomup} (from bottom to top). The children are placed
+	 *        in this direction from their parent, the siblings across it. The contents of the
+	 *        nodes and the labels of the connections are placed, never rotated or mirrored. All
+	 *        other options are formulated for the direction from left to right: {@code gapX} is
+	 *        the gap between the levels of the tree, {@code sibblingGapY} and {@code subtreeGapY}
+	 *        are the gaps across the direction, and a "column" is a level of the tree.
 	 * @param compact
 	 *        Whether subtrees move up into free space next to preceding subtrees. Without
 	 *        {@code compact}, the subtree of a child starts below the complete subtree of the
@@ -1074,14 +1087,15 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        move into can be enlarged by a {@code columnOffset} on the connection to a preceding
 	 *        sibling.
 	 * @param parentAlign
-	 *        Factor to determine the placement of the parent node relative to it's children. With a
-	 *        value of zero the center of the parent node is placed at the same Y coordinate as the
-	 *        first of it's children. With a value of 1.0, the parent is aligned to its last child.
+	 *        Factor to determine the placement of the parent node relative to it's children across
+	 *        the {@code direction} of the tree. With a value of zero the center of the parent node
+	 *        is placed at the same Y coordinate (X coordinate for {@code topdown} and
+	 *        {@code bottomup}) as the first of it's children. With a value of 1.0, the parent is aligned to its last child.
 	 *        A value in between, places the parent corresponding to the ratio between the first and
 	 *        the last child.
 	 * @param parentOffset
-	 *        Offset to add to the parent Y coordinate after the alignment operation based on parent
-	 *        ratio.
+	 *        Offset to add to the parent Y coordinate (X coordinate for {@code topdown} and
+	 *        {@code bottomup}) after the alignment operation based on parent ratio.
 	 * @param childSplitThreshold
 	 *        Threshold above which a parent's children are split into a 2D sub-grid instead of a
 	 *        single vertical column. The exact layout depends on {@code rowWise}: column-wise

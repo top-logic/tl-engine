@@ -5,10 +5,14 @@
  */
 package test.com.top_logic.model.search.providers;
 
+import java.util.List;
+
 import junit.framework.Test;
 
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
+import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.AttributeWithFallbackStorage;
@@ -17,9 +21,14 @@ import com.top_logic.element.meta.form.AttributeFormFactory;
 import com.top_logic.element.meta.form.FallbackFieldDisplay;
 import com.top_logic.element.meta.form.FieldModeObserver;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
+import com.top_logic.element.meta.form.tag.BooleanTagProvider;
 import com.top_logic.element.model.copy.CopyOperation;
+import com.top_logic.knowledge.service.I18NConstants;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.Control;
 import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.form.FormField;
+import com.top_logic.layout.form.control.IconSelectControl;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -34,9 +43,16 @@ import com.top_logic.model.util.TLModelUtil;
  * The fallback attribute is derived from the attribute {@code name}, the explicit value is stored
  * in the attribute {@code valueStorage}.
  * </p>
+ *
+ * <p>
+ * The boolean attributes use the datatypes of the engine: a boolean reads an empty value as
+ * {@code false}, a tristate does not.
+ * </p>
  */
 @SuppressWarnings("javadoc")
 public class TestFallbackFieldDisplay extends AbstractSearchExpressionTest {
+
+	private static final ResPrefix RES_PREFIX = ResPrefix.forTest("TestFallbackFieldDisplay");
 
 	private static final String TYPE = "TestFallbackFieldDisplay:Item";
 
@@ -46,6 +62,26 @@ public class TestFallbackFieldDisplay extends AbstractSearchExpressionTest {
 
 	private static final String VALUE_STORAGE = "valueStorage";
 
+	/** A boolean attribute storing its explicit value as tristate. */
+	private static final String FLAG = "flag";
+
+	private static final String FLAG_STORAGE = "flagStorage";
+
+	/** The fallback of {@link #FLAG} and {@link #FILLED_FLAG}. */
+	private static final String FLAG_FALLBACK = "flagFallback";
+
+	/** An attribute computed from {@link #FLAG}. */
+	private static final String FLAG_DEPENDENT = "flagDependent";
+
+	/** A boolean attribute storing its explicit value as boolean, which is never empty. */
+	private static final String FILLED_FLAG = "filledFlag";
+
+	private static final String FILLED_FLAG_STORAGE = "filledFlagStorage";
+
+	private static final String CSS_EXPLICIT = "tl-info";
+
+	private static final String CSS_FALLBACK = "tl-debug";
+
 	private AttributeFormContext _form;
 
 	private TLFormObject _item;
@@ -53,7 +89,7 @@ public class TestFallbackFieldDisplay extends AbstractSearchExpressionTest {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		_form = new AttributeFormContext(ResPrefix.forTest("TestFallbackFieldDisplay"));
+		_form = new AttributeFormContext(RES_PREFIX);
 		_item = _form.createObject(type(), null);
 	}
 
@@ -249,6 +285,135 @@ public class TestFallbackFieldDisplay extends AbstractSearchExpressionTest {
 
 		TLObject copy = transientCopy();
 		assertEmpty(copy.tValue(part(VALUE_STORAGE)));
+	}
+
+	/**
+	 * A boolean attribute with a tristate storage displays the inherited value, also when the value
+	 * it is computed from is entered in the form. An attribute computed from it sees the value in
+	 * force.
+	 */
+	public void testBooleanInheritsValue() {
+		FormField fallbackField = field(FLAG_FALLBACK);
+		FormField flagField = field(FLAG);
+		fallbackField.setValue(Boolean.TRUE);
+
+		assertNull(flagField.getValue());
+		assertEquals(Boolean.TRUE, flagField.getPlaceholder());
+		assertTrue(hasCssClass(flagField, CSS_FALLBACK));
+		assertEquals(Boolean.TRUE, _item.tValue(part(FLAG)));
+		assertEquals("The computed value sees the inherited value.", Boolean.TRUE,
+			_item.tValue(part(FLAG_DEPENDENT)));
+
+		flagField.setValue(Boolean.FALSE);
+		assertTrue(hasCssClass(flagField, CSS_EXPLICIT));
+		assertEquals(Boolean.FALSE, _item.tValue(part(FLAG)));
+		assertEquals(Boolean.FALSE, _item.tValue(part(FLAG_DEPENDENT)));
+
+		flagField.setValue(null);
+		assertEquals("The reset returns to the inherited value.", Boolean.TRUE, flagField.getPlaceholder());
+		assertEquals(Boolean.TRUE, _item.tValue(part(FLAG)));
+		assertEquals(Boolean.TRUE, _item.tValue(part(FLAG_DEPENDENT)));
+	}
+
+	/**
+	 * The input of a boolean attribute offers returning to the inherited value, if there is one and
+	 * the attribute is not mandatory.
+	 */
+	public void testBooleanResetable() {
+		assertTrue(isResetable(FLAG, false));
+		assertFalse("A mandatory attribute needs a value.",
+			isResetable(FLAG, true));
+		assertFalse("An attribute that is never empty cannot be reset.",
+			isResetable(FILLED_FLAG, false));
+		assertFalse("An attribute without fallback cannot be reset.",
+			isResetable(FLAG_FALLBACK, false));
+	}
+
+	/**
+	 * Saving and reloading a boolean attribute with a tristate storage keeps the inherited value, the
+	 * explicit value, and the reset to the inherited value.
+	 */
+	public void testBooleanStored() {
+		TLObject item = newObject(TYPE, "stored");
+		editFlag(item, FLAG_FALLBACK, Boolean.TRUE);
+		assertNull(item.tValue(part(FLAG_STORAGE)));
+		assertEquals(Boolean.TRUE, item.tValue(part(FLAG)));
+
+		editFlag(item, FLAG, Boolean.FALSE);
+		assertEquals(Boolean.FALSE, item.tValue(part(FLAG_STORAGE)));
+		assertEquals(Boolean.FALSE, item.tValue(part(FLAG)));
+
+		FormField reloaded = editField(new AttributeFormContext(RES_PREFIX), item, FLAG);
+		assertEquals(Boolean.FALSE, reloaded.getValue());
+		assertEquals(Boolean.TRUE, reloaded.getPlaceholder());
+
+		editFlag(item, FLAG, null);
+		assertNull(item.tValue(part(FLAG_STORAGE)));
+		assertEquals(Boolean.TRUE, item.tValue(part(FLAG)));
+
+		reloaded = editField(new AttributeFormContext(RES_PREFIX), item, FLAG);
+		assertNull(reloaded.getValue());
+		assertEquals(Boolean.TRUE, reloaded.getPlaceholder());
+	}
+
+	/**
+	 * A boolean attribute with a boolean storage has an explicit value in each stored object. Its
+	 * field shows no inherited value.
+	 */
+	public void testBooleanStorageNeverEmpty() {
+		FormField fallbackField = field(FLAG_FALLBACK);
+		FormField filledField = field(FILLED_FLAG);
+		fallbackField.setValue(Boolean.TRUE);
+		assertNull(filledField.getPlaceholder());
+		assertTrue(hasCssClass(filledField, CSS_EXPLICIT));
+		assertFalse(hasCssClass(filledField, CSS_FALLBACK));
+
+		TLObject item = newObject(TYPE, "filled");
+		editFlag(item, FLAG_FALLBACK, Boolean.TRUE);
+		assertEquals(Boolean.FALSE, item.tValue(part(FILLED_FLAG)));
+
+		FormField edited = editField(new AttributeFormContext(RES_PREFIX), item, FILLED_FLAG);
+		assertEquals(Boolean.FALSE, edited.getValue());
+		assertNull(edited.getPlaceholder());
+
+		editFlag(item, FILLED_FLAG, Boolean.TRUE);
+		assertEquals(Boolean.TRUE, item.tValue(part(FILLED_FLAG_STORAGE)));
+		assertEquals(Boolean.TRUE, item.tValue(part(FILLED_FLAG)));
+	}
+
+	/**
+	 * Stores the given value with a form editing the given attribute.
+	 */
+	private void editFlag(TLObject item, String attribute, Boolean value) {
+		AttributeFormContext form = new AttributeFormContext(RES_PREFIX);
+		editField(form, item, attribute).setValue(value);
+		form.getAttributeUpdateContainer().update();
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			form.store();
+			tx.commit();
+		}
+	}
+
+	private static FormField editField(AttributeFormContext form, TLObject item, String attribute) {
+		AttributeUpdate update = form.editObject(item).newEditUpdateCustom(part(attribute), false, false);
+		return (FormField) AttributeFormFactory.getInstance().toFormMember(update,
+			form.getAttributeUpdateContainer());
+	}
+
+	private boolean isResetable(String attribute, boolean mandatory) {
+		AttributeUpdate update = _form.editObject(newObject(TYPE, "resetable"))
+			.newEditUpdateCustom(part(attribute), false, mandatory);
+		FormField field = (FormField) AttributeFormFactory.getInstance().toFormMember(update,
+			_form.getAttributeUpdateContainer());
+		Control control = new BooleanTagProvider(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			TypedConfiguration.newConfigItem(BooleanTagProvider.Config.class))
+				.getControlProvider(update).createControl(field, null);
+		return control instanceof IconSelectControl icons && icons.isResetable();
+	}
+
+	private static boolean hasCssClass(FormField field, String cssClass) {
+		String classes = field.getCssClasses();
+		return classes != null && List.of(classes.split(" ")).contains(cssClass);
 	}
 
 	private TLObject transientCopy() {

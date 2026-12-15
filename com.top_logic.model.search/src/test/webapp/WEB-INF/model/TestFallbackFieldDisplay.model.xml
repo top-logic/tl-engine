@@ -35,6 +35,50 @@
 								</storage-algorithm>
 							</annotations>
 						</property>
+						<property name="flag"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="flagFallback"
+										storage-attribute="flagStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="flagStorage"
+							type="tl.core:Tristate"
+						/>
+						<property name="flagFallback"
+							type="tl.core:Boolean"
+						/>
+						<property name="flagDependent"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[x -> $x.get(`TestFallbackFieldDisplay:Item#flag`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="filledFlag"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="flagFallback"
+										storage-attribute="filledFlagStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="filledFlagStorage"
+							type="tl.core:Boolean"
+						/>
 					</attributes>
 				</class>
 			</types>

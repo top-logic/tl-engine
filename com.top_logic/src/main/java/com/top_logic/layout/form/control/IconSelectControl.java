@@ -53,7 +53,8 @@ import com.top_logic.util.css.CssUtil;
  * </p>
  * 
  * <p>
- * An inherited value is offered as tooltip and accessible description of the icon for no value.
+ * Each icon offers the tooltip of the field. The tooltip and the accessible description of the icon
+ * for no value also name the inherited value.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -281,9 +282,7 @@ public class IconSelectControl extends AbstractFormFieldControl implements Toolt
 		if (disabled) {
 			out.writeAttribute(DISABLED_ATTR, DISABLED_DISABLED_VALUE);
 		}
-		if (fieldValue == null) {
-			writeInheritedDescription(context, out);
-		}
+		writeTooltip(context, out, fieldValue == null);
 		icon.endEmptyTag(context, out);
 
 		out.endTag(SPAN);
@@ -307,6 +306,7 @@ public class IconSelectControl extends AbstractFormFieldControl implements Toolt
 		out.writeAttribute(DISABLED_ATTR, DISABLED_DISABLED_VALUE);
 
 		out.writeAttribute(ALT_ATTR, "");
+		writeTooltip(context, out, fieldValue == null);
 		icon.endEmptyTag(context, out);
 
 		out.endTag(SPAN);

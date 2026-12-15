@@ -66,16 +66,20 @@ public class TestDropDownControl extends TestControl {
 		_field.setPlaceholder(List.of(B));
 		assertTrue("Change is not displayed.", hasUpdates(_control));
 		assertEquals("Label b", displayed());
+		assertTrue(displaysPlaceholder());
 
 		_field.setAsSingleSelection(A);
 		assertTrue("Change is not displayed.", hasUpdates(_control));
 		assertEquals("Label a", displayed());
+		assertFalse(displaysPlaceholder());
 
 		_field.setAsSelection(List.of());
 		assertEquals("Label b", displayed());
+		assertTrue(displaysPlaceholder());
 
 		_field.setPlaceholder(List.of());
 		assertEquals(emptyLabel(), displayed());
+		assertFalse(displaysPlaceholder());
 	}
 
 	public void testInheritedValues() {
@@ -87,11 +91,13 @@ public class TestDropDownControl extends TestControl {
 		String inherited = displayed();
 		assertContains("Label a", inherited);
 		assertContains("Label b", inherited);
+		assertTrue(displaysPlaceholder());
 
 		// The own values are displayed separately.
 		_field.setAsSelection(List.of(A));
 		assertTrue("Change is not displayed.", hasUpdates(_control));
 		assertEquals(emptyLabel(), displayed());
+		assertFalse(displaysPlaceholder());
 
 		_field.setAsSelection(List.of());
 		assertEquals(inherited, displayed());
@@ -143,8 +149,22 @@ public class TestDropDownControl extends TestControl {
 
 	/** The text displayed while the list of options is closed. */
 	private String displayed() {
-		Element button = (Element) document().getElementsByTagName("button").item(0);
-		return button.getTextContent().trim();
+		return button().getTextContent().trim();
+	}
+
+	/** Whether the {@link #displayed()} text has the look of a placeholder. */
+	private boolean displaysPlaceholder() {
+		NodeList spans = button().getElementsByTagName("span");
+		for (int n = 0; n < spans.getLength(); n++) {
+			if (List.of(((Element) spans.item(n)).getAttribute("class").split(" ")).contains("ddwttPlaceholder")) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private Element button() {
+		return (Element) document().getElementsByTagName("button").item(0);
 	}
 
 	private String firstItemId() {

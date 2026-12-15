@@ -8,6 +8,8 @@ package test.com.top_logic.layout.form.template.model;
 import static com.top_logic.layout.form.template.model.Templates.*;
 
 import java.io.IOException;
+import java.io.StringWriter;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -23,6 +25,7 @@ import com.top_logic.html.template.HTMLTemplateFragment;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.ResPrefix;
+import com.top_logic.layout.basic.AbstractControlBase;
 import com.top_logic.layout.form.model.FormGroup;
 import com.top_logic.layout.form.template.DefaultFormFieldControlProvider;
 import com.top_logic.layout.form.template.model.Templates;
@@ -64,6 +67,32 @@ public class TestTemplates extends TestControl {
 	public void testLiterals() throws IOException {
 		assertRender("<div class=\"foo\"><span style=\"color: red;\">hello</span></div>",
 			div(css("foo"), span(style("color: red;"), text("hello"))));
+	}
+
+	/**
+	 * An update of the CSS classes of a member keeps the classes the template puts on the element of
+	 * the member.
+	 */
+	public void testCssUpdateKeepsTemplateClasses() throws IOException {
+		FormGroup group = new FormGroup("noname", ResPrefix.forTest("noresource"));
+		group.addCssClass("before");
+		AbstractControlBase control = (AbstractControlBase) new TemplateControlProvider(div(css("foo"), text("hello")),
+			DefaultFormFieldControlProvider.INSTANCE).createControl(group);
+		assertEquals(Set.of("is-control", "before", "foo"), classes(tryWritingControl(control)));
+
+		group.removeCssClass("before");
+		group.addCssClass("after");
+		StringWriter updates = new StringWriter();
+		revalidate(control, updates);
+		assertContains("CssClassUpdate", updates.toString());
+		assertEquals(Set.of("is-control", "after", "foo"), classes(updates.toString()));
+	}
+
+	/** The CSS classes in the last class attribute of the given output. */
+	private static Set<String> classes(String output) {
+		String start = "class=\"";
+		int index = output.lastIndexOf(start) + start.length();
+		return Set.of(output.substring(index, output.indexOf('"', index)).split(" "));
 	}
 
 	private void assertRender(String expected, HTMLTemplateFragment template) throws IOException {

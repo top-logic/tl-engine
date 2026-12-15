@@ -43,6 +43,7 @@ import com.top_logic.layout.form.tag.Icons;
 import com.top_logic.layout.provider.LabelResourceProvider;
 import com.top_logic.mig.html.HTMLUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.util.css.CssUtil;
 
 /**
  * Control for a dropdown view of a {@link FormField} model.
@@ -70,6 +71,13 @@ public class DropDownControl extends AbstractSelectControl {
 	public static final String DROPDOWN_CONTROL_CLASS = FormConstants.FORM_PACKAGE + ".DropDownControl";
 
 	private static final String CSS_CLASS_IMMUTABLE_ITEM = "ddwttImmutableItem";
+
+	private static final String CSS_CLASS_ITEM_LABEL = "ddwttItemLabel";
+
+	/**
+	 * CSS class of the label displaying the inherited value.
+	 */
+	private static final String CSS_CLASS_PLACEHOLDER = "ddwttPlaceholder";
 
 	private final boolean _preventClear;
 
@@ -230,22 +238,22 @@ public class DropDownControl extends AbstractSelectControl {
 		out.endBeginTag();
 		{
 			String label;
+			String inherited = SelectFieldUtils.getSelectionList(dropdown).isEmpty()
+				? SelectFieldUtils.getPlaceholderLabel(dropdown)
+				: null;
 			if (isMultiple()) {
-				String inherited = SelectFieldUtils.getSelectionList(dropdown).isEmpty()
-					? SelectFieldUtils.getPlaceholderLabel(dropdown)
-					: null;
 				label = inherited != null ? inherited : SelectFieldUtils.getEmptySelectionLabel(dropdown, false);
 			} else {
 				if (_selection.size() > 0) {
 					label = getItemLabel(dropdown, _selection.get(0));
 					renderItemIcon(context, out, dropdown, _selection.get(0), Flavor.DEFAULT);
 				} else {
-					String inherited = SelectFieldUtils.getPlaceholderLabel(dropdown);
 					label = inherited != null ? inherited : SelectFieldUtils.getEmptySelectionLabel(dropdown);
 				}
 			}
 			out.beginBeginTag(SPAN);
-			out.writeAttribute(CLASS_ATTR, "ddwttItemLabel");
+			CssUtil.writeCombinedCssClasses(out, CSS_CLASS_ITEM_LABEL,
+				inherited != null ? CSS_CLASS_PLACEHOLDER : null);
 			out.endBeginTag();
 			out.writeText(label);
 			out.endTag(SPAN);
@@ -377,7 +385,7 @@ public class DropDownControl extends AbstractSelectControl {
 	private void renderItemLabel(TagWriter out, FormField dropdown, Object item)
 			throws IOException {
 		out.beginBeginTag(SPAN);
-		out.writeAttribute(CLASS_ATTR, "ddwttItemLabel");
+		out.writeAttribute(CLASS_ATTR, CSS_CLASS_ITEM_LABEL);
 		out.endBeginTag();
 		{
 			out.writeText(getItemLabel(dropdown, item));

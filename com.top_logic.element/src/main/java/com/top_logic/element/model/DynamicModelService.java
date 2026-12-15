@@ -48,6 +48,8 @@ import com.top_logic.element.config.ExtendsConfig;
 import com.top_logic.element.config.ModelConfig;
 import com.top_logic.element.config.ModuleConfig;
 import com.top_logic.element.config.ObjectTypeConfig;
+import com.top_logic.element.meta.AttributeWithFallbackStorage;
+import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.element.model.diff.apply.ApplyModelPatch;
@@ -66,12 +68,14 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AnnotatedConfig;
 import com.top_logic.model.config.TLModuleAnnotation;
 import com.top_logic.model.config.TypeConfig;
 import com.top_logic.model.factory.TLFactory;
+import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.generated.TLObjectBase;
 import com.top_logic.model.impl.generated.TlModelFactory;
@@ -335,6 +339,7 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 
 			startModules(context);
 			logSystemColumnProperties(log(), getModel());
+			logAttributesWithoutInheritance(log(), getModel());
 			context.checkErrors();
 
 			tx.commit();
@@ -569,6 +574,38 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 				+ "'. Rename the attribute with a model migration and move its values with a data migration,"
 				+ " or bind the column on purpose with <primitive-storage storage-attribute=\"" + part.getName()
 				+ "\"/> (an add-annotations migration).");
+		}
+	}
+
+	/**
+	 * Reports a warning for each attribute of the given model with a fallback that never applies to a
+	 * stored object, because its storage attribute cannot be empty, see
+	 * {@link StorageWithFallback#canInherit()}.
+	 *
+	 * <p>
+	 * An attribute that overrides a reported attribute is not reported again.
+	 * </p>
+	 */
+	static void logAttributesWithoutInheritance(Protocol log, TLModel model) {
+		for (TLModule module : model.getModules()) {
+			for (TLType type : module.getTypes()) {
+				if (!(type instanceof TLStructuredType structuredType)) {
+					continue;
+				}
+				for (TLStructuredTypePart part : structuredType.getLocalParts()) {
+					TLStructuredTypePart storage = AttributeWithFallbackStorage.getStorageNeverEmpty(part);
+					if (storage == null || (part.isOverride()
+						&& AttributeWithFallbackStorage.getStorageNeverEmpty(part.getDefinition()) != null)) {
+						continue;
+					}
+					log.info("The fallback of attribute '" + TLModelUtil.qualifiedName(part)
+						+ "' does not apply to stored objects: its storage attribute '"
+						+ TLModelUtil.qualifiedName(storage) + "' of type '"
+						+ TLModelUtil.qualifiedName(storage.getType()) + "' cannot be empty."
+						+ " Use a storage attribute that can be empty, for a boolean attribute one of type '"
+						+ TypeSpec.TRISTATE_TYPE + "'.", Log.WARN);
+				}
+			}
 		}
 	}
 

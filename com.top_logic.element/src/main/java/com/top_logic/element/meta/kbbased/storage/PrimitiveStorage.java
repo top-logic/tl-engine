@@ -223,8 +223,14 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	 * The configuration of the storage that
 	 * {@link StorageImplementationFactory#createStorageImplementation(TLStructuredTypePart)} creates
 	 * for the given property that is not abstract.
+	 *
+	 * <p>
+	 * Reading the configuration does not create the storage. This serves the checks the engine makes
+	 * when it loads a model. An application must not use it.
+	 * </p>
 	 */
-	private static PolymorphicConfiguration<?> storageConfig(TLStructuredTypePart property) {
+	@FrameworkInternal
+	public static PolymorphicConfiguration<?> storageConfig(TLStructuredTypePart property) {
 		TLStorage storage = property.getAnnotation(TLStorage.class);
 		if (storage != null) {
 			return storage.getImplementation();
@@ -298,6 +304,15 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	 */
 	private StorageMapping<?> getStorageMapping() {
 		return _storageMapping;
+	}
+
+	@Override
+	public boolean canHoldNoValue(TLStructuredTypePart attribute) {
+		StorageMapping<?> mapping = getStorageMapping();
+		if (mapping == null || attribute.isMultiple()) {
+			return super.canHoldNoValue(attribute);
+		}
+		return mapping.canHoldNoValue();
 	}
 
 	@Override

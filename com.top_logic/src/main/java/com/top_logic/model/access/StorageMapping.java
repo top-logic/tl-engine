@@ -5,6 +5,8 @@
  */
 package com.top_logic.model.access;
 
+import com.top_logic.basic.util.Utils;
+
 
 /**
  * Conversion back and forth from storage values to business objects.
@@ -56,6 +58,18 @@ public interface StorageMapping<T> {
 	default Object normalizeValue(Object value) {
 		Object storage = getStorageObject(value);
 		return getBusinessObject(storage);
+	}
+
+	/**
+	 * Whether a value stored with this {@link StorageMapping} can be empty.
+	 *
+	 * <p>
+	 * A mapping that reads an empty value back as some other value (e.g. <code>false</code> for a
+	 * boolean) cannot represent "no value".
+	 * </p>
+	 */
+	default boolean canHoldNoValue() {
+		return Utils.isEmpty(normalizeValue(null));
 	}
 
 }

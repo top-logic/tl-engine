@@ -28,8 +28,8 @@ import com.top_logic.util.Utils;
  * Server-side {@link Control} implementation for checkbox fields.
  * 
  * <p>
- * An inherited value is offered as tooltip and accessible description of the box while the field
- * has no value of its own.
+ * The box offers the tooltip of the field. While the field has no value of its own, the tooltip and
+ * the accessible description of the box also name the inherited value.
  * </p>
  * 
  * @see CheckboxInputTag for the mechanism of creating controls of this type on
@@ -131,9 +131,7 @@ public class CheckboxControl extends AbstractFormFieldControl implements Tooltip
 		if (value != null && value) {
 			out.writeAttribute(CHECKED_ATTR, CHECKED_CHECKED_VALUE);
 		}
-		if (value == null) {
-			writeInheritedDescription(context, out);
-		}
+		writeTooltip(context, out, value == null);
 		
 		// Visual attributes.
 		out.endEmptyTag();

@@ -5,10 +5,12 @@
  */
 package com.top_logic.element.meta;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Container;
@@ -22,19 +24,24 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.func.Function4;
+import com.top_logic.basic.type.PrimitiveTypeUtil;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.EditModel;
 import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.PartModel;
+import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLPrimitive;
+import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
+import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.util.TLModelUtil;
@@ -83,8 +90,14 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 		 * <p>
 		 * The attribute must be defined in the same type as the attribute with fallback.
 		 * </p>
+		 * 
+		 * <p>
+		 * The attribute must be able to hold "no value", because the fallback applies only then. For
+		 * an attribute of type <code>tl.core:Boolean</code>, which is never empty, choose a storage
+		 * attribute of type <code>tl.core:Tristate</code>.
+		 * </p>
 		 */
-		@Options(fun = CompatibleAttributes.class, mapping = LocalPartName.class, args = {
+		@Options(fun = StorageAttributes.class, mapping = LocalPartName.class, args = {
 			@Ref(steps = {
 				@Step(STORAGE_ANNOTATION),
 				@Step(TLAttributeAnnotation.ANNOTATED),
@@ -205,8 +218,7 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 		}
 
 		/**
-		 * Options for {@link Config#getStorageAttribute()} and
-		 * {@link Config#getFallbackAttribute()}.
+		 * Options for {@link Config#getFallbackAttribute()}: the attributes of the same type.
 		 */
 		class CompatibleAttributes extends
 				Function4<List<? extends TLStructuredTypePart>, TLStructuredTypePart, TLStructuredType, TLType, Boolean> {
@@ -223,6 +235,55 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 					.filter(p -> p.getType() == attributeType)
 					.filter(p -> p.isMultiple() == Utils.isTrue(multiple))
 					.toList();
+			}
+		}
+
+		/**
+		 * Options for {@link Config#getStorageAttribute()}.
+		 *
+		 * <p>
+		 * In addition to the attributes of the same type, an attribute that cannot be empty can store
+		 * its explicit value in an attribute that holds the same values and "no value", see
+		 * {@link #addsNoValue(TLType, TLType)}. Those attributes come first.
+		 * </p>
+		 */
+		class StorageAttributes extends CompatibleAttributes {
+
+			@Override
+			public List<? extends TLStructuredTypePart> apply(TLStructuredTypePart self, TLStructuredType contextType,
+					TLType attributeType, Boolean multiple) {
+				List<? extends TLStructuredTypePart> sameType =
+					super.apply(self, contextType, attributeType, multiple);
+				if (contextType == null || attributeType == null || Utils.isTrue(multiple)) {
+					return sameType;
+				}
+
+				List<TLStructuredTypePart> result = new ArrayList<>();
+				contextType.getAllParts().stream()
+					.filter(p -> p != self)
+					.filter(p -> !p.isMultiple())
+					.filter(p -> addsNoValue(p.getType(), attributeType))
+					.forEach(result::add);
+				result.addAll(sameType);
+				return result;
+			}
+
+			/**
+			 * Whether the given storage type holds the values of the given value type and "no value",
+			 * which the value type cannot represent.
+			 */
+			private static boolean addsNoValue(TLType storageType, TLType valueType) {
+				if (!(storageType instanceof TLPrimitive storage) || !(valueType instanceof TLPrimitive value)) {
+					return false;
+				}
+				StorageMapping<?> storageMapping = storage.getStorageMapping();
+				StorageMapping<?> valueMapping = value.getStorageMapping();
+				if (storageMapping == null || valueMapping == null) {
+					return false;
+				}
+				return storageMapping.canHoldNoValue() && !valueMapping.canHoldNoValue()
+					&& PrimitiveTypeUtil.asNonPrimitive(storageMapping.getApplicationType()) == PrimitiveTypeUtil
+						.asNonPrimitive(valueMapping.getApplicationType());
 			}
 		}
 	}
@@ -260,6 +321,36 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 
 		assert _storageAttr != attribute.getDefinition() : "A fallback attribute '"
 			+ TLModelUtil.qualifiedName(attribute) + "' cannot be defined with itself as storage.";
+	}
+
+	/**
+	 * The storage attribute of the given attribute, if the attribute has an
+	 * {@link AttributeWithFallbackStorage} whose fallback never applies to a stored object, because
+	 * the storage attribute cannot be empty.
+	 *
+	 * <p>
+	 * The check reads the storage configuration of the attribute and does not create its storage. It
+	 * serves the model load of the engine. An application uses {@link #canInherit()}.
+	 * </p>
+	 *
+	 * @return <code>null</code>, if the attribute has no fallback, or its fallback applies to objects
+	 *         without explicit value.
+	 */
+	@FrameworkInternal
+	public static TLStructuredTypePart getStorageNeverEmpty(TLStructuredTypePart attribute) {
+		if (!isStoredProperty(attribute) || !(PrimitiveStorage.storageConfig(attribute) instanceof Config<?> config)) {
+			return null;
+		}
+		TLStructuredTypePart storageAttr = attribute.getOwner().getPart(config.getStorageAttribute());
+		if (storageAttr == null || !isStoredProperty(storageAttr)
+			|| !(PrimitiveStorage.storageConfig(storageAttr) instanceof PrimitiveStorage.Config<?>)) {
+			return null;
+		}
+		return storageAttr.getStorageImplementation().canHoldNoValue(storageAttr) ? null : storageAttr;
+	}
+
+	private static boolean isStoredProperty(TLStructuredTypePart part) {
+		return part instanceof TLProperty && !part.isAbstract();
 	}
 
 	/**

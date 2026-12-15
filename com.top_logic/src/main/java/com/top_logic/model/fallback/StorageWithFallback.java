@@ -88,6 +88,22 @@ public interface StorageWithFallback extends StorageDetail {
 	TLStructuredTypePart getStorageAttr();
 
 	/**
+	 * Whether an object can be without an explicit value, so that the fallback value applies to it.
+	 *
+	 * <p>
+	 * This depends on the {@link #getStorageAttr() storage attribute}: if it reads an empty value
+	 * back as some other value, each stored object has an explicit value. A user interface must not
+	 * offer an inherited value then.
+	 * </p>
+	 *
+	 * @see StorageDetail#canHoldNoValue(TLStructuredTypePart)
+	 */
+	default boolean canInherit() {
+		TLStructuredTypePart storageAttr = getStorageAttr();
+		return storageAttr.getStorageImplementation().canHoldNoValue(storageAttr);
+	}
+
+	/**
 	 * CSS class to set on values that have an explicit value assigned, or <code>null</code> if
 	 * explicit values should not be visually highlighted.
 	 */

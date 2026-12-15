@@ -25,6 +25,7 @@ import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.AttributeWithFallbackStorage;
 import com.top_logic.element.meta.StorageImplementation;
+import com.top_logic.element.meta.kbbased.storage.mappings.BooleanMapping;
 import com.top_logic.layout.form.I18NConstants;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
@@ -77,7 +78,11 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 
 	private static final String DUE = "due";
 
+	/** A boolean attribute storing its explicit value as tristate. */
 	private static final String URGENT = "urgent";
+
+	/** A boolean attribute storing its explicit value as boolean, which is never empty. */
+	private static final String ARCHIVED = "archived";
 
 	private static final String CUSTOM = "custom";
 
@@ -113,8 +118,11 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 				TLModelUtil.addDatatype(module, module, "Count", Kind.INT, directMapping(Long.class)), false);
 			addWithFallback(DUE,
 				TLModelUtil.addDatatype(module, module, "Day", Kind.DATE, directMapping(Date.class)), false);
-			addWithFallback(URGENT,
-				TLModelUtil.addDatatype(module, module, "Flag", Kind.BOOLEAN, directMapping(Boolean.class)), false);
+			TLPrimitive flag = TLModelUtil.addDatatype(module, module, "Flag", Kind.BOOLEAN, BooleanMapping.INSTANCE);
+			TLPrimitive tristate =
+				TLModelUtil.addDatatype(module, module, "Tristate", Kind.TRISTATE, directMapping(Boolean.class));
+			addWithFallback(URGENT, flag, tristate, false);
+			addWithFallback(ARCHIVED, flag, false);
 		} catch (Exception ex) {
 			throw new RuntimeException(ex);
 		}
@@ -125,7 +133,15 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 	 * attribute, all of the given type.
 	 */
 	private void addWithFallback(String name, TLType type, boolean multiple) {
-		TLModelUtil.addProperty(_ticketType, custom(name), type).setMultiple(multiple);
+		addWithFallback(name, type, type, multiple);
+	}
+
+	/**
+	 * Adds the attribute of the given name with a fallback and its fallback attribute, both of the
+	 * given type, and its storage attribute of the given storage type.
+	 */
+	private void addWithFallback(String name, TLType type, TLType storageType, boolean multiple) {
+		TLModelUtil.addProperty(_ticketType, custom(name), storageType).setMultiple(multiple);
 		TLModelUtil.addProperty(_ticketType, fallback(name), type).setMultiple(multiple);
 		TLStructuredTypePart part = TLModelUtil.addProperty(_ticketType, name, type);
 		part.setMultiple(multiple);
@@ -280,6 +296,45 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 		_form.executeSave();
 		assertNull(_ticket.tValueByName(custom(URGENT)));
 		assertEquals(Boolean.TRUE, _ticket.tValueByName(URGENT));
+
+		_form.enterEditMode();
+		model(field).setValue(Boolean.FALSE);
+		_form.executeSave();
+		assertEquals(Boolean.FALSE, _ticket.tValueByName(custom(URGENT)));
+		assertEquals(Boolean.FALSE, _ticket.tValueByName(URGENT));
+
+		_form.enterEditMode();
+		assertEquals(Boolean.FALSE, model(field).getValue());
+		assertNotNull(resetLabel(field));
+		reset(field);
+		_form.executeSave();
+		assertNull(_ticket.tValueByName(custom(URGENT)));
+		assertEquals(Boolean.TRUE, _ticket.tValueByName(URGENT));
+	}
+
+	/**
+	 * A boolean attribute with a boolean storage has an explicit value in each stored object. Its
+	 * field is a plain checkbox that shows no inherited value and offers no reset.
+	 */
+	public void testBooleanStorageNeverEmpty() {
+		_ticket.tUpdateByName(fallback(ARCHIVED), Boolean.TRUE);
+		_ticket.tUpdateByName(custom(ARCHIVED), Boolean.FALSE);
+		AttributeFieldControl field = field(ARCHIVED);
+		_form.enterEditMode();
+
+		ReactCheckboxControl box = (ReactCheckboxControl) field.getInnerControl();
+		assertNotSame(Boolean.TRUE, box.scriptingScalarState().get(CheckboxState.TRI_STATE__PROP));
+		assertEquals(Boolean.FALSE, model(field).getValue());
+		assertNull(placeholder(field));
+		assertNull(resetLabel(field));
+		assertEquals(CSS_EXPLICIT, field.getChromeControl().getCssClass());
+
+		model(field).setValue(Boolean.TRUE);
+		assertNull(resetLabel(field));
+
+		_form.executeSave();
+		assertEquals(Boolean.TRUE, _ticket.tValueByName(custom(ARCHIVED)));
+		assertEquals(Boolean.TRUE, _ticket.tValueByName(ARCHIVED));
 	}
 
 	private static String custom(String name) {

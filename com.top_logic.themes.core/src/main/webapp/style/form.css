@@ -2993,6 +2993,10 @@ img.ddwttItemIcon {
 	text-overflow: ellipsis;
 }
 
+.ddwttPlaceholder {
+	color: var(--text-placeholder);
+}
+
 /* Tags */
 .ddwttTagLoc {
 	display: contents;

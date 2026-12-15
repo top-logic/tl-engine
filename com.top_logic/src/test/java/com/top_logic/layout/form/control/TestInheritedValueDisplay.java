@@ -92,6 +92,15 @@ public class TestInheritedValueDisplay extends TestControl {
 		assertUpdated(control);
 		assertDescribed(yes(), checkbox(control));
 		assertContains(FIELD_TOOLTIP, tooltip(checkbox(control)));
+
+		field.setValue(true);
+		assertUpdated(control);
+		assertNotDescribed(checkbox(control));
+		assertContains(FIELD_TOOLTIP, tooltip(checkbox(control)));
+
+		field.setTooltip((String) null);
+		assertUpdated(control);
+		assertFalse(checkbox(control).hasAttribute(HTMLConstants.TL_TOOLTIP_ATTR));
 	}
 
 	public void testIconSelect() {
@@ -110,6 +119,8 @@ public class TestInheritedValueDisplay extends TestControl {
 		assertContains(FIELD_TOOLTIP, tooltip(icon(control, 0)));
 		assertNotDescribed(icon(control, 1));
 		assertNotDescribed(icon(control, 2));
+		assertContains(FIELD_TOOLTIP, tooltip(icon(control, 1)));
+		assertContains(FIELD_TOOLTIP, tooltip(icon(control, 2)));
 
 		field.setValue(false);
 		assertVisible(false, icon(control, 0));
@@ -208,7 +219,7 @@ public class TestInheritedValueDisplay extends TestControl {
 
 	private void assertNotDescribed(Element element) {
 		assertFalse(element.hasAttribute(HTMLConstants.ARIA_DESCRIPTION_ATTR));
-		assertFalse(element.hasAttribute(HTMLConstants.TL_TOOLTIP_ATTR));
+		assertNotContains(inherited(""), tooltip(element));
 	}
 
 	private void assertVisible(boolean expected, Element icon) {

@@ -536,6 +536,37 @@
 						<visibility value="hidden"/>
 					</annotations>
 				</property>
+				<property name="flagFallback"
+					type="tl.core:Boolean"
+				>
+					<annotations>
+						<storage-algorithm>
+							<query>
+								<expr><![CDATA[x -> $x.container().get(`test.fallback:A#defaultSwitch`)]]></expr>
+							</query>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="flagCheckbox"
+					type="tl.core:Boolean"
+				>
+					<annotations>
+						<boolean-display presentation="checkbox"/>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="flagFallback"
+								storage-attribute="flagCheckboxStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="flagCheckboxStorage"
+					type="tl.core:Tristate"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</property>
 			</attributes>
 		</class>
 	</module>

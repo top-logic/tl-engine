@@ -239,7 +239,11 @@ public abstract class FormObjectOverlay extends TransientObject implements TLFor
 			}
 
 			AttributeUpdate update = getUpdate(part);
-			return toModelValue(part, update, update.fieldToAttributeValue(field));
+			// The field of an attribute with fallback edits the value of the storage attribute, which
+			// may be empty even if the attribute itself cannot.
+			FallbackFieldDisplay display = FallbackFieldDisplay.get(field);
+			TLStructuredTypePart edited = display == null ? part : display.getStorageAttribute();
+			return toModelValue(edited, update, update.fieldToAttributeValue(field));
 		} else if (member == null) {
 			AttributeUpdate fallbackUpdate = fallbackUpdateStoringIn(part);
 			if (fallbackUpdate != null) {

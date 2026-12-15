@@ -56,7 +56,7 @@ public abstract class AbstractFormFieldControl extends AbstractFormFieldControlB
 	 * 
 	 * @return <code>null</code>, if there is no inherited value.
 	 * 
-	 * @see #writeInheritedDescription(DisplayContext, TagWriter)
+	 * @see #writeTooltip(DisplayContext, TagWriter, boolean)
 	 */
 	protected final String getInheritedDescription() {
 		FormField field = getFieldModel();
@@ -67,26 +67,26 @@ public abstract class AbstractFormFieldControl extends AbstractFormFieldControlB
 	}
 
 	/**
-	 * Writes the {@link #getInheritedDescription()} as tooltip and accessible description of the
-	 * currently opened tag.
+	 * Writes the {@link FormField#getTooltip() tooltip of the field} to the currently opened tag.
 	 * 
-	 * <p>
-	 * The tooltip also contains the {@link FormField#getTooltip() tooltip of the field}, since only
-	 * the innermost tooltip is displayed. Nothing is written, if there is no inherited value.
-	 * </p>
+	 * @param noValue
+	 *        Whether the tag displays that the field has no value. The tooltip then also contains the
+	 *        {@link #getInheritedDescription() inherited value}, which is the accessible description
+	 *        of the tag, too.
 	 */
-	protected final void writeInheritedDescription(DisplayContext context, TagWriter out) throws IOException {
-		String description = getInheritedDescription();
-		if (description == null) {
-			return;
-		}
-		out.writeAttribute(ARIA_DESCRIPTION_ATTR, description);
-
+	protected final void writeTooltip(DisplayContext context, TagWriter out, boolean noValue) throws IOException {
 		FormField field = getFieldModel();
-		String fieldTooltip = field.getTooltip();
-		String tooltip = TagUtil.encodeXML(description);
-		if (!StringServices.isEmpty(fieldTooltip)) {
-			tooltip = fieldTooltip + "<br/>" + tooltip;
+		String tooltip = StringServices.nonNull(field.getTooltip());
+
+		String description = noValue ? getInheritedDescription() : null;
+		if (description != null) {
+			out.writeAttribute(ARIA_DESCRIPTION_ATTR, description);
+
+			String inherited = TagUtil.encodeXML(description);
+			tooltip = tooltip.isEmpty() ? inherited : tooltip + "<br/>" + inherited;
+		}
+		if (tooltip.isEmpty()) {
+			return;
 		}
 		OverlibTooltipFragmentGenerator.INSTANCE.writeTooltipAttributes(context, out, tooltip,
 			field.getTooltipCaption());

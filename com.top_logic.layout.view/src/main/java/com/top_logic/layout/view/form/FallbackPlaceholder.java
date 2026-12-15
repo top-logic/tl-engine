@@ -66,6 +66,11 @@ import com.top_logic.model.form.TracingScope;
  * </p>
  *
  * <p>
+ * An attribute that {@link StorageWithFallback#canInherit() cannot inherit} a value always counts as
+ * having an explicit value. Its field shows no inherited value and offers no reset.
+ * </p>
+ *
+ * <p>
  * A field of an attribute without a {@link StorageWithFallback} is left as it is.
  * </p>
  */
@@ -201,10 +206,11 @@ public class FallbackPlaceholder {
 			return null;
 		}
 
-		boolean explicit = !Utils.isEmpty(storage.getExplicitValue(object, part));
+		boolean inherits = storage.canInherit();
+		boolean explicit = !inherits || !Utils.isEmpty(storage.getExplicitValue(object, part));
 
 		Object fallback = null;
-		if (_model.isEditable()) {
+		if (inherits && _model.isEditable()) {
 			Set<TLStructuredTypePart> dependencies = new HashSet<>();
 			OverlayLookup overlays = _form == null ? null : _form.getValidationModel();
 			fallback = storage.traceFallbackValue(object, part, ObservedComputation.recordAttributes(dependencies),
@@ -225,7 +231,7 @@ public class FallbackPlaceholder {
 		StorageWithFallback storage = fallback.storage();
 		setFallbackValue(fallback.value());
 		_chrome.setStateCssClass(explicit ? storage.getCssExplicit() : storage.getCssFallback());
-		_chrome.setResetAction(explicit && _model.isEditable() ? this::reset : null);
+		_chrome.setResetAction(explicit && storage.canInherit() && _model.isEditable() ? this::reset : null);
 		_applied = true;
 	}
 
@@ -283,7 +289,7 @@ public class FallbackPlaceholder {
 	 *        Whether the attribute has an explicit value.
 	 * @param value
 	 *        The inherited value an editable field shows, {@code null} for a field that is not
-	 *        editable.
+	 *        editable or an attribute that cannot inherit a value.
 	 */
 	private record Fallback(StorageWithFallback storage, boolean explicit, Object value) {
 		// Pure data.

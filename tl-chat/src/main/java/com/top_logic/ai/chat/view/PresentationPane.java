@@ -632,7 +632,7 @@ final class PresentationPane {
 				set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane:" + TLModelUtil.qualifiedName(type));
 			} else {
 				// A type of a transient module, e.g. one created by the TL-Script function
-				// instantiateModule(...), cannot be referenced by its name: the table gets the type
+				// modelInstantiateModule(...), cannot be referenced by its name: the table gets the type
 				// itself. It is no part of the application model, so the columns a user picks are
 				// not kept for it.
 				context = withRowTypes(context, table, inputs, List.of(type));
@@ -693,7 +693,7 @@ final class PresentationPane {
 				set(table, UIElement.Config.PERSONALIZATION_KEY, "chat-pane-tree:" + String.join(",", names));
 			} else {
 				// A level of a type of a transient module, e.g. one created by the TL-Script function
-				// instantiateModule(...): as in a flat table, the types themselves are given, and the
+				// modelInstantiateModule(...): as in a flat table, the types themselves are given, and the
 				// columns a user picks are not kept.
 				context = withRowTypes(context, table, inputs, List.copyOf(types));
 			}

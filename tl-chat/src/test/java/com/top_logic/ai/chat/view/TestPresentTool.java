@@ -572,7 +572,7 @@ public class TestPresentTool extends BasicTestCase {
 			// Nothing to tell a browser.
 		});
 		try {
-			TLModule module = TransientModuleFunctions.module("<module name=\"tmp.figures\">"
+			TLModule module = TransientModuleFunctions.instantiateModule("<module name=\"tmp.figures\">"
 				+ "<class name=\"Figure\"><attributes>"
 				+ "<property name=\"figureName\" type=\"tl.core:String\"/>"
 				+ "<property name=\"figureNumber\" type=\"tl.core:Double\"/>"
@@ -858,7 +858,7 @@ public class TestPresentTool extends BasicTestCase {
 				// Nothing to tell a browser.
 			});
 		try {
-			String query = "{m = instantiateModule('<module name=\"tmp.report\">"
+			String query = "{m = modelInstantiateModule('<module name=\"tmp.report\">"
 				+ "<class name=\"Month\"><attributes><property name=\"monthName\" type=\"tl.core:String\"/>"
 				+ "<reference name=\"entries\" type=\"Entry\" multiple=\"true\" ordered=\"true\"/>"
 				+ "</attributes></class>"

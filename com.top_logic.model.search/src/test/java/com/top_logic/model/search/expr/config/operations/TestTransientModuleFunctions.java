@@ -30,12 +30,12 @@ import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Test for {@link TransientModuleFunctions}: the TL-Script function {@code instantiateModule(...)}.
+ * Test for {@link TransientModuleFunctions}: the TL-Script function {@code modelInstantiateModule(...)}.
  */
 @SuppressWarnings("javadoc")
 public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 
-	private static final String MODULE = "instantiateModule('"
+	private static final String MODULE = "modelInstantiateModule('"
 		+ "<module name=\"test.report\">"
 		+ "  <class name=\"Entry\">"
 		+ "    <attributes>"
@@ -166,29 +166,29 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 
 	public void testGeneralizationFromApplication() throws Exception {
 		assertFails(I18NConstants.ERROR_TRANSIENT_GENERALIZATION__TYPE_GENERALIZATION,
-			"instantiateModule('<module name=\"test.report\"><class name=\"A\">"
+			"modelInstantiateModule('<module name=\"test.report\"><class name=\"A\">"
 				+ "<generalizations><generalization type=\"tl.model:TLClass\"/></generalizations>"
 				+ "</class></module>')");
 	}
 
 	public void testExistingModule() throws Exception {
 		assertFails(I18NConstants.ERROR_MODULE_EXISTS__NAME,
-			"instantiateModule('<module name=\"tl.core\"><class name=\"A\"/></module>')");
+			"modelInstantiateModule('<module name=\"tl.core\"><class name=\"A\"/></module>')");
 	}
 
 	public void testTwoModules() throws Exception {
 		assertFails(I18NConstants.ERROR_NOT_ONE_MODULE__COUNT,
-			"instantiateModule('<module name=\"test.a\"/><module name=\"test.b\"/>')");
+			"modelInstantiateModule('<module name=\"test.a\"/><module name=\"test.b\"/>')");
 	}
 
 	public void testInvalidXml() throws Exception {
 		assertFails(I18NConstants.ERROR_INVALID_MODULE_DEFINITION__PROBLEM,
-			"instantiateModule('<module name=\"test.report\"><class name=\"A\">')");
+			"modelInstantiateModule('<module name=\"test.report\"><class name=\"A\">')");
 	}
 
 	public void testUnknownAttributeType() throws Exception {
 		assertFails(I18NConstants.ERROR_INVALID_MODULE_DEFINITION__PROBLEM,
-			"instantiateModule('<module name=\"test.report\"><class name=\"A\"><attributes>"
+			"modelInstantiateModule('<module name=\"test.report\"><class name=\"A\"><attributes>"
 				+ "<property name=\"x\" type=\"test.unknown:Type\"/>"
 				+ "</attributes></class></module>')");
 	}

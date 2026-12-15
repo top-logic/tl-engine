@@ -74,11 +74,11 @@ public class TestPresentToolTransient extends BasicTestCase {
 		assertEquals("b", shown.get(1).tValueByName("name"));
 	}
 
-	/** Rows of a class of a module the query defines with instantiateModule(...) are shown as a table. */
+	/** Rows of a class of a module the query defines with modelInstantiateModule(...) are shown as a table. */
 	public void testTableOfTransientModule() {
 		Recorder tool = new Recorder();
 
-		String answer = presentAs(_nobody, tool, "{m = instantiateModule('<module name=\"tmp.figures\">"
+		String answer = presentAs(_nobody, tool, "{m = modelInstantiateModule('<module name=\"tmp.figures\">"
 			+ "<class name=\"Figure\"><attributes><property name=\"name\" type=\"tl.core:String\"/>"
 			+ "<property name=\"amount\" type=\"tl.core:Double\"/></attributes></class></module>'); "
 			+ "t = $m.get(`tl.model:TLModule#types`).indexBy(x -> $x.get(`tl.model:TLType#name`))['Figure']; "
@@ -95,12 +95,12 @@ public class TestPresentToolTransient extends BasicTestCase {
 	}
 
 	/**
-	 * A tree of classes of a module the query defines with instantiateModule(...) is shown as a tree
+	 * A tree of classes of a module the query defines with modelInstantiateModule(...) is shown as a tree
 	 * table, and 'types' names the classes of that module.
 	 */
 	public void testTreeOfTransientModule() {
 		Recorder tool = new Recorder();
-		String query = "{m = instantiateModule('<module name=\"tmp.report\">"
+		String query = "{m = modelInstantiateModule('<module name=\"tmp.report\">"
 			+ "<class name=\"Month\"><attributes><property name=\"name\" type=\"tl.core:String\"/>"
 			+ "<reference name=\"entries\" type=\"Entry\" multiple=\"true\" ordered=\"true\"/>"
 			+ "</attributes></class>"

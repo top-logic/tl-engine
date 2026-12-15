@@ -40,7 +40,7 @@ import com.top_logic.util.model.ModelService;
  * script result that refers to it, and only transient objects can be created from its classes.
  * </p>
  */
-@ScriptPrefix("instantiate")
+@ScriptPrefix("model")
 public class TransientModuleFunctions extends TLScriptFunctions {
 
 	private static final String MODEL_START =
@@ -81,7 +81,7 @@ public class TransientModuleFunctions extends TLScriptFunctions {
 	 */
 	@Label("Create a transient module")
 	@SideEffectFree
-	public static TLModule module(@Mandatory String definition) {
+	public static TLModule instantiateModule(@Mandatory String definition) {
 		ModuleConfig moduleConfig = parse(definition);
 		checkTransient(moduleConfig);
 

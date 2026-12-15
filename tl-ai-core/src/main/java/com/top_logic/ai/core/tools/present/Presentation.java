@@ -208,7 +208,7 @@ public final class Presentation {
 	 * <p>
 	 * A name is looked up in the application model, and else in the models of the given objects: a
 	 * class of a transient module, e.g. one the query created with the TL-Script function
-	 * {@code instantiateModule()}, is no part of the application model.
+	 * {@code modelInstantiateModule()}, is no part of the application model.
 	 * </p>
 	 */
 	private static List<TLClass> classes(List<String> names, List<TLObject> objects) {
@@ -246,7 +246,7 @@ public final class Presentation {
 			}
 			throw new IllegalArgumentException("there is no type '" + name + "' for 'types'. Pass the"
 				+ " qualified names 'module:Type' as outlineModel or searchModel list them, or the names of"
-				+ " the module the query created with instantiateModule().", ex);
+				+ " the module the query created with modelInstantiateModule().", ex);
 		}
 	}
 

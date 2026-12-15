@@ -74,7 +74,7 @@ public class TestTransientModelReflection extends AbstractSearchExpressionTest {
 
 	public void testEveryAttributeIsAnswered() throws Exception {
 		List<String> problems = new ArrayList<>();
-		for (TLModelPart element : elements(TransientModuleFunctions.module(MODULE))) {
+		for (TLModelPart element : elements(TransientModuleFunctions.instantiateModule(MODULE))) {
 			TLStructuredType type = element.tType();
 			assertNotNull("No type for " + element, type);
 			for (TLStructuredTypePart part : type.getAllParts()) {
@@ -87,7 +87,7 @@ public class TestTransientModelReflection extends AbstractSearchExpressionTest {
 	}
 
 	public void testTypeAndOwnerOfParts() throws Exception {
-		TLModule module = TransientModuleFunctions.module(MODULE);
+		TLModule module = TransientModuleFunctions.instantiateModule(MODULE);
 		TLStructuredType month = (TLStructuredType) module.getType("Month");
 		TLStructuredTypePart entries = month.getPart("entries");
 

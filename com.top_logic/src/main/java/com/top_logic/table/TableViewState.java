@@ -91,7 +91,8 @@ public class TableViewState {
 	}
 
 	/**
-	 * Per-column display widths in pixels, keyed by column name.
+	 * The display widths in pixels of the columns the user has resized, keyed by column name. Any other
+	 * column has its {@link Column#defaultWidth() default width}.
 	 */
 	public Map<String, Integer> getWidths() {
 		return _widths;

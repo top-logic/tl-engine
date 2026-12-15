@@ -72,10 +72,10 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 		+ "types = $module.get(`tl.model:TLModule#types`).indexBy(t -> $t.get(`tl.model:TLType#name`));"
 		+ "entry = $types['Entry'];"
 		+ "month = $types['Month'];"
-		+ "m = new($month, transient: true);"
+		+ "m = $month.new();"
 		+ "$m.set($month.attribute('name'), '2026-07');"
 		+ "$m.set($month.attribute('entries'), list('B', 'A', 'C').map(n -> {"
-		+ "  e = new($entry, transient: true); $e.set($entry.attribute('name'), $n); $e;}));"
+		+ "  e = new($entry); $e.set($entry.attribute('name'), $n); $e;}));"
 		+ "list($m, $m.get($month.attribute('entries')).map(e -> $e.get($entry.attribute('name'))));"
 		+ "}";
 
@@ -162,6 +162,22 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 
 		assertNotSame("Every call creates a module of its own, also with the same name.", first, second);
 		assertNotSame(first.getType("Month"), second.getType("Month"));
+	}
+
+	public void testExplicitlyTransient() throws Exception {
+		TLObject entry = (TLObject) run("{"
+			+ "types = " + MODULE + ".get(`tl.model:TLModule#types`).indexBy(t -> $t.get(`tl.model:TLType#name`));"
+			+ "new($types['Entry'], transient: true);"
+			+ "}");
+
+		assertTrue(entry.tTransient());
+	}
+
+	public void testNoPersistentObject() throws Exception {
+		assertFails(I18NConstants.ERROR_NO_PERSISTENT_OBJECT_OF_TRANSIENT_TYPE__TYPE, "{"
+			+ "types = " + MODULE + ".get(`tl.model:TLModule#types`).indexBy(t -> $t.get(`tl.model:TLType#name`));"
+			+ "new($types['Entry'], transient: false);"
+			+ "}");
 	}
 
 	public void testGeneralizationFromApplication() throws Exception {

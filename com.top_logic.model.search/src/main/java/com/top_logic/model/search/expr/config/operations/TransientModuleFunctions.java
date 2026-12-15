@@ -66,7 +66,7 @@ public class TransientModuleFunctions extends TLScriptFunctions {
 	 * module is not entered into the application model; its types are reached through the module
 	 * returned, e.g. by indexing them by name:
 	 * <code>$module.get(`tl.model:TLModule#types`).indexBy(t -&gt; $t.get(`tl.model:TLType#name`))</code>.
-	 * Objects of its classes are created with <code>new($type, transient: true)</code>.
+	 * Objects of its classes are created with <code>new($type)</code>; they are always transient.
 	 * </p>
 	 *
 	 * <p>

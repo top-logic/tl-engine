@@ -82,7 +82,7 @@ public class TestPresentToolTransient extends BasicTestCase {
 			+ "<class name=\"Figure\"><attributes><property name=\"name\" type=\"tl.core:String\"/>"
 			+ "<property name=\"amount\" type=\"tl.core:Double\"/></attributes></class></module>'); "
 			+ "t = $m.get(`tl.model:TLModule#types`).indexBy(x -> $x.get(`tl.model:TLType#name`))['Figure']; "
-			+ "list(1, 2, 3).map(n -> {o = new($t, transient: true); "
+			+ "list(1, 2, 3).map(n -> {o = new($t); "
 			+ "$o.set($t.attribute('name'), 'Entry ' + toString($n)); "
 			+ "$o.set($t.attribute('amount'), $n * 1.5); $o;})}");
 

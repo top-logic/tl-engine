@@ -100,6 +100,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 CREATE_PERMISSION_DENIED__TYPE;
 
 	/**
+	 * @en No persistent object can be created of the transient type {0}. Leave out the argument
+	 *     "transient" or set it to true.
+	 */
+	public static ResKey1 ERROR_NO_PERSISTENT_OBJECT_OF_TRANSIENT_TYPE__TYPE;
+
+	/**
 	 * @en Invalid log level ''{0}'', expected one of: {1}
 	 */
 	public static ResKey2 ERROR_INVALID_LOG_LEVEL__VALUE_OPTIONS;

@@ -48,7 +48,6 @@ import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.CompactionMarker;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
-import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
@@ -123,6 +122,9 @@ public class TestConversationPromptRuns extends BasicTestCase {
 
 	/** The memory that compacts the conversation, as the chat has one; <code>null</code> for none. */
 	private ConversationMemory _memory;
+
+	/** What the user says in the next run. */
+	private String _question = "Question.";
 
 	@Override
 	protected void setUp() throws Exception {
@@ -321,15 +323,19 @@ public class TestConversationPromptRuns extends BasicTestCase {
 	 * that is left, as every later one does, also after a reload.
 	 */
 	public void testCompaction() {
+		// The window of the model leaves 95,000 tokens besides the reserve, the first question alone
+		// has 100,000.
+		_question = "x".repeat(400_000);
 		run("T1");
+		_question = "Question.";
 		String prompt = systemPrompt();
 		useModel(OTHER_MODEL);
 		change(() -> agent(AGENT).setSystemPrompt("You are a reworded assistant."));
 		run("T2");
 
-		// The provider reported a full window, so the next run starts with a compaction.
-		_memory = new ConversationMemory(_conversation, new ByteBasedTokenEstimator(), new TruncatingStrategy(), 1, 0);
-		_memory.updateTokenBaseline(new TokenUsage(100_000_000, 1, 0, 0, 0));
+		// The messages do not fit the budget of this memory, so the next run starts with a compaction.
+		_memory = new ConversationMemory(_conversation, new ByteBasedTokenEstimator(), new TruncatingStrategy(),
+			128_000, ConversationMemory.DEFAULT_RESERVED_TOKENS);
 		run("T3");
 		assertFalse("The history was compacted: " + request(), _server.lastRequest().thinking().contains("T1"));
 		assertTrue(contents().toString(), _conversation.messages().stream()
@@ -488,9 +494,9 @@ public class TestConversationPromptRuns extends BasicTestCase {
 	private AgentRunner.RecordedRun execute(Person account, String agent, String thinking, boolean continued) {
 		_server.answer(thinking(thinking), text("Answer."));
 		Turn turn = _log.startTurn();
-		turn.setUserParts(List.of(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), "Question.")));
+		turn.setUserParts(List.of(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), _question)));
 		_conversation.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
-			List.of(new TextContent("Question."))));
+			List.of(new TextContent(_question))));
 		HistoryUtils.updateSessionRevision();
 		AgentRunner.RecordedRun result = TLContextManager.inPersonContext(account, () -> {
 			CancellationToken token = new CancellationToken();

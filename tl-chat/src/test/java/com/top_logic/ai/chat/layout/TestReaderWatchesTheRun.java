@@ -164,6 +164,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		assertTrue(annas.seen().contains(Recorder.MESSAGE_COMPLETE));
 
 		List<Turn> turns = annasWindow.getSessionManager().getChatState(chat).log().turns();
+		assertEquals("The reader is told which turn the run answers.",
+			new ChatEventHandler.AnsweredTurn("Erkläre es.", turns.size(), false, true), bens._answeredTurn);
 		Part.TextPart recorded = turns.get(turns.size() - 1).assistantParts().stream()
 			.filter(Part.TextPart.class::isInstance).map(Part.TextPart.class::cast).findFirst().orElseThrow();
 		assertEquals("Every window is told the time recorded with the answer.",
@@ -248,6 +250,9 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		private final List<String> _seen = Collections.synchronizedList(new ArrayList<>());
 
+		/** The turn the run was announced with. */
+		volatile AnsweredTurn _answeredTurn;
+
 		/** The time the answer was announced with. */
 		volatile long _answeredAt;
 
@@ -288,8 +293,9 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		}
 
 		@Override
-		public void onRunStarted(AgentEvent.RunStarted started, String userText) {
-			_seen.add(RUN_STARTED + userText);
+		public void onRunStarted(AgentEvent.RunStarted started, AnsweredTurn turn) {
+			_answeredTurn = turn;
+			_seen.add(RUN_STARTED + turn.userText());
 		}
 
 		@Override

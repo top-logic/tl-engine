@@ -1239,12 +1239,6 @@ function parseJsonArray(text: string | undefined): unknown {
   }
 }
 
-/** Whether a recorded turn was started for subagents' news: its first part is their delivery. */
-function opensWithSubagentNews(turn: PersistedTurn): boolean {
-  const first = (turn.assistantParts ?? [])[0]
-  return first?.type === 'system' && first.systemData?.eventType === 'SUBAGENT_RESULT'
-}
-
 /** The cost and token fields of a recorded run, none of what it did not report. */
 function totalsOf(run: RecordedRun | undefined): { cost?: number; currency?: string; usage?: TokenUsage } {
   if (!run) return {}
@@ -1293,7 +1287,21 @@ function restoredRunSpan(
   return lastPartAt > turn.timestamp ? { startedAt: turn.timestamp, durationMs: lastPartAt - turn.timestamp } : null
 }
 
-export function turnsJsonToMessages(turnsJson: string | undefined, runs?: RecordedRun[]): ChatMessage[] {
+/**
+ * The messages of a recorded conversation.
+ *
+ * Each recorded turn opens with a message that opens a turn in `groupTurns` - the user's bubble or
+ * the line of a woken lead -, whatever else there is to show of it: the position of a turn on screen
+ * is how an edit or a rating names it to the server, so a turn without one would shift all after it.
+ *
+ * @param attachmentOnly What stands in the bubble of a message without text, whose attachments are
+ *   not recorded; the window it was sent from shows the same.
+ */
+export function turnsJsonToMessages(
+  turnsJson: string | undefined,
+  runs?: RecordedRun[],
+  attachmentOnly = '',
+): ChatMessage[] {
   if (!turnsJson) return []
   let turns: PersistedTurn[]
   try {
@@ -1307,16 +1315,17 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
       .filter((p) => p.type === 'text' && p.textData)
       .map((p) => p.textData!.text)
       .join('\n')
-    if (userText) {
+    if (turn.userParts?.length) {
       msgs.push({
         type: 'user',
         id: `${turn.id}-u`,
-        text: userText,
+        text: userText || attachmentOnly,
         timestamp: turn.timestamp,
         ...(turn.edited ? { edited: true } : {}),
       })
-    } else if (opensWithSubagentNews(turn)) {
-      // Started by subagents reporting back, not by the user: drawn as the live wake line is.
+    } else {
+      // Started by subagents reporting back, not by the user: drawn as the live wake line is, also
+      // while their news is not recorded yet, or when the run ended before it was.
       const recorded = (turn.assistantParts ?? []).find(
         (part) => part.type === 'system' && part.systemData?.eventType === 'LEAD_WOKEN',
       )

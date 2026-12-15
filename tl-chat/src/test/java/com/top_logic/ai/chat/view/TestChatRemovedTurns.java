@@ -44,6 +44,11 @@ import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
+import com.top_logic.ai.chat.api.ChatEventHandler;
+import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
+import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
+import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
+import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -154,6 +159,69 @@ public class TestChatRemovedTurns extends BasicTestCase {
 
 		send("Next");
 		assertTurns("1 false", "2 true", "3 false");
+	}
+
+	/**
+	 * Another window showing the chat is told with the start of a run which turn it answers and
+	 * whether the message is an edited one, so that it can drop the turns that were removed.
+	 */
+	public void testAnotherWindowIsToldTheTurn() throws Exception {
+		Person account = PersonManager.getManager().getRoot();
+		TaskProgressTracker otherWindow = new TaskProgressTracker();
+		assertTrue(otherWindow.setActiveSessionId(_chat, account));
+		List<ChatEventHandler.AnsweredTurn> answered = new CopyOnWriteArrayList<>();
+		ChatEventHandler watching = new ChatEventHandler() {
+			@Override
+			public TaskProgressTracker getTracker() {
+				return otherWindow;
+			}
+
+			@Override
+			public Person getAccount() {
+				return account;
+			}
+
+			@Override
+			public boolean isActive() {
+				return true;
+			}
+
+			@Override
+			public void onEvent(AgentEvent event) {
+				// Only the start of a run is of interest.
+			}
+
+			@Override
+			public void onRunStarted(AgentEvent.RunStarted started, AnsweredTurn turn) {
+				answered.add(turn);
+			}
+
+			@Override
+			public void sendMessageComplete(MessageCompleteEvent event) {
+				// Only the start of a run is of interest.
+			}
+
+			@Override
+			public void sendProviderError(ProviderErrorEvent event) {
+				// Only the start of a run is of interest.
+			}
+		};
+		ChatEventHandlerRegistry.register(watching);
+		try {
+			send("First");
+			send("Second");
+			run(ChatControl.CMD_REGENERATE, Map.of());
+			run(ChatControl.CMD_EDIT_SEND,
+				Map.of(ChatControl.ARG_TEXT, "Other", ChatControl.ARG_FROM_TURN, Integer.valueOf(0)));
+		} finally {
+			ChatEventHandlerRegistry.unregister(watching);
+		}
+
+		assertEquals(List.of(
+			new ChatEventHandler.AnsweredTurn("First", 1, false, true),
+			new ChatEventHandler.AnsweredTurn("Second", 2, false, true),
+			new ChatEventHandler.AnsweredTurn("Second", 2, false, true),
+			new ChatEventHandler.AnsweredTurn("Other", 1, true, true)), answered);
 	}
 
 	/** Checks number and mark of the turns, in the open chat and as recorded. */

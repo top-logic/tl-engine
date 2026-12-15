@@ -120,6 +120,7 @@ import {
   type TraceMode,
   type WokenSubagent,
 } from './types'
+import { groupTurns } from './turns'
 import { randomId } from './ids'
 
 const { useCallback, useEffect, useMemo, useSyncExternalStore } = React
@@ -1429,6 +1430,9 @@ export class ChatStore {
           contextWindow?: number
           model?: string
           userText?: string
+          turnNumber?: number
+          edited?: boolean
+          fromUser?: boolean
         }>(e.data, {})
         const sentHere = this.sentAwaitingRun
         this.sentAwaitingRun = false
@@ -1439,9 +1443,10 @@ export class ChatStore {
         this.streamMark = null
         this.watching = false
         this.runId = data.runId ?? randomId()
-        // Without the message, the answer of a run another window sent for would read as more of
-        // the turn before.
-        if (!sentHere && data.userText) this.dispatch({ type: 'ADD_USER', id: randomId(), text: data.userText })
+        if (!sentHere) {
+          const text = data.userText || (data.fromUser ? this.labels.attachmentOnly : '')
+          this.openTurn(text, data.turnNumber ?? 0, data.edited ?? false)
+        }
         this.dispatch({ type: 'START_RUN', runId: this.runId })
         this.setRun((s) => ({
           ...s,
@@ -1994,6 +1999,46 @@ export class ChatStore {
   }
 
   /**
+   * Opens the turn a run another window sent for answers: without its message, the answer would read
+   * as more of the turn before.
+   *
+   * A turn of that number this window shows already, and every turn after it, is gone: its message
+   * was sent in another wording or is answered again - or it is the turn of this very run, read with
+   * the transcript, whose frames all follow. What opened it stays when it is the message the run
+   * answers, or when no message opens the turn (a woken lead).
+   *
+   * @param userText What the bubble of the message says; empty for a turn no message opens.
+   * @param turnNumber The number of the turn, from one; zero where the server does not know it, and
+   *   then nothing is removed.
+   */
+  private openTurn(userText: string, turnNumber: number, edited: boolean): void {
+    const messages = this.state.messages
+    // While another chat is being opened, the messages are still those of the chat before.
+    const shown =
+      turnNumber > 0 && !this.opening ? groupTurns(messages).find((turn) => turn.index === turnNumber - 1) : undefined
+    // The line of a woken lead arrives ahead of the run and stands at the end.
+    const isWake = (message: ChatMessage | undefined) => message?.type === 'notice' && message.kind === 'lead_woken'
+    const last = messages[messages.length - 1]
+    let opened = !userText && (turnNumber === 0 || isWake(last))
+    if (shown) {
+      const first: ChatMessage = shown.user ?? shown.events[0]
+      const kept = messages.slice(0, messages.indexOf(first))
+      if (opened) {
+        kept.push(last)
+      } else if (userText ? shown.user?.text === userText && Boolean(shown.user.edited) === edited : isWake(first)) {
+        kept.push(first)
+        opened = true
+      }
+      this.dispatch({ type: 'REPLACE', messages: kept })
+      this.patch({ feedback: this.state.feedback.filter((entry) => entry.turnIndex < shown.index) })
+      this.setRun((snapshot) => ({ ...snapshot, measuredTokens: 0 }))
+    }
+    if (opened) return
+    if (userText) this.dispatch({ type: 'ADD_USER', id: randomId(), text: userText, edited: edited || undefined })
+    else this.dispatch({ type: 'ADD_NOTICE', kind: 'lead_woken', detail: '' })
+  }
+
+  /**
    * Continues the run a snapshot was taken of, from where the snapshot ends (#544).
    *
    * The snapshot's last paragraph is the one the agent is still writing, so the stream goes on in it
@@ -2158,7 +2203,7 @@ export class ChatStore {
       const detail = await loadSession(this.dataUrl(), sessionId)
       // The user may have moved to another chat while this was in flight.
       if (this.state.sessionId !== sessionId) return
-      this.dispatch({ type: 'REPLACE', messages: turnsJsonToMessages(detail.turnsJson, detail.runs) })
+      this.dispatch({ type: 'REPLACE', messages: turnsJsonToMessages(detail.turnsJson, detail.runs, this.labels.attachmentOnly) })
     } catch {
       // Best effort: what is on screen is a turn of this conversation either way.
     }
@@ -2352,7 +2397,7 @@ export class ChatStore {
         this.patch({
           sessionId: id,
           sessions: withTitle(this.state.sessions, id, detail.title),
-          messages: turnsJsonToMessages(detail.turnsJson, detail.runs),
+          messages: turnsJsonToMessages(detail.turnsJson, detail.runs, this.labels.attachmentOnly),
           feedback: detail.feedback ?? [],
           features: readFeatures(detail.features),
           ...(detail.lastEffort ? { effort: detail.lastEffort } : {}),
@@ -2462,7 +2507,7 @@ export class ChatStore {
           const edited = this.state.messages.some((m) => m.type === 'user' && m.id === messageId && m.edited)
           this.dispatch({ type: 'REMOVE_FROM_USER', id: messageId })
           this.patch({ feedback: this.state.feedback.filter((entry) => entry.turnIndex !== turnIndex) })
-          this.dispatch({ type: 'ADD_USER', id: randomId(), text: result.text, edited: edited || undefined })
+          this.dispatch({ type: 'ADD_USER', id: randomId(), text: result.text || labels.attachmentOnly, edited: edited || undefined })
           this.patch({ busy: true })
           this.setRun((snapshot) => ({ ...snapshot, busy: true, measuredTokens: 0 }))
         } catch (err) {

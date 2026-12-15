@@ -94,9 +94,9 @@ public class SummarizingStrategy implements CompactionStrategy {
 	 * absorb three things. First, the summary this compaction adds - its size is bounded
 	 * by the summarizer's own {@code maxOutputTokens}, normally a small fraction of a real
 	 * context budget (2048 against ~95K usable of a 128K window), so this is generous.
-	 * Second, the system prompt and tool schemas, which are part of the real request and
-	 * count against the model's context window but are invisible to the
-	 * {@link TokenEstimator}, which only ever sees the message list. Third, headroom for
+	 * Second, the system prompt and tool schemas of a conversation none of whose requests was
+	 * measured yet: {@link ConversationMemory} takes them out of the budget only once it knows
+	 * their size, and the {@link TokenEstimator} only ever sees the message list. Third, headroom for
 	 * the turns that follow: compaction triggers at the budget, so a pass that returned
 	 * exactly at the budget would trigger the next one again immediately.</p>
 	 *
@@ -191,9 +191,9 @@ public class SummarizingStrategy implements CompactionStrategy {
 
 		if (summarizeZone.isEmpty()) {
 			// The whole message list fits the recent-token budget, yet tokensBefore says we
-			// are over: the excess is in the system prompt and tool schemas that the caller's
-			// figure includes and the estimator cannot see. No split of this message list can
-			// free it, so report no progress rather than spending a summarizer call.
+			// are over: the excess is in what a request holds besides its messages, which the
+			// caller's figure includes. No split of this message list can free it, so report no
+			// progress rather than spending a summarizer call.
 			return unchanged(messages, tokensBefore);
 		}
 		if (isCompactionOutputOnly(summarizeZone)) {
@@ -246,14 +246,10 @@ public class SummarizingStrategy implements CompactionStrategy {
 			List.of(new TextContent(SUMMARY_PREFIX + summaryText)), UserMessage.Origin.FRAMEWORK));
 		replacement.addAll(preserveZone);
 
-		// Unlike tokensBefore, this is always the raw estimator heuristic over just the
-		// replacement messages — there is no baseline for a message list that has never
-		// been sent to the API yet. tokensBefore - tokensAfter is therefore a lower bound
-		// on tokens actually freed, not an exact figure, whenever tokensBefore came from a
-		// caller's more accurate estimate (e.g. ConversationMemory's API baseline). The
-		// budget-driven split above compares against targetTokens in that same raw
-		// estimator currency, so tokensAfter is the number it actually bounds; a
-		// tokensBefore that includes the system prompt and tool schemas stays above it.
+		// The estimate of the replacement messages alone, the currency of targetTokens, which
+		// the split above bounds. What a request holds besides its messages is known to the
+		// caller only: ConversationMemory adds it, so that the result it reports compares with
+		// its tokensBefore.
 		int tokensAfter = estimator.estimateTokens(replacement);
 		return new CompactionResult(replacement, summarizeZone.size(),
 			tokensBefore, tokensAfter, "auto");

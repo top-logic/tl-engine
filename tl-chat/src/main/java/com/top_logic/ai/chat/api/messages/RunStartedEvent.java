@@ -30,6 +30,15 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 	/** @see #getUserText() */
 	public static final String USER_TEXT__PROP = "userText";
 
+	/** @see #getTurnNumber() */
+	public static final String TURN_NUMBER__PROP = "turnNumber";
+
+	/** @see #isEdited() */
+	public static final String EDITED__PROP = "edited";
+
+	/** @see #isFromUser() */
+	public static final String FROM_USER__PROP = "fromUser";
+
 	private String _runId = "";
 
 	private String _model = "";
@@ -39,6 +48,12 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 	private int _contextWindow = 0;
 
 	private String _userText = "";
+
+	private int _turnNumber = 0;
+
+	private boolean _edited = false;
+
+	private boolean _fromUser = false;
 
 	/**
 	 * Creates a {@link RunStartedEvent} instance.
@@ -130,8 +145,8 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 	}
 
 	/**
-	 * What the user said in the message the run answers; empty for a run no message of the user
-	 * started (a lead woken by its subagents).
+	 * What the user said in the message the run answers; empty for a message with attachments only, and
+	 * for a run no message of the user started (a lead woken by its subagents).
 	 *
 	 * <p>
 	 * The window a message was sent from shows it already. Another window showing the conversation
@@ -155,6 +170,72 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 		_userText = value;
 	}
 
+	/**
+	 * The number of the turn the run answers, counted from one; zero where it is not known.
+	 *
+	 * <p>
+	 * The turns from this one on that a window still shows were removed: their message was sent in
+	 * another wording, or is answered again.
+	 * </p>
+	 */
+	public final int getTurnNumber() {
+		return _turnNumber;
+	}
+
+	/**
+	 * @see #getTurnNumber()
+	 */
+	public com.top_logic.ai.chat.api.messages.RunStartedEvent setTurnNumber(int value) {
+		internalSetTurnNumber(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getTurnNumber()} without chain call utility. */
+	protected final void internalSetTurnNumber(int value) {
+		_turnNumber = value;
+	}
+
+	/**
+	 * Whether {@link #getUserText()} replaced an earlier wording of the message.
+	 */
+	public final boolean isEdited() {
+		return _edited;
+	}
+
+	/**
+	 * @see #isEdited()
+	 */
+	public com.top_logic.ai.chat.api.messages.RunStartedEvent setEdited(boolean value) {
+		internalSetEdited(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isEdited()} without chain call utility. */
+	protected final void internalSetEdited(boolean value) {
+		_edited = value;
+	}
+
+	/**
+	 * Whether a message of the user started the turn, also one with attachments only, whose
+	 * {@link #getUserText()} is empty.
+	 */
+	public final boolean isFromUser() {
+		return _fromUser;
+	}
+
+	/**
+	 * @see #isFromUser()
+	 */
+	public com.top_logic.ai.chat.api.messages.RunStartedEvent setFromUser(boolean value) {
+		internalSetFromUser(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isFromUser()} without chain call utility. */
+	protected final void internalSetFromUser(boolean value) {
+		_fromUser = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return RUN_STARTED_EVENT__TYPE;
@@ -167,7 +248,10 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			MODEL__PROP, 
 			USED_TOKENS__PROP, 
 			CONTEXT_WINDOW__PROP, 
-			USER_TEXT__PROP);
+			USER_TEXT__PROP, 
+			TURN_NUMBER__PROP, 
+			EDITED__PROP, 
+			FROM_USER__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -197,6 +281,9 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case USED_TOKENS__PROP: return getUsedTokens();
 			case CONTEXT_WINDOW__PROP: return getContextWindow();
 			case USER_TEXT__PROP: return getUserText();
+			case TURN_NUMBER__PROP: return getTurnNumber();
+			case EDITED__PROP: return isEdited();
+			case FROM_USER__PROP: return isFromUser();
 			default: return null;
 		}
 	}
@@ -209,6 +296,9 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case USED_TOKENS__PROP: internalSetUsedTokens((int) value); break;
 			case CONTEXT_WINDOW__PROP: internalSetContextWindow((int) value); break;
 			case USER_TEXT__PROP: internalSetUserText((String) value); break;
+			case TURN_NUMBER__PROP: internalSetTurnNumber((int) value); break;
+			case EDITED__PROP: internalSetEdited((boolean) value); break;
+			case FROM_USER__PROP: internalSetFromUser((boolean) value); break;
 		}
 	}
 
@@ -237,6 +327,12 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 		out.value(getContextWindow());
 		out.name(USER_TEXT__PROP);
 		out.value(getUserText());
+		out.name(TURN_NUMBER__PROP);
+		out.value(getTurnNumber());
+		out.name(EDITED__PROP);
+		out.value(isEdited());
+		out.name(FROM_USER__PROP);
+		out.value(isFromUser());
 	}
 
 	@Override
@@ -247,6 +343,9 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case USED_TOKENS__PROP: setUsedTokens(in.nextInt()); break;
 			case CONTEXT_WINDOW__PROP: setContextWindow(in.nextInt()); break;
 			case USER_TEXT__PROP: setUserText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case TURN_NUMBER__PROP: setTurnNumber(in.nextInt()); break;
+			case EDITED__PROP: setEdited(in.nextBoolean()); break;
+			case FROM_USER__PROP: setFromUser(in.nextBoolean()); break;
 			default: super.readField(in, field);
 		}
 	}

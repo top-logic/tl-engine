@@ -25,7 +25,8 @@ public interface CompactionStrategy {
 	 * Compact the message list to fit within the target token budget.
 	 *
 	 * @param messages     the full message list (oldest first)
-	 * @param targetTokens the token budget the result should fit within
+	 * @param targetTokens the token budget the messages of the result should fit within, as the
+	 *                     {@code estimator} counts them
 	 * @param estimator    estimates token cost of messages
 	 * @param tokensBefore the authoritative token count for {@code messages}, used for the
 	 *                     "already under budget" check and reported back on the result.

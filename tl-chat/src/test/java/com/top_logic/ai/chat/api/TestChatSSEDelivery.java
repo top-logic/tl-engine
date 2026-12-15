@@ -21,6 +21,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
+import com.top_logic.ai.chat.api.messages.RunStartedEvent;
 import com.top_logic.ai.chat.api.messages.SignInDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
 import com.top_logic.ai.chat.layout.ChatProcessor;
@@ -129,6 +130,20 @@ public class TestChatSSEDelivery extends TestCase {
 			"event: approval_resolved");
 		assertTrue("The streamed text must reach the wire.", wire.contains("Hello"));
 		assertTrue("The tool name must reach the wire.", wire.contains("search"));
+	}
+
+	/** The frame of a run's start carries the turn the run answers: its number, its message and the mark. */
+	public void testRunStartedCarriesTheTurn() throws InterruptedException {
+		ChatEventHandlerRegistry.find(_tracker).onRunStarted(
+			new AgentEvent.RunStarted("run1", 0, Instant.now(), "claude-opus-5"),
+			new ChatEventHandler.AnsweredTurn("Other", 2, true, true));
+
+		awaitFrame("event: run_started");
+		Map<String, Object> frame = frameData("run_started");
+		assertEquals("Other", frame.get(RunStartedEvent.USER_TEXT__PROP));
+		assertEquals(2, ((Number) frame.get(RunStartedEvent.TURN_NUMBER__PROP)).intValue());
+		assertEquals(Boolean.TRUE, frame.get(RunStartedEvent.EDITED__PROP));
+		assertEquals(Boolean.TRUE, frame.get(RunStartedEvent.FROM_USER__PROP));
 	}
 
 	/** The end-of-run notification reaches the wire. */

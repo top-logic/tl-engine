@@ -1201,7 +1201,7 @@ public class ChatProcessor {
 				if (event instanceof AgentEvent.TextDelta delta) {
 					handler.onTextDelta(delta, log.streamedChars());
 				} else if (event instanceof AgentEvent.RunStarted started) {
-					handler.onRunStarted(started, userText(log.log()));
+					handler.onRunStarted(started, answeredTurn(log.log()));
 				} else {
 					handler.onEvent(event);
 				}
@@ -1210,19 +1210,21 @@ public class ChatProcessor {
 	}
 
 	/**
-	 * What the user said in the message the current turn of the given log answers, as a transcript
-	 * read back shows it; empty for a turn no message of the user started.
+	 * The current turn of the given log, with the message of the user as a transcript read back shows
+	 * it.
 	 */
-	private static String userText(ConversationLog log) {
+	private static ChatEventHandler.AnsweredTurn answeredTurn(ConversationLog log) {
 		Turn turn = log.currentTurn();
 		if (turn == null) {
-			return "";
+			return ChatEventHandler.AnsweredTurn.UNKNOWN;
 		}
-		return turn.userParts().stream()
+		String userText = turn.userParts().stream()
 			.filter(Part.TextPart.class::isInstance)
 			.map(part -> ((Part.TextPart) part).text())
 			.filter(text -> !text.isEmpty())
 			.collect(Collectors.joining("\n"));
+		return new ChatEventHandler.AnsweredTurn(userText, turn.turnNumber(), turn.edited(),
+			!turn.userParts().isEmpty());
 	}
 
 	/**

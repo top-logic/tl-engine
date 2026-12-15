@@ -24,6 +24,7 @@ import com.top_logic.ai.core.memory.ByteBasedTokenEstimator;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.memory.SummarizingStrategy;
 import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
@@ -64,6 +65,8 @@ public class TestCompactionOrder extends TestCase {
 
 	/** Tool output large enough that keeping it costs more than the whole budget. */
 	private static final String FAT_RESULT = "y".repeat(6000);
+
+	private static final String SUMMARY = "The user asked many questions.";
 
 	private static final ToolSchema READ_REPORT =
 		new ToolSchema("readReport", "Reads the report.", "{\"type\":\"object\"}");
@@ -176,6 +179,95 @@ public class TestCompactionOrder extends TestCase {
 		assertEquals("The deferred compaction still costs no request.", 0, refused(provider));
 		assertEquals(1, provider.requests().size());
 		assertEquals(StopReason.COMPLETE, resultOf(second));
+	}
+
+	/**
+	 * Half of the budget is taken by what a request holds besides its messages: one compaction makes
+	 * room for it, so the next requests trigger none, and the model still has the summary.
+	 */
+	public void testOneCompactionMakesRoomForTheWholeRequest() {
+		int overhead = 5_000;
+		AtomicInteger summaries = new AtomicInteger();
+		LLMProvider summarizer = new ScriptedModel((request, turn) -> {
+			summaries.incrementAndGet();
+			return Reply.text(SUMMARY).withUsage(usage(10));
+		});
+		ConversationMemory memory = new ConversationMemory(new Conversation(), new ByteBasedTokenEstimator(),
+			new SummarizingStrategy(summarizer, MODEL, 512, 1), 20_000, 10_000);
+		ScriptedModel provider = new ScriptedModel(
+			(request, turn) -> Reply.text("Done.").withUsage(usage(overhead + tokens(request))));
+
+		List<Integer> compactedIn = new ArrayList<>();
+		int compactions = 0;
+		int question = 0;
+		while (question < 40 && (compactions == 0 || question < compactedIn.get(0) + 3)) {
+			question++;
+			memory.add(new UserMessage("u" + question, T0, List.of(new TextContent("q".repeat(1_600)))));
+			List<AgentEvent> events = run(memory, provider);
+			for (AgentEvent event : events) {
+				if (event instanceof AgentEvent.CompactionCompleted completed) {
+					compactions++;
+					compactedIn.add(question);
+					assertTrue("The request fits the budget after the compaction: "
+						+ completed.result().tokensAfter(),
+						completed.result().tokensAfter() < memory.usableTokens());
+				}
+			}
+			assertEquals(StopReason.COMPLETE, resultOf(events));
+		}
+
+		assertEquals("One compaction, and none in the turns after it: " + compactedIn, 1, compactions);
+		assertEquals(1, summaries.get());
+		assertEquals("Three more questions were answered.", compactedIn.get(0) + 3, question);
+		List<ProviderRequest> requests = provider.requests();
+		assertTrue("The model still has the summary.",
+			requests.get(requests.size() - 1).messages().stream().anyMatch(TestCompactionOrder::isTheSummary));
+	}
+
+	/**
+	 * What a request holds besides its messages exceeds the budget on its own: a short conversation is
+	 * left as it is, turn after turn. One that outgrows the share left to the messages is compacted
+	 * once, and then left alone again.
+	 */
+	public void testAnOverheadAboveTheBudgetDoesNotCostTheHistory() {
+		int overhead = 11_000;
+		AtomicInteger summaries = new AtomicInteger();
+		LLMProvider summarizer = new ScriptedModel((request, turn) -> {
+			summaries.incrementAndGet();
+			return Reply.text(SUMMARY).withUsage(usage(10));
+		});
+		ConversationMemory memory = new ConversationMemory(new Conversation(), new ByteBasedTokenEstimator(),
+			new SummarizingStrategy(summarizer, MODEL, 512, 1), 20_000, 10_000);
+		ScriptedModel provider = new ScriptedModel(
+			(request, turn) -> Reply.text("Done.").withUsage(usage(overhead + tokens(request))));
+
+		List<AgentEvent> events = new ArrayList<>();
+		for (int question = 1; question <= 5; question++) {
+			memory.add(new UserMessage("u" + question, T0, List.of(new TextContent("Question " + question))));
+			events.addAll(run(memory, provider));
+		}
+		assertTrue("Premise: every request is over the budget.", memory.estimateTokens() > memory.usableTokens());
+		assertEquals(List.of(), compactionTriggers(events));
+		assertEquals("The history is complete.", List.of("u1", "u2", "u3", "u4", "u5"),
+			memory.messages().stream().filter(UserMessage.class::isInstance).map(Message::id).toList());
+
+		memory.add(new UserMessage("long", T0, List.of(new TextContent("q".repeat(12_000)))));
+		events.addAll(run(memory, provider));
+		for (int question = 6; question <= 9; question++) {
+			memory.add(new UserMessage("u" + question, T0, List.of(new TextContent("Question " + question))));
+			events.addAll(run(memory, provider));
+		}
+
+		assertEquals("One compaction, then quiet.", List.of("proactive"), compactionTriggers(events));
+		assertEquals(1, summaries.get());
+		assertTrue("The model still has the summary.",
+			provider.requests().get(provider.requests().size() - 1).messages().stream()
+				.anyMatch(TestCompactionOrder::isTheSummary));
+	}
+
+	private static boolean isTheSummary(Message message) {
+		return message instanceof UserMessage user && user.content().stream()
+			.anyMatch(part -> part instanceof TextContent text && text.text().endsWith(SUMMARY));
 	}
 
 	// ---- Harness ----

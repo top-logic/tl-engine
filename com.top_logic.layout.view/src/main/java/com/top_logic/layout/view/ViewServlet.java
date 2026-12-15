@@ -40,6 +40,7 @@ import com.top_logic.layout.react.theme.UITheme;
 import com.top_logic.layout.react.theme.UIThemeService;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -67,6 +68,7 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.react.window.WindowName;
 import com.top_logic.layout.react.window.WindowOptions;
+import com.top_logic.layout.servlet.CacheControl;
 import com.top_logic.layout.view.login.PendingSessionAction;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.Resources;
@@ -137,6 +139,14 @@ import com.top_logic.util.TopLogicServlet;
  * rendered in a window whose name the server assigns. The page leaves the address bar and the
  * history of the browser unchanged, see {@link #FIXED_URL_ATTR}.
  * </p>
+ *
+ * <p>
+ * <b>Language:</b> A URL can name the language of its page in the query parameter
+ * {@link ContentHandlersRegistry#LANG_PARAMETER}, e.g. in a link sent to somebody without an
+ * account. It takes the place of the language the browser asks for, so it applies to a session whose
+ * user has no own language, see {@link TLSessionContext#getLocale(Person)}. A value that names no
+ * supported language is ignored.
+ * </p>
  */
 public class ViewServlet extends TopLogicServlet {
 
@@ -170,6 +180,12 @@ public class ViewServlet extends TopLogicServlet {
 	 * @see ReactWindowRegistry#issuePageLoad(String)
 	 */
 	private static final String PAGE_LOAD_ATTRIBUTE = "data-page-load";
+
+	/**
+	 * Attribute of the body of a page that goes away with the page that opened it, see
+	 * {@link WindowOptions#isCloseWithOpener()}.
+	 */
+	private static final String CLOSE_WITH_OPENER_ATTR = "data-close-with-opener";
 
 	/**
 	 * Attribute of the page body naming the {@link ViewConfig#getBusyDelay() delay} in milliseconds
@@ -311,6 +327,21 @@ public class ViewServlet extends TopLogicServlet {
 		return forwardedView(request) == null && super.isCookieCheckRequired(request);
 	}
 
+	/**
+	 * Keeps the browser from storing the page.
+	 *
+	 * <p>
+	 * A page belongs to a window that the server discards after the browser has left the page.
+	 * Returning through the browser history must therefore request the page anew instead of showing
+	 * a stored document, whose commands would address a window that is gone.
+	 * </p>
+	 */
+	@Override
+	protected void setCachePolicy(HttpServletResponse response) {
+		super.setCachePolicy(response);
+		CacheControl.setNoCache(response);
+	}
+
 	@Override
 	protected void doGet(HttpServletRequest request, HttpServletResponse response)
 			throws ServletException, IOException {
@@ -351,6 +382,7 @@ public class ViewServlet extends TopLogicServlet {
 		// ContentHandlersRegistry.startLogin() but without the SubsessionHandler /
 		// MainLayout setup that is specific to the traditional layout engine.
 		TLSubSessionContext subSession = ensureSubSession(request, windowName);
+		applyRequestedLanguage(request, subSession);
 
 		// A logout initiated from the React UI swaps the underlying session here, on the reload
 		// request, rather than inside the command pipeline (see PendingSessionAction). This runs
@@ -698,6 +730,15 @@ public class ViewServlet extends TopLogicServlet {
 	 * Derives a context whose {@link ReactContext#getErrorSink()} routes to the window snackbar, so
 	 * command errors and action feedback are user-visible in every view window.
 	 */
+	/**
+	 * Whether the window of the given context goes away with the window that opened it.
+	 */
+	private static boolean closesWithOpener(ReactContext context) {
+		ReactWindowRegistry registry = context.getWindowRegistry();
+		WindowEntry window = registry == null ? null : registry.getWindow(context.getWindowName());
+		return window != null && window.getOptions().isCloseWithOpener();
+	}
+
 	private static ReactContext withWindowErrorSink(ReactContext context, ReactSnackbarControl snackbar) {
 		ErrorSink errorSink = snackbar.asErrorSink();
 		return new ForwardingReactContext(context) {
@@ -809,6 +850,32 @@ public class ViewServlet extends TopLogicServlet {
 		displayContext.installSubSessionContext(subSession);
 
 		return subSession;
+	}
+
+	/**
+	 * Lets the session and the given window speak the language the request names in its parameter
+	 * {@link ContentHandlersRegistry#LANG_PARAMETER}, unless the user has an own one.
+	 *
+	 * <p>
+	 * A request naming no supported language changes nothing.
+	 * </p>
+	 *
+	 * @param subSession
+	 *        The sub-session of the window, {@code null} if there is no session.
+	 */
+	private static void applyRequestedLanguage(HttpServletRequest request, TLSubSessionContext subSession) {
+		if (subSession == null) {
+			return;
+		}
+		Locale requested =
+			Resources.findSupportedLocale(request.getParameter(ContentHandlersRegistry.LANG_PARAMETER));
+		if (requested == null) {
+			return;
+		}
+		TLSessionContext session = subSession.getSessionContext();
+		session.setRequestLocale(requested);
+		// A window that exists already has been given its language when it was created.
+		subSession.setCurrentLocale(session.getLocale(subSession.getPerson()));
 	}
 
 	/**
@@ -1513,6 +1580,9 @@ public class ViewServlet extends TopLogicServlet {
 		writeBusyDelay(out, ApplicationConfig.getInstance().getConfig(ViewConfig.class));
 		if (forwardedView(request) != null) {
 			out.writeAttribute(FIXED_URL_ATTR, true);
+		}
+		if (closesWithOpener(context)) {
+			out.writeAttribute(CLOSE_WITH_OPENER_ATTR, true);
 		}
 		out.endBeginTag();
 

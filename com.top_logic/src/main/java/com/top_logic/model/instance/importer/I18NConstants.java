@@ -8,6 +8,7 @@ package com.top_logic.model.instance.importer;
 import com.top_logic.basic.util.ResKey2;
 import com.top_logic.basic.util.ResKey3;
 import com.top_logic.basic.util.ResKey4;
+import com.top_logic.basic.util.ResKey5;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -59,6 +60,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Failed to resolve object of type "{0}" with ID "{1}": {2}
 	 */
 	public static ResKey3 FAILED_TO_RESOLVE_OBJECT__TYPE_ID_MSG;
+
+	/**
+	 * @en The ID "{3}" of objects of type "{2}" is not unique in attribute "{1}" of "{0}". The objects with this ID are replaced instead of being updated at {4}.
+	 */
+	public static ResKey5 AMBIGUOUS_CHILD__OWNER_ATTR_TYPE_ID_LOC;
 
 	/**
 	 * @en Primitive type "{0}" cannot have part "{1}" at {2}.

@@ -939,7 +939,7 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 	 * @see Config#getInvitationLink()
 	 */
 	public String invitationLink(Invitation invitation) {
-		return _invitationLink.url(invitation.getId());
+		return _invitationLink.url(invitation);
 	}
 
 	/**

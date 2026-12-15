@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -26,8 +27,10 @@ import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.InteractionContext;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.model.copy.CopyOperation;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -35,6 +38,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.MfaRequirement;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.impl.TransientObjectFactory;
@@ -420,12 +424,60 @@ public class TestInvitationLifecycle extends BasicTestCase {
 		assertNull(InvitationModule.emailRefusal("valid.address@example.com"));
 	}
 
-	/** The link of an invitation leads to the configured page with the token as parameter. */
+	/**
+	 * The link of an invitation leads to the configured page with the token and the language of
+	 * the invitation as parameters.
+	 */
 	public void testLink() {
 		Invitation invitation = invite("link@example.com");
 
-		String path = link().path(invitation.getId());
-		assertTrue(path, path.endsWith("?" + InvitationLink.INVITATION_PARAMETER + "=" + invitation.getId()));
+		for (Locale language : List.of(Locale.GERMAN, Locale.ENGLISH)) {
+			setLanguage(invitation, language);
+			assertLink("?", invitation, language.getLanguage(), link().path(invitation));
+		}
+	}
+
+	/** The link of an invitation without language names the default language of the application. */
+	public void testLinkWithoutLanguage() {
+		Invitation invitation = invite("link-default@example.com");
+		setLanguage(invitation, null);
+
+		assertLink("?", invitation, ResourcesModule.getInstance().getDefaultLocale().toLanguageTag(),
+			link().path(invitation));
+	}
+
+	/** The link names a language with a country by its language tag. */
+	public void testLinkWithCountry() {
+		Invitation invitation = invite("link-country@example.com");
+		setLanguage(invitation, Locale.US);
+
+		assertLink("?", invitation, "en-US", link().path(invitation));
+	}
+
+	/** The parameters of the link are added to those of the configured page. */
+	public void testLinkOfPageWithQuery() {
+		Invitation invitation = invite("link-query@example.com");
+		setLanguage(invitation, Locale.GERMAN);
+
+		InvitationLink.Config<?> config = TypedConfiguration.newConfigItem(InvitationLink.Config.class);
+		config.update(config.descriptor().getProperty(InvitationLink.Config.PAGE), "/my/page?layout=invitation");
+		InvitationLink<?> link = new InvitationLink<>(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+
+		String path = link.path(invitation);
+		assertTrue(path, path.startsWith("/my/page?layout=invitation&"));
+		assertLink("&", invitation, "de", path);
+	}
+
+	private static void assertLink(String separator, Invitation invitation, String language, String path) {
+		assertTrue(path, path.endsWith(separator + InvitationLink.INVITATION_PARAMETER + "=" + invitation.getId()
+			+ "&" + ContentHandlersRegistry.LANG_PARAMETER + "=" + language));
+	}
+
+	private static void setLanguage(Invitation invitation, Locale language) {
+		try (Transaction tx = kb().beginTransaction(ResKey.text("Set language"))) {
+			invitation.setLanguage(language);
+			tx.commit();
+		}
 	}
 
 	/** The link starts with the configured public address of the application. */
@@ -435,7 +487,7 @@ public class TestInvitationLifecycle extends BasicTestCase {
 		withPublicAddress("https://app.example.com/", () -> {
 			String url = module().invitationLink(invitation);
 			String contextPath = StringServices.nonNull(AliasManager.getInstance().getAlias(AliasManager.APP_CONTEXT));
-			assertEquals("https://app.example.com" + contextPath + link().path(invitation.getId()), url);
+			assertEquals("https://app.example.com" + contextPath + link().path(invitation), url);
 		});
 	}
 

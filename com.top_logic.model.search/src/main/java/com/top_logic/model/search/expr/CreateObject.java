@@ -43,7 +43,7 @@ public class CreateObject extends AbstractObjectCreation {
 	protected Object eval(Object[] arguments, EvalContext definitions) {
 		TLClass type = (TLClass) asStructuredTypeNonNull(arguments[0], getArguments()[0]);
 		TLObject context = asTLObject(arguments[1]);
-		boolean transientObject = asBoolean(arguments[2]);
+		boolean transientObject = transientObject(type, arguments[2]);
 		if (transientObject) {
 			return TransientObjectFactory.INSTANCE.createObject(type, context);
 		} else {
@@ -57,13 +57,38 @@ public class CreateObject extends AbstractObjectCreation {
 	}
 
 	/**
+	 * Whether the new object of the given type is transient.
+	 *
+	 * <p>
+	 * Without a value given for the argument {@code transient}, an object of a transient type is
+	 * transient, an object of a persistent type persistent. A transient type has no persistent
+	 * objects, so a request for one is rejected.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the new object.
+	 * @param transientArg
+	 *        The value of the argument {@code transient}, <code>null</code> if not given.
+	 */
+	private boolean transientObject(TLClass type, Object transientArg) {
+		if (transientArg == null) {
+			return type.tTransient();
+		}
+		boolean transientObject = asBoolean(transientArg);
+		if (!transientObject && type.tTransient()) {
+			throw new TopLogicException(I18NConstants.ERROR_NO_PERSISTENT_OBJECT_OF_TRANSIENT_TYPE__TYPE.fill(type));
+		}
+		return transientObject;
+	}
+
+	/**
 	 * Builder creating a {@link CreateObject} expression.
 	 */
 	public static class Builder extends AbstractSimpleMethodBuilder<CreateObject> {
 		private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
 			.mandatory("type")
 			.optional("context")
-			.optional("transient", false)
+			.optional("transient")
 			.build();
 
 		/**

@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, React, rootClassName, TLChild, usePart, useTLCommand, useTLState } from 'tl-react-bridge'
+import { BACKGROUND_REPORT, React, rootClassName, TLChild, usePart, useTLCommand, useTLState } from 'tl-react-bridge'
 import type { TLCellProps } from 'tl-react-bridge'
 import type { ApprovalRequest, InteractionRequest } from './types'
 import { chatIdOf, readBootstrap, useChat } from './chat-store'
@@ -300,10 +300,10 @@ function PromptCards({
 /**
  * The transcript and the prompt field as one view element.
  *
- * It joins the chat through {@code chat-id}. A configured {@code input} channel selects the
- * session; without one the store is the source. A configured {@code busy} channel is written while
- * the agent works. Every picker can be switched off; sending still works. The commands the view
- * configures for the conversation stand at the end of the head of the transcript.
+ * It joins the chat through {@code chat-id}. The {@code input} channel selects the session. A
+ * configured {@code busy} channel is written while the agent works. Every picker can be switched off;
+ * sending still works. The commands the view configures for the conversation stand at the end of the
+ * head of the transcript.
  *
  * The four turn settings - agent, model, effort and the attached MCP servers - travel over their own
  * two-way channels: a write from outside is applied as if the user had picked it, and what the user
@@ -318,7 +318,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   const command = useTLCommand()
   const boot = useMemo(() => readBootstrap(state), [state])
   const chatId = chatIdOf(state, controlId)
-  const { chat, actions, runs, chosenSession, currentState } = useChat(chatId, boot)
+  const { chat, actions, runs, chosenSession, standsInForUnopened } = useChat(chatId, boot)
   const labels = useMemo(() => bundle(chat.language), [chat.language])
   // Where this conversation's requests go. Memoised, because the composer is `React.memo`d and a
   // fresh object on every render would defeat that.
@@ -388,9 +388,9 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   // the other one: the transcript switched between two conversations every few milliseconds, for as
   // long as the page was open (#576).
   //
-  // The channel is the whole of the selection - the configured one, or the element's own on the
-  // server, which keeps the open chat over a reload of the page. A chat the window switched to on
-  // the server, one a command of the page started, arrives the same way.
+  // The channel is the whole of the selection, also over a reload of the page: the server keeps it.
+  // Which chat is active in the window on the server is no selection. A command that starts a chat
+  // opens it here by writing it onto the channel.
 
   // `undefined` until the first run: the element has not seen the channel yet.
   const prevSelected = useRef<string | undefined>(undefined)
@@ -401,8 +401,13 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     prevSelected.current = selected
     prevCorrections.current = corrections
     const follow = followSelection(selected, wasSelected, corrected, chosenSession() !== null)
-    if (follow === 'select') void actions.selectSession(selected)
-    else if (follow === 'new') actions.newChat()
+    if (follow === 'select') {
+      actions.selectSession(selected).catch(() => {
+        // The conversation says itself that the chat could not be opened.
+      })
+    } else if (follow === 'new') {
+      actions.newChat()
+    }
   }, [selected, corrections, actions, chosenSession])
 
   // Write-back: publish the store's own session onto the channel (two-way), so a session list
@@ -414,23 +419,28 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   // answered with until the load came back (#576). An empty report means "the chat was left", so it
   // is only sent after a chat was reported.
   //
-  // A report states what the element shows. A chat the store has left since the render is not
-  // reported: an element that mounts on an empty channel renders the chat the store still holds and
-  // leaves it in its first effects, and reporting it would write a chat of another subject into the
-  // channel for one round trip. The render that follows the store's move reports what it moved to.
+  // A report states what the element shows, and a chat the store is leaving is not reported. An
+  // element renders the chat the store still holds when it mounts, and follows its channel in its
+  // first effects, just above: an empty channel leaves that chat at once, one that names another chat
+  // starts opening that one. Reporting the chat left behind would write a chat of another subject
+  // over what the view has put onto the channel. Once the other chat is open, it is reported. If it
+  // cannot be opened, the new conversation shown in its place is no report either: the channel keeps
+  // naming the chat the view chose, until the user starts a chat here.
   const published = useRef<string | null>('')
   useEffect(() => {
     const id = chat.sessionId ?? ''
     if (published.current === id) return
-    if ((currentState().sessionId ?? '') !== id) return
+    if ((chosenSession() ?? '') !== id) return
+    if (id === '' && standsInForUnopened()) return
     published.current = id
-    void command('publishSession', { id }, BACKGROUND_COMMAND)
-  }, [chat.sessionId, command, currentState])
+    void command('publishSession', { id }, BACKGROUND_REPORT)
+  }, [chat.sessionId, command, chosenSession, standsInForUnopened])
 
   // The reports of the store's state to the channels (the session, the busy state, the turn
-  // settings, the draft) run in the background: the user does not wait for them.
+  // settings, the draft) run in the background: the user does not wait for them. They are about this
+  // element, so one that reaches the server after the element has left the display is dropped there.
   useEffect(() => {
-    void command('setBusy', { busy: chat.busy }, BACKGROUND_COMMAND)
+    void command('setBusy', { busy: chat.busy }, BACKGROUND_REPORT)
   }, [chat.busy, command])
 
   // Follow the turn-setting channels. A *write* is what the composer follows, not the value standing
@@ -494,7 +504,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     const fingerprint = JSON.stringify(settings)
     if (publishedTurn.current === fingerprint) return
     publishedTurn.current = fingerprint
-    void command('publishTurnSettings', settings, BACKGROUND_COMMAND)
+    void command('publishTurnSettings', settings, BACKGROUND_REPORT)
   }, [chat.agent, chat.model, chat.effort, chat.mcp, command])
 
   // The draft channel, in both directions.
@@ -510,7 +520,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     () =>
       createDraftReporter((text) => {
         publishedDraft.current = text
-        void command('publishDraft', { text }, BACKGROUND_COMMAND)
+        void command('publishDraft', { text }, BACKGROUND_REPORT)
       }),
     [command],
   )
@@ -693,7 +703,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
             onDismissNotice={() => actions.showNotice('')}
             onSend={onSend}
             attachments={chat.draftAttachments}
-            attachmentAccept={chat.features.attachments?.accept}
+            attachmentPolicy={chat.features.attachments}
             onAttach={actions.attach}
             onRemoveAttachment={actions.removeAttachment}
             onStop={actions.stop}

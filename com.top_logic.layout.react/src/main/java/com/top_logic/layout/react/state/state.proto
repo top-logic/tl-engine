@@ -503,8 +503,9 @@ message TypingFieldState extends FieldState {
 	int64 debounceMs;
 
 	/**
-	 * Whether a typed value is held back until the field loses focus, instead of being sent while
-	 * the user is still typing. Takes precedence over {@link #debounceMs}.
+	 * Whether a typed value is held back until the field loses focus or Enter is pressed in a
+	 * single-line input, instead of being sent while the user is still typing. Takes precedence over
+	 * {@link #debounceMs}.
 	 */
 	bool sendValueOnBlur;
 
@@ -1796,6 +1797,14 @@ message FormFieldState extends ControlState {
 	 * beside the input.
 	 */
 	bool compact;
+
+	/**
+	 * Whether the {@link #field} shows an input that was rejected and that Escape discards. The key
+	 * sends the command {@code discardInput}, upon which the field shows its value again, without the
+	 * {@link #error}; the focus stays in the field. Absent or {@code false}: Escape is not handled by
+	 * the field.
+	 */
+	bool discardInput;
 }
 
 /**

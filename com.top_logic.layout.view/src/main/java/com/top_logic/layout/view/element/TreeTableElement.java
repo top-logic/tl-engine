@@ -492,7 +492,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		RowTypes types = types(inputValues);
 		ReadOnlyTable<TreeRowSource<DefaultTreeUINode, Object>, TreeSelectionBinding> table = createTable(context,
 			types, resolveRowTypes(types, tree.topLevelObjects()), inputValues,
-			tree::createSource, true, GroupSpec.NONE, _drops, rowCssClass, rowColor,
+			tree::createSource, true, GroupSpec.NONE, _drops, rowCssClass, rowColor, null,
 			tree::bindSelection);
 		TableViewControl<Object> control = table.control();
 		control.setSubtreeSelection(subtreeSelection(inputChannels));
@@ -503,6 +503,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 
 		// The rows follow the tree, which follows the model and the input.
 		Runnable refresh = () -> {
+			table.rejections().retainRows(tree::containedObjects);
 			source.refresh();
 			control.refreshData();
 		};

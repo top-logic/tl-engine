@@ -80,9 +80,15 @@ message AttachmentPolicyDto {
 	/**
 	 * The allowed file types one by one: MIME types like <code>text/csv</code>, MIME patterns like
 	 * <code>text/*</code> and file patterns like <code>*.zip</code>. Empty, or holding
-	 * <code>*&#47;*</code> or <code>*.*</code>, when every type is allowed.
+	 * <code>*&#47;*</code>, <code>*.*</code> or <code>*</code>, when every type is allowed.
 	 */
 	repeated string types;
+
+	/**
+	 * The names of the {@link #types} in the user's language, for telling the user what they may
+	 * attach: in the order of the types, each name once. Empty when every type is allowed.
+	 */
+	repeated string typeNames;
 
 	/** How many files one message may carry; <code>0</code> when it may carry none. */
 	int maxFiles;
@@ -654,6 +660,17 @@ message RunStartedEvent {
 	 * </p>
 	 */
 	string userText;
+
+	/**
+	 * ID of the turn the run writes, as in {@link ChatSessionDetailResponse#turnsJson}; empty if the
+	 * run writes none.
+	 *
+	 * <p>
+	 * The turn is recorded before the run starts, so a window that opens the conversation in between
+	 * has the {@link #userText} from the transcript already, and recognizes it by this ID.
+	 * </p>
+	 */
+	string turnId;
 }
 
 /** SSE event for run completed. */
@@ -1028,6 +1045,12 @@ message LeadWokenEvent {
 
 	/** Which subagents reported back, and why, in the order the lead is told. */
 	repeated WokenSubagent subagents;
+
+	/**
+	 * ID of the turn the subagents started, as in {@link ChatSessionDetailResponse#turnsJson}, by
+	 * which a window recognizes a turn its transcript contains already; empty if unknown.
+	 */
+	string turnId;
 }
 
 /** One subagent whose news a lead turn opens with. */

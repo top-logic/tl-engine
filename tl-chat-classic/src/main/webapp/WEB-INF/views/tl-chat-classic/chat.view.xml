@@ -25,7 +25,7 @@
 	<selection channel="paneObject"> is the fourth part worth keeping: it tells the agent which object
 	the pane shows, so that "change its date" works on the object the user opened from a table.
 
-	`chat-id="classic"` names the conversation of this tab. It is not the `chat` id of a React page, so
+	`chat-id="classic"` names the conversation of this tab. It is not the `default` id of a React page, so
 	a user who has both open has two independent conversations rather than one conversation shown in
 	two windows that do not know of each other.
 -->

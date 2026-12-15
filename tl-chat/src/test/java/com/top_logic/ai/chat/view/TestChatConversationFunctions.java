@@ -226,7 +226,7 @@ public class TestChatConversationFunctions extends AbstractConfiguredFunctionTes
 	}
 
 	private static Config readConversation(String attributes, String content) throws ConfigurationException {
-		return read(TAG, Config.class, "<" + TAG + attributes + ">" + content + "</" + TAG + ">");
+		return read(TAG, Config.class, "<" + TAG + attribute(Config.INPUT, "chatSession") + attributes + ">" + content + "</" + TAG + ">");
 	}
 
 	private static String selection(String label) {

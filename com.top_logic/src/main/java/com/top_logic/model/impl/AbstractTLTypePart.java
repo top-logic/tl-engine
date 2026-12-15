@@ -6,6 +6,7 @@
 package com.top_logic.model.impl;
 
 import com.top_logic.model.TLModel;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
 
@@ -29,6 +30,18 @@ public abstract class AbstractTLTypePart<O extends TLType> extends AbstractTLNam
 	
 	/*package protected*/ void internalSetOwner(O value) {
 		this.owner = value;
+	}
+
+	@Override
+	public Object tValue(TLStructuredTypePart part) {
+		switch (part.getName()) {
+			case OWNER_ATTR:
+				return getOwner();
+			case TYPE_ATTR:
+				return getType();
+			default:
+				return super.tValue(part);
+		}
 	}
 
 }

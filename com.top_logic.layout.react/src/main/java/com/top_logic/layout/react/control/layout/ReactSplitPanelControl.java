@@ -58,7 +58,7 @@ import com.top_logic.layout.structure.Scrolling;
  * <li>{@code resizable} - whether splitters are shown between children</li>
  * <li>{@code children} - list of child descriptors, each merging
  * {@code {controlId, module, state}} with layout constraint fields
- * {@code {size, unit, minSize, scrolling, collapsed}}</li>
+ * {@code {size, unit, minSize, scrolling, collapsed, hidden}}</li>
  * </ul>
  */
 public class ReactSplitPanelControl extends ReactControl implements CollapsibleChild {
@@ -102,6 +102,12 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 
 	/** Child descriptor: whether the child is collapsed. */
 	private static final String COLLAPSED = "collapsed";
+
+	/**
+	 * Child descriptor: whether the child left the layout, see
+	 * {@link CollapsibleChild.CollapseContainer#hidden(boolean)}; written only while it is set.
+	 */
+	private static final String HIDDEN = "hidden";
 
 	/**
 	 * Command sent by the client after a splitter drag.
@@ -439,6 +445,52 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	}
 
 	/**
+	 * Updates whether the given child left the layout, reported through its
+	 * {@link CollapseContainer}.
+	 *
+	 * <p>
+	 * The other children share the room of a child that left. When all children left, the split
+	 * panel leaves the layout of its own container as well, and is hidden where it has none. The
+	 * collapse state of the split panel follows the children that remain.
+	 * </p>
+	 *
+	 * @param entry
+	 *        The child that left or came back.
+	 * @param hidden
+	 *        {@code true} if the child left the layout, {@code false} if it came back.
+	 */
+	private void childHidden(ChildEntry entry, boolean hidden) {
+		if (entry._hidden == hidden || !_children.contains(entry)) {
+			return;
+		}
+		boolean allHiddenBefore = allHidden();
+		boolean allCollapsedBefore = allCollapsed();
+
+		entry._hidden = hidden;
+		updateDescriptors();
+		setHidden(allHidden());
+
+		if (_container != null) {
+			if (allHidden()) {
+				if (!allHiddenBefore) {
+					_container.hidden(true);
+				}
+				return;
+			}
+			if (allHiddenBefore) {
+				_container.hidden(false);
+			}
+			if (allCollapsed()) {
+				if (!allCollapsedBefore || allHiddenBefore) {
+					_container.collapsed(collapsedSize());
+				}
+			} else if (allCollapsedBefore) {
+				_container.expanded();
+			}
+		}
+	}
+
+	/**
 	 * Checks whether the given child is allowed to collapse.
 	 *
 	 * <p>
@@ -453,7 +505,7 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	 */
 	private boolean canChildCollapse(ChildEntry entry) {
 		for (ChildEntry other : _children) {
-			if (other != entry && !other._collapsed) {
+			if (other != entry && !other._collapsed && !other._hidden) {
 				return true;
 			}
 		}
@@ -472,7 +524,9 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	public void setCollapseContainer(CollapseContainer container) {
 		_container = container;
 		if (container != null) {
-			if (allCollapsed()) {
+			if (allHidden()) {
+				container.hidden(true);
+			} else if (allCollapsed()) {
 				container.collapsed(collapsedSize());
 			} else {
 				container.expanded();
@@ -483,7 +537,9 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	private float collapsedSize() {
 		float result = 0;
 		for (ChildEntry e : _children) {
-			result += e._constraint._size;
+			if (!e._hidden) {
+				result += e._constraint._size;
+			}
 		}
 		return result;
 	}
@@ -492,8 +548,26 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 		putState(CHILDREN, _childDescriptors);
 	}
 
+	/**
+	 * Whether all children that take part in the layout are collapsed, and there is one at least.
+	 */
 	private boolean allCollapsed() {
-		return !_children.isEmpty() && _children.stream().allMatch(e -> e._collapsed);
+		return _children.stream().anyMatch(e -> !e._hidden)
+			&& _children.stream().allMatch(e -> e._collapsed || e._hidden);
+	}
+
+	/**
+	 * Whether all children left the layout, and there is one at least.
+	 */
+	private boolean allHidden() {
+		return !_children.isEmpty() && _children.stream().allMatch(e -> e._hidden);
+	}
+
+	/**
+	 * The number of children that take part in the layout.
+	 */
+	private int shownChildren() {
+		return (int) _children.stream().filter(e -> !e._hidden).count();
 	}
 
 	/**
@@ -525,6 +599,11 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 		@Override
 		public void expanded() {
 			childCollapsed(_entry, false, 0);
+		}
+
+		@Override
+		public void hidden(boolean hidden) {
+			childHidden(_entry, hidden);
 		}
 
 		@Override
@@ -577,7 +656,8 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	 */
 	private Map<String, Object> descriptor(ChildEntry entry) {
 		if (_stacked && !entry._collapsed) {
-			float size = entry._stackedSize != null ? entry._stackedSize.floatValue() : 100f / _children.size();
+			float size = entry._stackedSize != null ? entry._stackedSize.floatValue()
+				: 100f / Math.max(1, shownChildren());
 			return entry.toDescriptor(size, DisplayUnit.PERCENT, 0);
 		}
 		if (entry.hasRequest()) {
@@ -678,6 +758,11 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 
 		boolean _collapsed;
 
+		/**
+		 * Whether the child left the layout, see {@link CollapseContainer#hidden(boolean)}.
+		 */
+		boolean _hidden;
+
 		float _savedSize;
 
 		DisplayUnit _savedUnit;
@@ -730,6 +815,9 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 			map.put(MIN_SIZE, Integer.valueOf(minSize));
 			map.put(SCROLLING, _constraint._scrolling.toOverflowAttribute());
 			map.put(COLLAPSED, Boolean.valueOf(_collapsed));
+			if (_hidden) {
+				map.put(HIDDEN, Boolean.TRUE);
+			}
 			return map;
 		}
 	}

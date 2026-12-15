@@ -76,9 +76,9 @@ public class ReactTextInputControl extends ReactFormFieldControl {
 	 *
 	 * <p>
 	 * A {@link InputType#URL} field {@link #setSendValueOnBlur(boolean) holds a typed value back}
-	 * until it is left: an address is only an address once it is written out, so every prefix of
-	 * one on the way there is a text this field rejects. What reaches the server is the address the
-	 * client completed when the field was left, judged once.
+	 * until it is left or Enter is pressed: an address is only an address once it is written out, so
+	 * every prefix of one on the way there is a text this field rejects. What reaches the server is
+	 * the address the client completed when the edit was finished, judged once.
 	 * </p>
 	 *
 	 * @param inputType

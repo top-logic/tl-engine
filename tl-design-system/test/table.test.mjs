@@ -78,6 +78,27 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
     < css.indexOf('.tl-table__cell .tl-field[data-tl-state~="warning"]'));
 });
 
+test('#30821: ein Werkzeug der Eingabe nimmt dem Wert in der Zelle in Ruhe keinen Platz, mit Zeiger oder Fokus steht es am Ende', () => {
+  const ruhe = '.tl-table__cell:not(:hover, :focus-within, :has(.tl-field[aria-expanded="true"]))';
+  const regel = (teil) => rulesOf(css).filter(([sels]) => sels.startsWith(ruhe) && sels.includes(teil)).map(([, body]) => body).join(';');
+  for (const werkzeug of ['.tl-field-group > .tl-button', '.tl-select__controls', '.tl-compact-field__opener', '::-webkit-calendar-picker-indicator']) {
+    assert.match(regel(werkzeug), /(?<![-\w])width:\s*0/, werkzeug);
+    // Mit Tab erreichbar: verborgen ist die Breite, nicht das Element.
+    assert.doesNotMatch(regel(werkzeug), /display|visibility/, werkzeug);
+  }
+  // Ohne Zeigen trifft der Finger, der den Wert antippt, keinen Knopf, der erst mit dem Fokus erscheint.
+  assert.match(ohneKommentar(css), /@media \(hover: none\) \{\s*\.tl-table__cell:not\(:focus-within\) [^{]*\.tl-field-group > \.tl-button[^{]*\{\s*pointer-events:\s*none/);
+  // Die Regel gilt in der Zelle: keine nennt ein Werkzeug ohne sie.
+  for (const [sels] of rulesOf(css))
+    if (/tl-select__controls|tl-compact-field__opener|calendar-picker/.test(sels)) assert.match(sels, /^\.tl-table__cell/, sels);
+});
+
+test('#30821: ein Datum in der Zelle lässt neben dem Wert Platz für den Kalenderknopf, nicht für einen zweiten', () => {
+  const datum = '.tl-field:is([type="date"], [type="datetime-local"], [type="time"])';
+  assert.match(declarationsOf(css, `.tl-table__cell .tl-field-group > ${datum} ~ .tl-button`) ?? '', /display:\s*none/);
+  assert.match(declarationsOfAll(css, '.tl-table__cell .tl-field::-webkit-calendar-picker-indicator'), /(?<![-\w])width:\s*var\(--tl-size-icon-sm\)/);
+});
+
 test('#30383: der Pflichtstern im Kopf und die Pflichtecke im Feld lesen status-error-text, die Ecke steht nicht an read-only', () => {
   const stern = declarationsOf(css, '.tl-table__required') ?? '';
   assert.match(stern, /color:\s*var\(--tl-status-error-text\)/);
@@ -197,7 +218,8 @@ test('Tiefe: der Trichter ist ein tl-reveal-on-hover (layout.css), nur eine gefi
   // Keine eigene Reveal-Regel in table.css: opacity, :focus-within und @media (hover: none) kommen aus layout.css;
   // table.css regelt nur die Breite des verborgenen Trichters (unten).
   assert.doesNotMatch(alleDeklarationen(css, '.tl-table__filter'), /opacity|transition/);
-  assert.doesNotMatch(ohneKommentar(css), /focus-within/);
+  for (const [sels] of rulesOf(css))
+    if (/tl-table__filter/.test(sels)) assert.doesNotMatch(sels, /focus-within/, sels);
   // Ohne Zeigen regelt table.css nur Treffflächen (#30630), nie das Einblenden.
   for (const m of ohneKommentar(css).matchAll(/@media [^{]*hover: none[^{]*\{([\s\S]*?)\n\}/g))
     assert.doesNotMatch(m[1], /opacity|tl-table__filter/);

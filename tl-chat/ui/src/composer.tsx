@@ -22,6 +22,7 @@ import type { ListboxEntry, ListboxPartProps } from 'tl-react-bridge'
 import { ForbiddenError } from './api'
 import type { InteractionAnswer, PromptImproved, SignInOutcome, SignInStart } from './api'
 import { dragHasFiles } from './attachments'
+import type { AttachmentPolicy } from './features'
 import { ContextUsage, formatTokens, type ConversationTotals } from './context-usage'
 import type { RunStore } from './store'
 import type { bundle } from './i18n'
@@ -322,7 +323,7 @@ export const Composer = React.memo(
   extraMenuItems,
   referenceCandidates,
   attachmentsEnabled = true,
-  attachmentAccept = '',
+  attachmentPolicy = null,
   agentPicker = true,
   modelPicker: modelPickerEnabled = true,
   thinking = true,
@@ -415,10 +416,11 @@ export const Composer = React.memo(
   /** Whether files can be attached. Default on, matching today's composer. */
   attachmentsEnabled?: boolean
   /**
-   * The file types the file picker offers, as the `accept` attribute of a file input takes them;
-   * empty for every type.
+   * Which files a message may carry: the file picker offers their types, and the entry of the "+"
+   * menu names them. `null` while it is not known, where the picker offers every file and the entry
+   * has no hint.
    */
-  attachmentAccept?: string
+  attachmentPolicy?: AttachmentPolicy | null
   agentPicker?: boolean
   modelPicker?: boolean
   thinking?: boolean
@@ -854,7 +856,11 @@ export const Composer = React.memo(
               <MenuItem
                 key="upload"
                 label={labels.uploadFile}
-                description={labels.uploadFileHint}
+                description={
+                  attachmentPolicy
+                    ? labels.uploadFileHint(attachmentPolicy.typeNames, attachmentPolicy.maxFiles)
+                    : undefined
+                }
                 leading={menuIcon(Icon.paperclip)}
                 onSelect={() => choose(() => file.current?.click())}
               />,
@@ -1149,7 +1155,7 @@ export const Composer = React.memo(
             <input
               ref={file}
               type="file"
-              accept={attachmentAccept || undefined}
+              accept={attachmentPolicy?.accept || undefined}
               multiple
               hidden
               onChange={async (event) => {

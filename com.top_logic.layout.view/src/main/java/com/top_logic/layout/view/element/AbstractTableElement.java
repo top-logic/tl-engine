@@ -52,6 +52,8 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.button.CommandModel;
@@ -80,6 +82,7 @@ import com.top_logic.layout.view.dnd.DropSignature;
 import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.TableFilterBinding;
 import com.top_logic.layout.view.model.TableSelectionBinding;
+import com.top_logic.layout.view.table.CellRejections;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnExistence;
@@ -151,7 +154,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * selected, filtered, activated and dragged - whatever computes the rows.
 	 */
 	@TypeIcon("css:bi bi-table")
-	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition, RowAsConfig, LockHandlerOptions {
+	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition, RowAsConfig, LockHandlerOptions,
+			WithCommitMessage {
 
 	/** Access to the default methods of this interface for the configuration proxy. */
 	Lookup LOOKUP = MethodHandles.lookup();
@@ -304,9 +308,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 *
 		 * <p>
 		 * A cell of such a column shows the control its value is entered with in every row its
-		 * <code>can-update</code> offers the edit on. An entered value is written at once by the
-		 * <code>update</code> script, in a transaction of its own, and the cells of the table are
-		 * built again, so that values following the written one are shown. This suits a matrix of
+		 * <code>can-update</code> offers the edit on. An entered value is written by the
+		 * <code>update</code> script in a transaction of its own - a typed one when the user presses
+		 * Enter or leaves the field, any other at once -, and the cells of the table are
+		 * updated, so that values following the written one are shown. This suits a matrix of
 		 * settings - a checkbox per row and column - whose every click is a change of its own. A
 		 * column over an attribute is not edited in place: an object is edited in a form, where
 		 * the edits are saved together.
@@ -342,6 +347,27 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 */
 		@Name(ROW_EDIT)
 		RowEditPolicy getRowEdit();
+
+		/**
+		 * The message to annotate to the change when an edited row is stored.
+		 *
+		 * <p>
+		 * If not set, the message names the stored row.
+		 * </p>
+		 *
+		 * <p>
+		 * A message may contain the placeholder '{0}' that is replaced with the label of the stored
+		 * row.
+		 * </p>
+		 *
+		 * <p>
+		 * The message applies to the values of a changed or new row the table saves on its own, and
+		 * to a value entered in a cell that is edited in place. The rows edited in a form are stored
+		 * together with the form under the message of the form.
+		 * </p>
+		 */
+		@Override
+		ResKey1 getCommitMessage();
 
 		/**
 		 * What removing a row means when the form is saved.
@@ -1154,6 +1180,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 			control = RowSetTableControl.forTable(context, LockHandlerOptions.createLockHandler(_config), binding,
 				declarations, _config.getRowEdit());
 			control.getRowEdit().setDirtyChannel(context.getDirtyChannel());
+			control.getRowEdit().setCommitMessage(_config);
 		}
 		if (!types.isEmpty()) {
 			// Without configured types, the columns follow the type of the rows the binding creates.
@@ -1264,7 +1291,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 	/**
 	 * Binds the selection of a table built by
-	 * {@link AbstractTableElement#createTable(ViewContext, RowTypes, List, Object[], Function, boolean, GroupSpec, List, Function, Function, SelectionBinder)}
+	 * {@link AbstractTableElement#createTable(ViewContext, RowTypes, List, Object[], Function, boolean, GroupSpec, List, Function, Function, Function, SelectionBinder)}
 	 * to its {@link Config#getSelection() selection channel}.
 	 *
 	 * @param <B>
@@ -1297,7 +1324,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 
 	/**
 	 * A read-only table built by
-	 * {@link AbstractTableElement#createTable(ViewContext, RowTypes, List, Object[], Function, boolean, GroupSpec, List, Function, Function, SelectionBinder)}.
+	 * {@link AbstractTableElement#createTable(ViewContext, RowTypes, List, Object[], Function, boolean, GroupSpec, List, Function, Function, Function, SelectionBinder)}.
 	 *
 	 * @param <S>
 	 *        The type of the row source.
@@ -1322,11 +1349,14 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * @param existence
 	 *        Which of the columns exist, followed by the control; to be
 	 *        {@link ColumnExistence#recheck() checked again} whenever the table is updated.
+	 * @param rejections
+	 *        The inputs rejected in the cells edited in place; those of rows that are gone are to be
+	 *        {@link CellRejections#retainRows(Function) forgotten} whenever the rows change.
 	 */
 	protected record ReadOnlyTable<S extends RowSource<Object>, B>(TableViewControl<Object> control,
 			DefaultTableView<Object> view, S source, TableId tableId, List<Column<Object, ?>> columns,
 			List<String> declaredNames,
-			B selectionBinding, List<ColumnSetup> setups, ColumnExistence existence) {
+			B selectionBinding, List<ColumnSetup> setups, ColumnExistence existence, CellRejections rejections) {
 		// Pure data.
 	}
 
@@ -1358,6 +1388,9 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * @param rowColor
 	 *        The color role of a row computed from its object, {@code null} for a table whose rows
 	 *        carry none.
+	 * @param rowKey
+	 *        What identifies a row whose object is replaced when the rows change, {@code null} for
+	 *        rows identified by their objects.
 	 * @param selectionBinder
 	 *        Binds the selection of the table to the {@link Config#getSelection() selection
 	 *        channel}, if one is configured.
@@ -1365,7 +1398,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	protected final <S extends RowSource<Object>, B> ReadOnlyTable<S, B> createTable(ViewContext context,
 			RowTypes types, List<TLStructuredType> rowTypes, Object[] inputValues, Function<List<Column<Object, ?>>, S> sourceFactory,
 			boolean treeMode, GroupSpec grouping, List<DeclaredDrop> drops, Function<Object, String> rowCssClass,
-			Function<Object, ValueColor> rowColor, SelectionBinder<B> selectionBinder) {
+			Function<Object, ValueColor> rowColor, Function<Object, Object> rowKey,
+			SelectionBinder<B> selectionBinder) {
 		ViewCommandModel activation = activationModel(context);
 
 		ColumnResolution resolution = new ColumnResolution(rowTypes, context);
@@ -1379,9 +1413,10 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		ControlActivation activate = new ControlActivation();
 		// One handler for the control: it holds a lock only while a cell value is written.
 		LockHandler lockHandler = _config.getEditInPlace() ? LockHandlerOptions.createLockHandler(_config) : null;
+		CellRejections rejections = new CellRejections(rowKey);
 		List<Column<Object, ?>> columns = new ArrayList<>(setups.size());
 		for (ColumnSetup setup : setups) {
-			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler)
+			columns.add(lockHandler != null ? setup.buildInPlaceColumn(activate::rowWritten, lockHandler, _config, rejections)
 				: setup.buildColumn());
 		}
 		columns.addAll(this.<Object> rowCommandColumns(context, activation, activate));
@@ -1443,7 +1478,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		control.setActivationHandler(activationHandler(activation));
 
 		return new ReadOnlyTable<>(control, view, source, tableId, columns, declaredNames, selectionBinding, setups,
-			existence);
+			existence, rejections);
 	}
 
 	/**
@@ -1934,7 +1969,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * The activation button sits in one of these columns and needs the control; it gets this
 	 * activation, which reaches the control once {@link #bind(TableViewControl) bound}. A button
 	 * is pressed only in a rendered table, so the control is bound by then. A cell edited in place
-	 * reaches the control the same way to have its row built again.
+	 * reaches the control the same way to have the cells of the table updated.
 	 * </p>
 	 */
 	private static final class ControlActivation implements Consumer<Object> {
@@ -1949,7 +1984,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		}
 
 		/**
-		 * Builds the cells of the table again, after a value of a cell of the given row was written
+		 * Updates the cells of the table, after a value of a cell of the given row was written
 		 * in place: a cell of this or of another row may show a value following the written one.
 		 */
 		void rowWritten(Object row) {

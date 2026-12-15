@@ -1,5 +1,5 @@
 ---
-description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and how the chat shows screenshots and archived web pages (data keys screenshot/<id> and archived-page/<handle>).
+description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, which conversation a <chat-conversation> shows (its input channel, chatStart, <follow-chat>), ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and how the chat shows screenshots and archived web pages (data keys screenshot/<id> and archived-page/<handle>).
 order: 67
 ---
 
@@ -213,7 +213,7 @@ Without `writable`, Write alone decides an existing conversation, and everybody 
 
 A message may carry files - uploaded to the chat control, held on the server for the message being written, and sent with it. Which files, is decided by whoever answers the conversation, as an `AttachmentPolicy` (`com.top_logic.ai.chat.backend`):
 
-- `acceptedTypes` - the allowed types in the syntax of `accepted-types` everywhere in TopLogic: MIME types (`text/csv`), MIME patterns (`text/*`) and file patterns (`*.zip`), comma separated; `*/*`, `*.*` or an empty list allow every type. A file's type is checked by its name (`AcceptedTypesChecker`).
+- `acceptedTypes` - the allowed types in the syntax of `accepted-types` everywhere in TopLogic: MIME types (`text/csv`), MIME patterns (`text/*`) and file patterns (`*.zip`), comma separated; `*/*`, `*.*`, `*` or an empty list allow every type. A file's type is checked by its name (`AcceptedTypesChecker`).
 - `maxFiles` - how many files one message may carry; `0` for none.
 - `maxFileSize` - the largest file; `maxMessageSize` - the largest sum of the sizes of a message's files. `0` means no limit. The application-wide upload limit (`max-upload-size`) caps the file size as well.
 
@@ -243,7 +243,9 @@ A type the language model cannot read, allowed there, reaches the model as a pla
 
 The limits are not configured on the element: they belong to whoever answers the chat. `ConversationBackendService.attachmentPolicy(...)` is the one place that answers which policy applies - the backend's for a conversation a backend answers, the configured one otherwise.
 
-**Browser and server check the same limits.** The policy reaches the browser only as `attachments` of a chat's features (`AttachmentPolicyDto`: the `accept` attribute of the file input, the allowed types, the three limits; `maxFiles` `0` for no files): for an existing chat those of its transcript and of the answer to `send`, for the chat not created yet the `subjectFeatures` of the `<chat-conversation>` - the policy of the backend answering a conversation about its subject or the type of its `subject-factory`, else the configured one. The file picker offers only the allowed types; dropping, pasting or picking a file the policy does not allow refuses it before the upload with a sentence - the type is not allowed (naming the allowed types), the file is too large, one file too many, the message too large. The upload names the chat its files belong to (form part `sessionId`, none for the chat not created yet), and the server checks each file against the policy of that chat's answerer - for the chat not created yet the backend its first send will ask, resolved from the element's subject the same way - and answers the same sentences. The size limit the server holds an upload to before reading it (`UploadHandler.maxUploadSize()`) is the application-wide one, since it is asked before the upload names its chat; the policy's own file size is checked file by file. When the message is sent, its files are checked again against the policy of the chat it goes to - the subject of a chat not created yet may have changed in the meantime -, and a send whose files that chat does not take is refused with the sentence naming the file; the files stay attached.
+**Browser and server check the same policy.** The policy reaches the browser only as `attachments` of a chat's features (`AttachmentPolicyDto`: the `accept` attribute of the file input, the allowed types, their names in the language of the user, the three limits; `maxFiles` `0` for no files): for an existing chat those of its transcript and of the answer to `send`, for the chat not created yet the `subjectFeatures` of the `<chat-conversation>` - the policy of the backend answering a conversation about its subject or the type of its `subject-factory`, else the configured one. The file picker offers only the allowed types, and the entry "Upload file" of the "+" menu names them with the number of files, e.g. "PNG, JPEG, GIF, WebP, PDF, up to 5 files" - only the number where every type is allowed, and no hint while the browser does not know the policy. Dropping, pasting or picking a file the policy does not allow refuses it before the upload with a sentence - the type is not allowed (naming the allowed types), the file is too large, one file too many, the message too large. For its type the browser refuses a file only where the type the operating system reports and the file name both speak against it, because the server decides by the name: where MIME types are allowed, a file without a reported type, or one whose extension is the subtype of an allowed type (`daten.csv` reported as `application/vnd.ms-excel`, with `text/csv` allowed), is uploaded, and the server's refusal is shown in the same place. Where only file patterns are allowed, the name decides in the browser as well. The upload names the chat its files belong to (form part `sessionId`, none for the chat not created yet), and the server checks each file against the policy of that chat's answerer - for the chat not created yet the backend its first send will ask, resolved from the element's subject the same way - and answers the same sentences. The size limit the server holds an upload to before reading it (`UploadHandler.maxUploadSize()`) is the application-wide one, since it is asked before the upload names its chat; the policy's own file size is checked file by file. When the message is sent, its files are checked again against the policy of the chat it goes to - the subject of a chat not created yet may have changed in the meantime -, and a send whose files that chat does not take is refused with the sentence naming the file; the files stay attached.
+
+**The names of the types** in the hint and in the refusal, in the browser as on the server, come from `AcceptedTypesChecker.typeNames(...)`: the application's translation of the MIME type or pattern, the resource `mimetype.<type>` (`mimetype.application/pdf`, `mimetype.image/*`), or the type itself where there is none. A file pattern such as `*.zip` is named like the MIME type of its extension, or by the extension (`ZIP`). An application that allows a type of its own names it with such a resource.
 
 ### The front end
 
@@ -251,6 +253,39 @@ One front end consumes that API: the React chat in `tl-chat/ui/` (TypeScript, Vi
 
 - **React pages** (`/view/`), where the view elements stand in a `.view.xml`.
 - **Classic LayoutServlet pages**, through `tl-chat-classic`: `ReactViewComponent` writes a React view into a classic tab, with the classic window as the React window. A host gets the chat tab by depending on `tl-chat-classic` and chooses the view it shows. The bridge works around gaps of the classic layout, each marked in the code; `tl-chat-classic/CLAUDE.md` lists them.
+
+#### Which conversation the element shows
+
+`<chat-conversation>` shows the conversation of its `input` channel and no other one. The attribute is mandatory, and the channel is the only selection:
+
+```xml
+<channels>
+    <channel name="chatSession"/>
+</channels>
+...
+<chat-conversation input="chatSession"/>
+```
+
+- **An empty channel** is a new conversation. Its first message creates the session, and the element writes the session to the channel. A chat list of the view has the same channel as its `selection`.
+- **An element that is built again** - the frame of a tile stack, a tab - shows what the channel holds at that time, not the conversation that the window showed last under the same `chat-id`.
+- **A command of a React view that calls `chatStart`** writes the result to the channel, with a `<write-channel>` in the `<with-result>` of its `<execute-script>` ([example](doc:ai/environment#turn-it-on)).
+- **A command of the classic user interface** has no channel of the view. There, the `ReactViewComponent` that embeds the view connects the two with the view binding `<follow-chat>`:
+
+```xml
+<component class="com.top_logic.ai.chat.classic.ReactViewComponent"
+    name="MyChat"
+    view="my-app/chat.view.xml"
+>
+    <view-bindings>
+        <follow-chat
+            channel="chatSession"
+            chat-id="classic"
+        />
+    </view-bindings>
+</component>
+```
+
+`chat-id` is the one of the `<chat>` in the view and the first argument of `chatStart`; `channel` is the `input` of the `<chat-conversation>`. The binding writes each conversation that the server starts to the channel at once, also while the tab is hidden, and the conversation that was started before the first display of the tab when it is displayed. The chat tab of `tl-chat-classic` is configured this way.
 
 The answer text is model output and is rendered through an allow-list on both sides - [rendering the answer](doc:ai/security/output-guard-and-audit#rendering-the-answer) is a security boundary.
 

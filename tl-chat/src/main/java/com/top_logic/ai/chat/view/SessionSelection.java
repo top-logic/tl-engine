@@ -12,7 +12,6 @@ import java.util.function.Supplier;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLObject;
-import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
 /**
  * The {@code input} channel of a {@code <chat-conversation>}, in both directions: which
@@ -25,12 +24,6 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * from its own channel listener: it refuses the reported session and writes its own, or none. That
  * answer has to win, so what is pushed to the browser afterwards is read from the channel, never
  * taken from the report (#576).
- * </p>
- *
- * <p>
- * A session that becomes the window's active one on the server - a chat started by a command of the
- * page - is {@link #adopt(String) written onto the channel} the same way, as a proposal a host may
- * refuse.
  * </p>
  *
  * <p>
@@ -138,27 +131,6 @@ final class SessionSelection {
 		if (!held.equals(id)) {
 			_state.accept(CORRECTIONS, Integer.valueOf(++_corrections));
 		}
-	}
-
-	/**
-	 * Writes a session that became the window's active one on the server - a chat started by a
-	 * command of the page - onto the channel, as if the user had picked it.
-	 *
-	 * <p>
-	 * Nothing is written when the channel already holds that session, or when the acting account may
-	 * not read the session. A host that refuses the session answers as it answers a session the browser
-	 * reported, and its answer wins, see {@link #publish(String, TLObject)}.
-	 * </p>
-	 *
-	 * @param id
-	 *        The id of the session that became the active one.
-	 */
-	void adopt(String id) {
-		TLObject session = ChatSessionIds.accessibleSession(id, _user.get(), SimpleBoundCommandGroup.READ);
-		if (session == null || session.equals(ChatSessionIds.sessionOf(_channel.get()))) {
-			return;
-		}
-		publish(id, session);
 	}
 
 	private String selectedId() {

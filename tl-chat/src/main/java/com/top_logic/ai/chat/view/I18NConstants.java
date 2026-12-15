@@ -93,8 +93,8 @@ public class I18NConstants extends I18NConstantsBase {
 	 * A file was not attached to a message because the message already carries as many files as it
 	 * may.
 	 *
-	 * @en {0}: at most {1} files can be attached to one message.
-	 * @de {0}: An eine Nachricht können höchstens {1} Dateien angehängt werden.
+	 * @en {0}: at most {1,choice,1#1 file|2#{1} files} can be attached to one message.
+	 * @de {0}: An eine Nachricht {1,choice,1#kann höchstens 1 Datei|2#können höchstens {1} Dateien} angehängt werden.
 	 */
 	public static ResKey2 ERROR_TOO_MANY_ATTACHMENTS__FILE_MAX;
 

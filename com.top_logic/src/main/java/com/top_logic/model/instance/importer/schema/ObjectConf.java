@@ -52,6 +52,11 @@ public interface ObjectConf extends ValueConf {
 	 * system. If the given global ID can be resolved in the target system, this object is used
 	 * instead of the exported one.
 	 * </p>
+	 * 
+	 * <p>
+	 * If the import {@link XMLInstanceImporter#isUpdateExisting() updates existing objects}, the
+	 * attribute values of this description are stored to the existing object.
+	 * </p>
 	 */
 	@Nullable
 	String getGlobalId();

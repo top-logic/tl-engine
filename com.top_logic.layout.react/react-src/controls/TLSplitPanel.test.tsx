@@ -543,3 +543,38 @@ describe('a split panel in a pane of a stacked split panel', () => {
     expect(sent).toEqual([]);
   });
 });
+
+describe('a pane that left the layout', () => {
+  it('is not rendered, and the other panes share its room without a handle beside it', () => {
+    const children = [
+      { control: content('a'), size: 30, unit: '%', minSize: 0, scrolling: 'auto', collapsed: false },
+      { control: content('b'), size: 40, unit: '%', minSize: 0, scrolling: 'auto', collapsed: false, hidden: true },
+      { control: content('c'), size: 30, unit: '%', minSize: 0, scrolling: 'auto', collapsed: false },
+    ];
+    mountSplit({ orientation: 'horizontal', resizable: true, children });
+
+    expect(panes().map(pane => pane.querySelector('[id]')?.id)).toEqual(['a', 'c']);
+    expect(flexes()).toEqual(['30 1 0%', '30 1 0%']);
+    expect(document.querySelectorAll(`#${SPLIT_ID} > .tl-split__handle`)).toHaveLength(1);
+  });
+
+  it('takes no part in the collapse state of the split panel', () => {
+    const children = [
+      { control: content('a'), size: 36, unit: 'px', minSize: 0, scrolling: 'auto', collapsed: true },
+      { control: content('b'), size: 40, unit: '%', minSize: 0, scrolling: 'auto', collapsed: false, hidden: true },
+    ];
+    mountSplit({ orientation: 'horizontal', resizable: true, children });
+
+    expect(document.getElementById(SPLIT_ID)!.getAttribute('data-tl-state')).toContain('all-collapsed');
+  });
+
+  it('hides a split panel whose panes all left', () => {
+    const children = [
+      { control: content('a'), size: 100, unit: '%', minSize: 0, scrolling: 'auto', collapsed: false, hidden: true },
+    ];
+    mountSplit({ orientation: 'horizontal', resizable: true, children, hidden: true });
+
+    expect(panes()).toHaveLength(0);
+    expect(document.getElementById(SPLIT_ID)!.style.display).toBe('none');
+  });
+});

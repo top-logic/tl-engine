@@ -85,6 +85,33 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ADAPTIVE_DETAIL_HOME;
 
+	/**
+	 * @en Views in windows of their own
+	 */
+	public static ResKey DETACHED_PANELS;
+
+	/**
+	 * @en Views shown in browser windows of their own. Choose one to bring its window to the front,
+	 *     or to bring it back to its place in the main window.
+	 */
+	public static ResKey DETACHED_PANELS_TOOLTIP;
+
+	/**
+	 * @en Bring back
+	 */
+	public static ResKey DETACHED_PANELS_DOCK;
+
+	/**
+	 * @en Untitled view
+	 */
+	public static ResKey DETACHED_PANEL_UNTITLED;
+
+	/**
+	 * @en The browser did not open a window for the view, so it stays in its place. Allow this
+	 *     application to open pop-up windows to show views in windows of their own.
+	 */
+	public static ResKey DETACH_WINDOW_BLOCKED;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

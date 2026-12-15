@@ -110,9 +110,22 @@ export function onPageLeave(listener: () => void): () => void {
 export function leavePage(url?: string): void {
   if (url) {
     leave(() => window.location.assign(url));
+  } else if (closesWithOpener()) {
+    leave(() => window.close());
   } else {
     leave(() => window.location.reload());
   }
+}
+
+/**
+ * Whether the page shows a part of the page that opened it and goes away with it, as the server
+ * marks it with `data-close-with-opener` on the body: a panel shown in a browser window of its own.
+ *
+ * <p>Such a page is not loaded again - after its session ended, say, it would show the login, or a
+ * page of the application, in a window meant for the panel - but closes.</p>
+ */
+export function closesWithOpener(): boolean {
+  return document.body?.dataset.closeWithOpener === 'true';
 }
 
 /**
@@ -182,6 +195,11 @@ window.addEventListener('pageshow', (event: PageTransitionEvent) => {
 });
 
 function reloadStale(): void {
+  if (closesWithOpener()) {
+    // The window of the panel is gone: it has nothing to show again.
+    leave(() => window.close());
+    return;
+  }
   writeStorage(STALE_UI_RELOAD_TIME_KEY, String(Date.now()));
   const url = reentryUrl();
   leave(() => window.location.replace(url));

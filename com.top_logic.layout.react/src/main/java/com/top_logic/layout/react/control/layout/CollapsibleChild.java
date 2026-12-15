@@ -83,6 +83,21 @@ public interface CollapsibleChild {
 		void expanded();
 
 		/**
+		 * Reports that the child left the layout or came back to it.
+		 *
+		 * <p>
+		 * A child that left the layout, e.g. a panel shown in a browser window of its own, takes no
+		 * room: the container lays its other children out as if it were not there. When it comes
+		 * back, it gets the size it had before. Leaving the layout is not remembered for the user,
+		 * unlike collapsing.
+		 * </p>
+		 *
+		 * @param hidden
+		 *        {@code true} if the child left the layout, {@code false} if it came back.
+		 */
+		void hidden(boolean hidden);
+
+		/**
 		 * Asks for the given size of the child while it is open, until {@link #releaseSize()}.
 		 *
 		 * <p>

@@ -173,6 +173,12 @@ public class ViewServlet extends TopLogicServlet {
 	private static final String PAGE_LOAD_ATTRIBUTE = "data-page-load";
 
 	/**
+	 * Attribute of the body of a page that goes away with the page that opened it, see
+	 * {@link WindowOptions#isCloseWithOpener()}.
+	 */
+	private static final String CLOSE_WITH_OPENER_ATTR = "data-close-with-opener";
+
+	/**
 	 * Attribute of the page body naming the {@link ViewConfig#getBusyDelay() delay} in milliseconds
 	 * after which a command the user waits for locks the page.
 	 *
@@ -714,6 +720,15 @@ public class ViewServlet extends TopLogicServlet {
 	 * Derives a context whose {@link ReactContext#getErrorSink()} routes to the window snackbar, so
 	 * command errors and action feedback are user-visible in every view window.
 	 */
+	/**
+	 * Whether the window of the given context goes away with the window that opened it.
+	 */
+	private static boolean closesWithOpener(ReactContext context) {
+		ReactWindowRegistry registry = context.getWindowRegistry();
+		WindowEntry window = registry == null ? null : registry.getWindow(context.getWindowName());
+		return window != null && window.getOptions().isCloseWithOpener();
+	}
+
 	private static ReactContext withWindowErrorSink(ReactContext context, ReactSnackbarControl snackbar) {
 		ErrorSink errorSink = snackbar.asErrorSink();
 		return new ForwardingReactContext(context) {
@@ -1529,6 +1544,9 @@ public class ViewServlet extends TopLogicServlet {
 		writeBusyDelay(out, ApplicationConfig.getInstance().getConfig(ViewConfig.class));
 		if (forwardedView(request) != null) {
 			out.writeAttribute(FIXED_URL_ATTR, true);
+		}
+		if (closesWithOpener(context)) {
+			out.writeAttribute(CLOSE_WITH_OPENER_ATTR, true);
 		}
 		out.endBeginTag();
 

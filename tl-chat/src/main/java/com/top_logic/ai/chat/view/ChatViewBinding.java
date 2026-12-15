@@ -406,11 +406,17 @@ public final class ChatViewBinding {
 	/**
 	 * What a conversation created now in this chat is about, or <code>null</code> for nothing.
 	 *
+	 * <p>
+	 * A transient object - the row of an evaluation the presentation pane shows - is no subject: the
+	 * stored conversation could not refer to it.
+	 * </p>
+	 *
 	 * @see #singleObject(Object)
 	 */
 	public TLObject subject() {
 		ViewChannel channel = _subject;
-		return channel == null ? null : singleObject(channel.get());
+		TLObject result = channel == null ? null : singleObject(channel.get());
+		return result == null || result.tTransient() ? null : result;
 	}
 
 	/**

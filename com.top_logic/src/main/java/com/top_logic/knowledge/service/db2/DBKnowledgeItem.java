@@ -27,6 +27,7 @@ import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.attr.MODefaultProvider;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.dob.attr.storage.CachedComputedAttributeStorage;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.identifier.ObjectKey;
@@ -47,7 +48,6 @@ import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.util.Utils;
 
 /**
  * {@link DBKnowledgeBase} internal implementation of {@link KnowledgeItem}.
@@ -1231,7 +1231,7 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 			Object oldValue = oldValues == null ? null : getOldValue(kb, attribute, oldValues);
 			Object newValue = newValues == null ? null : getNewValue(attribute, newValues);
 			String attributeName = attribute.getName();
-			if (keyAttributes.contains(attributeName) || !Utils.equals(oldValue, newValue)) {
+			if (keyAttributes.contains(attributeName) || !AttributeValueEquality.INSTANCE.equals(oldValue, newValue)) {
 				event.setValue(attributeName, getEventValue(oldValue), getEventValue(newValue), false);
 				actuallyUnchanged = false;
 			}
@@ -1279,7 +1279,7 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 			}
 			Object oldValue = getOldValue(kb, attribute, oldValues);
 			Object newValue = getNewValue(attribute, newValues);
-			if (!Utils.equals(oldValue, newValue)) {
+			if (!AttributeValueEquality.INSTANCE.equals(oldValue, newValue)) {
 				result.add(attribute.getName());
 			}
 		}

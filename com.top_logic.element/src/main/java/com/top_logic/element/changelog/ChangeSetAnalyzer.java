@@ -19,8 +19,8 @@ import java.util.stream.Collectors;
 
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.util.Utils;
 import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.util.MetaObjectUtils;
 import com.top_logic.element.changelog.model.Change;
@@ -358,7 +358,7 @@ public class ChangeSetAnalyzer {
 				Object newValue = valueUpdate.getValue();
 				Object oldValue = oldValues.get(storageAttribute);
 
-				if (Utils.equals(newValue, oldValue)) {
+				if (AttributeValueEquality.INSTANCE.equals(newValue, oldValue)) {
 					continue;
 				}
 

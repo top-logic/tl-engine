@@ -27,6 +27,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -1266,14 +1267,47 @@ public class TestObjectEditTool extends BasicTestCase {
 		assertFile("three.txt", "3", appendices.get(1));
 	}
 
-	/** Setting the file that the attribute has already writes nothing. */
-	public void testTheSameFileIsNoChange() {
+	/** The same file is no change; the same content under another name is one. */
+	public void testAFileWithAnotherNameIsAChange() throws Exception {
 		TLObject dossier = newObject(DOSSIER, "name", "D9");
 		AgentFile file = file("one.txt", "same");
 		assertSucceeded(update(dossier, values("contract", idOf(file), "appendices", List.of(idOf(file)))));
 
 		assertContains("No change",
 			update(dossier, values("contract", idOf(file), "appendices", List.of(idOf(file)))).text());
+
+		AgentFile renamed = file("renamed.txt", "same");
+		assertContains("Changed 1 attribute", update(dossier, values("contract", idOf(renamed))).text());
+		assertFile("renamed.txt", "same", fromDatabase(dossier).tValueByName("contract"));
+		assertContains("Changed 1 attribute", update(dossier, values("appendices", List.of(idOf(renamed)))).text());
+		assertFile("renamed.txt", "same", stored(fromDatabase(dossier), "appendices").iterator().next());
+	}
+
+	/**
+	 * An unordered attribute keeps files with equal content apart, also when a refused write is taken
+	 * back.
+	 */
+	public void testUnorderedFilesWithEqualContent() {
+		TLObject dossier = newObject(DOSSIER, "name", "D10");
+		AgentFile one = file("one.txt", "same");
+		AgentFile two = file("two.txt", "same");
+		assertSucceeded(update(dossier, values("photos", List.of(idOf(one), idOf(two)))));
+		assertEquals(Set.of("one.txt", "two.txt"), photoNames(dossier));
+
+		assertContains("No change", update(dossier, values("photos", List.of(idOf(two), idOf(one)))).text());
+
+		Map<String, Object> violating = new HashMap<>(values("photos", List.of(idOf(one))));
+		violating.put("name", null);
+		refusal(update(dossier, violating));
+		assertEquals(Set.of("one.txt", "two.txt"), photoNames(dossier));
+
+		assertContains("Changed 1 attribute", update(dossier, values("photos", List.of(idOf(two)))).text());
+		assertEquals(Set.of("two.txt"), photoNames(dossier));
+	}
+
+	private static Set<String> photoNames(TLObject dossier) {
+		return stored(fromDatabase(dossier), "photos").stream()
+			.map(file -> ((BinaryData) file).getName()).collect(Collectors.toSet());
 	}
 
 	/** The attribute keeps its file when the object that carried it is deleted and cleaned up. */

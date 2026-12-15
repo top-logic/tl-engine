@@ -16,8 +16,8 @@ import java.util.Set;
 import java.util.function.Function;
 
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.util.Utils;
 import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.meta.AssociationStorageDescriptor;
@@ -187,7 +187,7 @@ public class KBChangeAnalzyer {
 				Object newValue = valueUpdate.getValue();
 				Object oldValue = oldValues.get(storageAttribute);
 
-				if (Utils.equals(newValue, oldValue)) {
+				if (AttributeValueEquality.INSTANCE.equals(newValue, oldValue)) {
 					// A value was provided in an update event for technical reasons, without
 					// the value being changed.
 					continue;

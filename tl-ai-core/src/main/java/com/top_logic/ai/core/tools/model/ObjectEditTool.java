@@ -7,7 +7,6 @@ package com.top_logic.ai.core.tools.model;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -15,7 +14,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -31,8 +29,6 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.db2.DeleteChecker;
@@ -60,6 +56,8 @@ import com.top_logic.ai.core.tools.refusal.ApplicationRefusals;
 import com.top_logic.ai.core.tools.refusal.messages.MandatoryAttributes;
 import com.top_logic.ai.core.tools.refusal.messages.Reason;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
+import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
@@ -1233,7 +1231,7 @@ public class ObjectEditTool {
 	/** A value as it stood, detached from the object's live collection. */
 	private static Object snapshot(Object value) {
 		if (value instanceof Set<?> set) {
-			return new LinkedHashSet<>(set);
+			return new AttributeValueSet<>(set);
 		}
 		if (value instanceof Collection<?> collection) {
 			return new ArrayList<>(collection);
@@ -1244,7 +1242,7 @@ public class ObjectEditTool {
 	/** The elements of a stored value that the run sees, detached like a {@link #snapshot(Object)}. */
 	private static Object seenPart(Object stored, Predicate<Object> seen) {
 		if (stored instanceof Collection<?> elements) {
-			Collection<Object> result = stored instanceof Set<?> ? new LinkedHashSet<>() : new ArrayList<>();
+			Collection<Object> result = stored instanceof Set<?> ? new AttributeValueSet<>() : new ArrayList<>();
 			for (Object element : elements) {
 				if (seen.test(element)) {
 					result.add(element);
@@ -1289,34 +1287,23 @@ public class ObjectEditTool {
 	 * Whether two values of an attribute are the same for the model.
 	 *
 	 * <p>
-	 * A {@link BinaryData} is equal to every other one with the same content. A file with another name
-	 * or content type is another value of an attribute, so these are compared, too.
+	 * The elements are compared as the storage does it, see {@link AttributeValueEquality}. In
+	 * addition, the order is ignored if one of the values has none, and an empty collection is no
+	 * value.
 	 * </p>
 	 */
 	private static boolean sameValue(Object stored, Object given) {
-		Object before = comparable(stored);
-		Object after = comparable(given);
-		if (before instanceof Collection<?> old && after instanceof Collection<?> now) {
-			return before instanceof Set<?> || after instanceof Set<?>
-				? new LinkedHashSet<>(old).equals(new LinkedHashSet<>(now))
-				: new ArrayList<>(old).equals(new ArrayList<>(now));
+		if (stored instanceof Collection<?> old) {
+			if (given == null) {
+				return old.isEmpty();
+			}
+			if (given instanceof Collection<?> now) {
+				return stored instanceof Set<?> || given instanceof Set<?>
+					? AttributeValueEquality.INSTANCE.equals(new AttributeValueSet<>(old), new AttributeValueSet<>(now))
+					: AttributeValueEquality.INSTANCE.equals(new ArrayList<>(old), new ArrayList<>(now));
+			}
 		}
-		if (before instanceof Collection<?> old && after == null) {
-			return old.isEmpty();
-		}
-		return Objects.equals(before, after);
-	}
-
-	/** What tells two values apart, see {@link #sameValue(Object, Object)}. */
-	private static Object comparable(Object value) {
-		if (value instanceof BinaryDataSource file) {
-			return Arrays.asList(file.getName(), file.getContentType(), file.toData());
-		}
-		if (value instanceof Collection<?> elements && elements.stream().anyMatch(BinaryDataSource.class::isInstance)) {
-			return elements.stream().map(ObjectEditTool::comparable)
-				.collect(Collectors.toCollection(value instanceof Set<?> ? LinkedHashSet::new : ArrayList::new));
-		}
-		return value;
+		return AttributeValueEquality.INSTANCE.equals(stored, given);
 	}
 
 	private static Denied denied(String operation, TLObject target) {

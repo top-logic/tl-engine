@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -48,6 +47,7 @@ import com.top_logic.model.annotate.ui.TLAcceptedTypes;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.util.Resources;
 
 /**
@@ -148,7 +148,7 @@ final class AttributeValues {
 	}
 
 	private static Collection<Object> emptyCollection(TLStructuredTypePart part) {
-		return part.isOrdered() || part.isBag() ? new ArrayList<>() : new LinkedHashSet<>();
+		return part.isOrdered() || part.isBag() ? new ArrayList<>() : new AttributeValueSet<>();
 	}
 
 	private static Object single(TLStructuredTypePart part, Object value, ModelSecurity security) {

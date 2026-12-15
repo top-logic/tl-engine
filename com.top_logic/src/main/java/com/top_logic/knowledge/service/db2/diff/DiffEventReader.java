@@ -16,6 +16,7 @@ import com.top_logic.basic.TLID;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.MOAttribute;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.dob.meta.ObjectContext;
 import com.top_logic.knowledge.event.ItemChange;
 import com.top_logic.knowledge.event.ItemDeletion;
@@ -416,7 +417,7 @@ public class DiffEventReader extends AbstractKnowledgeEventReader<ItemEvent> {
 		void addTo(ItemChange change) throws SQLException {
 			Object oldValue = _result.getOldValues().getAttributeValue();
 			Object newValue = _result.getNewValues().getAttributeValue();
-			if (!CollectionUtil.equals(oldValue, newValue)) {
+			if (!AttributeValueEquality.INSTANCE.equals(oldValue, newValue)) {
 				change.setValue(_result.getNewValues().getAttributeName(), oldValue, newValue);
 			}
 		}

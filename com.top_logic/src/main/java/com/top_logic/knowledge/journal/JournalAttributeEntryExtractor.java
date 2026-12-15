@@ -11,12 +11,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.knowledge.event.ItemDeletion;
 import com.top_logic.knowledge.event.ItemEvent;
 import com.top_logic.knowledge.event.ItemEventVisitor;
 import com.top_logic.knowledge.event.ItemUpdate;
 import com.top_logic.knowledge.event.ObjectCreation;
-import com.top_logic.util.Utils;
 
 /**
  * Creates a list of {@link JournalAttributeEntry} for a given event.
@@ -77,7 +77,7 @@ public class JournalAttributeEntryExtractor implements ItemEventVisitor<List<Cha
 		for (String attribute : attributes) {
 			Object oldValue = oldValues.get(attribute);
 			Object newValue = newValues.get(attribute);
-			assert !Utils.equals(oldValue, newValue);
+			assert !AttributeValueEquality.INSTANCE.equals(oldValue, newValue);
 			addEntry(result, attribute, oldValue, newValue);
 		}
 		return result;

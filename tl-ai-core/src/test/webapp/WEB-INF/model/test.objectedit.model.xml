@@ -279,6 +279,10 @@
 					ordered="true"
 					type="tl.core:Binary"
 				/>
+				<property name="photos"
+					multiple="true"
+					type="tl.core:Binary"
+				/>
 			</attributes>
 		</class>
 		<class name="Certificate">

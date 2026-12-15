@@ -14,6 +14,8 @@ import junit.framework.Test;
 
 import test.com.top_logic.element.meta.TestWithModelExtension;
 
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.changelog.ChangeLogBuilder;
 import com.top_logic.element.changelog.ChangeSetReverter;
@@ -98,6 +100,32 @@ public class TestChangeSetReverter extends TestWithModelExtension {
 
 		assertEquals("No problems expected for a clean revert.", List.of(), problems);
 		assertEquals("child", child.tValueByName("name"));
+	}
+
+	/**
+	 * A file that got another name is a change that is undone, even if its content is the same.
+	 */
+	public void testRevertRenamedFile() {
+		TLObject root = createNode(null, "root");
+		setFile(root, "one.txt");
+
+		Revision snapshot = currentRevision();
+
+		setFile(root, "renamed.txt");
+		assertEquals("renamed.txt", ((BinaryData) root.tValueByName("file")).getName());
+
+		List<ResKey> problems = ChangeSetReverter.revertSubtreeTo(root, snapshot,
+			com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+
+		assertEquals(List.of(), problems);
+		assertEquals("one.txt", ((BinaryData) root.tValueByName("file")).getName());
+	}
+
+	private void setFile(TLObject node, String name) {
+		try (Transaction tx = beginTX()) {
+			node.tUpdateByName("file", BinaryDataFactory.createBinaryData(new byte[] { 1, 2, 3 }, "text/plain", name));
+			tx.commit();
+		}
 	}
 
 	/**

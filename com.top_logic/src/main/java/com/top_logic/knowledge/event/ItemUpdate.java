@@ -8,6 +8,7 @@ package com.top_logic.knowledge.event;
 import java.util.HashMap;
 import java.util.Map;
 
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.knowledge.objects.identifier.ObjectBranchId;
 import com.top_logic.util.Utils;
 
@@ -53,7 +54,7 @@ public class ItemUpdate extends ItemChange {
 	@Override
 	public void setValue(String name, Object oldValue, Object newValue, boolean dropEqualValues) {
 		// Drop overrides with the same value. 
-		if (dropEqualValues && Utils.equals(newValue, oldValue)) {
+		if (dropEqualValues && AttributeValueEquality.INSTANCE.equals(newValue, oldValue)) {
 			return;
 		}
 		

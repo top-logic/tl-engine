@@ -17,6 +17,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
@@ -30,6 +31,8 @@ import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.binary.DirectDownload;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
+import com.top_logic.dob.attr.storage.AttributeValueSet;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.AssociationStorageDescriptor;
@@ -65,16 +68,19 @@ import com.top_logic.model.v5.AssociationCachePreload;
  * 
  * <p>
  * The value of an ordered attribute is a {@link List}, the value of an unordered attribute a
- * {@link java.util.Set} in the order of the stored rows. Each element is a {@link BinaryData}
- * that is backed by its row. When such a value is set again to the same object and attribute, its
- * row is kept (only its position is updated), all other values get a new row, and rows of values
- * no longer contained are deleted.
+ * {@link Set} in the order of the stored rows. Each element is a {@link BinaryData}
+ * that is backed by its row. When such a value, or a file with the same name, content type and
+ * content, is set again to the same object and attribute, its row is kept (only its position is
+ * updated), all other values get a new row, and rows of values no longer contained are deleted. An
+ * unordered attribute stores the same file only once, but files with equal content and another name
+ * or content type are different elements.
  * </p>
  * 
  * @implNote A row references the owner in column {@link #OBJECT_ATTRIBUTE_NAME} and the attribute
  *           definition in column {@link #META_ATTRIBUTE_ATTRIBUTE_NAME}. The position of the file
  *           within the value is stored in {@link #SORT_ORDER_ATTRIBUTE_NAME}, the file with its
  *           name, content type and size in {@link #DATA_ATTRIBUTE_NAME}.
+ *           Whether two files are the same is decided by {@link AttributeValueEquality}.
  *           The default tables are {@link #TABLE} and, for owners stored in an unversioned table,
  *           {@link #UNVERSIONED_TABLE}. The table is described by {@link #getStorageDescriptors()}.
  *
@@ -188,7 +194,7 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 
 	@Override
 	public Collection<BinaryData> getAttributeValue(TLObject owner, TLStructuredTypePart attribute) {
-		Collection<BinaryData> result = attribute.isOrdered() ? new ArrayList<>() : new LinkedHashSet<>();
+		Collection<BinaryData> result = attribute.isOrdered() ? new ArrayList<>() : new AttributeValueSet<>();
 		for (KnowledgeItem row : rows(owner)) {
 			result.add(new StoredBinaryData(row));
 		}
@@ -215,26 +221,82 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 	@Override
 	protected void internalSetAttributeValue(TLObject owner, TLStructuredTypePart attribute, Object value)
 			throws NoSuchAttributeException, IllegalArgumentException, AttributeException {
-		Map<KnowledgeItem, Boolean> unused = new IdentityHashMap<>();
-		for (KnowledgeItem row : resolveQuery(owner, _query)) {
-			unused.put(row, Boolean.TRUE);
+		Set<KnowledgeItem> unused = new LinkedHashSet<>(rows(owner));
+		Collection<?> files = toCollection(value);
+		if (!attribute.isOrdered()) {
+			files = withoutDuplicates(files, unused);
 		}
 
+		// Files read from this attribute keep their own row, before other files are matched with the
+		// remaining rows.
+		Map<Object, KnowledgeItem> rowByFile = new IdentityHashMap<>();
+		for (Object file : files) {
+			if (file instanceof StoredBinaryData stored && unused.remove(stored.getRow())) {
+				rowByFile.put(file, stored.getRow());
+			}
+		}
+
+		boolean changed = false;
 		int sortOrder = 0;
-		for (Object element : toCollection(value)) {
-			KnowledgeItem row = element instanceof StoredBinaryData stored ? stored.getRow() : null;
-			if (row != null && unused.remove(row) != null) {
-				if (getSortOrder(row) != sortOrder) {
-					row.setAttributeValue(SORT_ORDER_ATTRIBUTE_NAME, Integer.valueOf(sortOrder));
-				}
-			} else {
-				createRow(owner, attribute, sortOrder, BinaryData.cast(element));
+		for (Object file : files) {
+			KnowledgeItem row = rowByFile.remove(file);
+			if (row == null) {
+				row = findRow(unused, file);
+				unused.remove(row);
+			}
+			if (row == null) {
+				createRow(owner, attribute, sortOrder, BinaryData.cast(file));
+				changed = true;
+			} else if (getSortOrder(row) != sortOrder) {
+				row.setAttributeValue(SORT_ORDER_ATTRIBUTE_NAME, Integer.valueOf(sortOrder));
+				changed = true;
 			}
 			sortOrder++;
 		}
 
-		getKnowledgeBase().deleteAll(unused.keySet());
-		AttributeOperations.touch(owner, attribute);
+		if (!unused.isEmpty()) {
+			getKnowledgeBase().deleteAll(unused);
+			changed = true;
+		}
+		if (changed) {
+			AttributeOperations.touch(owner, attribute);
+		}
+	}
+
+	/**
+	 * The given files, each of them only once. Of several same files, the one that is backed by one
+	 * of the given rows is kept.
+	 */
+	private static Collection<?> withoutDuplicates(Collection<?> files, Set<KnowledgeItem> rows) {
+		Set<Object> stored = new AttributeValueSet<>();
+		for (Object file : files) {
+			if (isBackedBy(file, rows)) {
+				stored.add(file);
+			}
+		}
+		Set<Object> result = new AttributeValueSet<>();
+		for (Object file : files) {
+			if (isBackedBy(file, rows) || !stored.contains(file)) {
+				result.add(file);
+			}
+		}
+		return result;
+	}
+
+	private static boolean isBackedBy(Object file, Collection<KnowledgeItem> rows) {
+		return file instanceof StoredBinaryData stored && rows.contains(stored.getRow());
+	}
+
+	/**
+	 * The first of the given rows storing the given file, <code>null</code> if there is none.
+	 */
+	private static KnowledgeItem findRow(Collection<KnowledgeItem> rows, Object file) {
+		for (KnowledgeItem row : rows) {
+			if (AttributeValueEquality.INSTANCE.equals(new StoredBinaryData(row), file)) {
+				return row;
+			}
+		}
+		return null;
 	}
 
 	@Override
@@ -243,7 +305,7 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 		checkIncrementalChange(object, attribute, value);
 
 		List<KnowledgeItem> rows = rows(object);
-		if (value instanceof StoredBinaryData stored && rows.contains(stored.getRow())) {
+		if (isBackedBy(value, rows) || (!attribute.isOrdered() && findRow(rows, value) != null)) {
 			// Already part of the value.
 			return;
 		}
@@ -262,12 +324,7 @@ public class BinaryCollectionStorage<C extends BinaryCollectionStorage.Config<?>
 		if (value instanceof StoredBinaryData stored && rows.contains(stored.getRow())) {
 			match = stored.getRow();
 		} else {
-			for (KnowledgeItem row : rows) {
-				if (new StoredBinaryData(row).equals(value)) {
-					match = row;
-					break;
-				}
-			}
+			match = findRow(rows, value);
 		}
 		if (match != null) {
 			match.delete();

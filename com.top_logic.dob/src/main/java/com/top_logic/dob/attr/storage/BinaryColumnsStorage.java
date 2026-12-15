@@ -101,6 +101,16 @@ public class BinaryColumnsStorage extends AbstractMOAttributeStorageImpl {
 		return setCacheValue(attribute, item, storage, fromApplicationToCacheValue(attribute, applicationValue));
 	}
 
+	/**
+	 * A file with another name or content type is another value, even if its content is the same.
+	 *
+	 * @see AttributeValueEquality
+	 */
+	@Override
+	public boolean sameValue(MOAttribute attribute, Object val1, Object val2) {
+		return AttributeValueEquality.INSTANCE.equals(val1, val2);
+	}
+
 	@Override
 	protected void defaultCheck(MOAttribute attribute, DataObject data, Object value)
 			throws IncompatibleTypeException, DataObjectException {
@@ -253,8 +263,8 @@ public class BinaryColumnsStorage extends AbstractMOAttributeStorageImpl {
 		}
 		set(result, columns, attribute.getSizeColumn(), Long.valueOf(size));
 		set(result, columns, attribute.getContentTypeColumn(),
-			truncate(attribute.getContentTypeColumn(), value.getContentType()));
-		set(result, columns, attribute.getNameColumn(), truncate(attribute.getNameColumn(), storedName(value)));
+			storedContentType(value));
+		set(result, columns, attribute.getNameColumn(), storedName(value));
 
 		if (dataColumn != null && !external) {
 			set(result, columns, dataColumn, value);
@@ -272,19 +282,29 @@ public class BinaryColumnsStorage extends AbstractMOAttributeStorageImpl {
 		throw new IllegalArgumentException("Column '" + column.getDBName() + "' is not a column of the attribute.");
 	}
 
-	private static String storedName(BinaryData value) {
+	/**
+	 * The name of the given file in the form in which it is stored, <code>null</code> if the file has
+	 * no name.
+	 */
+	static String storedName(BinaryDataSource value) {
 		String name = value.getName();
 		if (name == null || name.isEmpty() || BinaryData.NO_NAME.equals(name)) {
 			return null;
 		}
-		return name;
+		return truncate(name, AbstractBinaryAttribute.NAME_COLUMN_SIZE);
 	}
 
-	private static String truncate(DBAttribute column, String value) {
+	/**
+	 * The content type of the given file in the form in which it is stored.
+	 */
+	static String storedContentType(BinaryDataSource value) {
+		return truncate(value.getContentType(), AbstractBinaryAttribute.CONTENT_TYPE_COLUMN_SIZE);
+	}
+
+	private static String truncate(String value, int maxLength) {
 		if (value == null) {
 			return null;
 		}
-		int maxLength = column.getSQLSize();
 		if (value.length() <= maxLength) {
 			return value;
 		}

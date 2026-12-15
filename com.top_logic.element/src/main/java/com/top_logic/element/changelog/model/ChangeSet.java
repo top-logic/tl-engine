@@ -12,7 +12,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -25,6 +24,7 @@ import com.top_logic.basic.col.diff.op.DiffOp;
 import com.top_logic.basic.col.diff.op.DiffOp.Visitor;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.dob.attr.storage.AttributeValueEquality;
 import com.top_logic.element.changelog.model.trans.TransientChangeSet;
 import com.top_logic.element.changelog.model.trans.TransientCreation;
 import com.top_logic.element.changelog.model.trans.TransientDeletion;
@@ -255,7 +255,7 @@ public interface ChangeSet extends com.top_logic.element.changelog.model.impl.Ch
 					Object newValue = resolveNewValue(problems, rev, part, template, target);
 
 					Object newValueMerged;
-					if (!Objects.equals(currentValue, baseValue)) {
+					if (!AttributeValueEquality.INSTANCE.equals(currentValue, baseValue)) {
 						// There is a merge conflict, since the original value changed.
 						
 						// Original change  Replay change   New change

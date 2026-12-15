@@ -11,7 +11,6 @@ import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.basic.CommandModelAdapter;
 import com.top_logic.layout.basic.PopupMenuModel;
-import com.top_logic.layout.basic.contextmenu.menu.Menu;
 import com.top_logic.layout.scripting.recorder.ref.GlobalModelNamingScheme;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.ModelNamingScheme;
@@ -91,22 +90,46 @@ public class PopupCommandNaming extends GlobalModelNamingScheme<CommandModel, Po
 		Name name = createName();
 		name.setLabel(model.getLabel());
 		name.setPopup(popupName.get());
+		if (!isSameEntry(findEntry(popup, name), model)) {
+			// Another entry has the same label. The name would execute the wrong command.
+			return Maybe.none();
+		}
 		return Maybe.some(name);
 	}
 
 	@Override
 	public CommandModel locateModel(ActionContext context, Name name) {
 		PopupMenuModel popup = (PopupMenuModel) ModelResolver.locateModel(context, name.getPopup());
-		Menu menu = popup.getMenu();
-		for (CommandModel command : menu.buttons()) {
-			{
-				if (name.getLabel().equals(command.getLabel())) {
-					return command;
-				}
+		CommandModel entry = findEntry(popup, name);
+		if (entry == null) {
+			throw ApplicationAssertions.fail(name,
+				"Cannot resolve command '" + name.getLabel() + "' in popup '" + popup + "'.");
+		}
+		return entry;
+	}
+
+	/**
+	 * The entry the given name is resolved to, or <code>null</code> if there is none.
+	 */
+	private static CommandModel findEntry(PopupMenuModel popup, Name name) {
+		for (CommandModel entry : popup.getMenu().buttons()) {
+			if (popup.isAddressable(entry) && name.getLabel().equals(entry.getLabel())) {
+				return entry;
 			}
 		}
-		throw ApplicationAssertions.fail(name,
-			"Cannot resolve command '" + name.getLabel() + "' in popup '" + popup + "'.");
+		return null;
+	}
+
+	private static boolean isSameEntry(CommandModel entry, CommandModel other) {
+		return entry != null && unwrap(entry) == unwrap(other);
+	}
+
+	private static CommandModel unwrap(CommandModel model) {
+		CommandModel result = model;
+		while (result instanceof CommandModelAdapter adapter) {
+			result = adapter.unwrap();
+		}
+		return result;
 	}
 
 }

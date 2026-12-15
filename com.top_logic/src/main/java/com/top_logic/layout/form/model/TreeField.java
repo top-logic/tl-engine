@@ -9,6 +9,7 @@ import java.util.List;
 
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.basic.config.annotation.Inspectable;
+import com.top_logic.layout.basic.contextmenu.ContextMenuProvider;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMemberVisitor;
 import com.top_logic.layout.tree.DefaultTreeData;
@@ -98,6 +99,16 @@ public class TreeField extends ConstantField implements TreeData, TreeDataOwner 
 	@Override
 	public List<TreeDropTarget> getDropTargets() {
 		return data.getDropTargets();
+	}
+
+	@Override
+	public ContextMenuProvider getContextMenu() {
+		return data.getContextMenu();
+	}
+
+	@Override
+	public void setContextMenu(ContextMenuProvider value) {
+		data.setContextMenu(value);
 	}
 
 	@Override

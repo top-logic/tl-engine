@@ -1307,6 +1307,16 @@ function restoredRunSpan(
   return lastPartAt > turn.timestamp ? { startedAt: turn.timestamp, durationMs: lastPartAt - turn.timestamp } : null
 }
 
+/** The id of the message a turn of the transcript opens with, when the user wrote it. */
+export function userMessageId(turnId: string): string {
+  return `${turnId}-u`
+}
+
+/** The id of the line a turn of the transcript opens with, when subagents' news started it. */
+export function wokenNoticeId(turnId: string): string {
+  return `${turnId}-w`
+}
+
 export function turnsJsonToMessages(turnsJson: string | undefined, runs?: RecordedRun[]): ChatMessage[] {
   if (!turnsJson) return []
   let turns: PersistedTurn[]
@@ -1322,7 +1332,7 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
       .map((p) => p.textData!.text)
       .join('\n')
     if (userText) {
-      msgs.push({ type: 'user', id: `${turn.id}-u`, text: userText, timestamp: turn.timestamp })
+      msgs.push({ type: 'user', id: userMessageId(turn.id), text: userText, timestamp: turn.timestamp })
     } else if (opensWithSubagentNews(turn)) {
       // Started by subagents reporting back, not by the user: drawn as the live wake line is.
       const recorded = (turn.assistantParts ?? []).find(
@@ -1331,7 +1341,7 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
       const woken = wokenList(parseJsonArray(recorded?.systemData?.details))
       msgs.push({
         type: 'notice',
-        id: `${turn.id}-w`,
+        id: wokenNoticeId(turn.id),
         kind: 'lead_woken',
         detail: '',
         timestamp: turn.timestamp,

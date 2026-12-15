@@ -46,6 +46,8 @@ import {
   readRunState,
   readRunWaiting,
   turnsJsonToMessages,
+  userMessageId,
+  wokenNoticeId,
   wokenList,
   uploadAttachments,
   type ChatUpload,
@@ -1458,19 +1460,30 @@ export class ChatStore {
           contextWindow?: number
           model?: string
           userText?: string
+          turnId?: string
         }>(e.data, {})
+        const turnId = data.turnId ?? ''
+        // The turn is recorded before its run starts: a window that opened the chat in between has it
+        // from the transcript, and has joined the run already.
+        const shown = this.showsTurn(turnId)
+        const joined = shown && this.watching
         const sentHere = this.sentAwaitingRun
         this.sentAwaitingRun = false
         this.patch({ busy: true })
         this.clearWaitingNotice()
         this.clearNoticeOnRunStart()
-        // A run this window sees start is one it sees whole.
-        this.streamMark = null
-        this.watching = false
-        this.runId = data.runId ?? randomId()
+        if (!joined) {
+          // A run this window sees start is one it sees whole.
+          this.streamMark = null
+          this.watching = false
+          this.runId = null
+        }
+        this.runId ??= data.runId ?? randomId()
         // Without the message, the answer of a run another window sent for would read as more of
         // the turn before.
-        if (!sentHere && data.userText) this.dispatch({ type: 'ADD_USER', id: randomId(), text: data.userText })
+        if (!sentHere && !shown && data.userText) {
+          this.dispatch({ type: 'ADD_USER', id: turnId ? userMessageId(turnId) : randomId(), text: data.userText })
+        }
         this.dispatch({ type: 'START_RUN', runId: this.runId })
         this.setRun((s) => ({
           ...s,
@@ -1760,8 +1773,17 @@ export class ChatStore {
       })
       on('lead_woken', (e) => {
         // Ahead of the turn's run_started: the line opens the turn in place of the user's bubble.
-        const data = frameData<{ subagents?: WokenSubagent[] }>(e.data, {})
-        this.dispatch({ type: 'ADD_NOTICE', kind: 'lead_woken', detail: '', woken: wokenList(data.subagents) })
+        const data = frameData<{ subagents?: WokenSubagent[]; turnId?: string }>(e.data, {})
+        // A window that opened the chat after the turn was recorded has the line from the transcript.
+        const turnId = data.turnId ?? ''
+        if (this.showsTurn(turnId)) return
+        this.dispatch({
+          type: 'ADD_NOTICE',
+          ...(turnId ? { id: wokenNoticeId(turnId) } : {}),
+          kind: 'lead_woken',
+          detail: '',
+          woken: wokenList(data.subagents),
+        })
       })
       on('lead_wakes_exhausted', () => {
         this.showNotice(this.labels.leadWakesExhausted, '', { tone: 'info' })
@@ -2016,6 +2038,13 @@ export class ChatStore {
     this.dispatch({ type: 'APPEND_TEXT', id: this.assistantId, delta: piece })
   }
 
+  /** Whether the transcript on screen contains the turn of the given id. */
+  private showsTurn(turnId: string): boolean {
+    if (!turnId) return false
+    const opens = [userMessageId(turnId), wokenNoticeId(turnId)]
+    return this.state.messages.some((m) => opens.includes(m.id))
+  }
+
   /**
    * Continues the run a snapshot was taken of, from where the snapshot ends (#544).
    *
@@ -2026,6 +2055,10 @@ export class ChatStore {
   private joinRun(inFlight: SessionDetail['inFlight']): void {
     const held = this.opening?.held ?? []
     this.opening = null
+    // A step that started while the snapshot was on its way opened its message in the transcript the
+    // snapshot has replaced.
+    this.assistantId = null
+    this.lastAssistantId = null
     if (!inFlight) return
     this.watching = true
     this.streamMark = inFlight.streamedChars ?? 0

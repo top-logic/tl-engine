@@ -42,7 +42,8 @@ public class ReactDialogControl extends ReactControl {
 	 * @param closeOnBackdrop
 	 *        Whether clicking the backdrop closes the dialog.
 	 * @param closeHandler
-	 *        Called when the dialog is closed (via Escape or backdrop click).
+	 *        Called when the user dismisses the dialog (via Escape or backdrop click). Closes the
+	 *        dialog, if it is to be closed, through the {@link DialogManager} it is displayed by.
 	 */
 	public ReactDialogControl(ReactContext context, boolean closeOnBackdrop, Runnable closeHandler) {
 		super(context, null, REACT_MODULE);
@@ -130,7 +131,11 @@ public class ReactDialogControl extends ReactControl {
 	 * Handles the close command sent when the dialog overlay is dismissed.
 	 *
 	 * <p>
-	 * The command is ignored while the dialog is not {@link #isClosable() closable}.
+	 * The command is ignored while the dialog is not {@link #isClosable() closable}. Otherwise the
+	 * close handler decides: the dialog stays displayed until it is closed through its
+	 * {@link DialogManager}, so a close handler refusing to close - with a
+	 * {@link com.top_logic.layout.react.dirty.ChannelVetoException} asking about unsaved changes -
+	 * leaves it on screen.
 	 * </p>
 	 */
 	@ReactCommandHandler(CLOSE_COMMAND)
@@ -138,7 +143,6 @@ public class ReactDialogControl extends ReactControl {
 		if (!_closable) {
 			return;
 		}
-		close();
 		_closeHandler.run();
 	}
 

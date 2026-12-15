@@ -5,6 +5,7 @@
  */
 package com.top_logic.react.flow.server.ui;
 
+import com.top_logic.model.search.script.ImplicitVariables;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
@@ -42,7 +43,6 @@ import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.VetoForwarder;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.channel.ViewScripts;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
@@ -312,8 +312,10 @@ public class FlowDiagramElement implements UIElement {
 		_handlers = handlerNames.stream().map(handlerMap::get).toArray();
 
 		InputScript.checkInputNames(config.getInputs(), handlerNames);
-		_createChart = ViewScripts.compile(config.getCreateChart(), variables(config));
-		_emptyAreaSelection = ViewScripts.compileOptional(config.getEmptyAreaSelection(), variables(config));
+		_createChart = ImplicitVariables.compile(config.getCreateChart(), variables(config),
+			com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT);
+		_emptyAreaSelection = ImplicitVariables.compileOptional(config.getEmptyAreaSelection(), variables(config),
+			com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT);
 		_drops = config.getDrops().stream()
 			.map(drop -> DeclaredDrop.compile(context, drop, drop.getTarget().signature()))
 			.toList();

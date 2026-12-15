@@ -119,6 +119,9 @@
 					<annotations>
 						<supports-multiple/>
 						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="NAME"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.StringFullText"/>
+						</full-text>
 					</annotations>
 				</datatype>
 			
@@ -131,6 +134,9 @@
 					<annotations>
 						<supports-multiple/>
 						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="STRING"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.StringFullText"/>
+						</full-text>
 					</annotations>
 				</datatype>
 			
@@ -143,6 +149,9 @@
 					<annotations>
 						<supports-multiple/>
 						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="STRING"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.StringFullText"/>
+						</full-text>
 					</annotations>
 				</datatype>
 			
@@ -151,6 +160,20 @@
 					
 					<annotations>
 						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="PASSWORD"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.NoFullText"/>
+						</full-text>
+					</annotations>
+				</datatype>
+			
+				<datatype name="Secret" db_type="varchar" db_size="1333" kind="String">
+					<storage-mapping class="com.top_logic.element.meta.kbbased.storage.mappings.SecretMapping" />
+					
+					<annotations>
+						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="SECRET"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.NoFullText"/>
+						</full-text>
 					</annotations>
 				</datatype>
 			
@@ -163,6 +186,9 @@
 					<annotations>
 						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="STRING"/>
 						<multi-line/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.StringFullText"/>
+						</full-text>
 					</annotations>
 				</datatype>
 			
@@ -176,6 +202,9 @@
 						<supports-multiple/>
 						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="DATE"/>
 						<annotation config:interface="com.top_logic.model.annotate.TLSearchRange" value="true"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.DateFullText"/>
+						</full-text>
 					</annotations>
 				</datatype>
 			
@@ -189,6 +218,9 @@
 						<supports-multiple/>
 						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="DAY"/>
 						<annotation config:interface="com.top_logic.model.annotate.TLSearchRange" value="true"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.DateFullText"/>
+						</full-text>
 					</annotations>
 				</datatype>
 			
@@ -202,6 +234,9 @@
 						<supports-multiple/>
 						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="TIME"/>
 						<annotation config:interface="com.top_logic.model.annotate.TLSearchRange" value="true"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.DateFullText"/>
+						</full-text>
 					</annotations>
 				</datatype>
 			
@@ -218,6 +253,9 @@
 						<format>
 							<format-ref format-id="medium-date-time"/>
 						</format>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.DateFullText"/>
+						</full-text>
 					</annotations>
 				</datatype>
 

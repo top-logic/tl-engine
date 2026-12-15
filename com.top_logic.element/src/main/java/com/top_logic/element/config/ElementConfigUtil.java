@@ -56,8 +56,6 @@ public class ElementConfigUtil {
 	private static Set<String> fillClassNames(Set<String> buffer, ScopeConfig self) {
 		for (ClassConfig classConfig : getClassTypes(self)) {
 			buffer.add(classConfig.getName());
-
-			fillClassNames(buffer, classConfig);
 		}
 		return buffer;
 	}

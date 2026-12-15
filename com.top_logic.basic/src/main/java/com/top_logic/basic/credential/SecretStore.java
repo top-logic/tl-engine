@@ -15,8 +15,8 @@ import com.top_logic.basic.exception.I18NRuntimeException;
  * <p>
  * A {@link NamedSecretSource} names a secret, the store configured in the {@link SecretStoreService}
  * decides where the secrets live: in environment variables ({@link EnvironmentSecretStore}), in
- * the files of a directory ({@link DirectorySecretStore}), in the configuration itself
- * ({@link LiteralSecretStore}) or in several of them ({@link ChainSecretStore}).
+ * the files of a directory ({@link DirectorySecretStore}) or in several of them
+ * ({@link ChainSecretStore}).
  * </p>
  *
  * <p>
@@ -33,8 +33,15 @@ public interface SecretStore {
 	/**
 	 * The current value of the secret with the given name, if this store holds it.
 	 *
+	 * <p>
+	 * A store that cannot deliver secrets in the given phase does not hold the secret for this
+	 * phase.
+	 * </p>
+	 *
 	 * @param name
 	 *        The name of the secret.
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return The secret, never empty, or <code>null</code> if this store does not hold a secret
 	 *         with the given name.
 	 *
@@ -42,7 +49,7 @@ public interface SecretStore {
 	 *         If the store holds the secret but cannot deliver it, e.g. an unreadable file. The
 	 *         message of the exception never contains the secret.
 	 */
-	String lookup(String name);
+	String lookup(String name, SecretPhase phase);
 
 	/**
 	 * The current value of the secret with the given name.
@@ -53,14 +60,16 @@ public interface SecretStore {
 	 *
 	 * @param name
 	 *        The name of the secret.
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return The secret, never <code>null</code> and never empty.
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the secret is not available. The message of the exception names the secret but
 	 *         never contains it.
 	 */
-	default String getSecret(String name) {
-		String secret = lookup(name);
+	default String getSecret(String name, SecretPhase phase) {
+		String secret = lookup(name, phase);
 		if (secret == null) {
 			throw new I18NRuntimeException(I18NConstants.ERROR_SECRET_UNDEFINED__NAME.fill(name));
 		}
@@ -71,7 +80,7 @@ public interface SecretStore {
 	 * The store to which secrets are written that this store delivers afterwards.
 	 *
 	 * <p>
-	 * A secret written to the result is found by {@link #lookup(String)} of this store under the
+	 * A secret written to the result is found by {@link #lookup(String, SecretPhase)} of this store under the
 	 * same name.
 	 * </p>
 	 *

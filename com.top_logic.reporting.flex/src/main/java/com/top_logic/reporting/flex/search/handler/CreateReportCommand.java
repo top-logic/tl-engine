@@ -60,10 +60,10 @@ public class CreateReportCommand extends NewExpressionCommand {
 		FlexReport theStoredReport = (FlexReport) WrapperFactory.getWrapper(theObject);
 		storeOwner(theStoredReport);
 		String theString = master.getConfigString();
-		theStoredReport.setValue(FlexReport.ATTRIBUTE_NAME, theName);
-		theStoredReport.setValue(FlexReport.ATTRIBUTE_REPORT, theString);
-		theStoredReport.setValue(FlexReport.ATTRIBUTE_BO_TYPE, typeNames);
-		theStoredReport.setValue(FlexReport.ATTRIBUTE_VERSION, NewStoredConfigChartReportComponent.STORED_REPORT_VERSION);
+		theStoredReport.tUpdateByName(FlexReport.ATTRIBUTE_NAME, theName);
+		theStoredReport.tUpdateByName(FlexReport.ATTRIBUTE_REPORT, theString);
+		theStoredReport.tSetData(FlexReport.ATTRIBUTE_BO_TYPE, typeNames);
+		theStoredReport.tUpdateByName(FlexReport.ATTRIBUTE_VERSION, NewStoredConfigChartReportComponent.STORED_REPORT_VERSION);
 		publish(theStoredReport, aContext);
 		return theStoredReport;
 	}

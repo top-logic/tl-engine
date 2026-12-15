@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Web research in the demo: Albert's skill TL_deepResearch starts research workers
+	Web research in the demo: Albert's skill tl-deep-research starts research workers
 	(TL_ResearchWorker) that search and read the public web (#723).
 
 	Two things make that work:

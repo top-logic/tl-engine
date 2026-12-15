@@ -218,7 +218,7 @@ public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.
 		if (pool == null) {
 			pool = TlAiCookiepoolFactory.getInstance().createCookiePool();
 			pool.setName(name);
-			pool.setShared(Boolean.valueOf(shared));
+			pool.setShared(shared);
 			if (owner != null) {
 				// A shared save may have no Person at all; record one whenever there is one.
 				pool.setOwner(owner);
@@ -352,7 +352,7 @@ public class CookiePoolService extends ConfiguredManagedClass<CookiePoolService.
 	}
 
 	private static boolean isShared(CookiePool pool) {
-		return Boolean.TRUE.equals(pool.getShared());
+		return pool.getShared();
 	}
 
 	private static byte[] encrypt(byte[] plain) {

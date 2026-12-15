@@ -3,7 +3,9 @@
 <view>
 	<channels>
 		<channel name="model"/>
-		<channel name="appointment"/>
+		<channel name="appointment"
+			type="demo.calendar:Appointment"
+		/>
 		<!--
 			The calendar publishes its displayed interval here; the object query reads it back to load
 			only the visible window's appointments.
@@ -74,9 +76,6 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<delete-object/>
 							<write-channel name="appointment"
 								clear="true"

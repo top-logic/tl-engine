@@ -7,13 +7,11 @@ package test.com.top_logic.basic;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 
 import junit.framework.TestCase;
 
 import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.ConfigurationError;
-import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 
@@ -27,22 +25,31 @@ public class TestXMLPropertiesEncryption extends TestCase {
 	private static final String KEY = "password";
 
 	/**
-	 * An encrypted value is decrypted when read.
+	 * An encrypted entry is rejected with an error naming the key but not the value.
 	 */
-	public void testDecryptValue() throws IOException {
-		String plaintext = "Some secret text";
-		XMLProperties properties = load(ConfigurationEncryption.encrypt(plaintext));
-		assertEquals(plaintext, properties.getProperties(SECTION).getProperty(KEY));
+	public void testEncryptedEntryRejected() throws IOException {
+		assertRejected(ConfigurationEncryption.encrypt("Some secret text"));
 	}
 
 	/**
-	 * A value that cannot be decrypted is rejected without reporting the value.
+	 * A plain value marked as encrypted is rejected without reporting the value.
 	 */
-	public void testUndecryptableValueNotReported() throws IOException {
-		String secret = "PlainSecret";
+	public void testPlainValueRejected() throws IOException {
+		assertRejected("ThisIsAPlainTextPassword2026");
+	}
+
+	/**
+	 * An entry explicitly marked as not encrypted is read as is.
+	 */
+	public void testNotEncrypted() throws IOException {
+		XMLProperties properties = load("plain-value", Boolean.FALSE.toString());
+		assertEquals("plain-value", properties.getProperties(SECTION).getProperty(KEY));
+	}
+
+	private static void assertRejected(String value) throws IOException {
 		try {
-			load(secret);
-			fail("Must not be able to decrypt an unencrypted value.");
+			load(value, Boolean.TRUE.toString());
+			fail("An encrypted entry must be rejected.");
 		} catch (ConfigurationError ex) {
 			StringBuilder report = new StringBuilder();
 			for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
@@ -50,56 +57,19 @@ public class TestXMLPropertiesEncryption extends TestCase {
 			}
 			String reported = report.toString();
 			assertTrue("Key not reported: " + reported, reported.contains(KEY));
-			assertFalse("Undecryptable value reported: " + reported, reported.contains(secret));
+			assertTrue("Attribute not reported: " + reported, reported.contains(XMLProperties.ENCRYPT_ATTR));
+			assertFalse("Value reported: " + reported, reported.contains(value));
 		}
 	}
 
-	/**
-	 * A value in the unauthenticated format is decrypted, and a warning names the key but not the
-	 * value.
-	 */
-	public void testUnauthenticatedValueWarning() throws Exception {
-		List<LogEntry> warnings = TestConfigurationEncryption.collectWarnings(() -> {
-			XMLProperties properties = load(TestConfigurationEncryption.UNAUTHENTICATED_VALUE);
-			assertEquals(TestConfigurationEncryption.UNAUTHENTICATED_PLAINTEXT,
-				properties.getProperties(SECTION).getProperty(KEY));
-		});
-		assertEquals(1, warnings.size());
-		String message = warnings.get(0).getMessage();
-		assertTrue("Key not reported: " + message, message.contains(KEY));
-		assertFalse("Plain text reported: " + message,
-			message.contains(TestConfigurationEncryption.UNAUTHENTICATED_PLAINTEXT));
-		assertFalse("Value reported: " + message, message.contains(TestConfigurationEncryption.UNAUTHENTICATED_VALUE));
-	}
-
-	/**
-	 * A long plain text value, which consists of Base64 characters only, is rejected without
-	 * reporting the value.
-	 */
-	public void testLongPlaintextValueRejected() throws IOException {
-		String secret = "ThisIsAPlainTextPassword2026";
-		try {
-			load(secret);
-			fail("Must not be able to decrypt an unencrypted value.");
-		} catch (ConfigurationError ex) {
-			StringBuilder report = new StringBuilder();
-			for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
-				report.append(cause.getClass().getName()).append(": ").append(cause.getMessage()).append('\n');
-			}
-			String reported = report.toString();
-			assertTrue("Key not reported: " + reported, reported.contains(KEY));
-			assertFalse("Undecryptable value reported: " + reported, reported.contains(secret));
-		}
-	}
-
-	private static XMLProperties load(String value) throws IOException {
+	private static XMLProperties load(String value, String encrypt) throws IOException {
 		String xml = "<" + XMLProperties.ROOT_ELEMENT + ">"
 			+ "<" + XMLProperties.PROP_NODE + ">"
 			+ "<" + XMLProperties.SECTION_NODE + " " + XMLProperties.KEY_ATTR + "='" + SECTION + "'>"
 			+ "<" + XMLProperties.ENTRY_NODE
 			+ " " + XMLProperties.KEY_ATTR + "='" + KEY + "'"
 			+ " " + XMLProperties.VALUE_ATTR + "='" + value + "'"
-			+ " " + XMLProperties.ENCRYPT_ATTR + "='true'"
+			+ " " + XMLProperties.ENCRYPT_ATTR + "='" + encrypt + "'"
 			+ "/>"
 			+ "</" + XMLProperties.SECTION_NODE + ">"
 			+ "</" + XMLProperties.PROP_NODE + ">"

@@ -406,7 +406,6 @@
 		
 		<config service-class="com.top_logic.common.webfolder.ui.WebFolderUIFactory">
 			<instance class="com.top_logic.common.webfolder.ui.WebFolderUIFactory"
-				manual-locking="false"
 				max-upload-size="0"
 				provide-zip-download="true"
 				zip-download-file-name-provider="com.top_logic.common.webfolder.ui.commands.ZipDownloadLabelProvider"
@@ -453,9 +452,7 @@
 		</config>
 	
 		<config service-class="com.top_logic.knowledge.wrap.WebFolderFactory">
-			<instance class="com.top_logic.knowledge.wrap.WebFolderFactory"
-				create-physical-resource="immediate"
-			/>
+			<instance class="com.top_logic.knowledge.wrap.WebFolderFactory"/>
 		</config>
 	
 		<config service-class="com.top_logic.tool.export.ExportQueueManager">
@@ -563,13 +560,6 @@
 		<config service-class="com.top_logic.dsa.DataAccessService">
 			<instance>
 				<adaptors>
-					<adaptor name="repository">
-                        <config class="com.top_logic.dsa.repos.RepositoryDataSourceAdaptor">
-                            <repository class="com.top_logic.dsa.repos.file.FileRepository"
-								attic="%ATTIC_PATH%"
-								path="%REPOSITORY_PATH%" />
-						</config>
-					</adaptor>
 					<adaptor name="webinf">
 						<config class="com.top_logic.dsa.file.FileManagerDataSourceAdaptor"
 							base="/WEB-INF" />
@@ -691,7 +681,6 @@
 			<instance class="com.top_logic.util.monitor.ApplicationMonitor">
 				<components>
 					<component name="knowledgebase" class="com.top_logic.knowledge.service.monitor.DBKBMonitor" />
-					<component name="repository" class="com.top_logic.base.dsa.RepositoryMonitor" />
 				</components>
 			</instance>
 		</config>
@@ -757,6 +746,12 @@
 			</instance>
 		</config>
 
+		<config service-class="com.top_logic.knowledge.service.FlexDataManagerFactory">
+			<instance class="com.top_logic.knowledge.service.FlexDataManagerFactory"
+				binary-storage-policy="com.top_logic.model.annotate.persistency.BinaryStorageAnnotationPolicy"
+			/>
+		</config>
+
 		<config service-class="com.top_logic.knowledge.service.KnowledgeBaseFactory">
 			<instance class="com.top_logic.knowledge.service.KnowledgeBaseFactory">
 				<knowledge-bases>
@@ -816,8 +811,18 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance class="com.top_logic.base.services.InitialRolesManager">
 				<roles>
-					<role name="navigation"/>
-					<role name="selection"/>
+					<role name="navigation">
+						<description>
+							<en>The navigation role is a technical role designed to be recursively inherited from an element to all its parent elements within a tree structure. This ensures that if a user has permission to navigate to an element, they can do so step by step, starting from the root of the tree.</en>
+							<de>Die Navigationsrolle ist eine technische Rolle die dafür gemacht ist,  in einer Baumstruktur von einem Element rekursiv auf alle Elternelemente vererbt zu werden. So kann sichergestellt werden, dass der Nutzer wenn er das Recht hat zu einem Element zu  navigieren er dies schrittweise von der Baumwurzel her kann.</de>
+						</description>
+					</role>
+					<role name="selection">
+						<description>
+							<en>The selection role is a technical role designed to be assigned to elements that users should be able to select. A user who is assigned the selection role on an object should also be assigned the navigation role on that object.</en>
+							<de>Die Selektionsrolle ist eine technische Rolle die dafür gemacht ist,  auf Elemente vererbt zu werden die der Nutzer selektieren können soll. Ein Nutzer der die Selektionsrolle auf einem Objekt bekommt, sollte auch die Navigationsrolle auf diesem Objekt bekommen.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>
@@ -1567,6 +1572,8 @@
 						com.top_logic.util.sched.CleanUpTask
 					 -->
 					<dependency key="com.top_logic.util.monitor.ApplicationMonitor$Module" value="true" />
+					<!-- Needed by com.top_logic.knowledge.service.blob.BlobGarbageCollectionTask -->
+					<dependency key="com.top_logic.basic.io.blob.BlobStoreService$Module" value="true" />
 				</dependencies>
 				<tasks>
 					<task class="com.top_logic.util.sched.CleanSysTmpTask" 
@@ -1624,6 +1631,13 @@
 							<daily
 								time-of-day="00:01"
 							/>
+						</schedules>
+					</task>
+					<task class="com.top_logic.knowledge.service.blob.BlobGarbageCollectionTask"
+						name="BlobGarbageCollectionTask"
+					>
+						<schedules>
+							<daily time-of-day="02:30" />
 						</schedules>
 					</task>
 				</tasks>
@@ -1780,6 +1794,7 @@
 					<scheme class="com.top_logic.mig.html.layout.tiles.scripting.InlinedTileComponentNaming" priority="resolve-only"/>
 					<scheme class="com.top_logic.layout.basic.CommandModelNaming" />
 					<scheme class="com.top_logic.layout.form.popupmenu.PopupCommandNaming" priority="preferred"/>
+					<scheme class="com.top_logic.layout.basic.contextmenu.ElementContextMenuNaming"/>
 					<scheme class="com.top_logic.layout.basic.GenericCommandModelNaming" />
 					<scheme class="com.top_logic.layout.image.gallery.scripting.GalleryNamingScheme"/>
 					<scheme class="com.top_logic.layout.scripting.recorder.ref.ChangeSetNaming"/>
@@ -1794,6 +1809,14 @@
 	</services>
 	
 	<configs>
+		<!-- Input of the migration of document content: the document repository of former versions. -->
+		<config config:interface="com.top_logic.knowledge.service.migration.processors.DocumentRepositoryConfig">
+			<reader class="com.top_logic.knowledge.service.migration.processors.FileRepositoryContentReader"
+				attic="%ATTIC_PATH%"
+				path="%REPOSITORY_PATH%"
+			/>
+		</config>
+
 		<config config:interface="com.top_logic.knowledge.gui.layout.HttpSecureHeaderFilter$GlobalConfig">
 			<headers>
 				<header name="X-Content-Type-Options" values="nosniff"/>

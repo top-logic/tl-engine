@@ -306,6 +306,12 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.ButtonState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return BUTTON_STATE__TYPE;
 	}

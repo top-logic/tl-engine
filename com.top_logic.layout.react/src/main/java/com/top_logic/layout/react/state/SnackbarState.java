@@ -138,7 +138,11 @@ public interface SnackbarState extends com.top_logic.layout.react.state.ControlS
 
 	/**
 	 * The time after which the message is dismissed, in milliseconds; zero for a message that stays
-	 * until it is dismissed.
+	 * until it is dismissed. The server counts the time to read the text in.
+	 *
+	 * The component holds the message while the user points at it or the keyboard focus is within it.
+	 * Holding never shortens the time: once released, the message stays for what is left of it, at
+	 * least for a short grace period.
 	 */
 	int getDuration();
 
@@ -172,6 +176,9 @@ public interface SnackbarState extends com.top_logic.layout.react.state.ControlS
 
 	@Override
 	com.top_logic.layout.react.state.SnackbarState setCssClass(String value);
+
+	@Override
+	com.top_logic.layout.react.state.SnackbarState setFocus(int value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.SnackbarState readSnackbarState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

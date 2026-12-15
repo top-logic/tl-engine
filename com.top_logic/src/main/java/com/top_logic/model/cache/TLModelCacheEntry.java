@@ -31,6 +31,7 @@ import com.top_logic.basic.tools.NameBuilder;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.identifier.ObjectBranchId;
 import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.searching.FullTextExtractor;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.TooltipProvider;
@@ -78,6 +79,8 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	private final Map<TLStructuredType, List<TLObjectInitializer>> _initializers = map();
 
 	private final Map<TLStructuredType, List<TLLifecycleHandler>> _lifecycleHandlers = map();
+
+	private final Map<TLStructuredTypePart, FullTextExtractor> _fullTextExtractors = map();
 
 	private final Map<TLStructuredType, List<PartDefault>> _defaultProviders = map();
 
@@ -502,6 +505,12 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	}
 
 	@Override
+	public FullTextExtractor getFullTextExtractor(TLStructuredTypePart part) {
+		return cached(_fullTextExtractors, part, this::canModelPartBeCached, super::getFullTextExtractor,
+			super::getFullTextExtractor);
+	}
+
+	@Override
 	public List<TLLifecycleHandler> getLifecycleHandlers(TLStructuredType type) {
 		return cached(_lifecycleHandlers, type, this::canModelPartBeCached,
 			key -> immutable(super.getLifecycleHandlers(key)), super::getLifecycleHandlers);
@@ -555,6 +564,7 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 		_resolvedParts.clear();
 		_initializers.clear();
 		_lifecycleHandlers.clear();
+		_fullTextExtractors.clear();
 		_defaultProviders.clear();
 		_globalAppModelClasses = null;
 		_globalClasses = null;
@@ -575,6 +585,7 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 			.add("globalClasses", _globalClasses == null ? null : _globalClasses.size())
 			.add("initializers", _initializers.size())
 			.add("lifecycleHandlers", _lifecycleHandlers.size())
+			.add("fullTextExtractors", _fullTextExtractors.size())
 			.add("defaultProviders", _defaultProviders.size())
 			.add("resolvedParts", _resolvedParts.values().stream().mapToInt(Map::size).sum())
 			.build();

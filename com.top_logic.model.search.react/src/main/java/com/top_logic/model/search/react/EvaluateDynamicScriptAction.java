@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Ref;
@@ -110,7 +111,7 @@ public class EvaluateDynamicScriptAction extends AbstractScriptAction {
 		try {
 			return new SearchExpressionParser(new StringReader(source)).expr();
 		} catch (ParseException | TokenMgrError ex) {
-			throw new TopLogicException(I18NConstants.ERROR_SCRIPT_PARSE__MSG.fill(ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_SCRIPT_PARSE__MSG.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 

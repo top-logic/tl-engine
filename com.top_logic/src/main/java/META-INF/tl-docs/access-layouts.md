@@ -1,5 +1,5 @@
 ---
-description: Read before deciding on which object a view of the classic layout UI (a tab, a layout, a dialog) checks access - the securityObject of a layout or component (default security root), the single-child rule of BoundLayout (a layout with one child delegates the check to it), isSecurityMaster on a component or layout, and checking the tab of a module against the security root with a same-path overlay that calls com.top_logic/tab.template.xml.
+description: Read before deciding on which object a view of the classic layout UI (a tab, a layout, a dialog) checks access - the securityObject of a layout or component (default security root), the single-child rule of BoundLayout (a layout with one child delegates the check to it), isSecurityMaster on a component or layout, the command groups a view offers in its role configuration and in a security.xml (commandGroups, OperationSecurityConfig, the group of a drop), and checking the tab of a module against the security root with a same-path overlay that calls com.top_logic/tab.template.xml.
 order: 24
 ---
 
@@ -40,6 +40,20 @@ Because the security root is the default, rule 3 cannot be switched off by
 still delegates to its single child. To check a layout with one child against the security root,
 mark it with `isSecurityMaster="true"`. A `securityObject` other than the security root is used
 without the mark.
+
+## The command groups of a view
+
+The role configuration of a view offers the command groups that are used in the view, and the import
+of a `security.xml` accepts only those (others are skipped with the warning "Command groups not
+available in their views not imported"). The groups are collected from the layout configuration:
+
+- `Read`, for showing the view,
+- the group of each command (a button, a command of a context menu, opening a dialog),
+- the group of each operation whose configuration extends `OperationSecurityConfig`, e.g. a drop on a
+  table, a tree or a diagram element that is configured in TL-Script (its `group`, by default
+  `Write`),
+- the groups listed in the attribute `commandGroups` of a component, for operations checked in Java
+  code.
 
 ## Checking the tab of a module against the security root
 

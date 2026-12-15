@@ -5,14 +5,18 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.DeletedObjects;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
 import com.top_logic.layout.view.command.ActionScope;
@@ -20,6 +24,7 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
@@ -53,6 +58,7 @@ import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.select.OptionOrder;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
+import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
@@ -70,6 +76,7 @@ import com.top_logic.layout.view.form.ChannelFieldBinding;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.model.TLClass;
@@ -78,14 +85,12 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.LabelPosition;
+import com.top_logic.model.annotate.TLAttributeAnnotation;
 import com.top_logic.model.annotate.TLValueCount;
 import com.top_logic.model.annotate.TLValueNormalizer;
 import com.top_logic.model.annotate.util.ValueCountConstraintCheck;
 import com.top_logic.model.annotate.util.ValueNormalizer;
 import com.top_logic.model.config.AttributeConfigBase;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -150,6 +155,11 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
+ * A {@link TLAttributeView} is no annotation of an input: its view edits the object holding an
+ * attribute, and an input holds no object. A view with an input stating one cannot be loaded.
+ * </p>
+ *
+ * <p>
  * A {@link Config#getOnSubmit() submit command} turns the input into an action over the value the
  * user enters: a search field or a jump-to box runs it on Enter, an input whose value is applied at
  * once runs it on every edit the user finishes, as {@link Config#getSubmitOn() stated}. A value
@@ -194,6 +204,18 @@ public class ValueInputElement implements UIElement {
 		@Override
 		@ClassDefault(ValueInputElement.class)
 		Class<? extends UIElement> getImplementationClass();
+
+		/**
+		 * The display annotations of the value, as an attribute has them.
+		 *
+		 * <p>
+		 * The annotations are parts of the input in the view designer, as the ones of a table
+		 * column are.
+		 * </p>
+		 */
+		@Override
+		@TreeProperty
+		Collection<TLAttributeAnnotation> getAnnotations();
 
 		/** Configuration name for {@link #getValue()}. */
 		String VALUE = "value";
@@ -302,8 +324,7 @@ public class ValueInputElement implements UIElement {
 		 */
 		@Name(OPTIONS)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getOptions();
+		PolymorphicConfiguration<? extends InputFunction> getOptions();
 
 		/**
 		 * The order the options are offered in, or nothing to offer them in the order their source
@@ -617,7 +638,7 @@ public class ValueInputElement implements UIElement {
 
 	private final TLModelPartRef _typeRef;
 
-	private final QueryExecutor _options;
+	private final InputFunction _options;
 
 	private final List<InputRef> _inputRefs;
 
@@ -676,7 +697,7 @@ public class ValueInputElement implements UIElement {
 	public ValueInputElement(InstantiationContext context, Config config) {
 		_valueRef = config.getValue();
 		_typeRef = config.getType();
-		_options = InputScript.compile(config, Config.OPTIONS);
+		_options = context.getInstance(config.getOptions());
 		_inputRefs = config.getInputs();
 		_observedTypes = config.getObservedTypes();
 		_optionOrder = config.getOptionOrder();
@@ -689,6 +710,13 @@ public class ValueInputElement implements UIElement {
 		_mandatory = config.getMandatory();
 		_valueCount =
 			_multiple ? ValueCountConstraintCheck.forAnnotation(config.getAnnotation(TLValueCount.class)) : null;
+		if (config.getAnnotation(TLAttributeView.class) != null) {
+			ConfigurationException problem = new ConfigurationException(
+				I18NConstants.ERROR_ATTRIBUTE_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION.fill(TLAttributeView.TAG_NAME,
+					config.location()),
+				Config.ANNOTATIONS, TLAttributeView.TAG_NAME);
+			context.error(problem.getMessage(), problem);
+		}
 		_annotations = config;
 		_normalizer = ValueNormalizer.annotated(config);
 		_label = config.getLabel();
@@ -732,14 +760,19 @@ public class ValueInputElement implements UIElement {
 		// Set after binding: the value the channel holds is shown as it is, only an entered value is
 		// normalized.
 		field.setNormalizer(_normalizer);
-		FieldModelListener valueCheck = _mandatory || _valueCount != null ? checkValue(field) : null;
+		FieldModelListener valueCheck = _mandatory || _valueCount != null ? checkValue(field, binding) : null;
 
 		Resources resources = Resources.getInstance();
 		String label = _label == null ? null : resources.getString(_label);
 		FieldSpec spec = FieldControlService.fieldSpec(type, _annotations, label, _multiple, field);
 		spec.setOrdered(_ordered);
 		if (_optionOrder != null) {
-			spec.setOptionOrder(AttributeOptions.comparator(_optionOrder));
+			Comparator<?> statedOrder = AttributeOptions.comparator(_optionOrder);
+			spec.setOptionOrder(statedOrder);
+			if (statedOrder != null) {
+				// An explicit order of the options also applies to the chosen values.
+				spec.setValueOrder(statedOrder);
+			}
 		} else if (_options != null) {
 			// The options expression computes the order the options are offered in.
 			spec.setOptionOrder(null);
@@ -910,19 +943,26 @@ public class ValueInputElement implements UIElement {
 	 * number of values}, now and on every change.
 	 *
 	 * <p>
-	 * The check reports at the field only once the field is revealed, which a change of its value
-	 * does: an input that appears empty does not complain before the user touched it.
+	 * The check reports at the field only once the field is revealed, which a value the user enters
+	 * does: an input that appears empty does not complain before the user touched it. A value the
+	 * field receives from the channel leaves it untouched: an input that is emptied by the command
+	 * processing its value does not complain before the user enters the next one.
 	 * </p>
+	 *
+	 * @param binding
+	 *        The binding of the field to its channel, which must have been established before, so
+	 *        that it knows the origin of a value when the check is told about it.
 	 *
 	 * @return The registered listener, to be removed when the input goes away.
 	 */
-	private FieldModelListener checkValue(AbstractFieldModel field) {
+	private FieldModelListener checkValue(AbstractFieldModel field, ChannelFieldBinding binding) {
 		field.setModelValidationError(invalidValue(field.getValue()));
 		FieldModelListener listener = new FieldModelListener() {
 			@Override
 			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-				field.setModelValidationError(invalidValue(newValue));
-				field.setRevealed(true);
+				// The submit command may have replaced the reported value through the channel already.
+				field.setModelValidationError(invalidValue(field.getValue()));
+				field.setRevealed(!binding.isChannelValue());
 			}
 
 			@Override
@@ -995,7 +1035,15 @@ public class ValueInputElement implements UIElement {
 	 *        passed on as nothing.
 	 */
 	private List<?> options(TLType type, Object[] inputValues) {
-		return AttributeOptions.optionsFor(type, _options, inputValues);
+		if (_options == null) {
+			return AttributeOptions.optionsFor(type);
+		}
+		Object[] values = new Object[inputValues.length];
+		for (int n = 0, cnt = values.length; n < cnt; n++) {
+			values[n] = DeletedObjects.withoutDeleted(inputValues[n]);
+		}
+		InputValues inputs = InputValues.of(InputRef.names(_inputRefs), values);
+		return AttributeOptions.optionsFor(type, () -> _options.compute(inputs));
 	}
 
 }

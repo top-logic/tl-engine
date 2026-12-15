@@ -144,7 +144,7 @@ public class ReportingCommandSupport implements ReportConstants{
 			publish(theSelectedReport, theCtx);
 			try {
     			String theString = ReportWriter.writeReportConfig(theCCComp.getReportConfiguration());
-    			theSelectedReport.setValue(StoredReport.ATTRIBUTE_REPORT, theString);
+    			theSelectedReport.tSetData(StoredReport.ATTRIBUTE_REPORT, theString);
     			theSelectedReport.setBOType(theRSQComp.getObjectType());
     			PersistencyLayer.getKnowledgeBase().commit();
     			theRSQComp.getFormContext().getField(REPORT_SELECTION_FIELD).setDisabled(false);
@@ -185,7 +185,7 @@ public class ReportingCommandSupport implements ReportConstants{
 			if (!(model instanceof StoredReport)) {
 				return ExecutableState.NO_EXEC_NOT_SUPPORTED;
 			}
-			Person creator = ((StoredReport) model).getCreator();
+			Person creator = ((StoredReport) model).tCreator();
 			Person currentUser = TLContext.getContext().getCurrentPersonWrapper();
 
 			if (!WrapperHistoryUtils.equalsUnversioned(currentUser, creator) || ThreadContext.isAdmin()) {

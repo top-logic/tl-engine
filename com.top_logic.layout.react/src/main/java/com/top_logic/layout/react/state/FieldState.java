@@ -56,7 +56,8 @@ public interface FieldState extends com.top_logic.layout.react.state.ControlStat
 
 	/**
 	 * The value of the field. Its JSON form depends on the kind of the field, see the state of the
-	 * concrete field component.
+	 * concrete field component. While the field refuses an input it cannot read (e.g. a text that is
+	 * no number), the value is this input as the component has sent it.
 	 */
 	Object getValue();
 
@@ -198,6 +199,9 @@ public interface FieldState extends com.top_logic.layout.react.state.ControlStat
 
 	@Override
 	com.top_logic.layout.react.state.FieldState setCssClass(String value);
+
+	@Override
+	com.top_logic.layout.react.state.FieldState setFocus(int value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.FieldState readFieldState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

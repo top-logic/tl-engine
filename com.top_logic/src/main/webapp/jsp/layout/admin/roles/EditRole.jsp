@@ -18,11 +18,7 @@
 						<form:label name="<%=EditRoleComponent.FIELD_DESC %>"/>
 						<form:error name="<%=EditRoleComponent.FIELD_DESC%>"/>
 					</form:description>
-					<form:input name="<%=EditRoleComponent.FIELD_DESC%>"
-						columns="128"
-						multiLine="true"
-						rows="4"
-					/>
+					<form:custom name="<%=EditRoleComponent.FIELD_DESC%>"/>
 				</form:descriptionCell>
 			</form:groupCell>
 		</form:formPage>

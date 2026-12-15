@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.security.auth.pac4j.provisioning;
 
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -299,10 +300,9 @@ public class TestOidcIdentityConnection extends BasicTestCase {
 	 */
 	public void testExternalPasswordDevice() {
 		Person account = account("rExternal");
-		assertTrue(OidcIdentities.hasPasswordLogin(device(false, false), account));
-		assertTrue(OidcIdentities.hasPasswordLogin(device(true, true), account));
-		assertFalse(OidcIdentities.hasPasswordLogin(device(false, true), account));
-		assertFalse(OidcIdentities.hasPasswordLogin(null, account));
+		assertTrue(device(false, false).hasPasswordLogin(account));
+		assertTrue(device(true, true).hasPasswordLogin(account));
+		assertFalse(device(false, true).hasPasswordLogin(account));
 	}
 
 	/**
@@ -481,6 +481,9 @@ public class TestOidcIdentityConnection extends BasicTestCase {
 					case "allowPwdChange":
 						return allowPwdChange;
 					default:
+						if (method.isDefault()) {
+							return InvocationHandler.invokeDefault(proxy, method, args);
+						}
 						throw new UnsupportedOperationException(method.getName());
 				}
 			});

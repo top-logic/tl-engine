@@ -76,13 +76,13 @@ public class SecDemoListToolsTest extends SecDemoPersonaTest {
 	private static final String LIST_TOOLS = "listTools";
 
 	/** Every tool of it needs {@code agent.meta} or {@code agent.authoring}. */
-	private static final String AUTHORING_SKILL = "TL_agenticAuthoring";
+	private static final String AUTHORING_SKILL = "tl-agentic-authoring";
 
 	/** Both read groups, which every persona holds. */
-	private static final String READABLE_SKILL = "TL_modelExploration";
+	private static final String READABLE_SKILL = "tl-model-exploration";
 
 	/** Three tools, all {@code workspace}, which nobody holds. */
-	private static final String WORKSPACE_SKILL = "TL_taskManagement";
+	private static final String WORKSPACE_SKILL = "tl-task-management";
 
 	/** Precondition: the capability is implicit and the fixture grants it nowhere explicitly. */
 	public void testTheCapabilityIsImplicitAndNotGrantedAnywhere() {

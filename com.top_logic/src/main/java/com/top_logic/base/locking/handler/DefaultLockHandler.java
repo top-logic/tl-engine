@@ -98,7 +98,7 @@ public class DefaultLockHandler<C extends DefaultLockHandler.Config<?>> extends 
 	}
 
 	@Override
-	protected Lock createLock(Object model) {
+	public Lock createLock(Object model) {
 		return getService().createLock(getConfig().getLockOperation(), model);
 	}
 

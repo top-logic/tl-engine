@@ -43,11 +43,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ACCESS_PARENT_IGNORES_GRANTED__PROPERTY_OPERATIONS;
 
 	/**
-	 * @en container (default)
-	 */
-	public static ResKey ACCESS_PARENT_CONTAINER_DEFAULT;
-
-	/**
 	 * @en container
 	 */
 	public static ResKey ACCESS_PARENT_CONTAINER;
@@ -106,6 +101,25 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en *****
 	 */
 	public static ResKey MASKED_VALUE;
+
+	/**
+	 * @en The user is not allowed to delete object {0}.
+	 */
+	public static ResKey1 DELETE_PERMISSION_DENIED__OBJECT;
+
+	/**
+	 * @en The user is not allowed to remove a part from attribute {1} of object {0}.
+	 */
+	public static ResKey2 REMOVE_PERMISSION_DENIED__OBJECT_ATTRIBUTE;
+
+	/**
+	 * @en The attribute rights of "{0}" revoke roles from the operation "{1}", which no preceding
+	 *     grant of the attribute restricts, so the revocation would have no effect. To deny the
+	 *     operation on the attribute to all roles, write {@literal <grant operation="{1}" roles=""/>};
+	 *     to leave it to some roles only, name these roles in a {@literal <grant operation="{1}"/>}
+	 *     of the attribute.
+	 */
+	public static ResKey2 ERROR_REVOKE_WITHOUT_GRANT__ATTRIBUTE_OPERATION;
 
 	static {
 		initConstants(I18NConstants.class);

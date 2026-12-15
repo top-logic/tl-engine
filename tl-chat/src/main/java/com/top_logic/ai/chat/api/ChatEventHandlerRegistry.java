@@ -251,12 +251,11 @@ public final class ChatEventHandlerRegistry {
 	}
 
 	/**
-	 * The active handlers of every window this account has a chat open in, except the given one.
+	 * The active chat UIs of the given account, whatever chat they show.
 	 *
 	 * <p>
-	 * What a run asks its user belongs to the account, so several windows can be showing the same
-	 * pending approval. When one of them answers, the others have to be told; they have no run of
-	 * their own to hear it from. The answering window is excluded because it already knows.
+	 * What a run asks its user belongs to the account, so every window of the account may be showing
+	 * the same pending approval or question, and every one of them is told when it ends.
 	 * </p>
 	 *
 	 * <p>
@@ -264,27 +263,24 @@ public final class ChatEventHandlerRegistry {
 	 * a UI that does not say is left out.
 	 * </p>
 	 *
-	 * @param owner
+	 * @param account
 	 *        The account; <code>null</code> matches nothing.
-	 * @param except
-	 *        The tracker to leave out, or <code>null</code> to leave out none.
-	 * @return The matching handlers, in no particular order; never <code>null</code>.
+	 * @return The matching handlers, in no particular order, at most one per window; never
+	 *         <code>null</code>.
 	 */
-	public static List<ChatEventHandler> findOthers(Person owner, TaskProgressTracker except) {
-		List<ChatEventHandler> result = new ArrayList<>();
-		if (owner == null) {
-			return result;
+	public static List<ChatEventHandler> findOfAccount(Person account) {
+		if (account == null) {
+			return new ArrayList<>();
 		}
+		// One per window, the newest registration, as in find().
+		Map<TaskProgressTracker, ChatEventHandler> result = new LinkedHashMap<>();
 		for (ChatEventHandler handler : HANDLERS) {
 			TaskProgressTracker tracker = handler.getTracker();
-			if (tracker == null || tracker == except || !handler.isActive()) {
-				continue;
-			}
-			if (owner.equals(handler.getAccount())) {
-				result.add(handler);
+			if (tracker != null && handler.isActive() && account.equals(handler.getAccount())) {
+				result.put(tracker, handler);
 			}
 		}
-		return result;
+		return new ArrayList<>(result.values());
 	}
 
 }

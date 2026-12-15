@@ -12,6 +12,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ToolbarControl;
@@ -36,6 +37,7 @@ import com.top_logic.layout.view.command.ViewCommandModel;
  * </p>
  * <ul>
  * <li>Creating a {@link CommandScope} and derived {@link ViewContext}</li>
+ * <li>Establishing the {@link #getContentTitle() title} as {@link TitleScope} for the content</li>
  * <li>Building clique-grouped toolbars for {@link CommandPlacement#TOOLBAR} and
  * {@link CommandPlacement#BUTTON_BAR} placed commands via {@link ToolbarBuilder}</li>
  * <li>Rebuilding the toolbars when the set of commands changes (implicit commands)</li>
@@ -97,6 +99,10 @@ public abstract class CommandScopeElement extends CommandCarrierElement {
 		// content cannot be handed to the commands saving it; it registers in this scope instead.
 		ViewContext context = outerContext.withScope(ConfigFormScope.class,
 			new ConfigFormScope(outerContext.getScope(ConfigFormScope.class)));
+		ResKey title = getContentTitle();
+		if (title != null) {
+			context = context.withScope(TitleScope.class, new TitleScope(title));
+		}
 
 		// Phase 1: Build command models.
 		List<ViewCommandModel> commandModels = buildCommandModels(context);
@@ -125,6 +131,17 @@ public abstract class CommandScopeElement extends CommandCarrierElement {
 		registerLifecycle(context, commandModels, chrome);
 
 		return chrome;
+	}
+
+	/**
+	 * The title heading this element's content, {@code null} for none.
+	 *
+	 * <p>
+	 * A title is established as {@link TitleScope} for the content.
+	 * </p>
+	 */
+	public ResKey getContentTitle() {
+		return null;
 	}
 
 	/**

@@ -27,7 +27,9 @@ import com.top_logic.model.security.HiddenElements;
  * reference's target type; committing writes the persisted row list back to the reference on the
  * editing buffer of the owner. The remove semantics follow the model: rows removed from a
  * {@link TLReference#isComposite() composition} reference are deleted (they cannot exist outside
- * their container), rows removed from a plain reference are only unlinked and keep existing.
+ * their container), rows removed from a plain reference are only unlinked and keep existing. The
+ * rows of a single-valued reference are its value, if any: such a row set takes a new row only
+ * while it holds none.
  * </p>
  */
 public class AttributeRowSetBinding implements RowSetBinding {
@@ -85,13 +87,20 @@ public class AttributeRowSetBinding implements RowSetBinding {
 	 * The rows are displayed in a table, which shows no object the user may not discover. Writing
 	 * the rows back keeps the ones left out here, see {@link #updateMembership(TLObject, List)}.
 	 * </p>
+	 *
+	 * <p>
+	 * The rows of an {@link TLStructuredTypePart#isOrdered() ordered} reference stand in their stored
+	 * order, those of any other reference in the
+	 * {@link AttributeOptions#valueOrderFor(TLStructuredTypePart) order its values are displayed in}.
+	 * So a table shows the rows in the same order whether they are edited or not.
+	 * </p>
 	 */
 	@Override
 	public List<TLObject> readRows(TLObject object) {
 		if (_part == null || object == null) {
 			return new ArrayList<>();
 		}
-		List<?> values = SearchExpression.asList(SearchExpression.filterSecurity(object.tValue(_part)));
+		List<?> values = CompositionEditing.displayedParts(_part, object.tValue(_part));
 		List<TLObject> result = new ArrayList<>(values.size());
 		for (Object entry : values) {
 			if (entry instanceof TLObject row) {
@@ -129,18 +138,35 @@ public class AttributeRowSetBinding implements RowSetBinding {
 	 * The rows the user may not discover are not {@link #readRows(TLObject) displayed}, so the user
 	 * cannot have removed them: they stay at their stored positions.
 	 * </p>
+	 *
+	 * <p>
+	 * A single-valued reference gets the first of the rows, {@code null} for none.
+	 * </p>
 	 */
 	@Override
 	public void updateMembership(TLObject owner, List<TLObject> currentRows) {
-		owner.tUpdate(_part, withHiddenRows(owner, currentRows));
+		List<Object> rows = withHiddenRows(owner, currentRows);
+		owner.tUpdate(_part, _part.isMultiple() ? rows : (rows.isEmpty() ? null : rows.get(0)));
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A single-valued reference takes a row only while it holds none, counting a stored row the
+	 * current user may not discover.
+	 * </p>
+	 */
+	@Override
+	public boolean acceptsNewRow(TLObject owner, List<TLObject> currentRows) {
+		if (_part == null || _part.isMultiple()) {
+			return true;
+		}
+		return owner == null ? currentRows.isEmpty() : withHiddenRows(owner, currentRows).isEmpty();
 	}
 
 	@Override
 	public void commit(TLObject owner, List<TLObject> persistedRows, List<TLObject> originalRows) {
-		// Update the reference in the editing buffer of the owner, so that applying the buffer
-		// writes the persisted row list to the owner.
-		owner.tUpdate(_part, withHiddenRows(owner, persistedRows));
-
 		if (getRemoveMode() == RemoveMode.DELETE) {
 			// Delete objects taken out of a composition (present originally, absent now).
 			Set<TLObject> current = new HashSet<>(persistedRows);

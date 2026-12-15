@@ -139,7 +139,8 @@ describe('renderMarkdown', () => {
 
   it('keeps a screenshot of this application', () => {
     // What makes a captured screenshot visible at all (issue #216): the tool hands the model a
-    // /screenshot/<id> URL and the model writes it as a markdown image.
+    // /screenshot/<id> reference and the model writes it as a markdown image, which the chat element
+    // then reads (image-preview.test.ts).
     const html = render(CORPUS.screenshot)
     expect(html).toContain('src="/screenshot/a7f3b2"')
     expect(html).toContain('alt="page.png"')
@@ -153,8 +154,8 @@ describe('renderMarkdown', () => {
   it('keeps the code block this file builds itself', () => {
     const html = render(CORPUS.code)
     expect(html).toContain('class="code-block"')
-    expect(html).toContain('<button')
-    expect(html).toContain('data-copy')
+    // The place of the copy button survives the filter; the button is rendered into it by `Markdown`.
+    expect(html).toContain('<span class="code-copy" data-code-copy=""></span>')
     expect(html).toContain('language-java')
   })
 })

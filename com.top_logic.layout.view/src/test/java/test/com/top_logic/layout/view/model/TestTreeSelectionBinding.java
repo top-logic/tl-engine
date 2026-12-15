@@ -607,6 +607,35 @@ public class TestTreeSelectionBinding extends TestCase {
 	}
 
 	/**
+	 * Tests that a tree built anew for another input - a search narrowing it - that holds no node for
+	 * the selected object leaves the channel alone, and selects the node again as soon as the tree
+	 * built anew holds it again.
+	 */
+	public void testRebuildHidingTheSelectionKeepsTheChannel() {
+		bindTree();
+		_channel.set(A1);
+		List<Object> written = new ArrayList<>();
+		_channel.addListener((sender, oldValue, newValue) -> written.add(newValue));
+
+		// The search hides the selected node.
+		_children.get(A).remove(A1);
+		_input.set("search");
+
+		assertEquals("A filter is a view of the objects, not a change of the selection.", A1, _channel.get());
+		assertEquals(List.of(), written);
+		assertTrue("The tree shows no node it does not hold as selected.",
+			_selectionDisplay.getSelectedObjects().isEmpty());
+
+		// The search is cleared.
+		_children.get(A).add(A1);
+		_input.set(null);
+
+		assertEquals(Set.of(A1), _selectionDisplay.getSelectedObjects());
+		assertEquals(A1, _channel.get());
+		assertEquals(List.of(), written);
+	}
+
+	/**
 	 * Tests that a tree control built anew for another input reveals the selected node, which hangs
 	 * below another, closed node there.
 	 */

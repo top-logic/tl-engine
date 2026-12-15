@@ -10,6 +10,7 @@ import java.util.List;
 
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ButtonAction;
@@ -36,7 +37,10 @@ import com.top_logic.util.Resources;
  * placeholder of its own ({@link #createBuildErrorControl}): it tells when the failure occurred, so
  * that it can be found in the log, and offers to build the unit again. The reason of the failure is
  * shown to an administrator only, since it may reveal internals of the application; a view that
- * fails to load is a configuration error and names its reason to everybody.
+ * fails to load is a configuration error and names its reason to everybody. A unit that fails
+ * because of a problem the user can be told about (an {@link com.top_logic.basic.exception.I18NFailure}
+ * that is no internal error, e.g. a script reading a value the user must not read) shows the
+ * message of that problem instead ({@link #createBuildProblemControl}).
  * </p>
  */
 public class ViewLoadError {
@@ -83,11 +87,37 @@ public class ViewLoadError {
 			}
 			message.append('\n').append(ExceptionUtil.reason(problem));
 		}
+		return createUnitAlert(context, message.toString(), retry);
+	}
 
+	/**
+	 * Creates the placeholder control for a unit of the view that could not be built because of a
+	 * problem the user can be told about, e.g. a script reading a value the user must not read.
+	 *
+	 * <p>
+	 * Unlike {@link #createBuildErrorControl(ReactContext, String, Date, Throwable, ButtonAction)},
+	 * the placeholder shows the message of the problem to every user: it is no internal error
+	 * that might reveal internals of the application.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context to create the controls in.
+	 * @param problem
+	 *        The message of the problem.
+	 * @param retry
+	 *        Builds the unit again.
+	 * @return A control to render instead of the unit.
+	 */
+	public static ReactControl createBuildProblemControl(ReactContext context, ResKey problem, ButtonAction retry) {
+		return createUnitAlert(context, Resources.getInstance().getString(problem), retry);
+	}
+
+	private static ReactControl createUnitAlert(ReactContext context, String message, ButtonAction retry) {
+		Resources resources = Resources.getInstance();
 		ReactAlertControl alert = new ReactAlertControl(context);
 		alert.setVariant(Variant.ERROR);
 		alert.setTitle(resources.getString(I18NConstants.ERROR_VIEW_NOT_DISPLAYED));
-		alert.setMessage(message.toString());
+		alert.setMessage(message);
 		ReactButtonControl retryButton =
 			new ReactButtonControl(context, resources.getString(I18NConstants.VIEW_RETRY), retry);
 		retryButton.setTooltip(resources.getString(I18NConstants.VIEW_RETRY.tooltip()));

@@ -15,7 +15,7 @@
 	"Session log" opens the log entries of the selected session (session-log.view.xml), as the user
 	menu does for the current session.
 -->
-<view>
+<view help="admin/monitoring/sessions">
 	<channels>
 		<channel name="fromInput"/>
 		<channel name="toInput"/>

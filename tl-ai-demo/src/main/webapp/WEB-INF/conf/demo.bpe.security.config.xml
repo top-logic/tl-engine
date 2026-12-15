@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Who may read and work on the workflows and processes of the process engine (modules tl.bpe.bpml
+	and tl.bpe.execution), so that the task page "Tasks" serves every account that logged in.
+
+	The role, by who holds it:
+
+	  processParticipant  every account that logged in (the members of the default group "user",
+	                      which the anonymous account never joins): reads the workflows, starts
+	                      processes of the released ones and works on its tasks.
+
+	How the role reaches the objects. It is held on the security root, by a <singleton-rule> on the
+	group. The workflows, the annotation associations of a workflow and the process executions take
+	the roles held on the security root by a role parent rule; the rule on the process executions
+	is inherited by the process types an application derives from tl.bpe.execution:ProcessExecution.
+	Every other part of a workflow (its processes, nodes, lanes, ...) and the tokens of a process
+	execution are decided by the object holding them.
+
+	What the role may do. It reads the workflows; editing them in the administration stays with the
+	administrator. It reads the process executions and their tokens, and writes the process
+	executions of a workflow without a process type of its own; the grant is not passed on to the
+	process types of the applications, which decide who writes them. Which processes an account
+	starts and which tasks it finishes is decided by the lanes of the workflow, not by a grant:
+	starting a process makes it persistent without the check of the Create right.
+-->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<config service-class="com.top_logic.base.services.InitialRolesManager">
+			<instance>
+				<roles>
+					<role name="processParticipant">
+						<description>
+							<en>Reads the workflows, starts processes of the released workflows and works on its tasks. The members of the group "user" hold this role on the security root.</en>
+							<de>Liest die Workflows, startet Prozesse der freigegebenen Workflows und bearbeitet seine Aufgaben. Die Mitglieder der Gruppe "user" haben diese Rolle auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
+				</roles>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<role-rules>
+					<rules>
+						<singleton-rule id="demo.bpe.ParticipantUser"
+							role="processParticipant"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="user"/>
+						</singleton-rule>
+					</rules>
+				</role-rules>
+				<security-parents>
+					<rules>
+						<rule id="demo.bpe.WorkflowRoot"
+							inherit="true"
+							meta-element="tl.bpe.bpml:Collaboration"
+						>
+							<singleton module="SecurityStructure"/>
+						</rule>
+						<rule id="demo.bpe.AnnotationAssociationRoot"
+							inherit="true"
+							meta-element="tl.bpe.bpml:AnnotationAssociation"
+						>
+							<singleton module="SecurityStructure"/>
+						</rule>
+						<rule id="demo.bpe.ProcessExecutionRoot"
+							inherit="true"
+							meta-element="tl.bpe.execution:ProcessExecution"
+						>
+							<singleton module="SecurityStructure"/>
+						</rule>
+					</rules>
+				</security-parents>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<module name="tl.bpe.bpml">
+						<grant inherit="true"
+							operation="Read"
+							roles="processParticipant"
+						/>
+					</module>
+					<module name="tl.bpe.execution">
+						<grant inherit="true"
+							operation="Read"
+							roles="processParticipant"
+						/>
+						<grant operation="Write"
+							roles="processParticipant"
+						/>
+					</module>
+				</security-config>
+			</instance>
+		</config>
+	</services>
+</application>

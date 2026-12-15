@@ -10,22 +10,26 @@ import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.bpe.BPEUtil;
 import com.top_logic.bpe.bpml.model.Node;
 import com.top_logic.bpe.bpml.model.SequenceFlow;
 import com.top_logic.bpe.bpml.model.Task;
+import com.top_logic.bpe.execution.engine.I18NConstants;
 import com.top_logic.bpe.execution.model.ProcessExecution;
 import com.top_logic.bpe.execution.model.Token;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.TLContext;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * A {@link GenericMethod}, that forces a transition in a {@link ProcessExecution} to a specified
@@ -38,18 +42,23 @@ import com.top_logic.util.TLContext;
  * regular transition paths.
  * </p>
  *
+ * <p>
+ * With {@link #usesSecurity() security}, only an administrator (see {@link ThreadContext#isAdmin()})
+ * may force a transition.
+ * </p>
+ *
  * @author <a href="mailto:Jonathan.Hüsing@top-logic.com">Jonathan Hüsing</a>
  */
-public class ForceTransition extends GenericMethod {
+public class ForceTransition extends GenericMethodWithSecurity {
 
 	/** Creates a new {@link ForceTransition}. */
-	protected ForceTransition(String name, SearchExpression[] arguments) {
-		super(name, arguments);
+	protected ForceTransition(String name, SearchExpression[] arguments, boolean usesSecurity) {
+		super(name, arguments, usesSecurity);
 	}
 
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
-		return new ForceTransition(getName(), arguments);
+		return new ForceTransition(getName(), arguments, usesSecurity());
 	}
 
 	@Override
@@ -72,6 +81,8 @@ public class ForceTransition extends GenericMethod {
 	 *        Evaluation context
 	 * @return <code>true</code> if the transition was successful, <code>false</code> if any
 	 *         required argument is null or missing
+	 * @throws TopLogicException
+	 *         With security, if the current user is not an administrator.
 	 */
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
@@ -81,6 +92,10 @@ public class ForceTransition extends GenericMethod {
 
 		ProcessExecution processExecution = (ProcessExecution) arguments[0];
 		Task targetTask = (Task) arguments[1];
+		if (usesSecurity() && !ThreadContext.isAdmin()) {
+			throw new TopLogicException(
+				I18NConstants.ERROR_FORCE_TRANSITION_NOT_ALLOWED__EXECUTION.fill(processExecution));
+		}
 		Node targetNode = targetTask;
 
 		// create new Token
@@ -124,7 +139,7 @@ public class ForceTransition extends GenericMethod {
 		@Override
 		public ForceTransition build(Expr expr, SearchExpression[] args)
 				throws ConfigurationException {
-			return new ForceTransition(getConfig().getName(), args);
+			return new ForceTransition(getConfig().getName(), args, true);
 		}
 
 	}

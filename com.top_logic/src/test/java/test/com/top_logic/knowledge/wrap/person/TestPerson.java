@@ -59,7 +59,7 @@ public class TestPerson extends BasicTestCase {
 		assertEquals(newPerson, Person.byName(personName));
 
 		// delete the person without using PersonManager
-		KnowledgeBase kb = newPerson.getKnowledgeBase();
+		KnowledgeBase kb = newPerson.tKnowledgeBase();
 		Transaction deleteTx = kb.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 		newPerson.tDelete();
 		deleteTx.commit();
@@ -292,7 +292,7 @@ public class TestPerson extends BasicTestCase {
 	public void testSavePerson() {
 		
     	Person root = PersonManager.getManager().getRoot();
-		KnowledgeBase kb = root.getKnowledgeBase();
+		KnowledgeBase kb = root.tKnowledgeBase();
     	
 		Locale previousLocale = root.getLocale();
     	// Modify back and forth.
@@ -431,7 +431,7 @@ public class TestPerson extends BasicTestCase {
 	}
 
 	private void deletePersonNotUser(Person person) throws Throwable {
-		Transaction transactionDeletePerson = person.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+		Transaction transactionDeletePerson = person.tKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 		try {
 			// If the user of the person is deleted, the tests cannot reproduce the problem in #6255
 			// PersonManager.getManager().deleteUser(person);
@@ -450,7 +450,7 @@ public class TestPerson extends BasicTestCase {
 	public static Person createPerson(String personName) {
 		PersonManager personManager = PersonManager.getManager();
 		Person root = personManager.getRoot();
-		Transaction transactionCreatePerson = root.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+		Transaction transactionCreatePerson = root.tKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 		try {
 			AuthenticationDevice authenticationDevice = root.getAuthenticationDevice();
 			Person testPerson = Person.create(PersistencyLayer.getKnowledgeBase(), personName, authenticationDevice);
@@ -465,7 +465,7 @@ public class TestPerson extends BasicTestCase {
 	 * Deletes the given {@link Person} formerly created with {@link #createPerson(String)}.
 	 */
 	public static void deletePersonAndUser(Person person) {
-		Transaction deleteTx = person.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+		Transaction deleteTx = person.tKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 		PersonManager r = PersonManager.getManager();
 		person.tDelete();
 		person.tDelete();

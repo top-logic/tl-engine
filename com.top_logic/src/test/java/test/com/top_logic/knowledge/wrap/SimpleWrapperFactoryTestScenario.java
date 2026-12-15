@@ -87,28 +87,28 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		 * Getter for {@link #A1_NAME}.
 		 */
 		public String getA1() {
-			return (String) getValue(A1_NAME);
+			return (String) tGetData(A1_NAME);
 		}
 		
 		/**
 		 * Setter for {@link #A1_NAME}.
 		 */
 		public void setA1(String value) {
-			setValue(A1_NAME, value);
+			tSetData(A1_NAME, value);
 		}
 		
 		/**
 		 * Getter for {@link #A2_NAME}.
 		 */
 		public String getA2() {
-			return (String) getValue(A2_NAME);
+			return (String) tGetData(A2_NAME);
 		}
 		
 		/**
 		 * Setter for {@link #A2_NAME}.
 		 */
 		public void setA2(String value) {
-			setValue(A2_NAME, value);
+			tSetData(A2_NAME, value);
 		}
 		
 		public void addAB(SimpleWrapperFactoryTestScenario.AObj other) {
@@ -131,11 +131,11 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		}
 		
 		public Set getAB() {
-			return resolveWrappers(AB_ATTR);
+			return resolveWrappers(this, AB_ATTR);
 		}
 	
 		public Set getABSources() {
-			return resolveWrappers(AB_REFERENCES_ATTR);
+			return resolveWrappers(this, AB_REFERENCES_ATTR);
 		}
 		
 		public void setAB(Set newValue) {
@@ -174,11 +174,11 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		}
 		
 		public Set getBC() {
-			return resolveWrappers(BC_ATTR);
+			return resolveWrappers(this, BC_ATTR);
 		}
 		
 		public Set getBCSources() {
-			return resolveWrappers(BC_REFERENCES_ATTR);
+			return resolveWrappers(this, BC_REFERENCES_ATTR);
 		}
 		
 		public void setBC(Set newValue) {
@@ -201,7 +201,7 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		 * @see #setF1(String)
 		 */
 		public String getF1() {
-			return (String) getValue(F1_NAME);
+			return (String) tGetData(F1_NAME);
 		}
 
 		/**
@@ -210,35 +210,35 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		 * scenario.
 		 */
 		public void setF1(String value) {
-			setValue(F1_NAME, value);
+			tSetData(F1_NAME, value);
 		}
 		
 		/**
 		 * Getter for {@link #F2_NAME}.
 		 */
 		public String getF2() {
-			return (String) getValue(F2_NAME);
+			return (String) tGetData(F2_NAME);
 		}
 		
 		/**
 		 * Setter for {@link #F2_NAME}.
 		 */
 		public void setF2(String value) {
-			setValue(F2_NAME, value);
+			tSetData(F2_NAME, value);
 		}
 		
 		/**
 		 * Getter for {@link #F4_NAME}.
 		 */
 		public BinaryData getF4() {
-			return (BinaryData) getValue(F4_NAME);
+			return (BinaryData) tGetData(F4_NAME);
 		}
 		
 		/**
 		 * Setter for {@link #F4_NAME}.
 		 */
 		public void setF4(BinaryData value) {
-			setValue(F4_NAME, value);
+			tSetData(F4_NAME, value);
 		}
 	}
 
@@ -296,35 +296,35 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		 * Getter for {@link #B1_NAME}.
 		 */
 		public String getB1() {
-			return (String) getValue(B1_NAME);
+			return (String) tGetData(B1_NAME);
 		}
 		
 		/**
 		 * Setter for {@link #B1_NAME}.
 		 */
 		public void setB1(String value) {
-			setValue(B1_NAME, value);
+			tSetData(B1_NAME, value);
 		}
 
 		/**
 		 * Getter for {@link #B2_NAME}.
 		 */
 		public String getB2() {
-			return (String) getValue(B2_NAME);
+			return (String) tGetData(B2_NAME);
 		}
 		
 		/**
 		 * Getter for {@link KnowledgeBaseMigrationTestScenario#T_B2_NAME} after migration.
 		 */
 		public String getT_B2() {
-			return (String) getValue(KnowledgeBaseMigrationTestScenario.T_B2_NAME);
+			return (String) tGetData(KnowledgeBaseMigrationTestScenario.T_B2_NAME);
 		}
 		
 		/**
 		 * Setter for {@link #B2_NAME}.
 		 */
 		public void setB2(String value) {
-			setValue(B2_NAME, value);
+			tSetData(B2_NAME, value);
 		}
 
 		/**
@@ -333,14 +333,14 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		 * scenario.
 		 */
 		public void setF3(String value ) {
-			setValue(F3_NAME, value);
+			tSetData(F3_NAME, value);
 		}
 
 		/**
 		 * @see #setF3(String)
 		 */
 		public String getF3() {
-			return (String) getValue(F3_NAME);
+			return (String) tGetData(F3_NAME);
 		}
 	}
 
@@ -386,42 +386,42 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		 * Getter for {@link #C1_NAME}.
 		 */
 		public String getC1() {
-			return (String) getValue(C1_NAME);
+			return (String) tGetData(C1_NAME);
 		}
 		
 		/**
 		 * Setter for {@link #C1_NAME}.
 		 */
 		public void setC1(String value) {
-			setValue(C1_NAME, value);
+			tSetData(C1_NAME, value);
 		}
 		
 		/**
 		 * Getter for {@link #C2_NAME}.
 		 */
 		public String getC2() {
-			return (String) getValue(C2_NAME);
+			return (String) tGetData(C2_NAME);
 		}
 		
 		/**
 		 * Getter for {@link KnowledgeBaseMigrationTestScenario#T_C2_NAME}.
 		 */
 		public Integer getT_C2() {
-			return (Integer) getValue(KnowledgeBaseMigrationTestScenario.T_C2_NAME);
+			return (Integer) tGetData(KnowledgeBaseMigrationTestScenario.T_C2_NAME);
 		}
 		
 		/**
 		 * Setter for {@link #C2_NAME}.
 		 */
 		public void setC2(String value) {
-			setValue(C2_NAME, value);
+			tSetData(C2_NAME, value);
 		}
 		
 		/**
 		 * Setter for {@link KnowledgeBaseMigrationTestScenario#T_C3_NAME}.
 		 */
 		public Integer getT_C3() {
-			return (Integer) getValue(KnowledgeBaseMigrationTestScenario.T_C3_NAME);
+			return (Integer) tGetData(KnowledgeBaseMigrationTestScenario.T_C3_NAME);
 		}
 	}
 
@@ -451,28 +451,28 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		 * Getter for {@link #C1_NAME}.
 		 */
 		public String getD1() {
-			return (String) getValue(D1_NAME);
+			return (String) tGetData(D1_NAME);
 		}
 
 		/**
 		 * Setter for {@link #D1_NAME}.
 		 */
 		public void setD1(String value) {
-			setValue(D1_NAME, value);
+			tSetData(D1_NAME, value);
 		}
 
 		/**
 		 * Getter for {@link #D2_NAME}.
 		 */
 		public String getD2() {
-			return (String) getValue(D2_NAME);
+			return (String) tGetData(D2_NAME);
 		}
 
 		/**
 		 * Setter for {@link #D2_NAME}.
 		 */
 		public void setD2(String value) {
-			setValue(D2_NAME, value);
+			tSetData(D2_NAME, value);
 		}
 
 		public DObj setPolyCurLocal(KnowledgeObject value) throws DataObjectException {
@@ -481,110 +481,110 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		}
 
 		public DObj getMonoHistGlobal() {
-			return getReference(DObj.class, REFERENCE_MONO_HIST_GLOBAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_MONO_HIST_GLOBAL_NAME);
 		}
 		
 		public DObj setMonoHistGlobal(DObj value) {
-			setReference(REFERENCE_MONO_HIST_GLOBAL_NAME, value);
+			tSetDataReference(REFERENCE_MONO_HIST_GLOBAL_NAME, value);
 			return this;
 		}
 
 		public DObj getMonoHistLocal() {
-			return getReference(DObj.class, REFERENCE_MONO_HIST_LOCAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_MONO_HIST_LOCAL_NAME);
 		}
 
 		public DObj setMonoHistLocal(DObj value) {
-			setReference(REFERENCE_MONO_HIST_LOCAL_NAME, value);
+			tSetDataReference(REFERENCE_MONO_HIST_LOCAL_NAME, value);
 			return this;
 		}
 
 		public DObj getMonoCurGlobal() {
-			return getReference(DObj.class, REFERENCE_MONO_CUR_GLOBAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_MONO_CUR_GLOBAL_NAME);
 		}
 
 		public DObj setMonoCurGlobal(DObj value) {
-			setReference(REFERENCE_MONO_CUR_GLOBAL_NAME, value);
+			tSetDataReference(REFERENCE_MONO_CUR_GLOBAL_NAME, value);
 			return this;
 		}
 
 		public DObj getMonoCurLocal() {
-			return getReference(DObj.class, REFERENCE_MONO_CUR_LOCAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_MONO_CUR_LOCAL_NAME);
 		}
 
 		public DObj setMonoCurLocal(DObj value) {
-			setReference(REFERENCE_MONO_CUR_LOCAL_NAME, value);
+			tSetDataReference(REFERENCE_MONO_CUR_LOCAL_NAME, value);
 			return this;
 		}
 
 		public DObj getMonoMixedGlobal() {
-			return getReference(DObj.class, REFERENCE_MONO_MIXED_GLOBAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_MONO_MIXED_GLOBAL_NAME);
 		}
 
 		public DObj setMonoMixedGlobal(DObj value) {
-			setReference(REFERENCE_MONO_MIXED_GLOBAL_NAME, value);
+			tSetDataReference(REFERENCE_MONO_MIXED_GLOBAL_NAME, value);
 			return this;
 		}
 
 		public DObj getMonoMixedLocal() {
-			return getReference(DObj.class, REFERENCE_MONO_MIXED_LOCAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_MONO_MIXED_LOCAL_NAME);
 		}
 
 		public DObj setMonoMixedLocal(DObj value) {
-			setReference(REFERENCE_MONO_MIXED_LOCAL_NAME, value);
+			tSetDataReference(REFERENCE_MONO_MIXED_LOCAL_NAME, value);
 			return this;
 		}
 
 		public DObj getPolyHistGlobal() {
-			return getReference(DObj.class, REFERENCE_POLY_HIST_GLOBAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_POLY_HIST_GLOBAL_NAME);
 		}
 
 		public DObj setPolyHistGlobal(DObj value) {
-			setReference(REFERENCE_POLY_HIST_GLOBAL_NAME, value);
+			tSetDataReference(REFERENCE_POLY_HIST_GLOBAL_NAME, value);
 			return this;
 		}
 
 		public DObj getPolyHistLocal() {
-			return getReference(DObj.class, REFERENCE_POLY_HIST_LOCAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_POLY_HIST_LOCAL_NAME);
 		}
 
 		public DObj setPolyHistLocal(DObj value) {
-			setReference(REFERENCE_POLY_HIST_LOCAL_NAME, value);
+			tSetDataReference(REFERENCE_POLY_HIST_LOCAL_NAME, value);
 			return this;
 		}
 
 		public DObj getPolyCurGlobal() {
-			return getReference(DObj.class, REFERENCE_POLY_CUR_GLOBAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_POLY_CUR_GLOBAL_NAME);
 		}
 
 		public DObj setPolyCurGlobal(DObj value) {
-			setReference(REFERENCE_POLY_CUR_GLOBAL_NAME, value);
+			tSetDataReference(REFERENCE_POLY_CUR_GLOBAL_NAME, value);
 			return this;
 		}
 
 		public DObj getPolyCurLocal() {
-			return getReference(DObj.class, REFERENCE_POLY_CUR_LOCAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_POLY_CUR_LOCAL_NAME);
 		}
 
 		public DObj setPolyCurLocal(DObj value) {
-			setReference(REFERENCE_POLY_CUR_LOCAL_NAME, value);
+			tSetDataReference(REFERENCE_POLY_CUR_LOCAL_NAME, value);
 			return this;
 		}
 
 		public DObj getPolyMixedGlobal() {
-			return getReference(DObj.class, REFERENCE_POLY_MIXED_GLOBAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_POLY_MIXED_GLOBAL_NAME);
 		}
 
 		public DObj setPolyMixedGlobal(DObj value) {
-			setReference(REFERENCE_POLY_MIXED_GLOBAL_NAME, value);
+			tSetDataReference(REFERENCE_POLY_MIXED_GLOBAL_NAME, value);
 			return this;
 		}
 
 		public DObj getPolyMixedLocal() {
-			return getReference(DObj.class, REFERENCE_POLY_MIXED_LOCAL_NAME);
+			return tGetDataReference(DObj.class, REFERENCE_POLY_MIXED_LOCAL_NAME);
 		}
 
 		public DObj setPolyMixedLocal(DObj value) {
-			setReference(REFERENCE_POLY_MIXED_LOCAL_NAME, value);
+			tSetDataReference(REFERENCE_POLY_MIXED_LOCAL_NAME, value);
 			return this;
 		}
 
@@ -602,27 +602,27 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		}
 
 		public int getE1() {
-			return ((Number) getValue(E1_NAME)).intValue();
+			return ((Number) tGetData(E1_NAME)).intValue();
 		}
 
 		public void setE1(int value) {
-			setValue(E1_NAME, Integer.valueOf(value));
+			tSetData(E1_NAME, Integer.valueOf(value));
 		}
 
 		public int getE2() {
-			return ((Number) getValue(E2_NAME)).intValue();
+			return ((Number) tGetData(E2_NAME)).intValue();
 		}
 
 		public void setE2(int value) {
-			setValue(E2_NAME, Integer.valueOf(value));
+			tSetData(E2_NAME, Integer.valueOf(value));
 		}
 
 		public void setReference(KnowledgeItem reference) {
-			setValue(KnowledgeBaseTestScenarioConstants.REFERENCE_POLY_HIST_GLOBAL_NAME, reference);
+			tSetData(KnowledgeBaseTestScenarioConstants.REFERENCE_POLY_HIST_GLOBAL_NAME, reference);
 		}
 
 		public KnowledgeItem getReference() {
-			return (KnowledgeItem) getValue(KnowledgeBaseTestScenarioConstants.REFERENCE_POLY_HIST_GLOBAL_NAME);
+			return (KnowledgeItem) tGetData(KnowledgeBaseTestScenarioConstants.REFERENCE_POLY_HIST_GLOBAL_NAME);
 		}
 
 		public static SimpleWrapperFactoryTestScenario.EObj newEObj(String a1) {
@@ -656,7 +656,7 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		}
 
 		public String getS1() {
-			return getString(S1_NAME);
+			return tGetDataString(S1_NAME);
 		}
 
 	}
@@ -678,11 +678,11 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		}
 		
 		public void setF1(String f1) {
-			setValue("f1", f1);
+			tSetData("f1", f1);
 		}
 
 		public String getF1() {
-			return getString("f1");
+			return tGetDataString("f1");
 		}
 		
 		public static SA newSAObj(String s1) {
@@ -718,11 +718,11 @@ public abstract class SimpleWrapperFactoryTestScenario implements KnowledgeBaseT
 		}
 		
 		public void setF1(int f1) {
-			setValue("f1", f1);
+			tSetData("f1", f1);
 		}
 
 		public int getF1() {
-			return getInt("f1");
+			return tGetDataInt("f1");
 		}
 		
 		public static SB newSBObj(String s1) {

@@ -8,10 +8,14 @@ package com.top_logic.model.search.expr.config.operations;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.reflect.JavaTypeUtil;
+import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.Argument;
+import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.dom.Expr.Method;
+import com.top_logic.tool.boundsec.BoundCommandGroup;
 
 /**
  * Plugin into the search expression evaluation engine that translates {@link Method}
@@ -84,5 +88,26 @@ public interface MethodBuilder<E extends SearchExpression> {
 	 */
 	default Object getId() {
 		return null;
+	}
+
+	/**
+	 * The id of the operation the built function declares to require: the one the current user
+	 * must hold on the security root to call the function from a script that is evaluated with the
+	 * user's access rights, unless the configuration of the functions assigns the function another
+	 * operation.
+	 *
+	 * <p>
+	 * The operation is the one the class of the built expression declares with a
+	 * {@link RequiresOperation} annotation.
+	 * </p>
+	 *
+	 * @return The {@link BoundCommandGroup#getID() id} of the declared operation, or
+	 *         <code>null</code>, if the function declares none.
+	 *
+	 * @see GenericMethodWithSecurity#getDeclaredOperation()
+	 * @see SearchBuilder#getRequiredOperation(String)
+	 */
+	default String getDeclaredOperation() {
+		return FunctionOperations.declaredOperation(JavaTypeUtil.getTypeBound(getClass(), MethodBuilder.class, 0));
 	}
 }

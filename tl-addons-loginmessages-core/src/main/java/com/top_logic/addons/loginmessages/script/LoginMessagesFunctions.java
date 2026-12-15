@@ -131,7 +131,7 @@ public class LoginMessagesFunctions extends TLScriptFunctions {
 			return;
 		}
 		Person account = display.getAccount();
-		try (Transaction tx = account.getKnowledgeBase()
+		try (Transaction tx = account.tKnowledgeBase()
 			.beginTransaction(I18NConstants.CONFIRMED_LOGIN_MESSAGES__USER.fill(account.getName()))) {
 			PersonalConfigurationWrapper configuration =
 				PersonalConfigurationWrapper.createPersonalConfiguration(account);

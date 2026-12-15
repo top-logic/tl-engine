@@ -1,15 +1,18 @@
-import { React, useTLState, TLChild, rootClassName } from 'tl-react-bridge';
+import { React, useTLState, TLChild, rootClassName, stateAttr } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
 /**
- * A maximize root that provides the positioning context for maximized panels.
+ * The area a maximized panel covers: the content area of the app shell, the content of a sidebar item.
  *
- * When a descendant TLPanel has expansionState === 'MAXIMIZED', it renders with
- * position: absolute; inset: 0 inside this container, overlaying the normal content.
+ * A bounded region (tl-region) in the region around it, which holds its content in a region of its own that scrolls
+ * what does not fit. A descendant TLPanel with expansionState === 'MAXIMIZED' covers the root, above the normal
+ * content, without leaving its place in the page: the design system (panel.css) positions it against the root, past
+ * every container between the two. The content therefore keeps its state - a selection, a scroll position, a loaded
+ * document - and the arrangement around the panel is the same after restoring it.
  *
  * State:
  * - child: ChildDescriptor (the normal content tree)
- * - maximized: boolean
+ * - maximized: boolean (whether a descendant panel is maximized, data-tl-state~="maximized")
  */
 const TLMaximizeRoot: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
@@ -17,10 +20,12 @@ const TLMaximizeRoot: React.FC<TLCellProps> = ({ controlId }) => {
   return (
     <div
       id={controlId}
-      className={rootClassName(state, `tlMaximizeRoot${state.maximized === true ? ' tlMaximizeRoot--maximized' : ''}`)}
-      style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}
+      className={rootClassName(state, 'tl-maximize-root tl-region')}
+      data-tl-state={stateAttr(state.maximized === true && 'maximized')}
     >
-      <TLChild control={state.child} />
+      <div className="tl-maximize-root__content tl-region">
+        <TLChild control={state.child} />
+      </div>
     </div>
   );
 };

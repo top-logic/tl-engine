@@ -144,7 +144,7 @@ public abstract class ExpressionSelectorComponent<W extends Wrapper> extends For
 				{
 					List<?> groupAssociations =
 						MapBasedPersistancySupport.getGroupAssociation(expression);
-					Person creator = expression.getCreator();
+					Person creator = expression.tCreator();
 					Person currentUser = TLContext.getContext().getCurrentPersonWrapper();
 
 					// root or owner can modify published queries

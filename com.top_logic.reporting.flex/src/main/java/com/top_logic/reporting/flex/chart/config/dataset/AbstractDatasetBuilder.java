@@ -36,7 +36,7 @@ public abstract class AbstractDatasetBuilder<D extends Dataset> implements Datas
 
 	private final Config _config;
 
-	private final Map<Comparable<?>, UniqueName> _map;
+	private final Map<Object, UniqueName> _map;
 
 	/**
 	 * Config-Constructor for {@link AbstractDatasetBuilder}.
@@ -78,7 +78,7 @@ public abstract class AbstractDatasetBuilder<D extends Dataset> implements Datas
 	 *        the comparable to get a {@link UniqueName} for.
 	 * @return the {@link UniqueName} for the given key - lazy initialized.
 	 */
-	protected UniqueName getUniqueName(Comparable<?> comp) {
+	protected UniqueName getUniqueName(Object comp) {
 		if (_map.containsKey(comp)) {
 			return _map.get(comp);
 		}

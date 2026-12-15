@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	The shipped read policy for the perceivable binaries this module stores (issue #227): screenshots,
-	the web pages agent runs read, and the research runs it keeps (issues #764, #827), whose report
-	is rendered as a binary. A module storing further binaries of an account puts them under the same
+	The shipped read policy for the perceivable binaries this module stores (issue #227): screenshots
+	and the web pages agent runs read. A module storing further binaries of an account puts them under the same
 	role with a rule and a grant of its own (tl-ai-browser does so for its cookie pools).
 
 	A screenshot is a picture of a page somebody drove a browser to while logged in somewhere. It is
@@ -50,12 +49,15 @@
 			<instance>
 				<roles>
 					<!--
-						Described by "role.description.AiBinaryOwner" in this module's application
-						bundle; InitialRolesManager copies that text onto the role when it creates
-						it, so an administrator meeting the role in the role list is told what it
-						is for.
+						InitialRolesManager writes the description onto the role when it creates it,
+						so an administrator meeting the role in the role list is told what it is for.
 					-->
-					<role name="AiBinaryOwner"/>
+					<role name="AiBinaryOwner">
+						<description>
+							<en>The owner of a perceivable binary stored by the AI module: a captured screenshot, a saved cookie pool or an archived web page. The role is derived per object from that object's owner, and grants read access to that one object; nobody holds it globally, and an object with no owner has no holder at all.</en>
+							<de>Der Eigentümer eines wahrnehmbaren Binärobjekts des KI-Moduls: eines aufgenommenen Screenshots, eines gespeicherten Cookie-Pools oder einer archivierten Webseite. Die Rolle wird je Objekt aus dessen Eigentümer abgeleitet und erlaubt den Lesezugriff auf genau dieses Objekt; global hält sie niemand, und ein Objekt ohne Eigentümer hat keinen Rolleninhaber.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>
@@ -86,48 +88,8 @@
 						</rule>
 
 						<!--
-							A research run (Issue #764, #827) is its owner's like a screenshot, and so
-							are its parts: a source or a finding gets the role through the run that
-							holds it, so that the owner reads the run's tables too.
-						-->
-						<rule id="tl.ai.research.owner"
-							inherit="true"
-							meta-element="tl.ai.execution:ResearchRun"
-							role="AiBinaryOwner"
-							type="reference"
-						>
-							<path>
-								<step attribute="tl.ai.execution:ResearchRun#owner"/>
-							</path>
-						</rule>
-						<rule id="tl.ai.research.sources.owner"
-							inherit="true"
-							meta-element="tl.ai.execution:ResearchSource"
-							role="AiBinaryOwner"
-							type="reference"
-						>
-							<path>
-								<step attribute="tl.ai.execution:ResearchRun#sources" inverse="true"/>
-								<step attribute="tl.ai.execution:ResearchRun#owner"/>
-							</path>
-						</rule>
-						<rule id="tl.ai.research.findings.owner"
-							inherit="true"
-							meta-element="tl.ai.execution:ResearchFinding"
-							role="AiBinaryOwner"
-							type="reference"
-						>
-							<path>
-								<step attribute="tl.ai.execution:ResearchRun#findings" inverse="true"/>
-								<step attribute="tl.ai.execution:ResearchRun#owner"/>
-							</path>
-						</rule>
-
-						<!--
 							An archived web page is the account's whose run read it, and the
-							/archived-page/ route asks the same (PageArchive.mayRead). A page a research
-							run's source references is also the run owner's, so that the owner reads
-							every part of the run its sources lead to.
+							chat window asks the same before it shows the copy (PageArchive.mayRead).
 						-->
 						<rule id="tl.ai.archivedpage.owner"
 							inherit="true"
@@ -137,18 +99,6 @@
 						>
 							<path>
 								<step attribute="tl.ai.execution:ArchivedPage#owner"/>
-							</path>
-						</rule>
-						<rule id="tl.ai.archivedpage.research.owner"
-							inherit="true"
-							meta-element="tl.ai.execution:ArchivedPage"
-							role="AiBinaryOwner"
-							type="reference"
-						>
-							<path>
-								<step attribute="tl.ai.execution:ResearchSource#page" inverse="true"/>
-								<step attribute="tl.ai.execution:ResearchRun#sources" inverse="true"/>
-								<step attribute="tl.ai.execution:ResearchRun#owner"/>
 							</path>
 						</rule>
 					</rules>
@@ -165,27 +115,6 @@
 			<instance>
 				<security-config>
 					<class name="tl.ai.screenshots:Screenshot">
-						<grant
-							inherit="true"
-							operation="Read"
-							roles="AiBinaryOwner"
-						/>
-					</class>
-					<class name="tl.ai.execution:ResearchRun">
-						<grant
-							inherit="true"
-							operation="Read"
-							roles="AiBinaryOwner"
-						/>
-					</class>
-					<class name="tl.ai.execution:ResearchSource">
-						<grant
-							inherit="true"
-							operation="Read"
-							roles="AiBinaryOwner"
-						/>
-					</class>
-					<class name="tl.ai.execution:ResearchFinding">
 						<grant
 							inherit="true"
 							operation="Read"

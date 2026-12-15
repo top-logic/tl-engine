@@ -466,6 +466,10 @@ public class FormValidationModel implements OverlayLookup {
 
 	private Set<ConstraintEntry> findAffectedConstraints(TLObject overlay) {
 		Set<ConstraintEntry> affected = new HashSet<>();
+		if (!overlay.tValid()) {
+			// The object is deleted: no value of it is read any more.
+			return affected;
+		}
 		TLStructuredType type = (TLStructuredType) overlay.tType();
 		if (type == null) return affected;
 

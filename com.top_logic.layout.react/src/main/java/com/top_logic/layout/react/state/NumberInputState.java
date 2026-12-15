@@ -163,6 +163,9 @@ public interface NumberInputState extends com.top_logic.layout.react.state.Clear
 	@Override
 	com.top_logic.layout.react.state.NumberInputState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.NumberInputState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.NumberInputState readNumberInputState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.NumberInputState_Impl result = new com.top_logic.layout.react.state.impl.NumberInputState_Impl();

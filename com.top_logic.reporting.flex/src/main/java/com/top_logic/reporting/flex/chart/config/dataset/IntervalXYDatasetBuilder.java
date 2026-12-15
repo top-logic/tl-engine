@@ -158,7 +158,7 @@ public class IntervalXYDatasetBuilder extends AbstractDatasetBuilder<IntervalXYD
 	private Comparable createKey(Object[] keys) {
 		UniqueName[] names = new UniqueName[keys.length];
 		for (int i = 0; i < keys.length; i++) {
-			names[i] = getUniqueName((Comparable<?>) keys[i]);
+			names[i] = getUniqueName(keys[i]);
 		}
 		return getUniqueName(TupleFactory.newTupleCopy(names));
 	}

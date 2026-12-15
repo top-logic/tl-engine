@@ -7,6 +7,7 @@ package com.top_logic.layout.wysiwyg.ui;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.parser.Parser;
 
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.provider.label.NullSafeLabelProvider;
@@ -36,10 +37,12 @@ public class StructuredTextLabelProvider extends NullSafeLabelProvider {
 
 	@Override
 	protected String getLabelNullSafe(Object model) {
-		StructuredText text = (StructuredText) model;
-		Document document = Jsoup.parse(text.getSourceCode());
+		String source = ((StructuredText) model).getSourceCode();
+		// The source positions find the label of a link whose start tag the parser put into other
+		// character data.
+		Document document = Jsoup.parse(source, "", Parser.htmlParser().setTrackPosition(true));
 		if (DiscoverRight.isComputedForUser()) {
-			TLObjectLinkUtil.maskLinks(document, null);
+			TLObjectLinkUtil.maskLinks(document, source, null);
 		}
 		return document.wholeText();
 	}

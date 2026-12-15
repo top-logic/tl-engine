@@ -16,11 +16,14 @@ import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet;
 import com.top_logic.base.accesscontrol.UserTokens;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.security.auth.pac4j.config.ClientConfigurator;
 import com.top_logic.security.auth.pac4j.config.Pac4jConfigFactory;
+import com.top_logic.security.auth.pac4j.model.OidcIdentity;
+import com.top_logic.security.auth.pac4j.provisioning.OidcIdentities;
 import com.top_logic.security.auth.pac4j.servlet.Pac4jAuthenticationServlet;
 import com.top_logic.security.auth.pac4j.servlet.Pac4jUserTokens;
 import com.top_logic.util.AbstractTopLogicServlet;
@@ -178,6 +181,16 @@ public class Pac4jLoginMethod implements LoginMethod {
 		String reauthenticationClient = Pac4jConfigFactory.getReauthenticationName(_clientName);
 		return Pac4jConfigFactory.getInstance().getPac4jConfig().getClients().findClient(reauthenticationClient)
 			.isPresent();
+	}
+
+	/**
+	 * Whether the given account has an {@link OidcIdentity} of this method's client.
+	 *
+	 * @see OidcIdentities#getIdentity(Person, String)
+	 */
+	@Override
+	public boolean isLinked(Person account) {
+		return OidcIdentities.getIdentity(account, _clientName) != null;
 	}
 
 	/**

@@ -5,7 +5,7 @@
  */
 package com.top_logic.ai.mcp.server.dynamic;
 
-import io.modelcontextprotocol.server.McpServerFeatures;
+import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
 
 /**
  * Interface for dynamic MCP resources that can be registered with the MCP server.
@@ -18,27 +18,23 @@ import io.modelcontextprotocol.server.McpServerFeatures;
  * </p>
  *
  * <p>
- * Example implementations:
+ * Example implementation: {@link ConfigurableResourceTemplate}, which uses TL-Script expressions to
+ * compute content.
  * </p>
- * <ul>
- * <li>{@link ConfigurableResourceTemplate} - Uses TL-Script expressions to compute content</li>
- * <li>Future: StaticResourceTemplate - Serves static content</li>
- * <li>Future: DatabaseResourceTemplate - Queries database for content</li>
- * </ul>
  *
  * @author Bernhard Haumacher
  */
 public interface DynamicResource {
 
 	/**
-	 * Creates the MCP resource template specification for this dynamic resource.
+	 * Creates the MCP resource template definition for this dynamic resource.
 	 *
 	 * <p>
-	 * This method is called during MCP server initialization to register the resource
-	 * with the server.
+	 * This method is called during MCP server initialization to publish the resource,
+	 * independent of the protocol revision that serves it.
 	 * </p>
 	 *
-	 * @return The resource template specification that can be registered with the MCP server.
+	 * @return The resource template definition to publish.
 	 */
-	McpServerFeatures.SyncResourceTemplateSpecification createSpecification();
+	McpResourceTemplateDefinition createDefinition();
 }

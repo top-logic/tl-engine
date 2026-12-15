@@ -236,6 +236,12 @@ export function createMuiRoot(themes: PageThemes) {
   `registerTransientOverlay(element)` for each element instead. A replacement of
   `TLFloatingAction` moves aside with `useOverlayClearance(ref, edge, layout)`, the shift
   `TLFloatingAction` applies (`useTransientOverlayRects()` and `clearance(…)` underneath).
+- **`useDisplayTime(duration)`** (`bridge/display-time.ts`) returns the remaining display time of a
+  message that goes by itself (`null` while it stays) and the handlers (`holdProps`) by which pointing
+  at it and the keyboard focus within it hold it. Used in a component mounted anew for each message
+  (`key={generation}`), so that nothing held outlives its message. **`useScrollsVertically(ref)`**
+  (`bridge/element-size.ts`) tells whether an element has more content than it shows: while it does,
+  it is a tab stop with a name.
 - **`useChildStates(controls)`** and **`useChildCommand()`** (`bridge/child-states.ts`) let a
   container draw child controls with components of its own instead of rendering them with
   `TLChild`: the first reads their live states (the `ButtonState` of an action: label, icon,
@@ -319,6 +325,13 @@ return <Slider id={controlId} value={typeof value === 'number' ? value : min} mi
   className={rootClassName(state)}
   slotProps={{ input: { id: inputId, ...labelProps, ...fieldAriaProps(state) } }} />;
 ```
+
+A field choosing from options (`DropdownSelectState`) takes its value and the ways to change it from
+`useChoiceValue()`: `value`, `press(option)`, `choose(options)`, `move(from, to)` and `enterText(text)`. An
+edit is shown at once, and the next one starts from it until the server has answered, so that edits in
+quick succession do not undo each other; a refused edit returns to the value of the server. Any other
+control sending the whole value an edit leads to (the order of tiles, the columns of a grouping) gets
+the same from `usePendingValue(read)`.
 
 The label of the surrounding form field refers to the input through `useFieldLabelProps`.
 `showsValueOnly` and `fieldAriaProps` are shared helpers of the module

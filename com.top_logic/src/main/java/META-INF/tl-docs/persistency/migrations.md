@@ -1,5 +1,5 @@
 ---
-description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), or switching a table between versioned and unversioned. Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
+description: Read before writing a data migration (*.migration.xml) of a module, making a module a migration module (<module> in the modules of MigrationService, WEB-INF/kbase/migration/<module>/), moving persistent types (tables, model classes) from one module to another or handing them over to an optional module, removing a module with persistent types from an application (<if-tables-undeclared> around <delete-class>, <delete-table>, <delete-module>), switching a table between versioned and unversioned, or making an attribute unique in an existing database (<merge-duplicate-objects> before the unique <mo_index> and <align-indexes>; <remove-duplicates> for duplicate links, <delete-objects>). Also explains the migration lock (migration.lock), the progress record (migration.progress), how an interrupted migration is resumed, and when the startup-actions of a migration run.
 order: 15
 ---
 
@@ -130,3 +130,39 @@ If the receiving module is optional, i.e. not every application that contained t
 Switching a table between versioned and unversioned (`versioned` of its `<metaobject>`) needs no migration: both kinds of table have the same columns. The knowledge base reads the flag from the stored schema. At the first start with the changed configuration, the `MigrationService` writes the changed definition of the type to the stored schema, so the table is handled with the new flag from this start on (see [changing the schema of an existing database](doc:persistency/type-systems#changing-the-schema-of-an-existing-database)).
 
 A table that was versioned keeps the rows of its former states after the switch. The knowledge base removes them through the regular cleanup of unversioned types (`HistoryCleanup`, interval `cleanup-unversioned-types-interval` of the knowledge base configuration).
+
+## Making an attribute unique
+
+With a unique index (`<mo_index unique="true">` in its `<metaobject>`), a table declares that no two objects share the values of the indexed columns. The declaration alone does not reach an existing database (see [changing the schema of an existing database](doc:persistency/type-systems#changing-the-schema-of-an-existing-database)): the index is created by `<align-indexes>` in a migration, and the database refuses to create it while the table holds rows violating it. An application that makes an attribute unique afterwards therefore merges the existing duplicates first, in the same migration:
+
+```xml
+<processors>
+	<merge-duplicate-objects
+		table="MyTable"
+		types="my.module:MyType"
+		key-attributes="name"
+	/>
+	<align-indexes tables="MyTable"/>
+</processors>
+```
+
+`<merge-duplicate-objects>` groups the living objects of each type in `types` that are stored in `table` by the current values of the `key-attributes`. Of the objects with the same key, the oldest remains (lowest creation revision, then lowest identifier). For each of the others:
+
+- All references to it are redirected to the remaining object in all revisions, in the link tables of references as well as in foreign key columns of other tables. An owner that referenced the remaining object and the duplicate in the same reference references the remaining object once.
+- Its values that the remaining object lacks are taken over: generic attribute values (`FLEX_DATA`), the rows of tables storing attribute values such as multilingual texts, and the links of its references. The remaining object keeps all values of its own.
+- It is deleted with all its revisions, its generic attribute values and its links.
+
+Each merge is written to the migration log. A database without duplicates is not changed, and a type that the stored model does not contain is skipped with a warning.
+
+The options decide what counts as a duplicate:
+
+- `key-attributes` lists one or more attributes whose values together form the key, e.g. `key-attributes="name, version"`. Each attribute is read from the column of that name of the table or, if the table has no such column, from the generic attribute values. The values are compared as they are stored, in the column or in a typed data column of the generic attribute values; values of different types are different keys. An object that lacks the value of one of the attributes is not merged. An attribute stored as large text or as binary value is no key: the processor reports it as error with its table and type and merges no objects of that type.
+- `include-subtypes` (default `false`) decides about subtypes: without it, each type in `types` has its own keys and objects of its subtypes are not touched; with it, a type and all its subtypes share their keys.
+- Objects of different branches are never merged.
+
+The processor compares the values as they are stored. If the unique index is declared over a column, the attribute must already be stored in that column when `<align-indexes>` runs: an attribute that was a generic attribute so far is merged first (the processor reads it from the generic attribute values), then moved to its column (`<make-column-attribute>`), and the index is aligned last.
+
+Two related processors do not replace it:
+
+- `<remove-duplicates>` removes duplicate *links* of a link table, i.e. the same value assigned more than once to the same owner in a reference. It prepares a unique index of a link table and does not touch objects.
+- `<delete-objects>` deletes the rows of the objects of a type and nothing else: their generic attribute values and the links from or to them stay behind, and no reference is redirected. It is no way to drop duplicates that are still referenced.

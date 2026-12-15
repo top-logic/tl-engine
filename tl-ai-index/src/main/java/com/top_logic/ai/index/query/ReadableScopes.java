@@ -11,9 +11,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.ai.index.AiIndexConfig;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 
@@ -21,11 +21,12 @@ import com.top_logic.ai.core.security.ReadFilter;
  * The scope objects a reader may search in.
  *
  * <p>
- * The application's {@code readable-scopes} script answers the candidates. It runs in the reader's
- * own interaction - never in a system context - so a script that asks for the current user gets the
- * reader. Its result is filtered by the reader's {@link ModelSecurity}, the same rights every hit is
- * checked against; the script itself does not filter, so the scopes never depend on two
- * implementations of the rights agreeing.
+ * The application's {@link AiIndexConfig#getReadableScopes() readable-scopes} function answers the
+ * candidates. It runs in the reader's own interaction - never in a system context - so a script that
+ * asks for the current user gets the reader. Its result is filtered by the reader's
+ * {@link ModelSecurity}, the same rights every hit is checked against; the function itself runs
+ * without access checks and does not filter, so the scopes never depend on two implementations of
+ * the rights agreeing.
  * </p>
  *
  * <p>
@@ -36,30 +37,32 @@ import com.top_logic.ai.core.security.ReadFilter;
  */
 public final class ReadableScopes {
 
-	private final QueryExecutor _script;
+	private final AiIndexConfig.ScopeCandidates _candidates;
 
 	/**
-	 * Creates {@link ReadableScopes} from the configured script; <code>null</code> for none.
+	 * Creates {@link ReadableScopes}.
+	 *
+	 * @param candidates
+	 *        The function of the {@link AiIndexConfig#getReadableScopes() readable scopes};
+	 *        <code>null</code> for none.
 	 */
-	public ReadableScopes(Expr script) {
-		if (script == null) {
-			_script = null;
-		} else {
-			_script = QueryExecutor.compile(script);
-			_script.disableSecurity();
-		}
+	public ReadableScopes(AiIndexConfig.ScopeCandidates candidates) {
+		_candidates = candidates;
 	}
 
 	/**
-	 * The identifiers of the scope objects the reader may read; <code>null</code> when no script is
+	 * The identifiers of the scope objects the reader may read; <code>null</code> when no function is
 	 * configured.
 	 */
 	public Set<String> of(ModelSecurity security) {
-		if (_script == null) {
+		if (_candidates == null) {
 			return null;
 		}
 		List<TLObject> candidates = new ArrayList<>();
-		collect(candidates, _script.execute());
+		// The candidates are filtered below by the reader's rights, which every hit is checked
+		// against, not by the rights of the function.
+		collect(candidates, ThreadContext.<Collection<?>, RuntimeException, RuntimeException> withoutSecurityChecks(
+			_candidates::candidates));
 		Set<String> result = new LinkedHashSet<>();
 		for (TLObject scope : security.filterReadable(candidates)) {
 			String id = ReadFilter.idOf(scope);

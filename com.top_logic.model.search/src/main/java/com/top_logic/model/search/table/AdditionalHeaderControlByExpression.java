@@ -20,6 +20,7 @@ import com.top_logic.layout.form.decorator.CompareRowObject;
 import com.top_logic.layout.form.decorator.CompareService;
 import com.top_logic.layout.form.decorator.DecorateService;
 import com.top_logic.layout.form.model.FormGroup;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.table.TableViewModel;
 import com.top_logic.layout.table.model.AdditionalHeaderControl;
 import com.top_logic.layout.table.model.AdditionalHeaderControlModel;
@@ -31,6 +32,7 @@ import com.top_logic.layout.tree.model.TLTreeNode;
 import com.top_logic.layout.tree.model.TreeTableModel;
 import com.top_logic.mig.html.HTMLUtil;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
@@ -115,14 +117,23 @@ public class AdditionalHeaderControlByExpression extends SimpleAdditionalHeaderC
 		return _resKey == null ? null : _resKey.tooltip();
 	}
 
+	/**
+	 * Evaluates the given script to the dynamic part of the label or tooltip.
+	 *
+	 * <p>
+	 * If the script reads a value the user must not read ({@link ReadDenied}), the dynamic part is
+	 * the {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
 	private Object executeScript(QueryExecutor script) {
 		if (script == null) {
 			return "";
 		}
 		if (_component == null) {
-			return script.execute(getValues());
+			return ReadDenied.orElseGet(() -> script.execute(getValues()), MaskedValues::placeholder);
 		}
-		return script.execute(getValues(), _component.getModel());
+		return ReadDenied.orElseGet(() -> script.execute(getValues(), _component.getModel()),
+			MaskedValues::placeholder);
 	}
 
 	private List<?> getValues() {

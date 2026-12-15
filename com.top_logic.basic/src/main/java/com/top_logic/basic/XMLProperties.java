@@ -313,8 +313,12 @@ public class XMLProperties extends ManagedClass {
 	public static final String INHERIT_VAL_NO = "no";
 
 	/**
-	 * The attribute name for the value stored in the entry (is "encrypt"). The value must be "true"
-	 * or "false".
+	 * Attribute of an entry marking its value as encrypted secret (is "encrypt").
+	 * 
+	 * <p>
+	 * An entry with the value "true" is rejected: a secret is no value of the configuration, but is
+	 * kept in the secret store of the installation.
+	 * </p>
 	 */
 	public static final String ENCRYPT_ATTR = "encrypt";
 
@@ -340,6 +344,13 @@ public class XMLProperties extends ManagedClass {
 
 	/** The aliases in the application. Including all aliases in underlying {@link XMLProperties}. */
 	protected Properties _aliases;
+
+	/**
+	 * The configuration content each of the {@link #_aliases} was read from.
+	 *
+	 * @see #getAliasSource(String)
+	 */
+	private Map<String, BinaryContent> _aliasSources;
 
 	/** {@link XMLProperties} to inherit from. May be <code>null</code>. */
 	private final XMLProperties _fallback;
@@ -410,15 +421,19 @@ public class XMLProperties extends ManagedClass {
 	private void initVariables() {
 		Map<String, Properties> properties;
 		Properties aliases;
+		Map<String, BinaryContent> aliasSources;
 		if (_fallback != null) {
 			properties = new LinkedHashMap<>(_fallback._sections);
 			aliases = _fallback._aliases;
+			aliasSources = _fallback._aliasSources;
 		} else {
 			properties = new LinkedHashMap<>();
 			aliases = new Properties();
+			aliasSources = Collections.emptyMap();
 		}
 		_sections = properties;
 		_aliases = aliases;
+		_aliasSources = aliasSources;
 	}
 
 	private void readAliases(XMLStreamReader reader, Log log) throws XMLStreamException {
@@ -436,6 +451,12 @@ public class XMLProperties extends ManagedClass {
 			newAliases.putAll(config);
 		}
 		_aliases = newAliases;
+
+		Map<String, BinaryContent> newSources = new HashMap<>(_aliasSources);
+		for (Object name : config.keySet()) {
+			newSources.put((String) name, underlyingData);
+		}
+		_aliasSources = newSources;
 	}
 
 	private void readSections(XMLStreamReader reader, Log log) throws XMLStreamException {
@@ -517,7 +538,7 @@ public class XMLProperties extends ManagedClass {
 			}
 			String encryptAttr = reader.getAttributeValue(null, ENCRYPT_ATTR);
 			if (Boolean.TRUE.toString().equals(encryptAttr)) {
-				value = decryptValue(reader, key, value);
+				throw errorEncryptedEntry(reader, key);
 			}
 			config.put(key, value);
 			XMLStreamUtil.skipToMatchingEndTag(reader);
@@ -554,6 +575,22 @@ public class XMLProperties extends ManagedClass {
 	 */
 	public Properties getAliases() {
 		return _aliases;
+	}
+
+	/**
+	 * The configuration content the effective definition of the given alias was read from.
+	 *
+	 * <p>
+	 * When several configurations define the same alias, the definition of the configuration loaded
+	 * last is effective, see {@link #getAliases()}.
+	 * </p>
+	 *
+	 * @param name
+	 *        The name of the alias as given in the configuration, e.g. <code>%STORAGE_PATH%</code>.
+	 * @return The configuration content, <code>null</code> if the alias is not defined.
+	 */
+	public BinaryContent getAliasSource(String name) {
+		return _aliasSources.get(name);
 	}
 
     /**
@@ -601,35 +638,11 @@ public class XMLProperties extends ManagedClass {
 		return properties;
     }
 
-	private String decryptValue(XMLStreamReader reader, String key, String value) {
-		if (!StringServices.isEmpty(value)) {
-			// do not decrypt empty values, just leave them empty
-			try {
-				String decryptedValue = ConfigurationEncryption.decrypt(value);
-				if (!ConfigurationEncryption.isAuthenticated(value)) {
-					Logger.warn("The value of key '" + key + "' marked with " + ENCRYPT_ATTR + "='true' "
-						+ XMLStreamUtil.atLocation(reader)
-						+ " is encrypted in the unauthenticated format without prefix '"
-						+ ConfigurationEncryption.AUTHENTICATED_PREFIX
-						+ "'. Encrypt the value again, e.g. using the maintenance page EncodeConfigurationValues.jsp.",
-						XMLProperties.class);
-				}
-				value = decryptedValue;
-			} catch (InvalidEncryptedValueException ex) {
-				// The value is not part of the error: a value that cannot be decrypted is in most
-				// cases a secret configured in plain text.
-				StringBuilder msg = new StringBuilder();
-				msg.append("Unable to decrypt the value of key '");
-				msg.append(key);
-				msg.append("' marked with ");
-				msg.append(ENCRYPT_ATTR);
-				msg.append("='true' ");
-				msg.append(XMLStreamUtil.atLocation(reader));
-				msg.append(".");
-				throw new ConfigurationError(msg.toString(), ex);
-			}
-		}
-		return value;
+	private ConfigurationError errorEncryptedEntry(XMLStreamReader reader, String key) {
+		// The value is not part of the error, it is a secret.
+		return new ConfigurationError("The entry '" + key + "' " + XMLStreamUtil.atLocation(reader) + " is marked with "
+			+ ENCRYPT_ATTR + "='true'. A secret must not be part of the configuration: move it into the secret store"
+			+ " of the installation and reference it by its name in the configuration of the service using it.");
 	}
     
     /**

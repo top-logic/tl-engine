@@ -1,22 +1,11 @@
 import {
-  React, useTLState, useTLCommand, TLChild, rootClassName, useI18N, TOOLTIP_ATTR, FieldLabelContext, fieldLabel,
-  focusFieldInput, ThemeIcon, useFormLayout, usePart, usePopover, useCloseOnOutsidePress, pressClosedSurface,
-  useStandaloneKeyboardScope, anchoredOverlayProps, createPortal, FieldExplanation, explanationTooltip,
+  React, useTLState, useTLCommand, TLChild, rootClassName, TOOLTIP_ATTR, FieldLabelContext, fieldLabel,
+  focusFieldInput, ThemeIcon, useFormLayout, usePart, FieldExplanation, explanationTooltip, CompactFieldMessages,
+  useFocusAfterRemove, firstFocusable,
 } from 'tl-react-bridge';
 import type { TLCellProps, FormFieldStateJson } from 'tl-react-bridge';
 
 const { useState, useCallback, useMemo, useRef } = React;
-
-const I18N_KEYS = {
-  'js.formField.showError': 'Show error',
-  'js.formField.showWarnings': 'Show warnings',
-};
-
-/** The value of `data-tl-state` marking the marker and the messages of an error. */
-const STATE_ERROR = 'error';
-
-/** The value of `data-tl-state` marking the marker and the messages of warnings. */
-const STATE_WARNING = 'warning';
 
 const RESET_ICON = 'css:fa-solid fa-rotate-left';
 
@@ -55,14 +44,18 @@ const CMD_RESET = 'resetValue';
  * help. The error, or else the warnings, are kept off the screen in visually hidden elements that
  * still describe the input; a marker button at the top end corner of the field stands for them. It
  * shows the messages as tooltip on hover and opens them in a popover on a press (click, tap, Enter,
- * Space); Escape and a press outside close the popover.
+ * Space); Escape and a press outside close the popover (CompactFieldMessages).
+ *
+ * The marker vanishes with the messages, and the reset button with the entered value, also while
+ * they have the focus: a corrected value is sent when Tab leaves the input, which leads to the
+ * marker. The focus then goes on to what follows the field if it came from the input, and to the
+ * input otherwise.
  *
  * The state is described by FormFieldStateJson.
  */
 const TLFormField: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<FormFieldStateJson>>();
   const ctx = useFormLayout();
-  const i18n = useI18N(I18N_KEYS);
   const Button = usePart('Button');
   const sendCommand = useTLCommand();
 
@@ -83,7 +76,6 @@ const TLFormField: React.FC<TLCellProps> = ({ controlId }) => {
   const fieldControlId = field?.controlId;
   const readOnly = ctx.readOnly;
   const resetLabel = readOnly ? null : (state.resetLabel ?? null);
-  const reset = useCallback(() => { void sendCommand(CMD_RESET); }, [sendCommand]);
   const compact = state.compact === true;
 
   const [helpVisible, setHelpVisible] = useState(false);
@@ -119,6 +111,16 @@ const TLFormField: React.FC<TLCellProps> = ({ controlId }) => {
       ? null : fieldLabel(controlId, fieldControlId, setInputId, describedBy)),
     [controlId, fieldControlId, hasLabel, describedBy]
   );
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const focusTarget = () => (inputId === null ? null : document.getElementById(inputId))
+    ?? (rootRef.current === null ? null : firstFocusable(rootRef.current));
+
+  const noteReset = useFocusAfterRemove(resetLabel === null, () => null, focusTarget);
+  const reset = useCallback((event: React.MouseEvent) => {
+    noteReset(0, event.currentTarget);
+    void sendCommand(CMD_RESET);
+  }, [noteReset, sendCommand]);
+
   const handleLabelClick = useCallback(
     (event: React.MouseEvent) => {
       if (inputId !== null) {
@@ -139,39 +141,8 @@ const TLFormField: React.FC<TLCellProps> = ({ controlId }) => {
   const explanation = explanationTooltip(hasTooltip, tooltipText, helpText);
   const showInfo = labelHidden && !compact && explanation !== null;
 
-  // The marker of a compact field and the popover it opens.
-  const markerState = showError ? STATE_ERROR : showWarnings ? STATE_WARNING : null;
-  const showMarker = compact && markerState !== null;
-  const markerLabel = showError ? i18n['js.formField.showError'] : i18n['js.formField.showWarnings'];
-  const markerIcon = showError ? errorIcon : warningIcon;
-  const messages = showError ? [error ?? ''] : showWarnings ? warnings : [];
-  const [messagesOpen, setMessagesOpen] = useState(false);
-  const popoverOpen = showMarker && messagesOpen;
-  const [marker, setMarker] = useState<HTMLElement | null>(null);
-  const markerRef = useRef<HTMLElement | null>(null);
-  const surfaceRef = useRef<HTMLDivElement | null>(null);
-  const setMarkerRefs = useCallback((el: HTMLElement | null) => {
-    markerRef.current = el;
-    setMarker(el);
-  }, []);
-  const closeMessages = useCallback(() => setMessagesOpen(false), []);
-  const toggleMessages = useCallback((event: React.MouseEvent) => {
-    // The press belongs to the marker, not to a row or cell around the field.
-    event.stopPropagation();
-    // The press of this click has closed a surface: the gesture is spent.
-    if (pressClosedSurface()) {
-      return;
-    }
-    setMessagesOpen(open => !open);
-  }, []);
-  const { setFloating, style: popoverStyle } = usePopover({ open: popoverOpen, anchor: marker, placement: 'bottom-end' });
-  const setSurfaceRefs = useCallback((el: HTMLDivElement | null) => {
-    surfaceRef.current = el;
-    setFloating(el);
-  }, [setFloating]);
-  useStandaloneKeyboardScope(popoverOpen, { ESCAPE: closeMessages });
-  useCloseOnOutsidePress(popoverOpen, [markerRef, surfaceRef], closeMessages);
-  const messagesId = `${controlId}-messages`;
+  const messages = showError ? [{ id: errorId, text: error ?? '' }]
+    : showWarnings ? warnings.map((text, i) => ({ id: warningId(i), text })) : [];
 
   const className = [
     'tl-form-field',
@@ -185,7 +156,7 @@ const TLFormField: React.FC<TLCellProps> = ({ controlId }) => {
   // hidden (e.g. editable toggling with the form mode) would be lost until a full re-serialization.
   // The design system's `.tl-form-field[hidden]` keeps it hidden against the block's own display.
   return (
-    <div id={controlId} className={rootClassName(state, className)} data-tl-state={dirty ? 'dirty' : undefined}
+    <div id={controlId} ref={rootRef} className={rootClassName(state, className)} data-tl-state={dirty ? 'dirty' : undefined}
       hidden={!visible || undefined}>
       {!labelHidden && (
         <div className="tl-form-field__label tl-type-label">
@@ -219,30 +190,10 @@ const TLFormField: React.FC<TLCellProps> = ({ controlId }) => {
           </span>
         )}
       </div>
-      {showMarker && (
-        <Button ref={setMarkerRefs} label={markerLabel} image={typeof markerIcon === 'string' ? markerIcon : undefined}
-          display="icon-only" appearance="ghost" small tooltip={messages.join('\n')}
-          className="tl-form-field__marker" data-tl-state={markerState ?? undefined}
-          aria-expanded={popoverOpen} aria-controls={popoverOpen ? messagesId : undefined} onClick={toggleMessages} />
+      {compact && (
+        <CompactFieldMessages controlId={controlId} kind={showError ? 'error' : 'warning'} messages={messages}
+          icon={showError ? errorIcon : warningIcon} rootRef={rootRef} focusTarget={focusTarget} />
       )}
-      {popoverOpen && createPortal(
-        <div id={messagesId} ref={setSurfaceRefs} className="tl-popover tl-form-field__messages" style={popoverStyle}
-          data-tl-state={markerState ?? undefined} {...anchoredOverlayProps}>
-          {messages.map((msg, i) => (
-            <div key={i} className="tl-form-field__message tl-type-label">
-              {typeof markerIcon === 'string' && <ThemeIcon encoded={markerIcon} className="tl-icon-sm" />}
-              <span>{msg}</span>
-            </div>
-          ))}
-        </div>,
-        document.body,
-      )}
-      {compact && showError && (
-        <div id={errorId} className="tl-visually-hidden" role="alert">{error}</div>
-      )}
-      {compact && showWarnings && warnings.map((msg, i) => (
-        <div key={i} id={warningId(i)} className="tl-visually-hidden" aria-live="polite">{msg}</div>
-      ))}
       {!compact && showError && (
         <div id={errorId} className="tl-form-field__message tl-type-label" role="alert">
           {typeof errorIcon === 'string' && <ThemeIcon encoded={errorIcon} className="tl-icon-sm" />}

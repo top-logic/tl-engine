@@ -73,7 +73,7 @@ public class TestBoundSecurity extends BasicTestCase {
             personC = Person.byName("CC");
             if (personC == null)  
 				personC = Person.create(PersistencyLayer.getKnowledgeBase(), "CC", authenticationDevice);
-            assertTrue(personA.getKnowledgeBase().commit());
+            assertTrue(personA.tKnowledgeBase().commit());
     
             // create some bound objects
             rootO   = new SimpleBoundObject("root");

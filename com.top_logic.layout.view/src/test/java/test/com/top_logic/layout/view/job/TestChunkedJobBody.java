@@ -8,6 +8,7 @@ package test.com.top_logic.layout.view.job;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import junit.framework.Test;
 
@@ -19,6 +20,8 @@ import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.layout.view.job.ChunkedJobBody;
 import com.top_logic.layout.view.job.I18NConstants;
 import com.top_logic.layout.view.job.JobMonitor;
+import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests what a {@link ChunkedJobBody} commits and what it reports: the chunks that are committed
@@ -110,6 +113,24 @@ public class TestChunkedJobBody extends AbstractDBKnowledgeBaseTest {
 			summary, _monitor.lastMessage());
 		assertEquals("Without a completion, the result of the job is what it says about its items.",
 			summary, result);
+	}
+
+	/**
+	 * Tests that the message about a skipped item gives all reasons of the failure.
+	 */
+	public void testAllReasonsOfASkippedItemAreNamed() throws Exception {
+		TestBody body = new TestBody(1, List.of(BAD));
+		body.step((index, chunk, state) -> {
+			throw new TopLogicException(ResKey.text("Rejected."),
+				new TopLogicException(ResKey.text("No name."), new TopLogicException(ResKey.text("No owner."))));
+		});
+
+		body.run(_monitor, List.of());
+
+		String messages = _monitor._messages.stream()
+			.map(Resources.getInstance()::getString)
+			.collect(Collectors.joining("\n"));
+		assertTrue("The message names all reasons: " + messages, messages.contains("Rejected. No name. No owner."));
 	}
 
 	/**

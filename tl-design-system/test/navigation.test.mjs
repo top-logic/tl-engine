@@ -46,7 +46,7 @@ test('tl-app-shell: Spalte, füllt; der Inhalt ist begrenzt, Hinweise stehen bü
 
 test('tl-app-bar: Höhe size-shell-bar, Fläche surface-layer; --elevated ist eine Linie, kein Schatten', () => {
   const b = decl('app-bar', '.tl-app-bar');
-  assert.match(b, /height:\s*var\(--tl-size-shell-bar\)/);
+  assert.match(b, /height:\s*calc\(var\(--tl-size-shell-bar\) \+ env\(safe-area-inset-top\)\)/);
   assert.match(b, /background:\s*var\(--tl-surface-layer\)/);
   assert.match(decl('app-bar', '.tl-app-bar--elevated'), /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
   assert.doesNotMatch(ohneKommentar(readGenerated('app-bar', 'app-bar.css')), /box-shadow|100000/);
@@ -100,7 +100,7 @@ test('tl-sidebar: im Drawer füllt die Nav die Schublade, Breite und Linie träg
 });
 
 test('tl-bottom-bar: Höhe size-shell-bar; die aktuelle Seite trägt die Fläche hinter dem Icon', () => {
-  assert.match(decl('bottom-bar', '.tl-bottom-bar'), /height:\s*var\(--tl-size-shell-bar\)/);
+  assert.match(decl('bottom-bar', '.tl-bottom-bar'), /height:\s*calc\(var\(--tl-size-shell-bar\) \+ env\(safe-area-inset-bottom\)\)/);
   const kapsel = decl('bottom-bar', '.tl-bottom-bar__item[aria-current="page"] .tl-bottom-bar__icon');
   assert.match(kapsel, /background:\s*var\(--tl-surface-selected\)/);
   assert.doesNotMatch(kapsel, /box-shadow|border/);  // die Icon-Kapsel trägt keine Kante

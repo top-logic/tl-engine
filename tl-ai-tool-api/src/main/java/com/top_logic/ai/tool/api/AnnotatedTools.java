@@ -866,7 +866,7 @@ public final class AnnotatedTools {
 
 		@Override
 		public ToolResult execute(Map<String, Object> args, ToolExecutionContext context) {
-			Object[] invokeArgs = invokeArgs(args, context);
+			Object[] invokeArgs = invokeArgs(args, forOwnText(context));
 
 			try {
 				Object result = _method.invoke(_provider, invokeArgs);
@@ -897,6 +897,22 @@ public final class AnnotatedTools {
 			} catch (IllegalAccessException e) {
 				throw new RuntimeException("Cannot invoke tool method: " + _method.getName(), e);
 			}
+		}
+
+		/**
+		 * The given context with the {@link ToolExecutionContext#maxResultChars() character budget}
+		 * that is left for the method's own text, once {@link #marked(ToolResult)} has wrapped it.
+		 */
+		private ToolExecutionContext forOwnText(ToolExecutionContext context) {
+			if (context == null || _marking != AnswerMarking.FRAMEWORK) {
+				return context;
+			}
+			int budget = context.maxResultChars();
+			if (budget == ToolExecutionContext.UNLIMITED_RESULT_CHARS) {
+				return context;
+			}
+			int envelope = UntrustedEnvelope.MODEL_DATA.wrap(_name, "").length();
+			return context.withMaxResultChars(Math.max(0, budget - envelope));
 		}
 
 		/**

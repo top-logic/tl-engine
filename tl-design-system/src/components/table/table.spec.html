@@ -186,14 +186,16 @@
       mit den Ziffern, der verborgene Trichter hält keine Breite. „Status“ hat einen aktiven
       Filter (der Trichter steht immer), „Region“ ist sortiert (der Pfeil steht immer); die Trichter der übrigen Spalten
       erscheinen beim Zeigen auf die Kopfzelle und bei Tastaturfokus. Die ausgewählte Zeile gewinnt gegen Zebra, Zeigen
-      gegen Zebra. „+ 3 weitere“ ist ein tl-chip mit tl-table__more. Hell, dunkel und kompakt über die Schalter oben.</p>
+      gegen Zebra. „+ 3 weitere“ ist ein tl-chip mit tl-table__more. Ein benannter Filter (tl-table__preset) ist höchstens
+      size-filter-preset-max breit: der lange Name endet mit Ellipse, das Entfernen bleibt sichtbar. Hell, dunkel und kompakt über die Schalter oben.</p>
 
     <div class="specimen__table specimen__table--short">
       <div class="tl-table tl-type-body" data-tl-striped data-tl-column-lines>
         <div class="tl-table__filter-bar">
           <div class="tl-chip-group" role="group" aria-label="Gespeicherte Filter">
-            <span class="tl-chip tl-type-label"><button type="button" aria-pressed="true" class="tl-chip__toggle"><span class="tl-chip__label">Offen</span></button></span>
-            <span class="tl-chip tl-type-label"><button type="button" aria-pressed="false" class="tl-chip__toggle"><span class="tl-chip__label">Meine Aufträge</span></button></span>
+            <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="true" class="tl-chip__toggle"><span class="tl-chip__label">Offen</span></button></span>
+            <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="false" class="tl-chip__toggle"><span class="tl-chip__label">Meine Aufträge</span></button></span>
+            <span class="tl-chip tl-type-label tl-table__preset"><button type="button" aria-pressed="false" class="tl-chip__toggle" title="Offene Aufträge der Region Nord mit Liefertermin im laufenden Quartal"><span class="tl-chip__label">Offene Aufträge der Region Nord mit Liefertermin im laufenden Quartal</span></button><button type="button" class="tl-chip__remove tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Diesen Filter löschen" title="Diesen Filter löschen"><i class="tl-icon-sm bi bi-x-lg" aria-hidden="true"></i></button></span>
             <button type="button" class="tl-chip tl-type-label tl-table__more" aria-haspopup="menu" aria-expanded="false"><span class="tl-chip__label">+ 3 weitere<i class="tl-icon-sm bi bi-chevron-down" aria-hidden="true"></i></span></button>
           </div>
         </div>
@@ -371,7 +373,7 @@
   <section class="specimen__panel" id="ed-panel">
     <p class="tl-type-heading-sm">Bearbeitete Zeilen (#30383)</p>
     <p class="tl-type-label">Ein Feld in der bearbeiteten Zeile sieht aus wie im Formular, eine Stufe niedriger: Fläche und
-      voller Rahmen, size-control − space-2xs hoch, die Zeile behält ihre Höhe, der Text steht wie beim Lesen. Zeilen: Lesezeile
+      voller Rahmen, size-row − 2 × space-2xs hoch, die Zeile behält ihre Höhe, der Text steht wie beim Lesen. Zeilen: Lesezeile
       zum Vergleich, gewählte Zeile (Rahmen in border-emphasis), Zeile mit Fehler (leerer Name), Zeile mit
       <code>readonly</code> (ohne Fläche und Rahmen, wie gelesen) und eine Zeile mit dem Feld als direktem Kind der Zelle.
       Die Fehlerzeile trägt die Marke am Namen (Fokusring innen), die letzte Zeile ein kompaktes Feld mit Öffner (großer
@@ -434,6 +436,39 @@
           </div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="specimen__panel">
+    <p class="tl-type-heading-sm">Mehrere Werte in der Zelle</p>
+    <p class="tl-type-body">Die gewählten Werte einer Auswahl stehen in einer Zeile, die mit Ellipse endet — als Text, als Link und als Pill.</p>
+    <div class="specimen__table specimen__table--short">
+    <div class="tl-table tl-type-body">
+      <div class="tl-table__frame">
+        <div class="tl-table__viewport">
+          <div class="tl-table__grid" role="grid" aria-rowcount="2" aria-colcount="4" aria-label="Mehrere Werte">
+            <div class="tl-table__header" role="rowgroup">
+              <div class="tl-table__header-row" role="row" aria-rowindex="1">
+                <div class="tl-table__header-cell" role="columnheader" data-tl-align="end"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Zahl</span></button></div>
+                <div class="tl-table__header-cell" role="columnheader"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Text</span></button></div>
+                <div class="tl-table__header-cell" role="columnheader"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Link</span></button></div>
+                <div class="tl-table__header-cell" role="columnheader"><button type="button" class="tl-table__sort"><span class="tl-table__label tl-type-overline">Pill</span></button></div>
+              </div>
+            </div>
+            <div class="tl-table__body" role="rowgroup" tabindex="-1">
+              <div class="tl-table__canvas">
+                <div class="tl-table__row" role="row" id="ed-values" aria-rowindex="2" aria-selected="false">
+                  <div class="tl-table__cell" role="gridcell" data-tl-align="end" data-test="ed-values-number"><span class="tl-select__values"><span class="tl-field-value"><span class="tl-field-value__text">12</span></span></span></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-values-text"><span class="tl-select__values"><span class="tl-field-value"><span class="tl-field-value__text">Nordlicht</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Südwind</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Ostwerk</span></span><span class="tl-select__separator">, </span><span class="tl-field-value"><span class="tl-field-value__text">Westhafen</span></span></span></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-values-link"><span class="tl-select__values"><a href="#" class="tl-field-value"><span class="tl-field-value__text">Nordlicht</span></a><span class="tl-select__separator">, </span><a href="#" class="tl-field-value"><span class="tl-field-value__text">Südwind</span></a><span class="tl-select__separator">, </span><a href="#" class="tl-field-value"><span class="tl-field-value__text">Ostwerk</span></a><span class="tl-select__separator">, </span><a href="#" class="tl-field-value"><span class="tl-field-value__text">Westhafen</span></a></span></div>
+                  <div class="tl-table__cell" role="gridcell" data-test="ed-values-pill"><span class="tl-select__values"><span class="tl-field-value"><span class="tl-pill tl-type-label" data-tl-role="brand"><span class="tl-pill__label">Nordlicht</span></span></span><span class="tl-field-value"><span class="tl-pill tl-type-label" data-tl-role="success"><span class="tl-pill__label">Südwind</span></span></span><span class="tl-field-value"><span class="tl-pill tl-type-label" data-tl-role="warning"><span class="tl-pill__label">Ostwerk</span></span></span><span class="tl-field-value"><span class="tl-pill tl-type-label" data-tl-role="error"><span class="tl-pill__label">Westhafen</span></span></span></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     </div>
   </section>
 

@@ -90,7 +90,13 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 
 	private static final String CONTENT_TYPE_HEADER = "Content-Type";
 
-	private static final String CONTENT_DISPOSITION_HEADER = "Content-Disposition";
+	/**
+	 * Header of a request or of a part of a multi-part body that may name the file its content
+	 * comes from.
+	 * 
+	 * @see #fileName(String)
+	 */
+	static final String CONTENT_DISPOSITION_HEADER = "Content-Disposition";
 
 	private static final String FORM_DATA_DISPOSITION = "form-data";
 
@@ -421,12 +427,7 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 			throw new InvalidValueException(
 				"Missing header '" + CONTENT_DISPOSITION_HEADER + "' for multi-part request.");
 		}
-		ContentDisposition contentDisposition;
-		try {
-			contentDisposition = new ContentDisposition(sContentDisposition);
-		} catch (jakarta.mail.internet.ParseException ex) {
-			throw new InvalidValueException("Invalid content disposition: " + sContentDisposition, ex);
-		}
+		ContentDisposition contentDisposition = parseContentDisposition(sContentDisposition);
 
 		if (!FORM_DATA_DISPOSITION.equals(contentDisposition.getDisposition())) {
 			throw new InvalidValueException("Expected content disposition '" + FORM_DATA_DISPOSITION + "' but got "
@@ -512,7 +513,33 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 		}
 	}
 
-	private String fileName(ContentDisposition contentDisposition) {
+	/**
+	 * The file name given in a {@link #CONTENT_DISPOSITION_HEADER} value.
+	 *
+	 * @param contentDisposition
+	 *        The value of a {@link #CONTENT_DISPOSITION_HEADER}, <code>null</code> or empty if the
+	 *        header is not given.
+	 * @return The file name, <code>null</code> if the header is not given or names no file.
+	 * @throws InvalidValueException
+	 *         If the header value cannot be parsed.
+	 */
+	static String fileName(String contentDisposition) throws InvalidValueException {
+		if (StringServices.isEmpty(contentDisposition)) {
+			return null;
+		}
+		return fileName(parseContentDisposition(contentDisposition));
+	}
+
+	private static ContentDisposition parseContentDisposition(String contentDisposition)
+			throws InvalidValueException {
+		try {
+			return new ContentDisposition(contentDisposition);
+		} catch (jakarta.mail.internet.ParseException ex) {
+			throw new InvalidValueException("Invalid content disposition: " + contentDisposition, ex);
+		}
+	}
+
+	private static String fileName(ContentDisposition contentDisposition) {
 		return contentDisposition.getParameter(CONTENT_DISPOSITION_FILENAME_PARAM);
 	}
 

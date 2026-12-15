@@ -77,6 +77,7 @@ import com.top_logic.layout.messagebox.SimpleFormDialog;
 import com.top_logic.layout.tree.model.TLTreeModel;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassPart;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
@@ -163,108 +164,79 @@ public class TypeGenerator {
 	static boolean generate(StructuredElement parent, String rootName, int numberOfChildren) {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 
-		Transaction tx = kb.beginTransaction(com.top_logic.demo.I18NConstants.GENERATED_DEMO_TYPES);
-		
 		String parentType = parent.getElementType();
 		assert ! StringServices.isEmpty(parentType);
 		String generatedRootType = getGeneratedRootType(parentType);
-		StructuredElement generatedRoot = parent.createChild(rootName, generatedRootType);
 
-		if (generatedRootType.equals(A.A_TYPE)) {
-			// Fill mandatory attributes to prevent the transaction from failing.
-			A root = (A) generatedRoot;
-			root.setBooleanMandatory(true);
-			root.setBooleanSelectMandatory(true);
-			root.setBooleanRadioMandatory(true);
-		}
-
-		int cId = 0;
 		Random rand = new Random();
 		try {
-			for (int i = 0; i < numberOfChildren; i++) {
-				if (generatedRootType.equals(A.A_TYPE)) {
-					C child = (C) generatedRoot.createChild("C" + i, C.C_TYPE);
+			// The "Demo C" children of an "Demo A" are instances of a type that is created when the
+			// "Demo A" is committed. Therefore, all "Demo A" elements are created in a separate
+			// transaction before their children.
+			Transaction tx = kb.beginTransaction(com.top_logic.demo.I18NConstants.GENERATED_DEMO_TYPES);
+			StructuredElement generatedRoot;
+			if (generatedRootType.equals(C.C_TYPE)) {
+				generatedRoot = parent.createChild(rootName, cType(parent));
+			} else {
+				generatedRoot = parent.createChild(rootName, generatedRootType);
+			}
+
+			List<DemoTypesA> generatedAs = list();
+			if (generatedRootType.equals(A.A_TYPE)) {
+				// Fill mandatory attributes to prevent the transaction from failing.
+				A root = (A) generatedRoot;
+				root.setBooleanMandatory(true);
+				root.setBooleanSelectMandatory(true);
+				root.setBooleanRadioMandatory(true);
+			} else {
+				for (int i = 0; i < numberOfChildren; i++) {
+					DemoTypesA child = (DemoTypesA) generatedRoot.createChild("A" + i, A.A_TYPE);
+					fillAttributes(child, rand);
+					generatedAs.add(child);
+				}
+			}
+			tx.commit();
+
+			Transaction childrenTx = kb.beginTransaction(com.top_logic.demo.I18NConstants.GENERATED_DEMO_TYPES);
+			int cId = 0;
+			if (generatedRootType.equals(A.A_TYPE)) {
+				TLClass cType = cType(generatedRoot);
+				for (int i = 0; i < numberOfChildren; i++) {
+					C child = (C) generatedRoot.createChild("C" + i, cType);
 					child.setIsAssignable(rand.nextBoolean());
 					child.setStringInBAndC("GeneratedString_" + rand.nextInt());
 
 					for (int n = 0; n < 2; n++) {
-						StructuredElement cNode = child.createChild("C" + (cId++), C.C_TYPE);
+						child.createChild("C" + (cId++), cType);
 					}
 					createXChild(generatedRoot, "X" + i);
-				} else {
-					DemoTypesA child = (DemoTypesA) generatedRoot.createChild("A" + i, A.A_TYPE);
-					fillBooleanAttributes(child, rand);
-					long YEAR = 365L * 24L * 60L * 60L * 1000L;
-
-					// Date must be in the range 2000-01-01 - 2100-12-31 to comply with all
-					// constraints.
-					Date date1 = new Date(
-						DemoFormContextModificator.getLowerDate().getTime() + ((long) (rand.nextDouble() * 20 * YEAR)));
-					child.setDate(date1);
-					int range = (int) (rand.nextDouble() * 2 * 365);
-					Date date2 = DateUtil.addDays(date1, range);
-					child.setDate2(date2);
-					child.setFloat(rand.nextDouble());
-					child.setFloatPercent(rand.nextDouble());
-					child.setFloatDefault(rand.nextDouble());
-					if (rand.nextBoolean()) {
-						// Valid values are from -10 (inclusive) to +10 (inclusive).
-						// But +10 itself is never generated, that would be to complicated.
-						child.setFloatConstraint((rand.nextDouble() * 20) - 10);
-					}
-					child.setLong(rand.nextLong());
-					if (rand.nextBoolean()) {
-						// Valid values are from -10 (inclusive) to +10 (inclusive):
-						child.setLongConstraint((long) (rand.nextInt(21) - 10));
-					}
-					child.setString("GeneratedString_" + rand.nextInt());
-					List<Locale> languages = LanguageOptionProvider.INSTANCE.getOptionsList(TLContext.getLocale());
-					child.setComplexLanguage(languages.get(rand.nextInt(languages.size())));
-					List<Country> countries = CountryOptionProvider.INSTANCE.getOptionsList(TLContext.getLocale());
-					child.setComplexCountry(countries.get(rand.nextInt(countries.size())));
-					List<Unit> units = UnitWrapper.getAllUnits();
-					child.setComplexUnit(units.get(rand.nextInt(units.size())));
-					int setSize = rand.nextInt(10);
-					HashSet<String> stringSet = CollectionUtil.newSet(setSize);
-					for (int index = 0; index < setSize; index++) {
-						stringSet.add("GeneratedString_" + rand.nextInt());
-					}
-					Set<TLClassifier> checkListElement = createWrapperValues(TLClassifier.class,
-						DemoTypesFactory.getChecklistDemoTypesAAttr(), rand, MAX_COLLECTION_VALUES);
-					child.setChecklist(checkListElement);
-					Set<TLClassifier> checkListMultiElement = createWrapperValues(TLClassifier.class,
-						DemoTypesFactory.getChecklistMultiDemoTypesAAttr(), rand, MAX_COLLECTION_VALUES);
-					child.setChecklistMulti(checkListMultiElement);
-					child.setChecklistSingle(createChecklistSingleValue(rand));
-					fillClassificationAttributes(rand, child);
-
-					child.setStringSet(stringSet);
-
-					Person person = createWrapperValueNullable(Person.class, DemoTypesFactory.getAccountDemoTypesAAttr(), rand);
-					child.setAccount(person);
-
+				}
+			} else {
+				for (int i = 0; i < numberOfChildren; i++) {
+					DemoTypesA child = generatedAs.get(i);
+					TLClass cType = cType(child);
+					long date1 = child.getDate().getTime();
+					long date2 = child.getDate2().getTime();
 					for (int n = 0; n < 2; n++) {
-						C cNode = (C) child.createChild("C" + (cId++), C.C_TYPE);
-						
-						cNode.setValue(C.DEPENDENT_DATE_ATTR,
-							DateUtil.addDays(date1, (int) (rand.nextDouble() * range)));
+						C cNode = (C) child.createChild("C" + (cId++), cType);
+
+						cNode.tUpdateByName(C.DEPENDENT_DATE_ATTR,
+							new Date(date1 + (long) (rand.nextDouble() * (date2 - date1))));
 					}
 					createXChild(child, "X" + i);
 				}
 			}
-			tx.commit();
+			childrenTx.commit();
+
 			Transaction structureReferenceUpdate =
 				kb.beginTransaction(com.top_logic.demo.I18NConstants.GENERATED_DEMO_TYPES);
-			if (!generatedRootType.equals(A.A_TYPE)) {
-				for (StructuredElement child : generatedRoot.getChildren()) {
-					DemoTypesA ANode = (DemoTypesA) child;
-					ANode.setStructure(createWrapperValues(C.class,
-						DemoTypesFactory.getStructureDemoTypesAAttr(), rand, MAX_COLLECTION_VALUES));
-					C singleStructure = createWrapperValue(C.class,
-						DemoTypesFactory.getSingleStructureDemoTypesAAttr(), rand);
-					if (singleStructure != null) {
-						ANode.setSingleStructure(singleStructure);
-					}
+			for (DemoTypesA ANode : generatedAs) {
+				ANode.setStructure(createWrapperValues(C.class,
+					DemoTypesFactory.getStructureDemoTypesAAttr(), rand, MAX_COLLECTION_VALUES));
+				C singleStructure = createWrapperValue(C.class,
+					DemoTypesFactory.getSingleStructureDemoTypesAAttr(), rand);
+				if (singleStructure != null) {
+					ANode.setSingleStructure(singleStructure);
 				}
 			}
 			structureReferenceUpdate.commit();
@@ -273,6 +245,66 @@ public class TypeGenerator {
 			throw new TopLogicException(TypeGenerator.class, "generationFailed", ex);
 		}
 		return true;
+	}
+
+	private static TLClass cType(StructuredElement parent) {
+		TLClass result = A.childTypeAt(parent);
+		if (result == null) {
+			throw new UnreachableAssertion("No 'Demo A' above '" + parent + "'.");
+		}
+		return result;
+	}
+
+	private static void fillAttributes(DemoTypesA child, Random rand) {
+		fillBooleanAttributes(child, rand);
+		long YEAR = 365L * 24L * 60L * 60L * 1000L;
+
+		// Date must be in the range 2000-01-01 - 2100-12-31 to comply with all
+		// constraints.
+		Date date1 = new Date(
+			DemoFormContextModificator.getLowerDate().getTime() + ((long) (rand.nextDouble() * 20 * YEAR)));
+		child.setDate(date1);
+		int range = (int) (rand.nextDouble() * 2 * 365);
+		Date date2 = DateUtil.addDays(date1, range);
+		child.setDate2(date2);
+		child.setFloat(rand.nextDouble());
+		child.setFloatPercent(rand.nextDouble());
+		child.setFloatDefault(rand.nextDouble());
+		if (rand.nextBoolean()) {
+			// Valid values are from -10 (inclusive) to +10 (inclusive).
+			// But +10 itself is never generated, that would be to complicated.
+			child.setFloatConstraint((rand.nextDouble() * 20) - 10);
+		}
+		child.setLong(rand.nextLong());
+		if (rand.nextBoolean()) {
+			// Valid values are from -10 (inclusive) to +10 (inclusive):
+			child.setLongConstraint((long) (rand.nextInt(21) - 10));
+		}
+		child.setString("GeneratedString_" + rand.nextInt());
+		List<Locale> languages = LanguageOptionProvider.INSTANCE.getOptionsList(TLContext.getLocale());
+		child.setComplexLanguage(languages.get(rand.nextInt(languages.size())));
+		List<Country> countries = CountryOptionProvider.INSTANCE.getOptionsList(TLContext.getLocale());
+		child.setComplexCountry(countries.get(rand.nextInt(countries.size())));
+		List<Unit> units = UnitWrapper.getAllUnits();
+		child.setComplexUnit(units.get(rand.nextInt(units.size())));
+		int setSize = rand.nextInt(10);
+		HashSet<String> stringSet = CollectionUtil.newSet(setSize);
+		for (int index = 0; index < setSize; index++) {
+			stringSet.add("GeneratedString_" + rand.nextInt());
+		}
+		Set<TLClassifier> checkListElement = createWrapperValues(TLClassifier.class,
+			DemoTypesFactory.getChecklistDemoTypesAAttr(), rand, MAX_COLLECTION_VALUES);
+		child.setChecklist(checkListElement);
+		Set<TLClassifier> checkListMultiElement = createWrapperValues(TLClassifier.class,
+			DemoTypesFactory.getChecklistMultiDemoTypesAAttr(), rand, MAX_COLLECTION_VALUES);
+		child.setChecklistMulti(checkListMultiElement);
+		child.setChecklistSingle(createChecklistSingleValue(rand));
+		fillClassificationAttributes(rand, child);
+
+		child.setStringSet(stringSet);
+
+		Person person = createWrapperValueNullable(Person.class, DemoTypesFactory.getAccountDemoTypesAAttr(), rand);
+		child.setAccount(person);
 	}
 
 	private static void fillClassificationAttributes(Random random, DemoTypesA demoA) {

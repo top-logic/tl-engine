@@ -5,6 +5,7 @@
  */
 package com.top_logic.knowledge.wrap.person;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -173,17 +174,23 @@ public class HomepageImpl extends AbstractConfiguredInstance<Homepage> {
 		Homepage config = getConfig();
 		config.setMainLayout(mainLayout.getLocation());
 
-		for (LayoutComponent component : sortedComponents) {
-			addPath(relevantChannels, config, component);
-		}
+		/* A transient object occurring in multiple channels must be the same object in all of these
+		 * channels when the homepage is restored. */
+		List<Path> paths =
+			TransientTLObjectNaming.inNamingScope(() -> createPaths(relevantChannels, sortedComponents));
+		config.getComponentPaths().addAll(paths);
 	}
 
-	private void addPath(Map<LayoutComponent, Set<ComponentChannel>> relevantChannels, Homepage config,
-			LayoutComponent component) {
-		Path newPath = newPath(component, relevantChannels.get(component));
-		if (newPath != null) {
-			config.getComponentPaths().add(newPath);
+	private List<Path> createPaths(Map<LayoutComponent, Set<ComponentChannel>> relevantChannels,
+			List<LayoutComponent> components) {
+		List<Path> result = new ArrayList<>();
+		for (LayoutComponent component : components) {
+			Path newPath = newPath(component, relevantChannels.get(component));
+			if (newPath != null) {
+				result.add(newPath);
+			}
 		}
+		return result;
 	}
 
 	/**

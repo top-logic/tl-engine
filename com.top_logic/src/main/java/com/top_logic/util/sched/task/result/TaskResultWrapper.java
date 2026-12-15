@@ -246,27 +246,27 @@ public final class TaskResultWrapper extends AbstractWrapper implements TaskResu
 
 	@Override
 	public ResKey getMessage() {
-		return ResKey.decode(getString(PROPERTY_MESSAGE));
+		return ResKey.decode(tGetDataString(PROPERTY_MESSAGE));
 	}
 
 	@Override
 	public ResultType getResultType() {
-		return ResultType.valueOf(getString(PROPERTY_RESULT_TYPE));
+		return ResultType.valueOf(tGetDataString(PROPERTY_RESULT_TYPE));
 	}
 
 	@Override
 	public String getExceptionDump() {
-		return getString(PROPERTY_EXCEPTION_DUMP);
+		return tGetDataString(PROPERTY_EXCEPTION_DUMP);
 	}
 
 	@Override
 	public Date getStartDate() {
-		return getDate(PROPERTY_START);
+		return tGetDataDate(PROPERTY_START);
 	}
 
 	@Override
 	public Date getEndDate() {
-		return getDate(PROPERTY_END);
+		return tGetDataDate(PROPERTY_END);
 	}
 
 	@Override
@@ -276,17 +276,17 @@ public final class TaskResultWrapper extends AbstractWrapper implements TaskResu
 
 	@Override
 	public String getClusterNode() {
-		return getString(PROPERTY_CLUSTER_NAME);
+		return tGetDataString(PROPERTY_CLUSTER_NAME);
 	}
 
 	/** Getter for the id of the cluster node that produced this {@link TaskResult}. */
 	public long getClusterNodeId() {
-		return getLong(PROPERTY_CLUSTER_ID);
+		return tGetDataLong(PROPERTY_CLUSTER_ID);
 	}
 
 	@Override
 	public File getLogFile() {
-		String logFilePath = getString(PROPERTY_LOG_FILE);
+		String logFilePath = tGetDataString(PROPERTY_LOG_FILE);
 		return logFilePath == null ? null : new File(logFilePath);
 	}
 
@@ -307,7 +307,7 @@ public final class TaskResultWrapper extends AbstractWrapper implements TaskResu
 			PersistencyLayer.getKnowledgeBase()
 				.beginTransaction(I18NConstants.SET_TASK_LOG__TASK_LOG.fill(getName(), logFilePath));
 		try {
-			setString(PROPERTY_LOG_FILE, logFilePath);
+			tSetData(PROPERTY_LOG_FILE, logFilePath);
 			transaction.commit();
 			return RetryResult.<Void, Throwable> createSuccess();
 		} catch (RuntimeException ex) {
@@ -342,7 +342,7 @@ public final class TaskResultWrapper extends AbstractWrapper implements TaskResu
 	}
 
 	private String getWarningsInternal() {
-		return getString(PROPERTY_WARNINGS);
+		return tGetDataString(PROPERTY_WARNINGS);
 	}
 
 	private void setWarningsInternal(final String warnings) {
@@ -360,7 +360,7 @@ public final class TaskResultWrapper extends AbstractWrapper implements TaskResu
 			PersistencyLayer.getKnowledgeBase()
 				.beginTransaction(I18NConstants.RECORDED_TASK_WARNINGS__TASK.fill(getName()));
 		try {
-			setString(PROPERTY_WARNINGS, warnings);
+			tSetData(PROPERTY_WARNINGS, warnings);
 			transaction.commit();
 			return RetryResult.<Void, Throwable> createSuccess();
 		} catch (RuntimeException ex) {
@@ -373,22 +373,22 @@ public final class TaskResultWrapper extends AbstractWrapper implements TaskResu
 
 	/** <b>Internal Method, don't use!</b> */
 	public void setResultType(ResultType type) {
-		setString(PROPERTY_RESULT_TYPE, type.name());
+		tSetData(PROPERTY_RESULT_TYPE, type.name());
 	}
 
 	/** <b>Internal Method, don't use!</b> */
 	public void setMessage(ResKey message) {
-		setString(PROPERTY_MESSAGE, ResKey.encode(message));
+		tSetData(PROPERTY_MESSAGE, ResKey.encode(message));
 	}
 
 	/** <b>Internal Method, don't use!</b> */
 	public void setEnd(Date end) {
-		setDate(PROPERTY_END, end);
+		tSetDataDate(PROPERTY_END, end);
 	}
 
 	/** <b>Internal Method, don't use!</b> */
 	public void setException(Throwable exception) {
-		setString(PROPERTY_EXCEPTION_DUMP, TaskResultCommon.dumpException(exception));
+		tSetData(PROPERTY_EXCEPTION_DUMP, TaskResultCommon.dumpException(exception));
 	}
 
 	@Override

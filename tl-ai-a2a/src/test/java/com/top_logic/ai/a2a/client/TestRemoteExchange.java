@@ -30,6 +30,7 @@ import com.top_logic.ai.a2a.protocol.Json;
 import com.top_logic.ai.a2a.protocol.TaskState;
 import com.top_logic.ai.a2a.server.A2ARequestHandler;
 import com.top_logic.ai.a2a.server.A2ATask;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.credential.CredentialProvider;
 
@@ -70,15 +71,16 @@ public class TestRemoteExchange extends TestCase {
 		_server.start();
 
 		System.setProperty("a2a_test_token", TOKEN);
-		_agents = new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of());
+		_agents = TestResources.closeAfterTest(new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of()));
 		_agents.add(new RemoteAgent("alpha", base + "/a2a/alpha/agent-card.json", List.of(),
-			request -> request.setHeader(CredentialProvider.AUTHORIZATION,
+			null, request -> request.setHeader(CredentialProvider.AUTHORIZATION,
 				CredentialProvider.BEARER + " " + System.getProperty("a2a_test_token"))));
 		_contexts = new ContextBook();
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
+		TestResources.closeAll();
 		_server.stop(0);
 		System.clearProperty("a2a_test_token");
 		super.tearDown();
@@ -298,7 +300,7 @@ public class TestRemoteExchange extends TestCase {
 				return;
 			}
 			String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-			handler.handle(body, exchange.getRequestHeaders().getFirst("A2A-Version"), "beta", "alpha",
+			handler.handle(body, exchange.getRequestHeaders().getFirst("A2A-Version"), "beta", null, "alpha",
 				new A2ARequestHandler.Transport() {
 					@Override
 					public void sendJson(String json) throws IOException {

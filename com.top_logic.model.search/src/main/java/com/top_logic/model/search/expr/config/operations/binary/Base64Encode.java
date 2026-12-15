@@ -12,6 +12,7 @@ import java.util.Base64;
 import java.util.Base64.Encoder;
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.BinaryContent;
@@ -91,7 +92,7 @@ public class Base64Encode extends GenericMethod implements WithFlatMapSemantics<
 
 	private TopLogicException errorEncodingFailed(IOException ex) {
 		return new TopLogicException(
-			I18NConstants.ENCODING_FAILED__MSG_EXPR.fill(ex.getMessage(), getArguments()[0]));
+			I18NConstants.ENCODING_FAILED__MSG_EXPR.fill(ExceptionUtil.reasonKey(ex), getArguments()[0]));
 	}
 
 	/**

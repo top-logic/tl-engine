@@ -175,6 +175,12 @@ public class TextState_Impl extends com.top_logic.layout.react.state.impl.Contro
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.TextState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return TEXT_STATE__TYPE;
 	}

@@ -16,6 +16,7 @@ import jakarta.activation.MimeType;
 import jakarta.activation.MimeTypeParseException;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
@@ -126,7 +127,7 @@ public class Binary extends GenericMethod {
 			return new MimeType(contentType);
 		} catch (MimeTypeParseException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_INVALID_CONTENT_TYPE_SPECIFIED__VALUE_MSG
-				.fill(contentType, ex.getMessage()));
+				.fill(contentType, ExceptionUtil.reasonKey(ex)));
 		}
 	}
 

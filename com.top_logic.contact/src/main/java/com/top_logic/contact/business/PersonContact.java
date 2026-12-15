@@ -93,25 +93,6 @@ public class PersonContact extends AbstractContact implements UserInterface {
 		return super.toStringValues() + ", firstName: " + StringServices.nonNull(getFirstName());
     }
     
-    /** 
-     * Overridden to relay some attributes to the optional Person.
-     * 
-     * If this contact is related to a person, then for selected attributes always the value
-     * of the respective person attribute will be returned in favor of the own value.
-     * 
-	 * @see com.top_logic.element.meta.kbbased.AttributedWrapper#getValue(java.lang.String)
-	 */
-	@Override
-	public Object getValue(String anAttribute) {
-		if(FULLNAME.equals(anAttribute)){ //used for tables. Better give those tables an accessor, and remove this code here
-			return this.getFullname();
-		}
-        else {
-
-            return (super.getValue(anAttribute));
-        }
-	}
-
 	/**
 	 * Return the full name of the contact.
 	 * 
@@ -124,60 +105,60 @@ public class PersonContact extends AbstractContact implements UserInterface {
 	 */
 	@CalledByReflection
 	public String getFullname() {
-        String       theTitle  = (String) this.getValue(TITLE);
+        String       theTitle  = (String) this.tValueByName(TITLE);
         StringBuffer theResult = new StringBuffer (64);
 
         if (!StringServices.isEmpty(theTitle)) {
             theResult.append(theTitle).append(' ');
         }
 
-		String firstName = this.getString(FIRST_NAME);
+		String firstName = (String) this.tValueByName(FIRST_NAME);
 		if (!StringServices.isEmpty(firstName)) {
 			theResult.append(firstName).append(' ');
 		}
-		theResult.append((String) this.getValue(NAME_ATTRIBUTE));
+		theResult.append((String) this.tValueByName(NAME_ATTRIBUTE));
 
         return (theResult.toString());
     }
 
 	@Override
 	public String getTitle() {
-		return (String) getValue(PersonContact.TITLE);
+		return (String) tValueByName(PersonContact.TITLE);
 	}
 
 	@Override
 	public void setTitle(String value) {
-		setValue(TITLE, value);
+		tUpdateByName(TITLE, value);
 	}
 
 	@Override
 	public String getFirstName() {
-	    return (String)getValue(PersonContact.FIRST_NAME);
+	    return (String)tValueByName(PersonContact.FIRST_NAME);
 	}
 
 	@Override
 	public void setFirstName(String value) {
-		setValue(FIRST_NAME, value);
+		tUpdateByName(FIRST_NAME, value);
 	}
 
 	@Override
 	public String getEMail() {
-        return ((String) this.getValue(EMAIL));
+        return ((String) this.tValueByName(EMAIL));
     }
 
 	@Override
 	public void setEMail(String value) {
-		setValue(EMAIL, value);
+		tUpdateByName(EMAIL, value);
 	}
 
 	@Override
 	public String getPhone() {
-		return ((String) this.getValue(PHONE));
+		return ((String) this.tValueByName(PHONE));
 	}
 
 	@Override
 	public void setPhone(String value) {
-		setValue(PHONE, value);
+		tUpdateByName(PHONE, value);
 	}
 
 	@Override
@@ -193,7 +174,7 @@ public class PersonContact extends AbstractContact implements UserInterface {
      */
     public Person getPerson() {
     	if (!tValid()) return null;
-		Iterator<Account> theIt = resolveLinks(PERSON_ATTR).iterator();
+		Iterator<Account> theIt = resolveLinks(this, PERSON_ATTR).iterator();
     	Person           thePerson = null;
 
         if (theIt.hasNext()) {
@@ -215,7 +196,7 @@ public class PersonContact extends AbstractContact implements UserInterface {
      */
 	public Collection<Account> getPersons() {
         try{
-			return new ArrayList<>(resolveLinks(PERSON_ATTR));
+			return new ArrayList<>(resolveLinks(this, PERSON_ATTR));
         }catch(Exception e){
 			return Collections.emptyList();
         }

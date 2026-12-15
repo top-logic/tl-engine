@@ -111,7 +111,8 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 			newTimeZone = null;
 		} else {
 			newContextId = TLSessionContext.contextId(person);
-			newLocale = Resources.findBestLocale(person);
+			TLSessionContext session = getSessionContext();
+			newLocale = session != null ? session.getLocale(person) : Resources.findBestLocale(person);
 			newTimeZone = person.getTimeZone();
 		}
 		resetPersonalConfiguration();

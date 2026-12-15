@@ -4,9 +4,12 @@
 	<clients>
 		<client name="test-oidc"
 			client-id="the-client-id"
-			secret="unencrypted:the-secret"
 			discovery-uri="https://provider.test/.well-known/openid-configuration"
-		/>
+		>
+			<secret class="test.com.top_logic.basic.credential.FixedSecretSource"
+				value="the-secret"
+			/>
+		</client>
 		<client name="test-anonymous"
 			class="test.com.top_logic.security.auth.pac4j.config.AnonymousClientConfigurator"
 		/>

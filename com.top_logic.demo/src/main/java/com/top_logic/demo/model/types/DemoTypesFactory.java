@@ -1077,6 +1077,13 @@ public class DemoTypesFactory extends com.top_logic.element.structured.wrap.Stru
 	}
 
 	/**
+	 * Lookup {@link A#CHILD_TYPE_ATTR} of {@link A}.
+	 */
+	public static com.top_logic.model.TLReference getChildTypeAAttr() {
+		return (com.top_logic.model.TLReference) getAType().getPart(A.CHILD_TYPE_ATTR);
+	}
+
+	/**
 	 * Lookup {@link A#CHILDREN_ATTR} of {@link A}.
 	 */
 	public static com.top_logic.model.TLReference getChildrenAAttr() {

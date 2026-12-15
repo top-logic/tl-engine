@@ -297,7 +297,7 @@ public class ExternalContacts implements Reloadable {
     		Iterator theIt = ContactFactory.getInstance().getAllContactsWithAttribute(ContactFactory.PERSON_TYPE, USER_ID, theUNo, false).iterator();
     		while (theIt.hasNext()) {
     			PersonContact thePC = (PersonContact) theIt.next();
-    			if (theUNo.equals(thePC.getValue(USER_ID))) {
+    			if (theUNo.equals(thePC.tValueByName(USER_ID))) {
     				return thePC;
     			}
     		}

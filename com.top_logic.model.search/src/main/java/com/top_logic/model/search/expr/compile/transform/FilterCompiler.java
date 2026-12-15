@@ -37,11 +37,13 @@ import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.Var;
 import com.top_logic.model.search.expr.compile.eval.CompiledAnd;
 import com.top_logic.model.search.expr.compile.eval.CompiledContext;
+import com.top_logic.model.search.expr.compile.eval.ReadChecks;
 import com.top_logic.model.search.expr.compile.eval.CompiledValue;
 import com.top_logic.model.search.expr.compile.eval.InterpretedExpression;
 import com.top_logic.model.search.expr.compile.eval.Value;
 import com.top_logic.model.search.expr.compile.eval.Variable;
 import com.top_logic.model.search.expr.interpreter.Rewriter;
+import com.top_logic.model.search.expr.visit.Copy;
 import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 
 /**
@@ -62,6 +64,12 @@ import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
  * </p>
  * 
  * <p>
+ * The database applies no read checks. If the compiled part contains an attribute access with a
+ * read check, the database condition only pre-selects, and the whole filter function is evaluated
+ * on each database hit once more, see {@link ReadChecks#compiledSecuredAccess()}.
+ * </p>
+ *
+ * <p>
  * As pre-requisite, the {@link CreateTableAccess} transformation must be executed.
  * </p>
  * 
@@ -81,37 +89,162 @@ public class FilterCompiler extends Rewriter<Void> {
 		_typeContext = typeContext;
 	}
 
+	/**
+	 * @implNote The filters are compiled from the inside out, so that the filters of a chain
+	 *           arrive at the {@link KBQuery} in the order in which they are applied.
+	 */
 	@Override
 	public SearchExpression visitFilter(Filter expr, Void arg) {
-		SearchExpression base = expr.getBase();
-		String tableName = base.visit(GetTableType.INSTANCE, null);
-		if (tableName != null) {
-			SearchExpression testFunction = expr.getFunction();
-			Object varName = testFunction.visit(FirstArg.INSTANCE, 0);
-			if (varName == null) {
-				throw new IllegalArgumentException("Invalid filter function, no free variable found: " + testFunction);
-			}
-			MetaObject tableType;
-			try {
-				tableType = _typeContext.getType(tableName);
-			} catch (UnknownTypeException ex) {
-				throw new IllegalArgumentException("Unknown table type in: " + base, ex);
-			}
-			Value evaluator = testFunction.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType));
-			if (evaluator.hasCompiledPart()) {
-				CompiledValue compiled = evaluator.compiled();
+		SearchExpression base = descendPart(expr, arg, expr.getBase());
+		SearchExpression testFunction = descendPart(expr, arg, expr.getFunction());
+		expr.setBase(base);
+		expr.setFunction(testFunction);
 
-				SearchExpression enhancedBase = base.visit(InjectCompiled.INSTANCE, compiled);
-				if (evaluator.hasInterpretedPart()) {
-					SearchExpression subExpression = evaluator.interpreted();
-					return SearchExpressionFactory.filter(enhancedBase,
-						SearchExpressionFactory.lambda(varName, subExpression));
-				} else {
-					return enhancedBase;
-				}
+		KBQuery query = baseQuery(base);
+		if (query == null) {
+			return compose(expr, arg);
+		}
+		MetaObject tableType = tableType(query);
+		if (tableType == null) {
+			return compose(expr, arg);
+		}
+		Object varName = testFunction.visit(FirstArg.INSTANCE, 0);
+		if (varName == null) {
+			throw new IllegalArgumentException("Invalid filter function, no free variable found: " + testFunction);
+		}
+
+		ReadChecks readChecks = ReadChecks.withReadChecks();
+		Value evaluator = testFunction.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType, readChecks));
+		if (readChecks.prevented() || query.getUnrestricted() != null) {
+			if (!(testFunction instanceof Lambda)) {
+				// The filter is applied to the result of the query, whichever variant is executed.
+				return compose(expr, arg);
+			}
+			return compileVariants(base, varName, tableType, evaluator, readChecks, testFunction);
+		}
+
+		if (evaluator.hasCompiledPart()) {
+			CompiledValue compiled = evaluator.compiled();
+
+			SearchExpression enhancedBase = base.visit(InjectCompiled.INSTANCE, compiled);
+			if (readChecks.compiledSecuredAccess()) {
+				// The database condition applies no read checks, see
+				// CompiledExpression.processAccess(). The whole filter function decides on each
+				// database hit, so that a denied read drops it.
+				return SearchExpressionFactory.filter(enhancedBase, testFunction);
+			}
+			if (evaluator.hasInterpretedPart()) {
+				SearchExpression subExpression = evaluator.interpreted();
+				return SearchExpressionFactory.filter(enhancedBase,
+					SearchExpressionFactory.lambda(varName, subExpression));
+			} else {
+				return enhancedBase;
 			}
 		}
-		return super.visitFilter(expr, arg);
+		return compose(expr, arg);
+	}
+
+	/**
+	 * Compiles a filter whose result differs, if no read checks apply, into a {@link KBQuery} with
+	 * an {@link KBQuery#getUnrestricted() unrestricted variant}.
+	 *
+	 * <p>
+	 * The parts of the filter function that cannot be evaluated by the database become
+	 * {@link KBQuery#getFilters() filters} of the respective variant, so that the choice of the
+	 * variant decides about the whole filter. If the database condition of the variant with read
+	 * checks contains an access with a read check, the whole filter function becomes its filter
+	 * instead, see {@link ReadChecks#compiledSecuredAccess()}.
+	 * </p>
+	 */
+	private KBQuery compileVariants(SearchExpression base, Object varName, MetaObject tableType, Value evaluator,
+			ReadChecks readChecks, SearchExpression testFunction) {
+		KBQuery query = foldFilters(base);
+
+		// The compilation reuses parts of the filter function in its result, the variant without
+		// read checks must therefore be compiled from a copy.
+		SearchExpression functionCopy = testFunction.visit(Copy.INSTANCE, null);
+		Value unrestrictedEvaluator =
+			functionCopy.visit(ExpressionCompiler.INSTANCE,
+				new VarBinding(varName, tableType, ReadChecks.withoutReadChecks()));
+
+		KBQuery unrestricted = query.getUnrestricted();
+		if (unrestricted == null) {
+			unrestricted = (KBQuery) query.visit(Copy.INSTANCE, null);
+		}
+		KBQuery result;
+		if (evaluator.hasCompiledPart() && readChecks.compiledSecuredAccess()) {
+			result = (KBQuery) query.visit(InjectCompiled.INSTANCE, evaluator.compiled());
+			result.setFilters(append(result.getFilters(), testFunction));
+		} else {
+			result = extend(query, varName, evaluator);
+		}
+		result.setUnrestricted(extend(unrestricted, varName, unrestrictedEvaluator));
+		return result;
+	}
+
+	/**
+	 * Moves the functions of the filters between the given expression and its {@link KBQuery} into
+	 * the {@link KBQuery#getFilters() filters} of the query.
+	 */
+	private static KBQuery foldFilters(SearchExpression base) {
+		if (base instanceof KBQuery query) {
+			return query;
+		}
+		Filter filter = (Filter) base;
+		KBQuery query = foldFilters(filter.getBase());
+		query.setFilters(append(query.getFilters(), filter.getFunction()));
+		KBQuery unrestricted = query.getUnrestricted();
+		if (unrestricted != null) {
+			unrestricted.setFilters(append(unrestricted.getFilters(), filter.getFunction().visit(Copy.INSTANCE, null)));
+		}
+		return query;
+	}
+
+	/**
+	 * Adds the given (partially) compiled filter function to the given query.
+	 */
+	private static KBQuery extend(KBQuery query, Object varName, Value evaluator) {
+		KBQuery result;
+		if (evaluator.hasCompiledPart()) {
+			result = (KBQuery) query.visit(InjectCompiled.INSTANCE, evaluator.compiled());
+		} else {
+			result = query;
+		}
+		if (evaluator.hasInterpretedPart()) {
+			result.setFilters(append(result.getFilters(),
+				SearchExpressionFactory.lambda(varName, evaluator.interpreted())));
+		}
+		return result;
+	}
+
+	private static List<SearchExpression> append(List<SearchExpression> filters, SearchExpression filter) {
+		List<SearchExpression> result = new ArrayList<>(filters);
+		result.add(filter);
+		return result;
+	}
+
+	/**
+	 * The {@link KBQuery} the given expression filters, or <code>null</code>, if the given
+	 * expression is no (filtered) database query.
+	 */
+	private static KBQuery baseQuery(SearchExpression base) {
+		SearchExpression current = base;
+		while (current instanceof Filter filter) {
+			current = filter.getBase();
+		}
+		return current instanceof KBQuery query ? query : null;
+	}
+
+	private MetaObject tableType(KBQuery query) {
+		String tableName = query.visit(GetTableType.INSTANCE, null);
+		if (tableName == null) {
+			return null;
+		}
+		try {
+			return _typeContext.getType(tableName);
+		} catch (UnknownTypeException ex) {
+			throw new IllegalArgumentException("Unknown table type in: " + query, ex);
+		}
 	}
 
 	private static class InjectCompiled extends Rewriter<CompiledValue> {
@@ -155,7 +288,8 @@ public class FilterCompiler extends Rewriter<Void> {
 				newDynamicFilters = extendedDynamicFilters;
 			}
 
-			return SearchExpressionFactory.query(expr.getClassType(), newQuery, newDynamicFilters, expr.usesSecurity());
+			return SearchExpressionFactory.query(expr.getClassType(), newQuery, newDynamicFilters, expr.getFilters(),
+				expr.getUnrestricted(), expr.usesSecurity());
 		}
 
 		/**
@@ -194,7 +328,7 @@ public class FilterCompiler extends Rewriter<Void> {
 		}
 	}
 
-	private static record VarBinding(Object varName, MetaObject tableType) {
+	private static record VarBinding(Object varName, MetaObject tableType, ReadChecks readChecks) {
 		// nothing special here
 	}
 
@@ -236,7 +370,7 @@ public class FilterCompiler extends Rewriter<Void> {
 
 		@Override
 		protected Value composeAccess(Access expr, VarBinding arg, Value selfResult) {
-			return selfResult.processAccess(expr, expr.getPart());
+			return selfResult.processAccess(expr, expr.getPart(), arg.readChecks());
 		}
 
 		@Override

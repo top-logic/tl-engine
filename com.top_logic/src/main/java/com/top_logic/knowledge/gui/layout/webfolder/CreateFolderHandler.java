@@ -81,7 +81,7 @@ public class CreateFolderHandler extends AbstractCommandHandler {
             }
             
 			{
-                if (theFolder.getKnowledgeBase().commit()) {
+                if (theFolder.tKnowledgeBase().commit()) {
                     theResult.addProcessed(theFolder);
                     theResult.setCloseDialog(true);
                 }

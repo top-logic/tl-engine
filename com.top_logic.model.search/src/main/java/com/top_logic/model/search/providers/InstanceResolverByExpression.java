@@ -6,7 +6,6 @@
 package com.top_logic.model.search.providers;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -16,14 +15,23 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.i18n.log.I18NLog;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.instance.importer.resolver.InstanceResolver;
+import com.top_logic.model.instance.importer.resolver.ToGlobalId;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * {@link InstanceResolver} implemented in TL-Script.
+ *
+ * @deprecated Configure the instance resolver with TL-Scripts directly, e.g.
+ *             <code>&lt;instance-resolver&gt;&lt;impl build-id="object -&gt; ..." resolve="context -&gt; kind -&gt; id -&gt; ..."/&gt;&lt;/instance-resolver&gt;</code>,
+ *             see {@link com.top_logic.model.search.script.ScriptImplementation}. The script
+ *             implementing {@link InstanceResolver#resolve(I18NLog, Object, String, String)}
+ *             receives its arguments in the order of the Java parameters without the log: the
+ *             context, the kind and the identifier ({@link Config#getResolver()} receives the
+ *             identifier and the context).
  */
-@InApp
+@Deprecated
 @Label("TL-Script instance resolver")
 public class InstanceResolverByExpression extends AbstractConfiguredInstance<InstanceResolverByExpression.Config<?>>
 		implements InstanceResolver {
@@ -86,7 +94,7 @@ public class InstanceResolverByExpression extends AbstractConfiguredInstance<Ins
 
 	@Override
 	public String buildId(TLObject obj) {
-		return SearchExpression.asString(_identity.execute(obj));
+		return ToGlobalId.INSTANCE.fromScript(_identity.execute(obj));
 	}
 
 }

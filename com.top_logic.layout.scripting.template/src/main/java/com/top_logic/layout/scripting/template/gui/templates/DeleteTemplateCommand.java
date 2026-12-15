@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.util.Map;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.Command;
@@ -65,7 +66,7 @@ public class DeleteTemplateCommand extends AbstractCommandHandler {
 				} catch (IOException ex) {
 					throw new TopLogicException(
 						I18NConstants.ERROR_TEMPLATE_DELETING_FAILED__NAME_ERROR.fill(
-							templateResource.getResourceSuffix(), ex.getMessage()), ex);
+							templateResource.getResourceSuffix(), ExceptionUtil.reasonKey(ex)), ex);
 				}
 				return HandlerResult.DEFAULT_RESULT;
 			}

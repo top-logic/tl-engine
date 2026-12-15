@@ -1,6 +1,6 @@
 import { React, useTLState, useFillHost, FillProvider, rootClassName, useFieldLabelProps } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import { useItems } from './items';
+import { GAPS, useItems } from './items';
 
 /**
  * A flexbox container that arranges children with consistent spacing.
@@ -23,6 +23,7 @@ import { useItems } from './items';
  *   selectable stack is a list box
  * - hidden: boolean (default: false) - the stack is not displayed and takes no place in its
  *   container, not even a gap
+ * - fullLine: boolean (default: false) - the stack spans all columns of the surrounding form grid
  *
  * Takes part in the fill contract as a container: a stack hosting a filling child fills its own
  * container, so that the child's height resolves against a definite one; a stack with fill does so
@@ -38,13 +39,14 @@ const TLStack: React.FC<TLCellProps> = ({ controlId }) => {
   const role = labelProps['aria-labelledby'] === undefined ? undefined : 'group';
 
   const direction = (state.direction as string) ?? 'column';
-  const gap = (state.gap as string) ?? 'default';
+  const gap = GAPS.has(state.gap as string) ? (state.gap as string) : 'default';
   const align = (state.align as string) ?? 'stretch';
   const justify = (state.justify as string) ?? 'start';
   const wrap = state.wrap === true;
   const maxWidth = (state.maxWidth as string) ?? null;
   const growFirst = state.growFirst === true;
   const fill = state.fill === true;
+  const fullLine = state.fullLine === true;
   const stateWords = (state.stateWords as string | undefined) || undefined;
   const items = useItems(state);
 
@@ -59,6 +61,7 @@ const TLStack: React.FC<TLCellProps> = ({ controlId }) => {
     `tl-stack--justify-${justify}`,
     wrap && 'tl-stack--wrap',
     growFirst && 'tl-stack--grow-first',
+    fullLine && 'tl-stack--full-line',
     maxWidth && 'tl-bounded',
     fillClass,
   );

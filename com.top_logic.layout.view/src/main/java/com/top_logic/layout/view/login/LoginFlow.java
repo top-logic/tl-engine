@@ -17,9 +17,12 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.LazyTypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
+import com.top_logic.layout.component.configuration.LoginDeadline;
+import com.top_logic.layout.component.configuration.MFAConfig;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
@@ -52,6 +55,17 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
+ * The flow has a limited time, counted from its {@link #begin(ReactContext) begin} - the moment the
+ * account has authenticated itself - and by default the
+ * {@link MFAConfig#getSecondFactorTimeout() second-factor timeout}. After that time, the flow
+ * counts as gone: {@link #pending()} no longer returns it, and an action that would continue it -
+ * {@link #finish(ReactContext, Class, Person)}, {@link #replaceDialog(ReactContext, String, Map)},
+ * or a dialog's action calling {@link #checkNotExpired()} - discards it, closes the dialog of its
+ * due step and refuses with the {@link #expiredMessage() expired message}, so that the user starts
+ * anew.
+ * </p>
+ *
+ * <p>
  * What the login entry knows of the authentication that the account alone does not tell - e.g.
  * that the password used has expired, or that the account has already proven a second factor - is
  * set as property of the flow before it begins, for the steps to read.
@@ -81,6 +95,17 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	private final List<LoginStep> _steps;
 
 	/**
+	 * The time in milliseconds this flow has from its {@link #begin(ReactContext) begin} on.
+	 */
+	private final long _timeout;
+
+	/**
+	 * The time by which this flow must be completed, set when it {@link #begin(ReactContext)
+	 * begins}.
+	 */
+	private LoginDeadline _deadline = LoginDeadline.NONE;
+
+	/**
 	 * Index of the due step in {@link #_steps}, <code>-1</code> before the first.
 	 */
 	private int _current = -1;
@@ -91,13 +116,14 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	private DialogHandle _dialog;
 
 	/**
-	 * Creates a {@link LoginFlow} running the {@link LoginStepsConfig#configured() configured} steps.
+	 * Creates a {@link LoginFlow} running the {@link LoginStepsConfig#configured() configured} steps
+	 * within the {@link MFAConfig#getSecondFactorTimeout() second-factor timeout}.
 	 *
 	 * @param account
 	 *        The account that has authenticated itself.
 	 */
 	public LoginFlow(Person account) {
-		this(account, LoginStepsConfig.configured());
+		this(account, LoginStepsConfig.configured(), LoginDeadline.secondFactorTimeout());
 	}
 
 	/**
@@ -107,10 +133,14 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	 *        The account that has authenticated itself.
 	 * @param steps
 	 *        The steps to run, in their order.
+	 * @param timeout
+	 *        The time in milliseconds the flow has from its {@link #begin(ReactContext) begin} on
+	 *        to complete its steps.
 	 */
-	public LoginFlow(Person account, List<? extends LoginStep> steps) {
+	public LoginFlow(Person account, List<? extends LoginStep> steps, long timeout) {
 		_account = account;
 		_steps = List.copyOf(steps);
+		_timeout = timeout;
 	}
 
 	/**
@@ -140,15 +170,123 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	 *        The context of the display the login is in.
 	 */
 	public void begin(ReactContext context) {
+		_deadline = LoginDeadline.after(now(), _timeout, expiredMessage());
 		holder().set(FLOW, this);
 		advance(context);
 	}
 
 	/**
+	 * The message an action continuing this flow after its time has run out refuses with.
+	 *
+	 * <p>
+	 * By default {@link com.top_logic.layout.component.configuration.I18NConstants#ERROR_LOGIN_EXPIRED},
+	 * telling the user to log in again.
+	 * </p>
+	 */
+	protected ResKey expiredMessage() {
+		return com.top_logic.layout.component.configuration.I18NConstants.ERROR_LOGIN_EXPIRED;
+	}
+
+	/**
+	 * The current time in milliseconds, as {@link System#currentTimeMillis()} counts it.
+	 */
+	protected long now() {
+		return System.currentTimeMillis();
+	}
+
+	/**
+	 * Whether the time of this flow has run out.
+	 */
+	public boolean isExpired() {
+		return _deadline.isExpiredAt(now());
+	}
+
+	/**
 	 * The flow in progress in the window of the current interaction, <code>null</code> if no login
-	 * is in progress there.
+	 * is in progress there or its time has run out.
 	 */
 	public static LoginFlow pending() {
+		LoginFlow flow = stored();
+		return flow == null || flow.isExpired() ? null : flow;
+	}
+
+	/**
+	 * Whether the window of the current interaction holds a login whose time has run out.
+	 *
+	 * <p>
+	 * Such a login is no longer {@link #pending()}; the next {@link #checkNotExpired()} discards
+	 * it.
+	 * </p>
+	 */
+	public static boolean pendingExpired() {
+		LoginFlow flow = stored();
+		return flow != null && flow.isExpired();
+	}
+
+	/**
+	 * Refuses the login in progress in the window of the current interaction if its time has run
+	 * out.
+	 *
+	 * <p>
+	 * An action of a login's dialog calls this before it acts for the login, so that the user learns
+	 * why the login cannot be continued. The expired login is discarded, and the dialog of its due
+	 * step closes, so that the user starts over.
+	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         With the {@link #expiredMessage() expired message} of the login, if its time has run
+	 *         out.
+	 */
+	public static void checkNotExpired() {
+		LoginFlow flow = stored();
+		if (flow != null && flow.isExpired()) {
+			flow.expire();
+		}
+	}
+
+	private void expire() {
+		Logger.info("Login of '" + _account.getName() + "' refused: its time has run out.", LoginFlow.class);
+		cancel();
+		throw new TopLogicException(_deadline.getExpiredMessage());
+	}
+
+	/**
+	 * Ends this flow without logging the account in: removes it from its window and closes the
+	 * dialog of its due step.
+	 *
+	 * <p>
+	 * For an action that settles the login otherwise, e.g. one that changes the account so that the
+	 * user has to log in anew. A dialog the action has opened above the dialog of the due step is
+	 * closed by the action.
+	 * </p>
+	 */
+	public void cancel() {
+		DialogHandle dialog = _dialog;
+		discard();
+		if (dialog != null) {
+			dialog.close(DialogResult.cancelled());
+		}
+	}
+
+	/**
+	 * Whether the user may, while this flow is due to confirm a second factor, remove the second
+	 * factor of the account by a self-service reset instead, e.g. after losing the device the
+	 * authenticator app ran on.
+	 *
+	 * <p>
+	 * Such a reset proves the account holder with a code mailed to the account, which takes the
+	 * place of the second factor; the login is cancelled, and the user logs in again without the
+	 * removed factor. This is acceptable only where the account has proven itself with another
+	 * factor before the second one - the password of a login. By default <code>true</code>; a flow
+	 * whose first factor is the mailbox itself, e.g. the replacement of a forgotten password,
+	 * answers <code>false</code>, so that the mailbox alone never replaces both factors.
+	 * </p>
+	 */
+	public boolean allowsSecondFactorReset() {
+		return true;
+	}
+
+	private static LoginFlow stored() {
 		TypedAnnotatable holder = subSession();
 		return holder == null ? null : holder.get(FLOW);
 	}
@@ -182,10 +320,12 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	 *        The account the calling action has acted for, <code>null</code> if it acted for the
 	 *        account of the flow without naming one.
 	 * @throws TopLogicException
-	 *         If no login is in progress, its due step is not of the given kind, or it is the login
-	 *         of another account. The login in progress, if any, is discarded.
+	 *         If no login is in progress, its time has run out (see {@link #checkNotExpired()}), its
+	 *         due step is not of the given kind, or it is the login of another account. The login
+	 *         in progress, if any, is discarded.
 	 */
 	public static void finish(ReactContext context, Class<? extends LoginStep> kind, Person account) {
+		checkNotExpired();
 		LoginFlow flow = pending();
 		if (flow == null) {
 			Logger.warn("Login step '" + kind.getName() + "' finished without a login in progress.",
@@ -221,9 +361,10 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	 *        The values of the dialog's channels, by channel name, e.g. the account on the
 	 *        {@link LoginAction#ACCOUNT_CHANNEL} channel.
 	 * @throws TopLogicException
-	 *         If no login is in progress.
+	 *         If no login is in progress, or its time has run out (see {@link #checkNotExpired()}).
 	 */
 	public static void replaceDialog(ReactContext context, String view, Map<String, ?> channels) {
+		checkNotExpired();
 		LoginFlow flow = pending();
 		if (flow == null) {
 			throw new TopLogicException(I18NConstants.LOGIN_FAILED);

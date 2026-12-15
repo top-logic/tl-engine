@@ -18,14 +18,17 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.chat.api.messages.AttachmentUploadReply;
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.api.messages.ConversationFeaturesDto;
 import com.top_logic.ai.chat.api.messages.DraftAttachmentDto;
+import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver.Conversation;
@@ -98,7 +101,7 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 	private static final long TIMEOUT_MILLIS = 60_000;
 
 	private static final BackendFeatures WITHOUT_ATTACHMENTS =
-		new BackendFeatures(true, true, false, false, false, false, false, false);
+		new BackendFeatures(true, true, false, false, false, false, AttachmentPolicy.NONE, false);
 
 	/** An account the model-based security grants nothing, in particular not to create a subject. */
 	private static Person anna;
@@ -221,16 +224,23 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 	}
 
 	/**
-	 * Files for a subject type whose backend takes none: refused before the factory, nothing is
-	 * created.
+	 * Files for a subject type whose backend takes none: refused on upload, and refused before the
+	 * factory when the backend stopped taking them after the upload; nothing is created.
 	 */
 	public void testFilesRefusedByTheFeaturesOfTheSubjectType() throws Exception {
 		answerSubjectsOf(WITHOUT_ATTACHMENTS);
 		open(CREATE);
-		assertFalse("The empty chat offers what a conversation about the subject type offers.",
+		assertEquals("The empty chat offers what a conversation about the subject type offers.", 0,
 			((ConversationFeaturesDto) _conversation.state(ChatConversationControl.STATE_SUBJECT_FEATURES))
-				.isAttachments());
+				.getAttachments().getMaxFiles());
+		assertEquals(List.of(Resources.getInstance().getString(
+			com.top_logic.ai.chat.backend.I18NConstants.ATTACHMENTS_NOT_SUPPORTED)),
+			_driver.upload(_conversation, "plan.png", "image/png", PNG).get(AttachmentUploadReply.REASON__PROP));
+		assertEquals(List.of(), shownNames(ChatViewBinding.NEW_CONVERSATION));
+
+		answerSubjectsOf(BackendFeatures.INTERNAL);
 		_driver.upload(_conversation, "plan.png", "image/png", PNG);
+		answerSubjectsOf(WITHOUT_ATTACHMENTS);
 		long before = lastRevision();
 
 		Map<String, Object> reply = send(null, "Plan the trip");
@@ -238,6 +248,25 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 		assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, reply.get(ChatSendReply.STATUS__PROP));
 		assertEquals("The factory was not called.", before, lastRevision());
 		assertEquals("The files stay on the message.", List.of("plan.png"), shownNames(ChatViewBinding.NEW_CONVERSATION));
+	}
+
+	/**
+	 * The {@code writable} function is asked before the factory, with no subject: a refusal creates
+	 * nothing.
+	 */
+	public void testWritableAskedBeforeTheFactory() throws Exception {
+		open(PersonManager.getManager().getRoot(), CREATE,
+			ChatConversationElement.Config.WRITABLE + "='session -> subject -> $subject != null'");
+		assertEquals(Boolean.TRUE, _conversation.state(ChatConversationControl.STATE_READ_ONLY));
+		long before = lastRevision();
+
+		Map<String, Object> reply = send(null, "Plan the trip");
+
+		assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, reply.get(ChatSendReply.STATUS__PROP));
+		assertEquals(Resources.getInstance().getString(I18NConstants.ERROR_NEW_CONVERSATION_NOT_WRITABLE),
+			reply.get(ChatSendReply.REASON__PROP));
+		assertEquals("The factory was not called.", before, lastRevision());
+		assertNull(_subject.get());
 	}
 
 	/** A chat that is shown and never sent into creates nothing. */
@@ -311,8 +340,16 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 	}
 
 	private void open(Person person, String factory) throws Exception {
+		open(person, factory, "");
+	}
+
+	/**
+	 * @param attributes
+	 *        Further attributes of the {@code <chat-conversation>}.
+	 */
+	private void open(Person person, String factory, String attributes) throws Exception {
 		_conversation = _driver.conversation(person, "subject='" + SUBJECT + "' subject-type='" + SUBJECT_TYPE
-			+ "' subject-factory='" + factory.replace("'", "&apos;") + "'", "");
+			+ "' subject-factory='" + factory.replace("'", "&apos;") + "' " + attributes, "");
 		_window = ChatCommandDriver.tracker(_conversation);
 	}
 
@@ -409,6 +446,7 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE,
 				ConversationBackendService.Module.INSTANCE,
-				ChatWindowService.Module.INSTANCE));
+				ChatWindowService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

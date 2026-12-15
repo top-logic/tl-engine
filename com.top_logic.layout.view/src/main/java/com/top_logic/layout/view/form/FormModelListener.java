@@ -33,4 +33,15 @@ public interface FormModelListener {
 	default void onValidityChanged(FormModel source) {
 		// Most listeners care about form state only.
 	}
+
+	/**
+	 * Called when a commit may have changed the {@link FormControl#editPermission() permission} of
+	 * the user to edit the displayed object, while the form is not in edit mode.
+	 *
+	 * @param source
+	 *        The form model displaying the object.
+	 */
+	default void onEditPermissionChanged(FormModel source) {
+		// Only commands entering the edit mode depend on the permission.
+	}
 }

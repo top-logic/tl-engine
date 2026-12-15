@@ -20,5 +20,8 @@ public enum ApprovalOutcome {
 	REJECTED,
 
 	/** No response arrived within the approval timeout. */
-	TIMED_OUT;
+	TIMED_OUT,
+
+	/** The run was stopped before anybody answered. */
+	CANCELLED;
 }

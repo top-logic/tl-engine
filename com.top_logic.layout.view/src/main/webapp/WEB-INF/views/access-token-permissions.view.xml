@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The permissions of one category in the dialog creating an access token
+	(new-access-token.view.xml): the category as heading, its permissions as checkboxes with their
+	descriptions as tooltips. The checkboxes show the part of the chosen permissions that belongs to
+	this category, and writing them replaces just that part.
+-->
+<view>
+	<channels>
+		<!-- The category, as computed by accessTokenPermissionCategories(). -->
+		<channel name="category"/>
+		<!-- All chosen permissions of the dialog. -->
+		<channel name="permissions"/>
+		<derived-channel name="chosen"
+			expr="$permissions.filter(p -> accessTokenPermissions($category).containsElement($p))"
+			inputs="permissions, category"
+			reverse="$permissions.filter(p -> !accessTokenPermissions($category).containsElement($p)).concat($value)"
+		/>
+	</channels>
+	<stack>
+		<text
+			input="category"
+			variant="label-strong"
+		/>
+		<value-input
+			inputs="category"
+			label-position="hide-label"
+			multiple="true"
+			options="accessTokenPermissions($category)"
+			value="chosen"
+		>
+			<label>
+				<en>Permissions</en>
+				<de>Berechtigungen</de>
+			</label>
+			<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+				display="radio"
+				orientation="vertical"
+			/>
+		</value-input>
+	</stack>
+</view>

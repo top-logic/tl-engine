@@ -5,14 +5,20 @@
  */
 package com.top_logic.layout.view;
 
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.dirty.DirtyChannel;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.window.WindowEntry;
 
 /**
@@ -47,10 +53,19 @@ import com.top_logic.layout.react.window.WindowEntry;
  *        that has been edited in the meantime.
  * @param locale
  *        The language the tree resolved its labels in.
+ * <p>
+ * A tree that no longer matches is replaced - unless it still holds unsaved changes the user has not
+ * decided about, see {@link #unsavedChangesLost(boolean, Person, DialogManager)}.
+ * </p>
+ *
  * @param user
  *        The user the tree was built for, see {@link TLSubSessionContext#getPerson()}.
+ * @param dirtyChannel
+ *        The {@link DirtyChannel} of the window's root view context, to which every form of the tree
+ *        reports its unsaved changes.
  */
-public record RenderedView(String viewPath, ViewElement source, Locale locale, Person user) {
+public record RenderedView(String viewPath, ViewElement source, Locale locale, Person user,
+		DirtyChannel dirtyChannel) {
 
 	private static final Property<RenderedView> CURRENT =
 		TypedAnnotatable.property(RenderedView.class, "renderedView");
@@ -92,6 +107,82 @@ public record RenderedView(String viewPath, ViewElement source, Locale locale, P
 			Person requestedUser) {
 		return viewPath.equals(requestedPath) && source == loaded && locale.equals(requestedLocale)
 			&& Objects.equals(user, requestedUser);
+	}
+
+	/**
+	 * The unsaved changes that replacing the tree built for this view would throw away, where the
+	 * user is to be asked about them first.
+	 *
+	 * <p>
+	 * Called for a tree that does not {@link #matches(String, ViewElement, Locale, Person) match}
+	 * the request but is still valid: another view file is requested, the view file was edited in
+	 * the meantime, or the language changed. Such a tree is replaced only once the user has decided
+	 * about its unsaved changes - those of its forms and those of the dialogs open in the window.
+	 * </p>
+	 *
+	 * <p>
+	 * Nothing is asked where the tree has to go whatever it holds: a rebuild is requested because
+	 * what the tree was built from is gone, or another user is logged in, for whom the changes of
+	 * the previous one are not to be kept.
+	 * </p>
+	 *
+	 * @param rebuildRequested
+	 *        Whether the window demands its tree to be replaced, see
+	 *        {@link WindowEntry#isRebuildRequested()}.
+	 * @param requestedUser
+	 *        The user the request renders for.
+	 * @param dialogs
+	 *        The dialogs open in the window, {@code null} for none.
+	 * @return The handlers of the unsaved changes, each once; empty if the tree may be replaced
+	 *         without asking.
+	 */
+	public List<StateHandler> unsavedChangesLost(boolean rebuildRequested, Person requestedUser,
+			DialogManager dialogs) {
+		if (rebuildRequested || !Objects.equals(user, requestedUser)) {
+			return List.of();
+		}
+		return unsavedChanges(dialogs);
+	}
+
+	/**
+	 * The unsaved changes the tree built for this view holds: those of its forms and those of the
+	 * dialogs open in the window.
+	 *
+	 * @param dialogs
+	 *        The dialogs open in the window, {@code null} for none.
+	 * @return The handlers of the unsaved changes, each once.
+	 */
+	public List<StateHandler> unsavedChanges(DialogManager dialogs) {
+		Set<StateHandler> result = new LinkedHashSet<>();
+		if (dirtyChannel != null) {
+			result.addAll(dirtyChannel.getDirtyHandlers());
+		}
+		if (dialogs != null) {
+			result.addAll(dialogs.dirtyHandlers());
+		}
+		return List.copyOf(result);
+	}
+
+	/**
+	 * The unsaved changes of the given browser tab, see {@link #unsavedChanges(DialogManager)}.
+	 *
+	 * <p>
+	 * For a command that changes what the whole tab displays - its language, for instance - and
+	 * asks about the unsaved changes before it does.
+	 * </p>
+	 *
+	 * @param subSession
+	 *        The sub-session of the browser tab.
+	 * @param dialogs
+	 *        The dialogs open in the tab, {@code null} for none.
+	 * @return The handlers of the unsaved changes, each once.
+	 */
+	public static List<StateHandler> unsavedChanges(SubSessionContext subSession, DialogManager dialogs) {
+		RenderedView rendered = lookup(subSession);
+		if (rendered == null) {
+			return dialogs == null ? List.of() : dialogs.dirtyHandlers();
+		}
+		return rendered.unsavedChanges(dialogs);
 	}
 
 }

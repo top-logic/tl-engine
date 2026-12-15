@@ -25,8 +25,11 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactCommands;
 import com.top_logic.layout.react.control.form.ImageValues;
+import com.top_logic.layout.react.control.form.MoveElementArguments;
 import com.top_logic.layout.react.control.form.ReactImageFieldControl;
+import com.top_logic.layout.react.control.form.RemoveChipArguments;
 import com.top_logic.layout.react.control.form.ValueCountLimit;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -182,6 +185,51 @@ public class TestReactImageFieldControl extends TestCase {
 		assertTrue(images(new AbstractFieldModel(null), true).prefersWholeLine());
 	}
 
+	/**
+	 * A move naming an image by the key of its tile reaches this image wherever it stands by then,
+	 * and no other one once the image is gone. Equal images keep their own keys.
+	 */
+	public void testMoveNamedImage() {
+		FieldModel model = new AbstractFieldModel(Arrays.asList(A, B, C, image("a.png")));
+		Images images = images(model, true);
+		String a1 = images.key(0);
+		String b = images.key(1);
+		String c = images.key(2);
+		String a2 = images.key(3);
+
+		images.remove(b);
+		images.move(c, 0);
+		assertEquals(List.of("c.png", "a.png", "a.png"), names(model));
+
+		images.move(b, 0);
+		assertEquals("An image that is gone names no other one", List.of("c.png", "a.png", "a.png"), names(model));
+
+		images.move(a1, 0);
+		assertEquals(List.of("a.png", "c.png", "a.png"), names(model));
+		assertEquals(List.of(a1, c, a2), List.of(images.key(0), images.key(1), images.key(2)));
+
+		images.remove(a1);
+		images.remove(a2);
+		assertEquals(List.of("c.png"), names(model));
+	}
+
+	/**
+	 * A recorded step names the moved image by its position, and is carried out by it.
+	 */
+	public void testRecordedByPosition() {
+		FieldModel model = new AbstractFieldModel(Arrays.asList(A, B, C));
+		Images images = images(model, true);
+
+		MoveElementArguments move = (MoveElementArguments) images.recordCommand(ReactImageFieldControl.CMD_MOVE_IMAGE,
+			Map.of(MoveElementArguments.KEY, images.key(2), MoveElementArguments.TARGET_INDEX, Integer.valueOf(0)))
+			.command();
+		assertNull(move.getKey());
+		assertEquals(2, move.getIndex());
+
+		images.executeClientCommand(ReactImageFieldControl.CMD_MOVE_IMAGE, ReactCommands.arguments(move));
+		assertEquals(List.of("c.png", "a.png", "b.png"), names(model));
+	}
+
 	private static TextPart after(String key) {
 		return new TextPart(ReactImageFieldControl.AFTER_PART, ReactImageFieldControl.AFTER_PART, key);
 	}
@@ -216,6 +264,17 @@ public class TestReactImageFieldControl extends TestCase {
 		@SuppressWarnings("unchecked")
 		String key(int index) {
 			return (String) ((List<Map<String, Object>>) getState(IMAGES)).get(index).get(IMAGE_KEY);
+		}
+
+		/** Removes the image of the tile with the given key, as the client does. */
+		void remove(String key) {
+			executeClientCommand(CMD_REMOVE_IMAGE, Map.of(RemoveChipArguments.KEY, key));
+		}
+
+		/** Moves the image of the tile with the given key to the given position, as the client does. */
+		void move(String key, int targetIndex) {
+			executeClientCommand(CMD_MOVE_IMAGE, Map.of(MoveElementArguments.KEY, key,
+				MoveElementArguments.TARGET_INDEX, Integer.valueOf(targetIndex)));
 		}
 
 		/** The value of the given state property. */

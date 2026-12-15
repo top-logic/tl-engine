@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr.config.operations.app;
 
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -16,28 +17,40 @@ import com.top_logic.basic.module.services.ServletContextService;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.util.error.TopLogicException;
 
 /**
  * Function retrieving application configurations.
+ *
+ * <p>
+ * When the function is evaluated {@link #usesSecurity() with security checks}, the current user
+ * must hold the operation {@link FunctionOperations#ADMINISTRATION} on the security root.
+ * </p>
  */
-public class GetAppConfig extends GenericMethod {
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
+public class GetAppConfig extends GenericMethodWithSecurity {
 
 	/**
 	 * Creates a {@link GetAppConfig}.
+	 *
+	 * @param usesSecurity
+	 *        See {@link #usesSecurity()}.
 	 */
-	protected GetAppConfig(String name, SearchExpression[] arguments) {
-		super(name, arguments);
+	protected GetAppConfig(String name, SearchExpression[] arguments, boolean usesSecurity) {
+		super(name, arguments, usesSecurity);
 	}
 
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
-		return new GetAppConfig(getName(), arguments);
+		return new GetAppConfig(getName(), arguments, usesSecurity());
 	}
 
 	@Override
@@ -47,8 +60,6 @@ public class GetAppConfig extends GenericMethod {
 
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		definitions.checkAdmin(getName());
-
 		Object serviceArg = arguments[0];
 		Object configArg = arguments[1];
 
@@ -71,7 +82,8 @@ public class GetAppConfig extends GenericMethod {
 				return ApplicationConfig.getInstance().getServiceConfiguration(serviceClass);
 			} catch (ConfigurationException ex) {
 				throw new TopLogicException(
-					I18NConstants.ERROR_ACCESS_TO_CONFIGURATION_FAILED__NAME_MSG.fill(serviceName, ex.getMessage()),
+					I18NConstants.ERROR_ACCESS_TO_CONFIGURATION_FAILED__NAME_MSG
+						.fill(serviceName, ExceptionUtil.reasonKey(ex)),
 					ex);
 			}
 		}
@@ -119,7 +131,7 @@ public class GetAppConfig extends GenericMethod {
 		@Override
 		public GetAppConfig build(Expr expr, SearchExpression[] args)
 				throws ConfigurationException {
-			return new GetAppConfig(getConfig().getName(), args);
+			return new GetAppConfig(getConfig().getName(), args, true);
 		}
 
 		@Override

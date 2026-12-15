@@ -36,9 +36,9 @@ import com.top_logic.mig.html.layout.AssociationEndRelevance;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.mig.html.layout.MapBasedAssociationEndRelevance;
 import com.top_logic.model.TLModule;
-import com.top_logic.model.search.expr.config.ExprFormat;
+import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.model.search.expr.config.SearchBuilder;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
@@ -194,7 +194,8 @@ public class TestViewCommandAppearance extends BasicTestCase {
 	 */
 	public void testActiveFollowsTheChannel() throws Exception {
 		ViewCommand.Config config = computing(null, null, null);
-		TypedConfigUtil.setProperty(config, ViewCommand.Config.ACTIVE_EXPR, expr("$input == 'open'"));
+		TypedConfigUtil.setProperty(config, ViewCommand.Config.ACTIVE_EXPR,
+			expr(ViewCommand.Config.ACTIVE_EXPR, "$input == 'open'"));
 		_input.set("closed");
 		ViewCommandModel model = attachedModel(config, ViewExecutabilityRule.ALWAYS_EXECUTABLE);
 		assertFalse(model.isActive());
@@ -297,13 +298,16 @@ public class TestViewCommandAppearance extends BasicTestCase {
 	private static ViewCommand.Config computing(String label, String tooltip, String image) {
 		ViewCommand.Config config = TypedConfiguration.newConfigItem(ViewCommand.Config.class);
 		if (label != null) {
-			TypedConfigUtil.setProperty(config, ViewCommand.Config.LABEL_EXPR, expr(label));
+			TypedConfigUtil.setProperty(config, ViewCommand.Config.LABEL_EXPR,
+				expr(ViewCommand.Config.LABEL_EXPR, label));
 		}
 		if (tooltip != null) {
-			TypedConfigUtil.setProperty(config, ViewCommand.Config.TOOLTIP_EXPR, expr(tooltip));
+			TypedConfigUtil.setProperty(config, ViewCommand.Config.TOOLTIP_EXPR,
+				expr(ViewCommand.Config.TOOLTIP_EXPR, tooltip));
 		}
 		if (image != null) {
-			TypedConfigUtil.setProperty(config, ViewCommand.Config.IMAGE_EXPR, expr(image));
+			TypedConfigUtil.setProperty(config, ViewCommand.Config.IMAGE_EXPR,
+				expr(ViewCommand.Config.IMAGE_EXPR, image));
 		}
 		return config;
 	}
@@ -327,9 +331,12 @@ public class TestViewCommandAppearance extends BasicTestCase {
 		return ThemeImage.internalDecode(encoded);
 	}
 
-	private static Expr expr(String source) {
+	/** The given TL-Script source as the configuration reads it for the given property. */
+	private static Object expr(String propertyName, String source) {
 		try {
-			return ExprFormat.INSTANCE.getValue("expr", source);
+			PropertyDescriptor property = TypedConfiguration.getConfigurationDescriptor(ViewCommand.Config.class)
+				.getProperty(propertyName);
+			return ScriptImplementations.getProvider().parse(property, source);
 		} catch (ConfigurationException ex) {
 			throw new AssertionError("Not a TL-Script expression: " + source, ex);
 		}

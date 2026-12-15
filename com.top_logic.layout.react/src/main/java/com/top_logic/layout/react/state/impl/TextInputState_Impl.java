@@ -310,6 +310,12 @@ public class TextInputState_Impl extends com.top_logic.layout.react.state.impl.C
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.TextInputState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return TEXT_INPUT_STATE__TYPE;
 	}

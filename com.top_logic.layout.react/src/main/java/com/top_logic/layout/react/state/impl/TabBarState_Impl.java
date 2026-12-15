@@ -248,6 +248,12 @@ public class TabBarState_Impl extends com.top_logic.layout.react.state.impl.Cont
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.TabBarState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return TAB_BAR_STATE__TYPE;
 	}

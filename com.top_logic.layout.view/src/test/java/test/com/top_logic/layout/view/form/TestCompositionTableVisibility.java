@@ -5,10 +5,13 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.Test;
 
+import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
@@ -17,6 +20,7 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -30,6 +34,7 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.FieldControlService;
@@ -37,6 +42,7 @@ import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -242,6 +248,236 @@ public class TestCompositionTableVisibility extends AbstractModelAccessTest {
 		assertTrue(form.enterEditMode());
 		assertViewOnly(locked);
 		assertEditable(items);
+	}
+
+	/**
+	 * A commit taking the right to read the composition by a change of another object hides the table
+	 * with its rows while the form is edited, and drops an input that cannot be saved any longer.
+	 * The table is shown and edited again when the right is given back.
+	 */
+	public void testReadLostWhileEditing() {
+		TLObject step = newPart(_project, STEPS, STEP);
+		newPart(step, ITEMS, ITEM);
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		becomeUser(_responsible);
+		FormControl form = newForm(step);
+		form.setModelScope(scope);
+		RowSetTableControl table = table(form, ITEMS);
+		form.attach();
+		assertTrue(form.enterEditMode());
+		assertNotNull(table.addRow(row -> row.tUpdateByName(NAME, NEW_ROW)));
+		assertTrue(form.isDirty());
+
+		setRoles(_outsider, null);
+		scope.synthesizeModelEvents();
+
+		assertHiddenWithoutRows(table);
+		assertNoRowCreation(table);
+		assertFalse("Nothing is left to save.", form.isDirty());
+
+		setRoles(_responsible, null);
+		scope.synthesizeModelEvents();
+		assertEditable(table);
+		assertEquals(1, rowCount(table));
+
+		assertNotNull(table.addRow(row -> row.tUpdateByName(NAME, NEW_ROW)));
+		form.executeSave();
+		assertEquals(2, ((List<?>) step.tValueByName(ITEMS)).size());
+		form.cleanupTree();
+	}
+
+	/**
+	 * A table whose rows were not displayed when the form was opened shows them when the user gets
+	 * the right to read them.
+	 */
+	public void testReadGainedInViewMode() {
+		newPart(_project, MILESTONES, MILESTONE);
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		becomeUser(_roleless);
+		FormControl form = newForm(_project);
+		form.setModelScope(scope);
+		RowSetTableControl table = table(form, MILESTONES);
+		form.attach();
+		assertHiddenWithoutRows(table);
+
+		setRoles(_responsible, _roleless);
+		scope.synthesizeModelEvents();
+		assertFalse(table.isHidden());
+		assertEquals(1, rowCount(table));
+		form.cleanupTree();
+	}
+
+	/**
+	 * A commit taking the right to write the composition makes the table view only while the form is
+	 * edited. The rows added, removed and changed before are the stored ones again, as the user may
+	 * not save them.
+	 */
+	public void testWriteLostWhileEditing() {
+		newPart(_project, MILESTONES, MILESTONE);
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		becomeUser(_responsible);
+		FormControl form = newForm(_project);
+		form.setModelScope(scope);
+		RowSetTableControl table = table(form, MILESTONES);
+		form.attach();
+		assertTrue(form.enterEditMode());
+		TLObject stored = table.session().currentRows().get(0);
+		stored.tUpdateByName(NAME, "renamed");
+		assertNotNull(table.addRow(row -> row.tUpdateByName(NAME, NEW_ROW)));
+		table.removeRow(stored);
+		assertEquals(1, rowCount(table));
+
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+
+		assertViewOnly(table);
+		assertEquals(List.of(stored), table.session().currentRows());
+		assertEquals(MILESTONE, stored.tValueByName(NAME));
+		assertFalse("Nothing is left to save.", form.isDirty());
+
+		setRoles(_responsible, null);
+		scope.synthesizeModelEvents();
+		assertEditable(table);
+		stored.tUpdateByName(NAME, "renamed again");
+		assertTrue(form.isDirty());
+		form.executeSave();
+		List<?> saved = (List<?>) _project.tValueByName(MILESTONES);
+		assertEquals(1, saved.size());
+		assertEquals("renamed again", ((TLObject) saved.get(0)).tValueByName(NAME));
+		form.cleanupTree();
+	}
+
+	/**
+	 * A commit taking the right to read the rows, but not the right to change the set of rows: the
+	 * table is hidden, shows the changed rows again when the right is given back, and the change is
+	 * saved while the table is hidden.
+	 */
+	public void testReadLostWriteKept() {
+		setRoles(_responsible, _responsible);
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(ESTIMATED_CATEGORIES, Set.of(_category));
+			tx.commit();
+		}
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		becomeUser(_responsible);
+		FormControl form = newForm(_project);
+		form.setModelScope(scope);
+		RowSetTableControl table = table(form, ESTIMATED_CATEGORIES);
+		form.attach();
+		assertTrue(form.enterEditMode());
+		table.removeRow(table.session().currentRows().get(0));
+		assertTrue(form.isDirty());
+
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+		assertHiddenWithoutRows(table);
+		assertNull(table.session());
+		assertTrue("The change is kept.", form.isDirty());
+
+		setRoles(_responsible, _responsible);
+		scope.synthesizeModelEvents();
+		assertFalse(table.isHidden());
+		assertTrue(table.session().isEditable());
+		assertEquals("The change is displayed again.", List.of(), table.session().currentRows());
+
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+		assertHiddenWithoutRows(table);
+		form.executeSave();
+		assertTrue(((Collection<?>) _project.tValueByName(ESTIMATED_CATEGORIES)).isEmpty());
+		form.cleanupTree();
+	}
+
+	/**
+	 * The change of a set of rows kept while its table is hidden is dropped, when the user loses the
+	 * right to write it as well.
+	 */
+	public void testWriteLostAfterRead() {
+		setRoles(_responsible, _responsible);
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(ESTIMATED_CATEGORIES, Set.of(_category));
+			tx.commit();
+		}
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		becomeUser(_responsible);
+		FormControl form = newForm(_project);
+		form.setModelScope(scope);
+		RowSetTableControl table = table(form, ESTIMATED_CATEGORIES);
+		form.attach();
+		assertTrue(form.enterEditMode());
+		table.removeRow(table.session().currentRows().get(0));
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+		assertTrue(form.isDirty());
+
+		setRoles(_outsider, _outsider);
+		scope.synthesizeModelEvents();
+		assertHiddenWithoutRows(table);
+		assertFalse("Nothing is left to save.", form.isDirty());
+		form.executeSave();
+		assertEquals(Set.of(_category), _project.tValueByName(ESTIMATED_CATEGORIES));
+		form.cleanupTree();
+	}
+
+	/**
+	 * The field showing a composition by the table of its parts follows the rights like the table
+	 * does.
+	 */
+	public void testFieldOfComposition() {
+		newPart(_project, MILESTONES, MILESTONE);
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		becomeUser(_responsible);
+		FormControl form = newForm(_project);
+		form.setModelScope(scope);
+		DefaultViewContext context = new DefaultViewContext(_reactContext);
+		context.setFormModel(form);
+		AttributeViewControl field = new AttributeViewControl(context, form, MILESTONES, x -> {
+			throw new AssertionError("The composition is shown by a table.");
+		}, false, null, true, null, false, true);
+		form.attach();
+		field.attach();
+		assertTrue(form.enterEditMode());
+		assertEditable(tableIn(field));
+		assertNotNull(tableIn(field).addRow(row -> row.tUpdateByName(NAME, NEW_ROW)));
+		assertTrue(form.isDirty());
+
+		setRoles(_outsider, _responsible);
+		scope.synthesizeModelEvents();
+		assertEquals(1, rowCount(tableIn(field)));
+		assertNoRowCreation(tableIn(field));
+		assertFalse("Nothing is left to save.", form.isDirty());
+
+		setRoles(_outsider, null);
+		scope.synthesizeModelEvents();
+		assertNull(tableIn(field));
+
+		setRoles(_responsible, null);
+		scope.synthesizeModelEvents();
+		assertEditable(tableIn(field));
+		assertEquals(1, rowCount(tableIn(field)));
+		form.cleanupTree();
+		field.cleanupTree();
+	}
+
+	private static RowSetTableControl tableIn(ReactControl control) {
+		if (control instanceof RowSetTableControl table) {
+			return table;
+		}
+		for (ReactControl child : control.visibleChildren()) {
+			RowSetTableControl result = tableIn(child);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
+	}
+
+	private void setRoles(Person responsible, Person viewer) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(RESPONSIBLE, responsible);
+			_project.tUpdateByName(VIEWER, viewer);
+			tx.commit();
+		}
 	}
 
 	/**

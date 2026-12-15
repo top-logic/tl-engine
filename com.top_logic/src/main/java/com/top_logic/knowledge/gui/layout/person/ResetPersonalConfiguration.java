@@ -72,7 +72,7 @@ public class ResetPersonalConfiguration extends AbstractCommandHandler {
 			throw new IllegalArgumentException("No account given.");
 		}
 
-		try (Transaction tx = account.getKnowledgeBase()
+		try (Transaction tx = account.tKnowledgeBase()
 			.beginTransaction(I18NConstants.RESET_PERSONAL_CONFIG__USER.fill(account.getName()))) {
 			TLContext tlContext = TLContext.getContext();
 			if (tlContext != null && account == tlContext.getPerson()) {

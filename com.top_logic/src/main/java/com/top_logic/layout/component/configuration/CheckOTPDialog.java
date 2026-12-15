@@ -25,6 +25,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
+import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.form.model.FormContext;
@@ -38,12 +39,6 @@ import com.top_logic.layout.toolbar.ToolBar;
 import com.top_logic.layout.toolbar.ToolBarGroup;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.HandlerResult;
-
-import dev.samstevens.totp.code.DefaultCodeGenerator;
-import dev.samstevens.totp.code.DefaultCodeVerifier;
-import dev.samstevens.totp.code.HashingAlgorithm;
-import dev.samstevens.totp.time.SystemTimeProvider;
-import dev.samstevens.totp.time.TimeProvider;
 
 /**
  * A dialog to check a one time password.
@@ -76,6 +71,13 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 
 	private final LoginFailuresModule<?> _loginFailures = LoginFailuresModule.getInstance();
 
+	private LoginDeadline _deadline = LoginDeadline.NONE;
+
+	/**
+	 * Whether the {@link Config#getToolbarCommands() configured toolbar commands} are still to be
+	 * added when the dialog opens.
+	 */
+	private boolean _addToolbarCommands = true;
 
 	/**
 	 * Creates a new {@link CheckOTPDialog}.
@@ -96,7 +98,6 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 		_continuation = continuation;
 		_account = account;
 		_secret = secret;
-		initToolbarCommands();
 	}
 
 	/**
@@ -107,7 +108,49 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 		_continuation = continuation;
 		_account = account;
 		_secret = secret;
-		initToolbarCommands();
+	}
+
+	/**
+	 * Sets the time by which the login this dialog confirms must be completed.
+	 *
+	 * <p>
+	 * A code confirmed after the deadline is refused with its
+	 * {@link LoginDeadline#getExpiredMessage() expired message}, and the dialog closes, so that the
+	 * user starts anew. Without a deadline - when the dialog confirms the set-up of a second factor
+	 * by a user logged in - the dialog does not expire.
+	 * </p>
+	 *
+	 * @return This dialog, for opening it.
+	 */
+	public CheckOTPDialog setDeadline(LoginDeadline deadline) {
+		_deadline = deadline;
+		return this;
+	}
+
+	/**
+	 * Opens the dialog without the {@link Config#getToolbarCommands() configured toolbar commands}.
+	 *
+	 * <p>
+	 * The commands offer other ways to prove the account, e.g. resetting the second factor with a
+	 * code mailed to the account. A dialog that confirms the second factor in addition to such a
+	 * proof - e.g. in the reset of a forgotten password, which the mailed code has already started -
+	 * must not offer them: otherwise the mailbox alone would replace both factors.
+	 * </p>
+	 *
+	 * @return This dialog, for opening it.
+	 */
+	public CheckOTPDialog withoutToolbarCommands() {
+		_addToolbarCommands = false;
+		return this;
+	}
+
+	@Override
+	public HandlerResult open(WindowScope windowScope) {
+		if (_addToolbarCommands) {
+			_addToolbarCommands = false;
+			initToolbarCommands();
+		}
+		return super.open(windowScope);
 	}
 
 	private void initToolbarCommands() {
@@ -140,6 +183,7 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 	@Override
 	public Command getApplyClosure() {
 		return checkContextCommand()
+			.andThen(ctx -> _deadline.check(ctx, getDiscardClosure(), _account))
 			.andThen(this::checkOTP);
 	}
 
@@ -168,14 +212,7 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 	}
 
 	private boolean isValidCode(String code) {
-		MFAConfig mfaConfig = ApplicationConfig.getInstance().getConfig(MFAConfig.class);
-		TimeProvider timeProvider = new SystemTimeProvider();
-		DefaultCodeGenerator codeGenerator = new DefaultCodeGenerator(HashingAlgorithm.SHA1, mfaConfig.getDigits());
-		DefaultCodeVerifier verifier = new DefaultCodeVerifier(codeGenerator, timeProvider);
-		verifier.setTimePeriod(mfaConfig.getPeriod());
-		verifier.setAllowedTimePeriodDiscrepancy(mfaConfig.getAllowedTimePeriodDiscrepancy());
-
-		return verifier.isValidCode(_secret.decrypt(), code);
+		return TotpVerifier.getInstance().verify(_account, _secret, code);
 	}
 
 }

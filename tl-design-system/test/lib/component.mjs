@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ratio } from '../../tools/lib/contrast.mjs';
-import { componentSources, expandRoles } from '../../tools/generate.mjs';
+import { componentSources, expandMarkers } from '../../tools/generate.mjs';
 
 const TOKENS = JSON.parse(readFileSync(new URL('../../src/tokens.json', import.meta.url), 'utf8'));
 
@@ -100,5 +100,5 @@ export function aufgeloest(wert) {
   return w;
 }
 
-/** Eine Komponentendatei, wie sie in dist/components.css landet — mit erzeugten Rollenregeln. */
-export const readGenerated = (dir, file) => expandRoles(readComponent(dir, file), TOKENS);
+/** Eine Komponentendatei, wie sie in dist/components.css landet — mit den erzeugten Regeln ihrer Marker. */
+export const readGenerated = (dir, file) => expandMarkers(readComponent(dir, file), TOKENS);

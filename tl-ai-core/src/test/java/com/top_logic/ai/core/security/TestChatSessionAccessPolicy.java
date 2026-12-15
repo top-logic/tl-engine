@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.security;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -18,12 +20,16 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -34,7 +40,12 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.TaskState;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
+import com.top_logic.ai.core.document.DocumentContent;
+import com.top_logic.ai.core.execution.model.DocumentKind;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
+import com.top_logic.ai.core.execution.model.Turn;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.ai.core.tools.task.TaskStore;
@@ -65,6 +76,17 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	/** Every memory the acting user can see. */
 	private static final String ALL_MEMORIES = "all(`tl.ai.execution:UserMemory`)";
 
+	/** The chats of the acting user, as the chat lists of the shipped chat pages ask for them. */
+	private static final String OWN_CHATS =
+		"currentUser().referers(`tl.ai.execution:AgentSession#owner`)"
+			+ ".filter(s -> $s.get(`tl.ai.execution:AgentSession#kind`) == `tl.ai.execution:SessionKind#CHAT`)"
+			+ ".sort((s -> $s.get(`tl.ai.execution:AgentSession#lastUpdated`)).comparator().desc())";
+
+	/** The memories of the acting user, as the memory list of the shipped chat page asks for them. */
+	private static final String OWN_MEMORIES =
+		"currentUser().referers(`tl.ai.execution:UserMemory#owner`)"
+			+ ".sort((m -> $m.get(`tl.ai.execution:UserMemory#createdAt`)).comparator().desc())";
+
 	/** The runs of a session, as the chat list of the demo asks for them. */
 	private static final String EXECUTIONS_OF =
 		"s -> $s.referers(`tl.ai.execution:AgentExecution#session`)";
@@ -76,10 +98,13 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	private static final String INTERACTIONS_OF =
 		"e -> $e.referers(`tl.ai.execution:InteractionRequest#execution`)";
 
+	/** The turns of a run. */
+	private static final String TURNS_OF = "e -> $e.referers(`tl.ai.execution:Turn#execution`)";
+
 	/** A script function returning the session it was given, as {@code chatStart} returns one. */
 	private static final String RENAME = "s -> aiSessionRename($s, 'renamed')";
 
-	/** The accounts and objects, made once: no test here changes them in a way another one sees. */
+	/** The accounts and objects, made once: no test here leaves them changed for another one. */
 	private static Person owner;
 
 	private static Person stranger;
@@ -94,15 +119,22 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 	private static AgentSession ownerlessSession;
 
+	/** A session of the {@link #owner} that is no chat. */
+	private static AgentSession ownedBackgroundSession;
+
 	private static AgentExecution ownedExecution;
 
 	private static AgentTask ownedTask;
 
 	private static InteractionRequest ownedInteraction;
 
+	private static Turn ownedTurn;
+
 	private static UserMemory ownedMemory;
 
 	private static UserMemory foreignMemory;
+
+	private static GeneratedDocument ownedDocument;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -126,20 +158,33 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		ownedSession = store.createSession(SessionKind.CHAT, owner, "owned");
 		foreignSession = store.createSession(SessionKind.CHAT, stranger, "foreign");
 		ownerlessSession = store.createSession(SessionKind.BACKGROUND, null, "background");
+		ownedBackgroundSession = store.createSession(SessionKind.BACKGROUND, owner, "owned background");
 		store.setSubject(ownedSession, subject);
 		store.setSubject(foreignSession, subject);
 		store.setSubject(ownerlessSession, subject);
 
 		ownedExecution = store.beginExecution(ownedSession, "chat-policy-run", "agent", null, null, null);
 		store.syncTasks(ownedSession,
-			List.of(new TaskState("1", "a step", null, TaskStore.STATUS_PENDING, 1)), null);
+			List.of(
+				new TaskState("1", "a step", null, null, TaskStore.STATUS_PENDING, null, List.of(), 1)), 1, null);
 		ownedInteraction = store.createInteraction(ownedExecution, InteractionType.QUESTION,
 			"chat-policy-question", "A question", "Which one?", null);
+		store.writeTurns(ownedExecution, List.of(PersistedTurn.create().setId("chat-policy-turn").setTurnNumber(1)));
 
 		ownedMemory = store.createMemory(owner, MemoryKind.FACT, "owned memory", null);
 		foreignMemory = store.createMemory(stranger, MemoryKind.FACT, "foreign memory", null);
+		// The store writes on its own thread: this thread sees the session only after catching up.
+		HistoryUtils.updateSessionRevision();
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			BinaryData file = BinaryDataFactory.createBinaryData("Hello".getBytes(StandardCharsets.UTF_8),
+				"text/plain", "notes.txt");
+			ownedDocument = GeneratedDocument.create(ownedSession, "Notes", DocumentKind.scriptClassifier(),
+				new DocumentContent("binary(name: \"notes.txt\", data: \"Hello\")", file));
+			tx.commit();
+		}
 		HistoryUtils.updateSessionRevision();
 		ownedTask = store.tasksOf(ownedSession).get(0);
+		ownedTurn = store.turnsOf(ownedExecution).get(0);
 	}
 
 	/**
@@ -181,15 +226,34 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertEquals(ownedSession, evalAs(owner, RENAME, ownedSession));
 	}
 
-	/** The runs, the plan and the questions of a session are readable with the session. */
+	/** The runs, the plan, the turns and the questions of a session are readable with the session. */
 	public void testPartsFollowTheirSession() {
 		assertEquals(Set.of(ownedExecution), asSet(evalAs(owner, EXECUTIONS_OF, ownedSession)));
 		assertEquals(Set.of(ownedTask), asSet(evalAs(owner, TASKS_OF, ownedSession)));
 		assertEquals(Set.of(ownedInteraction), asSet(evalAs(owner, INTERACTIONS_OF, ownedExecution)));
+		assertEquals(Set.of(ownedTurn), asSet(evalAs(owner, TURNS_OF, ownedExecution)));
 
-		assertEquals(Set.of(), asSet(evalAs(stranger, EXECUTIONS_OF, ownedSession)));
-		assertEquals(Set.of(), asSet(evalAs(stranger, TASKS_OF, ownedSession)));
-		assertEquals(Set.of(), asSet(evalAs(stranger, INTERACTIONS_OF, ownedExecution)));
+		// A stranger may not read the session or the run, so their parts cannot be looked up.
+		assertReadDenied(EXECUTIONS_OF, ownedSession);
+		assertReadDenied(TASKS_OF, ownedSession);
+		assertReadDenied(INTERACTIONS_OF, ownedExecution);
+		assertReadDenied(TURNS_OF, ownedExecution);
+	}
+
+	private void assertReadDenied(String script, Object arg) {
+		try {
+			evalAs(stranger, script, arg);
+			fail("A stranger must not read the parts of a foreign session: " + script);
+		} catch (ReadDenied ex) {
+			// Expected: a denied read aborts the script.
+		}
+	}
+
+	/** An administrator reads the turns of every conversation, to evaluate the ratings. */
+	public void testAdministratorReadsTurns() {
+		assertEquals(Set.of(ownedTurn), asSet(evalAs(administrator, TURNS_OF, ownedExecution)));
+		assertTrue(rights(owner).canRead(ownedTurn));
+		assertFalse(rights(stranger).canRead(ownedTurn));
 	}
 
 	/** A memory is its owner's. */
@@ -197,6 +261,48 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		Set<Object> visible = asSet(evalAs(owner, ALL_MEMORIES));
 		assertTrue(visible.contains(ownedMemory));
 		assertFalse(visible.contains(foreignMemory));
+	}
+
+	/**
+	 * Navigating back from the own account finds the account's own chats, and neither a session of
+	 * its own that is no chat nor the chat of another account.
+	 */
+	public void testAccountFindsOwnChatsThroughReferers() {
+		assertFalse("The rights decide, not the administrator.", owner.isAdmin());
+		assertTrue(asSet(evalAs(owner, ALL_SESSIONS)).contains(ownedBackgroundSession));
+
+		assertEquals(List.of(ownedSession), asList(evalAs(owner, OWN_CHATS)));
+		assertEquals(List.of(foreignSession), asList(evalAs(stranger, OWN_CHATS)));
+	}
+
+	/** Navigating back from the own account finds the account's own memories only. */
+	public void testAccountFindsOwnMemoriesThroughReferers() {
+		assertFalse("The rights decide, not the administrator.", owner.isAdmin());
+
+		assertEquals(List.of(ownedMemory), asList(evalAs(owner, OWN_MEMORIES)));
+		assertEquals(List.of(foreignMemory), asList(evalAs(stranger, OWN_MEMORIES)));
+	}
+
+	/**
+	 * A chat and a memory are found as soon as they are created, and no longer once they are
+	 * deleted.
+	 */
+	public void testReferersFollowCreationAndDeletion() {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		assertEquals(Set.of(ownedSession), asSet(evalAs(owner, OWN_CHATS)));
+		assertEquals(Set.of(ownedMemory), asSet(evalAs(owner, OWN_MEMORIES)));
+
+		AgentSession chat = store.createSession(SessionKind.CHAT, owner, "another chat");
+		UserMemory memory = store.createMemory(owner, MemoryKind.FACT, "another memory", null);
+		HistoryUtils.updateSessionRevision();
+		assertEquals(Set.of(ownedSession, chat), asSet(evalAs(owner, OWN_CHATS)));
+		assertEquals(Set.of(ownedMemory, memory), asSet(evalAs(owner, OWN_MEMORIES)));
+
+		store.deleteSession(chat);
+		store.deleteMemory(memory);
+		HistoryUtils.updateSessionRevision();
+		assertEquals(Set.of(ownedSession), asSet(evalAs(owner, OWN_CHATS)));
+		assertEquals(Set.of(ownedMemory), asSet(evalAs(owner, OWN_MEMORIES)));
 	}
 
 	/**
@@ -215,6 +321,35 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertFalse(rights(stranger).canWrite(ownedMemory));
 	}
 
+	/**
+	 * A document an agent wrote is the conversation owner's alone: the owner reads it and edits its
+	 * source, nobody else reads it or the file stored with it, and the delete function refuses
+	 * anybody else.
+	 */
+	public void testDocumentIsItsOwnersOnly() {
+		assertEquals(owner, ownedDocument.getOwner());
+		assertTrue(rights(owner).canRead(ownedDocument));
+		assertTrue(rights(owner).canWrite(ownedDocument));
+		assertFalse(rights(stranger).canRead(ownedDocument));
+		assertFalse(rights(stranger).canWrite(ownedDocument));
+		assertTrue(rights(administrator).canRead(ownedDocument));
+
+		TLStructuredTypePart file = ownedDocument.tType().getPart(GeneratedDocument.FILE_ATTR);
+		assertNotNull("The file is stored with the document.", ownedDocument.getFile());
+		assertTrue(rights(owner).canRead(ownedDocument, file));
+		assertTrue(rights(owner).canWrite(ownedDocument, file));
+		assertFalse(rights(stranger).canRead(ownedDocument, file));
+		assertFalse(rights(stranger).canWrite(ownedDocument, file));
+
+		try {
+			evalAs(stranger, "d -> aiDocumentDelete($d)", ownedDocument);
+			fail("A stranger must not delete the document.");
+		} catch (RuntimeException ex) {
+			// Expected: the refusal, possibly wrapped by the script evaluation.
+		}
+		assertTrue(ownedDocument.tValid());
+	}
+
 	private static ModelSecurity rights(Person account) {
 		return new ModelAccessRightsSecurity(account);
 	}
@@ -223,6 +358,10 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 	private static Object evalAs(Person account, String script, Object... args) {
 		return TLContextManager.<Object, RuntimeException, RuntimeException> inPersonContext(account,
 			() -> TLScriptExecutor.compile(script).executeWith(Args.some(args)));
+	}
+
+	private static List<Object> asList(Object value) {
+		return new ArrayList<>((Collection<?>) value);
 	}
 
 	private static Set<Object> asSet(Object value) {

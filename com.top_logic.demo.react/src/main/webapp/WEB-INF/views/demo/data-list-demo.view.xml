@@ -24,7 +24,9 @@
 -->
 <view>
 	<channels>
-		<channel name="contact"/>
+		<channel name="contact"
+			type="Contacts:PersonContact"
+		/>
 	</channels>
 
 	<panel>
@@ -119,9 +121,6 @@
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
-						<executability>
-							<null-input-disabled/>
-						</executability>
 						<confirm>
 							<expr><![CDATA[#("Delete {0}?"@en, "{0} löschen?"@de).fill($contact)]]></expr>
 						</confirm>

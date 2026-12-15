@@ -7,6 +7,7 @@ package test.com.top_logic.layout.scripting.recorder.ref;
 
 import static com.top_logic.basic.config.TypedConfiguration.*;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -18,9 +19,11 @@ import junit.framework.Test;
 import junit.framework.TestCase;
 
 import test.com.top_logic.TLTestSetup;
+import test.com.top_logic.basic.AssertNoErrorLogListener;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.wrap.Wrapper;
@@ -28,12 +31,17 @@ import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.ModelNamingScheme;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.scripting.recorder.ref.ReferenceFactory;
+import com.top_logic.layout.scripting.recorder.ref.TransientTLObjectNaming;
 import com.top_logic.layout.scripting.recorder.ref.ValueNamingScheme;
 import com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry;
 import com.top_logic.layout.scripting.recorder.ref.value.object.GlobalVariableNaming.GlobalVariableName;
 import com.top_logic.layout.scripting.recorder.ref.value.object.GlobalVariableRef;
 import com.top_logic.layout.scripting.recorder.ref.value.object.NamedValue;
 import com.top_logic.layout.scripting.runtime.GlobalVariableStore;
+import com.top_logic.layout.scripting.runtime.action.ApplicationAssertion;
+import com.top_logic.layout.tree.model.DefaultMutableTLTreeModel;
+import com.top_logic.layout.tree.model.TLTreeNode;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TransientObject;
 
 /**
@@ -47,11 +55,6 @@ public class TestReferenceFactory extends BasicTestCase {
 
 		@Override
 		public final KnowledgeObject tHandle() {
-			throw new UnsupportedOperationException();
-		}
-
-		@Override
-		public int compareTo(Wrapper o) {
 			throw new UnsupportedOperationException();
 		}
 
@@ -209,6 +212,79 @@ public class TestReferenceFactory extends BasicTestCase {
 
 		value.remove("key");
 		assertNotEquals("Unstable value ref.", value, ModelResolver.locateModel(null, valueRef));
+	}
+
+	/**
+	 * An object that only has a name in certain contexts has no name elsewhere. This is no problem to
+	 * report.
+	 */
+	public void testNoNameInUnsuitableContext() {
+		TLTreeNode<?> node = new DefaultMutableTLTreeModel("root").getRoot();
+		assertTrue(ModelResolver.buildModelNameIfAvailable(list(node), node).hasValue());
+
+		TLObject withoutType = new TransientObject() {
+			// No type.
+		};
+		List<Object> values = list(node, list(node), set(node), list("text", list(node)),
+			Collections.singletonMap("key", node), Collections.singletonMap(node, "value"), withoutType);
+		List<Object> contexts = Arrays.asList(null, new Object(), "context");
+		AssertNoErrorLogListener log = new AssertNoErrorLogListener();
+		try {
+			for (Object value : values) {
+				for (Object context : contexts) {
+					assertEquals(Maybe.none(), ModelResolver.buildModelNameIfAvailable(context, value));
+					assertEquals(Maybe.none(), ReferenceFactory.legacyTryReferenceValue(value, context));
+				}
+			}
+			assertEquals(Maybe.none(), TransientTLObjectNaming.forceBuildName(withoutType));
+			log.assertNoErrorLogged("Missing name reported.");
+		} finally {
+			log.deactivate();
+		}
+	}
+
+	/**
+	 * A {@link ModelNamingScheme} is not applicable, if an object it refers to has no name.
+	 */
+	public void testReferencedObjectWithoutName() {
+		Object value = new Object();
+		Object unnamed = new Object();
+		FakeModelNamingScheme.setNamedModel(value, () -> ModelResolver.buildModelName(unnamed));
+		AssertNoErrorLogListener log = new AssertNoErrorLogListener();
+		try {
+			assertEquals(Maybe.none(), ModelResolver.buildModelNameIfAvailable(value));
+			log.assertNoErrorLogged("Missing name reported.");
+			try {
+				ModelResolver.buildModelName(value);
+				fail("There is no name.");
+			} catch (ApplicationAssertion ex) {
+				assertTrue(ex.getMessage(), ex.getMessage().contains(value.toString()));
+			}
+		} finally {
+			log.deactivate();
+			FakeModelNamingScheme.setNamedModel(null);
+		}
+	}
+
+	/**
+	 * A problem in a {@link ModelNamingScheme} is reported.
+	 */
+	public void testProblemInNamingScheme() {
+		Object value = new Object();
+		RuntimeException problem = new ApplicationAssertion("Expected problem.");
+		FakeModelNamingScheme.setNamedModel(value, () -> {
+			throw problem;
+		});
+		AssertNoErrorLogListener log = new AssertNoErrorLogListener();
+		try {
+			assertEquals(Maybe.none(), ModelResolver.buildModelNameIfAvailable(value));
+			List<LogEntry> entries = log.getAndClearLogEntries();
+			assertFalse(entries.isEmpty());
+			assertSame(problem, entries.get(0).getException().get());
+		} finally {
+			log.deactivate();
+			FakeModelNamingScheme.setNamedModel(null);
+		}
 	}
 
 	/**

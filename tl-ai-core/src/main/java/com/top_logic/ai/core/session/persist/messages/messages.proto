@@ -367,6 +367,13 @@ message ApprovalPartDto {
 	 */
 	string mode;
 
+	/**
+	 * What the call changes, in the language of the user who was asked, named by labels; empty when
+	 * the tool's commit message is the same for every call, and in a transcript written before it was
+	 * recorded.
+	 */
+	string summary;
+
 	/** The user's decision. */
 	string decision;
 
@@ -375,6 +382,9 @@ message ApprovalPartDto {
 
 	/** Timestamp when the approval was resolved. */
 	long resolvedAt;
+
+	/** The way the decision came, for example a chat window; empty when it is not known. */
+	string answeredVia;
 }
 
 /** User interaction part for questions posed to the user. */

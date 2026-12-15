@@ -20,6 +20,22 @@
 						<de>Veranstaltungsmanagement (Demo, tl-ai-demo)</de>
 					</application>
 				</environment>
+
+				<!--
+					What every run about an event is told about it: the free places as a fact, and one
+					rule. Each run whose subject is an event gets both, whichever way it starts: a chat
+					started with "Chat starten" on an event, aiAgentChat or aiAgentChatAsync with an event,
+					and the scheduled task NextEventBriefing. The run detail of the agent activity shows
+					them in the group "Umgebung". See the developer article ai/environment.
+				-->
+				<subject-types>
+					<subject-type type="demo.events:Event">
+						<fact name="Freie Plätze">
+							<value>e -> $e.get(`demo.events:Event#remainingCapacity`)</value>
+						</fact>
+						<instructions>e -> "Nenne bei einer Veranstaltung immer Datum und Raum."</instructions>
+					</subject-type>
+				</subject-types>
 			</instance>
 		</config>
 	</services>

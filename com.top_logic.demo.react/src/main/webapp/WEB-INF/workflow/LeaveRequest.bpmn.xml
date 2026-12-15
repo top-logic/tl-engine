@@ -47,10 +47,8 @@
 				<bpmn:flowNodeRef>EndEvent_Rejected</bpmn:flowNodeRef>
 				<bpmn:extensionElements>
 					<tl:title/>
-					<tl:actorGroups>
-						<group name="user"/>
-					</tl:actorGroups>
-					<tl:actorRule/>
+					<tl:actorGroups/>
+					<tl:actorRule><![CDATA[request -> if($request == null, currentUser(), $request.get(`demo.process:LeaveRequest#requester`))]]></tl:actorRule>
 				</bpmn:extensionElements>
 			</bpmn:lane>
 			<bpmn:lane id="Lane_Approver"
@@ -61,10 +59,8 @@
 				<bpmn:flowNodeRef>EndEvent_Approved</bpmn:flowNodeRef>
 				<bpmn:extensionElements>
 					<tl:title/>
-					<tl:actorGroups>
-						<group name="user"/>
-					</tl:actorGroups>
-					<tl:actorRule/>
+					<tl:actorGroups/>
+					<tl:actorRule><![CDATA[request -> $request.get(`demo.process:LeaveRequest#approver`)]]></tl:actorRule>
 				</bpmn:extensionElements>
 			</bpmn:lane>
 		</bpmn:laneSet>
@@ -76,7 +72,7 @@
 				<tl:icon/>
 				<tl:title/>
 				<tl:descriptionI18N/>
-				<tl:requireReview value="false"/>
+				<tl:requireReview value="true"/>
 			</bpmn:extensionElements>
 		</bpmn:startEvent>
 		<bpmn:manualTask id="Task_Review"
@@ -96,6 +92,9 @@
 				<tl:formDefinition/>
 				<tl:descriptionI18N/>
 				<tl:canEdit value="true"/>
+				<tl:actorRoles>
+					<role name="demo.react.LeaveApprover"/>
+				</tl:actorRoles>
 				<tl:tokenType/>
 			</bpmn:extensionElements>
 		</bpmn:manualTask>
@@ -129,6 +128,9 @@
 				<tl:formDefinition/>
 				<tl:descriptionI18N/>
 				<tl:canEdit value="false"/>
+				<tl:actorRoles>
+					<role name="demo.react.LeaveRequester"/>
+				</tl:actorRoles>
 				<tl:tokenType/>
 				<tl:view>
 					<view>
@@ -150,6 +152,8 @@
 								<field attribute="from"/>
 								<field attribute="to"/>
 								<field attribute="reason"/>
+								<field attribute="requester"/>
+								<field attribute="approver"/>
 							</form>
 							<form
 								input="rejection"

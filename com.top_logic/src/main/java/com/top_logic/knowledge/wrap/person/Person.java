@@ -28,7 +28,6 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.NamedValues;
-import com.top_logic.dsa.DataAccessProxy;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.HistoryManager;
@@ -180,21 +179,6 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
         super(ko);
     }
     
-    /* (non-Javadoc)
-     * @see com.top_logic.knowledge.wrap.Wrapper#getDAP()
-     */
-    @Override
-	public DataAccessProxy getDAP() {
-        return null; //Persons have no DAP
-    }
-    /* (non-Javadoc)
-     * @see com.top_logic.knowledge.wrap.Wrapper#getDSN()
-     */
-    @Override
-	public String getDSN() {
-        return null; //Persons have no DSN
-    }
-
 	/**
 	 * The {@link PersonManager#isAnonymous(Person) anonymous account} cannot be deleted: It
 	 * represents all visitors that are not logged in, and every session of such a visitor is
@@ -557,7 +541,7 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 * restricted rights due to license reasons.
 	 */
 	public Boolean isRestrictedUser() {
-		Boolean restrictedUser = getBoolean(Person.RESTRICTED_USER);
+		Boolean restrictedUser = (Boolean) tValueByName(Person.RESTRICTED_USER);
 		if (restrictedUser == null) {
 			restrictedUser = Boolean.FALSE;
 		}
@@ -572,10 +556,10 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 * @return <code>true</code> iff the value of this property changed.
 	 */
 	public boolean setRestrictedUser(Boolean isRestrictedUser) {
-		Boolean currVal = getBoolean(Person.RESTRICTED_USER);
+		Boolean currVal = (Boolean) tValueByName(Person.RESTRICTED_USER);
 
 		if (!isRestrictedUser.equals(currVal)) {
-			setValue(Person.RESTRICTED_USER, isRestrictedUser);
+			tSetData(Person.RESTRICTED_USER, isRestrictedUser);
 			return true;
 		}
 		return false;

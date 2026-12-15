@@ -128,16 +128,24 @@ import com.top_logic.util.TLCollator;
  * <p>
  * Whether a list of values and a text filter make sense depends on the type of the values, not on
  * how many of them there are: content - a rich text, a script, a text of several lines, a file -
- * is filtered by its text only, and a value shown as a graphic - a color, an icon - by the list of
- * its values only, see {@link Config#getContentTypes() the content types} and
- * {@link Config#getGraphicTypes() the graphic types}.
+ * is filtered by its text and a list holding only "no value", and a value shown as a graphic - a
+ * color, an icon - by the list of its values only, see {@link Config#getContentTypes() the content
+ * types} and {@link Config#getGraphicTypes() the graphic types}.
  * </p>
  *
  * <p>
- * A list of values offers the values occurring in the rows, as long as there are at most
- * {@link Config#getMaxValueOptions()} distinct ones, see
- * {@link OptionsColumnFilter#occurring(Function, BoundCodec, int) the occurring values filter}. A
- * cell holding several values matches if one of them is selected.
+ * A value that is only the recipe of content computed for the object of the row - a macro producing
+ * HTML - offers no filter, no sort, no grouping and no search text at all, see
+ * {@link Config#getComputedContentTypes() the computed content types}.
+ * </p>
+ *
+ * <p>
+ * A list of values offers the values occurring in the rows, see
+ * {@link OptionsColumnFilter#occurring(Function, BoundCodec, int) the occurring values filter}, at
+ * most {@link Config#getMaxValueOptions()} of them at a time, narrowed down by a search text where
+ * the column holds more. Its last option is always "no value", matching the empty cells, whether
+ * or not a cell is currently empty - except for a two-valued boolean column, which has no empty
+ * cells. A cell holding several values matches if one of them is selected.
  * </p>
  *
  * <p>
@@ -206,6 +214,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 
 		/** Property name of {@link #getGraphicTypes()}. */
 		String GRAPHIC_TYPES = "graphic-types";
+
+		/** Property name of {@link #getComputedContentTypes()}. */
+		String COMPUTED_CONTENT_TYPES = "computed-content-types";
 
 		/**
 		 * Provider mappings keyed by model type reference.
@@ -294,17 +305,16 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		int getLabelWidth();
 
 		/**
-		 * The maximum number of distinct values a column may hold for its filter to offer them as a
-		 * list of values to choose from.
+		 * The maximum number of values a list of values to choose from shows at a time.
 		 *
 		 * <p>
-		 * A column holding more distinct values is filtered by its other kinds of filter only (a
-		 * range, a text). A column of classifiers of an enumeration offers all classifiers,
-		 * however many there are.
+		 * The list of values of a column holding more distinct values offers a search field: it
+		 * shows the values containing the search text, at most this many. A column of classifiers
+		 * of an enumeration offers all classifiers, however many there are.
 		 * </p>
 		 */
 		@Name(MAX_VALUE_OPTIONS)
-		@IntDefault(50)
+		@IntDefault(15)
 		@Constraint(Positive.class)
 		int getMaxValueOptions();
 
@@ -314,16 +324,15 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		 *
 		 * <p>
 		 * Two such values are hardly ever equal, and a list of them shows whole documents, so a
-		 * column over them offers no list of values to choose from: it is filtered by the text it
-		 * shows. The same holds without being listed here for a text written on several lines (a
+		 * column over them offers no list of its values to choose from: it is filtered by the text
+		 * it shows, and by a list holding only "no value" to find the empty cells. The same holds without being listed here for a text written on several lines (a
 		 * type or an attribute annotated as multi-line) and for binary data.
 		 * </p>
 		 */
 		@Name(CONTENT_TYPES)
 		@com.top_logic.basic.config.annotation.Format(TLModelPartRef.CommaSeparatedTLModelPartRefs.class)
 		@FormattedDefault("tl.model.wysiwyg:Html, tl.model.i18n:I18NHtml, tl.model.search:Expr, "
-			+ "tl.model.search:Code, tl.model.search:Template, tl.model.search:Report, tl.model.search:Macro, "
-			+ "tl.util:JSON")
+			+ "tl.model.search:Code, tl.model.search:Template, tl.util:JSON")
 		List<TLModelPartRef> getContentTypes();
 
 		/**
@@ -340,6 +349,33 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		@com.top_logic.basic.config.annotation.Format(TLModelPartRef.CommaSeparatedTLModelPartRefs.class)
 		@FormattedDefault("tl.util:Color, tl.core:Icon")
 		List<TLModelPartRef> getGraphicTypes();
+
+		/**
+		 * The types whose values are shown as content computed for the object of the row, e.g. the
+		 * HTML a macro produces for its object.
+		 *
+		 * <p>
+		 * The value itself is no more than the recipe of the content - the source of a script - and
+		 * the content exists only once it is computed for the row. A column over such a type
+		 * therefore offers no filter of its own, is not sortable, does not group the rows, and takes
+		 * no part in the free-text search of its table: a search computes no content, the recipe is
+		 * not what the user reads, and a group would collect the rows sharing a recipe under that
+		 * recipe. A grouping naming such a column, also one stored with the user's settings, has
+		 * no effect.
+		 * </p>
+		 *
+		 * <p>
+		 * What a column configures explicitly is applied all the same: a value filter or a
+		 * scripted filter filters it, and a comparator of its own sorts it. Without one, the
+		 * column stays unfiltered and unsortable; it is never searched nor grouped by. A
+		 * {@link #getProviders() provider configured} for the type builds the column instead,
+		 * deciding all of this itself.
+		 * </p>
+		 */
+		@Name(COMPUTED_CONTENT_TYPES)
+		@com.top_logic.basic.config.annotation.Format(TLModelPartRef.CommaSeparatedTLModelPartRefs.class)
+		@FormattedDefault("tl.model.search:Macro, tl.model.search:Report")
+		List<TLModelPartRef> getComputedContentTypes();
 
 	}
 
@@ -373,6 +409,8 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 
 	private Set<String> _graphicTypes;
 
+	private Set<String> _computedContentTypes;
+
 	/**
 	 * Creates a {@link ColumnProviderService} from configuration.
 	 */
@@ -388,6 +426,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		_providerByQualifiedType = new HashMap<>();
 		_contentTypes = qualifiedNames(getConfig().getContentTypes());
 		_graphicTypes = qualifiedNames(getConfig().getGraphicTypes());
+		_computedContentTypes = qualifiedNames(getConfig().getComputedContentTypes());
 		for (ProviderMapping mapping : getConfig().getProviders().values()) {
 			TLModelPartRef typeRef = mapping.getType();
 			if (typeRef != null) {
@@ -455,7 +494,28 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 			};
 			return new UnreadableAwareColumn<>(mapped.createColumn(name, label, type, readable), value);
 		}
+		if (isComputedContent(type)) {
+			// The content exists only once computed for a row: nothing to filter, sort or search by.
+			return new ComputedContentColumn<>(displayColumn(name, label, type, defaultWidth(type), value).build());
+		}
 		return defaultColumn(name, label, type, value, text);
+	}
+
+	/**
+	 * Whether the cells of a column over the described values show content computed for the
+	 * object of the row, see {@link Config#getComputedContentTypes()}.
+	 *
+	 * <p>
+	 * Such a column offers no filter derived from its type, is not sortable, does not group the
+	 * rows, and takes no part in the free-text search: it is a {@link ComputedContentColumn}.
+	 * </p>
+	 *
+	 * @param type
+	 *        What the column's values are, see {@link ColumnType}.
+	 */
+	public boolean isComputedContent(ColumnType type) {
+		TLType valueType = type.type();
+		return valueType != null && _computedContentTypes.contains(TLModelUtil.qualifiedName(valueType));
 	}
 
 	/**
@@ -513,6 +573,12 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 */
 	public Column<Object, ?> createColumn(String name, ResKey label, ColumnType type, Function<Object, Object> value,
 			ColumnFilter<String> customFilter, Function<Object, String> text) {
+		if (isComputedContent(type)) {
+			// The configured filter applies, but there is no text to sort or search by.
+			return new ComputedContentColumn<>(displayColumn(name, label, type, defaultWidth(type), value)
+				.filter(byText(customFilter, text))
+				.build());
+		}
 		return valueColumn(name, label, type, defaultWidth(type), value)
 			.sort(cellSort(() -> Comparator.comparing(text)))
 			.filter(byText(customFilter, text))
@@ -651,6 +717,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 						string -> string instanceof String && !string.isEmpty() ? List.of(string) : List.of(),
 						BoundCodec.text(Function.identity()), maxValues));
 				}
+				if (labelFilters.noValue()) {
+					filters.add(noValueFilter(string -> string instanceof String shown ? shown : null));
+				}
 				return typedColumn(name, label, type, width, value, String.class,
 					Comparator.<String> naturalOrder(), filters);
 			}
@@ -663,14 +732,18 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 
 	/**
 	 * Which of the filters of a column over values known by their label or text the column offers:
-	 * the list of the values occurring in it, the text filter, or both.
+	 * the list of the values occurring in it, the text filter, or both - or instead of the list of
+	 * its values a list holding only "no value".
 	 *
 	 * @param values
 	 *        Whether the column offers the list of its values.
 	 * @param text
 	 *        Whether the column offers the text filter.
+	 * @param noValue
+	 *        Whether the column offers a list holding only "no value", see
+	 *        {@link ColumnProviderService#noValueFilter(Function)}.
 	 */
-	private record LabelFilters(boolean values, boolean text) {
+	private record LabelFilters(boolean values, boolean text, boolean noValue) {
 		// Pure value type.
 	}
 
@@ -681,7 +754,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * <p>
 	 * A value that is content rather than a choice - a type listed in
 	 * {@link Config#getContentTypes() the content types}, a text written on several lines, binary
-	 * data - is filtered by text only. A value shown as a graphic - a type listed in
+	 * data - is filtered by text, and by a list holding only "no value". A value shown as a graphic - a type listed in
 	 * {@link Config#getGraphicTypes() the graphic types} - is filtered by the list of its values
 	 * only. Every other value offers both.
 	 * </p>
@@ -693,19 +766,19 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 */
 	private LabelFilters labelFilters(ColumnType type) {
 		if (isSecret(type)) {
-			return new LabelFilters(false, false);
+			return new LabelFilters(false, false, false);
 		}
 		TLType valueType = type.type();
 		if (valueType == null) {
-			return new LabelFilters(true, true);
+			return new LabelFilters(true, true, false);
 		}
 		String qualifiedName = TLModelUtil.qualifiedName(valueType);
 		if (_graphicTypes.contains(qualifiedName)) {
-			return new LabelFilters(true, false);
+			return new LabelFilters(true, false, false);
 		}
 		boolean content = _contentTypes.contains(qualifiedName) || isMultiLine(type)
 			|| valueType instanceof TLPrimitive primitive && primitive.getKind() == TLPrimitive.Kind.BINARY;
-		return new LabelFilters(!content, true);
+		return new LabelFilters(!content, true, content);
 	}
 
 	/**
@@ -993,8 +1066,46 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		};
 	}
 
+	/**
+	 * The list of values of a column whose values are content rather than a choice: it offers no
+	 * value of the column, only {@link Option#NO_VALUE "no value"}, matching the empty cells.
+	 *
+	 * <p>
+	 * A cell is empty if it shows no text: besides a cell holding nothing, a document without
+	 * visible text, e.g. a rich text whose markup encloses nothing but white space.
+	 * </p>
+	 *
+	 * @param text
+	 *        The text a cell value is shown as.
+	 */
+	private static <V> OptionsColumnFilter<V> noValueFilter(Function<Object, String> text) {
+		return optionsFilter(List.of(), value -> {
+			String shown = text.apply(value);
+			return shown == null || shown.isBlank();
+		});
+	}
+
 	private static <V> OptionsColumnFilter<V> optionsFilter(List<Option> options) {
+		return optionsFilter(options, value -> false);
+	}
+
+	/**
+	 * The {@link OptionsColumnFilter} over the given fixed options of a built-in column.
+	 *
+	 * @param noValue
+	 *        Whether a cell value that is not {@link OptionsColumnFilter#isNoValue(Object) empty} as
+	 *        such also stands for {@link Option#NO_VALUE no value}.
+	 */
+	private static <V> OptionsColumnFilter<V> optionsFilter(List<Option> options, Predicate<Object> noValue) {
 		return new OptionsColumnFilter<>(options) {
+			@Override
+			public Collection<?> keys(V value) {
+				if (!isUnreadable(value) && noValue.test(value)) {
+					return List.of(Option.NO_VALUE);
+				}
+				return super.keys(value);
+			}
+
 			@Override
 			public Predicate<V> predicate(FilterState state) {
 				return excludingUnreadable(super.predicate(state));
@@ -1216,6 +1327,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		if (offered.text()) {
 			filters.add(new TextColumnFilter<>(text));
 		}
+		if (offered.noValue()) {
+			filters.add(noValueFilter(text));
+		}
 		return valueColumn(name, label, type, width, value)
 			.sort(cellSort(() -> Comparator.comparing(text)))
 			.filters(filters)
@@ -1298,8 +1412,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * <p>
 	 * The two belong together: a form display is a control, which carries no text of its own, so a
 	 * column built from it takes part in a search only through a text derived from the value. Every
-	 * column this service builds goes through here, so that showing a value and finding it never
-	 * come apart.
+	 * column this service builds with a search text goes through here, so that showing a value and
+	 * finding it never come apart; only a column over {@link #isComputedContent(ColumnType)
+	 * computed content} has no search text at all.
 	 * </p>
 	 *
 	 * @param width
@@ -1310,12 +1425,31 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 */
 	private static <V> DefaultColumn.Builder<Object, V> valueColumn(String name, ResKey label, ColumnType type,
 			int width, Function<Object, V> value) {
+		return displayColumn(name, label, type, width, value)
+			.rowSearchText(cellText(type));
+	}
+
+	/**
+	 * A column over a value whose cell shows the {@link #displayContent(ColumnType, Object, Object)
+	 * form display} of the value's type for the object owning the value, with no text derived for
+	 * the search.
+	 *
+	 * <p>
+	 * The base of every column this service builds: a column the search examines adds its text,
+	 * see {@link #valueColumn(String, ResKey, ColumnType, int, Function)}, a column over
+	 * {@link #isComputedContent(ColumnType) computed content} takes no part in the search. An export
+	 * writes the values of a cell holding several in the order the cell displays them in.
+	 * </p>
+	 */
+	private static <V> DefaultColumn.Builder<Object, V> displayColumn(String name, ResKey label, ColumnType type,
+			int width, Function<Object, V> value) {
+		CellValueOrder order = new CellValueOrder(type, null);
 		return DefaultColumn.<Object, V> builder(name, value)
 			.label(label)
 			.width(width)
+			.exportValue(order::arranged)
 			.renderer(cellValue -> displayContent(type, cellValue))
-			.rowRenderer((row, cellValue) -> displayContent(type, type.ownerOf(row), cellValue))
-			.rowSearchText(cellText(type));
+			.rowRenderer((row, cellValue) -> displayContent(type, type.ownerOf(row), cellValue));
 	}
 
 	/**
@@ -1335,8 +1469,8 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 *
 	 * <p>
 	 * A cell holding several values writes each of them as {@link #elementText(ColumnType) one
-	 * value} is written and joins them with {@value #VALUE_SEPARATOR}, exactly as the value list
-	 * displaying them does. A {@code null} row has no object owning the values.
+	 * value} is written and joins them with {@value #VALUE_SEPARATOR}, in the order the cell displays
+	 * them in, see {@link CellValueOrder}. A {@code null} row has no object owning the values.
 	 * </p>
 	 */
 	static BiFunction<Object, Object, String> cellText(ColumnType type) {
@@ -1344,13 +1478,14 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		if (!type.multiple()) {
 			return (row, value) -> elementText.apply(type.ownerOf(row), value);
 		}
+		CellValueOrder order = new CellValueOrder(type, null);
 		return (row, value) -> {
 			Object owner = type.ownerOf(row);
 			if (!(value instanceof Collection<?>)) {
 				return elementText.apply(owner, value);
 			}
 			return new CollectionLabelProvider(element -> elementText.apply(owner, element), VALUE_SEPARATOR)
-				.getLabel(value);
+				.getLabel(order.arranged(value));
 		};
 	}
 
@@ -1574,12 +1709,36 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	}
 
 	/**
+	 * The given cell value, with the placeholder text {@link #label(Object)} writes in place of each
+	 * value the user may not see: the value itself, or the elements of a collection of values.
+	 *
+	 * <p>
+	 * For a consumer that labels the values itself, an export for instance. Every other value is
+	 * kept, so a collection without such elements is returned as it is.
+	 * </p>
+	 */
+	static Object maskedValue(Object value) {
+		if (isPlaceholder(value)) {
+			return MaskedValues.placeholder();
+		}
+		if (value instanceof Collection<?> collection
+			&& collection.stream().anyMatch(ColumnProviderService::isPlaceholder)) {
+			List<Object> result = new ArrayList<>(collection.size());
+			for (Object element : collection) {
+				result.add(maskedValue(element));
+			}
+			return result;
+		}
+		return value;
+	}
+
+	/**
 	 * Whether the given value is shown by the placeholder
 	 * {@link com.top_logic.model.security.I18NConstants#MASKED_VALUE}: a value the user may not read
 	 * ({@link #UNREADABLE}) or an object the user may not discover
 	 * ({@link ReactDropdownSelectControl#isMasked(Object) masked}).
 	 */
-	private static boolean isPlaceholder(Object value) {
+	public static boolean isPlaceholder(Object value) {
 		return isUnreadable(value) || ReactDropdownSelectControl.isMasked(value);
 	}
 

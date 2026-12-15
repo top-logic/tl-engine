@@ -16,8 +16,6 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.ModelSpec;
 import com.top_logic.layout.channel.linking.impl.ChannelLinking;
 import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.boundsec.CommandHandler;
 
 /**
@@ -31,7 +29,7 @@ public class DynamicStartEvent extends AbstractConfiguredInstance<DynamicStartEv
 
 	private final ChannelLinking _context;
 
-	private final QueryExecutor _function;
+	private final Config.StartEventComputation _function;
 
 	/**
 	 * 
@@ -46,7 +44,7 @@ public class DynamicStartEvent extends AbstractConfiguredInstance<DynamicStartEv
 		super(context, config);
 
 		_context = context.getInstance(config.getContext());
-		_function = QueryExecutor.compile(config.getFunction());
+		_function = context.getInstance(config.getFunction());
 	}
 
 	/**
@@ -86,28 +84,36 @@ public class DynamicStartEvent extends AbstractConfiguredInstance<DynamicStartEv
 		ModelSpec getContext();
 
 		/**
-		 * 
-		 * The {@link Expr} used to calculate the {@link StartEvent}.
-		 * 
-		 * <p>
-		 * The {@link Expr} uses the context as the only argument.
-		 * </p>
-		 *
-		 *
-		 * <p>
-		 * A {@link StartEvent} is expected as the return.
-		 * </p>
+		 * The computation of the {@link StartEvent} of the started process.
 		 */
 		@Name(FUNCTION)
-		Expr getFunction();
+		PolymorphicConfiguration<? extends StartEventComputation> getFunction();
+
+		/**
+		 * Computation of the {@link StartEvent} of a process started by a {@link DynamicStartEvent}.
+		 */
+		interface StartEventComputation {
+
+			/**
+			 * The {@link StartEvent} of the process to start.
+			 *
+			 * @param context
+			 *        The context object, the value of the configured {@link Config#getContext()
+			 *        context}.
+			 * @return The {@link StartEvent} to start the process with.
+			 */
+			StartEvent getStartEvent(Object context);
+
+		}
 	}
 
 	/**
-	 * Returns the {@link StartEvent} calculated by the given {@link Expr}.
+	 * Returns the {@link StartEvent} computed by the configured {@link Config#getFunction()
+	 * function}.
 	 */
 	@Override
 	public StartEvent getStartEvent(LayoutComponent component) {
-		return (StartEvent) _function.execute(ChannelLinking.eval(component, _context));
+		return _function.getStartEvent(ChannelLinking.eval(component, _context));
 	}
 
 }

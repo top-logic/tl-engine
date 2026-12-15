@@ -9,15 +9,17 @@ import java.util.Hashtable;
 
 import javax.naming.Context;
 
-import com.top_logic.base.security.util.CryptSupport;
-import com.top_logic.base.security.util.CryptSupportSecretSourceFormat;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.NotEmpty;
 import com.top_logic.basic.credential.SecretSource;
+import com.top_logic.basic.credential.SecretSourceFormat;
 
 /**
  * Configuration object for instantiating {@link LDAPAccessService}.
@@ -50,11 +52,8 @@ public class ServiceProviderInfo extends Hashtable {
 		 * The password of the master account used to access the directory.
 		 * 
 		 * <p>
-		 * Recommended is a reference to the password by its secret name, so that the password is
-		 * not part of the configuration, e.g. <code>&lt;master-credential
-		 * name="ldap_credential"/&gt;</code>, which the default secret store reads from the
-		 * environment variable of that name holding the plain password. An attribute value is the
-		 * password encoded by {@link CryptSupport}, or the password in plain text.
+		 * The password is referenced by the name of its secret in the secret store of the
+		 * installation, e.g. <code>&lt;master-credential name="ldap_credential"/&gt;</code>.
 		 * </p>
 		 * 
 		 * <p>
@@ -62,7 +61,7 @@ public class ServiceProviderInfo extends Hashtable {
 		 * </p>
 		 */
 		@Name(MASTER_CREDENTIAL)
-		@Format(CryptSupportSecretSourceFormat.class)
+		@Format(SecretSourceFormat.class)
 		PolymorphicConfiguration<? extends SecretSource> getMasterCredential();
 
 		/**
@@ -70,7 +69,15 @@ public class ServiceProviderInfo extends Hashtable {
 		 */
 		void setMasterCredential(PolymorphicConfiguration<? extends SecretSource> value);
 
+		/**
+		 * @see #getMasterPrincipal()
+		 */
+		String MASTER_PRINCIPAL = "master-principal";
+
 		/** Login name (distinguished name) of the master account used to access the directory. */
+		@Name(MASTER_PRINCIPAL)
+		@Mandatory
+		@Constraint(NotEmpty.class)
 		String getMasterPrincipal();
 
 		/**
@@ -83,10 +90,26 @@ public class ServiceProviderInfo extends Hashtable {
 		 */
 		String getReferral();
 
+		/**
+		 * @see #getProviderUrl()
+		 */
+		String PROVIDER_URL = "provider-url";
+
 		/** URL of the LDAP server, e.g. <code>ldap://myhost.de:389</code>. */
+		@Name(PROVIDER_URL)
+		@Mandatory
+		@Constraint(NotEmpty.class)
 		String getProviderUrl();
 
+		/**
+		 * @see #getBaseDn()
+		 */
+		String BASE_DN = "base-dn";
+
 		/** Distinguished name of the root node of the directory, where searches start. */
+		@Name(BASE_DN)
+		@Mandatory
+		@Constraint(NotEmpty.class)
 		String getBaseDn();
 		
 		/**

@@ -274,8 +274,11 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 				sectionInfo.put(AccordionState.Section.ICON__PROP, section.getIcon());
 			}
 			sectionInfo.put(AccordionState.Section.EXPANDED__PROP, _expanded.contains(id));
+			sectionList.add(sectionInfo);
 			if (section.isHidden()) {
+				// A section left out shows neither header actions nor content, so neither is sent.
 				sectionInfo.put(AccordionState.Section.HIDDEN__PROP, Boolean.TRUE);
+				continue;
 			}
 			if (section.getActions() != null) {
 				sectionInfo.put(AccordionState.Section.ACTIONS__PROP, section.getActions());
@@ -284,7 +287,6 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 			if (content != null) {
 				sectionInfo.put(AccordionState.Section.CONTENT__PROP, content);
 			}
-			sectionList.add(sectionInfo);
 		}
 		putState(AccordionState.SECTIONS__PROP, sectionList);
 	}
@@ -294,7 +296,8 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 	 * again.
 	 *
 	 * <p>
-	 * The section keeps its content and its expansion.
+	 * The section keeps its content and its expansion; neither its header actions nor its content
+	 * are sent to the client while it is left out.
 	 * </p>
 	 *
 	 * @param sectionId

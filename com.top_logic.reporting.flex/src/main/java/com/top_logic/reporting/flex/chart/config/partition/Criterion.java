@@ -214,11 +214,11 @@ public interface Criterion {
 		 *        a key used in a {@link Partition}
 		 * @return a date corrsponding to the given key
 		 */
-		public Date getDate(Comparable<?> obj) {
+		public Date getDate(Object obj) {
 			return internalGetDate(unwrap(obj));
 		}
 
-		private Comparable<?> unwrap(Comparable<?> obj) {
+		private Object unwrap(Object obj) {
 			if (obj instanceof UniqueName) {
 				return unwrap(((UniqueName) obj).getKey());
 			}
@@ -228,7 +228,7 @@ public interface Criterion {
 		/**
 		 * Hook for subclasses if the key is not directly a {@link Date}.
 		 */
-		protected Date internalGetDate(Comparable<?> obj) {
+		protected Date internalGetDate(Object obj) {
 			return (Date) obj;
 		}
 
@@ -241,7 +241,7 @@ public interface Criterion {
 		 *        the target time-period-class
 		 * @return an instance of {@link RegularTimePeriod} for the date described by the given obj.
 		 */
-		public RegularTimePeriod getPeriod(Comparable<?> obj, Class<? extends TimePeriod> period) {
+		public RegularTimePeriod getPeriod(Object obj, Class<? extends TimePeriod> period) {
 			Date date = getDate(obj);
 			TLSubSessionContext subSession = DefaultDisplayContext.getDisplayContext().getSubSessionContext();
 			TimeZone timeZone = subSession.getCurrentTimeZone();
@@ -291,13 +291,13 @@ public interface Criterion {
 		}
 
 		@Override
-		protected Date internalGetDate(Comparable<?> obj) {
+		protected Date internalGetDate(Object obj) {
 			RegularTimePeriod period = (RegularTimePeriod) obj;
 			return period.getStart();
 		}
 
 		@Override
-		public RegularTimePeriod getPeriod(Comparable<?> obj, Class<? extends TimePeriod> period) {
+		public RegularTimePeriod getPeriod(Object obj, Class<? extends TimePeriod> period) {
 			if (!_translate) {
 				return (RegularTimePeriod) obj;
 			}
@@ -330,7 +330,7 @@ public interface Criterion {
 		public static RevisionCriterion REVISION_INSTANCE = new RevisionCriterion();
 
 		@Override
-		protected Date internalGetDate(Comparable<?> obj) {
+		protected Date internalGetDate(Object obj) {
 			Revision rev = (Revision) obj;
 			return rev.isCurrent() ? new Date() : new Date(rev.getDate());
 		}
@@ -348,7 +348,7 @@ public interface Criterion {
 		public static TagCriterion TAG_INSTANCE = new TagCriterion();
 
 		@Override
-		protected Date internalGetDate(Comparable<?> obj) {
+		protected Date internalGetDate(Object obj) {
 			return ((Tag) obj).getDate();
 		}
 	}
@@ -365,7 +365,7 @@ public interface Criterion {
 		public static DateAwareCriterion DATE_AWARE_INSTANCE = new DateAwareCriterion();
 
 		@Override
-		protected Date internalGetDate(Comparable<?> obj) {
+		protected Date internalGetDate(Object obj) {
 			return ((DateAware) obj).getDate();
 		}
 	}

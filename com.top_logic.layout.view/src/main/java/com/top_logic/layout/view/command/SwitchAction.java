@@ -5,13 +5,14 @@
  */
 package com.top_logic.layout.view.command;
 
+import com.top_logic.layout.view.channel.InputsOf;
+import com.top_logic.layout.view.channel.Supplies;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
@@ -27,7 +28,6 @@ import com.top_logic.basic.config.constraint.impl.MandatoryIfUnset;
 import com.top_logic.basic.config.constraint.impl.OnlySetIfUnset;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
-import com.top_logic.layout.form.values.edit.ValueModel;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonTone;
@@ -35,9 +35,6 @@ import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.NamedInputs;
 import com.top_logic.model.search.expr.IsEqual;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
-import com.top_logic.model.search.ui.ScriptContextVariablesProvider;
 
 /**
  * {@link ViewAction} that chooses one of several chains of actions by a value computed from the
@@ -142,8 +139,7 @@ public class SwitchAction extends ArgumentsViewAction {
 		 * </p>
 		 */
 		@Name(VALUE)
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getValue();
+		PolymorphicConfiguration<? extends ActionFunction> getValue();
 
 		/**
 		 * The name of the variable holding the switch value in the scripts of the cases.
@@ -174,15 +170,6 @@ public class SwitchAction extends ArgumentsViewAction {
 		@Options(fun = AllInAppImplementations.class)
 		@TreeProperty
 		List<PolymorphicConfiguration<? extends ViewAction>> getDefault();
-
-		/**
-		 * The name of the switch value in the scripts of the cases: the {@link #getAs() given
-		 * name}, or {@link #DEFAULT_AS} without one.
-		 */
-		static String switchValueName(Config config) {
-			String as = config.getAs();
-			return as == null || as.isBlank() ? DEFAULT_AS : as.trim();
-		}
 	}
 
 	/**
@@ -221,8 +208,9 @@ public class SwitchAction extends ArgumentsViewAction {
 		@Name(MATCH)
 		@Constraint(value = OnlySetIfUnset.class, args = @Ref(TEST))
 		@Constraint(value = MandatoryIfUnset.class, args = @Ref(TEST))
-		@ScriptContextVariables(CaseVariables.class)
-		Expr getMatch();
+		@Supplies(value = Config.DEFAULT_AS, renamedBy = Config.AS)
+		@InputsOf(Config.class)
+		PolymorphicConfiguration<? extends ActionValueFunction> getMatch();
 
 		/**
 		 * TL-Script condition; this case matches when it holds.
@@ -237,8 +225,9 @@ public class SwitchAction extends ArgumentsViewAction {
 		 */
 		@Name(TEST)
 		@Constraint(value = OnlySetIfUnset.class, args = @Ref(MATCH))
-		@ScriptContextVariables(CaseVariables.class)
-		Expr getTest();
+		@Supplies(value = Config.DEFAULT_AS, renamedBy = Config.AS)
+		@InputsOf(Config.class)
+		PolymorphicConfiguration<? extends ActionValueFunction> getTest();
 
 		/**
 		 * The actions to run when this case matches; without actions, nothing happens.
@@ -250,22 +239,6 @@ public class SwitchAction extends ArgumentsViewAction {
 		@Options(fun = AllInAppImplementations.class)
 		@TreeProperty
 		List<PolymorphicConfiguration<? extends ViewAction>> getActions();
-	}
-
-	/**
-	 * {@link ScriptContextVariablesProvider} for the scripts of a {@link CaseConfig}: the variables
-	 * of the enclosing switch, followed by the switch value.
-	 */
-	public static class CaseVariables implements ScriptContextVariablesProvider {
-
-		@Override
-		public List<String> getVariables(ValueModel valueModel) {
-			ConfigurationItem caseConfig = valueModel.getModel();
-			if (caseConfig instanceof ConfigPart part && part.container() instanceof Config switchConfig) {
-				return ActionScriptVariables.variables(switchConfig, List.of(Config.switchValueName(switchConfig)));
-			}
-			return List.of();
-		}
 	}
 
 	private final ActionScript _value;
@@ -300,26 +273,24 @@ public class SwitchAction extends ArgumentsViewAction {
 	}
 
 	private static ActionScript switchValue(InstantiationContext context, Config config) {
-		Expr value = config.getValue();
+		ActionFunction value = context.getInstance(config.getValue());
 		if (value == null) {
 			return (context1, arguments, additional) -> arguments.value();
 		}
-		return ActionScript.compile(value, ActionScope.of(context), config.getInputs());
+		return ActionScript.of(value, config.getInputs());
 	}
 
 	private static List<SwitchCase> cases(InstantiationContext context, Config config) {
-		ActionScope scope = ActionScope.of(context);
 		List<InputRef> inputs = config.getInputs();
-		String switchValue = Config.switchValueName(config);
 		List<SwitchCase> result = new ArrayList<>();
 		for (CaseConfig caseConfig : config.getCases()) {
-			Expr match = caseConfig.getMatch();
+			ActionValueFunction match = context.getInstance(caseConfig.getMatch());
 			List<ViewAction> actions = ViewActions.instantiate(context, caseConfig.getActions());
 			if (match != null) {
-				result.add(SwitchCase.matching(ActionScript.compile(match, scope, inputs, switchValue), actions));
+				result.add(SwitchCase.matching(ActionScript.withValue(match, inputs), actions));
 			} else {
-				result.add(SwitchCase.testing(ActionScript.compile(caseConfig.getTest(), scope, inputs, switchValue),
-					actions));
+				result.add(SwitchCase.testing(
+					ActionScript.withValue(context.getInstance(caseConfig.getTest()), inputs), actions));
 			}
 		}
 		return result;

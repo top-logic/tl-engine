@@ -30,8 +30,27 @@ const I18N_KEYS = {
  * </ul>
  *
  * <p>The separator is the one of MUI. Like TLBreadcrumb, the trail shows every item: MUI's
- * collapsing of a long trail is switched off.</p>
+ * collapsing of a long trail is switched off. Like TLBreadcrumb, the trail does not wrap and never
+ * gets wider than its container: the items shrink, each on one line with an ellipsis.</p>
  */
+/** Keeps the trail on one line within its container, the items shrinking with an ellipsis. */
+const ONE_LINE_TRAIL = {
+  minWidth: 0,
+  maxWidth: '100%',
+  '& .MuiBreadcrumbs-ol': { flexWrap: 'nowrap', minWidth: 0 },
+  '& .MuiBreadcrumbs-li': { minWidth: 0 },
+  '& .MuiBreadcrumbs-separator': { flex: 'none' },
+} as const;
+
+/** One item of the trail on one line, cut off with an ellipsis where its room is too narrow. */
+const ONE_LINE_ITEM = {
+  display: 'block',
+  maxWidth: '100%',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+} as const;
+
 const MuiBreadcrumbAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<BreadcrumbStateJson>>();
   const sendCommand = useTLCommand();
@@ -48,16 +67,16 @@ const MuiBreadcrumbAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const items = state.items ?? [];
 
   return (
-    <Breadcrumbs id={controlId} className={rootClassName(state)} maxItems={Math.max(items.length, 1)} aria-label={i18n['js.breadcrumb.label']}>
+    <Breadcrumbs id={controlId} className={rootClassName(state)} maxItems={Math.max(items.length, 1)} sx={ONE_LINE_TRAIL} aria-label={i18n['js.breadcrumb.label']}>
       {items.map((item, index) => (index === items.length - 1
         ? (
-          <Typography key={item.id} variant="body2" color="textPrimary" aria-current="page">
+          <Typography key={item.id} variant="body2" color="textPrimary" aria-current="page" noWrap>
             {item.label}
           </Typography>
         )
         : (
           <Link key={item.id} component="button" type="button" variant="body2" underline="hover"
-            color="inherit" onClick={() => navigate(item.id)}>
+            color="inherit" sx={ONE_LINE_ITEM} onClick={() => navigate(item.id)}>
             {item.label}
           </Link>
         )))}

@@ -55,8 +55,12 @@
 -->
 <view>
 	<channels>
-		<channel name="selectedProduct"/>
-		<channel name="selectedNode"/>
+		<channel name="selectedProduct"
+			type="test.flowchart:Product"
+		/>
+		<channel name="selectedNode"
+			type="test.flowchart:FlowNode"
+		/>
 		<derived-channel name="detailNode"
 			expr="$selectedNode.size() == 1 ? $selectedNode.singleElement() : null"
 			inputs="selectedNode"
@@ -122,9 +126,6 @@
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
-						<executability>
-							<null-input-disabled/>
-						</executability>
 						<delete-object/>
 						<write-channel name="selectedProduct"
 							clear="true"
@@ -334,9 +335,6 @@ if($steps.containsElement($step),
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<delete-object/>
 							<write-channel name="selectedNode"
 								clear="true"
@@ -434,9 +432,6 @@ if($steps.containsElement($step),
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
-						<executability>
-							<null-input-disabled/>
-						</executability>
 						<delete-object/>
 						<write-channel name="selectedNode"
 							clear="true"

@@ -187,6 +187,20 @@ public class ParamBindingParticipant implements RoutingParticipant {
 	 * {@inheritDoc}
 	 *
 	 * <p>
+	 * The state without a route is the empty channel: the binding contributes a segment exactly while
+	 * the channel holds a value, so a URL without the segment - the address the user goes back to
+	 * from the value - describes the channel without one.
+	 * </p>
+	 */
+	@Override
+	public void resetRoute() {
+		_channel.set(null);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
 	 * The segment is the value the channel holds, not the one the URL delivered: a segment the
 	 * binding resolved to nothing - a deleted object, a mistyped link - has no value to describe and
 	 * must not stay in the address bar beside a view that does not display it.

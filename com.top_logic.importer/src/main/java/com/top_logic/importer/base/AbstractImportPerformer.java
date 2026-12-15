@@ -21,6 +21,7 @@ import com.top_logic.basic.config.annotation.defaults.InstanceDefault;
 import com.top_logic.basic.tools.NameBuilder;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.gui.AbstractCreateAttributedCommandHandler;
+import com.top_logic.element.meta.kbbased.PersistentObjectImpl;
 import com.top_logic.importer.ImportUtils;
 import com.top_logic.importer.base.ImportPerformerFinalizer.SimpleImportPerformerFinalizer;
 import com.top_logic.importer.base.ObjectProvider.SimpleObjectProvider;
@@ -337,9 +338,9 @@ public abstract class AbstractImportPerformer<C extends AbstractImportPerformer.
 	 * @return <code>true</code> when value has been changed due to this call.
 	 */
 	public static boolean setValue(Wrapper anObject, String aKey, Object aValue) {
-		Object theOldValue = anObject.getValue(aKey);
+		Object theOldValue = anObject.tValueByName(aKey);
 
-		anObject.setValue(aKey, aValue);
+		PersistentObjectImpl.setValue(anObject, aKey, aValue);
 
 		if ((theOldValue instanceof Collection) && (aValue instanceof Collection)) {
 			return !CollectionUtil.containsSame((Collection<?>) theOldValue, (Collection<?>) aValue);

@@ -8,7 +8,9 @@ package com.top_logic.ai.index;
 import java.io.IOException;
 import java.nio.file.Path;
 
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -48,6 +50,8 @@ public final class AiIndex {
 	/**
 	 * Creates an index; {@link #start()} opens it.
 	 *
+	 * @param context
+	 *        The context instantiating the functions of the configuration.
 	 * @param config
 	 *        What it holds.
 	 * @param embedder
@@ -59,15 +63,18 @@ public final class AiIndex {
 	 * @param kb
 	 *        The knowledge base it follows.
 	 */
-	public AiIndex(AiIndexConfig config, Embedder embedder, Path root, KnowledgeBase kb) {
+	public AiIndex(InstantiationContext context, AiIndexConfig config, Embedder embedder, Path root,
+			KnowledgeBase kb) {
 		_config = config;
 		_embedder = embedder;
-		_types = new IndexedTypes(config.getTypes());
+		_types = new IndexedTypes(context, config.getTypes());
 		_sync = new IndexSync(new IndexSync.Settings(kb, root, _types, ChunkingConfig.chunker(config.getChunking()),
 			config.getChunking().getMaxTextChars(), embedder, config.getEmbedder() != null && embedder == null,
 			fingerprint(config, embedder), config.getBatchSize(), config.getRevisionSlice(),
 			config.getBuildStepMillis()));
-		_search = new IndexSearch(_sync, _types, embedder, new ReadableScopes(config.getReadableScopes()), kb,
+		ReadableScopes readableScopes =
+			new ReadableScopes(TypedConfigUtil.createInstance(context, config.getReadableScopes()));
+		_search = new IndexSearch(_sync, _types, embedder, readableScopes, kb,
 			config.getMaxCandidates(), config.getMinSimilarity());
 	}
 

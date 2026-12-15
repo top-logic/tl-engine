@@ -15,7 +15,8 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.knowledge.monitor.UserMonitor;
 import com.top_logic.knowledge.monitor.UserSession;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.util.sched.MemoryObserverThread;
@@ -30,11 +31,12 @@ import com.top_logic.util.sched.MemoryObserverThread.MemoryUsageEntry;
  * @implNote Every public static method here is a TL-Script function named by the
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
  *           {@link #memoryUsage()} is called <code>monitorMemoryUsage</code>. The functions
- *           describe the internals of the running application, which only an administrator may
- *           inspect from a script entered interactively.
+ *           describe the internals of the running application, which requires the operation
+ *           {@link FunctionOperations#ADMINISTRATION} in a script evaluated with the access rights
+ *           of the current user.
  */
 @ScriptPrefix(MonitorFunctions.PREFIX)
-@AdminOnly
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class MonitorFunctions extends TLScriptFunctions {
 
 	/** Prefix all function names of this class start with. */

@@ -63,6 +63,15 @@ describe('TLBreadcrumb as MUI Breadcrumbs', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it('keeps the current item on one line, cut off with an ellipsis as a whole', async () => {
+    mountTrail({});
+
+    const current = await screen.findByText('Meilenstein 1');
+    expect(current.classList).toContain('MuiTypography-noWrap');
+    expect(getComputedStyle(current).whiteSpace).toBe('nowrap');
+    expect(getComputedStyle(current).textOverflow).toBe('ellipsis');
+  });
+
   it('renders nothing while hidden', () => {
     mountTrail({ hidden: true });
 

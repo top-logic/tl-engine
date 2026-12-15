@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Creates the model module tl.ai.mcp with the sign-ins of persons at MCP servers that run in the
+	context of the person (Ticket #30681), and the transient type TokenEntry of the dialog that signs
+	a person in with a token. The tables McpSignIn and McpSignInSecret are new and created
+	automatically at startup. A database whose model already has these elements through the
+	automatic model upgrade keeps them: the processors skip what already exists.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30681_create_mcp_sign_in"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30740_internationalize_role_description"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30039_delete_password_reset_input"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_30513_full_text_annotations"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<create-module name="tl.ai.mcp"/>
+		<create-datatype name="tl.ai.mcp:McpSignInMethod"
+			db_type="string"
+			kind="Custom"
+		>
+			<annotations>
+				<config-type value="ENUM"/>
+			</annotations>
+			<enum-storage enum="com.top_logic.ai.core.mcp.McpSignInMethod"/>
+		</create-datatype>
+		<create-class name="tl.ai.mcp:McpSignIn"
+			abstract="false"
+			final="false"
+			without-primary-generalization="true"
+		>
+			<annotations>
+				<implementation-binding class-name="com.top_logic.ai.core.mcp.McpSignInConnectionImpl"/>
+				<table name="McpSignIn"/>
+				<main-properties properties="person,server,method,createdAt"/>
+			</annotations>
+		</create-class>
+		<add-class-generalizations name="tl.ai.mcp:McpSignIn">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+				<generalization type="tl.accounts:Connection"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-reference name="tl.ai.mcp:McpSignIn#person"
+			deletion-policy="delete-referer"
+			mandatory="true"
+			type="tl.accounts:Person"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<foreign-key-storage
+						storage-attribute="person"
+						storage-type="McpSignIn"
+					/>
+				</storage-algorithm>
+			</annotations>
+		</create-reference>
+		<create-property name="tl.ai.mcp:McpSignIn#server"
+			mandatory="true"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.mcp:McpSignIn#method"
+			mandatory="true"
+			type="tl.ai.mcp:McpSignInMethod"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.mcp:McpSignIn#createdAt"
+			mandatory="true"
+			type="tl.core:DateTime"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.mcp:McpSignIn#connectionName"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#connectionName()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.ai.mcp:McpSignIn#connectionName"
+			definition="tl.accounts:Connection#connectionName"
+		/>
+		<create-reference name="tl.ai.mcp:McpSignIn#connectionOwner"
+			type="tl.accounts:Person"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#getPerson()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-reference>
+		<mark-override name="tl.ai.mcp:McpSignIn#connectionOwner"
+			definition="tl.accounts:Connection#connectionOwner"
+		/>
+		<create-property name="tl.ai.mcp:McpSignIn#connectionCreated"
+			type="tl.core:DateTime"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#getCreatedAt()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.ai.mcp:McpSignIn#connectionCreated"
+			definition="tl.accounts:Connection#connectionCreated"
+		/>
+		<create-property name="tl.ai.mcp:McpSignIn#connectionKind"
+			type="tl.model.i18n:I18NString"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#connectionKind()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.ai.mcp:McpSignIn#connectionKind"
+			definition="tl.accounts:Connection#connectionKind"
+		/>
+		<create-property name="tl.ai.mcp:McpSignIn#connectionPermissions"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<query expr="s -> null"/>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.ai.mcp:McpSignIn#connectionPermissions"
+			definition="tl.accounts:Connection#connectionPermissions"
+		/>
+		<reorder-part name="tl.ai.mcp:McpSignIn#person"/>
+		<reorder-part name="tl.ai.mcp:McpSignIn#server"/>
+		<reorder-part name="tl.ai.mcp:McpSignIn#method"/>
+		<reorder-part name="tl.ai.mcp:McpSignIn#createdAt"/>
+		<reorder-part name="tl.ai.mcp:McpSignIn#connectionName"/>
+		<reorder-part name="tl.ai.mcp:McpSignIn#connectionOwner"/>
+		<reorder-part name="tl.ai.mcp:McpSignIn#connectionCreated"/>
+		<reorder-part name="tl.ai.mcp:McpSignIn#connectionKind"/>
+		<reorder-part name="tl.ai.mcp:McpSignIn#connectionPermissions"/>
+		<create-class name="tl.ai.mcp:TokenEntry"
+			abstract="false"
+			final="false"
+			without-primary-generalization="true"
+		/>
+		<add-class-generalizations name="tl.ai.mcp:TokenEntry">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-property name="tl.ai.mcp:TokenEntry#server"
+			mandatory="true"
+			type="tl.core:String"
+		>
+			<annotations>
+				<options>
+					<options-by-expression function="e -> mcpSignInServers()"/>
+				</options>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.mcp:TokenEntry#hint"
+			type="tl.model.i18n:I18NString"
+		>
+			<annotations>
+				<multi-line/>
+				<storage-algorithm>
+					<query expr="e -> mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))"/>
+				</storage-algorithm>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+						function="e -> if(isEmpty(mcpSignInHint($e.get(`tl.ai.mcp:TokenEntry#server`))), 'hidden', 'default')"
+					/>
+				</dynamic-visibility>
+			</annotations>
+		</create-property>
+		<create-property name="tl.ai.mcp:TokenEntry#token"
+			type="tl.core:String"
+		>
+			<annotations>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+						function="e -> if(mcpSignInTakesToken($e.get(`tl.ai.mcp:TokenEntry#server`)), 'mandatory', 'hidden')"
+					/>
+				</dynamic-visibility>
+				<input-control>
+					<impl class="com.top_logic.ai.core.mcp.McpTokenInputControlProvider"/>
+				</input-control>
+			</annotations>
+		</create-property>
+	</processors>
+</migration>

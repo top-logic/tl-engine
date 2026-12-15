@@ -16,12 +16,15 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
+import com.top_logic.ai.core.provider.PdfInput;
+import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 
 /**
  * {@link LLMProviderConfig} for the Mistral AI API.
@@ -42,6 +45,8 @@ public class MistralProviderConfig implements LLMProviderConfig {
 		LLMProviderConfig.Config.MODELS,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -69,11 +74,14 @@ public class MistralProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** */
 	@CalledByReflection
 	public MistralProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+		_tls = context.getInstance(config.getTls());
 	}
 
 	@Override
@@ -82,16 +90,35 @@ public class MistralProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public ClientTLS getClientTLS() {
+		return _tls;
+	}
+
+	@Override
+	public Config getConfig() {
+		return _config;
+	}
+
+	/**
+	 * {@link ChatCompletionsProvider#DEFAULT_PDF_INPUT}: the {@link MistralProvider} speaks the Chat
+	 * Completions API.
+	 */
+	@Override
+	public PdfInput defaultPdfInput() {
+		return ChatCompletionsProvider.DEFAULT_PDF_INPUT;
+	}
+
+	@Override
+	public LLMProvider newProvider() {
 		return new MistralProvider(
-			_credentials, ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl()),
+			_credentials, _tls, ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl()),
 			_config.getConnectTimeout(), _config.getRequestTimeout(), _config.getCustomHeaders());
 	}
 
 	@Override
 	public List<String> discoverModels() {
 		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
-		return ModelDiscoveryHelper.fetchModels(_credentials, baseUrl);
+		return ModelDiscoveryHelper.fetchModels(_credentials, _tls, baseUrl);
 	}
 
 	@Override

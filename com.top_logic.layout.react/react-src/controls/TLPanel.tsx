@@ -1,7 +1,8 @@
 import {
-  React, useTLState, useTLCommand, TLChild, useI18N, useFillHost, FillProvider, FillBarrier, rootClassName, stateAttr,
+  React, useTLState, useTLCommand, TLChild, useI18N, useFillHost, FillProvider, FillBarrier, FlowRegion, useFlowRegion,
+  rootClassName, stateAttr,
   ThemeIcon, ButtonDefaults, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, cardSurfaceClass, panelSurface, isInteractiveWithin,
-  useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps,
+  useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps, useDisplayClass,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 
@@ -44,13 +45,13 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  * State:
  * - title: string
  * - explanation: string (what the panel shows, may be absent: the tooltip of the title; a panel without title shows
- *     it through an info icon beside its content)
+ *     it through an info icon in its head before the toolbar, or beside its content when it has no head)
  * - explanationHelp: boolean (the explanation is offered as help text as well, e.g. in edit mode: an icon beside the
  *     title - or the info icon - shows and hides it below the head)
  * - titleContent: ChildDescriptor (rendered in the title area, may be absent)
  * - expansionState: "NORMALIZED" | "MINIMIZED" | "MAXIMIZED" | "HIDDEN"
  * - showMinimize: boolean
- * - showMaximize: boolean
+ * - showMaximize: boolean (not offered in the compact display class, where the panel fills the screen anyway)
  * - showPopOut: boolean
  * - fill: boolean (absent: the panel fills while its content fills, e.g. a table; true: fills even
  *     around content of its own size; false: does not pass the fill request of its content on to
@@ -82,7 +83,11 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const title = state.title as string;
   const expansionState = (state.expansionState as string) ?? 'NORMALIZED';
   const showMinimize = state.showMinimize === true;
-  const showMaximize = state.showMaximize === true;
+  const isMaximized = expansionState === 'MAXIMIZED';
+  // On a small screen the panel fills the screen anyway: it offers to maximize only on a regular one, and to restore
+  // while it is maximized.
+  const compact = useDisplayClass() === 'compact';
+  const showMaximize = state.showMaximize === true && (!compact || isMaximized);
   const showPopOut = state.showPopOut === true;
   const fullLine = state.fullLine === true;
   const alwaysFill = state.fill === true;
@@ -97,7 +102,6 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const toggleHelp = useCallback(() => setHelpVisible(shown => !shown), []);
 
   const isMinimized = expansionState === 'MINIMIZED';
-  const isMaximized = expansionState === 'MAXIMIZED';
   const isHidden = expansionState === 'HIDDEN';
   // Hidden by the server (ControlState.hidden): the panel is styled away and keeps its content mounted with its local
   // state, so that showing it again restores it as it was.
@@ -147,6 +151,10 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   // space, so it asks its container for none either. A panel configured not to fill ends the chain at its body
   // instead: the request of its content reaches no container.
   const [fillClass, fillHost] = useFillHost(alwaysFill && !isHidden && !styledAway);
+  // The body stands in the flow region the panel stands in (see FlowRegion), its barrier included: in the scrolling
+  // column the panel is as high as its content, so its body bounds nothing. Maximized, the panel covers its maximize
+  // root and its body is a bounded region again.
+  const bodyFlowing = useFlowRegion() && !isMaximized;
   const floating = useFloatingFrame();
   const Button = usePart('Button');
 
@@ -169,9 +177,11 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const hasButtons = (showMinimize && !isMaximized) || (showMaximize && !isMinimized) || showPopOut;
   const hasHeader = hasTitle || !!state.titleContent || !!state.toolbar || hasButtons;
 
-  // The explanation stands at the title; without title, an info icon beside the content carries it.
+  // The explanation stands at the title. Without title, an info icon carries it: in the head beside the toolbar and
+  // the buttons, where the panel has a head, otherwise beside the content.
   const explanationDeclaration = explanationTooltip(false, explanation);
-  const showInfo = !hasTitle && explanationDeclaration !== null;
+  const headInfo = !hasTitle && hasHeader && explanationDeclaration !== null;
+  const showInfo = !hasHeader && explanationDeclaration !== null;
   const explanationIcon = (className: string) => explanationDeclaration !== null && (
     <FieldExplanation tooltip={explanationDeclaration} className={className}
       helpId={explanationHelp ? helpId : undefined} helpVisible={helpVisible} onToggleHelp={toggleHelp} />
@@ -183,11 +193,15 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
         <FloatingFrame host={floating}>
           {neverFill ? (
             <FillBarrier>
-              <TLChild control={state.child} />
+              <FlowRegion flowing={bodyFlowing}>
+                <TLChild control={state.child} />
+              </FlowRegion>
             </FillBarrier>
           ) : (
             <FillProvider host={fillHost}>
-              <TLChild control={state.child} />
+              <FlowRegion flowing={bodyFlowing}>
+                <TLChild control={state.child} />
+              </FlowRegion>
             </FillProvider>
           )}
         </FloatingFrame>
@@ -209,7 +223,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
       {hasHeader && (
         <div className="tl-titlebar" onDoubleClick={handleHeadDoubleClick} onClick={handleHeadClick}>
           {hasTitle && <h2 className="tl-titlebar__title tl-type-heading-sm" {...tooltipProps(explanation)}>{title}</h2>}
-          {hasTitle && explanationHelp && (
+          {((hasTitle && explanationHelp) || headInfo) && (
             <span className="tl-titlebar__explanation">{explanationIcon('tl-titlebar__help')}</span>
           )}
           {!!state.titleContent && (

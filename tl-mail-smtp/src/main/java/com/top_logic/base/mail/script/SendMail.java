@@ -37,6 +37,7 @@ import jakarta.mail.util.StreamProvider.EncoderTypes;
 
 import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
@@ -47,30 +48,42 @@ import com.top_logic.mig.html.Media;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.util.error.TopLogicException;
 
 /**
  * TL-Script function sending an e-mail.
+ *
+ * <p>
+ * When the function is evaluated {@link #usesSecurity() with security checks}, the current user
+ * must hold the operation {@link FunctionOperations#EXTERNAL_COMMUNICATION} on the security root.
+ * </p>
  */
-public class SendMail extends GenericMethod {
+@RequiresOperation(FunctionOperations.EXTERNAL_COMMUNICATION)
+public class SendMail extends GenericMethodWithSecurity {
 
 	private static final String TEXT_PLAIN__UTF8 = textPlain();
 
 	/**
 	 * Creates a {@link SendMail} expression.
+	 *
+	 * @param usesSecurity
+	 *        See {@link #usesSecurity()}.
 	 */
-	protected SendMail(String name, SearchExpression[] arguments) {
-		super(name, arguments);
+	protected SendMail(String name, SearchExpression[] arguments, boolean usesSecurity) {
+		super(name, arguments, usesSecurity);
 	}
 
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
-		return new SendMail(getName(), arguments);
+		return new SendMail(getName(), arguments, usesSecurity());
 	}
 
 	@Override
@@ -113,7 +126,8 @@ public class SendMail extends GenericMethod {
 			
 			return mailService.send(message, new ArrayList<>(), false);
 		} catch (MessagingException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_SENDING_MAIL__TO_MSG.fill(to, ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_SENDING_MAIL__TO_MSG
+				.fill(to, ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 
@@ -303,7 +317,8 @@ public class SendMail extends GenericMethod {
 		try {
 			return new InternetAddress(email);
 		} catch (AddressException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_INVALID_ADDRESS__VAL_MSG.fill(email, ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_INVALID_ADDRESS__VAL_MSG
+				.fill(email, ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 
@@ -350,7 +365,7 @@ public class SendMail extends GenericMethod {
 
 		@Override
 		public SendMail build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-			return new SendMail(getConfig().getName(), args);
+			return new SendMail(getConfig().getName(), args, true);
 		}
 	}
 

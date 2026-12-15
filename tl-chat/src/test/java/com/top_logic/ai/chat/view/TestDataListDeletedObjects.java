@@ -44,11 +44,10 @@ import com.top_logic.util.model.ModelService;
  * A {@code <data-list>} holds no deleted object on its channels (#676).
  *
  * <p>
- * The chat list's "Delete" command is hidden while its chat is being answered, which its rule finds
- * out by navigating from the chat to its executions - and navigating from a deleted object throws.
- * The row channel kept the chat its menu was last opened on, so after deleting that chat, leaving
- * the page and coming back, the command's rule ran over the deleted chat and the page could not be
- * displayed again.
+ * The row channel holds the chat its menu was last opened on, and the rules of the row commands run
+ * over it: the chat list's "Delete" command is hidden while its chat is being answered, which its
+ * rule finds out by navigating from the chat to its executions. Once the chat is deleted, the list
+ * releases it from its channels, so that no rule runs over a deleted chat.
  * </p>
  */
 public class TestDataListDeletedObjects extends BasicTestCase {

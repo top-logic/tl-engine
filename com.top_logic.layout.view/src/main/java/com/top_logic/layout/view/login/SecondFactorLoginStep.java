@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.login;
 
+import java.util.List;
+
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
@@ -26,7 +28,8 @@ import com.top_logic.layout.react.ReactContext;
  * account has proven itself.
  * </p>
  *
- * @implNote The decision is {@link SecondFactorStep#decide(com.top_logic.knowledge.wrap.person.Person)};
+ * @implNote The decision is {@link SecondFactorStep#decide(com.top_logic.knowledge.wrap.person.Person, List)}
+ *           over the {@link #methods() methods};
  *           a login entry that has proven the account marks the {@link LoginFlow} with
  *           {@link #PROVEN}. The dialogs finish the step through
  *           {@link LoginFlow#finish(ReactContext, Class, com.top_logic.knowledge.wrap.person.Person)}
@@ -88,7 +91,15 @@ public class SecondFactorLoginStep extends AbstractConfiguredInstance<SecondFact
 	 * The decision for the account of the given flow.
 	 */
 	protected SecondFactorStep decide(LoginFlow flow) {
-		return SecondFactorStep.decide(flow.getAccount());
+		return SecondFactorStep.decide(flow.getAccount(), methods());
+	}
+
+	/**
+	 * The second-factor methods to choose from, by default the
+	 * {@link SecondFactorStep#configured() configured} ones.
+	 */
+	protected List<SecondFactor> methods() {
+		return SecondFactorStep.configured();
 	}
 
 }

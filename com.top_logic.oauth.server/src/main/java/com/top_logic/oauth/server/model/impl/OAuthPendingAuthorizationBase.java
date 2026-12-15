@@ -57,7 +57,7 @@ public interface OAuthPendingAuthorizationBase extends com.top_logic.model.TLObj
 	 * Part <code>idHash</code> of <code>OAuthPendingAuthorization</code>
 	 * 
 	 * <p>
-	 * Declared as <code>tl.core:String</code> in configuration.
+	 * Declared as <code>tl.core:Secret</code> in configuration.
 	 * </p>
 	 */
 	String ID_HASH_ATTR = "idHash";
@@ -162,14 +162,14 @@ public interface OAuthPendingAuthorizationBase extends com.top_logic.model.TLObj
 	/**
 	 * Getter for part {@link #ID_HASH_ATTR}.
 	 */
-	default String getIdHash() {
-		return (String) tValueByName(ID_HASH_ATTR);
+	default com.top_logic.base.security.util.Secret getIdHash() {
+		return (com.top_logic.base.security.util.Secret) tValueByName(ID_HASH_ATTR);
 	}
 
 	/**
 	 * Setter for part {@link #ID_HASH_ATTR}.
 	 */
-	default void setIdHash(String newValue) {
+	default void setIdHash(com.top_logic.base.security.util.Secret newValue) {
 		tUpdateByName(ID_HASH_ATTR, newValue);
 	}
 

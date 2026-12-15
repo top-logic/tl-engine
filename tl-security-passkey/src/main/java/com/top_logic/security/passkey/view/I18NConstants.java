@@ -82,6 +82,16 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_LAST_SECOND_FACTOR__ACCOUNT;
 
+	/**
+	 * @en Confirm with your passkey
+	 */
+	public static ResKey IDENTITY_CONFIRMATION_TITLE;
+
+	/**
+	 * @en Confirm your identity with one of your passkeys.
+	 */
+	public static ResKey IDENTITY_CONFIRMATION_MESSAGE;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

@@ -6,25 +6,27 @@
 package com.top_logic.ai.chat.api;
 
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
+import java.util.Locale;
 
 import junit.framework.TestCase;
 
 import com.top_logic.ai.chat.api.messages.InteractionOptionDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
+import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 
 /**
- * Verifies that {@link DtoMapper#toUserInteractionEvent(UserInteractionRequest)} extracts the
- * choice options regardless of whether the model emitted them as a JSON array of bare strings
- * ({@code ["A","B"]}) or as a JSON array of objects ({@code [{"label":"A"}]}).
+ * Verifies that the options {@link InteractionOption#parseAll(String)} reads reach the
+ * {@link DtoMapper#toUserInteractionEvent(UserInteractionRequest, Locale) event} regardless of whether
+ * the model emitted them as a JSON array of bare strings ({@code ["A","B"]}) or as a JSON array of
+ * objects ({@code [{"label":"A"}]}).
  */
 public class TestInteractionOptions extends TestCase {
 
 	private static UserInteractionRequest choiceRequest(String options) {
 		return new UserInteractionRequest(
 			"interaction-test-1", "Shall I proceed with updating the tool?", "Approve", "choice",
-			options, false, 0L, new CompletableFuture<>());
+			InteractionOption.parseAll(options), false, 0L, null);
 	}
 
 	/**
@@ -33,7 +35,7 @@ public class TestInteractionOptions extends TestCase {
 	 */
 	public void testStringArrayOptions() {
 		UserInteractionEvent event =
-			DtoMapper.toUserInteractionEvent(choiceRequest("[\"Approve\", \"Revise\"]"));
+			DtoMapper.toUserInteractionEvent(choiceRequest("[\"Approve\", \"Revise\"]"), Locale.ENGLISH);
 
 		List<InteractionOptionDto> options = event.getOptions();
 		assertEquals("Both string options must be parsed into selectable options.", 2, options.size());
@@ -44,7 +46,7 @@ public class TestInteractionOptions extends TestCase {
 	/** Object-array form as documented on the tool, e.g. {@code [{"label":"Approve"}]}. */
 	public void testObjectArrayOptions() {
 		UserInteractionEvent event = DtoMapper.toUserInteractionEvent(
-			choiceRequest("[{\"label\":\"Approve\"},{\"label\":\"Revise\",\"description\":\"Change it\"}]"));
+			choiceRequest("[{\"label\":\"Approve\"},{\"label\":\"Revise\",\"description\":\"Change it\"}]"), Locale.ENGLISH);
 
 		List<InteractionOptionDto> options = event.getOptions();
 		assertEquals(2, options.size());
@@ -56,11 +58,22 @@ public class TestInteractionOptions extends TestCase {
 	/** A mixed array (strings and objects) must still yield one option per element. */
 	public void testMixedOptions() {
 		UserInteractionEvent event = DtoMapper.toUserInteractionEvent(
-			choiceRequest("[\"Approve\", {\"label\":\"Revise\"}]"));
+			choiceRequest("[\"Approve\", {\"label\":\"Revise\"}]"), Locale.ENGLISH);
 
 		List<InteractionOptionDto> options = event.getOptions();
 		assertEquals(2, options.size());
 		assertEquals("Approve", options.get(0).getLabel());
 		assertEquals("Revise", options.get(1).getLabel());
+	}
+
+	/** Malformed JSON keeps the options read before the defect. */
+	public void testMalformedOptionsKeepWhatWasRead() {
+		UserInteractionEvent event = DtoMapper.toUserInteractionEvent(
+			choiceRequest("[\"Approve\", {\"label\":\"Revise\"}, {\"label\":"), Locale.ENGLISH);
+
+		List<InteractionOptionDto> options = event.getOptions();
+		assertEquals(2, options.size());
+		assertEquals("Revise", options.get(1).getLabel());
+		assertTrue(DtoMapper.toUserInteractionEvent(choiceRequest("not json"), Locale.ENGLISH).getOptions().isEmpty());
 	}
 }

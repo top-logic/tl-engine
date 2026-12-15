@@ -104,7 +104,7 @@ public class TestCookiePoolService extends BasicTestCase {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			priv = _service.upsertPool("alice-private", STATE_JSON, _alice, false);
 			shared = _service.upsertPool("team-shared", STATE_JSON, _alice, false);
-			shared.setShared(Boolean.TRUE);
+			shared.setShared(true);
 			tx.commit();
 		}
 
@@ -134,7 +134,7 @@ public class TestCookiePoolService extends BasicTestCase {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			_service.upsertPool("list-alice-private", STATE_JSON, _alice, false);
 			CookiePool shared = _service.upsertPool("list-team-shared", STATE_JSON, _alice, false);
-			shared.setShared(Boolean.TRUE);
+			shared.setShared(true);
 			_service.upsertPool("list-bob-private", STATE_JSON, _bob, false);
 			tx.commit();
 		}
@@ -212,7 +212,7 @@ public class TestCookiePoolService extends BasicTestCase {
 			tx.commit();
 		}
 		assertSame("the pool must be owned by its saver", _alice, pool.getOwner());
-		assertEquals("a saved pool defaults to private", Boolean.FALSE, pool.getShared());
+		assertFalse("a saved pool defaults to private", pool.getShared());
 
 		Optional<CookiePool> selected = _service.findSelectablePool("owned-selectable", _alice);
 		assertTrue("the owner must be able to select the pool they just saved", selected.isPresent());
@@ -232,7 +232,7 @@ public class TestCookiePoolService extends BasicTestCase {
 			pool = _service.upsertPool(name, STATE_JSON, null, true);
 			tx.commit();
 		}
-		assertEquals("an explicit shared save must mark the pool shared", Boolean.TRUE, pool.getShared());
+		assertTrue("an explicit shared save must mark the pool shared", pool.getShared());
 		assertNull("an unattended save has no Person to record as owner", pool.getOwner());
 
 		Optional<CookiePool> unattendedView = _service.findSelectablePool(name, null);
@@ -252,7 +252,7 @@ public class TestCookiePoolService extends BasicTestCase {
 			tx.commit();
 		}
 		assertSame("a resolvable Person must still be recorded as the owner", _alice, pool.getOwner());
-		assertEquals("the pool must be marked shared", Boolean.TRUE, pool.getShared());
+		assertTrue("the pool must be marked shared", pool.getShared());
 		assertSame("the owner selects their own pool", pool, _service.findSelectablePool(name, _alice).get());
 		assertSame("another user selects it because it is shared", pool,
 			_service.findSelectablePool(name, _bob).get());
@@ -279,7 +279,7 @@ public class TestCookiePoolService extends BasicTestCase {
 		assertSame("the second shared save must update the same pool", first, second);
 		assertEquals("no duplicate pool must be created", 1, poolsNamed(name).size());
 		assertSame("the recorded owner must survive an unattended update", _alice, second.getOwner());
-		assertEquals("the pool must stay shared", Boolean.TRUE, second.getShared());
+		assertTrue("the pool must stay shared", second.getShared());
 		assertTrue("the state must reflect the second save",
 			Arrays.equals(otherState, _service.decryptState(second)));
 	}
@@ -307,7 +307,7 @@ public class TestCookiePoolService extends BasicTestCase {
 			tx.commit();
 		}
 		assertEquals("the refused shared save must not have created a pool", 1, poolsNamed(name).size());
-		assertEquals("the caller's private pool must not have been widened", Boolean.FALSE, priv.getShared());
+		assertFalse("the caller's private pool must not have been widened", priv.getShared());
 		assertFalse("nothing shared must have become selectable for an unattended run",
 			_service.findSelectablePool(name, null).isPresent());
 	}
@@ -329,8 +329,8 @@ public class TestCookiePoolService extends BasicTestCase {
 			tx.commit();
 		}
 		assertNotSame("bob's private pool must not be reused by a shared save", bobsPrivate, shared);
-		assertEquals("bob's private pool must stay private", Boolean.FALSE, bobsPrivate.getShared());
-		assertEquals("the shared pool must be marked shared", Boolean.TRUE, shared.getShared());
+		assertFalse("bob's private pool must stay private", bobsPrivate.getShared());
+		assertTrue("the shared pool must be marked shared", shared.getShared());
 		assertSame("bob keeps selecting his own private pool", bobsPrivate,
 			_service.findSelectablePool(name, _bob).get());
 		assertSame("an unattended run selects the shared pool", shared,

@@ -5,11 +5,15 @@
  */
 package com.top_logic.layout.view.navigation;
 
+import com.top_logic.layout.view.command.ActionFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.InstantiationContext;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.navigation.DisplayTargetService.ShowConfig;
@@ -17,7 +21,7 @@ import com.top_logic.layout.view.tiles.TileLabelProvider;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ActionScript;
-import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * One view a {@link DisplayTarget} displays, together with the values its channels receive.
@@ -90,13 +94,16 @@ public record ShowStep(String viewRef, String frame, boolean dialog, ResKey labe
 	/**
 	 * The {@link ShowStep} the given configuration describes.
 	 *
+	 * @param context
+	 *        The context to instantiate the functions of the configuration in.
 	 * @param config
 	 *        The configured view, with the values its channels receive.
 	 * @param scope
 	 *        The names of the arguments the scripts of the configuration see.
 	 * @return The step displaying that view.
 	 */
-	public static ShowStep fromConfig(ShowConfig config, ActionScope scope) {
+	public static ShowStep fromConfig(InstantiationContext context, ShowConfig config, ActionScope scope) {
+		InstantiationContext scoped = scope.bind(context);
 		ViewRef view = config.getView();
 		String frame = config.getFrame();
 		if ((view == null) == (frame == null)) {
@@ -108,7 +115,7 @@ public record ShowStep(String viewRef, String frame, boolean dialog, ResKey labe
 				+ frame + "', which is not displayed as a dialog.");
 		}
 		return new ShowStep(view == null ? null : ViewLoader.viewRef(view.getPath()), frame, config.isDialog(),
-			config.getLabel(), compile(config.getLabelExpr(), scope), Binding.fromConfigs(config.getBindings(), scope));
+			config.getLabel(), script(scoped, config.getLabelExpr()), Binding.fromConfigs(scoped, config.getBindings()));
 	}
 
 	/**
@@ -119,31 +126,36 @@ public record ShowStep(String viewRef, String frame, boolean dialog, ResKey labe
 	}
 
 	/**
-	 * Compiles a script of a display over its arguments.
+	 * Instantiates a function of a display over its arguments.
 	 *
-	 * @param expr
-	 *        The script, {@code null} for none.
-	 * @param scope
-	 *        The names of the arguments the script sees as variables.
-	 * @return The compiled script, {@code null} without one.
+	 * @param scoped
+	 *        A context {@link ActionScope#bind(InstantiationContext) bound} to the scope of the
+	 *        arguments, which a script implementing the function sees as variables.
+	 * @param function
+	 *        The configured function, {@code null} for none.
+	 * @return The script calling the function, {@code null} without one.
 	 */
-	static ActionScript compile(Expr expr, ActionScope scope) {
-		return expr == null ? null : ActionScript.compile(expr, scope, List.of());
+	static ActionScript script(InstantiationContext scoped,
+			PolymorphicConfiguration<? extends ActionFunction> function) {
+		return function == null ? null : ActionScript.of(scoped.getInstance(function), List.of());
 	}
 
 	/**
 	 * The {@link ShowStep}s the given configurations describe, in configuration order.
 	 *
+	 * @param context
+	 *        The context to instantiate the functions of the configurations in.
 	 * @param configs
 	 *        The configured views, the enclosing ones first.
 	 * @param scope
 	 *        The names of the arguments the scripts of the configurations see.
 	 * @return The steps displaying those views.
 	 */
-	public static List<ShowStep> fromConfigs(List<? extends ShowConfig> configs, ActionScope scope) {
+	public static List<ShowStep> fromConfigs(InstantiationContext context, List<? extends ShowConfig> configs,
+			ActionScope scope) {
 		List<ShowStep> result = new ArrayList<>(configs.size());
 		for (ShowConfig config : configs) {
-			result.add(fromConfig(config, scope));
+			result.add(fromConfig(context, config, scope));
 		}
 		return result;
 	}
@@ -153,10 +165,16 @@ public record ShowStep(String viewRef, String frame, boolean dialog, ResKey labe
 	 *
 	 * @param arguments
 	 *        The arguments of the display; the default is the object being shown.
-	 * @return The label, or {@code null} to leave the naming to the display itself.
+	 * @return The label, or {@code null} to leave the naming to the display itself. The
+	 *         {@link MaskedValues#placeholder()} where the label script reads a value the user must
+	 *         not read ({@link ReadDenied}).
 	 */
 	public ResKey labelFor(ActionArguments arguments) {
-		return labelExpr == null ? label : TileLabelProvider.toLabel(labelExpr.execute(null, arguments));
+		if (labelExpr == null) {
+			return label;
+		}
+		Object result = ReadDenied.orElseGet(() -> labelExpr.execute(null, arguments), MaskedValues::placeholder);
+		return TileLabelProvider.toLabel(result);
 	}
 
 	@Override

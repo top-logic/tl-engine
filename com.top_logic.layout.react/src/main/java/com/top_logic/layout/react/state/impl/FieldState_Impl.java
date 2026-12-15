@@ -266,6 +266,12 @@ public class FieldState_Impl extends com.top_logic.layout.react.state.impl.Contr
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.FieldState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return FIELD_STATE__TYPE;
 	}

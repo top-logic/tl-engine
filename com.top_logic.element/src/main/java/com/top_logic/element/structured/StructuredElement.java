@@ -32,7 +32,6 @@ import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLScope;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 
@@ -59,7 +58,7 @@ import com.top_logic.model.TLType;
  * 
  * @author <a href="mailto:kbu@top-logic.com">Karsten Buch</a>
  */
-public interface StructuredElement extends Wrapper, TLScope {
+public interface StructuredElement extends Wrapper {
 
 	/** KO type of a simple structured element. */
 	String KO_TYPE = "StructuredElement";
@@ -151,7 +150,7 @@ public interface StructuredElement extends Wrapper, TLScope {
 			// inheriting this method by accident.
 			return Collections.emptyList();
 		}
-		return (List<? extends StructuredElement>) getValue(CHILDREN_ATTR);
+		return (List<? extends StructuredElement>) tValueByName(CHILDREN_ATTR);
 	}
 
 	/**
@@ -179,7 +178,7 @@ public interface StructuredElement extends Wrapper, TLScope {
 	 *         If the given name is <code>null</code> or empty.
 	 */
 	default void setElementName(String name) throws IllegalArgumentException {
-		setValue(NAME_ATTRIBUTE, name);
+		tUpdateByName(NAME_ATTRIBUTE, name);
 	}
 
 	/**
@@ -206,7 +205,7 @@ public interface StructuredElement extends Wrapper, TLScope {
 			return set();
 		}
 		TLClass childrenType = (TLClass) childrenAttribute.getType();
-		return StructuredElementUtil.getSubclassesForInstantiation(this, childrenType);
+		return StructuredElementUtil.getSubclassesForInstantiation(childrenType);
 	}
 
 	/**
@@ -350,7 +349,7 @@ public interface StructuredElement extends Wrapper, TLScope {
 			int newIndex = newChildren.indexOf(before);
 			newChildren.add(newIndex, child);
 		}
-		setValue(CHILDREN_ATTR, newChildren);
+		tUpdateByName(CHILDREN_ATTR, newChildren);
 		return !newChildren.equals(oldChildren);
 	}
 
@@ -363,7 +362,7 @@ public interface StructuredElement extends Wrapper, TLScope {
 	 * @see #getRoot()
 	 */
 	default StructuredElement getParent() {
-		return (StructuredElement) getValue(PARENT_ATTR);
+		return (StructuredElement) tValueByName(PARENT_ATTR);
 	}
 
 	/**

@@ -6,6 +6,7 @@
 package com.top_logic.layout.react.resource;
 
 import java.io.IOException;
+import java.util.Map;
 
 import com.top_logic.basic.xml.TagWriter;
 
@@ -44,5 +45,14 @@ public interface ClientResourceProvider {
 	 *         If writing fails.
 	 */
 	void writeStyleRefs(TagWriter out, String contextPath) throws IOException;
+
+	/**
+	 * The entries of the import map {@link #writeScriptRefs(TagWriter, String)} writes.
+	 *
+	 * @param contextPath
+	 *        The web application context path prefixed to every resource URL.
+	 * @return Module specifier to the URL of the module, in the order of the import map.
+	 */
+	Map<String, String> getImports(String contextPath);
 
 }

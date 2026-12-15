@@ -12,9 +12,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingControl;
@@ -185,6 +187,9 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 		_pathChannel.addVetoListener(_pathVeto);
 		addCleanupAction(() -> _pathChannel.removeVetoListener(_pathVeto));
 
+		// A followed channel writes the path: its write is refused by the frames that path drops.
+		_scope.setDropCheck(this::dirtyHandlersDroppedBy);
+
 		RevealRegistry registry = parent.getRevealRegistry();
 		if (registry != null) {
 			addCleanupAction(registry.registerContainer(element, _here, this));
@@ -288,9 +293,16 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 				control = buildFrame(_scope.declaration(frame.getFrameId()),
 					ViewLoader.VIEW_BASE_PATH + frame.getViewRef(), frame.getParams(), frameKey(i), dirty);
 			} catch (RuntimeException ex) {
-				Logger.error("Failed to build tile frame.", ex, ReactTileStackControl.class);
-				ViewMessages.error(getReactContext(),
-					I18NConstants.ERROR_DISPLAYING_VIEW__PATH.fill(frame.getViewRef()));
+				ResKey title = I18NConstants.ERROR_DISPLAYING_VIEW__PATH.fill(frame.getViewRef());
+				String description = "Building the tile frame '" + frame.getViewRef() + "'";
+				if (ex instanceof I18NFailure) {
+					CommandErrors.report(getReactContext().getErrorSink(), title, ex, description,
+						ReactTileStackControl.class);
+				} else {
+					// An internal problem: its technical message is for the log only.
+					CommandErrors.log(ex, description, ReactTileStackControl.class);
+					ViewMessages.error(getReactContext(), title);
+				}
 				break;
 			}
 			_frames.add(frame);

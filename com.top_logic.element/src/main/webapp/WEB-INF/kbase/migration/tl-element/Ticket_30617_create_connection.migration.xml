@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Creates the interface tl.accounts:Connection, an application a person connected to their account,
+	and lets tl.accounts:AccessToken implement it with attributes derived from its own ones
+	(Ticket #30617).
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30617_create_connection"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30600_rebuild_security_storage"
+			module="tl-element"
+		/>
+	</dependencies>
+	<processors>
+		<create-class name="tl.accounts:Connection"
+			abstract="true"
+			without-primary-generalization="true"
+		>
+			<annotations>
+				<implementation-binding interface-name="com.top_logic.element.connection.Connection"/>
+			</annotations>
+		</create-class>
+		<add-class-generalizations name="tl.accounts:AccessToken">
+			<generalizations>
+				<generalization type="tl.accounts:Connection"/>
+			</generalizations>
+		</add-class-generalizations>
+		<add-class-generalizations name="tl.accounts:Connection">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-property name="tl.accounts:Connection#connectionName"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-reference name="tl.accounts:Connection#connectionOwner"
+			type="tl.accounts:Person"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-reference>
+		<create-property name="tl.accounts:Connection#connectionCreated"
+			type="tl.core:DateTime"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.accounts:Connection#connectionKind"
+			type="tl.model.i18n:I18NString"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.accounts:Connection#connectionPermissions"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.accounts:AccessToken#connectionName"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.element.accesstoken.AccessTokenImpl#getName()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.accounts:AccessToken#connectionName"
+			definition="tl.accounts:Connection#connectionName"
+		/>
+		<create-property name="tl.accounts:AccessToken#connectionCreated"
+			type="tl.core:DateTime"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.element.accesstoken.AccessTokenImpl#getCreatedAt()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.accounts:AccessToken#connectionCreated"
+			definition="tl.accounts:Connection#connectionCreated"
+		/>
+		<create-property name="tl.accounts:AccessToken#connectionKind"
+			type="tl.model.i18n:I18NString"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.element.accesstoken.AccessTokenImpl#connectionKind()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.accounts:AccessToken#connectionKind"
+			definition="tl.accounts:Connection#connectionKind"
+		/>
+		<create-property name="tl.accounts:AccessToken#connectionPermissions"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.element.accesstoken.AccessTokenImpl#getPermissions()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.accounts:AccessToken#connectionPermissions"
+			definition="tl.accounts:Connection#connectionPermissions"
+		/>
+		<create-reference name="tl.accounts:AccessToken#connectionOwner"
+			type="tl.accounts:Person"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.element.accesstoken.AccessTokenImpl#getOwner()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-reference>
+		<mark-override name="tl.accounts:AccessToken#connectionOwner"
+			definition="tl.accounts:Connection#connectionOwner"
+		/>
+		<reorder-part name="tl.accounts:AccessToken#connectionName"/>
+		<reorder-part name="tl.accounts:AccessToken#connectionOwner"/>
+		<reorder-part name="tl.accounts:AccessToken#connectionCreated"/>
+		<reorder-part name="tl.accounts:AccessToken#connectionKind"/>
+		<reorder-part name="tl.accounts:AccessToken#connectionPermissions"/>
+	</processors>
+	<post-processors/>
+</migration>

@@ -288,10 +288,11 @@ class InitialOperation extends CopyOperationImpl {
 	 */
 	private Object readCopiedValue(TLObject orig, TLStructuredTypePart part) {
 		if (part.getStorageImplementation() instanceof StorageWithFallback fallback) {
-			if (useSecurity() && !ModelAccessRights.getInstance().isReadAllowed(orig, part)) {
+			TLObject source = valueSource(orig);
+			if (useSecurity() && !ModelAccessRights.getInstance().isReadAllowed(source, part)) {
 				return TLModelUtil.getEmptyValue(part);
 			}
-			return fallback.getExplicitValue(orig, part);
+			return fallback.getExplicitValue(source, part);
 		}
 		return readValue(orig, part);
 	}

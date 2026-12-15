@@ -32,7 +32,7 @@ import com.top_logic.util.Resources;
  * Such a column is {@link Column#pinnedEnd() pinned} to the end of the table - it acts on a row
  * instead of showing what the row is, so it stays at the right edge, out of the arrangement the
  * user makes. Each button follows the command's executability for its own row: a row the rules
- * reject shows a disabled button, a row they hide shows none.
+ * reject shows a disabled button naming the reason as tooltip, a row they hide shows none.
  * </p>
  *
  * <p>
@@ -182,13 +182,35 @@ public class RowCommandColumn {
 		ReactButtonControl button = new ReactButtonControl(cellContext, label, unused -> action.accept(row));
 		ThemeImage image = model.image(row);
 		button.setImage(image != null ? image : command.image());
-		String tooltip = model.tooltip(row);
-		button.setTooltip(tooltip != null ? tooltip : label);
+		button.setTooltip(tooltip(command, row, state, label));
 		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
 		button.setAppearance(ButtonAppearance.GHOST);
 		button.setSize(ButtonSize.SMALL);
 		button.setDisabled(!state.isExecutable());
 		return button;
+	}
+
+	/**
+	 * The button's tooltip: the reason the rules gave for rejecting the given row, else the
+	 * command's own tooltip for it, else the label.
+	 *
+	 * @param state
+	 *        The command's executability for {@code row}.
+	 * @param label
+	 *        The button's {@link #label(RowCommand, Object) label}.
+	 */
+	private static <R> String tooltip(RowCommand<R> command, R row, ExecutableState state, String label) {
+		if (!state.isExecutable()) {
+			ResKey reason = state.getI18NReasonKey();
+			if (reason != null && reason != ResKey.NONE) {
+				String text = Resources.getInstance().getString(reason);
+				if (!text.isEmpty()) {
+					return text;
+				}
+			}
+		}
+		String tooltip = command.model().tooltip(row);
+		return tooltip != null ? tooltip : label;
 	}
 
 	/**

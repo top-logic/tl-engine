@@ -9,7 +9,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
@@ -32,7 +31,11 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.HttpClients;
+import com.top_logic.basic.credential.LazyHttpClient;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.tools.util.DataClassSerializer;
@@ -55,7 +58,7 @@ public final class TavilySearchEngine implements WebSearchEngine {
 	/**
 	 * Configuration of {@link TavilySearchEngine}.
 	 */
-	public interface Config extends PolymorphicConfiguration<TavilySearchEngine> {
+	public interface Config extends PolymorphicConfiguration<TavilySearchEngine>, ClientTLSConfig {
 
 		/**
 		 * Configuration property name for the API key.
@@ -113,8 +116,7 @@ public final class TavilySearchEngine implements WebSearchEngine {
 		 * </pre>
 		 *
 		 * <p>
-		 * An attribute value is an encrypted key, or a plain key with the prefix
-		 * <code>unencrypted:</code>. Configuring both an API key and {@link #getCredentials()
+		 * Configuring both an API key and {@link #getCredentials()
 		 * credentials} is an error.
 		 * </p>
 		 *
@@ -212,14 +214,20 @@ public final class TavilySearchEngine implements WebSearchEngine {
 		_searchDepth = config.getSearchDepth();
 		_includeAnswer = config.getIncludeAnswer();
 		_includeRawContent = config.getIncludeRawContent();
-		HttpClient.Builder clientBuilder = HttpClient.newBuilder().connectTimeout(TIMEOUT);
-		_credentials.configure(clientBuilder);
-		_http = new SearchHttp(LABEL, clientBuilder.build(), _credentials, sleeper, Clock.systemUTC());
+		ClientTLS tls = context.getInstance(config.getTls());
+		// The TLS settings are those of now, the client is created with the first request.
+		LazyHttpClient client = new LazyHttpClient(HttpClients.newPinnedBuilder(tls).connectTimeout(TIMEOUT)::build);
+		_http = new SearchHttp(LABEL, client, _credentials, sleeper, Clock.systemUTC());
 	}
 
 	@Override
 	public boolean supportsFreshness() {
 		return true;
+	}
+
+	@Override
+	public void close() {
+		_http.close();
 	}
 
 	@Override

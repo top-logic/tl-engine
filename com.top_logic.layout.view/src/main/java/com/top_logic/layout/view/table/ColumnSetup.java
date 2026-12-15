@@ -21,9 +21,11 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.CollectionLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
@@ -31,8 +33,11 @@ import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
+import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.table.Aggregator;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.CellExistence;
@@ -110,7 +115,7 @@ import com.top_logic.util.Resources;
  *        by, the labels of a collection's values joined as for any cell holding several values.
  *        In a {@link ColumnProviderService#isLabelColumn(ColumnType) label column}, that label is
  *        also the {@link #text() text} the column sorts and text-filters its values by and, unless
- *        the {@link #export()} configures a renderer, the value an export writes.
+ *        the {@link #export()} configures a renderer, what an export writes for a value.
  * @param sortable
  *        Whether the column sorts at all. A column that does not sort offers no sorting and
  *        ignores its {@link #comparator()}; a table grouped by it keeps its groups in the order of
@@ -492,6 +497,7 @@ public record ColumnSetup(
 	 */
 	private <V> Column<Object, V> decorate(Column<Object, V> column) {
 		Column<Object, V> result = column;
+		CellValueOrder order = valueOrder();
 		ColumnAlignment alignment = alignment();
 		if (alignment != result.alignment() && (align != null || alignment == ColumnAlignment.END)) {
 			// A binding building a column of its own may align it itself; only a declaration or a
@@ -514,7 +520,11 @@ public record ColumnSetup(
 		if (!sortable) {
 			result = DelegatingColumn.notSortable(result);
 		} else if (comparator != null) {
-			Sort<V> sort = sort(binding().sort(comparator));
+			Comparator<Object> declared = comparator;
+			// Equal values are equal in whichever order they are stored.
+			Comparator<Object> displayed =
+				(left, right) -> declared.compare(order.arranged(left), order.arranged(right));
+			Sort<V> sort = sort(binding().sort(type.multiple() ? displayed : declared));
 			result = new DelegatingColumn<>(result) {
 				@Override
 				public Optional<Sort<V>> sort() {
@@ -523,8 +533,13 @@ public record ColumnSetup(
 			};
 		}
 		Function<Object, Object> cellValue = binding()::cellValue;
+		if (exportsOptionLabel()) {
+			result = withLabelExport(result, value -> order.arranged(cellValue.apply(value)),
+				ColumnProviderService.displayText(type));
+		}
 		if (display != null) {
-			result = withDisplay(result, cellValue, display, exportsLabel() ? displayLabels() : null);
+			result = withDisplay(result, value -> order.arranged(cellValue.apply(value)), display,
+				exportsLabel() ? displayLabels() : null);
 		}
 		if (tooltip != null) {
 			result = withTooltip(result, cellValue, tooltip);
@@ -535,7 +550,9 @@ public record ColumnSetup(
 		if (cellRole != null) {
 			result = withCellRole(result, cellValue, cellRole);
 		}
-		if (!export.exported()) {
+		if (export.exported()) {
+			result = withMaskedExport(result);
+		} else {
 			result = DelegatingColumn.notExportable(result);
 		}
 		if (cellExists != null) {
@@ -545,6 +562,53 @@ public record ColumnSetup(
 			result = DelegatingColumn.withEmptyGroupLabel(result, emptyGroupLabel);
 		}
 		return header.decorate(result);
+	}
+
+	/**
+	 * The given column exporting its cell values by the given labels, see
+	 * {@link #exportedLabels(Function, Object)}.
+	 *
+	 * @param cellValue
+	 *        The cell value a value of the given column stands for, see
+	 *        {@link ColumnBinding#cellValue(Object)}, several values in the order to write them in.
+	 * @param labels
+	 *        The label of a single value.
+	 */
+	private static <V> Column<Object, V> withLabelExport(Column<Object, V> column, Function<Object, Object> cellValue,
+			Function<Object, String> labels) {
+		return new DelegatingColumn<>(column) {
+			@Override
+			public Object exportValue(Object row) {
+				Object value = cellValue.apply(super.value(row));
+				return ColumnProviderService.isNoValue(value) ? null : exportedLabels(labels, value);
+			}
+		};
+	}
+
+	/**
+	 * What an export is given for a cell holding the given value when it writes the labels of the
+	 * values: the label, and for a collection the list of the labels of its values. The renderer of
+	 * the export joins them as it joins the values of every other cell holding several.
+	 */
+	private static Object exportedLabels(Function<Object, String> labels, Object cellValue) {
+		if (cellValue instanceof Collection<?> values) {
+			return values.stream().map(labels).toList();
+		}
+		return labels.apply(cellValue);
+	}
+
+	/**
+	 * The given column exporting the values its cells show a placeholder for as that placeholder, see
+	 * {@link ColumnProviderService#maskedValue(Object)}: the renderer of an export writes an object by
+	 * its label.
+	 */
+	private static <V> Column<Object, V> withMaskedExport(Column<Object, V> column) {
+		return new DelegatingColumn<>(column) {
+			@Override
+			public Object exportValue(Object row) {
+				return ColumnProviderService.maskedValue(super.exportValue(row));
+			}
+		};
 	}
 
 	/**
@@ -591,9 +655,17 @@ public record ColumnSetup(
 	 */
 	private CellContent content(Object cellValue) {
 		if (display != null && displays(cellValue)) {
-			return displayed(display, cellValue);
+			return displayed(display, valueOrder().arranged(cellValue));
 		}
 		return ColumnProviderService.displayContent(type, cellValue);
+	}
+
+	/**
+	 * The order the cells of this column display several values in: by the labels of a
+	 * {@link #display()} that is a {@link LabelProvider}, where the order compares labels.
+	 */
+	private CellValueOrder valueOrder() {
+		return new CellValueOrder(type, display instanceof LabelProvider labels ? labels : null);
 	}
 
 	/**
@@ -618,31 +690,53 @@ public record ColumnSetup(
 	 * <p>
 	 * A collection of values is shown value by value, each by the control the display creates for
 	 * it, arranged as the read-only {@link ReactValueListControl} arranges the values of any field
-	 * holding several of them.
+	 * holding several of them. In a table cell, the values stand on one line, separated, and the line
+	 * ends with an ellipsis where it does not fit.
 	 * </p>
+	 *
+	 * <p>
+	 * An object the current user may not discover (see {@link DiscoverRight#isMasked(Object)}) is not
+	 * given to the display, the {@link MaskedValues#placeholder()} is shown in its place.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context to create the controls in.
+	 * @param display
+	 *        The display creating the control of a single value.
+	 * @param cellValue
+	 *        The value to show, or a collection of values in the order to show them in.
 	 */
-	private static ReactControl displayControl(ReactContext context, ReactControlProvider display,
+	public static ReactControl displayControl(ReactContext context, ReactControlProvider display,
 			Object cellValue) {
 		if (!(cellValue instanceof Collection<?> values)) {
-			return display.createControl(context, cellValue);
+			return valueControl(context, display, cellValue);
 		}
 		AbstractFieldModel model = new AbstractFieldModel(new ArrayList<>(values));
 		model.setEditable(false);
 		FieldSpec field = FieldSpec.of(Object.class, null).setMultiple(true);
 		return new ReactValueListControl(context, model, field,
-			(elementContext, elementField, element) -> display.createControl(elementContext, element.getValue()));
+			(elementContext, elementField, element) -> valueControl(elementContext, display, element.getValue()));
+	}
+
+	/** The control showing a single value, see {@link #displayControl(ReactContext, ReactControlProvider, Object)}. */
+	private static ReactControl valueControl(ReactContext context, ReactControlProvider display, Object value) {
+		return DiscoverRight.isMasked(value) ? new ReactTextControl(context, MaskedValues.placeholder())
+			: display.createControl(context, value);
 	}
 
 	/**
 	 * The text the free-text search finds a cell holding the given value by, as the given labels
 	 * write it: a collection of values as the labels of its values, joined with
-	 * {@link ColumnProviderService#VALUE_SEPARATOR} as for any cell holding several values.
+	 * {@link ColumnProviderService#VALUE_SEPARATOR} as for any cell holding several values. An
+	 * object the current user may not discover is written as the {@link MaskedValues#placeholder()},
+	 * as {@link #displayControl(ReactContext, ReactControlProvider, Object)} shows it.
 	 */
 	private static String labelText(LabelProvider labels, Object cellValue) {
+		LabelProvider masked = MaskedValues.labels(labels);
 		if (cellValue instanceof Collection<?>) {
-			return new CollectionLabelProvider(labels, ColumnProviderService.VALUE_SEPARATOR).getLabel(cellValue);
+			return new CollectionLabelProvider(masked, ColumnProviderService.VALUE_SEPARATOR).getLabel(cellValue);
 		}
-		return labels.getLabel(cellValue);
+		return masked.getLabel(cellValue);
 	}
 
 	/**
@@ -669,7 +763,9 @@ public record ColumnSetup(
 		if (labels == null) {
 			return typeText;
 		}
-		return cellValue -> displays(cellValue) ? labelText(labels, cellValue) : typeText.apply(cellValue);
+		CellValueOrder order = valueOrder();
+		return cellValue -> displays(cellValue) ? labelText(labels, order.arranged(cellValue))
+			: typeText.apply(cellValue);
 	}
 
 	/**
@@ -694,6 +790,15 @@ public record ColumnSetup(
 	}
 
 	/**
+	 * Whether an export writes the labels the options of the attribute state for its values (see
+	 * {@link AttributeOptions#labelsFor(TLStructuredTypePart)}), as the cells show them, rather than
+	 * the values: where the {@link #export()} configures no renderer of its own.
+	 */
+	private boolean exportsOptionLabel() {
+		return export.renderer() == null && AttributeOptions.labelsFor(type.part()) != null;
+	}
+
+	/**
 	 * The given column displaying its values through the given display.
 	 *
 	 * <p>
@@ -705,10 +810,11 @@ public record ColumnSetup(
 	 *
 	 * @param cellValue
 	 *        The cell value a value of the given column stands for, see
-	 *        {@link ColumnBinding#cellValue(Object)}.
+	 *        {@link ColumnBinding#cellValue(Object)}, several values in the order to show them in.
 	 * @param exportLabels
-	 *        The labels an export writes a displayed value as, {@code null} for an export writing
-	 *        the value of the given column.
+	 *        The labels an export writes a displayed value as, several values one by one (see
+	 *        {@link #exportedLabels(Function, Object)}), {@code null} for an export writing the value
+	 *        of the given column.
 	 */
 	private static <V> Column<Object, V> withDisplay(Column<Object, V> column, Function<Object, Object> cellValue,
 			ReactControlProvider display, LabelProvider exportLabels) {
@@ -747,7 +853,7 @@ public record ColumnSetup(
 				if (exportLabels != null) {
 					Object value = cellValue.apply(super.value(row));
 					if (displays(value)) {
-						return labelText(exportLabels, value);
+						return exportedLabels(MaskedValues.labels(exportLabels)::getLabel, value);
 					}
 				}
 				return super.exportValue(row);
@@ -853,14 +959,16 @@ public record ColumnSetup(
 	 * the default.
 	 *
 	 * <p>
-	 * A column exporting the labels its {@link #display()} shows its values with writes them as
-	 * texts, by the default renderer: see the {@link #display()} for when it does.
+	 * A column exporting the labels its {@link #display()} or its type shows its values with writes
+	 * them as texts, by the default renderer, which also joins the labels of a cell holding several
+	 * values: see the {@link #display()} for when it does, and
+	 * {@link AttributeOptions#labelsFor(TLStructuredTypePart)} for the labels of the type.
 	 * </p>
 	 *
 	 * @see ColumnExport#rendererFor(ColumnType)
 	 */
 	public ExcelCellRenderer exportRenderer() {
-		if (exportsLabel()) {
+		if (exportsLabel() || exportsOptionLabel()) {
 			return null;
 		}
 		return export.rendererFor(type);

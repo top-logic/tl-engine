@@ -44,14 +44,21 @@ public class PartNamesOptionProvider extends Function0<Collection<ColumnOption>>
 
 	/**
 	 * Creates a {@link PartNamesOptionProvider}.
+	 *
+	 * <p>
+	 * The edited model part and its target type are read from the form model, where it is a
+	 * {@link FullQualifiedName} and a {@link TypeRef}. A form model that is not - a configuration
+	 * displayed apart from the model part it belongs to - names no part, and no options are
+	 * offered.
+	 * </p>
 	 */
 	@CalledByReflection
 	public PartNamesOptionProvider(DeclarativeFormOptions options) {
 		ConfigurationItem formModel = options.get(DeclarativeFormBuilder.FORM_MODEL);
 
 		try {
-			_modelPart = getContextModelPart((FullQualifiedName) formModel);
-			_type = getTargetType((TypeRef) formModel);
+			_modelPart = formModel instanceof FullQualifiedName qualifiedName ? getContextModelPart(qualifiedName) : null;
+			_type = formModel instanceof TypeRef typeRef ? getTargetType(typeRef) : null;
 		} catch (ConfigurationException exception) {
 			throw new TopLogicException(I18NConstants.MODEL_TYPE_NOT_RESOLVED_ERROR, exception);
 		}

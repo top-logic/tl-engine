@@ -103,7 +103,8 @@ own (`start(context, flow)`); a step that does not apply is skipped. `tl-layout-
 
 1. `<change-password-step name="change-password"/>` (`ChangePasswordStep`): an expired password
    replaces the dialog with `change-password.view.xml`, whose `<change-password/>`
-   (`ChangePasswordApplyAction`) finishes the step once the new password is stored.
+   (`ChangePasswordApplyAction`) finishes the step once the new password is stored. The dialog's
+   channel `reason` says why a new password is chosen (`ChangePasswordStep.reason(flow)`).
 2. `<second-factor-step name="second-factor"/>` (`SecondFactorLoginStep`):
    `SecondFactorStep.decide(account)` asks the methods of `SecondFactorsConfig`. An account with a
    method set up confirms itself with it (the authenticator app in `otp.view.xml` with
@@ -126,6 +127,17 @@ Every login entry runs the steps: the password `<login/>`, the passwordless pass
 an invitation or a registration (`<create-own-account/>` of `tl-layout-view-selfservice`). A login entry whose page is
 not meant for the user logged in sets `LoginFlow.LANDING_PAGE`: after the last step the window
 loads that page instead of reloading the one it shows.
+
+A flow may also run steps of its own and end without a login, by overriding
+`LoginFlow.complete(context)`: the password reset of `tl-layout-view-selfservice`
+(`PasswordResetFlow`, described in the article `authentication/self-service` of
+`tl-security-selfservice-core`) confirms the second factor with `EnrolledSecondFactorStep` (`<enrolled-second-factor-step>`), a
+`SecondFactorLoginStep` that verifies a second factor set up and never sets one up, and then asks
+for the new password; its last step closes the dialog instead of logging the user in. It answers
+`false` to `LoginFlow.allowsSecondFactorReset()`, so that its second-factor step offers no
+self-service reset of the second factor. An action that settles a login otherwise ends it with
+`LoginFlow.cancel()`, e.g. the reset of a lost authenticator app, after which the user logs in
+again.
 
 **A dialog step from configuration.** `<dialog-step>` (`DialogStep`) shows a dialog view to the
 account and needs no Java. A module adds it with a configuration fragment of its own (e.g. in
@@ -238,7 +250,7 @@ A `LoginMethod` answers:
   `/servlet/openid?force_client=<client>&startPage=<returnTo>&loginWindow=<windowName>`; the
   identity provider authenticates the user, the callback logs the user in through
   `ExternalAuthenticationServlet` and returns to the page the visitor asked for. `<login-methods/>`
-  passes the window it is shown in and returns to that window (`/view/<windowName>/<route>`), so the
+  passes the window it is shown in and returns to that window (`/view/<route>?tl-window=<windowName>`), so the
   external login applies to that window only, like the password login: the servlet finds the
   window's sub-session by `ExternalAuthenticationServlet.WINDOW_PARAM` and calls
   `SessionService.loginUserInWindow`. Without the parameter, or for a window the session does not

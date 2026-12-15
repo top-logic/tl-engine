@@ -10,7 +10,9 @@
 -->
 <view>
 	<channels>
-		<channel name="element"/>
+		<channel name="element"
+			type="tl.demo.projectManagement:Milestone"
+		/>
 		<derived-channel name="dueDate"
 			expr="$element.get(`tl.demo.projectManagement:Milestone#dueDate`)"
 			inputs="element"

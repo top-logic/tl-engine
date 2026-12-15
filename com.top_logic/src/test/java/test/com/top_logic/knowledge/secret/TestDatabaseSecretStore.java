@@ -5,30 +5,60 @@
  */
 package test.com.top_logic.knowledge.secret;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.crypto.KeyGenerator;
+import javax.sql.DataSource;
+
+import org.h2.jdbcx.JdbcDataSource;
 
 import junit.framework.Test;
 
 import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.ReflectionUtils;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.AliasManager;
+import com.top_logic.basic.FileManager;
 import com.top_logic.basic.InteractionContext;
+import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.ConfigurationSchemaConstants;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.credential.AbstractSecretStore;
 import com.top_logic.basic.credential.ChainSecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
+import com.top_logic.basic.credential.NamedSecretSource;
+import com.top_logic.basic.credential.SecretPhase;
+import com.top_logic.basic.credential.SecretReference;
+import com.top_logic.basic.credential.SecretReferences;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.credential.WritableSecretStore;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.sql.AbstractConfiguredConnectionPoolBase.DataSourceConfig;
+import com.top_logic.basic.sql.AbstractConfiguredConnectionPoolBase.DataSourceConfig.EncryptedDriverOption;
+import com.top_logic.basic.sql.SecretOptionsDataSource;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ComputationEx2;
@@ -39,6 +69,7 @@ import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.secret.DatabaseSecretStore;
 import com.top_logic.knowledge.secret.I18NConstants;
 import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 
@@ -55,11 +86,19 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 
 	private static final String OTHER = "test_database_secret_store_other";
 
+	/** Name of the secret holding a database password, never set. */
+	private static final String PASSWORD_SECRET = "test_database_secret_store_password";
+
+	private static final String PASSWORD_OPTION = "password";
+
 	private static final String VALUE = "plain-token-4711";
 
 	private static final String OTHER_VALUE = "other-token-0815";
 
 	private static final String PREFIX = "pfx_";
+
+	/** The configuration of the engine holding the {@link SecretStoreService}. */
+	private static final String ENGINE_CONFIG = "/WEB-INF/conf/tl_basic.config.xml";
 
 	private static final InstantiationContext CONTEXT = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY;
 
@@ -91,11 +130,11 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 		WritableSecretStore writable = service.getWritableStore();
 		assertNotNull("Chain with a database store has no writable store.", writable);
 
-		assertNull(service.lookup(SECRET));
+		assertNull(service.lookup(SECRET, SecretPhase.RUNTIME));
 		writable.store(SECRET, VALUE);
-		assertEquals(VALUE, service.lookup(SECRET));
-		assertEquals(VALUE, service.getSecret(SECRET));
-		assertNull(service.lookup(OTHER));
+		assertEquals(VALUE, service.lookup(SECRET, SecretPhase.RUNTIME));
+		assertEquals(VALUE, service.getSecret(SECRET, SecretPhase.RUNTIME));
+		assertNull(service.lookup(OTHER, SecretPhase.RUNTIME));
 	}
 
 	/**
@@ -106,9 +145,9 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 		SecretStoreService service = newService(PREFIX);
 		service.getWritableStore().store(SECRET, VALUE);
 
-		assertEquals(VALUE, service.getSecret(SECRET));
-		assertEquals(VALUE, newStore().lookup(PREFIX + SECRET));
-		assertNull(newStore().lookup(SECRET));
+		assertEquals(VALUE, service.getSecret(SECRET, SecretPhase.RUNTIME));
+		assertEquals(VALUE, newStore().lookup(PREFIX + SECRET, SecretPhase.RUNTIME));
+		assertNull(newStore().lookup(SECRET, SecretPhase.RUNTIME));
 	}
 
 	/**
@@ -123,6 +162,36 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 	}
 
 	/**
+	 * A store in an overlay of the shipped configuration is placed in front of the secret directory
+	 * of the engine, so that secrets are written to the database.
+	 */
+	public void testPositionedInEngineChain() throws ConfigurationException {
+		String overlay = "<?xml version='1.0' encoding='utf-8' ?>"
+			+ "<application config:interface='" + ApplicationConfig.Config.class.getName() + "'"
+			+ " xmlns:config='" + ConfigurationSchemaConstants.CONFIG_NS + "'><services>"
+			+ "<config service-class='" + SecretStoreService.class.getName() + "'>"
+			+ "<instance class='" + SecretStoreService.class.getName() + "'>"
+			+ "<store class='" + ChainSecretStore.class.getName() + "'><stores>"
+			+ "<database-store id='database' config:position='before' config:reference='directory'/>"
+			+ "</stores></store></instance></config></services></application>";
+		ApplicationConfig.Config config = (ApplicationConfig.Config) new ConfigurationReader(CONTEXT,
+			Collections.singletonMap(ApplicationConfig.ROOT_TAG,
+				TypedConfiguration.getConfigurationDescriptor(ApplicationConfig.Config.class)))
+			.setSources(Arrays.asList(FileManager.getInstance().getData(ENGINE_CONFIG),
+				BinaryDataFactory.createBinaryData(overlay.getBytes(StandardCharsets.UTF_8), "text/xml",
+					"overlay.config.xml")))
+			.setVariableExpander(AliasManager.getInstance().getExpander())
+			.read();
+		SecretStoreService.Config service =
+			(SecretStoreService.Config) config.getServices().get(SecretStoreService.class).getInstance();
+
+		List<AbstractSecretStore.Config<?>> stores = ((ChainSecretStore.Config) service.getStore()).getStores();
+		assertEquals(List.of("env", "database", "directory"),
+			stores.stream().map(AbstractSecretStore.Config::getId).toList());
+		assertTrue(stores.get(1) instanceof DatabaseSecretStore.Config);
+	}
+
+	/**
 	 * Storing a secret again replaces it; removing it makes it absent.
 	 */
 	public void testReplaceAndRemove() {
@@ -130,16 +199,16 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 		store.store(SECRET, VALUE);
 		store.store(OTHER, OTHER_VALUE);
 		store.store(SECRET, OTHER_VALUE);
-		assertEquals(OTHER_VALUE, store.getSecret(SECRET));
+		assertEquals(OTHER_VALUE, store.getSecret(SECRET, SecretPhase.RUNTIME));
 		assertEquals(1, rows(SECRET).size());
 
 		assertTrue(store.remove(SECRET));
-		assertNull(store.lookup(SECRET));
+		assertNull(store.lookup(SECRET, SecretPhase.RUNTIME));
 		assertTrue(rows(SECRET).isEmpty());
 		assertFalse(store.remove(SECRET));
-		assertEquals(OTHER_VALUE, store.getSecret(OTHER));
+		assertEquals(OTHER_VALUE, store.getSecret(OTHER, SecretPhase.RUNTIME));
 
-		I18NRuntimeException ex = failure(() -> store.getSecret(SECRET));
+		I18NRuntimeException ex = failure(() -> store.getSecret(SECRET, SecretPhase.RUNTIME));
 		assertEquals(I18NConstants.ERROR_DATABASE_SECRET_UNDEFINED__NAME.fill(SECRET), ex.getErrorKey());
 	}
 
@@ -148,7 +217,7 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 	 */
 	public void testSurvivesFreshInstance() {
 		newStore().store(SECRET, VALUE);
-		assertEquals(VALUE, newStore().getSecret(SECRET));
+		assertEquals(VALUE, newStore().getSecret(SECRET, SecretPhase.RUNTIME));
 	}
 
 	/**
@@ -201,7 +270,7 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 		setCipherText(rows(SECRET).get(0), otherCipherText);
 
 		assertNotAuthentic(store, SECRET);
-		assertEquals(OTHER_VALUE, store.getSecret(OTHER));
+		assertEquals(OTHER_VALUE, store.getSecret(OTHER, SecretPhase.RUNTIME));
 	}
 
 	/**
@@ -223,9 +292,9 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 		store.store(SECRET, VALUE);
 
 		System.clearProperty(KEY_SECRET);
-		ResKey expected = I18NConstants.ERROR_DATABASE_SECRET_KEY_MISSING__KEY.fill(KEY_SECRET);
+		ResKey expected = I18NConstants.ERROR_ENCRYPTION_KEY_MISSING__KEY.fill(KEY_SECRET);
 		assertEquals(expected, failure(() -> store.store(OTHER, OTHER_VALUE)).getErrorKey());
-		assertEquals(expected, failure(() -> store.lookup(SECRET)).getErrorKey());
+		assertEquals(expected, failure(() -> store.lookup(SECRET, SecretPhase.RUNTIME)).getErrorKey());
 		assertTrue(rows(OTHER).isEmpty());
 	}
 
@@ -234,7 +303,7 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 	 */
 	public void testInvalidKey() {
 		System.setProperty(KEY_SECRET, Base64.getEncoder().encodeToString(new byte[7]));
-		ResKey expected = I18NConstants.ERROR_DATABASE_SECRET_KEY_INVALID__KEY.fill(KEY_SECRET);
+		ResKey expected = I18NConstants.ERROR_ENCRYPTION_KEY_INVALID__KEY.fill(KEY_SECRET);
 		assertEquals(expected, failure(() -> newStore().store(SECRET, VALUE)).getErrorKey());
 
 		System.setProperty(KEY_SECRET, "not base64 !");
@@ -246,12 +315,233 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 	 */
 	public void testOwnKeyAndEmptySecret() {
 		DatabaseSecretStore store = newStore();
-		assertNull(store.lookup(KEY_SECRET));
+		assertNull(store.lookup(KEY_SECRET, SecretPhase.RUNTIME));
 		assertEquals(I18NConstants.ERROR_DATABASE_SECRET_IS_KEY__NAME.fill(KEY_SECRET),
 			failure(() -> store.store(KEY_SECRET, VALUE)).getErrorKey());
 		assertEquals(I18NConstants.ERROR_DATABASE_SECRET_EMPTY__NAME.fill(SECRET),
 			failure(() -> store.store(SECRET, "")).getErrorKey());
 		assertTrue(rows().isEmpty());
+	}
+
+	/**
+	 * The database is opened while its password is not set: the option is left out, and the
+	 * database is not asked for the secret that opens it.
+	 *
+	 * <p>
+	 * Each access of the store to the knowledge base opens a new physical connection of the data
+	 * source, like a connection pool without idle connection. Asking the database for the password
+	 * would therefore require the password again.
+	 * </p>
+	 */
+	public void testDataSourceWithoutPassword() throws Exception {
+		newStore().store(SECRET, VALUE);
+
+		withService(serviceConfig(), service -> {
+			List<Properties> createdWith = new ArrayList<>();
+			SecretOptionsDataSource dataSource = new SecretOptionsDataSource(new Properties(),
+				Map.of(PASSWORD_OPTION, namedSource(PASSWORD_SECRET)), options -> {
+					createdWith.add(options);
+					JdbcDataSource driver = new JdbcDataSource();
+					driver.setURL("jdbc:h2:mem:TestDatabaseSecretStore");
+					driver.setUser("sa");
+					driver.setPassword(options.getProperty(PASSWORD_OPTION, ""));
+					return driver;
+				});
+
+			AtomicInteger accesses = new AtomicInteger();
+			withKnowledgeBaseAccess(() -> {
+				accesses.incrementAndGet();
+				assertConnects(dataSource);
+			}, () -> {
+				assertConnects(dataSource);
+				assertEquals("Database asked for its password.", 0, accesses.get());
+
+				// The store needs a new connection to deliver a secret of the running application.
+				assertEquals(VALUE, service.getSecret(SECRET, SecretPhase.RUNTIME));
+				assertEquals(1, accesses.get());
+			});
+			assertEquals("Absent password passed as option.", List.of(new Properties()), createdWith);
+		});
+	}
+
+	/**
+	 * A stored secret is delivered for {@link SecretPhase#RUNTIME} only, directly and through an
+	 * override naming it.
+	 */
+	public void testStoredSecretNotDeliveredForStartup() throws Exception {
+		DatabaseSecretStore store = newStore();
+		store.store(SECRET, VALUE);
+
+		assertEquals(VALUE, store.lookup(SECRET, SecretPhase.RUNTIME));
+		assertEquals(VALUE, store.getSecret(SECRET, SecretPhase.RUNTIME));
+		assertNull(store.lookup(SECRET, SecretPhase.STARTUP));
+		assertEquals(I18NConstants.ERROR_DATABASE_SECRET_UNDEFINED__NAME.fill(SECRET),
+			failure(() -> store.getSecret(SECRET, SecretPhase.STARTUP)).getErrorKey());
+
+		SecretStoreService.Config config = serviceConfig();
+		NamedSecretSource.Config alias = TypedConfiguration.newConfigItem(NamedSecretSource.Config.class);
+		alias.setName(SECRET);
+		SecretStoreService.SecretOverride override =
+			TypedConfiguration.newConfigItem(SecretStoreService.SecretOverride.class);
+		override.setName(OTHER);
+		override.setSource(alias);
+		config.getOverrides().put(OTHER, override);
+		withService(config, service -> {
+			for (String name : List.of(SECRET, OTHER)) {
+				assertEquals(VALUE, service.lookup(name, SecretPhase.RUNTIME));
+				assertEquals(VALUE, service.getSecret(name, SecretPhase.RUNTIME));
+				assertNull(service.lookup(name, SecretPhase.STARTUP));
+				failure(() -> service.getSecret(name, SecretPhase.STARTUP));
+			}
+		});
+	}
+
+	/**
+	 * A secret needed for {@link SecretPhase#STARTUP} and the key of the store are refused with a
+	 * reason.
+	 */
+	public void testStoreProblem() {
+		SecretStoreService service = newService(null);
+		assertNull(service.storeProblem(SECRET, SecretPhase.RUNTIME));
+		assertTrue(service.canStore(SECRET, SecretPhase.RUNTIME));
+
+		ResKey startupProblem = I18NConstants.ERROR_DATABASE_SECRET_FOR_STARTUP__NAME.fill(SECRET);
+		assertEquals(startupProblem, service.storeProblem(SECRET, SecretPhase.STARTUP));
+		assertFalse(service.canStore(SECRET, SecretPhase.STARTUP));
+		assertEquals(startupProblem,
+			failure(() -> service.store(SECRET, VALUE, SecretPhase.STARTUP)).getErrorKey());
+		assertTrue(rows().isEmpty());
+
+		DatabaseSecretStore store = newStore();
+		for (SecretPhase phase : SecretPhase.values()) {
+			assertEquals(I18NConstants.ERROR_DATABASE_SECRET_IS_KEY__NAME.fill(KEY_SECRET),
+				store.storeProblem(KEY_SECRET, phase));
+			assertFalse(service.canStore(KEY_SECRET, phase));
+		}
+
+		// Also while no other store delivers the key.
+		System.clearProperty(KEY_SECRET);
+		for (SecretPhase phase : SecretPhase.values()) {
+			assertEquals(I18NConstants.ERROR_DATABASE_SECRET_IS_KEY__NAME.fill(KEY_SECRET),
+				service.storeProblem(KEY_SECRET, phase));
+		}
+	}
+
+	/**
+	 * The overview of the secrets checks the key of the store and the database password as needed
+	 * for {@link SecretPhase#STARTUP}: a password that is not set is missing, and the database is
+	 * asked for neither of them.
+	 */
+	public void testOverview() throws Exception {
+		SecretStoreService.Config config = serviceConfig();
+		EncryptedDriverOption password = TypedConfiguration.newConfigItem(EncryptedDriverOption.class);
+		password.setName(PASSWORD_OPTION);
+		NamedSecretSource.Config passwordSource = TypedConfiguration.newConfigItem(NamedSecretSource.Config.class);
+		passwordSource.setName(PASSWORD_SECRET);
+		password.setValue(passwordSource);
+		DataSourceConfig dataSource = TypedConfiguration.newConfigItem(DataSourceConfig.class);
+		dataSource.getDriverOptions().put(PASSWORD_OPTION, password);
+
+		withService(config, service -> {
+			AtomicInteger accesses = new AtomicInteger();
+			withKnowledgeBaseAccess(accesses::incrementAndGet, () -> {
+				SecretReference key = SecretReferences.of(SecretStoreService.Module.INSTANCE, config).stream()
+					.filter(reference -> KEY_SECRET.equals(reference.getSecretName()))
+					.findFirst().get();
+				assertEquals(SecretStoreService.Config.STORE + SecretReferences.PATH_SEPARATOR
+					+ ChainSecretStore.Config.STORES + "[1]" + SecretReferences.PATH_SEPARATOR
+					+ DatabaseSecretStore.Config.KEY_SECRET, key.getPath());
+				assertEquals(SecretPhase.STARTUP, key.getPhase());
+				assertEquals(SecretReference.Status.AVAILABLE, key.getStatus());
+
+				List<SecretReference> passwords = SecretReferences.of(null, dataSource);
+				assertEquals(1, passwords.size());
+				assertEquals(PASSWORD_SECRET, passwords.get(0).getSecretName());
+				assertEquals(SecretPhase.STARTUP, passwords.get(0).getPhase());
+				assertEquals(SecretReference.Status.MISSING, passwords.get(0).getStatus());
+			});
+			assertEquals("Database asked for a secret needed for startup.", 0, accesses.get());
+		});
+	}
+
+	private static void assertConnects(DataSource dataSource) throws SQLException {
+		try (Connection connection = dataSource.getConnection();
+				Statement statement = connection.createStatement()) {
+			assertTrue(statement.execute("SELECT 1"));
+		}
+	}
+
+	private static NamedSecretSource namedSource(String name) {
+		NamedSecretSource.Config config = TypedConfiguration.newConfigItem(NamedSecretSource.Config.class);
+		config.setName(name);
+		return new NamedSecretSource(CONTEXT, config);
+	}
+
+	/**
+	 * The configuration of the running {@link SecretStoreService}, with a
+	 * {@link DatabaseSecretStore} as last store.
+	 */
+	private static SecretStoreService.Config serviceConfig() {
+		SecretStoreService.Config config = TypedConfiguration
+			.copy(SecretStoreService.Module.INSTANCE.getImplementationInstance().getConfig());
+		ChainSecretStore.Config chain = TypedConfiguration.newConfigItem(ChainSecretStore.Config.class);
+		chain.getStores().add((AbstractSecretStore.Config<?>) config.getStore());
+		chain.getStores().add(storeConfig());
+		config.setStore(chain);
+		return config;
+	}
+
+	/**
+	 * Runs the given test with a {@link SecretStoreService} of the given configuration as running
+	 * service, without restarting the knowledge base depending on it.
+	 */
+	private static void withService(SecretStoreService.Config config, ServiceTest test) throws Exception {
+		SecretStoreService service = new SecretStoreService(CONTEXT, config);
+		Object saved = ReflectionUtils.setValue(SecretStoreService.Module.INSTANCE, "impl", service);
+		try {
+			test.run(service);
+		} finally {
+			ReflectionUtils.setValue(SecretStoreService.Module.INSTANCE, "impl", saved);
+		}
+	}
+
+	/**
+	 * Runs the given test while each search in the knowledge base first runs the given access.
+	 */
+	private static void withKnowledgeBaseAccess(Callback access, Callback test) throws Exception {
+		KnowledgeBase kb = kb();
+		Object proxy = Proxy.newProxyInstance(TestDatabaseSecretStore.class.getClassLoader(),
+			new Class<?>[] { KnowledgeBase.class }, (self, method, args) -> {
+				if (method.getName().equals("getObjectByAttribute")) {
+					try {
+						access.run();
+					} catch (SQLException ex) {
+						throw new KnowledgeBaseRuntimeException(ex);
+					}
+				}
+				try {
+					return method.invoke(kb, args);
+				} catch (InvocationTargetException ex) {
+					throw ex.getCause();
+				}
+			});
+		PersistencyLayer layer = PersistencyLayer.Module.INSTANCE.getImplementationInstance();
+		ReflectionUtils.setValue(layer, "kb", proxy);
+		try {
+			test.run();
+		} finally {
+			ReflectionUtils.setValue(layer, "kb", kb);
+		}
+	}
+
+	/** Test run with a {@link SecretStoreService}. */
+	private interface ServiceTest {
+		void run(SecretStoreService service) throws Exception;
+	}
+
+	/** Operation that may fail. */
+	private interface Callback {
+		void run() throws Exception;
 	}
 
 	/**
@@ -261,9 +551,9 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 		DatabaseSecretStore store = newStore();
 		inThreadWithoutContext(() -> {
 			store.store(SECRET, VALUE);
-			assertEquals(VALUE, store.getSecret(SECRET));
+			assertEquals(VALUE, store.getSecret(SECRET, SecretPhase.RUNTIME));
 			assertTrue(store.remove(SECRET));
-			assertNull(store.lookup(SECRET));
+			assertNull(store.lookup(SECRET, SecretPhase.RUNTIME));
 		});
 		assertTrue(rows(SECRET).isEmpty());
 	}
@@ -325,7 +615,7 @@ public class TestDatabaseSecretStore extends BasicTestCase {
 	}
 
 	private void assertNotAuthentic(DatabaseSecretStore store, String name) {
-		I18NRuntimeException ex = failure(() -> store.lookup(name));
+		I18NRuntimeException ex = failure(() -> store.lookup(name, SecretPhase.RUNTIME));
 		assertEquals(I18NConstants.ERROR_DATABASE_SECRET_NOT_AUTHENTIC__NAME.fill(name), ex.getErrorKey());
 		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
 			String message = cause.getMessage();

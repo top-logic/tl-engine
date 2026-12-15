@@ -13,6 +13,10 @@
 <style>
   .stage { position: relative; height: 14rem; }
   #shrink { max-width: 100%; height: auto; }
+  .area { height: 14rem; }
+  .area-row { display: flex; }
+  .area-rail { flex: none; width: 6rem; }
+  .area-tall { height: 40rem; }
 </style>
 </head>
 <body>
@@ -72,6 +76,40 @@
           <div class="tl-titlebar__buttons"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon" aria-label="Wiederherstellen" data-tooltip="text:Wiederherstellen"><i class="tl-icon-sm bi bi-window-stack tl-button__icon" aria-hidden="true"></i></button></div>
         </div>
         <div class="tl-panel__body"><p class="tl-type-body">Escape stellt wieder her.</p></div>
+      </div>
+    </div>
+  </section>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Maximiert in der Wurzel, aus dem Körper eines Panels heraus (panel-maximize.test.mjs misst)</p>
+    <div class="tl-maximize-root tl-region area" id="max-nested" data-tl-state="maximized">
+      <div class="tl-maximize-root__content tl-region">
+        <div class="tl-panel">
+          <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Außen</h2></div>
+          <div class="tl-panel__body">
+            <p class="tl-type-body">Inhalt vor dem inneren Panel.</p>
+            <div class="area-tall"></div>
+            <div class="tl-panel" data-tl-state="maximized">
+              <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Innen, maximiert</h2></div>
+              <div class="tl-panel__body"><p class="tl-type-body">Deckt die Wurzel, nicht nur den Körper um es.</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Maximiert in der nächsten Wurzel: die Leiste daneben bleibt (panel-maximize.test.mjs misst)</p>
+    <div class="tl-maximize-root tl-region area" id="max-outer">
+      <div class="tl-maximize-root__content tl-region">
+        <div class="area-row">
+          <div class="area-rail"><p class="tl-type-body">Leiste</p></div>
+          <div class="tl-maximize-root tl-region" id="max-inner" data-tl-state="maximized">
+            <div class="tl-maximize-root__content tl-region">
+              <div class="tl-panel" data-tl-state="maximized">
+                <div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Maximiert</h2></div>
+                <div class="tl-panel__body"><p class="tl-type-body">Deckt die innere Wurzel.</p></div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </section>

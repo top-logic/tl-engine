@@ -31,10 +31,13 @@
 			<instance class="com.top_logic.ai.core.provider.LLMProviderService">
 				<providers config:override="true">
 					<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
-						api-key="unencrypted:test-key-never-used"
 						models="test-assigned-model, test-other-model"
 						name="anthropic"
-					/>
+					>
+						<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
+							value="test-key-never-used"
+						/>
+					</provider>
 					<provider class="com.top_logic.ai.chat.layout.ScriptedModel"
 						models="test-scripted-model"
 						name="scripted"

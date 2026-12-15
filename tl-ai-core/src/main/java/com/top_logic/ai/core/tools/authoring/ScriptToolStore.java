@@ -202,7 +202,8 @@ public class ScriptToolStore {
 				parseExpression(ScriptToolConfig.COMMIT_MESSAGE, commitMessage));
 		}
 		if (existing != null) {
-			cfg.update(cfg.descriptor().getProperty(ScriptToolConfig.SUMMARY), existing.getSummary());
+			cfg.update(cfg.descriptor().getProperty(ScriptToolConfig.SUMMARY),
+				TypedConfiguration.copy(existing.getSummary()));
 			cfg.update(cfg.descriptor().getProperty(ScriptToolConfig.TRUNCATION_HINT),
 				Integer.valueOf(existing.getTruncationHint()));
 		}

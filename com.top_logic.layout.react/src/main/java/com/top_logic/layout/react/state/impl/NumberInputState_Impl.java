@@ -166,6 +166,12 @@ public class NumberInputState_Impl extends com.top_logic.layout.react.state.impl
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.NumberInputState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return NUMBER_INPUT_STATE__TYPE;
 	}

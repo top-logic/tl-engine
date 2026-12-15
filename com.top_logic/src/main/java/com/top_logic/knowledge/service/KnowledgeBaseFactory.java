@@ -19,6 +19,7 @@ import com.top_logic.basic.col.MapUtil;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.io.blob.BlobStoreService;
 import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
@@ -26,6 +27,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.PersistenceCategory;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
+import com.top_logic.basic.util.ResourceCleaner;
 import com.top_logic.dsa.DataAccessService;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 
@@ -43,7 +45,9 @@ import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 	DataAccessService.Module.class,
 	ClusterManager.Module.class,
 	FlexDataManagerFactory.Module.class,
-	SchedulerService.Module.class })
+	SchedulerService.Module.class,
+	BlobStoreService.Module.class,
+	ResourceCleaner.Module.class })
 @Label("Knowledge base factory")
 @ServiceCategory.Of(PersistenceCategory.class)
 public class KnowledgeBaseFactory extends ManagedClass {

@@ -262,7 +262,7 @@ public class SearchResultStoredReportSelector extends ExpressionSelectorComponen
 	@Override
 	public void loadExpression(FlexReport report) {
 		if (report != null) {
-			String string = (String) report.getValue(FlexReport.ATTRIBUTE_REPORT);
+			String string = (String) report.tValueByName(FlexReport.ATTRIBUTE_REPORT);
 			getTarget().loadConfig(string);
 		}
 	}

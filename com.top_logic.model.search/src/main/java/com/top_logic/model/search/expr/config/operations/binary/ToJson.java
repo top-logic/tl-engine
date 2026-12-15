@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr.config.operations.binary;
 
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.json.JSON;
@@ -55,7 +56,8 @@ public class ToJson extends GenericMethod {
 		try {
 			return JSON.toString(input);
 		} catch (Exception ex) {
-			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR.fill(ex.getMessage(), this));
+			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR
+				.fill(ExceptionUtil.reasonKey(ex), this));
 		}
 	}
 

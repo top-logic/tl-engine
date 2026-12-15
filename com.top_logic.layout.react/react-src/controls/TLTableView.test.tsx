@@ -1,11 +1,18 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 
+/** The listener of every mounted control for the updates the server sends, by control ID. */
+const listeners = vi.hoisted(() => new Map<string, (state: Record<string, unknown>) => void>());
+
 vi.mock('../bridge/sse-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../bridge/sse-client')>()),
   connect: () => {},
-  subscribe: () => {},
-  unsubscribe: () => {},
+  subscribe: (controlId: string, listener: (state: Record<string, unknown>) => void) => {
+    listeners.set(controlId, listener);
+  },
+  unsubscribe: (controlId: string) => {
+    listeners.delete(controlId);
+  },
 }));
 
 /** The options of every command enqueued to the command channel, by command name. */
@@ -131,7 +138,7 @@ afterAll(async () => {
 });
 
 /** Mounts a table of three rows with the given state, and records the commands it sends. */
-function mountTable(state: Record<string, unknown>): void {
+function mountTable(state: Record<string, unknown>, parent: HTMLElement = document.body): void {
   sent = [];
   enqueued.length = 0;
   vi.stubGlobal('ResizeObserver', class {
@@ -148,7 +155,7 @@ function mountTable(state: Record<string, unknown>): void {
   }));
   const element = document.createElement('div');
   element.setAttribute(MOUNT_ATTRIBUTE, TABLE_ID);
-  document.body.appendChild(element);
+  parent.appendChild(element);
   act(() => mount(TABLE_ID, 'TLTableView', {
     columns: [
       { name: COL_NAME, label: 'Name', width: 100, sortable: false },
@@ -169,6 +176,11 @@ async function settle(): Promise<void> {
       await new Promise<void>(resolve => setTimeout(resolve, 0));
     }
   });
+}
+
+/** Delivers an update of the table's state, as the server sends it. */
+function update(state: Record<string, unknown>): void {
+  act(() => listeners.get(TABLE_ID)!(state));
 }
 
 /** Moves the focus to the element of the given ID, as a click or Tab does. */
@@ -216,6 +228,162 @@ describe('a table whose rows are all edited', () => {
     await settle();
 
     expect(selections()).toEqual([]);
+  });
+});
+
+/** The state key letting Enter and Escape in an editor of a row save and discard the row. */
+const ROW_EDIT_KEYS = 'rowEditKeys';
+
+/** The command saving a row (TableViewControl.CMD_COMMIT_ROW). */
+const CMD_COMMIT_ROW = 'commitRow';
+
+/** The command discarding the changes of a row (TableViewControl.CMD_DISCARD_ROW). */
+const CMD_DISCARD_ROW = 'discardRow';
+
+/** Presses the given key in the element of the given ID. */
+function press(id: string, init: KeyboardEventInit): void {
+  act(() => {
+    document.getElementById(id)!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+  });
+}
+
+/** The commands ending the edit of a row the table sent. */
+function rowEdits(): Sent[] {
+  return sent.filter(command => command.command === CMD_COMMIT_ROW || command.command === CMD_DISCARD_ROW);
+}
+
+describe('a table editing its rows one by one', () => {
+  it('saves the row of the editor Enter is pressed in', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, [SELECT_ON_EDITOR_FOCUS]: true, selectedRows: [1] });
+    focus(editorId(1));
+    press(editorId(1), { key: 'Enter' });
+    await settle();
+
+    expect(rowEdits()).toEqual([{ command: CMD_COMMIT_ROW, args: { [ARG_ROW_ID]: 'r1', column: COL_NAME } }]);
+  });
+
+  it('discards the changes of the row of the editor Escape is pressed in', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, [SELECT_ON_EDITOR_FOCUS]: true, selectedRows: [1] });
+    focus(editorId(1));
+    press(editorId(1), { key: 'Escape' });
+    await settle();
+
+    expect(rowEdits()).toEqual([{ command: CMD_DISCARD_ROW, args: { [ARG_ROW_ID]: 'r1', column: COL_NAME } }]);
+  });
+
+  it('reports leaving a row by selecting the row the focus moves to', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, [SELECT_ON_EDITOR_FOCUS]: true, selectedRows: [0] });
+    focus(editorId(0));
+    focus(editorId(2));
+    await settle();
+
+    expect(selections()).toEqual([{ command: CMD_SELECT, args: { [ARG_ROW_ID]: 'r2', [ARG_CTRL_KEY]: false, [ARG_SHIFT_KEY]: false } }]);
+    expect(rowEdits()).toEqual([]);
+  });
+
+  it('leaves Enter to an input method composing a character', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, selectedRows: [1] });
+    focus(editorId(1));
+    press(editorId(1), { key: 'Enter', isComposing: true });
+    await settle();
+
+    expect(rowEdits()).toEqual([]);
+  });
+
+  it('leaves Enter and Escape alone in a displayed value', async () => {
+    mountTable({ [ROW_EDIT_KEYS]: true, selectedRows: [1] });
+    focus(textId(1));
+    press(textId(1), { key: 'Enter' });
+    press(textId(1), { key: 'Escape' });
+    await settle();
+
+    expect(rowEdits()).toEqual([]);
+  });
+});
+
+/** The state key of the server's request to move the focus to a row. */
+const FOCUS_REQUEST = 'focusRequest';
+
+describe('a focus request of the server', () => {
+  it('moves the focus into the editor of the requested column of the row, from outside the table', async () => {
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    mountTable({ selectedRows: [1], [FOCUS_REQUEST]: { id: 1, index: 1, editor: true, col: COL_NAME } });
+    await settle();
+
+    expect(document.activeElement?.id).toBe(editorId(1));
+    outside.remove();
+  });
+
+  it('moves the focus onto the grid for a row without an editor', async () => {
+    mountTable({ selectedRows: [1], [FOCUS_REQUEST]: { id: 2, index: 1, editor: false } });
+    await settle();
+
+    expect(document.activeElement?.getAttribute('role')).toBe('grid');
+  });
+
+  it('is answered once: a table mounted again leaves the focus where it is', async () => {
+    mountTable({ selectedRows: [1], [FOCUS_REQUEST]: { id: 3, index: 1, editor: true, col: COL_NAME } });
+    await settle();
+    expect(document.activeElement?.id).toBe(editorId(1));
+    act(() => unmount(TABLE_ID));
+    findMountPoint(TABLE_ID)?.remove();
+
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    mountTable({ selectedRows: [1], [FOCUS_REQUEST]: { id: 3, index: 1, editor: true, col: COL_NAME } });
+    await settle();
+
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+});
+
+describe('a request to focus the control a table belongs to', () => {
+  /** The state key of the request to move the focus into a control. */
+  const FOCUS = 'focus';
+
+  /** jsdom lays nothing out; every element counts as shown. */
+  function allShown(): () => void {
+    const spy = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+    return () => spy.mockRestore();
+  }
+
+  it('moves the focus into the first editor of the selected row', async () => {
+    const restore = allShown();
+    mountTable({ selectedRows: [1] });
+    await settle();
+
+    update({ [FOCUS]: 1 });
+
+    expect(document.activeElement?.id).toBe(editorId(1));
+    restore();
+  });
+
+  it('moves the focus into the first editor shown without a selected row', async () => {
+    const restore = allShown();
+    mountTable({});
+    await settle();
+
+    // A number of its own: the answered requests are remembered beyond the mounted table.
+    update({ [FOCUS]: 2 });
+
+    expect(document.activeElement?.id).toBe(editorId(0));
+    restore();
+  });
+});
+
+describe('a table whose rows are edited in a form', () => {
+  it('sends no row edit for Enter and Escape in an editor', async () => {
+    mountTable({ selectedRows: [1] });
+    focus(editorId(1));
+    press(editorId(1), { key: 'Enter' });
+    press(editorId(1), { key: 'Escape' });
+    await settle();
+
+    expect(rowEdits()).toEqual([]);
   });
 });
 
@@ -401,5 +569,283 @@ describe('the marks in the header of a table', () => {
     mountMarked(1, 0, []);
 
     expect(document.querySelector('.tl-table__header-cell .tl-badge')).toBeNull();
+  });
+});
+
+describe('the menu of a column header', () => {
+  /** The labels of the entries in the menu of the header of the given column. */
+  function menuOf(column: string): string[] {
+    const header = document.querySelector<HTMLElement>(`.tl-table__header-cell[data-col="${column}"]`)!;
+    act(() => {
+      header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    });
+    return [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].map(item => item.textContent ?? '');
+  }
+
+  /** Mounts the table with the column "name" groupable and the column "info" not. */
+  function mountGroupable(): void {
+    mountTable({
+      columns: [
+        { name: COL_NAME, label: 'Name', width: 100, sortable: false, groupable: true },
+        { name: COL_INFO, label: 'Info', width: 100, sortable: false, groupable: false },
+      ],
+    });
+  }
+
+  it('offers the grouping by a column the rows can be grouped by', () => {
+    mountGroupable();
+
+    expect(menuOf(COL_NAME)).toContain('Group by this column');
+  });
+
+  it('offers no grouping by a column the rows cannot be grouped by', () => {
+    mountGroupable();
+
+    const entries = menuOf(COL_INFO);
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries).not.toContain('Group by this column');
+  });
+
+  it('keeps the grouping by one column when another one is added before the server has answered', async () => {
+    mountTable({
+      columns: [COL_NAME, COL_INFO]
+        .map(name => ({ name, label: name, width: 100, sortable: false, groupable: true })),
+    });
+    const choose = (column: string, label: string) => {
+      menuOf(column);
+      const entry = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(item => item.textContent === label)!;
+      act(() => entry.click());
+    };
+    choose(COL_NAME, 'Group by this column');
+    choose(COL_INFO, 'Additionally group by this column');
+    await settle();
+
+    expect(sent.filter(({ command }) => command === 'group').map(({ args }) => args.columns))
+      .toEqual([[COL_NAME], [COL_NAME, COL_INFO]]);
+  });
+});
+
+/** The command moving the cursor and the selection by the keyboard (TableViewControl.CMD_MOVE_SELECTION). */
+const CMD_MOVE_SELECTION = 'moveSelection';
+
+/** The height of a row in jsdom: the fallback of the token, which jsdom does not resolve. */
+const ROW_HEIGHT = 36;
+
+/**
+ * Records the elements {@link Element.scrollIntoView} is called on, for the duration of the given
+ * action.
+ */
+async function revealedDuring(action: () => Promise<void>): Promise<Element[]> {
+  const revealed: Element[] = [];
+  const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+    revealed.push(this);
+  });
+  try {
+    await action();
+  } finally {
+    spy.mockRestore();
+  }
+  return revealed;
+}
+
+/** Gives the element a scroll position of its own: jsdom keeps none. */
+function scrollable(element: HTMLElement): void {
+  let top = 0;
+  let left = 0;
+  Object.defineProperty(element, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+  Object.defineProperty(element, 'scrollLeft', { configurable: true, get: () => left, set: (v: number) => { left = v; } });
+}
+
+describe('the cursor row of a table whose body is as high as all its rows', () => {
+  const ROWS = 30;
+  const SCROLLER_HEIGHT = 200;
+
+  it('is brought into view vertically only, by the scroller around the table', async () => {
+    // A body higher than the window does not scroll itself; the scroller around it shows a part of it.
+    const clientHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+      return this.classList.contains('tl-table__body') ? ROWS * ROW_HEIGHT
+        : (this as HTMLElement).dataset?.scroller ? SCROLLER_HEIGHT : 0;
+    });
+    const scrollHeight = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return this.classList.contains('tl-table__body') || (this as HTMLElement).dataset?.scroller ? ROWS * ROW_HEIGHT : 0;
+    });
+    const scroller = document.createElement('div');
+    scroller.dataset.scroller = 'true';
+    scroller.style.overflowY = 'auto';
+    scrollable(scroller);
+    document.body.appendChild(scroller);
+    try {
+      const rows = Array.from({ length: ROWS }, (_, index) => row(index));
+      mountTable({ rows, totalRowCount: ROWS, cursorIndex: 0, selectedRows: [0] }, scroller);
+      await settle();
+      const body = document.querySelector<HTMLElement>(`#${TABLE_ID} .tl-table__body`)!;
+      scrollable(body);
+
+      const revealed = await revealedDuring(async () => {
+        update({ cursorIndex: 10, selectedRows: [10] });
+        await settle();
+      });
+
+      expect(scroller.scrollTop).toBe(11 * ROW_HEIGHT - SCROLLER_HEIGHT);
+      expect(scroller.scrollLeft).toBe(0);
+      expect(body.scrollLeft).toBe(0);
+      expect(revealed).toEqual([]);
+    } finally {
+      act(() => unmount(TABLE_ID));
+      scroller.remove();
+      clientHeight.mockRestore();
+      scrollHeight.mockRestore();
+    }
+  });
+});
+
+describe('a table that edits only the selected row', () => {
+  /** The stand-in for the value of the edited column in a row that is not edited. */
+  function nameTextId(index: number): string {
+    return 'name-text-' + index;
+  }
+
+  /** A row whose name column holds an editor when it is edited, a displayed value otherwise. */
+  function editRow(index: number, edited: boolean): Record<string, unknown> {
+    return {
+      id: 'r' + index,
+      index,
+      cells: {
+        [COL_NAME]: edited
+          ? { controlId: editorId(index), module: 'TableTestEditor', state: {} }
+          : { controlId: nameTextId(index), module: 'TableTestText', state: {} },
+        [COL_INFO]: { controlId: textId(index), module: 'TableTestText', state: {} },
+      },
+    };
+  }
+
+  /** The rows of the table with the row of the given index edited. */
+  function editRows(edited: number): Record<string, unknown>[] {
+    return [0, 1, 2].map(index => editRow(index, index === edited));
+  }
+
+  /** The cell of the given row in the given column. */
+  function cell(index: number, column: string): HTMLElement {
+    return document.querySelector<HTMLElement>(`[data-row="r${index}"][data-col="${column}"]`)!;
+  }
+
+  it('brings the cell into view that Tab over the end of the row reaches in the next row', async () => {
+    mountTable({ rows: editRows(0), cursorIndex: 0, selectedRows: [0] });
+    await settle();
+    focus(editorId(0));
+
+    const revealed = await revealedDuring(async () => {
+      act(() => {
+        document.getElementById(editorId(0))!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      });
+      await settle();
+      expect(sent.filter(command => command.command === CMD_MOVE_SELECTION)).toHaveLength(1);
+      update({ rows: editRows(1), cursorIndex: 1, selectedRows: [1] });
+      await settle();
+    });
+
+    expect(document.activeElement).toBe(document.getElementById(editorId(1)));
+    expect(revealed).toEqual([cell(1, COL_NAME)]);
+  });
+
+  it('brings nothing into view when a click enters a cell for editing', async () => {
+    mountTable({ rows: editRows(0), cursorIndex: 0, selectedRows: [0] });
+    await settle();
+
+    const revealed = await revealedDuring(async () => {
+      act(() => {
+        document.getElementById(nameTextId(1))!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
+      await settle();
+      expect(selections()).toEqual([{ command: CMD_SELECT, args: { [ARG_ROW_ID]: 'r1', [ARG_CTRL_KEY]: false, [ARG_SHIFT_KEY]: false } }]);
+      update({ rows: editRows(1), cursorIndex: 1, selectedRows: [1] });
+      await settle();
+    });
+
+    expect(document.activeElement).toBe(document.getElementById(editorId(1)));
+    expect(revealed).toEqual([]);
+  });
+});
+
+describe('the scroll padding of the body of a table', () => {
+  /** State key of the number of frozen columns. */
+  const FROZEN_COLUMN_COUNT = 'frozenColumnCount';
+
+  /** The body of the mounted table. */
+  function body(): HTMLElement {
+    return document.querySelector<HTMLElement>(`#${TABLE_ID} .tl-table__body`)!;
+  }
+
+  it('keeps the width of the frozen columns clear at the start', () => {
+    mountTable({ [FROZEN_COLUMN_COUNT]: 1 });
+
+    expect(body().style.scrollPaddingInlineStart).toBe('100px');
+  });
+
+  it('is not set while no column is frozen', () => {
+    mountTable({});
+
+    expect(body().style.scrollPaddingInlineStart).toBe('');
+  });
+});
+
+/** The state key of how many selected rows the filter lets pass (TableViewControl.TRANSFER_TARGETS). */
+const TRANSFER_TARGETS = 'transferTargets';
+
+/** The command transferring the value of a cell (TableViewControl.CMD_TRANSFER_VALUE). */
+const CMD_TRANSFER_VALUE = 'transferValue';
+
+/** The argument of a {@link CMD_TRANSFER_VALUE} naming the column of the cell. */
+const ARG_COLUMN = 'column';
+
+/** A row whose editor cell transfers its value. */
+function transferRow(index: number): Record<string, unknown> {
+  return { ...row(index), transferCells: [COL_NAME] };
+}
+
+/** The transfer button of the cell of the given row and column, if the cell has one. */
+function transferButton(rowId: string, column: string): HTMLButtonElement | null {
+  return document.querySelector<HTMLButtonElement>(
+    `[data-row="${rowId}"][data-col="${column}"] .tl-table__transfer button`);
+}
+
+describe('a table transferring values', () => {
+  it('shows the button in the cells that transfer their value only', () => {
+    mountTable({ rows: [transferRow(0), transferRow(1), transferRow(2)], selectionMode: 'multi',
+      [TRANSFER_TARGETS]: 1, selectedRows: [1] });
+
+    expect(transferButton('r0', COL_NAME)).not.toBeNull();
+    expect(transferButton('r0', COL_INFO)).toBeNull();
+    expect(document.querySelectorAll('.tl-table__transfer').length).toBe(3);
+  });
+
+  it('shows no button outside the mode', () => {
+    mountTable({ selectedRows: [1] });
+
+    expect(document.querySelector('.tl-table__transfer')).toBeNull();
+  });
+
+  it('disables the button without a target row', () => {
+    mountTable({ rows: [transferRow(0), transferRow(1), transferRow(2)], selectionMode: 'multi',
+      [TRANSFER_TARGETS]: 1, selectedRows: [1] });
+
+    // The only selected row is the row of the cell itself.
+    expect(transferButton('r1', COL_NAME)!.disabled).toBe(true);
+    expect(transferButton('r0', COL_NAME)!.disabled).toBe(false);
+    expect(transferButton('r0', COL_NAME)!.getAttribute('aria-label')).toBe('Transfer the value to the selected rows (1)');
+
+    update({ [TRANSFER_TARGETS]: 0, selectedRows: [] });
+    expect(transferButton('r0', COL_NAME)!.disabled).toBe(true);
+    expect(transferButton('r0', COL_NAME)!.getAttribute('aria-label')).toBe('Select the rows to transfer the value to');
+  });
+
+  it('sends the transfer with row and column of the cell, without selecting the row', async () => {
+    mountTable({ rows: [transferRow(0), transferRow(1), transferRow(2)], selectionMode: 'multi',
+      [TRANSFER_TARGETS]: 2, selectedRows: [1, 2] });
+    act(() => transferButton('r0', COL_NAME)!.click());
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_TRANSFER_VALUE, args: { [ARG_ROW_ID]: 'r0', [ARG_COLUMN]: COL_NAME } }]);
   });
 });

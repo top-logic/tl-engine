@@ -539,8 +539,9 @@ versions can be circumvented through the affected functions.
   Example: if a script in the context of a P user receives the object S1 (e.g. as a section of
   D@r11, reached through R1), `inRevision(S1, 11)` delivers the version S1@r11 and
   `inRevision(S1, 15)` nothing.
-- **H37 `changeLog`.** The basis is #30436: secured, `changeLog()` is reserved for administrators;
-  for other users it is called privileged and every commit is restricted to the rights of the user
+- **H37 `changeLog`.** The basis is #30436: secured, `changeLog()` requires the operation
+  `Administration` on the security root; for other users it is called privileged and every commit
+  is restricted to the rights of the user
   with `changeSetRestrict` (`ChangeSetRestriction`). There a change is checked against
   `Change#object`, the version Y@r in the revision of the commit; this follows this specification
   without adaptation. In addition, `ChangeSetRestriction` must:

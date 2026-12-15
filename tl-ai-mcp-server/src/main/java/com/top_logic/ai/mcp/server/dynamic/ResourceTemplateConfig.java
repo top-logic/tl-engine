@@ -190,7 +190,7 @@ public interface ResourceTemplateConfig extends PolymorphicConfiguration<Configu
 	 * </p>
 	 * <ul>
 	 * <li>{@link java.util.Collection} - Each element is converted to a separate
-	 * {@link io.modelcontextprotocol.spec.McpSchema.ResourceContents} item in the result list,
+	 * {@link com.top_logic.ai.mcp.server.publication.McpResourceContents resource contents} item in the result list,
 	 * allowing a single resource template to return multiple resource contents</li>
 	 * <li>{@link com.top_logic.basic.io.binary.BinaryDataSource} - Content type is checked:
 	 * text-based types (e.g., {@code text/*}, {@code application/json}, {@code application/xml})

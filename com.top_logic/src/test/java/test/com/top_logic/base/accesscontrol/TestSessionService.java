@@ -7,6 +7,7 @@ package test.com.top_logic.base.accesscontrol;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -44,6 +45,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.encryption.SecureRandomService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
 import com.top_logic.knowledge.monitor.UserSession;
 import com.top_logic.knowledge.service.I18NConstants;
@@ -65,6 +67,8 @@ import com.top_logic.util.TLContext;
 public class TestSessionService extends BasicTestCase {
 
 	private static final long REQUEST_TIMEOUT_MILLIS = 10000;
+
+	private static final String ACCEPT_LANGUAGE = "Accept-Language";
 
 	private UserSessionCleanup _userSessions;
 
@@ -638,6 +642,143 @@ public class TestSessionService extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that a session of the anonymous user follows the German "Accept-Language" of the
+	 * request that set it up, although the anonymous account has a stored language.
+	 */
+	public void testAnonymousSessionUsesGermanRequestLanguage() throws Exception {
+		assertSupported(Locale.GERMAN);
+		SessionLocales locales = loginWithLanguage(anonymous(), "de-DE,de;q=0.9");
+		assertLanguage(Locale.GERMAN, locales);
+	}
+
+	/**
+	 * Tests that a session of the anonymous user follows the English "Accept-Language" of the
+	 * request that set it up.
+	 */
+	public void testAnonymousSessionUsesEnglishRequestLanguage() throws Exception {
+		assertSupported(Locale.ENGLISH);
+		SessionLocales locales = loginWithLanguage(anonymous(), "en");
+		assertLanguage(Locale.ENGLISH, locales);
+	}
+
+	/**
+	 * Tests that a session of the anonymous user uses the default language of the application, if
+	 * the request asks for an unsupported language.
+	 */
+	public void testAnonymousSessionWithUnsupportedRequestLanguage() throws Exception {
+		Locale japanese = Locale.JAPANESE;
+		assertFalse(ResourcesModule.getInstance().getSupportedLocales().contains(japanese));
+		SessionLocales locales = loginWithLanguage(anonymous(), japanese.getLanguage());
+		assertDefault(locales);
+	}
+
+	/**
+	 * Tests that a session of the anonymous user uses the default language of the application, if
+	 * the request has no "Accept-Language" header.
+	 */
+	public void testAnonymousSessionWithoutRequestLanguage() throws Exception {
+		SessionLocales locales = loginWithLanguage(anonymous(), null);
+		assertDefault(locales);
+	}
+
+	/**
+	 * Tests that an account with an own language keeps it, whatever language the request asks for.
+	 */
+	public void testAccountLanguageBeatsRequestLanguage() throws Exception {
+		assertSupported(Locale.GERMAN);
+		Person user = createPerson("sessionLanguageEnglish");
+		try {
+			setLanguage(user, Locale.ENGLISH);
+			SessionLocales locales = loginWithLanguage(user, "de");
+			assertLanguage(Locale.ENGLISH, locales);
+		} finally {
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * Tests that an account without an own language, but with a country, uses the language of the
+	 * request that set up the session.
+	 */
+	public void testAccountWithoutLanguageUsesRequestLanguage() throws Exception {
+		assertSupported(Locale.GERMAN);
+		Person user = createPerson("sessionLanguageNone");
+		try {
+			setLanguage(user, null);
+			assertNotNull("The account keeps its country.", user.getCountry());
+			SessionLocales locales = loginWithLanguage(user, "de");
+			assertLanguage(Locale.GERMAN, locales);
+		} finally {
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * The languages of a session: the one installed with the login, and the one of a window
+	 * created in the session afterwards.
+	 */
+	private record SessionLocales(Locale installed, Locale window) {
+		// Pure value.
+	}
+
+	/**
+	 * Logs the given user in with a request asking for the given "Accept-Language" and records the
+	 * languages of the session.
+	 */
+	private static SessionLocales loginWithLanguage(Person user, String acceptLanguage) throws Exception {
+		SessionService service = SessionService.getInstance();
+		InvocationContext invocation = newInvocation(acceptLanguage);
+		HttpServletRequest request = invocation.getRequest();
+		AtomicReference<Locale> installed = new AtomicReference<>();
+		HttpSession session = ThreadContext.inSystemContext(TestSessionService.class, () -> {
+			HttpSession result = service.loginUser(request, invocation.getResponse(), user);
+			installed.set(TLContext.getContext().getCurrentLocale());
+			return result;
+		});
+		try {
+			TLSubSessionContext window = newWindow(service.getSession(session), "languageWindow", user);
+			return new SessionLocales(installed.get(), window.getCurrentLocale());
+		} finally {
+			service.terminateSession(session.getId());
+		}
+	}
+
+	private static void assertLanguage(Locale expected, SessionLocales locales) {
+		assertNotNull("No language installed with the login.", locales.installed());
+		assertNotNull("No language in the window.", locales.window());
+		assertEquals("Language installed with the login.", expected.getLanguage(),
+			locales.installed().getLanguage());
+		assertEquals("Language of a window created later.", expected.getLanguage(),
+			locales.window().getLanguage());
+	}
+
+	private static void assertDefault(SessionLocales locales) {
+		Locale defaultLocale = ResourcesModule.getInstance().getDefaultLocale();
+		assertEquals("Language installed with the login.", defaultLocale, locales.installed());
+		assertEquals("Language of a window created later.", defaultLocale, locales.window());
+	}
+
+	private static void assertSupported(Locale locale) {
+		assertTrue("Locale not supported by the test configuration: " + locale,
+			ResourcesModule.getInstance().getSupportedLocales().contains(locale));
+	}
+
+	private static Person anonymous() {
+		Person result = PersonManager.getManager().getAnonymous();
+		assertNotNull("No anonymous account.", result);
+		assertNotNull("The anonymous account is expected to have a stored language.", result.getLanguage());
+		return result;
+	}
+
+	private static void setLanguage(Person person, Locale language) {
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		try (Transaction tx = kb.beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			person.setLanguage(language);
+			tx.commit();
+		}
+	}
+
+	/**
 	 * Tests that a {@link UserEventListener} failing on the login, with an exception or an
 	 * {@link Error}, neither aborts the login nor keeps the following listeners from being notified
 	 * (Ticket #30110).
@@ -758,9 +899,21 @@ public class TestSessionService extends BasicTestCase {
 	}
 
 	private static InvocationContext newInvocation() throws Exception {
+		return newInvocation(null);
+	}
+
+	/**
+	 * Creates a request with the given value of the "Accept-Language" header, or without that
+	 * header, if the value is <code>null</code>.
+	 */
+	private static InvocationContext newInvocation(String acceptLanguage) throws Exception {
 		ServletRunner runner = new ServletRunner();
 		runner.registerServlet("lpServlet", TLLayoutServlet.class.getName());
-		return runner.newClient().newInvocation(new PostMethodWebRequest("http://ignore/lpServlet"));
+		WebRequest request = new PostMethodWebRequest("http://ignore/lpServlet");
+		if (acceptLanguage != null) {
+			request.setHeaderField(ACCEPT_LANGUAGE, acceptLanguage);
+		}
+		return runner.newClient().newInvocation(request);
 	}
 
 	private static void assertInvalidated(HttpSession session) {

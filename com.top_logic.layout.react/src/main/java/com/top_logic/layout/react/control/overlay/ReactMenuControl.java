@@ -80,6 +80,11 @@ public class ReactMenuControl extends ReactControl {
 			}
 			if (entry.type() == EntryType.HEADER) {
 				map.put(MenuState.Entry.LABEL__PROP, entry.label());
+			} else if (entry.type() == EntryType.IDENTITY) {
+				map.put(MenuState.Entry.LABEL__PROP, entry.label());
+				if (entry.value() != null && !entry.value().isEmpty() && !entry.value().equals(entry.label())) {
+					map.put(MenuState.Entry.VALUE__PROP, entry.value());
+				}
 			} else if (entry.type() == EntryType.PAGE) {
 				map.put(MenuState.Entry.ID__PROP, entry.id());
 				map.put(MenuState.Entry.LABEL__PROP, entry.label());
@@ -112,6 +117,13 @@ public class ReactMenuControl extends ReactControl {
 				}
 				if (entry.tone() != ButtonTone.DEFAULT) {
 					map.put(MenuState.Entry.TONE__PROP, entry.tone().getExternalName());
+				}
+				if (entry.description() != null && !entry.description().isEmpty()) {
+					map.put(MenuState.Entry.DESCRIPTION__PROP, entry.description());
+					// Sent only where it differs: most descriptions read the same in both appearances.
+					if (entry.descriptionDark() != null && !entry.descriptionDark().equals(entry.description())) {
+						map.put(MenuState.Entry.DESCRIPTION_DARK__PROP, entry.descriptionDark());
+					}
 				}
 			}
 			itemList.add(map);
@@ -179,12 +191,12 @@ public class ReactMenuControl extends ReactControl {
 	 *
 	 * @param type
 	 *        The entry type, one of {@link EntryType#ITEM}, {@link EntryType#SEPARATOR},
-	 *        {@link EntryType#HEADER} and {@link EntryType#PAGE}.
+	 *        {@link EntryType#HEADER}, {@link EntryType#PAGE} and {@link EntryType#IDENTITY}.
 	 * @param id
 	 *        The item identifier ({@code null} for separators and headers).
 	 * @param label
 	 *        The display label ({@code null} for separators); the title of a {@link EntryType#PAGE
-	 *        page}.
+	 *        page}, the name of an {@link EntryType#IDENTITY identity}.
 	 * @param icon
 	 *        An optional CSS icon class, or {@code null}.
 	 * @param state
@@ -210,17 +222,32 @@ public class ReactMenuControl extends ReactControl {
 	 *        The {@link #id() ID} of the {@link EntryType#PAGE page} this entry is shown on, or
 	 *        {@code null} for the first level of the menu.
 	 * @param value
-	 *        The choice in force on a {@link EntryType#PAGE page}, or {@code null} for none.
+	 *        The choice in force on a {@link EntryType#PAGE page}, the login name of an
+	 *        {@link EntryType#IDENTITY identity}, or {@code null} for none.
+	 * @param description
+	 *        The second line under the label of an item, or {@code null} for none.
+	 * @param descriptionDark
+	 *        The second line while the operating system prefers a dark appearance, or {@code null}
+	 *        for the same as {@link #description()}.
 	 */
 	public record MenuEntry(EntryType type, String id, String label, String icon, ExecutableState state,
 			String cssClasses, boolean active, boolean toggle, ButtonTone tone, String tooltip, String page,
-			String value) {
+			String value, String description, String descriptionDark) {
 
 		/**
 		 * Creates a {@link MenuEntry}.
 		 */
 		public MenuEntry {
 			Objects.requireNonNull(tone, "tone");
+		}
+
+		/**
+		 * Creates a {@link MenuEntry} without description.
+		 */
+		public MenuEntry(EntryType type, String id, String label, String icon, ExecutableState state,
+				String cssClasses, boolean active, boolean toggle, ButtonTone tone, String tooltip, String page,
+				String value) {
+			this(type, id, label, icon, state, cssClasses, active, toggle, tone, tooltip, page, value, null, null);
 		}
 
 		/**
@@ -354,7 +381,33 @@ public class ReactMenuControl extends ReactControl {
 		 */
 		public MenuEntry onPage(String pageId) {
 			return new MenuEntry(type, id, label, icon, state, cssClasses, active, toggle, tone, tooltip, pageId,
-				value);
+				value, description, descriptionDark);
+		}
+
+		/**
+		 * A copy of this entry with a second line under its label.
+		 *
+		 * @param light
+		 *        The {@link #description()}.
+		 * @param dark
+		 *        The {@link #descriptionDark()}, or {@code null} for the same.
+		 */
+		public MenuEntry withDescription(String light, String dark) {
+			return new MenuEntry(type, id, label, icon, state, cssClasses, active, toggle, tone, tooltip, page,
+				value, light, dark);
+		}
+
+		/**
+		 * Creates the head of a menu: who is logged in. It cannot be selected or focused.
+		 *
+		 * @param name
+		 *        The name shown, the label of the entry.
+		 * @param login
+		 *        The login name, shown under the name; {@code null} or the name itself for none.
+		 */
+		public static MenuEntry identity(String name, String login) {
+			return new MenuEntry(EntryType.IDENTITY, null, name, null, ExecutableState.EXECUTABLE, null, false,
+				false, ButtonTone.DEFAULT, null, null, login);
 		}
 
 		/**
@@ -399,7 +452,8 @@ public class ReactMenuControl extends ReactControl {
 	 * <p>
 	 * An item that is displayed as {@link MenuEntry#disabled() disabled} is not selected, whatever
 	 * the client sends: the selection is refused with the item's {@link MenuEntry#state() state}.
-	 * So is an ID that belongs to no item, a {@link EntryType#PAGE page} included. Otherwise the
+	 * So is an ID that belongs to no item, a {@link EntryType#PAGE page} and an
+	 * {@link EntryType#IDENTITY identity} included. Otherwise the
 	 * menu closes - a choice on a page, a {@link MenuEntry#keepsMenuOpen() switch} included, leaves it open - and the
 	 * {@link #setSelectHandler(Consumer) select handler} runs; its failure is the failure of the
 	 * selection.

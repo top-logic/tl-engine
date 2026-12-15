@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.search.providers;
 
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -23,8 +22,12 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * expression.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
+ *
+ * @deprecated Configure the initializer with a TL-Script directly, e.g.
+ *             <code>&lt;initializer initialize-object="object -&gt; ..."/&gt;</code>, see
+ *             {@link com.top_logic.model.search.script.ScriptImplementation}.
  */
-@InApp
+@Deprecated
 @Label("Computed initializer")
 public class InitializerByExpression extends AbstractConfiguredInstance<InitializerByExpression.Config>
 		implements TLObjectInitializer {

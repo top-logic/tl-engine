@@ -51,7 +51,6 @@ import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.element.meta.kbbased.KBBasedMetaAttribute;
 import com.top_logic.element.meta.kbbased.PersistentAssociation;
-import com.top_logic.element.meta.schema.HolderType;
 import com.top_logic.knowledge.util.OrderedLinkUtil;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLAssociation;
@@ -86,7 +85,6 @@ import com.top_logic.model.annotate.TargetType;
 import com.top_logic.model.config.DatatypeConfig;
 import com.top_logic.model.config.EnumConfig;
 import com.top_logic.model.config.EnumConfig.ClassifierConfig;
-import com.top_logic.model.config.ScopeConfig;
 import com.top_logic.model.config.TLTypeAnnotation;
 import com.top_logic.model.config.TypeConfig;
 import com.top_logic.model.factory.TLFactory;
@@ -165,30 +163,37 @@ public class ModelResolver {
 		return _factory;
 	}
 
-	private TLType lookupType(Object scopeBase, String scopeRef, String moduleName, String interfaceName) {
-		return DynamicModelService.lookupType(_model, scopeBase, scopeRef, moduleName, interfaceName);
+	/**
+	 * Looks up the type with the given name in the given module.
+	 *
+	 * @param moduleName
+	 *        The name of the module to search in.
+	 * @param typeName
+	 *        The name of the type in the given module.
+	 * @return The type, or <code>null</code>, if there is no such module or type.
+	 */
+	private TLType lookupType(String moduleName, String typeName) {
+		TLModule module = _model.getModule(moduleName);
+		if (module == null) {
+			return null;
+		}
+		return module.getType(typeName);
 	}
 
 	/**
-	 * Create all types specified in the given {@link ScopeConfig} locally within the scope
-	 * instance.
+	 * Creates all types of the given {@link ModuleConfig} in the given module.
+	 *
 	 * @param module
-	 *        The defining module.
-	 * @param scopeInstance
-	 *        The object defining local types.
-	 * @param scopeConfig
-	 *        The definition of local types to create.
+	 *        The module to set up.
+	 * @param moduleConfig
+	 *        The definition of the types to create.
 	 */
-	public void setupScope(TLModule module, TLScope scopeInstance, ScopeConfig scopeConfig) {
-		assert scopeInstance != null;
-		if (scopeInstance == module) {
-			// setup of module itself
-			addAnnotations(module, (ModuleConfig) scopeConfig);
-		}
+	public void setupModule(TLModule module, ModuleConfig moduleConfig) {
+		addAnnotations(module, moduleConfig);
 
 		// Create new types and update existing ones.
-		for (TypeConfig config : scopeConfig.getTypes()) {
-			addType(module, scopeInstance, config);
+		for (TypeConfig config : moduleConfig.getTypes()) {
+			addType(module, module, config);
 		}
 	}
 
@@ -218,7 +223,7 @@ public class ModelResolver {
 		String interfaceName = config.getName();
 
 		TLAssociation existingType =
-			(TLAssociation) lookupType(scope, HolderType.THIS, module.getName(), interfaceName);
+			(TLAssociation) scope.getType(interfaceName);
 		if (existingType == null) {
 			TLAssociation newType =
 				TLModelUtil.addAssociation(module, scope, interfaceName);
@@ -227,9 +232,9 @@ public class ModelResolver {
 				newType.setAnnotation(annotation);
 			}
 
-			_schedule.createTypeHierarchy(new NewAssociation(module, scope, newType, config));
+			_schedule.createTypeHierarchy(new NewAssociation(module, newType, config));
 		} else {
-			_schedule.createTypeHierarchy(new CreateParts(module, scope, existingType, config, false));
+			_schedule.createTypeHierarchy(new CreateParts(module, existingType, config, false));
 		}
 	}
 
@@ -278,8 +283,7 @@ public class ModelResolver {
 	 * {@link TLModule}.
 	 */
 	protected void addObjectType(TLModule module, TLScope scope, ObjectTypeConfig config) {
-		TLClass existingType = (TLClass)
-		this.lookupType(scope, HolderType.THIS, module.getName(), config.getName());
+		TLClass existingType = (TLClass) scope.getType(config.getName());
 		if (existingType == null) {
 			TLClass newType = TLModelUtil.addClass(module, scope, config.getName());
 			boolean isAbstract;
@@ -299,10 +303,10 @@ public class ModelResolver {
 
 			addAnnotations(newType, config);
 
-			_schedule.createTypeHierarchy(new NewType(module, scope, newType, config));
-			_schedule.createParts(newType, new CreateParts(module, scope, newType, config, true));
+			_schedule.createTypeHierarchy(new NewType(module, newType, config));
+			_schedule.createParts(newType, new CreateParts(module, newType, config, true));
 		} else {
-			_schedule.createParts(existingType, new CreateParts(module, scope, existingType, config, false));
+			_schedule.createParts(existingType, new CreateParts(module, existingType, config, false));
 		}
 	}
 
@@ -371,6 +375,12 @@ public class ModelResolver {
 	 *        The configuration of the new part.
 	 */
 	public void addPart(TLStructuredType type, PartConfig partConfig) {
+		if (partConfig instanceof AttributeConfig attribute && attribute.isOverride() && type instanceof TLClass owner) {
+			// The overridden property may belong to a type that is created in the same run, whose
+			// parts are only created in the phase CREATE_PARTS.
+			_schedule.createPropertyOverride(owner, () -> createProperty(owner, attribute));
+			return;
+		}
 		addPart(false, type, partConfig, false);
 	}
 
@@ -782,11 +792,8 @@ public class ModelResolver {
 
 		private final TLModule _module;
 
-		private final TLScope _scopeInstance;
-
-		public AbstractCompletion(TLModule module, TLScope scopeInstance) {
+		public AbstractCompletion(TLModule module) {
 			_module = module;
-			_scopeInstance = scopeInstance;
 		}
 
 		/**
@@ -794,13 +801,6 @@ public class ModelResolver {
 		 */
 		public TLModule getModule() {
 			return _module;
-		}
-
-		/**
-		 * The {@link TLScope} to create something in.
-		 */
-		public TLScope getScope() {
-			return _scopeInstance;
 		}
 
 	}
@@ -811,9 +811,9 @@ public class ModelResolver {
 
 		private final AssociationConfig _config;
 
-		public NewAssociation(TLModule module, TLScope scopeInstance, TLAssociation type,
+		public NewAssociation(TLModule module, TLAssociation type,
 				AssociationConfig typeConfig) {
-			super(module, scopeInstance);
+			super(module);
 			_type = type;
 			_config = typeConfig;
 		}
@@ -835,24 +835,22 @@ public class ModelResolver {
 			if (!subsets.isEmpty()) {
 				for (ExtendsConfig subsetConfig : subsets) {
 					String superTypeName = subsetConfig.getTypeName();
-					String superScopeRef = subsetConfig.getScopeRef();
 
 					String moduleName = subsetConfig.getModuleName();
 					if (moduleName == null) {
 						moduleName = getModule().getName();
 					}
-					TLType subset =
-						lookupType(getScope(), superScopeRef, moduleName, superTypeName);
+					TLType subset = lookupType(moduleName, superTypeName);
 					if (subset == null) {
 						log().error("Cannot find configured subset '" + superTypeName + "' of '"
-							+ typeConfig.getName() + "' in scope '" + superScopeRef + "' defined in '"
+							+ typeConfig.getName() + "' defined in '"
 							+ typeConfig.location() + "'.");
 						continue;
 					}
 
 					if (!(subset instanceof TLAssociation)) {
 						log().error("Configured subset '" + superTypeName + "' of '"
-							+ typeConfig.getName() + "' in scope '" + superScopeRef + "' defined in '"
+							+ typeConfig.getName() + "' defined in '"
 							+ typeConfig.location() + "' is not a TLAssociation.");
 						continue;
 
@@ -881,8 +879,8 @@ public class ModelResolver {
 
 		private final ObjectTypeConfig _config;
 
-		public NewType(TLModule module, TLScope scopeInstance, TLClass type, ObjectTypeConfig typeConfig) {
-			super(module, scopeInstance);
+		public NewType(TLModule module, TLClass type, ObjectTypeConfig typeConfig) {
+			super(module);
 			_type = type;
 			_config = typeConfig;
 		}
@@ -905,13 +903,12 @@ public class ModelResolver {
 				List<TLClass> superTypes = new ArrayList<>();
 				for (ExtendsConfig generalizationConfig : generalizations) {
 					String superTypeName = generalizationConfig.getTypeName();
-					String superScopeRef = generalizationConfig.getScopeRef();
 
 					String moduleName = generalizationConfig.getModuleName();
 					if (moduleName == null) {
 						moduleName = getModule().getName();
 					}
-					TLClass superType = (TLClass) lookupType(getScope(), superScopeRef, moduleName, superTypeName);
+					TLClass superType = (TLClass) lookupType(moduleName, superTypeName);
 					if (superType == null) {
 						Logger.error(
 							"Generalization '" + moduleName + ":" + superTypeName + "' not found for type '" + type + "'.",
@@ -937,9 +934,9 @@ public class ModelResolver {
 
 		private final boolean _isNew;
 
-		public CreateParts(TLModule module, TLScope scopeInstance, TLStructuredType type,
+		public CreateParts(TLModule module, TLStructuredType type,
 				AttributedTypeConfig typeConfig, boolean isNew) {
-			super(module, scopeInstance);
+			super(module);
 
 			_type = type;
 			_typeConfig = typeConfig;
@@ -1047,7 +1044,7 @@ public class ModelResolver {
 		String moduleName = moduleConf.getName();
 		TLModule module = TLModelUtil.makeModule(_model, moduleName);
 
-		setupScope(module, module, moduleConf);
+		setupModule(module, moduleConf);
 
 		TLSingletons singletons = module.getAnnotation(TLSingletons.class);
 		if (singletons != null) {

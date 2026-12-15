@@ -24,11 +24,9 @@ import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.control.form.InputType;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.field.FieldControlRegistry;
-import com.top_logic.layout.view.channel.ViewScripts;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.annotate.TLTypeKind;
 import com.top_logic.model.annotate.TargetType;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * {@link ReactFieldControlProvider} for string, tristate, binary, and other text-representable
@@ -49,7 +47,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  *
  * <p>
  * With {@link Config#getSuggestions() suggestions}, the field offers a list of suggestions while
- * the user types, computed by a TL-Script function, see {@link ScriptSuggestionSource}.
+ * the user types, computed by a configured function, see {@link ScriptSuggestionSource}.
  * </p>
  *
  * @implNote A text displayed on {@link FieldControlRegistry#isMultiline(FieldSpec) several rows}
@@ -95,33 +93,55 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 		 * Function computing the suggestions offered while the user types.
 		 *
 		 * <p>
-		 * The function has the signature {@code self -> text -> caret -> entries}: {@code self} is
-		 * the edited object (empty for a field editing no attribute of an object), {@code text} the
-		 * text typed so far, and {@code caret} the position of the caret in it, counted in
-		 * characters from the start.
-		 * </p>
-		 *
-		 * <p>
-		 * Each entry of the result is a suggestion, either a dictionary
-		 * {@code {"label": ..., "text": ..., "from": ..., "to": ...}} - the text replacing the
-		 * characters from position {@code from} up to (excluding) position {@code to} of the typed
-		 * text, shown by its label - or a plain string, which is inserted at the caret. The label
-		 * defaults to the text, the positions default to the caret. A malformed entry is skipped.
+		 * A TL-Script function has the signature {@code self -> text -> caret -> entries}, see
+		 * {@link SuggestionFunction}.
 		 * </p>
 		 *
 		 * <p>
 		 * The function decides which suggestions fit what is typed: its entries are offered as
 		 * they are, in their order. Without a function, the field offers no suggestions.
 		 * </p>
+		 *
+		 * @implNote The function is called through
+		 *           {@link SuggestionFunction#getSuggestions(TLObject, String, int)}.
 		 */
 		@Name(SUGGESTIONS)
 		@Nullable
-		Expr getSuggestions();
+		PolymorphicConfiguration<? extends SuggestionFunction> getSuggestions();
+
+		/**
+		 * Computation of the suggestions a text field offers while the user types.
+		 *
+		 * @see Config#getSuggestions()
+		 */
+		interface SuggestionFunction {
+
+			/**
+			 * The suggestions for the text typed so far.
+			 *
+			 * @param self
+			 *        The edited object, <code>null</code> for a field editing no attribute of an
+			 *        object.
+			 * @param text
+			 *        The text typed so far.
+			 * @param caret
+			 *        The position of the caret in the text, counted in characters from the start.
+			 * @return The suggestions, in the order they are offered. Each entry is either a
+			 *         dictionary
+			 *         <code>{"label": ..., "text": ..., "from": ..., "to": ...}</code> - the text
+			 *         replacing the characters from position <code>from</code> up to (excluding)
+			 *         position <code>to</code> of the typed text, shown by its label - or a plain
+			 *         string, which is inserted at the caret. The label defaults to the text, the
+			 *         positions default to the caret. A malformed entry is skipped.
+			 */
+			List<?> getSuggestions(TLObject self, String text, int caret);
+
+		}
 	}
 
 	private final InputType _inputType;
 
-	private final QueryExecutor _suggestions;
+	private final Config.SuggestionFunction _suggestions;
 
 	/**
 	 * Creates a configured {@link TextInputControlProvider}.
@@ -129,12 +149,7 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 	@CalledByReflection
 	public TextInputControlProvider(InstantiationContext context, Config config) {
 		_inputType = config.getInputType();
-		Expr suggestions = config.getSuggestions();
-		if (suggestions != null) {
-			// A function by contract, taking its values as arguments instead of variables.
-			ViewScripts.checkVariables(suggestions, List.of());
-		}
-		_suggestions = QueryExecutor.compileOptional(suggestions);
+		_suggestions = context.getInstance(config.getSuggestions());
 	}
 
 	/**

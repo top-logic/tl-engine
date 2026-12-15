@@ -31,6 +31,7 @@ import com.top_logic.model.TLClassProperty;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.impl.TransientModelFactory;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -95,6 +96,12 @@ public class ScriptComponent extends BoundLayout {
 			} else {
 				results = kb().withoutModifications(() -> getResults(expression));
 			}
+		} catch (ReadDenied ex) {
+			// The script reads a value the user must not read: report it as such instead of a
+			// generic failure of the script.
+			HandlerResult error = HandlerResult.error(ex.getErrorKey());
+			error.setErrorSeverity(ErrorSeverity.WARNING);
+			return error;
 		} catch (RuntimeException ex) {
 			HandlerResult error = HandlerResult.error(I18NConstants.ERROR_EXECUTING_SEARCH__EXPR.fill(expression), ex);
 			error.setErrorSeverity(ErrorSeverity.WARNING);
@@ -171,7 +178,7 @@ public class ScriptComponent extends BoundLayout {
 	private Collection<?> getResults(QueryExecutor executor) {
 		// Note: The final result contains only objects the current user is allowed to read, the
 		// executor secures it, see QueryExecutor#executeWith(EvalContext, Args).
-		Object result = executor.executeWith(executor.context(true, null, null), Args.none());
+		Object result = executor.executeWith(executor.context(), Args.none());
 
 		// Note: Do not use SearchExpression.asCollection(result), since this decomposes maps into
 		// entry sets, which makes results hard to interpret.

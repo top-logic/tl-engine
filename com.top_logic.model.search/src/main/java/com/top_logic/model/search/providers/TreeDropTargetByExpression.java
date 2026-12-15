@@ -24,6 +24,7 @@ import com.top_logic.layout.tree.dnd.TreeDropEvent;
 import com.top_logic.layout.tree.dnd.TreeDropTarget;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -123,13 +124,20 @@ public abstract class TreeDropTargetByExpression extends BusinessObjectTreeDrop 
 		return canDrop(draggedObjects, dropArguments);
 	}
 
-	/** Whether the business logic allows the drop with the given arguments. */
+	/**
+	 * Whether the business logic allows the drop with the given arguments.
+	 *
+	 * <p>
+	 * If the drop condition reads a value the user must not read ({@link ReadDenied}), the drop is
+	 * not possible.
+	 * </p>
+	 */
 	public boolean canDrop(Collection<?> draggedObjects, Args dropArguments) {
 		if (!_security.isAllowed(_contextComponent, Args.cons(draggedObjects, dropArguments),
 			getSecurityTarget(dropArguments))) {
 			return false;
 		}
-		return SearchExpression.isTrue(_canDrop.executeWith(Args.cons(draggedObjects, dropArguments)));
+		return SearchExpression.isTrue(_canDrop.executeWithOr(Args.cons(draggedObjects, dropArguments), false));
 	}
 
 	/**

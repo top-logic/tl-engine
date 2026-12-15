@@ -5,13 +5,14 @@
  */
 package com.top_logic.layout.view.accesstoken;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
 import com.top_logic.mig.html.DefaultResourceProvider;
 import com.top_logic.util.Resources;
 
 /**
- * Shows an {@link PermissionConfig access token permission} by its label, e.g. among the options of
- * the permissions of a new token.
+ * Shows an {@link PermissionConfig access token permission} by its label, and its description as
+ * tooltip, e.g. among the options of the permissions of a new token.
  */
 public class AccessTokenPermissionResourceProvider extends DefaultResourceProvider {
 
@@ -32,6 +33,15 @@ public class AccessTokenPermissionResourceProvider extends DefaultResourceProvid
 			return Resources.getInstance().getString(permission.getLabel());
 		}
 		return super.getLabel(object);
+	}
+
+	@Override
+	public String getTooltip(Object object) {
+		if (object instanceof PermissionConfig permission) {
+			ResKey description = permission.getDescription();
+			return description == null ? null : Resources.getInstance().getString(description);
+		}
+		return super.getTooltip(object);
 	}
 
 }

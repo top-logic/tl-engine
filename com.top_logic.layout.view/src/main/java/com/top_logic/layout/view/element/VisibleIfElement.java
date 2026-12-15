@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.function.Function;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -27,14 +30,10 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.SingleInput;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.SwitchElement.SwitchCase;
 import com.top_logic.layout.view.model.ObservedTypes;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -122,8 +121,7 @@ public class VisibleIfElement implements UIElement {
 		@Name(EXPR)
 		@Mandatory
 		@NonNullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getExpr();
+		PolymorphicConfiguration<? extends InputFunction> getExpr();
 
 		/**
 		 * The content elements shown while the condition holds.
@@ -169,7 +167,7 @@ public class VisibleIfElement implements UIElement {
 		_input = config.getInput();
 		_observedTypeRefs = config.getObservedTypes();
 
-		QueryExecutor test = InputScript.compile(config, Config.EXPR);
+		Function<Object, Object> test = SwitchElement.test(context.getInstance(config.getExpr()), _input);
 		List<UIElement> content = config.getContent().stream()
 			.map(context::getInstance)
 			.collect(Collectors.toList());

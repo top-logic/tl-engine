@@ -199,6 +199,10 @@
   background: var(--tl-surface-field);
 }
 
+/* Auf reinen Finger-Geräten wächst die Marke nicht (Review !2588): sie sitzt auf der Ecke des Felds, jede größere
+   Trefffläche läge über der Eingabe oder über dem, was über dem Feld steht. */
+/* @tl-touch-target: .tl-form-field > .tl-form-field__marker within 0 */
+
 .tl-form-field > .tl-form-field__marker.tl-button:hover {
   background: var(--tl-surface-interactive-hover);
 }

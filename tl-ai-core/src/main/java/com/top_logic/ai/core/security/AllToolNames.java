@@ -60,9 +60,14 @@ public class AllToolNames extends Function0<List<String>> {
 		if (McpServerRegistry.Module.INSTANCE.isActive()) {
 			McpServerRegistry mcp = McpServerRegistry.getInstance();
 			for (String serverName : mcp.getServerNames()) {
+				if (mcp.isUserContext(serverName)) {
+					// Its tools differ from person to person. A group takes all of them by the name
+					// of the server.
+					continue;
+				}
 				// The cached tool list of a connected server; a disconnected one contributes nothing
 				// here and relies on the policy's own entries below.
-				List<Tool> tools = mcp.getTools(serverName);
+				List<Tool> tools = mcp.getTools(null, serverName);
 				if (tools != null) {
 					for (Tool tool : tools) {
 						names.add(tool.name());

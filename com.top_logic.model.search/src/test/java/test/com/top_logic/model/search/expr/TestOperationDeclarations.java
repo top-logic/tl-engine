@@ -66,6 +66,10 @@ public class TestOperationDeclarations extends AbstractSearchExpressionTest {
 
 	private static final String READER_ROLE = MODULE + ".ProjectReader";
 
+	private static final String PATH_READER_ROLE = MODULE + ".PathReader";
+
+	private static final String PATH_WRITER_ROLE = MODULE + ".PathWriter";
+
 	private KnowledgeBase _kb;
 
 	private final Map<ObjectKey, KnowledgeItem> _toDelete = new HashMap<>();
@@ -292,6 +296,74 @@ public class TestOperationDeclarations extends AbstractSearchExpressionTest {
 		assertTrue(rights().isAllowed(_other, home, SimpleBoundCommandGroup.WRITE));
 		assertTrue("Write on the home implies Review.", rights().isAllowed(_other, home, group("Review")));
 		assertFalse(rights().isAllowed(_reader, home, group("Review")));
+	}
+
+	/**
+	 * A singleton with grants of its own decides the operations its entry names, every other one is
+	 * decided by the grants of its class.
+	 */
+	public void testSingletonDecidesTheOperationsItNames() throws Exception {
+		ConfigBuilder config = singletonConfig("<grant operation='Read' roles='" + PATH_READER_ROLE + "'/>");
+		assertNoErrors(config);
+		SecurityConfigurationService service = config.service();
+		TLClass home = type("PathHome");
+
+		assertEquals("The singleton names Read.", Set.of(role(PATH_READER_ROLE)),
+			service.getSingletonRoles(home, SimpleBoundCommandGroup.READ));
+		assertEquals("The singleton does not name Audit, the class grant applies.", Set.of(role(PATH_WRITER_ROLE)),
+			service.getSingletonRoles(home, group("Audit")));
+		assertEquals("Every role holding an operation on the singleton discovers it.",
+			Set.of(role(PATH_READER_ROLE), role(PATH_WRITER_ROLE)),
+			service.getSingletonRoles(home, SimpleBoundCommandGroup.DISCOVER));
+		assertTrue(service.hasSingletonRights(home));
+	}
+
+	/**
+	 * A revocation without roles in the entry of a singleton denies the operation on the singleton,
+	 * instead of leaving it to the grants of its class.
+	 */
+	public void testSingletonRevokeWithoutRoles() throws Exception {
+		ConfigBuilder config = singletonConfig("<revoke operation='Audit'/>");
+		assertNoErrors(config);
+		SecurityConfigurationService service = config.service();
+		TLClass home = type("PathHome");
+
+		assertEquals(Set.of(), service.getSingletonRoles(home, group("Audit")));
+		assertEquals("The singleton does not name Read, the class grant applies.", Set.of(role(READER_ROLE)),
+			service.getSingletonRoles(home, SimpleBoundCommandGroup.READ));
+		assertTrue(service.hasSingletonRights(home));
+	}
+
+	/**
+	 * A singleton entry declaring operations only grants nothing: the singleton is decided by the
+	 * grants of its class.
+	 */
+	public void testSingletonWithOperationsOnly() throws Exception {
+		ConfigBuilder config = singletonConfig("");
+		assertNoErrors(config);
+		SecurityConfigurationService service = config.service();
+		TLClass home = type("PathHome");
+
+		assertFalse(service.hasSingletonRights(home));
+		assertEquals(Set.of(), service.getSingletonRoles(home, group("Audit")));
+		assertEquals(Set.of(role(PATH_WRITER_ROLE)), service.getAllowedRoles(home, group("Audit")));
+	}
+
+	/**
+	 * A configuration whose class <code>PathHome</code> grants Read to {@link #READER_ROLE} and
+	 * Audit to {@link #PATH_WRITER_ROLE}, and whose singleton <code>HOME</code> declares Review and
+	 * has the given rules.
+	 */
+	private static ConfigBuilder singletonConfig(String singletonRules) throws ConfigurationException {
+		return config()
+			.add("module", "<module name='TestTLScriptSecurity'>"
+				+ "<operations><operation name='Audit'/></operations></module>")
+			.add("class", "<class name='TestTLScriptSecurity:PathHome'>"
+				+ "<grant operation='Read' roles='" + READER_ROLE + "'/>"
+				+ "<grant operation='Audit' roles='" + PATH_WRITER_ROLE + "'/></class>")
+			.add("singleton", "<singleton name='TestTLScriptSecurity#HOME'>"
+				+ "<operations><operation name='Review'/></operations>"
+				+ singletonRules + "</singleton>");
 	}
 
 	public void testValidDeclarations() throws Exception {

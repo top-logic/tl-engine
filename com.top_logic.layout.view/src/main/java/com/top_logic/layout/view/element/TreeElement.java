@@ -51,6 +51,7 @@ import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
@@ -67,7 +68,6 @@ import com.top_logic.mig.html.DefaultSingleSelectionModel;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.mig.html.SelectionModelOwner;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SelectionMode;
 
@@ -174,7 +174,7 @@ public class TreeElement implements UIElement {
 		 */
 		@Override
 		@Constraint(value = MandatoryIfSet.class, args = @Ref(OBSERVED_TYPES))
-		Expr getParents();
+		PolymorphicConfiguration<? extends ItemFunction> getParents();
 
 		/**
 		 * Types whose created or changed objects the tree places even while it has no node for
@@ -384,7 +384,7 @@ public class TreeElement implements UIElement {
 	public TreeElement(InstantiationContext context, Config config) {
 		_config = config;
 
-		_functions = new TreeFunctions(config);
+		_functions = new TreeFunctions(context, config);
 
 		_nodeContentProvider = context.getInstance(config.getNodeContent());
 

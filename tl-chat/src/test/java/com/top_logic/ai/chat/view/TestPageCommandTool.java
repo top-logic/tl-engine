@@ -11,9 +11,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -44,12 +46,15 @@ import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
+import com.top_logic.layout.view.command.OpenViewWindowAction;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -90,6 +95,12 @@ public class TestPageCommandTool extends BasicTestCase {
 
 	/** What {@link #OPEN} does, as the page tells the model. */
 	private static final String OPEN_DESCRIPTION = "Opens the form for the access token of a git connection.";
+
+	/** A command of the fixture's page that opens {@link #DIALOG} in a window of its own. */
+	private static final String OPEN_WINDOW = "openConnectionWindow";
+
+	/** The singleton key of the window {@link #OPEN_WINDOW} opens. */
+	private static final String WINDOW_KEY = "git-connection";
 
 	/** A command of the fixture's page whose executability says no. */
 	private static final String LOCKED = "lockedCommand";
@@ -218,6 +229,27 @@ public class TestPageCommandTool extends BasicTestCase {
 
 		assertSays("The command '" + OPEN + "' ran", result);
 		assertNotNull("The dialog is open in the run's window.", _dialogs._open);
+	}
+
+	/**
+	 * A command whose chain opens a window of its own registers that window, opened from the window
+	 * of the run.
+	 */
+	public void testACommandOpensAWindowFromTheRunsWindow() throws Exception {
+		displayPage();
+		ReactWindowRegistry registry = _window.registry();
+		Set<String> before = new HashSet<>(registry.windowNames());
+
+		String result = _tool.runPageCommand(OPEN_WINDOW, null, context());
+
+		assertSays("The command '" + OPEN_WINDOW + "' ran", result);
+		Set<String> opened = new HashSet<>(registry.windowNames());
+		opened.removeAll(before);
+		assertEquals("Exactly one window is opened: " + opened, 1, opened.size());
+		WindowEntry window = registry.getWindow(opened.iterator().next());
+		assertEquals("The window is opened from the run's window.", WINDOW, window.getOpenerWindowId());
+		assertEquals(WINDOW_KEY, window.getOptions().getSingletonKey());
+		assertNull("No dialog is opened.", _dialogs._open);
 	}
 
 	/** A name the page does not list is refused, and the refusal says which names exist. */
@@ -410,7 +442,7 @@ public class TestPageCommandTool extends BasicTestCase {
 
 	/**
 	 * Builds the page in the window of the run - a {@code <chat-conversation>} listing a command
-	 * opening a dialog, two that are never executable, one writing the object it takes to
+	 * opening a dialog, one opening it in a window, two that are never executable, one writing the object it takes to
 	 * {@link #SHOWN}, one writing the tab it takes there, and one refusing every object - without
 	 * displaying it.
 	 */
@@ -428,6 +460,10 @@ public class TestPageCommandTool extends BasicTestCase {
 					+ "<agent-commands>"
 					+ "<agent-command name='" + OPEN + "' description='" + OPEN_DESCRIPTION + "'>"
 					+ "<open-dialog dialog-view='" + DIALOG + "'/>"
+					+ "</agent-command>"
+					+ "<agent-command name='" + OPEN_WINDOW + "' description='Opens the git connection in a window.'>"
+					+ "<" + OpenViewWindowAction.Config.TAG_NAME + " " + OpenViewWindowAction.Config.VIEW + "='"
+					+ DIALOG + "' " + OpenViewWindowAction.Config.SINGLETON_KEY + "='" + WINDOW_KEY + "'/>"
 					+ "</agent-command>"
 					+ "<agent-command name='" + LOCKED + "' description='Never runs.'>"
 					+ "<executability><disabled-if expr='\"" + LOCKED_REASON + "\"'/></executability>"
@@ -573,6 +609,16 @@ public class TestPageCommandTool extends BasicTestCase {
 		@Override
 		public void closeDialogsAbove(DialogHandle dialog) {
 			throw new UnsupportedOperationException("Nothing is stacked on the dialog of these tests.");
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return List.of();
+		}
+
+		@Override
+		public void closeAllDialogs(DialogResult<Void> result) {
+			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
 		}
 	}
 

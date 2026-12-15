@@ -19,6 +19,7 @@ import java.util.function.IntFunction;
 import junit.framework.Test;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -147,10 +148,10 @@ public class TestDeepLTranslationService extends AbstractTypedConfigurationTestC
 		super.tearDown();
 	}
 
-	/** The <code>api-key</code> attribute is sent with the DeepL scheme. */
-	public void testApiKeyAttribute() throws Exception {
+	/** The API key is sent with the DeepL scheme. */
+	public void testApiKey() throws Exception {
 		try (MockApi api = new MockApi(index -> 200)) {
-			assertEquals(TRANSLATION, translate(api, "api-key='unencrypted:attribute-key'", ""));
+			assertEquals(TRANSLATION, translate(api, "", FixedSecretSource.element("api-key", "attribute-key")));
 
 			assertEquals(List.of(DeepLTranslator.AUTH_SCHEME + " attribute-key"), api._authorizations);
 		}
@@ -171,8 +172,8 @@ public class TestDeepLTranslationService extends AbstractTypedConfigurationTestC
 		try (MockApi api = new MockApi(index -> 200)) {
 			assertEquals(TRANSLATION, translate(api, "",
 				"<credentials class='" + HeaderCredentials.class.getName() + "'"
-					+ " header='" + DeepLTranslator.AUTHORIZATION + "' scheme='Bearer'"
-					+ " secret='unencrypted:gateway-token'/>"));
+					+ " header='" + DeepLTranslator.AUTHORIZATION + "' scheme='Bearer'>"
+					+ FixedSecretSource.element("secret", "gateway-token") + "</credentials>"));
 
 			assertEquals(List.of("Bearer gateway-token"), api._authorizations);
 		}
@@ -191,9 +192,10 @@ public class TestDeepLTranslationService extends AbstractTypedConfigurationTestC
 	public void testCredentialsAndApiKey() throws Exception {
 		try (MockApi api = new MockApi(index -> 200)) {
 			try {
-				service(api, "api-key='unencrypted:attribute-key'",
-					"<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Gateway'"
-						+ " secret='unencrypted:gateway-token'/>");
+				service(api, "",
+					FixedSecretSource.element("api-key", "attribute-key")
+						+ "<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Gateway'>"
+						+ FixedSecretSource.element("secret", "gateway-token") + "</credentials>");
 				fail("Credentials and API key must not be accepted together.");
 			} catch (RuntimeException ex) {
 				assertTrue("Not refused for credentials and API key: " + ex,
@@ -226,7 +228,7 @@ public class TestDeepLTranslationService extends AbstractTypedConfigurationTestC
 	public void testRetryOnlyOnce() throws Exception {
 		try (MockApi api = new MockApi(index -> 401)) {
 			try {
-				translate(api, "api-key='unencrypted:wrong-key'", "");
+				translate(api, "", FixedSecretSource.element("api-key", "wrong-key"));
 				fail("A rejected translation must fail.");
 			} catch (RuntimeException ex) {
 				assertTrue(ex.getMessage(), ex.getMessage().contains("HTTP/401"));
@@ -261,7 +263,7 @@ public class TestDeepLTranslationService extends AbstractTypedConfigurationTestC
 	/** An English text to translate to English is reported as English. */
 	public void testDetectEnglish() throws Exception {
 		try (MockApi api = new MockApi(index -> 200)) {
-			DetectedTranslation translation = service(api, "api-key='unencrypted:attribute-key'", "").translator()
+			DetectedTranslation translation = service(api, "", FixedSecretSource.element("api-key", "attribute-key")).translator()
 				.translateDetecting("Hello", "en");
 
 			assertEquals(new DetectedTranslation(TRANSLATION, "en", "en"), translation);
@@ -272,7 +274,7 @@ public class TestDeepLTranslationService extends AbstractTypedConfigurationTestC
 	public void testDetectGerman() throws Exception {
 		try (MockApi api = new MockApi(index -> 200)) {
 			api._detectedLanguage = "DE";
-			DetectedTranslation translation = service(api, "api-key='unencrypted:attribute-key'", "").translator()
+			DetectedTranslation translation = service(api, "", FixedSecretSource.element("api-key", "attribute-key")).translator()
 				.translateDetecting("Hallo", "en");
 
 			assertEquals(new DetectedTranslation(TRANSLATION, "de", "en"), translation);

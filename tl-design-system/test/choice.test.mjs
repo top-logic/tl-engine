@@ -18,7 +18,7 @@ test('drei Maße der Auswahl sind Tokens der Skala und folgen nicht der Dichte',
 
 test('choice.css liest genau diese Farbrollen', () => {
   assert.deepEqual(colorVarsOf(css), [
-    'border-control', 'border-disabled', 'border-emphasis', 'border-interactive', 'icon-secondary',
+    'border-control', 'border-disabled', 'border-emphasis', 'border-interactive', 'focus-offset', 'icon-secondary',
     'status-error-border', 'status-warning-border', 'surface-brand', 'surface-brand-active', 'surface-brand-hover', 'surface-brand-subtle',
     'surface-disabled', 'surface-field', 'surface-interactive-active', 'surface-interactive-strong', 'surface-state-active', 'surface-state-hover', 'text-disabled', 'text-on-brand',
     'text-on-brand-active', 'text-on-brand-hover', 'text-primary', 'text-secondary',
@@ -104,6 +104,21 @@ test('Kästchen und Kreis zeichnen sich selbst, ohne Bild und ohne accent-color'
   assert.match(declarationsOf(css, '.tl-checkbox:checked') ?? '', /surface-brand/);
   assert.ok(declarationsOf(css, '.tl-checkbox:indeterminate'), 'gemischter Zustand fehlt');
   assert.ok(declarationsOf(css, '.tl-radio:checked::after'), 'Punkt des Radio fehlt');
+});
+
+test('umrandet: angekreuzt und gemischt ohne Fläche, Marke in der Markenfarbe, schreibgeschützt ausgenommen', () => {
+  const W = ':where(:not([aria-readonly="true"]))';
+  for (const z of [':checked', ':indeterminate'])
+    assert.match(declarationsOf(css, `.tl-checkbox--outlined${W}${z}`) ?? '', /background:\s*var\(--tl-surface-field\)/, z);
+  assert.match(declarationsOf(css, `.tl-checkbox--outlined${W}:checked::after`) ?? '', /border-color:\s*var\(--tl-surface-brand\)/);
+  assert.match(declarationsOf(css, `.tl-checkbox--outlined${W}:indeterminate::after`) ?? '', /background:\s*var\(--tl-surface-brand\)/);
+  // Gleiche Spezifität wie die gefüllte Marke: später, damit die Fläche weicht; Deaktiviert steht danach.
+  const regeln = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const umrandet = regeln.indexOf(`.tl-checkbox--outlined${W}:checked,`);
+  assert.ok(umrandet > regeln.indexOf('.tl-checkbox:checked,'), 'umrandet steht vor angekreuzt');
+  assert.ok(umrandet < regeln.indexOf('.tl-checkbox:disabled,'), 'umrandet steht nach deaktiviert');
+  for (const z of [':checked', ':indeterminate'])
+    assert.match(declarationsOf(css, `.tl-checkbox--outlined:disabled${z}`) ?? '', /background:\s*var\(--tl-surface-disabled\)/, z);
 });
 
 test('gewählt ist ein Attribut: aria-checked am Segment, aria-pressed am Chip', () => {
@@ -259,7 +274,7 @@ test('das Auswahl-Specimen zeigt jede Form in jedem Zustand', () => {
 
 test('der Auswahl-Vertrag nennt jede Klasse und jedes Attribut', () => {
   const md = readComponent('choice', 'choice.contract.md');
-  const names = ['tl-checkbox', 'tl-checkbox--switch', 'tl-radio', 'tl-choice', 'tl-choice-group',
+  const names = ['tl-checkbox', 'tl-checkbox--switch', 'tl-checkbox--outlined', 'tl-radio', 'tl-choice', 'tl-choice-group',
     'tl-segmented', 'tl-segmented__label', 'tl-chip', 'tl-chip__label', 'tl-chip__toggle', 'tl-chip__remove', 'data-tl-role', 'tl-choice-group--vertical', 'aria-checked', 'aria-pressed', 'aria-invalid', 'data-tl-state', 'role="switch"', 'role="radiogroup"'];
   assert.deepEqual(missingInContract(md, names), []);
 });
@@ -332,4 +347,22 @@ test('das Kästchen liest radius-mark auf eigener Stufe bevel-1, das Radio bleib
   for (const [name, text] of componentCssFiles())
     for (const [sel, d] of rulesOf(text)) if (d.includes('--tl-radius-mark')) leser.push(`${name}: ${sel}`);
   assert.deepEqual(leser, ['choice/choice.css: .tl-checkbox']);
+});
+
+test('#30590: auf reinen Finger-Geräten schrumpfen die Segmente nicht, die Leiste scrollt waagerecht ohne Balken', () => {
+  // Dieselbe Geräte-Regel wie die 16-px-Felder (#30477): mit Maus oder Trackpad bleibt die Leiste, wie sie war.
+  const ohne = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const m = /@media \(hover: none\) and \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(ohne);
+  assert.ok(m, 'Finger-Regel fehlt in choice.css');
+  const leiste = declarationsOf(m[1], '.tl-segmented') ?? '';
+  for (const r of [/max-width:\s*100%/, /overflow-x:\s*auto/, /overflow-y:\s*hidden/, /scrollbar-width:\s*none/,
+    /overscroll-behavior-x:\s*contain/]) assert.match(leiste, r);
+  assert.match(declarationsOf(m[1], '.tl-segmented__segment') ?? '', /flex-shrink:\s*0/);
+  // Die Leiste schneidet: der Fokusring liegt innen.
+  assert.match(declarationsOf(m[1], '.tl-segmented__segment:focus-visible') ?? '',
+    /outline-offset:\s*calc\(-1 \* var\(--tl-focus-offset\)\)/);
+  // Außerhalb der Regel scrollt die Leiste nicht, und die Segmente schrumpfen.
+  const sonst = ohne.replace(m[0], '');
+  assert.doesNotMatch(declarationsOf(sonst, '.tl-segmented') ?? '', /overflow/);
+  assert.match(declarationsOf(sonst, '.tl-segmented__segment') ?? '', /flex:\s*1 1 auto/);
 });

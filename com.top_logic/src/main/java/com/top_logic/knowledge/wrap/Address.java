@@ -6,7 +6,6 @@
 package com.top_logic.knowledge.wrap;
 
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.service.KnowledgeBase;
 
 /** 
@@ -281,21 +280,5 @@ public class Address extends AbstractWrapper {
 	public void setEMail(String anEMail) {
 		this.tSetData(E_MAIL, anEMail);
 	}
-    
-    @Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		buffer.add(getStreet1());
-		buffer.add(getStreet2());
-		buffer.add(getZip());
-		buffer.add(getCity());
-		buffer.add(getCountry());
-		buffer.add(getState());
-		buffer.add(getTelephone1());
-		buffer.add(getTelephone2());
-		buffer.add(getMobile());
-		buffer.add(getFax1());
-		buffer.add(getFax2());
-		buffer.add(getEMail());
-    }
-    
+
 }

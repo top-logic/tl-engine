@@ -230,11 +230,11 @@ public class ChartTree extends AbstractTreeModel<ChartNode> implements LazyTyped
 
 	/**
 	 * the objects addressed by the keys starting at the root-object using
-	 *         {@link ChartNode#getChildByKey(Comparable)}
+	 *         {@link ChartNode#getChildByKey(Object)}
 	 */
-	public Collection<?> getObjects(Comparable<?>... path) {
+	public Collection<?> getObjects(Object... path) {
 		ChartNode node = getRoot();
-		for (Comparable<?> key : path) {
+		for (Object key : path) {
 			ChartNode child = node.getChildByKey(key);
 			if (child == null) {
 				return Collections.EMPTY_LIST;

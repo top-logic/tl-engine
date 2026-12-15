@@ -8,7 +8,7 @@
 	overlays it from the right edge in a 420px drawer anchored inside the element, so the
 	surrounding panel chrome stays visible.
 	- COMPACT (narrow): step-by-step drill-in - the table is replaced by the detail, with a
-	breadcrumb back to the ticket list.
+	link back to the ticket list.
 	
 	The drawer follows the selection: closing it (close button or Escape) clears the selection,
 	which lets the same row open it again; selecting another row swaps the content while open.

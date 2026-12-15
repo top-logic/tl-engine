@@ -8,6 +8,9 @@
  * own constant.</p>
  */
 
+/** Sets the value of a table cell into the same column of the selected rows. */
+export const ICON_TRANSFER = 'css:fa-solid fa-clone';
+
 /** The handle an entry is dragged and moved by (select chip, column selection, value list). */
 export const ICON_HANDLE = 'css:fa-solid fa-grip-vertical';
 
@@ -128,17 +131,14 @@ export const ICON_MIRROR = 'css:fa-solid fa-left-right';
 /** Prints the document (the print button over an HTML document). */
 export const ICON_PRINT = 'css:fa-solid fa-print';
 
-/** The button moving to the previous period, e.g. of a calendar. */
+/**
+ * The button moving to the previous period, e.g. of a calendar, and the link back to the previous
+ * level or page (the bar of a compact drill-in, a page of a menu).
+ */
 export const ICON_PREVIOUS = 'css:fa-solid fa-chevron-left';
 
 /** The button moving to the next period, e.g. of a calendar. */
 export const ICON_NEXT = 'css:fa-solid fa-chevron-right';
-
-/** Scrolls a strip towards its start, showing what is hidden before (tab strip). */
-export const ICON_SCROLL_START = 'css:fa-solid fa-chevron-left';
-
-/** Scrolls a strip towards its end, showing what is hidden after (tab strip). */
-export const ICON_SCROLL_END = 'css:fa-solid fa-chevron-right';
 
 /** Bold text (the toolbar of the rich text editor). */
 export const ICON_BOLD = 'css:fa-solid fa-bold';
@@ -190,3 +190,24 @@ export const ICON_SOURCE = 'css:fa-solid fa-file-code';
 
 /** Opens the commands of one entry of a list (the trigger of the row commands of a data list). */
 export const ICON_ROW_MENU = 'css:fa-solid fa-ellipsis-vertical';
+
+/** Edits a sent text in place (the edit of a message of a chat). */
+export const ICON_EDIT = 'css:fa-solid fa-pen';
+
+/** Sends a text (the send button of a chat). */
+export const ICON_SEND = 'css:fa-solid fa-arrow-up';
+
+/** Rates an answer as good. */
+export const ICON_RATE_GOOD = 'css:fa-regular fa-thumbs-up';
+
+/** Rates an answer as bad. */
+export const ICON_RATE_BAD = 'css:fa-regular fa-thumbs-down';
+
+/** Produces a result once more (the regeneration of an answer of a chat). */
+export const ICON_REGENERATE = 'css:fa-solid fa-arrow-rotate-right';
+
+/** Scrolls a list that grows at its end to its newest entry (the transcript of a chat). */
+export const ICON_SCROLL_TO_END = 'css:fa-solid fa-arrow-down';
+
+/** Improves a text written by the user (the prompt improvement of a chat). */
+export const ICON_IMPROVE = 'css:fa-solid fa-wand-magic-sparkles';

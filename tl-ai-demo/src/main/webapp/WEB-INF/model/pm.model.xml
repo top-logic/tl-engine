@@ -20,7 +20,7 @@
 	"ProjectAgent" and "ProjectSkill" are the stored agents and skills of one project.
 	They specialize the engine's tl.ai.core:Agent and tl.ai.core:Skill and are parts of a project, so
 	they follow the project: its partners see, use and change them, and nobody else does. No rule of
-	this fixture names them - a composition part decides through its container by default.
+	this fixture names them - "secdemo.config.xml" configures their container as access parent.
 
 	The model is only declared when the "secdemo.config.xml" aspect is enabled; see
 	"WEB-INF/conf/metaConf.txt" and the developer article ai/security/test-bed.

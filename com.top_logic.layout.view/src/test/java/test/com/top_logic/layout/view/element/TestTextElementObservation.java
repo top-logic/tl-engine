@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import com.top_logic.basic.config.DefaultInstantiationContext;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -273,7 +274,7 @@ public class TestTextElementObservation extends BasicTestCase {
 		config.update(config.descriptor().getProperty(TextElement.Config.INPUT),
 			new InputRef(new ChannelRef(TICKET_CHANNEL)));
 
-		IReactControl control = new TextElement(null, config).createControl(_context);
+		IReactControl control = new TextElement(new DefaultInstantiationContext(TestTextElementObservation.class), config).createControl(_context);
 		ReactTextControl result = (ReactTextControl) control;
 		result.attach();
 		return result;

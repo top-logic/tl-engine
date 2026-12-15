@@ -10,16 +10,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.ai.core.pdf.PdfPages;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.MapBinding;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.config.annotation.defaults.NullDefault;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.Positive;
+import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.NoCredentials;
 import com.top_logic.basic.credential.SecretSource;
@@ -47,7 +54,7 @@ public interface LLMProviderConfig {
 	 * an optional {@link #getModels() models} allowlist.
 	 * </p>
 	 */
-	interface Config extends PolymorphicConfiguration<LLMProviderConfig>, NamedConfigMandatory {
+	interface Config extends PolymorphicConfiguration<LLMProviderConfig>, NamedConfigMandatory, ClientTLSConfig {
 
 		/** Configuration property name for {@link #getModels()}. */
 		String MODELS = "models";
@@ -69,6 +76,12 @@ public interface LLMProviderConfig {
 
 		/** Configuration property name for {@link #getCredentials()}. */
 		String CREDENTIALS = "credentials";
+
+		/** Configuration property name for {@link #getPdfInput()}. */
+		String PDF_INPUT = "pdf-input";
+
+		/** Configuration property name for {@link #getPdfMaxPages()}. */
+		String PDF_MAX_PAGES = "pdf-max-pages";
 
 		/**
 		 * Model names enabled for this provider.
@@ -157,6 +170,37 @@ public interface LLMProviderConfig {
 
 		/** @see #getCredentials() */
 		void setCredentials(PolymorphicConfiguration<? extends CredentialProvider> value);
+
+		/**
+		 * How a PDF attached to a message or returned by a tool reaches the model.
+		 *
+		 * <p>
+		 * Either the PDF itself is sent as a document, or it is converted page by page into the text
+		 * of the page and an image of it, for a server that takes only text and images. If not set,
+		 * the API of the provider decides: PDFs are converted for the Chat Completions API and sent
+		 * as documents to all other APIs.
+		 * </p>
+		 */
+		@Name(PDF_INPUT)
+		@Label("PDF input")
+		@Nullable
+		@NullDefault
+		PdfInput getPdfInput();
+
+		/**
+		 * The most pages of one PDF that are converted into text and images.
+		 *
+		 * <p>
+		 * The model is told that the remaining pages are missing.
+		 * </p>
+		 *
+		 * @see #getPdfInput()
+		 */
+		@Name(PDF_MAX_PAGES)
+		@Label("Maximum converted PDF pages")
+		@IntDefault(PdfPages.Options.DEFAULT_MAX_PAGES)
+		@Constraint(Positive.class)
+		int getPdfMaxPages();
 	}
 
 	/**
@@ -202,9 +246,65 @@ public interface LLMProviderConfig {
 	}
 
 	/**
-	 * Creates a ready-to-use {@link LLMProvider} from this configuration.
+	 * The configuration of this provider.
 	 */
-	LLMProvider createProvider();
+	Config getConfig();
+
+	/**
+	 * Creates a ready-to-use {@link LLMProvider} from this configuration.
+	 *
+	 * <p>
+	 * The provider {@link #newProvider() created} for the API is given the settings all providers
+	 * share, e.g. the {@link Config#getPdfInput() PDF input}.
+	 * </p>
+	 */
+	default LLMProvider createProvider() {
+		LLMProvider provider = newProvider();
+		if (provider instanceof AbstractStreamingProvider streaming) {
+			streaming.withPdfInput(pdfInput(), getConfig().getPdfMaxPages());
+		}
+		return provider;
+	}
+
+	/**
+	 * How a PDF in a request reaches the models of this provider.
+	 *
+	 * <p>
+	 * Answered from the configuration without creating a provider, so that a tool can ask before
+	 * it hands a PDF to the model. With {@link PdfInput#CONVERT}, every model of this provider can
+	 * be given a PDF, whatever the model catalog says about its input.
+	 * </p>
+	 *
+	 * @return The {@link Config#getPdfInput() configured} way, or the {@link #defaultPdfInput()
+	 *         default of the API}; never <code>null</code>.
+	 */
+	default PdfInput pdfInput() {
+		PdfInput configured = getConfig().getPdfInput();
+		return configured != null ? configured : defaultPdfInput();
+	}
+
+	/**
+	 * How a PDF reaches the models of this provider when the configuration does not say.
+	 *
+	 * <p>
+	 * {@link PdfInput#FILE} by default, for an API that takes documents. A provider whose API takes
+	 * only text and images answers {@link PdfInput#CONVERT}.
+	 * </p>
+	 *
+	 * @see #pdfInput()
+	 */
+	default PdfInput defaultPdfInput() {
+		return PdfInput.FILE;
+	}
+
+	/**
+	 * Creates the {@link LLMProvider} speaking the API of this provider.
+	 *
+	 * <p>
+	 * Called by {@link #createProvider()}, which applies the settings all providers share.
+	 * </p>
+	 */
+	LLMProvider newProvider();
 
 	/**
 	 * The credentials authenticating the requests to the API of this provider.
@@ -217,20 +317,33 @@ public interface LLMProviderConfig {
 	}
 
 	/**
+	 * The client TLS of the connections to the API of this provider.
+	 *
+	 * @return The {@link Config#getTls() configured} client TLS, <code>null</code> for the default
+	 *         TLS settings of the JVM.
+	 */
+	default ClientTLS getClientTLS() {
+		return null;
+	}
+
+	/**
 	 * Whether this provider can serve requests now.
 	 *
 	 * <p>
-	 * A provider whose {@link #getCredentials() credentials} are not available is inactive: it is
-	 * never called, and a run on one of its models uses another one or fails with a message naming
-	 * the {@link #credentialsReference() missing secret}. Asked each time a run chooses a provider,
-	 * so that a secret provided later activates the provider without a restart.
+	 * A provider whose {@link #getCredentials() credentials} or {@link #getClientTLS() client TLS}
+	 * material are not available is inactive: it is never called, and a run on one of its models
+	 * uses another one or fails, with a message naming the {@link #credentialsReference() missing
+	 * secret} of the credentials. Asked each time a run chooses a provider, so that a secret provided
+	 * later activates the provider without a restart.
 	 * </p>
 	 *
 	 * @see CredentialProvider#isAvailable()
+	 * @see ClientTLS#isAvailable()
 	 */
 	default boolean isAvailable() {
 		CredentialProvider credentials = getCredentials();
-		return credentials == null || credentials.isAvailable();
+		ClientTLS tls = getClientTLS();
+		return (credentials == null || credentials.isAvailable()) && (tls == null || tls.isAvailable());
 	}
 
 	/**
@@ -271,7 +384,7 @@ public interface LLMProviderConfig {
 	 * <p>
 	 * Decides which vendor-specific options the model is given, see {@link ApiFamilies}. A provider
 	 * that serves the models of one vendor only answers its {@link #getCatalogProviderId() catalog
-	 * provider ID}; a provider that serves the models of several vendors (e.g. Google Vertex AI) answers
+	 * provider ID}; a provider that serves the models of several vendors (e.g. AWS Bedrock or Google Vertex AI) answers
 	 * the family of the model's vendor.
 	 * </p>
 	 *

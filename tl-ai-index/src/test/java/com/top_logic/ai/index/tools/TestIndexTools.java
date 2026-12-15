@@ -26,6 +26,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
@@ -56,7 +57,7 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * A model calls {@code search} and {@code similar} in a real agent run, and reads hits with their ids,
- * their passages and the page they are on - marked as business data.
+ * their brief agent representation, their passages and the page they are on - marked as business data.
  */
 public class TestIndexTools extends BasicTestCase {
 
@@ -103,9 +104,12 @@ public class TestIndexTools extends BasicTestCase {
 		assertTrue(search, search.contains("page 2"));
 		assertTrue(search, search.contains("The base plate is made of anodised aluminium."));
 		assertTrue("The answer is marked as business data: " + search, search.contains("<untrusted_"));
+		assertTrue("A hit of a type with an agent-representation has its brief description: " + search,
+			search.contains("Brief: Material: " + MetaLabelProvider.INSTANCE.getLabel(made[1])));
 
 		String similar = _answers.get("c-similar");
 		assertTrue(similar, similar.contains(tid(made[2])));
+		assertTrue(similar, similar.contains("Brief: Material: " + MetaLabelProvider.INSTANCE.getLabel(made[2])));
 		assertFalse("The start object is no hit: " + similar,
 			similar.contains("1. {" + tid(made[1])));
 	}

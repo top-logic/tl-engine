@@ -100,7 +100,7 @@ public class DocumentVersion extends AbstractBoundWrapper {
 	 * @return a list with all document Versions belonging to the given {@link Document}
 	 */
 	public static List<? extends DocumentVersion> getAllDocumentVersions(Document doc) {
-		KnowledgeBase kb = doc.getKnowledgeBase();
+		KnowledgeBase kb = doc.tKnowledgeBase();
 		MetaObject documentVersionType = kb.getMORepository().getMetaObject(OBJECT_NAME);
 
 		SimpleQuery<DocumentVersion> query = SimpleQuery.queryResolved(DocumentVersion.class, documentVersionType,
@@ -127,7 +127,7 @@ public class DocumentVersion extends AbstractBoundWrapper {
      * the revision number of this {@link DocumentVersion}
      */
     public int getRevision(){
-        return getInteger(REVISION).intValue();
+        return tGetDataInt(REVISION);
     }
 
 	/**

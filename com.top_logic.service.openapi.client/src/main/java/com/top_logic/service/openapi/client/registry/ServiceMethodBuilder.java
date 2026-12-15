@@ -23,7 +23,7 @@ import com.top_logic.service.openapi.client.registry.impl.RPCMethod;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-final class ServiceMethodBuilder implements MethodBuilder<SearchExpression>, Factory {
+final class ServiceMethodBuilder implements MethodBuilder<RPCMethod>, Factory {
 
 	private final String _name;
 
@@ -63,7 +63,7 @@ final class ServiceMethodBuilder implements MethodBuilder<SearchExpression>, Fac
 	}
 
 	@Override
-	public SearchExpression build(Expr expr, SearchExpression[] args)
+	public RPCMethod build(Expr expr, SearchExpression[] args)
 			throws ConfigurationException {
 		return new RPCMethod(_handler, _name, args, true);
 	}

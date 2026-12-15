@@ -16,6 +16,7 @@ import java.util.Map;
 import org.apache.commons.codec.binary.Base64;
 
 import com.top_logic.basic.CollectionUtil;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.UnreachableAssertion;
@@ -314,7 +315,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				loadValue(storage(obj, part, valueConf), valueConf);
 			} catch (Exception ex) {
 				_log.error(I18NConstants.FAILED_TO_RESOLVE_VALUE__VAL_LOC_MSG.fill(valueConf.getValue(),
-					valueConf.location(), ex.getMessage()), ex);
+					valueConf.location(), ExceptionUtil.reasonKey(ex)), ex);
 				continue;
 			}
 		}
@@ -359,7 +360,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				} catch (Exception ex) {
 					_log.error(
 						I18NConstants.FAILED_SETTING_VALUE__VAL_ATTR_LOC_MSG.fill(value, part, valueConf.location(),
-							ex.getMessage()),
+							ExceptionUtil.reasonKey(ex)),
 						ex);
 				}
 			}
@@ -494,7 +495,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			createObject(ref, arg);
 			return importObject(ref);
 		} catch (Exception ex) {
-			_log.error(I18NConstants.FAILED_TO_IMPORT__ID_TYPE_MSG.fill(ref.getId(), ref.getType(), ex.getMessage()), ex);
+			_log.error(I18NConstants.FAILED_TO_IMPORT__ID_TYPE_MSG.fill(ref.getId(), ref.getType(), ExceptionUtil.reasonKey(ex)), ex);
 			return null;
 		}
 	}
@@ -517,7 +518,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			return result;
 		} catch (Exception ex) {
 			_log.error(
-				I18NConstants.FAILED_TO_RESOLVE_OBJECT__TYPE_ID_MSG.fill(ref.getKind(), ref.getId(), ex.getMessage()),
+				I18NConstants.FAILED_TO_RESOLVE_OBJECT__TYPE_ID_MSG.fill(ref.getKind(), ref.getId(), ExceptionUtil.reasonKey(ex)),
 				ex);
 			return null;
 		}
@@ -677,7 +678,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			}
 		} catch (ConfigurationException ex) {
 			log.error(I18NConstants.INVALID_VALUE_FORMAT__VAL_TYPE_MSG
-				.fill(value, TLModelUtil.qualifiedName(type), ex.getMessage()), ex);
+				.fill(value, TLModelUtil.qualifiedName(type), ExceptionUtil.reasonKey(ex)), ex);
 			return null;
 		}
 		return type.getStorageMapping().getBusinessObject(parseStorageValue(log, type.getDBType(), value));
@@ -695,7 +696,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				} catch (Exception ex) {
 					String prefix =
 						value.substring(0, Math.min(20, value.length())) + (value.length() > 40 ? "..." : "");
-					log.error(I18NConstants.INVALID_BINARY_FORMAT__VAL_MSG.fill(prefix, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_BINARY_FORMAT__VAL_MSG.fill(prefix, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			}
@@ -707,7 +708,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				try {
 					return XmlDateTimeFormat.INSTANCE.parseObject(value);
 				} catch (ParseException ex) {
-					log.error(I18NConstants.INVALID_DATE_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_DATE_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case DECIMAL:
@@ -715,42 +716,42 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				try {
 					return Double.parseDouble(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case FLOAT:
 				try {
 					return Float.parseFloat(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case BYTE:
 				try {
 					return Byte.parseByte(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case SHORT:
 				try {
 					return Short.parseShort(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case INT:
 				try {
 					return Integer.parseInt(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case LONG:
 				try {
 					return Long.parseLong(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case CLOB:
@@ -761,7 +762,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				try {
 					return LongID.fromExternalForm(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_ID_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_ID_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 		}

@@ -16,6 +16,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSession;
+import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.command.I18NConstants;
 import com.top_logic.layout.view.table.ReadOnlyObjectTable;
@@ -51,7 +52,7 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	/** Separates the labels of the parts in the preview. */
 	private static final String PREVIEW_SEPARATOR = ", ";
 
-	private final CompositionCellModel _model;
+	private final DialogCellModel _model;
 
 	/**
 	 * Creates a {@link CompositionEditing}.
@@ -59,7 +60,7 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	 * @param model
 	 *        The field of the composition.
 	 */
-	public CompositionEditing(CompositionCellModel model) {
+	public CompositionEditing(DialogCellModel model) {
 		_model = model;
 	}
 
@@ -74,8 +75,8 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	 * @param label
 	 *        The label of the composition, naming the dialog.
 	 */
-	public static ReactControl createControl(ReactContext context, CompositionCellModel model, String label) {
-		return new ReactCompactFieldControl(context, model, label, CompositionEditing::previewText,
+	public static ReactControl createControl(ReactContext context, DialogCellModel model, String label) {
+		return new ReactCompactFieldControl(context, model, label, parts -> previewText(model.getPart(), parts),
 			Utils::isEmpty, new CompositionEditing(model));
 	}
 
@@ -85,7 +86,8 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	 * the current user may discover are shown, see {@link #visibleParts(Object)}.
 	 *
 	 * <p>
-	 * The table shows the main columns of the parts, and a composition of a part is displayed the
+	 * The parts stand in the order of the {@link #previewText(TLStructuredTypePart, Object)
+	 * preview}. The table shows the main columns of the parts, and a composition of a part is displayed the
 	 * same way, so the parts can be viewed as deep as the compositions nest. Nothing is buffered:
 	 * the dialog displays the given parts as they are.
 	 * </p>
@@ -101,9 +103,10 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 		AbstractFieldModel model = new AbstractFieldModel(value);
 		model.setEditable(false);
 		ReactCompactFieldControl.Editing display =
-			(field, editable) -> new DisplaySession((TLStructuredType) part.getType(), visibleParts(field.getValue()));
+			(field, editable) -> new DisplaySession((TLStructuredType) part.getType(),
+				displayedParts(part, field.getValue()));
 		return new ReactCompactFieldControl(context, model, MetaLabelProvider.INSTANCE.getLabel(part),
-			CompositionEditing::previewText, parts -> visibleParts(parts).isEmpty(), display);
+			parts -> previewText(part, parts), parts -> visibleParts(parts).isEmpty(), display);
 	}
 
 	/**
@@ -122,13 +125,29 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	}
 
 	/**
-	 * The labels of the given parts the current user may discover, separated by commas.
+	 * The {@link #visibleParts(Object) visible parts} in the order they are displayed in: as they
+	 * are stored for an {@link TLStructuredTypePart#isOrdered() ordered} composition, in the
+	 * {@link AttributeOptions#valueOrderFor(TLStructuredTypePart) order of the values} otherwise.
+	 */
+	static List<Object> displayedParts(TLStructuredTypePart part, Object value) {
+		return ValueOrder.sorted(visibleParts(value),
+			part.isOrdered() ? null : AttributeOptions.valueOrderFor(part));
+	}
+
+	/**
+	 * The labels of the given parts the current user may discover, separated by commas, in the order
+	 * the parts are displayed in.
+	 *
+	 * @param composition
+	 *        The composition holding the parts.
+	 * @param value
+	 *        The parts: a collection of parts, a single part, or {@code null}.
 	 *
 	 * @see #visibleParts(Object)
 	 */
-	public static String previewText(Object value) {
+	public static String previewText(TLStructuredTypePart composition, Object value) {
 		StringBuilder result = new StringBuilder();
-		for (Object part : visibleParts(value)) {
+		for (Object part : displayedParts(composition, value)) {
 			if (result.length() > 0) {
 				result.append(PREVIEW_SEPARATOR);
 			}
@@ -143,7 +162,7 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 		AttributeRowSetBinding binding = new AttributeRowSetBinding(_model.getPart().getName());
 		binding.resolve(row);
 		RowSetEditSession session =
-			new RowSetEditSession(RowSetOwner.ofRow(_model.getForm(), row), binding, _model.getLevel());
+			new RowSetEditSession(RowSetOwner.ofRow(_model.getOwner(), row), binding, _model.getLevel());
 		session.setEditable(editable);
 		session.start();
 		return new Session(_model, session);
@@ -152,27 +171,17 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 	/**
 	 * The edit of the parts while the dialog is open.
 	 */
-	private static final class Session implements EditorSession {
-
-		private final CompositionCellModel _model;
+	private static final class Session extends DialogCellSession {
 
 		private final RowSetEditSession _session;
 
-		private Runnable _onDispose;
-
-		Session(CompositionCellModel model, RowSetEditSession session) {
-			_model = model;
+		Session(DialogCellModel model, RowSetEditSession session) {
+			super(model, session.isEditable());
 			_session = session;
 		}
 
 		@Override
-		public ReactControl createEditor(ReactContext context, Runnable closeDialog) {
-			_onDispose = () -> {
-				_session.end();
-				closeDialog.run();
-			};
-			_model.addDisposeAction(_onDispose);
-
+		protected ReactControl createContent(ReactContext context) {
 			RowSetTableControl table =
 				new RowSetTableControl(new DefaultViewContext(context), _session, List.of(), RowEditPolicy.ALL);
 			table.init();
@@ -180,38 +189,17 @@ public class CompositionEditing implements ReactCompactFieldControl.Editing {
 		}
 
 		@Override
-		public boolean apply() {
-			if (!_session.isEditable()) {
-				close();
-				return true;
-			}
+		protected void confirm() {
 			List<ResKey> errors = _session.checkErrors();
 			if (!errors.isEmpty()) {
 				throw ValidationErrors.refusal(I18NConstants.ERROR_EDIT_HAS_VALIDATION_ERRORS, errors);
 			}
 			_session.commit();
-			detach();
-			// The parts reached the row: the row's field and the form show the change.
-			_model.refreshFromObject();
-			_model.getForm().updateDirtyState();
-			return true;
 		}
 
 		@Override
-		public void revert() {
-			close();
-		}
-
-		private void close() {
+		protected void discard() {
 			_session.end();
-			detach();
-		}
-
-		private void detach() {
-			if (_onDispose != null) {
-				_model.removeDisposeAction(_onDispose);
-				_onDispose = null;
-			}
 		}
 
 	}

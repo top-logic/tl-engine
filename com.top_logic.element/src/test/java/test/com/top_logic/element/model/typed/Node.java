@@ -11,9 +11,8 @@ import com.top_logic.element.structured.StructuredElement;
  * Java interface of the test type <code>testTypedObjectClasses:Node</code>.
  * 
  * <p>
- * Extends the framework interface {@link StructuredElement} whose abstract methods (e.g.
- * {@link StructuredElement#getTypes()}) are not implemented by the base classes of transient
- * objects.
+ * Extends the framework interface {@link StructuredElement}, so that a transient object of the
+ * type must implement a framework interface besides its own.
  * </p>
  */
 public interface Node extends StructuredElement {

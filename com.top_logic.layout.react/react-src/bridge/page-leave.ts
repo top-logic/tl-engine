@@ -30,6 +30,7 @@
  */
 
 import { reloadWhenReachable } from './connection';
+import { withoutWindowParam } from './page-context';
 
 /**
  * Session-storage key holding the time (ms since the epoch) of the last reload for a page the
@@ -40,12 +41,6 @@ export const STALE_UI_RELOAD_TIME_KEY = 'tlReactStaleUiReloadTime';
 
 /** Minimum time between two reloads for a page the server no longer knew. */
 export const STALE_UI_RELOAD_GUARD_MS = 10_000;
-
-/** The path segment under which the view application is served. */
-const VIEW_SEGMENT = '/view/';
-
-/** A window name as the view application's bootstrap page creates it. */
-const WINDOW_NAME_PATTERN = /^v[0-9a-f]+$/i;
 
 /**
  * How long after {@code beforeunload} the page counts as possibly navigating away: long enough for
@@ -163,31 +158,10 @@ export function reloadForStaleUi(options?: { waitForGuard?: boolean }): boolean 
 
 /**
  * The address under which the displayed page is entered again: the current address without the
- * name of the window and without a fragment.
+ * query parameter naming the window (see {@link withoutWindowParam}) and without a fragment.
  */
 export function reentryUrl(): string {
-  return withoutWindowName(window.location.pathname) + window.location.search;
-}
-
-/**
- * The given path of the view application with the window name segment removed.
- *
- * <p>Server path: /contextPath/view/v1a2b3c/property/42, result: /contextPath/view/property/42.
- * A path that names no window is returned as it is.</p>
- */
-export function withoutWindowName(path: string): string {
-  const viewIdx = path.indexOf(VIEW_SEGMENT);
-  if (viewIdx < 0) return path;
-
-  const start = viewIdx + VIEW_SEGMENT.length;
-  const afterView = path.substring(start);
-  const firstSlash = afterView.indexOf('/');
-  // The window name is the whole remainder when no route follows it.
-  const firstSegment = firstSlash >= 0 ? afterView.substring(0, firstSlash) : afterView;
-  if (!WINDOW_NAME_PATTERN.test(firstSegment)) return path;
-
-  const route = firstSlash >= 0 ? afterView.substring(firstSlash + 1) : '';
-  return path.substring(0, start) + route;
+  return window.location.pathname + withoutWindowParam(window.location.search);
 }
 
 // Not beforeunload: a page may cancel that one (unsaved changes), and would then stay leaving.

@@ -28,7 +28,7 @@ Depend on `tl-ai-views` and give an agent the skill:
 		<agents>
 			<agent name="TL_SingleAgent">
 				<skills>
-					<skill name="TL_buildViews"/>
+					<skill name="tl-build-views"/>
 				</skills>
 			</agent>
 		</agents>

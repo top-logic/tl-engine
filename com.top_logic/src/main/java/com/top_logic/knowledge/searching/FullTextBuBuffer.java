@@ -6,14 +6,15 @@
 package com.top_logic.knowledge.searching;
 
 import java.io.Reader;
-import java.util.Collection;
 import java.util.Date;
 
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.model.TLClassifier;
 
 /**
  * Builder for the full-text representation of an object.
+ *
+ * @see FullTexts#generateFullText(com.top_logic.model.TLObject, FullTextBuBuffer)
+ * @see FullTextExtractor
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -25,29 +26,16 @@ public interface FullTextBuBuffer {
 	void add(CharSequence text);
 
 	/**
-	 * Adds the given value to this full-text representation.
+	 * Adds the given date in the date format of every supported language to this full-text
+	 * representation.
 	 */
 	void add(Date value);
 
 	/**
-	 * Adds the given value to this full-text representation.
+	 * Adds the texts of the given key in every supported language to this full-text
+	 * representation.
 	 */
 	void add(ResKey key);
-
-	/**
-	 * Adds the given value to this full-text representation.
-	 */
-	void add(TLClassifier classifier);
-
-	/**
-	 * Adds the given value to this full-text representation.
-	 */
-	void add(FullTextSearchable searchable);
-
-	/**
-	 * Adds the given value to this full-text representation.
-	 */
-	void add(Collection<?> value);
 
 	/**
 	 * Adds the contents of the given {@link Reader} to this full-text representation.
@@ -55,30 +43,7 @@ public interface FullTextBuBuffer {
 	void add(Reader reader);
 
 	/**
-	 * Adds the given object to this full-text representation.
-	 * 
-	 * <p>
-	 * This method is a short-cut for checking the type of the given value and calling one of the
-	 * {@link #add(CharSequence)}, {@link #add(Date)},... methods.
-	 * </p>
-	 * 
-	 * <p>
-	 * Note: If The given value is a persistent object, then it most likely implements
-	 * {@link FullTextSearchable} itself. This will cause {@link #add(FullTextSearchable)} to be
-	 * called. This adds the complete full-text of the given value to the full-text of the current
-	 * object. Most probably this is not what you want. Call {@link #add(CharSequence)} with the
-	 * label of the persistent object, instead, see {@link #genericAddLabel(Object)}.
-	 * </p>
-	 */
-	void genericAddValue(Object value);
-
-	/**
-	 * Adds the label fo the given value/object to the currently generated full-text.
-	 * 
-	 * <p>
-	 * In contrast to {@link #genericAddValue(Object)}, this method is safe to be called with
-	 * arbitrary values including persistent objects.
-	 * </p>
+	 * Adds the label of the given value to this full-text representation.
 	 */
 	void genericAddLabel(Object value);
 

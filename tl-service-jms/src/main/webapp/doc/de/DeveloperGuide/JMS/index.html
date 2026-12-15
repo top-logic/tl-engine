@@ -153,7 +153,7 @@ public ConnectionFactory setupConnectionFactory() {
     return amqcf;
 }</code></pre>
 
-<p>Das Passwort ist eine <code class="hljs inlineCode">SecretSource</code> (Geheimnisquelle): Es wird als Verweis auf eine Umgebungsvariable (<code class="hljs inlineCode">&lt;password name="MQ_PASSWORD"/&gt;</code>), als Datei oder als verschlüsselter Attributwert konfiguriert. Die Methode <code class="hljs inlineCode">setupConnectionFactory</code> wird für jede Verbindung aufgerufen, das Passwort wird also im Moment des Verbindens gelesen.</p>
+<p>Das Passwort ist eine <code class="hljs inlineCode">SecretSource</code> (Geheimnisquelle): Die Konfiguration nennt den Namen des Geheimnisses (<code class="hljs inlineCode">&lt;password name="MQ_PASSWORD"/&gt;</code>), das die Geheimnisablage der Installation liefert, oder eine andere Quelle wie eine Datei; das Passwort selbst steht nie in der Konfiguration. Die Methode <code class="hljs inlineCode">setupConnectionFactory</code> wird für jede Verbindung aufgerufen, das Passwort wird also im Moment des Verbindens gelesen.</p>
 
 <p>Hier müssen nun alle Einstellungen vorgenommen werden, die das gewählte MQ System benötigt, um eine <code class="hljs inlineCode">ConnectionFactory</code> zu erstellen. Diese muss zurückgegeben werden, damit eine Verbindung zu dem MQ System aufgebaut werden kann.</p>
 

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Computes tl.bpe.execution:Token#startDate with TLObject#tCreationDate() (Ticket #30711), for
+	databases of an application that prevents the automatic model upgrade.
+
+	The annotation replaces an existing one of the same kind.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30711_token_start_date"
+		module="tl-bpe"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30513_full_text_annotations"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30513_full_text_annotations"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_27442_Update_lucene_version_to_8_11_2"
+			module="tl-search-lucene"
+		/>
+		<dependency name="Ticket_30419_process_execution_label"
+			module="tl-bpe"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="tl.bpe.execution:Token#startDate">
+			<annotations>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.bpe.execution.model.impl.TokenImpl#tCreationDate()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<post-processors/>
+</migration>

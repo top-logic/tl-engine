@@ -8,6 +8,8 @@
 <p style="margin-left:40px"><code class="hljs inlineCode">DateTime</code> - A date with a time.</p>
 <p style="margin-left:40px"><code class="hljs inlineCode">Binary</code> - A file.</p>
 <p style="margin-left:40px"><code class="hljs inlineCode">Icon</code> - A symbol that can be selected from a symbol library.</p>
+<p style="margin-left:40px"><code class="hljs inlineCode">Password</code> - A text that is stored encrypted and is never displayed in plain text. Java code reads the plain text through <code class="hljs inlineCode">Password.decrypt()</code>.</p>
+<p style="margin-left:40px"><code class="hljs inlineCode">Secret</code> - A text that the application compares but never displays, such as the hash of an access token. On every path - forms, tables, TL-Script, JSON, the instance export, the AI tools - the value is shown as <code class="hljs inlineCode">***</code>, it cannot be entered and it is not part of the full-text search. The protection applies to administrators, too. Only Java code reads the stored text through <code class="hljs inlineCode">Secret.getValue()</code>. An own attribute that stores a secret value belongs to this type, not to <code class="hljs inlineCode">String</code>.</p>
 <p>The <code class="hljs inlineCode">tl.util</code> module provides further data types for more specialized use cases:</p>
 <p style="margin-left:40px"><code class="hljs inlineCode">Color</code> - A color value that can be selected from a color palette.</p>
 <p style="margin-left:40px"><code class="hljs inlineCode">Country</code> - A country from a list of countries.</p>

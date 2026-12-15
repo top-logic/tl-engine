@@ -80,7 +80,7 @@ public class TestMailFolderAwareWrapper extends AbstractWrapper implements MailF
 
 	@Override
 	public String getMailFolderName() {
-		return getString(TEST_MFA_FOLDER_NAME_ATTR);
+		return tGetDataString(TEST_MFA_FOLDER_NAME_ATTR);
 	}
 
 	/**

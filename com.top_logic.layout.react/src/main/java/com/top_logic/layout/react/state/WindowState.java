@@ -199,6 +199,9 @@ public interface WindowState extends com.top_logic.layout.react.state.ControlSta
 	@Override
 	com.top_logic.layout.react.state.WindowState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.WindowState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.WindowState readWindowState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.WindowState_Impl result = new com.top_logic.layout.react.state.impl.WindowState_Impl();

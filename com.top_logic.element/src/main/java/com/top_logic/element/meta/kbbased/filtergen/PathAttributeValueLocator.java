@@ -86,6 +86,6 @@ public class PathAttributeValueLocator extends CustomSingleSourceValueLocator {
 	 * @return the value of the Wrapper for the attribute
 	 */
 	protected Object getValue(Wrapper aWrap, String aConfig) {
-		return aWrap.getValue(aConfig);
+		return aWrap.tValueByName(aConfig);
 	}
 }

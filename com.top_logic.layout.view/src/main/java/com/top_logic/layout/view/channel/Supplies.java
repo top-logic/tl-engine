@@ -15,11 +15,13 @@ import java.lang.annotation.Target;
 import com.top_logic.basic.config.ConfigurationItem;
 
 /**
- * Declares a value an element supplies to the script of the annotated property on each
- * evaluation, such as the row a row-class script is evaluated for.
+ * Declares a value an element supplies to the function of the annotated property on each
+ * evaluation, such as the row a row-class function is evaluated for.
  *
  * <p>
- * The script sees the value as a variable behind the {@link Inputs inputs} of its configuration,
+ * The declaration names the arguments of the function behind its {@link InputValues}. A TL-Script
+ * implementing the function sees the value as a variable behind the {@link Inputs inputs} of its
+ * configuration,
  * named {@link #value()}, or by the name configured in the property {@link #renamedBy()} of the
  * supplying element. The annotations of a property declare its supplied values in the order of
  * their values on evaluation.
@@ -30,8 +32,9 @@ import com.top_logic.basic.config.ConfigurationItem;
  * variables, see {@link InputScript}.
  * </p>
  *
- * @implNote Read by {@link InputScript#compile(ConfigurationItem, String)} for the runtime and by
- *           {@link InputScript.Variables} for the script editor.
+ * @implNote Read by {@link InputEnvironment#parameterNames(ConfigurationItem,
+ *           com.top_logic.basic.config.PropertyDescriptor, java.util.List)} for the runtime and
+ *           for the script editor.
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

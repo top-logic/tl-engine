@@ -28,6 +28,7 @@ import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.component.configuration.EnableMultiFactorAuthenticationDialog;
+import com.top_logic.layout.component.configuration.LoginDeadline;
 import com.top_logic.layout.component.configuration.LoginViewDialog;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.model.FormFactory;
@@ -187,13 +188,19 @@ public class CreateAccountDialog extends AbstractTemplateDialog {
 	public HandlerResult logIn(DisplayContext context, Person person) {
 		MfaRequirement mfaRequirement = person.getMFARequirement();
 		if (mfaRequirement != null) {
+			// The dialogs before the login hold the new account for a limited time only.
+			LoginDeadline deadline = LoginDeadline.secondFactor();
 			switch (mfaRequirement) {
 				case DISABLED:
 					break;
 				case OPTIONAL: {
+					// Declining the set-up logs in, but not after the deadline: then the dialog closes
+					// and the user logs in with the new account from the login dialog.
+					Command checkDeadline = ctx -> deadline.check(ctx, getDiscardClosure(), person);
 					Command login = ctx -> loginNewPerson(ctx, person);
-					Command continuation = login.andThen(getDiscardClosure());
-					return EnableMultiFactorAuthenticationDialog.informMFAOptional(context, person, continuation);
+					Command continuation = checkDeadline.andThen(login).andThen(getDiscardClosure());
+					return EnableMultiFactorAuthenticationDialog.informMFAOptional(context, person, continuation,
+						deadline);
 				}
 				case REQUIRED: {
 					/* Ensure that the user is just logged in when he has finished the multi-factor
@@ -201,7 +208,7 @@ public class CreateAccountDialog extends AbstractTemplateDialog {
 					Command login = ctx -> loginNewPerson(ctx, person);
 					Command continuation = getDiscardClosure();
 					return EnableMultiFactorAuthenticationDialog.informMFARequired(context, person, continuation,
-						login);
+						login, deadline);
 				}
 				default:
 					break;

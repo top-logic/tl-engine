@@ -142,8 +142,7 @@ public final class VectorIndex extends ConfiguredManagedClass<VectorIndex.Vector
 		 * </pre>
 		 *
 		 * <p>
-		 * An attribute value is an encrypted key, or a plain key with the prefix
-		 * <code>unencrypted:</code>. The key is read when the service starts. Without a key - none
+		 * The key is read when the service starts. Without a key - none
 		 * configured, or the referenced secret not available - the vector index is disabled: the
 		 * application starts, a warning is logged, nothing is indexed and a search reports that
 		 * the vector index is not available. Not needed for the {@link #getEmbeddingModelType()

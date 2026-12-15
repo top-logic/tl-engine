@@ -152,7 +152,9 @@ public final class ChatCapabilities {
 			for (String name : allowed(access, names, declaredServers, false)) {
 				response.addMcpServer(McpServerOptionDto.create()
 					.setName(name)
-					.setStatus(mcp.isConnected(name) ? "connected" : "disconnected"));
+					// A server in the context of the person has no shared connection: it is usable,
+					// and a person without a sign-in is asked when an agent needs it.
+					.setStatus(mcp.isConnected(name) || mcp.isUserContext(name) ? "connected" : "disconnected"));
 			}
 		}
 		return response;
@@ -226,8 +228,8 @@ public final class ChatCapabilities {
 			return null;
 		}
 		try {
-			AgentModelAssignment assignment =
-				runtime.resolveModelAssignment(configuredEntryPoint()).withModel(modelId);
+			// The effort is a tuning parameter of the assignment, which a chosen model keeps.
+			AgentModelAssignment assignment = runtime.resolveModelAssignment(configuredEntryPoint());
 			return assignment.effectiveEffort();
 		} catch (RuntimeException ex) {
 			Logger.debug("No assignment to read a default effort from for '" + modelId + "'.",

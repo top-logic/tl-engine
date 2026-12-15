@@ -6,12 +6,22 @@
 package com.top_logic.element.meta.kbbased.storage;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Objects;
 
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.NamedConstant;
+import com.top_logic.dob.MOAttribute;
+import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.attr.MOPrimitive;
+import com.top_logic.dob.meta.MOClass;
 import com.top_logic.element.meta.AssociationStorage;
 import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil;
+import com.top_logic.element.meta.kbbased.storage.LinkStorage.ColumnValue;
+import com.top_logic.element.meta.kbbased.storage.LinkStorage.LinkStorageConfig;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.AssociationQuery;
@@ -21,6 +31,7 @@ import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
 import com.top_logic.knowledge.service.db2.IndexedLinkQuery;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.util.TLModelUtil;
 
 /**
  * Utilities for storing reference values using association links.
@@ -47,15 +58,93 @@ public class LinkStorageUtil {
 	}
 
 	private static Map<String, ?> query(TLStructuredTypePart metaAttribute, AssociationStorage storage) {
-		Map<String, ?> attributeQuery;
+		Map<String, ?> linkFilter = storage.getLinkFilter();
 		if (storage.monomophicTable()) {
-			attributeQuery = Collections.emptyMap();
-		} else {
-			TLStructuredTypePart definition = WrapperMetaAttributeUtil.getDefinition(metaAttribute);
-			attributeQuery = Collections.singletonMap(WrapperMetaAttributeUtil.META_ATTRIBUTE_ATTR,
-				definition.tId());
+			return linkFilter;
 		}
-		return attributeQuery;
+		TLStructuredTypePart definition = WrapperMetaAttributeUtil.getDefinition(metaAttribute);
+		return withLinkFilter(linkFilter, WrapperMetaAttributeUtil.META_ATTRIBUTE_ATTR, definition.tId());
+	}
+
+	/**
+	 * The given link filter extended by the given column value.
+	 * 
+	 * @param linkFilter
+	 *        The values of the {@link AssociationStorage#getLinkFilter() filter columns}.
+	 * @param column
+	 *        The column identifying the attribute.
+	 * @param value
+	 *        The value of the column.
+	 * @return The attribute query of a link query of the attribute.
+	 */
+	static Map<String, ?> withLinkFilter(Map<String, ?> linkFilter, String column, Object value) {
+		if (linkFilter.isEmpty()) {
+			return Collections.singletonMap(column, value);
+		}
+		Map<String, Object> result = new HashMap<>(linkFilter);
+		result.put(column, value);
+		return result;
+	}
+
+	/**
+	 * The values of the {@link LinkStorageConfig#getFilter() filter columns} of the given
+	 * configuration, indexed by the column name.
+	 */
+	static Map<String, Object> linkFilter(LinkStorageConfig config) {
+		Map<String, ColumnValue> filter = config.getFilter();
+		if (filter.isEmpty()) {
+			return Collections.emptyMap();
+		}
+		Map<String, Object> result = new HashMap<>();
+		for (ColumnValue columnValue : filter.values()) {
+			result.put(columnValue.getColumn(), columnValue.getValue());
+		}
+		return Collections.unmodifiableMap(result);
+	}
+
+	/**
+	 * Whether the given link table row has the values of the
+	 * {@link AssociationStorage#getLinkFilter() filter columns} of the given storage.
+	 * 
+	 * @param storage
+	 *        The storage whose values are stored in the given row.
+	 * @param row
+	 *        The values of a row of the {@link AssociationStorage#getTable() link table}.
+	 */
+	static boolean matchesLinkFilter(AssociationStorage storage, Map<String, Object> row) {
+		for (Entry<String, ?> columnValue : storage.getLinkFilter().entrySet()) {
+			if (!Objects.equals(row.get(columnValue.getKey()), columnValue.getValue())) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Reports a configuration error, if a {@link AssociationStorage#getLinkFilter() filter
+	 * column} of the given storage is not a {@link String} attribute of its link table.
+	 * 
+	 * @param attribute
+	 *        The attribute whose values the storage stores.
+	 * @param storage
+	 *        The storage to check.
+	 */
+	static void checkLinkFilter(TLStructuredTypePart attribute, AssociationStorage storage) {
+		if (storage.getLinkFilter().isEmpty()) {
+			return;
+		}
+		MetaObject table = attribute.tKnowledgeBase().getMORepository().getTypeOrNull(storage.getTable());
+		if (!(table instanceof MOClass tableClass)) {
+			// Reported elsewhere.
+			return;
+		}
+		for (String column : storage.getLinkFilter().keySet()) {
+			MOAttribute columnAttribute = tableClass.getAttributeOrNull(column);
+			if (columnAttribute == null || columnAttribute.getMetaObject() != MOPrimitive.STRING) {
+				Logger.error("Filter column '" + column + "' of attribute '" + TLModelUtil.qualifiedName(attribute)
+					+ "' is not a string column of table '" + storage.getTable() + "'.", LinkStorageUtil.class);
+			}
+		}
 	}
 
 	/**
@@ -135,6 +224,11 @@ public class LinkStorageUtil {
 		KnowledgeAssociation link = kb.createAssociation(srcKO, dstKO, linkTable);
 		if (!storage.monomophicTable()) {
 			link.setAttributeValue(WrapperMetaAttributeUtil.META_ATTRIBUTE_ATTR, definitionKO);
+		}
+		for (Entry<String, ?> columnValue : storage.getLinkFilter().entrySet()) {
+			if (columnValue.getValue() != null) {
+				link.setAttributeValue(columnValue.getKey(), columnValue.getValue());
+			}
 		}
 		return link;
 	}

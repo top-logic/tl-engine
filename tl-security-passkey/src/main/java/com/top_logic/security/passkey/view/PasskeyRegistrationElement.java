@@ -177,7 +177,9 @@ public class PasskeyRegistrationElement
 		if (refusal == null && getConfig().isCompleteLogin()
 			&& !account.equals(LoginFlow.pendingAccount(SecondFactorLoginStep.class))) {
 			// Only the account whose login waits for its second factor sets one up here.
-			refusal = I18NConstants.ERROR_NOT_ENROLLING__ACCOUNT.fill(account.getName());
+			refusal = LoginFlow.pendingExpired()
+				? com.top_logic.layout.component.configuration.I18NConstants.ERROR_LOGIN_EXPIRED
+				: I18NConstants.ERROR_NOT_ENROLLING__ACCOUNT.fill(account.getName());
 		}
 		if (refusal != null) {
 			Logger.warn("Passkey registration for '" + account.getName() + "' refused at "

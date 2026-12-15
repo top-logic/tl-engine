@@ -21,24 +21,24 @@ public class TestRequestedPage extends TestCase {
 	 * The route a URL names survives the establishment of the session.
 	 */
 	public void testRoute() {
-		assertEquals("/view/v1a2b3c/property/42",
-			ViewServlet.requestedPage("/app/view/v1a2b3c/property/42", "/app"));
+		assertEquals("/view/property/42",
+			ViewServlet.requestedPage("/app/view/property/42", "/app"));
 	}
 
 	/**
 	 * An application deployed at the root of the server names its pages without a prefix.
 	 */
 	public void testEmptyContextPath() {
-		assertEquals("/view/v1a2b3c/property/42",
-			ViewServlet.requestedPage("/view/v1a2b3c/property/42", ""));
+		assertEquals("/view/property/42",
+			ViewServlet.requestedPage("/view/property/42", ""));
 	}
 
 	/**
 	 * A context path of several segments is cut off as a whole.
 	 */
 	public void testNestedContextPath() {
-		assertEquals("/view/v1a2b3c/property/42",
-			ViewServlet.requestedPage("/group/app/view/v1a2b3c/property/42", "/group/app"));
+		assertEquals("/view/property/42",
+			ViewServlet.requestedPage("/group/app/view/property/42", "/group/app"));
 	}
 
 	/**
@@ -46,8 +46,8 @@ public class TestRequestedPage extends TestCase {
 	 * around it.
 	 */
 	public void testEncodedSegment() {
-		assertEquals("/view/v1a2b3c/search/a%2Fb%20c",
-			ViewServlet.requestedPage("/app/view/v1a2b3c/search/a%2Fb%20c", "/app"));
+		assertEquals("/view/search/a%2Fb%20c",
+			ViewServlet.requestedPage("/app/view/search/a%2Fb%20c", "/app"));
 	}
 
 	/**
@@ -69,7 +69,7 @@ public class TestRequestedPage extends TestCase {
 	 * A context path the URI does not spell out literally enters the view application at its root.
 	 */
 	public void testEncodedContextPath() {
-		assertEquals("/view/", ViewServlet.requestedPage("/a%20pp/view/v1a2b3c/property/42", "/a pp"));
+		assertEquals("/view/", ViewServlet.requestedPage("/a%20pp/view/property/42", "/a pp"));
 	}
 
 }

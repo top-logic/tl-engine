@@ -5,7 +5,7 @@
   <parent>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-app-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
     <relativePath>../tl-parent-app/internal</relativePath>
   </parent>
 
@@ -30,16 +30,24 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-browser</artifactId>
     </dependency>
+    <!-- pptDeck() for document scripts: Albert writes presentations as PowerPoint files. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-presentation</artifactId>
+    </dependency>
     <!-- The "Albert" tab of the classic LayoutServlet UI, hosting the React chat. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-chat-classic</artifactId>
     </dependency>
-    <!-- React UI (tl-layout-view) with the people page for an application with contacts
-         (tl-contact): first and last name of an account live on its contact. -->
+    <!-- React UI (tl-layout-view, entry point /view/) with the people page for an application
+         with contacts (tl-contact): first and last name of an account live on its contact. Its
+         administration brings the model editor with its diagram, the monitoring views, the HTML
+         editor and the TL-Script console (Administration > Development > Script console). -->
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-layout-view-contact</artifactId>
+      <artifactId>tl-starter-react</artifactId>
+      <type>pom</type>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -56,9 +64,16 @@
       <artifactId>tl-starter-classic</artifactId>
       <type>pom</type>
     </dependency>
+    <!-- The process engine in the classic UI: the workflow modeler and the task screens of the LayoutServlet. -->
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-bpe-app</artifactId>
+    </dependency>
+    <!-- The process engine in the React UI: the Workflows section of the administration and the task
+         page bpe/tasks.view.xml, the item "Tasks" of app.view.xml. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-bpe-view</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>

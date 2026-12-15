@@ -59,13 +59,13 @@ public class TestResponseJsonShape extends TestCase {
 		SearchResponse empty = SearchResponse.create();
 		empty.setResultCount(0);
 
-		assertEquals("{\"resultCount\":0,\"results\":[],\"error\":\"\"}",
+		assertEquals("{\"resultCount\":0,\"totalCount\":0,\"allWordsMatched\":false,\"unmatchedWords\":[],\"results\":[],\"error\":\"\"}",
 			DataClassSerializer.toJson(empty, TestResponseJsonShape.class, "searchModel()"));
 
 		SearchResponse failed = SearchResponse.create();
 		failed.setError("Search failed: boom");
 
-		assertEquals("{\"resultCount\":0,\"results\":[],\"error\":\"Search failed: boom\"}",
+		assertEquals("{\"resultCount\":0,\"totalCount\":0,\"allWordsMatched\":false,\"unmatchedWords\":[],\"results\":[],\"error\":\"Search failed: boom\"}",
 			DataClassSerializer.toJson(failed, TestResponseJsonShape.class, "searchModel()"));
 	}
 }

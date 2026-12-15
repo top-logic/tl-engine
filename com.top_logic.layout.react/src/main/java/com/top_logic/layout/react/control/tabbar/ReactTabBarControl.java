@@ -451,9 +451,16 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 * bar as the tab it displays: nothing here is being left, so nothing is asked, and the
 	 * participant the URL does concern keeps its say.
 	 * </p>
+	 *
+	 * <p>
+	 * A {@link #isTabHidden(String) hidden} tab is not activated, whoever asks for it - a URL
+	 * naming it, a link revealing its content, a command of the client: the nearest visible tab is
+	 * activated in its place, as when the selected tab is hidden.
+	 * </p>
 	 */
 	@Override
-	public void revealChild(String key) {
+	public void revealChild(String requestedKey) {
+		String key = findTab(requestedKey).isHidden() ? nearestVisible(requestedKey) : requestedKey;
 		if (!key.equals(_activeTabId)) {
 			TabDefinition currentTab = findTab(_activeTabId);
 			DirtyChannel dirtyChannel = currentTab.getDirtyChannel();

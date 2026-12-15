@@ -46,6 +46,7 @@ import com.top_logic.knowledge.service.migration.MigrationConfig;
 import com.top_logic.knowledge.service.migration.MigrationConfig.ModuleRef;
 import com.top_logic.knowledge.service.migration.MigrationUtil;
 import com.top_logic.knowledge.service.migration.Version;
+import com.top_logic.knowledge.service.migration.model.VersionID;
 
 /**
  * Test class for {@link MigrationUtil}.
@@ -619,6 +620,165 @@ public class TestMigrationUtil extends BasicTestCase {
 			Map<String, Version> result = new HashMap<>();
 			result.put(_tl.name(), _t3);
 			result.put(_app.name(), _p2);
+			return result;
+		}
+	}
+
+	/**
+	 * An application migration whose dependency on a foreign module is raised to a migration that
+	 * adopts another module: Neither the application migration nor its predecessors get a
+	 * dependency on the adopted module, and the migration order stays acyclic.
+	 */
+	public void testAdoptedByRaisedDependency() {
+		InsertedMigrationScenario scenario = new InsertedMigrationScenario();
+		scenario.addInitialDependencies();
+
+		List<Version> order = versions(migrationsPerformed(scenario.dbVersion(), scenario.modules()));
+
+		assertEquals(set(scenario._s2, scenario._eIns, scenario._e2, scenario._p1, scenario._a2, scenario._app2),
+			new HashSet<>(order));
+		assertTrue(order.toString(), order.indexOf(scenario._p1) < order.indexOf(scenario._a2));
+		assertTrue(order.toString(), order.indexOf(scenario._eIns) < order.indexOf(scenario._a2));
+		assertTrue(order.toString(), order.indexOf(scenario._e2) < order.indexOf(scenario._app2));
+		assertTrue(order.toString(), order.indexOf(scenario._a2) < order.indexOf(scenario._app2));
+		assertEquals(Collections.emptyList(), infos("Adding missing transitive dependency of '"
+			+ VersionID.of(scenario._app2) + "' to '" + VersionID.of(scenario._p1) + "'"));
+		assertEquals(Collections.emptyList(), infos("If module '" + scenario._p.name() + "' was added"));
+	}
+
+	/**
+	 * An application migration that itself depends on the module adopted by the migration its
+	 * dependency is raised to: The adopted module is not exempted.
+	 */
+	public void testAdoptedByRaisedDependencyNotExemptedForDependent() {
+		InsertedMigrationScenario scenario = new InsertedMigrationScenario();
+		_migrationForVersion.get(scenario._app2).getDependencies().put(scenario._p.name(), scenario._pInitial);
+		scenario.addInitialDependencies();
+
+		scenario.assertNotExempted(versions(migrationsPerformed(scenario.dbVersion(), scenario.modules())));
+	}
+
+	/**
+	 * An application migration whose predecessor depends on the module adopted by the migration its
+	 * dependency is raised to: The adopted module is not exempted.
+	 */
+	public void testAdoptedByRaisedDependencyNotExemptedForDependentPredecessor() {
+		InsertedMigrationScenario scenario = new InsertedMigrationScenario();
+		_migrationForVersion.get(scenario._app1).getDependencies().put(scenario._p.name(), scenario._pInitial);
+		_migrationForVersion.get(scenario._app2).getDependencies().put(scenario._p.name(), scenario._pInitial);
+		scenario.addInitialDependencies();
+
+		scenario.assertNotExempted(versions(migrationsPerformed(scenario.dbVersion(), scenario.modules())));
+	}
+
+	/**
+	 * An application chain created against an engine version, into which a later engine version
+	 * inserts migrations.
+	 *
+	 * <p>
+	 * The base module "e" gets the migration {@link #_eIns} inserted between {@link #_e1} and
+	 * {@link #_e2}. The module "a" continues with {@link #_a2}, which depends on {@link #_eIns}, on
+	 * the module "s" and on the module "p" new to "a", listed in its
+	 * {@link MigrationConfig#getAddedDependencies() added dependencies}. The application migration
+	 * {@link #_app2} was created when {@link #_s1}, {@link #_a1} and {@link #_e2} were the latest
+	 * migrations of their modules, its predecessor {@link #_app1} depends on "s" only.
+	 * </p>
+	 */
+	private class InsertedMigrationScenario {
+		final TestModule _s = new TestModule("s");
+
+		final TestModule _e = new TestModule("e");
+
+		final TestModule _p = new TestModule("p", _s);
+
+		final TestModule _a = new TestModule("a", _e, _s, _p);
+
+		final TestModule _app = new TestModule("app", _s, _a, _e);
+
+		final Map<String, Version> _initialVersions = new HashMap<>();
+
+		final Version _pInitial;
+
+		final Version _s1;
+
+		final Version _e1;
+
+		final Version _a1;
+
+		final Version _app1;
+
+		final Version _e2;
+
+		final Version _app2;
+
+		final Version _s2;
+
+		final Version _eIns;
+
+		final Version _p1;
+
+		final Version _a2;
+
+		InsertedMigrationScenario() {
+			Map<String, Version> initial = _initialVersions;
+			Version sInitial = createImplicitInitialVersion(_s, initial);
+			Version eInitial = createImplicitInitialVersion(_e, initial);
+			_pInitial = createImplicitInitialVersion(_p, initial);
+			Version aInitial = createImplicitInitialVersion(_a, initial);
+			Version appInitial = createImplicitInitialVersion(_app, initial);
+
+			_s1 = migration(_s, "s1", sInitial);
+			_e1 = migration(_e, "e1", eInitial);
+			_a1 = migration(_a, "a1", aInitial, _e1, _s1);
+			_app1 = migration(_app, "app1", appInitial, _s1);
+			_eIns = newVersion(_e.name(), "eIns");
+			_e2 = migration(_e, "e2", _eIns);
+			_app2 = migration(_app, "app2", _app1, _s1, _a1, _e2);
+			_s2 = migration(_s, "s2", _s1);
+			_migrationForVersion.put(_eIns, newMigration(_eIns, Arrays.asList(_e1)));
+			_p1 = migration(_p, "p1", _pInitial, _s2);
+			_a2 = migration(_a, "a2", _a1, _eIns, _s2, _p1);
+			addAddedDependency(_migrationForVersion.get(_a2), _p.name());
+		}
+
+		/**
+		 * Completes the migrations with the dependencies on initial versions, as done when reading
+		 * them from the application.
+		 */
+		void addInitialDependencies() {
+			MigrationUtil.addInitialDependencies(availableMigrations(), _initialVersions);
+		}
+
+		/**
+		 * Checks that {@link #_app2} depends on {@link #_p1} through its dependency on
+		 * {@link #_pInitial}.
+		 */
+		void assertNotExempted(List<Version> order) {
+			assertFalse(infos("Upgrading transitive dependency of '" + VersionID.of(_app2) + "' from '"
+				+ VersionID.of(_pInitial) + "' to '" + VersionID.of(_p1) + "'").isEmpty());
+			assertTrue(order.toString(), order.indexOf(_p1) < order.indexOf(_app2));
+		}
+
+		private Version migration(TestModule module, String name, Version... dependencies) {
+			Version version = newVersion(module.name(), name);
+			_migrationForVersion.put(version, newMigration(version, Arrays.asList(dependencies)));
+			return version;
+		}
+
+		List<TestModule> modules() {
+			return Arrays.asList(_s, _e, _p, _a, _app);
+		}
+
+		/**
+		 * The version of a database of the application before updating the engine.
+		 */
+		Map<String, Version> dbVersion() {
+			Map<String, Version> result = new HashMap<>();
+			result.put(_s.name(), _s1);
+			result.put(_e.name(), _e1);
+			result.put(_p.name(), _pInitial);
+			result.put(_a.name(), _a1);
+			result.put(_app.name(), _app1);
 			return result;
 		}
 	}

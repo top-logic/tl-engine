@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.login;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -18,6 +19,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.wrap.person.MfaRequirement;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -52,6 +54,11 @@ public class TestLoginFlow extends TestCase {
 		new DefaultReactContext("", "test", null, new ReactWindowRegistry("test"));
 
 	private final Person _account = new Account("account");
+
+	/**
+	 * The time of the flows, see {@link LoginFlow#now()}.
+	 */
+	private long _now = 1_000_000;
 
 	@Override
 	protected void runTest() throws Throwable {
@@ -199,18 +206,110 @@ public class TestLoginFlow extends TestCase {
 		assertEquals(List.of("start message", "complete"), _events);
 	}
 
+	/**
+	 * Tests that a step finished within the timeout of the flow completes the login, even at its
+	 * last moment.
+	 */
+	public void testStepFinishesWithinTimeout() {
+		flow(new Recording("first", true), new Recording("second", true)).begin(_context);
+
+		_now += TIMEOUT / 2;
+		LoginFlow.finish(_context, Recording.class, _account);
+		_now += TIMEOUT / 2;
+		assertNotNull("The login is pending until its time has run out.", LoginFlow.pending());
+		LoginFlow.finish(_context, Recording.class, _account);
+
+		assertEquals(List.of("start first", "start second", "complete"), _events);
+	}
+
+	/**
+	 * Tests that a step finished after the timeout of the flow is refused with the message that the
+	 * login has taken too long, the flow is discarded and the account is not logged in.
+	 */
+	public void testExpiredStepIsRefused() {
+		flow(new Recording("first", true), new Recording("second", true)).begin(_context);
+
+		_now += TIMEOUT + 1;
+		assertNull("An expired login is no longer pending.", LoginFlow.pending());
+		assertNull(LoginFlow.pendingAccount(Recording.class));
+		assertTrue(LoginFlow.pendingExpired());
+
+		assertExpired(() -> LoginFlow.finish(_context, Recording.class, _account));
+		assertFalse("The expired login is discarded.", LoginFlow.pendingExpired());
+		assertNull(LoginFlow.pending());
+		assertEquals("The login neither proceeds nor completes.", List.of("start first"), _events);
+
+		assertRefused(() -> LoginFlow.finish(_context, Recording.class, _account));
+		assertEquals(List.of("start first"), _events);
+	}
+
+	/**
+	 * Tests that the general <code>&lt;continue-login/&gt;</code> cannot continue an expired login.
+	 */
+	public void testExpiredContinueIsRefused() {
+		flow(dialogStep(), new Recording("after", true)).begin(_context);
+
+		_now += TIMEOUT + 1;
+		assertExpired(() -> newContinue().execute(_context, null));
+
+		assertEquals(List.of(), _events);
+		assertNull(LoginFlow.pending());
+	}
+
+	/**
+	 * Tests that an expired login opens no further dialog.
+	 */
+	public void testExpiredReplaceDialogIsRefused() {
+		flow(new Recording("first", true)).begin(_context);
+
+		_now += TIMEOUT + 1;
+		assertExpired(() -> LoginFlow.replaceDialog(_context, "dialog.view.xml", Map.of()));
+		assertFalse(LoginFlow.pendingExpired());
+	}
+
+	/**
+	 * Tests that the time of a flow starts at its begin, and that a new login in the window starts
+	 * with its own time.
+	 */
+	public void testNewLoginHasItsOwnTime() {
+		flow(new Proving("old")).begin(_context);
+		_now += TIMEOUT + 1;
+		flow(new Recording("new", true)).begin(_context);
+
+		LoginFlow.finish(_context, Recording.class, _account);
+		assertEquals(List.of("start old", "start new", "complete"), _events);
+	}
+
 	private static void assertRefused(Runnable action) {
+		assertRefused(I18NConstants.LOGIN_FAILED, action);
+	}
+
+	private static void assertExpired(Runnable action) {
+		assertRefused(com.top_logic.layout.component.configuration.I18NConstants.ERROR_LOGIN_EXPIRED, action);
+	}
+
+	private static void assertRefused(ResKey expected, Runnable action) {
 		try {
 			action.run();
 		} catch (TopLogicException ex) {
-			assertEquals(I18NConstants.LOGIN_FAILED, ex.getErrorKey());
+			assertEquals(expected, ex.getErrorKey());
 			return;
 		}
 		fail("Not refused.");
 	}
 
+	/**
+	 * The time in milliseconds the flows of this test have.
+	 */
+	private static final long TIMEOUT = 60_000;
+
 	private LoginFlow flow(LoginStep... steps) {
-		return new LoginFlow(_account, List.of(steps)) {
+		return new LoginFlow(_account, List.of(steps), TIMEOUT) {
+			@Override
+			protected long now() {
+				return _now;
+			}
+
 			@Override
 			protected void complete(ReactContext context) {
 				_events.add("complete");

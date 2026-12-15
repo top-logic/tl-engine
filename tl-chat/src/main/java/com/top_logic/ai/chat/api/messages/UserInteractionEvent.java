@@ -45,6 +45,9 @@ public class UserInteractionEvent extends de.haumacher.msgbuf.data.AbstractDataO
 	/** @see #getAskedByAgent() */
 	public static final String ASKED_BY_AGENT__PROP = "askedByAgent";
 
+	/** @see #getSignIn() */
+	public static final String SIGN_IN__PROP = "signIn";
+
 	private String _requestId = "";
 
 	private String _question = "";
@@ -64,6 +67,8 @@ public class UserInteractionEvent extends de.haumacher.msgbuf.data.AbstractDataO
 	private String _askedBySubagentId = "";
 
 	private String _askedByAgent = "";
+
+	private com.top_logic.ai.chat.api.messages.SignInDto _signIn = null;
 
 	/**
 	 * Creates a {@link UserInteractionEvent} instance.
@@ -155,7 +160,7 @@ public class UserInteractionEvent extends de.haumacher.msgbuf.data.AbstractDataO
 	}
 
 	/**
-	 * Interaction type: "approval", "text", or "choice".
+	 * Interaction type: "text", "choice", or "sign_in".
 	 */
 	public final String getType() {
 		return _type;
@@ -300,6 +305,33 @@ public class UserInteractionEvent extends de.haumacher.msgbuf.data.AbstractDataO
 		_askedByAgent = value;
 	}
 
+	/**
+	 * For type "sign_in", the server and the texts of the card; absent for every other request.
+	 */
+	public final com.top_logic.ai.chat.api.messages.SignInDto getSignIn() {
+		return _signIn;
+	}
+
+	/**
+	 * @see #getSignIn()
+	 */
+	public com.top_logic.ai.chat.api.messages.UserInteractionEvent setSignIn(com.top_logic.ai.chat.api.messages.SignInDto value) {
+		internalSetSignIn(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getSignIn()} without chain call utility. */
+	protected final void internalSetSignIn(com.top_logic.ai.chat.api.messages.SignInDto value) {
+		_signIn = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getSignIn()} has a value.
+	 */
+	public final boolean hasSignIn() {
+		return _signIn != null;
+	}
+
 	@Override
 	public String jsonType() {
 		return USER_INTERACTION_EVENT__TYPE;
@@ -317,7 +349,8 @@ public class UserInteractionEvent extends de.haumacher.msgbuf.data.AbstractDataO
 			MULTI_SELECT__PROP, 
 			REMAINING_MS__PROP, 
 			ASKED_BY_SUBAGENT_ID__PROP, 
-			ASKED_BY_AGENT__PROP);
+			ASKED_BY_AGENT__PROP, 
+			SIGN_IN__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -352,6 +385,7 @@ public class UserInteractionEvent extends de.haumacher.msgbuf.data.AbstractDataO
 			case REMAINING_MS__PROP: return getRemainingMs();
 			case ASKED_BY_SUBAGENT_ID__PROP: return getAskedBySubagentId();
 			case ASKED_BY_AGENT__PROP: return getAskedByAgent();
+			case SIGN_IN__PROP: return getSignIn();
 			default: return null;
 		}
 	}
@@ -369,6 +403,7 @@ public class UserInteractionEvent extends de.haumacher.msgbuf.data.AbstractDataO
 			case REMAINING_MS__PROP: internalSetRemainingMs((long) value); break;
 			case ASKED_BY_SUBAGENT_ID__PROP: internalSetAskedBySubagentId((String) value); break;
 			case ASKED_BY_AGENT__PROP: internalSetAskedByAgent((String) value); break;
+			case SIGN_IN__PROP: internalSetSignIn((com.top_logic.ai.chat.api.messages.SignInDto) value); break;
 		}
 	}
 
@@ -411,6 +446,10 @@ public class UserInteractionEvent extends de.haumacher.msgbuf.data.AbstractDataO
 		out.value(getAskedBySubagentId());
 		out.name(ASKED_BY_AGENT__PROP);
 		out.value(getAskedByAgent());
+		if (hasSignIn()) {
+			out.name(SIGN_IN__PROP);
+			getSignIn().writeTo(out);
+		}
 	}
 
 	@Override
@@ -435,6 +474,7 @@ public class UserInteractionEvent extends de.haumacher.msgbuf.data.AbstractDataO
 			case REMAINING_MS__PROP: setRemainingMs(in.nextLong()); break;
 			case ASKED_BY_SUBAGENT_ID__PROP: setAskedBySubagentId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case ASKED_BY_AGENT__PROP: setAskedByAgent(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case SIGN_IN__PROP: setSignIn(com.top_logic.ai.chat.api.messages.SignInDto.readSignInDto(in)); break;
 			default: super.readField(in, field);
 		}
 	}

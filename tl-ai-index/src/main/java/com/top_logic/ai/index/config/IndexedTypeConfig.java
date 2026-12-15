@@ -5,10 +5,12 @@
  */
 package com.top_logic.ai.index.config;
 
+import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
@@ -17,7 +19,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
-import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.TLObject;
 
 /**
  * Which objects of one type are indexed, with which text, scope and keywords.
@@ -75,8 +77,8 @@ public interface IndexedTypeConfig extends ConfigurationItem {
 	List<TextPart> getTexts();
 
 	/**
-	 * TL-Script of one argument, the object, answering the object or objects that scope it, e.g. its
-	 * project.
+	 * Function of the object answering the object or objects that scope it, e.g. its project, see
+	 * {@link Scope}.
 	 *
 	 * <p>
 	 * A search filters by the scopes the reader may read inside the index, so a reader who may read
@@ -89,7 +91,30 @@ public interface IndexedTypeConfig extends ConfigurationItem {
 	 */
 	@Name(SCOPE)
 	@Nullable
-	Expr getScope();
+	PolymorphicConfiguration<? extends Scope> getScope();
+
+	/**
+	 * The computation of the objects that scope an indexed object.
+	 *
+	 * @see IndexedTypeConfig#getScope()
+	 */
+	interface Scope {
+
+		/**
+		 * Computes the objects that scope the given object.
+		 *
+		 * <p>
+		 * Runs while the index is written, without access checks.
+		 * </p>
+		 *
+		 * @param object
+		 *        The indexed object.
+		 * @return The scope objects; nested collections are flattened, values that are no objects
+		 *         are ignored.
+		 */
+		Collection<?> scopes(TLObject object);
+
+	}
 
 	/**
 	 * Values a search can filter by, e.g. a record kind or a status.
@@ -152,13 +177,14 @@ public interface IndexedTypeConfig extends ConfigurationItem {
 		String getAttribute();
 
 		/**
-		 * TL-Script of one argument, the object, answering the text, instead of an attribute.
+		 * Function of the object answering the text, instead of an attribute, see
+		 * {@link Text}.
 		 *
 		 * @see #SCRIPT
 		 */
 		@Name(SCRIPT)
 		@Nullable
-		Expr getScript();
+		PolymorphicConfiguration<? extends Text> getScript();
 
 		/**
 		 * The attributes of the object the {@link #getScript() script} reads.
@@ -173,6 +199,29 @@ public interface IndexedTypeConfig extends ConfigurationItem {
 		@Name(READS)
 		@Format(CommaSeparatedStrings.class)
 		List<String> getReads();
+
+		/**
+		 * The computation of a text of an indexed object.
+		 *
+		 * @see TextPart#getScript()
+		 */
+		interface Text {
+
+			/**
+			 * Computes the text of the given object.
+			 *
+			 * <p>
+			 * Runs while the index is written, without access checks.
+			 * </p>
+			 *
+			 * @param object
+			 *        The indexed object.
+			 * @return The text: a string, an internationalized text, a binary whose content is
+			 *         converted to text, or a list of those.
+			 */
+			Object text(TLObject object);
+
+		}
 	}
 
 	/**
@@ -199,14 +248,14 @@ public interface IndexedTypeConfig extends ConfigurationItem {
 		String getName();
 
 		/**
-		 * TL-Script of one argument, the object, answering the value or values: an object counts by
-		 * its identifier, an enumeration value by its name, anything else by its text.
+		 * Function of the object answering the value or values, see
+		 * {@link Values}.
 		 *
 		 * @see #SCRIPT
 		 */
 		@Name(SCRIPT)
 		@Mandatory
-		Expr getScript();
+		PolymorphicConfiguration<? extends Values> getScript();
 
 		/**
 		 * The attributes of the object the {@link #getScript() script} reads.
@@ -222,6 +271,29 @@ public interface IndexedTypeConfig extends ConfigurationItem {
 		@Name(READS)
 		@Format(CommaSeparatedStrings.class)
 		List<String> getReads();
+
+		/**
+		 * The computation of the values of a keyword of an indexed object.
+		 *
+		 * @see Keyword#getScript()
+		 */
+		interface Values {
+
+			/**
+			 * Computes the values of the keyword for the given object.
+			 *
+			 * <p>
+			 * Runs while the index is written, without access checks.
+			 * </p>
+			 *
+			 * @param object
+			 *        The indexed object.
+			 * @return The values: an object counts by its identifier, an enumeration value by its
+			 *         name, anything else by its text; nested collections are flattened.
+			 */
+			Collection<?> values(TLObject object);
+
+		}
 	}
 
 }

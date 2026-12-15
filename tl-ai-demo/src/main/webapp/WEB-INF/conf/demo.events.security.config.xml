@@ -43,12 +43,42 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="eventReader"/>
-					<role name="eventPlanner"/>
-					<role name="eventManager"/>
-					<role name="eventOrganizer"/>
-					<role name="masterDataManager"/>
-					<role name="accounting"/>
+					<role name="eventReader">
+						<description>
+							<en>Reads the events, their programme and the venues. Every visitor holds this role, the anonymous account included.</en>
+							<de>Liest die Veranstaltungen, ihr Programm und die Veranstaltungsorte. Jeder Besucher hat diese Rolle, auch das anonyme Konto.</de>
+						</description>
+					</role>
+					<role name="eventPlanner">
+						<description>
+							<en>Creates events and reads the contacts. The members of the group "user" hold this role on the security root.</en>
+							<de>Erstellt Veranstaltungen und liest die Kontakte. Die Mitglieder der Gruppe "user" haben diese Rolle auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
+					<role name="eventManager">
+						<description>
+							<en>Manager of an event: reads, changes and deletes the event, its programme, its registrations and its sponsorships. The account the event names as manager holds this role on the event.</en>
+							<de>Leiter einer Veranstaltung: liest, ändert und löscht die Veranstaltung, ihr Programm, ihre Anmeldungen und ihre Sponsorenverträge. Das Konto, das die Veranstaltung als Leiter nennt, hat diese Rolle auf der Veranstaltung.</de>
+						</description>
+					</role>
+					<role name="eventOrganizer">
+						<description>
+							<en>Organizer: reads, changes and deletes the event, its programme, its registrations and its sponsorships. The accounts of the members of the organizing unit hold this role on the event.</en>
+							<de>Veranstalter: liest, ändert und löscht die Veranstaltung, ihr Programm, ihre Anmeldungen und ihre Sponsorenverträge. Die Konten der Mitglieder der veranstaltenden Organisationseinheit haben diese Rolle auf der Veranstaltung.</de>
+						</description>
+					</role>
+					<role name="masterDataManager">
+						<description>
+							<en>Creates, changes and deletes venues and contacts. The members of the group "masterData" hold this role on the security root.</en>
+							<de>Erstellt, ändert und löscht Veranstaltungsorte und Kontakte. Die Mitglieder der Gruppe "masterData" haben diese Rolle auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
+					<role name="accounting">
+						<description>
+							<en>Reads, creates, changes and deletes the invoices and reads revenue, expenses and balance of the events. The members of the group "accounting" hold this role on the security root.</en>
+							<de>Liest, erstellt, ändert und löscht die Rechnungen und liest Einnahmen, Ausgaben und Saldo der Veranstaltungen. Die Mitglieder der Gruppe "accounting" haben diese Rolle auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

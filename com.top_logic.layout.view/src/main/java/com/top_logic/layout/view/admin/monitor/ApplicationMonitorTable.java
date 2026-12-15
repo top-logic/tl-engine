@@ -75,28 +75,28 @@ public class ApplicationMonitorTable extends SectionedTable {
 		long max = runtime.maxMemory();
 		long total = runtime.totalMemory();
 		long free = runtime.freeMemory();
-		rows.add(new Row(memory, "Used", megaBytes(total - free)));
-		rows.add(new Row(memory, "Free", megaBytes(free)));
-		rows.add(new Row(memory, "Allocated", megaBytes(total)));
-		rows.add(new Row(memory, "Available", megaBytes(max - total)));
-		rows.add(new Row(memory, "Maximum", megaBytes(max)));
+		rows.add(new Row(memory, resources.getString(I18NConstants.APPLICATION_MONITOR_MEMORY_USED), megaBytes(total - free)));
+		rows.add(new Row(memory, resources.getString(I18NConstants.APPLICATION_MONITOR_MEMORY_FREE), megaBytes(free)));
+		rows.add(new Row(memory, resources.getString(I18NConstants.APPLICATION_MONITOR_MEMORY_ALLOCATED), megaBytes(total)));
+		rows.add(new Row(memory, resources.getString(I18NConstants.APPLICATION_MONITOR_MEMORY_AVAILABLE), megaBytes(max - total)));
+		rows.add(new Row(memory, resources.getString(I18NConstants.APPLICATION_MONITOR_MEMORY_MAXIMUM), megaBytes(max)));
 
-		rows.add(new Row(java, "Name", System.getProperty("java.vm.name")));
-		rows.add(new Row(java, "Version", System.getProperty("java.vm.version")));
-		rows.add(new Row(java, "Vendor", System.getProperty("java.vm.vendor")));
-		rows.add(new Row(java, "Info", System.getProperty("java.vm.info")));
+		rows.add(new Row(java, resources.getString(I18NConstants.APPLICATION_MONITOR_JAVA_NAME), System.getProperty("java.vm.name")));
+		rows.add(new Row(java, resources.getString(I18NConstants.APPLICATION_MONITOR_JAVA_VERSION), System.getProperty("java.vm.version")));
+		rows.add(new Row(java, resources.getString(I18NConstants.APPLICATION_MONITOR_JAVA_VENDOR), System.getProperty("java.vm.vendor")));
+		rows.add(new Row(java, resources.getString(I18NConstants.APPLICATION_MONITOR_JAVA_INFO), System.getProperty("java.vm.info")));
 
 		Version version = Version.getApplicationVersion();
 		if (version != null) {
-			rows.add(new Row(system, "Application", version.getName() + " " + version.getVersionString()));
+			rows.add(new Row(system, resources.getString(I18NConstants.APPLICATION_MONITOR_SYSTEM_APPLICATION), version.getName() + " " + version.getVersionString()));
 		}
-		rows.add(new Row(system, "Host", hostName()));
-		rows.add(new Row(system, "Time zone", TimeZone.getDefault().getID()));
+		rows.add(new Row(system, resources.getString(I18NConstants.APPLICATION_MONITOR_SYSTEM_HOST), hostName()));
+		rows.add(new Row(system, resources.getString(I18NConstants.APPLICATION_MONITOR_SYSTEM_TIME_ZONE), TimeZone.getDefault().getID()));
 		Date startup = AbstractStartStopListener.startUpDate();
 		if (startup != null) {
-			rows.add(new Row(system, "Started", startup.toString()));
+			rows.add(new Row(system, resources.getString(I18NConstants.APPLICATION_MONITOR_SYSTEM_STARTED), startup.toString()));
 		}
-		rows.add(new Row(system, "Current time", new Date().toString()));
+		rows.add(new Row(system, resources.getString(I18NConstants.APPLICATION_MONITOR_SYSTEM_CURRENT_TIME), new Date().toString()));
 
 		return rows;
 	}

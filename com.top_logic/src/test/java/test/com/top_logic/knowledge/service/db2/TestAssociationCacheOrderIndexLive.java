@@ -32,7 +32,7 @@ public class TestAssociationCacheOrderIndexLive extends TestAssociationCacheOrde
 	@Override
 	protected void updateIndices(List<EObj> list, String attributeName) {
 		for (int index = 0, size = list.size(); index < size; index++) {
-			list.get(index).setValue(attributeName, Integer.valueOf(index));
+			list.get(index).tSetData(attributeName, Integer.valueOf(index));
 		}
 	}
 
@@ -53,13 +53,13 @@ public class TestAssociationCacheOrderIndexLive extends TestAssociationCacheOrde
 		updateIndices(list, orderAttribute());
 		List<EObj> list2 = getList(d1);
 		assertEquals(list(), list2);
-		e3.setReference(REFERENCE_POLY_CUR_LOCAL_NAME, d1);
+		e3.tSetDataReference(REFERENCE_POLY_CUR_LOCAL_NAME, d1);
 		assertEquals(list(e3), list2);
-		e1.setReference(REFERENCE_POLY_CUR_LOCAL_NAME, d1);
+		e1.tSetDataReference(REFERENCE_POLY_CUR_LOCAL_NAME, d1);
 		assertEquals(list(e1, e3), list2);
-		e2.setReference(REFERENCE_POLY_CUR_LOCAL_NAME, d1);
+		e2.tSetDataReference(REFERENCE_POLY_CUR_LOCAL_NAME, d1);
 		assertEquals(list(e2, e1, e3), list2);
-		e4.setReference(REFERENCE_POLY_CUR_LOCAL_NAME, d1);
+		e4.tSetDataReference(REFERENCE_POLY_CUR_LOCAL_NAME, d1);
 		assertEquals(list(e2, e4, e1, e3), list2);
 	}
 

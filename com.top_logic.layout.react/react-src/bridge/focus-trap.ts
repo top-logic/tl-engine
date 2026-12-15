@@ -81,6 +81,20 @@ export function firstFocusable(container: HTMLElement, fieldsOnly = false): HTML
   return null;
 }
 
+/**
+ * Returns the visible element the Tab key leads to from behind the given container: the first one
+ * after the container in document order that is in the tab order.
+ */
+export function nextFocusable(container: HTMLElement): HTMLElement | null {
+  for (const el of document.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+    const follows = (container.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    if (follows && !container.contains(el) && el.tabIndex >= 0 && el.getClientRects().length > 0) {
+      return el;
+    }
+  }
+  return null;
+}
+
 function topmostTrap(): FocusTrap | null {
   let top: FocusTrap | null = null;
   for (const trap of _traps) {

@@ -16,7 +16,7 @@ import com.top_logic.ai.core.security.SecurityContextProxy;
  * <p>
  * The guard only narrows. Reading, asking and {@code EXTERNAL} tools (calling another agent), whose
  * change lands in another system, keep the decision of the wrapped context: the grants of the
- * account and the {@code <background-allowlist>}. A run the agent delegates to keeps the rule
+ * account and what the credential of the caller admits. A run the agent delegates to keeps the rule
  * ({@link #copy}).
  * </p>
  */

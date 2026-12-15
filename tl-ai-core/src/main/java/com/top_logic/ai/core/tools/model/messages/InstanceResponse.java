@@ -21,6 +21,9 @@ public class InstanceResponse extends de.haumacher.msgbuf.data.AbstractDataObjec
 	/** @see #getType() */
 	public static final String TYPE__PROP = "type";
 
+	/** @see #getRepresentation() */
+	public static final String REPRESENTATION__PROP = "representation";
+
 	/** @see #getAttributes() */
 	public static final String ATTRIBUTES__PROP = "attributes";
 
@@ -30,6 +33,8 @@ public class InstanceResponse extends de.haumacher.msgbuf.data.AbstractDataObjec
 	private String _tid = "";
 
 	private com.top_logic.ai.core.tools.model.messages.InstanceTypeInfo _type = null;
+
+	private String _representation = null;
 
 	private Object _attributes = null;
 
@@ -89,6 +94,36 @@ public class InstanceResponse extends de.haumacher.msgbuf.data.AbstractDataObjec
 	 */
 	public final boolean hasType() {
 		return _type != null;
+	}
+
+	/**
+	 * The object in <i>Markdown</i>, as the <code>agent-representation</code> of its type describes it.
+	 *
+	 * Given instead of the {@link #getAttributes()} and the {@link #getMetadata()}, unless these were asked for
+	 * explicitly. Absent for a type without such a description.
+	 */
+	public final String getRepresentation() {
+		return _representation;
+	}
+
+	/**
+	 * @see #getRepresentation()
+	 */
+	public com.top_logic.ai.core.tools.model.messages.InstanceResponse setRepresentation(String value) {
+		internalSetRepresentation(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getRepresentation()} without chain call utility. */
+	protected final void internalSetRepresentation(String value) {
+		_representation = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getRepresentation()} has a value.
+	 */
+	public final boolean hasRepresentation() {
+		return _representation != null;
 	}
 
 	/**
@@ -159,6 +194,7 @@ public class InstanceResponse extends de.haumacher.msgbuf.data.AbstractDataObjec
 		java.util.List<String> local = java.util.Arrays.asList(
 			TID__PROP, 
 			TYPE__PROP, 
+			REPRESENTATION__PROP, 
 			ATTRIBUTES__PROP, 
 			METADATA__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
@@ -187,6 +223,7 @@ public class InstanceResponse extends de.haumacher.msgbuf.data.AbstractDataObjec
 		switch (field) {
 			case TID__PROP: return getTid();
 			case TYPE__PROP: return getType();
+			case REPRESENTATION__PROP: return getRepresentation();
 			case ATTRIBUTES__PROP: return getAttributes();
 			case METADATA__PROP: return getMetadata();
 			default: return null;
@@ -198,6 +235,7 @@ public class InstanceResponse extends de.haumacher.msgbuf.data.AbstractDataObjec
 		switch (field) {
 			case TID__PROP: internalSetTid((String) value); break;
 			case TYPE__PROP: internalSetType((com.top_logic.ai.core.tools.model.messages.InstanceTypeInfo) value); break;
+			case REPRESENTATION__PROP: internalSetRepresentation((String) value); break;
 			case ATTRIBUTES__PROP: internalSetAttributes((Object) value); break;
 			case METADATA__PROP: internalSetMetadata((com.top_logic.ai.core.tools.model.messages.InstanceMetadata) value); break;
 		}
@@ -224,6 +262,10 @@ public class InstanceResponse extends de.haumacher.msgbuf.data.AbstractDataObjec
 			out.name(TYPE__PROP);
 			getType().writeTo(out);
 		}
+		if (hasRepresentation()) {
+			out.name(REPRESENTATION__PROP);
+			out.value(getRepresentation());
+		}
 		if (hasAttributes()) {
 			out.name(ATTRIBUTES__PROP);
 			de.haumacher.msgbuf.json.JsonUtil.writeJsonValue(out, getAttributes());
@@ -239,6 +281,7 @@ public class InstanceResponse extends de.haumacher.msgbuf.data.AbstractDataObjec
 		switch (field) {
 			case TID__PROP: setTid(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case TYPE__PROP: setType(com.top_logic.ai.core.tools.model.messages.InstanceTypeInfo.readInstanceTypeInfo(in)); break;
+			case REPRESENTATION__PROP: setRepresentation(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case ATTRIBUTES__PROP: setAttributes(de.haumacher.msgbuf.json.JsonUtil.nextJsonValue(in)); break;
 			case METADATA__PROP: setMetadata(com.top_logic.ai.core.tools.model.messages.InstanceMetadata.readInstanceMetadata(in)); break;
 			default: super.readField(in, field);

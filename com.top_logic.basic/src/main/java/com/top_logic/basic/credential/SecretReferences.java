@@ -12,6 +12,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -19,6 +20,7 @@ import com.top_logic.basic.config.ConfigurationValueProvider;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.DescendingConfigurationItemVisitor;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.exception.I18NRuntimeException;
@@ -33,9 +35,16 @@ import com.top_logic.basic.util.ResKey;
  * <p>
  * The configuration of each running service is searched for {@link SecretSource}s, through all
  * nested configurations, lists and maps, e.g. the credentials of an LLM provider in the
- * configuration of the service holding the providers. Each found source is checked once, so that
- * the administrator sees which secrets the installation must provide and which of them are
- * missing. No secret is kept, reported or put into a message.
+ * configuration of the service holding the providers. A {@link String} property annotated with
+ * {@link NeededFor} holds the name of a secret and is found like a {@link NamedSecretSource} with
+ * this name. Each found secret is checked once, so that the administrator sees which secrets the
+ * installation must provide and which of them are missing. No secret is kept, reported or put into
+ * a message.
+ * </p>
+ *
+ * <p>
+ * A secret is checked for the {@link SecretPhase} the annotation {@link NeededFor} declares at its
+ * property or at a property around it, {@link SecretPhase#RUNTIME} without annotation.
  * </p>
  */
 public final class SecretReferences {
@@ -125,9 +134,10 @@ public final class SecretReferences {
 	}
 
 	/**
-	 * Creates the reference for the secret source configured at the given path, and checks it.
+	 * Creates the reference for the secret source configured at the given path, and checks it for the
+	 * given phase.
 	 */
-	static SecretReference reference(BasicRuntimeModule<?> service, String path,
+	static SecretReference reference(BasicRuntimeModule<?> service, String path, SecretPhase phase,
 			PolymorphicConfiguration<? extends SecretSource> config) {
 		Class<?> kind = config.getImplementationClass();
 		if (kind == null) {
@@ -141,41 +151,41 @@ public final class SecretReferences {
 			source = TypedConfigUtil.createInstance(config);
 		} catch (RuntimeException ex) {
 			// The message of the problem is not reported, it could quote the configuration.
-			return new SecretReference(service, path, kind, null, secretName, null, SecretReference.Status.ERROR,
+			return new SecretReference(service, path, phase, kind, null, secretName, null, SecretReference.Status.ERROR,
 				I18NConstants.ERROR_SECRET_SOURCE_INVALID);
 		}
 
 		ResKey resolvedBy = secretName == null ? null : resolvedBy(secretName);
 
 		try {
-			if (source.lookup() != null) {
-				return available(service, path, kind, source, secretName, resolvedBy);
+			if (source.lookup(phase) != null) {
+				return available(service, path, phase, kind, source, secretName, resolvedBy);
 			}
 			try {
-				if (source.getSecret() != null) {
+				if (source.getSecret(phase) != null) {
 					// Provided in the meantime.
-					return available(service, path, kind, source, secretName, resolvedBy);
+					return available(service, path, phase, kind, source, secretName, resolvedBy);
 				}
-				return new SecretReference(service, path, kind, source.reference(), secretName, resolvedBy,
+				return new SecretReference(service, path, phase, kind, source.reference(), secretName, resolvedBy,
 					SecretReference.Status.MISSING, null);
 			} catch (I18NRuntimeException ex) {
-				return new SecretReference(service, path, kind, source.reference(), secretName, resolvedBy,
+				return new SecretReference(service, path, phase, kind, source.reference(), secretName, resolvedBy,
 					SecretReference.Status.MISSING, ex.getErrorKey());
 			}
 		} catch (I18NRuntimeException ex) {
-			return new SecretReference(service, path, kind, source.reference(), secretName, resolvedBy,
+			return new SecretReference(service, path, phase, kind, source.reference(), secretName, resolvedBy,
 				SecretReference.Status.ERROR, ex.getErrorKey());
 		} catch (RuntimeException ex) {
 			// The message of the problem is not reported, it could quote the secret.
-			return new SecretReference(service, path, kind, source.reference(), secretName, resolvedBy,
+			return new SecretReference(service, path, phase, kind, source.reference(), secretName, resolvedBy,
 				SecretReference.Status.ERROR,
 				I18NConstants.ERROR_SECRET_CHECK_FAILED__PROBLEM.fill(ex.getClass().getName()));
 		}
 	}
 
-	private static SecretReference available(BasicRuntimeModule<?> service, String path, Class<?> kind,
-			SecretSource source, String secretName, ResKey resolvedBy) {
-		return new SecretReference(service, path, kind, source.reference(), secretName, resolvedBy,
+	private static SecretReference available(BasicRuntimeModule<?> service, String path, SecretPhase phase,
+			Class<?> kind, SecretSource source, String secretName, ResKey resolvedBy) {
+		return new SecretReference(service, path, phase, kind, source.reference(), secretName, resolvedBy,
 			SecretReference.Status.AVAILABLE, null);
 	}
 
@@ -207,14 +217,16 @@ public final class SecretReferences {
 	}
 
 	/**
-	 * The explicitly set, non-encrypted plain properties of the given configuration, e.g. the
-	 * prefix of a store or its directory.
+	 * The explicitly set plain properties of the given configuration, e.g. the
+	 * prefix of a store or its directory. The {@link AbstractSecretStore.Config#getId() id} of a store
+	 * says nothing about where its secrets are and is left out.
 	 */
 	private static String plainDetails(ConfigurationItem config) {
 		StringBuilder result = new StringBuilder();
 		for (PropertyDescriptor property : config.descriptor().getProperties()) {
-			if (property.kind() != PropertyKind.PLAIN || property.isEncrypted()
+			if (property.kind() != PropertyKind.PLAIN
 				|| PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME.equals(property.getPropertyName())
+				|| AbstractSecretStore.Config.ID.equals(property.getPropertyName())
 				|| !config.valueSet(property)) {
 				continue;
 			}
@@ -234,13 +246,17 @@ public final class SecretReferences {
 	}
 
 	/**
-	 * Walks a configuration and creates a {@link SecretReference} for each secret source in it.
+	 * Walks a configuration and creates a {@link SecretReference} for each secret source and each
+	 * name of a secret in it.
 	 */
 	private static final class Collector extends DescendingConfigurationItemVisitor {
 
 		private final BasicRuntimeModule<?> _service;
 
 		private final Deque<String> _path = new ArrayDeque<>();
+
+		/** The phase in which a secret at the current {@link #_path} is needed. */
+		private SecretPhase _phase = SecretPhase.RUNTIME;
 
 		private final List<SecretReference> _result = new ArrayList<>();
 
@@ -262,7 +278,7 @@ public final class SecretReferences {
 			if (!owned(property)) {
 				return;
 			}
-			visit(property.getPropertyName(), itemValue);
+			visit(property, property.getPropertyName(), itemValue);
 		}
 
 		@Override
@@ -290,13 +306,20 @@ public final class SecretReferences {
 				return;
 			}
 			for (Map.Entry<Object, ?> entry : mapValue.entrySet()) {
-				visit(entryName(property, keyText(entry.getKey())), entry.getValue());
+				visit(property, entryName(property, keyText(entry.getKey())), entry.getValue());
 			}
 		}
 
 		@Override
 		protected void handlePlainProperty(ConfigurationItem config, PropertyDescriptor property) {
-			// A plain value holds no secret source.
+			if (!owned(property) || property.getAnnotation(NeededFor.class) == null) {
+				return;
+			}
+			if (config.value(property) instanceof String name && !name.isEmpty()) {
+				NamedSecretSource.Config source = TypedConfiguration.newConfigItem(NamedSecretSource.Config.class);
+				source.setName(name);
+				descend(property, property.getPropertyName(), () -> add(source));
+			}
 		}
 
 		/**
@@ -311,33 +334,51 @@ public final class SecretReferences {
 			PropertyDescriptor keyProperty = property.getKeyProperty();
 			int index = 0;
 			for (Object entry : entries) {
-				String key;
-				if (keyProperty != null && entry instanceof ConfigurationItem item) {
-					key = keyText(item.value(keyProperty));
-				} else {
-					key = Integer.toString(index);
-				}
-				visit(entryName(property, key), entry);
+				Object key = keyProperty != null && entry instanceof ConfigurationItem item
+					? item.value(keyProperty)
+					: null;
+				String entryKey = StringServices.isEmpty(key) ? Integer.toString(index) : keyText(key);
+				visit(property, entryName(property, entryKey), entry);
 				index++;
 			}
 		}
 
-		private void visit(String name, Object value) {
+		private void visit(PropertyDescriptor property, String name, Object value) {
 			if (!(value instanceof ConfigurationItem item)) {
 				return;
 			}
-			_path.addLast(name);
-			try {
+			descend(property, name, () -> {
 				if (isSecretSource(item)) {
 					@SuppressWarnings("unchecked")
 					PolymorphicConfiguration<? extends SecretSource> source =
 						(PolymorphicConfiguration<? extends SecretSource>) item;
-					_result.add(reference(_service, String.join(PATH_SEPARATOR, _path), source));
+					add(source);
 				}
 				handleProperties(item);
+			});
+		}
+
+		/**
+		 * Runs the given visit of a value of the given property with the path and phase of this
+		 * value.
+		 */
+		private void descend(PropertyDescriptor property, String name, Runnable visit) {
+			SecretPhase outerPhase = _phase;
+			NeededFor neededFor = property.getAnnotation(NeededFor.class);
+			if (neededFor != null) {
+				_phase = neededFor.value();
+			}
+			_path.addLast(name);
+			try {
+				visit.run();
 			} finally {
 				_path.removeLast();
+				_phase = outerPhase;
 			}
+		}
+
+		private void add(PolymorphicConfiguration<? extends SecretSource> source) {
+			_result.add(reference(_service, String.join(PATH_SEPARATOR, _path), _phase, source));
 		}
 
 		/**

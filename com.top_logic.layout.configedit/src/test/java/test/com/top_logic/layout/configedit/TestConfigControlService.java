@@ -40,7 +40,6 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Binding;
-import com.top_logic.basic.config.annotation.Encrypted;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Ref;
@@ -97,7 +96,6 @@ import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.form.ReactColorInputControl;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
 import com.top_logic.layout.react.control.form.ReactNumberInputControl;
-import com.top_logic.layout.react.control.form.ReactPasswordInputControl;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.control.form.ReactIconSelectControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
@@ -821,9 +819,6 @@ public class TestConfigControlService extends TestCase {
 		/** Property name for {@link #getOtherDateFormat()}. */
 		String OTHER_DATE_FORMAT = "otherDateFormat";
 
-		/** Property name for {@link #getEncryptedTimeOfDay()}. */
-		String ENCRYPTED_TIME_OF_DAY = "encryptedTimeOfDay";
-
 		/** Property name for {@link #getSubFormatted()}. */
 		String SUB_FORMATTED = "subFormatted";
 
@@ -836,17 +831,11 @@ public class TestConfigControlService extends TestCase {
 		/** Property name for {@link #getYesNo()}. */
 		String YES_NO = "yesNo";
 
-		/** Property name for {@link #isSecretFlag()}. */
-		String SECRET_FLAG = "secretFlag";
-
 		/** Property name for {@link #getColor()}. */
 		String COLOR = "color";
 
 		/** Property name for {@link #getLabel()}. */
 		String LABEL = "label";
-
-		/** Property name for {@link #getSecret()}. */
-		String SECRET = "secret";
 
 		/** Property name for {@link #getImplType()}. */
 		String IMPL_TYPE = "implType";
@@ -880,15 +869,6 @@ public class TestConfigControlService extends TestCase {
 
 		/** Property name for {@link #getAnnotatedCoordinate()}. */
 		String ANNOTATED_COORDINATE = "annotatedCoordinate";
-
-		/** Property name for {@link #getEncryptedAnnotated()}. */
-		String ENCRYPTED_ANNOTATED = "encryptedAnnotated";
-
-		/** Property name for {@link #getEncryptedMode()}. */
-		String ENCRYPTED_MODE = "encryptedMode";
-
-		/** Property name for {@link #getEncryptedColor()}. */
-		String ENCRYPTED_COLOR = "encryptedColor";
 
 		/** Property name for {@link #getBindingOnly()}. */
 		String BINDING_ONLY = "bindingOnly";
@@ -1076,17 +1056,6 @@ public class TestConfigControlService extends TestCase {
 		Date getOtherDateFormat();
 
 		/**
-		 * Both {@code @Encrypted} and the same claimed format as {@link #getTimeOfDay()} - proves
-		 * that {@code @Encrypted} keeps winning even when the property's format is one the
-		 * configured map maps to a control of its own: a module must never be able to make a
-		 * secret readable by mapping a control to its value provider.
-		 */
-		@Name(ENCRYPTED_TIME_OF_DAY)
-		@Encrypted
-		@Format(TimeOfDayAsDateValueProvider.class)
-		Date getEncryptedTimeOfDay();
-
-		/**
 		 * A {@code Date} property formatted by {@link SubFormat}, a subclass of {@link BaseFormat}
 		 * - used only by {@link #testFormatProviderMappingCoversSubclasses()} to prove that a
 		 * mapping registered for {@link BaseFormat} also covers this subclass.
@@ -1128,14 +1097,6 @@ public class TestConfigControlService extends TestCase {
 		@Format(YesNoFormat.class)
 		Boolean getYesNo();
 
-		/**
-		 * An encrypted flag - unusual, but exercises the {@code @Encrypted} veto on a path
-		 * (the {@code boolean} branch) the old resolution order never even reached it from.
-		 */
-		@Name(SECRET_FLAG)
-		@Encrypted
-		boolean isSecretFlag();
-
 		/** One of the offered colours. */
 		@Name(COLOR)
 		@Options(fun = Colors.class)
@@ -1144,11 +1105,6 @@ public class TestConfigControlService extends TestCase {
 		/** An internationalized label. */
 		@Name(LABEL)
 		ResKey getLabel();
-
-		/** A secret that must not be shown. */
-		@Name(SECRET)
-		@Encrypted
-		String getSecret();
 
 		/** A plain class-valued property, naming an implementation. */
 		@Name(IMPL_TYPE)
@@ -1230,35 +1186,6 @@ public class TestConfigControlService extends TestCase {
 		@Format(CoordinateFormat.class)
 		@AsCheckbox
 		Coordinate getAnnotatedCoordinate();
-
-		/**
-		 * Both {@link Encrypted} and the mapped {@link AsCheckbox} annotation - {@code @Encrypted}
-		 * must win: a module's custom control must never be able to expose a secret in the clear.
-		 */
-		@Name(ENCRYPTED_ANNOTATED)
-		@Encrypted
-		@AsCheckbox
-		String getEncryptedAnnotated();
-
-		/**
-		 * An encrypted enum - without {@code isSelect} also checking {@code @Encrypted}, this
-		 * would still resolve to a select (an enum has an intrinsic option list even without
-		 * {@code @Options}), and the password control would then be handed that select-domain
-		 * model.
-		 */
-		@Name(ENCRYPTED_MODE)
-		@Encrypted
-		Mode getEncryptedMode();
-
-		/**
-		 * An encrypted property with an explicit {@code @Options} annotation - the same hole as
-		 * {@link #getEncryptedMode()}, but through the annotation-driven option list rather than
-		 * an enum's intrinsic one.
-		 */
-		@Name(ENCRYPTED_COLOR)
-		@Encrypted
-		@Options(fun = Colors.class)
-		String getEncryptedColor();
 
 		/**
 		 * A {@code COMPLEX} property with only a value binding and no value provider - this
@@ -1984,26 +1911,6 @@ public class TestConfigControlService extends TestCase {
 	}
 
 	/**
-	 * {@code @Encrypted} wins over a claim in the configured format-provider map, exactly like it
-	 * wins over the annotation map: a module must never be able to make
-	 * a secret readable by mapping a control to its value provider. Uses the very same
-	 * {@link TimeOfDayAsDateValueProvider} format {@link #testTimeOfDayFormatIsClaimedByDatePicker()}
-	 * proves is claimed - the only difference is {@code @Encrypted} - so the only possible
-	 * explanation for a different outcome here is the encryption veto.
-	 */
-	public void testEncryptedWinsOverFormatProviderMapping() {
-		assertTrue("An encrypted property must be parsed through its format even when that "
-			+ "format is claimed by the configured map.",
-			model(TestConfig.ENCRYPTED_TIME_OF_DAY) instanceof ConfigFormatFieldModel);
-
-		ReactControl control = control(TestConfig.ENCRYPTED_TIME_OF_DAY);
-		assertTrue("An encrypted property must be edited in a password field.",
-			control instanceof ReactPasswordInputControl);
-		assertFalse("The format mapping's date picker must not be reachable for an encrypted "
-			+ "property.", control instanceof ReactDatePickerControl);
-	}
-
-	/**
 	 * A property whose value provider ({@link SubFormat}) is a subclass of a mapping's registered
 	 * class ({@link BaseFormat}) is claimed too: the format-provider map is looked up by the
 	 * property's concrete value-provider class first, then by walking up its superclasses.
@@ -2507,71 +2414,6 @@ public class TestConfigControlService extends TestCase {
 	}
 
 	/**
-	 * An encrypted property is not shown in the clear, and is parsed through its format - the
-	 * password control is a text control, so its model must hold text, not the raw typed value.
-	 */
-	public void testEncrypted() {
-		assertTrue("An encrypted property must be parsed through its format.",
-			model(TestConfig.SECRET) instanceof ConfigFormatFieldModel);
-		assertTrue("An encrypted property must be edited in a password field.",
-			control(TestConfig.SECRET) instanceof ReactPasswordInputControl);
-	}
-
-	/**
-	 * An encrypted {@code boolean} property is edited in a password field too - the old resolution
-	 * order checked {@code @Encrypted} only after the {@code boolean} branch of the type chain had
-	 * already returned a checkbox, so this path never reached the check at all. Critically, its
-	 * model must also be the format-aware {@link ConfigFormatFieldModel}: a plain
-	 * {@link ConfigFieldModel} would hand the text-based password control a raw {@code Boolean},
-	 * and a client edit would try to write a {@code String} into a {@code boolean} property - the
-	 * exact domain mismatch this fix closes. Checking only the control's class (as an earlier
-	 * version of this test did) cannot see that bug; the model must be checked too.
-	 */
-	public void testEncryptedBooleanIsPasswordNotCheckbox() {
-		assertTrue("An encrypted boolean must be parsed through its format, not bound to the raw "
-			+ "boolean value a text-based password control cannot handle.",
-			model(TestConfig.SECRET_FLAG) instanceof ConfigFormatFieldModel);
-
-		ReactControl control = control(TestConfig.SECRET_FLAG);
-		assertTrue("An encrypted boolean must be edited in a password field.",
-			control instanceof ReactPasswordInputControl);
-		assertFalse("An encrypted boolean must not fall through to the checkbox.",
-			control instanceof ReactCheckboxControl);
-	}
-
-	/**
-	 * An encrypted enum must still be edited in the password field, not the select an enum
-	 * otherwise gets - without {@code isSelect} also checking {@code @Encrypted}, this property
-	 * would resolve to {@code ConfigSelectFieldModel}, and the password control would then be
-	 * handed that select-domain model instead of text.
-	 */
-	public void testEncryptedEnumIsPasswordNotSelect() {
-		assertTrue("An encrypted enum must be parsed through its format, not resolved to a select.",
-			model(TestConfig.ENCRYPTED_MODE) instanceof ConfigFormatFieldModel);
-
-		ReactControl control = control(TestConfig.ENCRYPTED_MODE);
-		assertTrue("An encrypted enum must be edited in a password field.",
-			control instanceof ReactPasswordInputControl);
-		assertFalse("An encrypted enum must not fall through to the select.",
-			control instanceof ReactDropdownSelectControl);
-	}
-
-	/**
-	 * The same hole as {@link #testEncryptedEnumIsPasswordNotSelect()}, but via an explicit
-	 * {@code @Options} annotation rather than an enum's intrinsic option list.
-	 */
-	public void testEncryptedWithOptionsIsPasswordNotSelect() {
-		assertTrue("An encrypted, optioned property must be parsed through its format.",
-			model(TestConfig.ENCRYPTED_COLOR) instanceof ConfigFormatFieldModel);
-
-		ReactControl control = control(TestConfig.ENCRYPTED_COLOR);
-		assertTrue("An encrypted, optioned property must be edited in a password field.",
-			control instanceof ReactPasswordInputControl);
-		assertFalse("An encrypted, optioned property must not fall through to the select.",
-			control instanceof ReactDropdownSelectControl);
-	}
-
-	/**
 	 * A plain {@code String} property carrying a mapped annotation gets the mapped control, not the
 	 * built-in text input a plain {@code String} would otherwise get.
 	 */
@@ -2623,18 +2465,6 @@ public class TestConfigControlService extends TestCase {
 		assertTrue("The annotation's control must win over the select.",
 			control instanceof ReactCheckboxControl);
 		assertFalse(control instanceof ReactDropdownSelectControl);
-	}
-
-	/**
-	 * {@code @Encrypted} wins over a mapped annotation: a module's own choice of control must never
-	 * be able to expose a secret in the clear.
-	 */
-	public void testEncryptedWinsOverAnnotation() {
-		ReactControl control = control(TestConfig.ENCRYPTED_ANNOTATED);
-		assertTrue("Encrypted must win over an explicit control annotation.",
-			control instanceof ReactPasswordInputControl);
-		assertFalse("The annotated control must not be reachable for an encrypted property.",
-			control instanceof ReactCheckboxControl);
 	}
 
 	/**

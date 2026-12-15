@@ -113,6 +113,21 @@ public class TestReactMenuControl extends TestCase {
 		assertTrue("The menu stays open.", menu.isOpen());
 	}
 
+	/** The head of a menu is no entry: whatever the client sends, nothing is selected. */
+	public void testAnIdentityIsNotSelected() {
+		ReactMenuControl menu = new ReactMenuControl(createTestContext(), null,
+			List.of(MenuEntry.identity("Giulia Ferrante", "gferrante"), MenuEntry.item(ENTRY, "Settings")),
+			itemId -> _selected.add(itemId), () -> {
+				// Not observed.
+			});
+		menu.open();
+
+		assertNotNull(select(menu, "identity"));
+		assertNotNull(select(menu, "null"));
+		assertEquals(List.of(), _selected);
+		assertTrue("The menu stays open.", menu.isOpen());
+	}
+
 	/** An entry of the first level closes the menu, a switch leaves it open. */
 	public void testASwitchLeavesTheMenuOpen() {
 		ReactMenuControl menu = new ReactMenuControl(createTestContext(), null, List.of(

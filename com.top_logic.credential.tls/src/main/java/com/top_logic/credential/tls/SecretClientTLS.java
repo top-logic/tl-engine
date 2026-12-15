@@ -54,19 +54,21 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
 
 /**
- * Source of an {@link SSLContext} for client TLS whose material - the CA certificate, the client
- * certificate and its private key, each in PEM format - is kept in {@link SecretSource secrets}.
+ * {@link ClientTLS} whose material - the CA certificate, the client certificate and its private
+ * key, each in PEM format - is kept in {@link SecretSource secrets}.
  *
  * <pre>
- * &lt;tls&gt;
+ * &lt;tls class="com.top_logic.credential.tls.SecretClientTLS"&gt;
  *   &lt;ca name="my_service_ca"/&gt;
  *   &lt;cert name="my_service_cert"/&gt;
  *   &lt;key name="my_service_key"/&gt;
@@ -116,7 +118,7 @@ import com.top_logic.basic.util.ResKey;
  *
  * @implNote The PEM format is read with the {@link PEMParser} of Bouncy Castle.
  */
-public class SecretClientTLS extends AbstractConfiguredInstance<SecretClientTLS.Config> {
+public class SecretClientTLS extends AbstractConfiguredInstance<SecretClientTLS.Config> implements ClientTLS {
 
 	/**
 	 * Configuration options for {@link SecretClientTLS}.
@@ -275,6 +277,7 @@ public class SecretClientTLS extends AbstractConfiguredInstance<SecretClientTLS.
 	 * No secret is read here; the secrets are read whenever a connection is opened.
 	 * </p>
 	 */
+	@Override
 	public SSLContext getSSLContext() {
 		try {
 			SSLContext secretContext = SSLContext.getInstance(PROTOCOL);
@@ -299,6 +302,7 @@ public class SecretClientTLS extends AbstractConfiguredInstance<SecretClientTLS.
 	 *
 	 * @see SecretSource#isAvailable()
 	 */
+	@Override
 	public boolean isAvailable() {
 		return available(_ca) && available(_cert) && available(_key);
 	}
@@ -550,12 +554,11 @@ public class SecretClientTLS extends AbstractConfiguredInstance<SecretClientTLS.
 		 */
 		String read() throws ClientTLSException {
 			try {
-				if (!ThreadContextManager.Module.INSTANCE.isActive()
-					|| ThreadContextManager.getInteraction() != null) {
-					return _source.lookup();
+				ComputationEx2<String, RuntimeException, RuntimeException> lookup = _source::lookup;
+				if (!ThreadContextManager.Module.INSTANCE.isActive()) {
+					return lookup.run();
 				}
-				return ThreadContext.<String, RuntimeException, RuntimeException> inSystemContext(
-					SecretClientTLS.class, _source::lookup);
+				return ThreadContext.inContextOrSystem(SecretClientTLS.class, lookup);
 			} catch (I18NRuntimeException ex) {
 				throw new ClientTLSException(
 					I18NConstants.ERROR_TLS_SECRET_UNREADABLE__SECRET_PROBLEM.fill(label(), ex.getErrorKey()));

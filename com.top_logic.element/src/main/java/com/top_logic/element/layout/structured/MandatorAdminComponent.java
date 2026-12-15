@@ -292,7 +292,7 @@ public class MandatorAdminComponent extends AdminElementComponent {
 
             while(theIter.hasNext()){
                 Mandator theMandator = (Mandator)theIter.next();
-                String theChilDNHID = (String)theMandator.getValue(Mandator.NUMBER_HANDLER_ID);
+                String theChilDNHID = (String)theMandator.tValueByName(Mandator.NUMBER_HANDLER_ID);
                 if(theMandator.getName().equalsIgnoreCase(theName) &&
                         theChilDNHID != null && theChilDNHID.equalsIgnoreCase(theNHID)){
                    exists = true; 
@@ -322,7 +322,7 @@ public class MandatorAdminComponent extends AdminElementComponent {
         public Mandator createMandator(Mandator aParent, String aName, String aNumberHandlerID) throws IllegalArgumentException, CreateElementException {
             Mandator theChild = (Mandator) aParent.createChild(aName, Mandator.MANDATOR_TYPE);
 
-            theChild.setValue(Mandator.NUMBER_HANDLER_ID, aNumberHandlerID);
+            theChild.tUpdateByName(Mandator.NUMBER_HANDLER_ID, aNumberHandlerID);
 
             return (theChild);
         }

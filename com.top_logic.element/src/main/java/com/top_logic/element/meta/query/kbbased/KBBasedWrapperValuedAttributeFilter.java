@@ -106,7 +106,7 @@ public class KBBasedWrapperValuedAttributeFilter extends
     	    for (Iterator theIt = aList.iterator(); theIt.hasNext();) {
                 Wrapper theObject = (Wrapper) theIt.next();
                 Wrapper theBaseObject = this.getBaseObject(theObject);
-                Object theValue = theBaseObject.getValue(this.getAttribute().getName());
+                Object theValue = theBaseObject.tValueByName(this.getAttribute().getName());
                 if (theValue instanceof Collection) {
                     Collection theColl = (Collection) theValue;
                     if (CollectionUtil.containsAny(theColl, theSearchWrappers)) {
@@ -146,7 +146,7 @@ public class KBBasedWrapperValuedAttributeFilter extends
 		    getAll(theME, theResult, new Filter() {
 		        @Override
 				public boolean accept(Object anObject) {
-		            Object theValue = ((Wrapper) anObject).getValue(theName);
+		            Object theValue = ((Wrapper) anObject).tValueByName(theName);
 		            return theValue == null || ((theValue instanceof Collection) && ((Collection) theValue).isEmpty());
 		        }
 		    });

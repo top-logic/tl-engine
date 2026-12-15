@@ -74,7 +74,7 @@ public interface KeyMappingProvider {
             StringBuffer theResult = new StringBuffer();
 
             for (String theKey : someKeys) {
-                Object theValue = anAttributed.getValue(theKey);
+                Object theValue = anAttributed.tValueByName(theKey);
 
                 if (theValue != null) {
                     theResult.append(theValue.toString()).append(';');

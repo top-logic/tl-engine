@@ -21,6 +21,7 @@
 					<en>Memory</en>
 					<de>Speicher</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="admin/monitoring/memory.view.xml"/>
 			</tab>
 			<tab id="logins"
@@ -32,6 +33,7 @@
 					<en>Logins</en>
 					<de>Anmeldungen</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="admin/monitoring/session-activity.view.xml"/>
 			</tab>
 		</tabs>

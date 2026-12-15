@@ -8,11 +8,14 @@ package com.top_logic.ai.demo;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import junit.framework.Test;
 
 import com.top_logic.ai.chat.view.ChatConversationElement;
+import com.top_logic.ai.chat.view.ChatConversationElement.Config.Writable;
 import com.top_logic.ai.chat.view.ChatConversationElement.Prompt;
+import com.top_logic.ai.mcp.server.publication.McpToolResult;
 import com.top_logic.base.services.InitialGroupManager;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.thread.ThreadContext;
@@ -38,8 +41,6 @@ import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
-
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * The roles of the demo's event management ({@code WEB-INF/conf/demo.events.security.config.xml})
@@ -351,11 +352,59 @@ public class DemoEventAccessTest extends SecDemoPersonaTest {
 
 	/** Whether a card with the given access is offered to the given account, as in a browser window. */
 	private static boolean isOffered(UnitAccess access, Person account) {
+		return decideAs(account, () -> AccessChecks.isOffered(access));
+	}
+
+	/**
+	 * The chat page: about a paid invoice no conversation is begun and an existing one is not
+	 * continued; about an invoice in any other state, about another object and about nothing both are
+	 * possible.
+	 */
+	public void testChatAboutAPaidInvoiceIsReadOnly() throws Exception {
+		ChatConversationElement.Config conversation =
+			TestPresentedObjectsPane.search(TestPresentedObjectsPane.view(), ChatConversationElement.Config.class);
+		Writable writable =
+			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(conversation.getWritable());
+		assertNotNull("The chat page decides which chats are writable.", writable);
+
+		TLObject invoice = invoice(EVENT_A);
+		// Nothing is committed: the invoice keeps its state for the other tests.
+		try (Transaction tx = kb().beginTransaction()) {
+			TLObject chat = create("tl.ai.execution:AgentSession");
+
+			assertWritable(true, writable, chat, invoice);
+			for (String status : List.of("RECEIVED", "CHECKED", "APPROVED", "REJECTED")) {
+				invoice.tUpdateByName("status", classifier("demo.events:InvoiceStatus#" + status));
+				assertWritable(true, writable, chat, invoice);
+			}
+
+			invoice.tUpdateByName("status", classifier("demo.events:InvoiceStatus#PAID"));
+			assertWritable(false, writable, chat, invoice);
+
+			assertWritable(true, writable, chat, event(EVENT_A));
+			assertWritable(true, writable, chat, null);
+		}
+	}
+
+	/**
+	 * Asserts the decision for a new conversation about the given subject and for the given existing
+	 * chat about it, as made for a member of accounting, who reads the invoices.
+	 */
+	private static void assertWritable(boolean expected, Writable writable, TLObject chat, TLObject subject) {
+		Person account = person(ACCOUNTING);
+		assertEquals("A new conversation about " + subject, expected,
+			decideAs(account, () -> writable.writable(null, subject)));
+		assertEquals("An existing chat about " + subject, expected,
+			decideAs(account, () -> writable.writable(chat, subject)));
+	}
+
+	/** The given decision made for the given account with access checks, as in a browser window. */
+	private static boolean decideAs(Person account, BooleanSupplier decision) {
 		Person before = TLContextManager.getSubSession().getPerson();
 		actAs(account);
 		try {
 			return ThreadContext.<Boolean, RuntimeException, RuntimeException> withSecurityChecks(true,
-				() -> Boolean.valueOf(AccessChecks.isOffered(access))).booleanValue();
+				() -> Boolean.valueOf(decision.getAsBoolean())).booleanValue();
 		} finally {
 			actAs(before);
 		}
@@ -389,7 +438,7 @@ public class DemoEventAccessTest extends SecDemoPersonaTest {
 	 */
 	public void testMcpWriteToAForeignEventIsRefused() throws Exception {
 		try (AutoCloseable policy = DemoMcpWriteTest.useRegularPolicy()) {
-			McpSchema.CallToolResult result =
+			McpToolResult result =
 				DemoMcpWriteTest.callChangeData(person(ORDINARY), rename(EVENT_A, EVENT_A + " (changed)"));
 
 			assertTrue("The change must be refused: " + DemoMcpWriteTest.text(result),
@@ -402,7 +451,7 @@ public class DemoEventAccessTest extends SecDemoPersonaTest {
 	public void testMcpWriteOfTheManagerSucceeds() throws Exception {
 		String changed = EVENT_A + " (changed)";
 		try (AutoCloseable policy = DemoMcpWriteTest.useRegularPolicy()) {
-			McpSchema.CallToolResult result = DemoMcpWriteTest.callChangeData(person(MANAGER), rename(EVENT_A, changed));
+			McpToolResult result = DemoMcpWriteTest.callChangeData(person(MANAGER), rename(EVENT_A, changed));
 
 			assertFalse("The change must be made: " + DemoMcpWriteTest.text(result),
 				Boolean.TRUE.equals(result.isError()));

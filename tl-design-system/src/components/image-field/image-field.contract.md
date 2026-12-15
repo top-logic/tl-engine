@@ -44,8 +44,8 @@ Vom Server (`ReactImageFieldControl`) über `useTLState()`; die Basisschlüssel 
 | Datei auf die Bühne gelegt | Ein einzelnes Bild wird ersetzt (Teil `replace` mit dem `key` des Bilds); bei mehreren Bildern ein Teil `after` mit dem `key` des gezeigten Bilds, die Dateien kommen dahinter. Die Bühne zeigt danach das erste neue Bild. |
 | Klick auf die Fläche, Datei gewählt oder auf die Fläche gelegt | Upload, Teile `file`; ein einzelnes Bild wird ersetzt, mehrere werden angefügt. |
 | Knopf „ersetzen“ an einer Kachel, Datei gewählt oder auf die Kachel gelegt | Upload mit einem Teil `file` und einem Teil `replace`, dessen Inhalt der `key` der Kachel ist: die Datei ersetzt deren Bild. |
-| Knopf „✕“ an einer Kachel | `removeImage` mit `key`. |
-| Griff ziehen oder Alt + Pfeiltaste am Griff | `moveImage` mit `index` und `targetIndex` (die Geste von `useListReorder`). |
+| Knopf „✕“ an einer Kachel | `removeImage` mit `key`; der Fokus geht auf den Knopf „✕“ der Nachbarkachel, ohne weitere Kachel auf „Fertig“. |
+| Griff ziehen oder Alt + Pfeiltaste am Griff | `moveImage` mit `key` und `targetIndex` (die Geste von `useListReorder`). |
 
 ## Klassen
 
@@ -101,8 +101,8 @@ Vom Server (`ReactImageFieldControl`) über `useTLState()`; die Basisschlüssel 
 | Zähler | Innenabstand `--tl-space-2xs` `--tl-space-xs`, Fläche `--tl-surface-inverse`, Text `--tl-text-inverse`, Ecke `--tl-radius-sm` |
 | Leiste | Abstand der Knöpfe `--tl-space-2xs` |
 | Bild, Kachel, Fläche | Ecke `--tl-radius-sm` |
-| Fläche | Rand `--tl-border-width-md` gestrichelt in `--tl-border-control`, Innenabstand `--tl-space-sm`, Abstand Icon–Beschriftung `--tl-space-xs`, Fläche `--tl-surface-field`, Text `--tl-text-secondary`; beim Zeigen Rand `--tl-border-emphasis`, Fläche `--tl-surface-interactive-hover`; deaktiviert Rand `--tl-border-disabled`, Text `--tl-text-disabled`; auf der leeren Bühne und im Editor ohne eigene Größe, sonst `--tl-size-11` in beide Richtungen |
-| Ebene | Ebene `--tl-layer-overlay`, Fläche `--tl-surface-scrim`, in der ganzseitigen Ansicht `--tl-surface-lightbox` (deckend, dunkel in beiden Modi), Rand zum Viewport `--tl-space-lg`, Ränder um die Mitte so breit wie ein Knopf `--tl-size-control`, Abstand zur Mitte `--tl-space-sm` |
+| Fläche | Rand `--tl-border-width-md` gestrichelt in `--tl-border-control`, Innenabstand `--tl-space-sm`, Abstand zwischen Icon und Beschriftung `--tl-space-xs`, Fläche `--tl-surface-field`, Text `--tl-text-secondary`; beim Zeigen Rand `--tl-border-emphasis`, Fläche `--tl-surface-interactive-hover`; deaktiviert Rand `--tl-border-disabled`, Text `--tl-text-disabled`; auf der leeren Bühne und im Editor ohne eigene Größe, sonst `--tl-size-11` in beide Richtungen |
+| Ebene | Ebene `--tl-layer-overlay`, Fläche `--tl-surface-scrim`, in der ganzseitigen Ansicht `--tl-surface-lightbox` (deckend, dunkel in beiden Modi), Rand zum Viewport `--tl-space-lg`, mindestens der sichere Bereich (`safe-area-inset-*`), Ränder um die Mitte so breit wie ein Knopf `--tl-size-control`, Abstand zur Mitte `--tl-space-sm` |
 | Decke beim Laden | Fläche `--tl-surface-scrim`, Ecke `--tl-radius-sm`; der Spinner auf `--tl-surface-overlay` mit Innenabstand `--tl-space-sm`, Ecke `--tl-radius-md`, Rand `--tl-border-width-sm` in `--tl-border-separator` |
 | Editor | Rand `--tl-border-width-sm` in `--tl-border-separator`, Ecke `--tl-radius-md`, Fläche `--tl-surface-overlay`, Schatten `--tl-shadow-dialog`, Text `--tl-text-primary`; Innenabstand der Kacheln und des Fehlers `--tl-space-md` |
 | Kacheln | Spaltenbreite `--tl-size-12`, Abstand `--tl-space-sm`; Kachel auf `--tl-surface-field`, Bild `--tl-size-11` hoch mit Innenabstand `--tl-space-2xs`; Leiste mindestens `--tl-size-control-sm` hoch, Innenabstand und Abstand der Knöpfe `--tl-space-2xs` |

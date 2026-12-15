@@ -368,7 +368,7 @@ public class TLContextManager extends ThreadContextManager {
 		if (user != null) {
 			// Take initial locale from user. This is relevant to display the change password page
 			// in the user's locale even after the first password change attempt has failed.
-			subSession.setCurrentLocale(user.getLocale());
+			subSession.setCurrentLocale(session.getLocale(user));
 		}
 
 		Random rand = new Random();

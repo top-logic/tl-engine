@@ -20,6 +20,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.history.RecordedChatRuns;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
@@ -35,6 +36,9 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.TurnRating;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
@@ -167,6 +171,8 @@ public class TestChatConversationRouting extends BasicTestCase {
 		String cached = idOf(ChatHistoryService.createSession("Vorher gezeigt", user));
 		String unheld = idOf(ChatHistoryService.createSession("Nie geladen", user));
 		HistoryUtils.updateSessionRevision();
+		RecordedChatRuns.recordAnswer(ChatHistoryService.findAnySessionById(unheld), null, "Wie viele?", "Drei.",
+			TokenUsage.EMPTY);
 		// The window held "cached" before it moved on to "shown".
 		assertTrue(page.setActiveSessionId(cached, user));
 		assertTrue(page.setActiveSessionId(shown, user));
@@ -177,7 +183,7 @@ public class TestChatConversationRouting extends BasicTestCase {
 		Map<String, Object> rating = new HashMap<>();
 		rating.put(ChatControl.ARG_SESSION_ID, unheld);
 		rating.put(ChatControl.ARG_TURN_INDEX, Integer.valueOf(0));
-		rating.put(ChatControl.ARG_RATING, "up");
+		rating.put(ChatControl.ARG_RATING, ChatHistoryService.RATING_UP);
 		assertEquals(ChatControl.STATUS_OK, conversation.command(ChatControl.CMD_RATE, rating));
 		HistoryUtils.updateSessionRevision();
 
@@ -187,9 +193,11 @@ public class TestChatConversationRouting extends BasicTestCase {
 			ApprovalMode.AUTO_APPROVE, page.getSessionManager().getChatState(cached).approvalMode());
 		assertNull("A chat the window did not hold is not loaded into it.",
 			page.getSessionManager().getChatState(unheld));
-		String stored = ChatHistoryService.getMetadataJson(ChatHistoryService.findAnySessionById(unheld));
-		assertTrue("The rating is stored with the chat it names: " + stored, stored.contains("\"rating\":\"up\""));
-		assertTrue("The rating keeps the stored mode: " + stored, stored.contains("\"approvalMode\":\"AUTO_APPROVE\""));
+		AgentSession rated = (AgentSession) ChatHistoryService.findAnySessionById(unheld);
+		assertEquals("The rating is stored with the chat it names.", TurnRating.UP,
+			AgentExecutionStore.ratingOf(AgentExecutionStore.getInstance().conversationTurns(rated).get(0)));
+		assertEquals("The rating keeps the stored mode.", ApprovalMode.AUTO_APPROVE,
+			AgentExecutionStore.approvalModeOf(rated));
 	}
 
 	private static Map<String, Object> switchTo(String chatId) {

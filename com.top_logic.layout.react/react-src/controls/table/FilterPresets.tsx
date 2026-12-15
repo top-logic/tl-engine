@@ -20,8 +20,14 @@ const PRESET_ATTR = 'data-tl-preset';
 /** The class of the chip opening the menu of the presets that do not fit (the design system gives it `flex: none`). */
 const MORE_CLASS = 'tl-table__more';
 
+/**
+ * The class of a preset as the filter bar shows it - its chip in the row, its entry in the menu: as wide as its
+ * name, up to a bound of the theme; a longer name ends in an ellipsis, its remove action stays in sight.
+ */
+const PRESET_CLASS = 'tl-table__preset';
+
 /** The classes of a row of elements that centers its children: the entry of a menu followed by its remove action. */
-const ENTRY_CLASS = 'tl-stack tl-stack--row tl-stack--align-center';
+const ENTRY_CLASS = `tl-stack tl-stack--row tl-stack--align-center ${PRESET_CLASS}`;
 
 /** The keys that delete the focused entry of the menu; the entry says so in `aria-keyshortcuts`. */
 const DELETE_KEYS = ['Delete', 'Backspace'];
@@ -101,8 +107,8 @@ export interface FilterPresetsProps {
   chipAttr: string;
   /** The text of the chip of the menu, `{0}` standing for the number of presets in it. */
   moreText: string;
-  /** The tooltip of the chip of the preset in force: it withdraws the preset. */
-  clearLabel: string;
+  /** The tooltip of the chip of the preset in force, which withdraws it: `{0}` stands for its name. */
+  clearText: string;
   /** The name of the means to delete a preset. */
   deleteLabel: string;
   /** Applies the preset, or withdraws it if it is the one in force. */
@@ -127,11 +133,15 @@ export interface FilterPresetsProps {
  * at the end of its entry (for the pointer: it is no stop of the keyboard); the key Delete or Backspace on the
  * focused entry deletes it.</p>
  *
+ * <p>A chip and an entry are at most as wide as the theme allows (see {@link PRESET_CLASS}): a longer name ends
+ * in an ellipsis and stands in full in the tooltip, the remove action stays in sight. The widths the row is cut
+ * by are those bounded widths.</p>
+ *
  * <p>The component renders again only with a change of its props, so a table that changes for another reason
  * (scrolling, selection) neither measures nor touches the observer.</p>
  */
 const FilterPresetsRow: React.FC<FilterPresetsProps> = ({
-  presets, activeId, densityKey, chipAttr, moreText, clearLabel, deleteLabel, onToggle, onDelete,
+  presets, activeId, densityKey, chipAttr, moreText, clearText, deleteLabel, onToggle, onDelete,
 }) => {
   const Chip = usePart('Chip');
   const Button = usePart('Button');
@@ -324,9 +334,9 @@ const FilterPresetsRow: React.FC<FilterPresetsProps> = ({
               key={preset.id}
               label={preset.label}
               detail={preset.count !== undefined ? String(preset.count) : undefined}
-              className={preset.cssClass}
+              className={preset.cssClass ? `${PRESET_CLASS} ${preset.cssClass}` : PRESET_CLASS}
               pressed={isActive}
-              tooltip={isActive ? clearLabel : preset.label}
+              tooltip={isActive ? clearText.replace('{0}', () => preset.label) : preset.label}
               onClick={() => onToggle(preset.id)}
               onRemove={preset.deletable ? (event) => onDelete(preset.id, event) : undefined}
               removeLabel={deleteLabel}
@@ -351,6 +361,8 @@ const FilterPresetsRow: React.FC<FilterPresetsProps> = ({
           const entry = (
             <Button
               label={preset.label}
+              tooltip={preset.label}
+              className={preset.deletable ? undefined : PRESET_CLASS}
               display="label-only"
               appearance="menu-item"
               aria-keyshortcuts={preset.deletable ? DELETE_KEYS.join(' ') : undefined}

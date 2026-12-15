@@ -75,6 +75,10 @@
 				grant.
 			-->
 			<class name="OAuthGrant">
+				<generalizations>
+					<generalization type="tl.model:TLObject"/>
+					<generalization type="tl.accounts:Connection"/>
+				</generalizations>
 				<annotations>
 					<table name="OAuthGrant"/>
 					<main-properties properties="clientName,owner,resource,createdAt,lastUsed"/>
@@ -144,7 +148,7 @@
 					-->
 					<property name="codeHash"
 						mandatory="true"
-						type="tl.core:String"
+						type="tl.core:Secret"
 					>
 						<annotations>
 							<visibility value="hidden"/>
@@ -161,6 +165,62 @@
 							<visibility value="hidden"/>
 						</annotations>
 					</reference>
+					<property name="connectionName"
+						override="true"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+							<storage-algorithm>
+								<query expr="g -> if($g.get(`tl.oauth.server:OAuthGrant#clientName`) == null, $g.get(`tl.oauth.server:OAuthGrant#clientId`), $g.get(`tl.oauth.server:OAuthGrant#clientName`))"/>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<reference name="connectionOwner"
+						kind="forwards"
+						override="true"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+							<storage-algorithm>
+								<query expr="g -> $g.get(`tl.oauth.server:OAuthGrant#owner`)"/>
+							</storage-algorithm>
+						</annotations>
+					</reference>
+					<property name="connectionCreated"
+						override="true"
+						type="tl.core:DateTime"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+							<storage-algorithm>
+								<query expr="g -> $g.get(`tl.oauth.server:OAuthGrant#createdAt`)"/>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<property name="connectionKind"
+						override="true"
+						type="tl.model.i18n:I18NString"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+							<storage-algorithm>
+								<query expr="g -> #(&quot;Sign-in&quot;@en, &quot;Anmeldung&quot;@de)"/>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<property name="connectionPermissions"
+						override="true"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="read-only"/>
+							<storage-algorithm>
+								<query expr="g -> $g.get(`tl.oauth.server:OAuthGrant#scope`)"/>
+							</storage-algorithm>
+						</annotations>
+					</property>
 				</attributes>
 			</class>
 
@@ -184,7 +244,7 @@
 					<!-- Lower-case hex SHA-256 of the token. -->
 					<property name="tokenHash"
 						mandatory="true"
-						type="tl.core:String"
+						type="tl.core:Secret"
 					/>
 					<!--
 						Lower-case hex SHA-256 of the refresh token this refresh token replaced; for every other
@@ -193,7 +253,7 @@
 					-->
 					<property name="predecessorHash"
 						mandatory="true"
-						type="tl.core:String"
+						type="tl.core:Secret"
 					/>
 					<!-- Whether this is a refresh token rather than an access token. -->
 					<property name="refresh"
@@ -225,7 +285,7 @@
 					<!-- Lower-case hex SHA-256 of the code. -->
 					<property name="codeHash"
 						mandatory="true"
-						type="tl.core:String"
+						type="tl.core:Secret"
 					/>
 					<reference name="owner"
 						deletion-policy="delete-referer"
@@ -277,7 +337,7 @@
 					<!-- Lower-case hex SHA-256 of the identifier the consent page is called with. -->
 					<property name="idHash"
 						mandatory="true"
-						type="tl.core:String"
+						type="tl.core:Secret"
 					/>
 					<property name="clientId"
 						mandatory="true"

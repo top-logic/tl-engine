@@ -19,12 +19,12 @@ import javax.xml.transform.stream.StreamSource;
 
 import org.w3c.dom.Document;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.DOMUtil;
 import com.top_logic.basic.xml.XMLPrettyPrinter;
 import com.top_logic.basic.xml.XMLStreamUtil;
@@ -279,7 +279,8 @@ public final class BPMLDefinitions {
 		try {
 			exportXml(collaboration, buffer, prettyPrint);
 		} catch (IOException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_EXPORT_FAILED__DETAILS.fill(ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_EXPORT_FAILED__DETAILS
+				.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 		return BinaryDataFactory.createBinaryData(buffer.toByteArray(), EXPORT_CONTENT_TYPE,
 			exportFileName(collaboration));
@@ -407,8 +408,9 @@ public final class BPMLDefinitions {
 
 	private static TopLogicException importFailed(Exception ex) {
 		TopLogicException result = new TopLogicException(
-			com.top_logic.bpe.execution.engine.I18NConstants.ERROR_IMPORT_FAILED__DETAILS.fill(ex.getMessage()), ex);
-		result.initDetails(ResKey.text(ex.getMessage()));
+			com.top_logic.bpe.execution.engine.I18NConstants.ERROR_IMPORT_FAILED__DETAILS
+				.fill(ExceptionUtil.reasonKey(ex)), ex);
+		result.initDetails(ExceptionUtil.reasonKey(ex));
 		return result;
 	}
 

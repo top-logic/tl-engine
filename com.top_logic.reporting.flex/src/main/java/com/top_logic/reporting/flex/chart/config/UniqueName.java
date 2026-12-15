@@ -5,6 +5,7 @@
  */
 package com.top_logic.reporting.flex.chart.config;
 
+import com.top_logic.basic.col.ComparableComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.provider.DefaultLabelProvider;
 import com.top_logic.reporting.flex.chart.config.aggregation.AggregationFunction;
@@ -27,7 +28,7 @@ public class UniqueName implements Comparable<UniqueName> {
 		}
 	};
 
-	private final Comparable<? extends Object> _key;
+	private final Object _key;
 
 	private LabelProvider _provider;
 
@@ -37,7 +38,7 @@ public class UniqueName implements Comparable<UniqueName> {
 	 * @param key
 	 *        the key to use for comparison.
 	 */
-	public UniqueName(Comparable<?> key) {
+	public UniqueName(Object key) {
 		_key = key;
 		_provider = STANDARD_PROVIDER;
 	}
@@ -45,7 +46,7 @@ public class UniqueName implements Comparable<UniqueName> {
 	/**
 	 * the unique key
 	 */
-	public Comparable<?> getKey() {
+	public Object getKey() {
 		return _key;
 	}
 
@@ -72,12 +73,15 @@ public class UniqueName implements Comparable<UniqueName> {
 	@SuppressWarnings({ "unchecked", "rawtypes" })
 	@Override
 	public int compareTo(UniqueName o) {
-		Comparable key1 = _key;
-		Comparable key2 = o._key;
-		Class<? extends Comparable> c1 = key1.getClass();
-		Class<? extends Comparable> c2 = key2.getClass();
+		Object key1 = _key;
+		Object key2 = o._key;
+		Class<?> c1 = key1.getClass();
+		Class<?> c2 = key2.getClass();
 		if (c1 == c2) {
-			return key1.compareTo(key2);
+			if (key1 instanceof Comparable comparable) {
+				return comparable.compareTo(key2);
+			}
+			return ComparableComparator.INSTANCE.compare(key1, key2);
 		} else {
 			return c1.getName().compareTo(c2.getName());
 		}

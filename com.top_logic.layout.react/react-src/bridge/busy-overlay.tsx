@@ -22,6 +22,7 @@ import { createRoot } from 'react-dom/client';
 import { isBusyLocked, isDisconnectedLocked, subscribeBusy } from './busy';
 import { isConnected, subscribeConnection } from './connection';
 import { useI18N } from './i18n';
+import { isOwnLinkClick } from './own-link';
 import { usePart } from './parts';
 import { wrapRoot } from './root-wrapper';
 
@@ -94,9 +95,12 @@ const BusyOverlay: React.FC = () => {
   return locked ? <BusyLock message={disconnected ? message : undefined} /> : null;
 };
 
-/** Drops an input event of the page while it is locked, before any handler of the page sees it. */
+/**
+ * Drops an input event of the page while it is locked, before any handler of the page sees it. The
+ * click of a link the client follows itself is no input and passes (see {@link isOwnLinkClick}).
+ */
 function dropInput(event: Event): void {
-  if (!isBusyLocked()) return;
+  if (!isBusyLocked() || isOwnLinkClick(event)) return;
   event.preventDefault();
   event.stopImmediatePropagation();
 }

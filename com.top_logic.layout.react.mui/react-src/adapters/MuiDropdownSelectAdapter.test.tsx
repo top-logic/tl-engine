@@ -203,6 +203,23 @@ describe('TLDropdownSelect as MUI Autocomplete', () => {
     expect(sent.mock.calls).toEqual([changedTo('b')]);
   });
 
+  it('shows the chosen options in little room as one line and removes one by choosing it again in the list', async () => {
+    const sent = mountDropdown(
+      { value: [ALPHA, GAMMA], multiSelect: true, compact: true, optionsLoaded: true, options: OPTIONS });
+
+    const root = document.getElementById(CONTROL_ID)!;
+    expect(root.querySelector('.tl-select__values--line')!.textContent).toBe('Alpha, Gamma');
+    expect(root.querySelector('.MuiChip-root')).toBeNull();
+
+    const list = await openList();
+    expect(within(list).getAllByRole('option').map(option => [option.textContent, option.getAttribute('aria-selected')]))
+      .toEqual([['Alpha', 'true'], ['Beta', 'false'], ['Gamma', 'true']]);
+    await userEvent.click(within(list).getByRole('option', { name: 'Alpha' }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('c')]);
+  });
+
   it('keeps the chips of the chosen options out of the tab order', async () => {
     mountDropdown({ value: [ALPHA, BETA], multiSelect: true });
 
@@ -320,5 +337,94 @@ describe('TLDropdownSelect accepting free entry as MUI Autocomplete', () => {
 
     expect(sent).not.toHaveBeenCalled();
     expect(screen.queryByRole('option', { name: KEY_USE_TEXT })).toBeNull();
+  });
+});
+
+describe('A free entry the server has refused in the MUI Autocomplete', () => {
+  const REFUSED = { freeEntry: true, hasError: true, rejectedText: 'abc', optionsLoaded: true, options: OPTIONS };
+
+  function shown(): string {
+    return (screen.getByRole('combobox') as HTMLInputElement).value;
+  }
+
+  it('stays in the input in place of the value, also when the field is mounted anew', () => {
+    mountDropdown({ ...REFUSED, value: [ALPHA] });
+    expect(shown()).toBe('abc');
+    expect(screen.getByRole('combobox').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('returns into the input the user has left', async () => {
+    mountDropdown({ value: [ALPHA], freeEntry: true, optionsLoaded: true, options: OPTIONS });
+    const input = screen.getByRole('combobox');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'abc');
+    await userEvent.tab();
+    await settle();
+    patchState({ rejectedText: 'abc', hasError: true });
+    await settle();
+
+    expect(shown()).toBe('abc');
+  });
+
+  it('is kept and not sent again when the field is only visited', async () => {
+    const sent = mountDropdown({ ...REFUSED, value: [ALPHA] });
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.tab();
+    await settle();
+
+    expect(shown()).toBe('abc');
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('is replaced by the corrected text', async () => {
+    const sent = mountDropdown({ ...REFUSED, value: [ALPHA] });
+    const input = screen.getByRole('combobox');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Delta');
+    await userEvent.tab();
+    await settle();
+    expect(sent.mock.calls).toEqual([entered('Delta')]);
+
+    patchState({ value: [{ value: 'd', label: 'Delta' }], rejectedText: null, hasError: false });
+    await settle();
+    expect(shown()).toBe('Delta');
+  });
+
+  it('is withdrawn by emptying the input, which shows the value again', async () => {
+    const sent = mountDropdown({ ...REFUSED, value: [ALPHA] });
+    await userEvent.clear(screen.getByRole('combobox'));
+    await userEvent.tab();
+    await settle();
+    expect(sent.mock.calls).toEqual([entered('')]);
+
+    patchState({ rejectedText: null, hasError: false });
+    await settle();
+    expect(shown()).toBe('Alpha');
+  });
+
+  it('is withdrawn by the clear button of a field without a value', async () => {
+    const sent = mountDropdown({ ...REFUSED, value: [] });
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByTitle('Clear'));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([entered('')]);
+  });
+
+  it('is replaced by the option chosen, also by the one the field still holds', async () => {
+    // The state holds the chosen options and those to choose from as objects of their own.
+    const sent = mountDropdown({ ...REFUSED, value: [{ ...ALPHA }] });
+    const input = screen.getByRole('combobox');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Alpha');
+    await userEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Alpha' }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('a')]);
+  });
+
+  it('stands in the input of a multi-valued field beside its chips', () => {
+    mountDropdown({ ...REFUSED, value: [ALPHA], multiSelect: true });
+    expect(shown()).toBe('abc');
+    expect(screen.getByText('Alpha')).not.toBeNull();
   });
 });

@@ -28,9 +28,9 @@ import com.top_logic.model.annotate.TLAttributeAnnotation;
  *
  * <p>
  * Use this annotation, if the access methods built from the attribute name clash with a method
- * the generated interface or implementation class inherits, e.g. an attribute
- * <code>lastModified</code>, whose getter clashes with the getter of the modification date every
- * {@link com.top_logic.knowledge.wrap.Wrapper} provides.
+ * the generated interface or implementation class inherits, e.g. an attribute <code>name</code>
+ * that is not a string, whose getter clashes with the getter of the name every named object
+ * provides.
  * </p>
  *
  * <p>
@@ -38,8 +38,7 @@ import com.top_logic.model.annotate.TLAttributeAnnotation;
  * getter overrides the getter of the overridden attribute.
  * </p>
  * 
- * @implNote The clashing getter of the example is
- *           {@link com.top_logic.knowledge.wrap.Wrapper#getLastModified()}.
+ * @implNote The clashing getter of the example is {@link com.top_logic.model.TLNamed#getName()}.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

@@ -142,7 +142,7 @@ public class HistoricStorage<C extends HistoricStorage.Config<?>> extends Abstra
 
 			long theBranchNo = WrapperHistoryUtils.getBranch(theWrap).getBranchId();
 			TLID theID = KBUtils.getWrappedObjectName(theWrap);
-			String theType = theWrap.tHandle().tTable().getName();
+			String theType = theWrap.tTable().getName();
 
 			aMetaAttributed.tSetData(theAttBase + KO_ATT_SUFFIX_BRANCH, Long.valueOf(theBranchNo));
 			aMetaAttributed.tSetData(theAttBase + KO_ATT_SUFFIX_REVISION, theRevNo);

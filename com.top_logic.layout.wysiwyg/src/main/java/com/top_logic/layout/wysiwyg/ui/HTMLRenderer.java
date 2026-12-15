@@ -36,7 +36,9 @@ public class HTMLRenderer implements Renderer<StructuredText> {
 		}
 		HiddenField field = FormFactory.newHiddenField("display", value);
 		field.setImmutable(true);
-		new StructuredTextControl(field).write(context, out);
+		StructuredTextControl control = new StructuredTextControl(field);
+		control.reportRefusalsAtDebugLevel();
+		control.write(context, out);
 	}
 
 }

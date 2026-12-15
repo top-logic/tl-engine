@@ -27,6 +27,7 @@ import com.top_logic.basic.config.container.ConfigPart;
  * evaluated with the inputs of the table it exports.
  * </p>
  *
+ * @see InputEnvironment
  * @see InputScript
  */
 @Documented

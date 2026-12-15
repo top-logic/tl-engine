@@ -38,6 +38,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 FOREIGN_OBJECTS_LEGEND_KEY_PREVIEW__TYPE;
 
 	/**
+	 * @en The items computed by {0} to display forms for contain an empty entry.
+	 */
+	public static ResKey1 ERROR_EMPTY_FOREIGN_OBJECT__ITEMS;
+
+	/**
 	 * @en HTML template
 	 */
 	public static ResKey HTML_TEMPLATE;

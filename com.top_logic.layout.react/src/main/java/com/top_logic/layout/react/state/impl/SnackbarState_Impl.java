@@ -136,6 +136,12 @@ public class SnackbarState_Impl extends com.top_logic.layout.react.state.impl.Co
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.SnackbarState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return SNACKBAR_STATE__TYPE;
 	}

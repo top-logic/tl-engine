@@ -7,6 +7,7 @@ package com.top_logic.layout.formeditor.parts;
 
 import java.util.List;
 
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.Container;
 import com.top_logic.basic.config.annotation.DerivedRef;
@@ -20,13 +21,11 @@ import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.layout.formeditor.definition.TextDefinition;
 import com.top_logic.layout.editor.config.TypeTemplateParameters;
-import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
-import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
 import com.top_logic.layout.table.command.TableCommandConfig;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.form.definition.AttributeDefinition;
 import com.top_logic.model.form.definition.FormElement;
 import com.top_logic.model.form.definition.VisibilityConfig;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -65,13 +64,12 @@ public interface FormTableDefinition
 	String SELECTABLE = "selectable";
 
 	/**
-	 * Expression creating a list of objects edited in the displayed table as rows.
+	 * The objects edited in the displayed table as rows.
 	 * 
 	 * @see #getColumns()
 	 */
 	@Name(ROWS)
-	@ItemDisplay(ItemDisplayType.VALUE)
-	Expr getRows();
+	PolymorphicConfiguration<? extends RowsProvider> getRows();
 
 	/**
 	 * The columns to display for the given {@link #getRows()}.
@@ -104,30 +102,23 @@ public interface FormTableDefinition
 	ResKey getLabel();
 
 	/**
-	 * Expression creating a dynamic label for the table based on the model.
+	 * Label of the table computed from the model.
 	 *
 	 * <p>
-	 * If this expression is configured, it takes precedence over the static {@link #getLabel()}.
-	 * The expression receives two parameters:
-	 * <ul>
-	 * <li>First parameter: The model object</li>
-	 * <li>Second parameter: The static label as {@link ResKey}</li>
-	 * </ul>
-	 * The returned value can be a {@link ResKey} or a {@link String}, for example.
+	 * If configured, it takes precedence over the static {@link #getLabel()}.
 	 * </p>
 	 * 
 	 * <p>
-	 * Without a dynamic expression, only the first placeholder {0} in the static label is
+	 * Without a dynamic label, only the first placeholder {0} in the static label is
 	 * automatically filled with the model: <code>model -> label -> $label.fill($model)</code>. Use
-	 * this dynamic expression for multiple placeholders or custom placeholder handling.
+	 * a dynamic label for multiple placeholders or custom placeholder handling.
 	 * </p>
 	 *
 	 * @see #getLabel()
 	 */
 	@Name(DYNAMIC_LABEL)
-	@ItemDisplay(ItemDisplayType.VALUE)
 	@Nullable
-	Expr getDynamicLabel();
+	PolymorphicConfiguration<? extends DynamicLabel> getDynamicLabel();
 
 	/**
 	 * Whether the table allows row selection.
@@ -215,6 +206,42 @@ public interface FormTableDefinition
 		@DerivedRef({ TABLE, FormTableDefinition.TYPE })
 		@Override
 		TLModelPartRef getOwner();
+
+	}
+
+	/**
+	 * Computation of the rows of a {@link FormTableDefinition} table.
+	 */
+	interface RowsProvider {
+
+		/**
+		 * The objects edited in the table as rows.
+		 *
+		 * @param model
+		 *        The object the form containing the table is displayed for.
+		 * @return The row objects in the order of the table rows. An empty list, if the table has
+		 *         no rows.
+		 */
+		List<? extends TLObject> getRows(TLObject model);
+
+	}
+
+	/**
+	 * Computation of the label of a {@link FormTableDefinition} table.
+	 */
+	interface DynamicLabel {
+
+		/**
+		 * The label of the table.
+		 *
+		 * @param model
+		 *        The object the form containing the table is displayed for.
+		 * @param label
+		 *        The static {@link FormTableDefinition#getLabel() label} of the table, or
+		 *        <code>null</code>, if none is configured.
+		 * @return The label of the table. A text is displayed as it is.
+		 */
+		ResKey getLabel(TLObject model, ResKey label);
 
 	}
 

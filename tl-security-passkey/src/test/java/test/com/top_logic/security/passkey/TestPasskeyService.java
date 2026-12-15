@@ -372,6 +372,69 @@ public class TestPasskeyService extends BasicTestCase {
 			() -> service().finishAuthentication(login, assertion));
 	}
 
+	/**
+	 * The confirmation of the identity of a session's account runs under both usages, always
+	 * requires the verification of the user, and answers the account.
+	 */
+	public void testIdentityConfirmation() throws Exception {
+		Person account = account("passkeyConfirm");
+		SoftwareAuthenticator authenticator = new SoftwareAuthenticator(ORIGIN, 0);
+		register(account, authenticator);
+
+		PendingAuthentication confirmation = service().startIdentityConfirmation(account);
+		assertTrue("The confirmation requires the verification of the user.",
+			confirmation.requiresUserVerification());
+		assertEquals(account, service().finishAuthentication(confirmation, authenticator.get(confirmation.toOptionsJson())));
+
+		PasskeyTestHost.use(PasskeyUsage.SECOND_FACTOR);
+		PasskeyTestHost.use(UserVerificationRequirement.DISCOURAGED);
+		PendingAuthentication secondFactor = service().startIdentityConfirmation(account);
+		assertTrue("The confirmation requires the verification of the user, whatever is configured.",
+			secondFactor.requiresUserVerification());
+		assertEquals(account, service().finishAuthentication(secondFactor, authenticator.get(secondFactor.toOptionsJson())));
+	}
+
+	/** The confirmation of the identity refuses an authenticator that did not verify its user. */
+	public void testIdentityConfirmationWithoutUserVerificationRefused() throws Exception {
+		PasskeyTestHost.use(PasskeyUsage.SECOND_FACTOR);
+		PasskeyTestHost.use(UserVerificationRequirement.DISCOURAGED);
+		Person account = account("passkeyConfirmUv");
+		SoftwareAuthenticator authenticator = new SoftwareAuthenticator(ORIGIN, 0);
+		register(account, authenticator);
+
+		authenticator.setUserVerification(false);
+		PendingAuthentication confirmation = service().startIdentityConfirmation(account);
+		String assertion = authenticator.get(confirmation.toOptionsJson());
+		assertRefused(Category.USER_NOT_VERIFIED, I18NConstants.ERROR_USER_NOT_VERIFIED,
+			() -> service().finishAuthentication(confirmation, assertion));
+	}
+
+	/** The confirmation of the identity of an account refuses a passkey of another account. */
+	public void testIdentityConfirmationRefusesOtherAccount() throws Exception {
+		Person account = account("passkeyConfirmOwner");
+		Person other = account("passkeyConfirmOther");
+		register(account, new SoftwareAuthenticator(ORIGIN, 0));
+		SoftwareAuthenticator otherAuthenticator = new SoftwareAuthenticator(ORIGIN, 0);
+		register(other, otherAuthenticator);
+
+		PendingAuthentication confirmation = service().startIdentityConfirmation(account);
+		String assertion = otherAuthenticator.get(confirmation.toOptionsJson());
+		assertRefused(Category.OTHER_ACCOUNT,
+			I18NConstants.ERROR_OTHER_ACCOUNT__ACCOUNT.fill(account.getName()),
+			() -> service().finishAuthentication(confirmation, assertion));
+	}
+
+	/** The confirmation of the identity does not start while passkeys are not set up. */
+	public void testIdentityConfirmationNotSetUp() throws Exception {
+		Person account = account("passkeyConfirmNoHost");
+		try {
+			PasskeyTestHost.use("");
+			assertFails(I18NConstants.ERROR_NOT_SET_UP, () -> service().startIdentityConfirmation(account));
+		} finally {
+			PasskeyTestHost.useDefault();
+		}
+	}
+
 	/** A signature counter that does not increase (a cloned authenticator) is refused. */
 	public void testCounterRegressionRejected() throws Exception {
 		Person account = account("passkeyCounter");

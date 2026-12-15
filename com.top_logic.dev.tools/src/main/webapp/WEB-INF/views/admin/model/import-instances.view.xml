@@ -8,7 +8,7 @@
 	committed, the reload channel bound to the editor is bumped, so the instance table reads its rows
 	again, and the dialog closes. An error of the import rolls the transaction back and is reported.
 -->
-<view>
+<view help="admin/model">
 	<channels>
 		<channel name="type"/>
 		<channel name="file"/>

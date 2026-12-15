@@ -36,7 +36,7 @@ import org.xml.sax.SAXException;
  * <p>
  * A skill description is routing instruction: it is in the system prompt of every agent that declares
  * the skill, and it is what the model matches a request against. Several of them deliberately point at
- * another skill - "to change data with a script, load {@code TL_writingDataChanges}" - because agents used to load the
+ * another skill - "to change data with a script, load {@code tl-change-data}" - because agents used to load the
  * wrong one. The pointer becomes a <b>dead end</b> as soon as the acting user cannot load the skill it
  * names: the referring skill is offered, the referenced one is gone, and the model was observed
  * concluding from that that a capability nobody had mentioned was missing.
@@ -48,10 +48,10 @@ import org.xml.sax.SAXException;
  * <ul>
  * <li><b>Carry the tool.</b> A guidance-only skill that depends on a tool declares that tool, and the
  * skill filter then drops the pair together - there is no dead end because there is no surviving
- * referrer. {@code TL_writingDataChanges} is that case: it carries {@code changeData}.</li>
+ * referrer. {@code tl-change-data} is that case: it carries {@code changeData}.</li>
  * <li><b>Qualify the reference.</b> Where the referenced skill belongs to a different domain and
- * carrying its tools would drop the referrer for users who need it - {@code TL_agenticAuthoring}
- * pointing at {@code TL_writingDataChanges} - the description says what to do when the reference is not
+ * carrying its tools would drop the referrer for users who need it - {@code tl-agentic-authoring}
+ * pointing at {@code tl-change-data} - the description says what to do when the reference is not
  * reachable. That is what {@link #QUALIFICATION} looks for.</li>
  * </ul>
  *
@@ -79,8 +79,11 @@ public class TestFrameworkSkillReferences extends TestCase {
 	 */
 	private static final String QUALIFICATION = "not available to you";
 
-	/** Every {@code TL_}-prefixed name a description could be naming. */
-	private static final Pattern REFERENCE = Pattern.compile("TL_[A-Za-z]\\w*");
+	/**
+	 * Every name of the reserved prefixes a description could be naming: {@code tl-} of the shipped
+	 * skills, {@code TL_} of the shipped agents.
+	 */
+	private static final Pattern REFERENCE = Pattern.compile("\\btl-[a-z0-9]+(?:-[a-z0-9]+)*|\\bTL_[A-Za-z]\\w*");
 
 	/**
 	 * A description that names another skill either qualifies the reference or has no business naming
@@ -124,7 +127,7 @@ public class TestFrameworkSkillReferences extends TestCase {
 	}
 
 	/**
-	 * {@code TL_writingDataChanges} carries the tool its guidance is about.
+	 * {@code tl-change-data} carries the tool its guidance is about.
 	 *
 	 * <p>
 	 * The structural half of the rule above, pinned by name because it is the case that produced the
@@ -138,7 +141,7 @@ public class TestFrameworkSkillReferences extends TestCase {
 	 */
 	public void testTheScriptSkillCarriesTheToolItsGuidanceRuns() throws Exception {
 		assertTrue("Its workflow ends in running script-exec.changeData.",
-			skillTools(config(), "TL_writingDataChanges").contains("script-exec.changeData"));
+			skillTools(config(), "tl-change-data").contains("script-exec.changeData"));
 	}
 
 	/** The positive control: the file really was read and really does define the framework skills. */
@@ -146,7 +149,7 @@ public class TestFrameworkSkillReferences extends TestCase {
 		Map<String, String> skills = skillDescriptions(config());
 
 		assertTrue("Expected the shipped framework skills, found: " + skills.keySet(),
-			skills.containsKey("TL_agenticAuthoring") && skills.containsKey("TL_writingDataChanges"));
+			skills.containsKey("tl-agentic-authoring") && skills.containsKey("tl-change-data"));
 		for (Map.Entry<String, String> skill : skills.entrySet()) {
 			assertFalse("Every framework skill needs a description - it is the only thing the model"
 				+ " matches a request against: " + skill.getKey(), skill.getValue().isEmpty());

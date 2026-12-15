@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -48,6 +49,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.VisibleTree;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.scripting.ScriptRecorder;
 import com.top_logic.layout.react.protocol.DownloadEvent;
@@ -326,6 +328,9 @@ public class SSEUpdateQueue {
 
 	private final ScriptRecorder _recorder = new ScriptRecorder();
 
+	/** See {@link #addDisplayListener(Runnable)}. */
+	private final List<Runnable> _displayListeners = new CopyOnWriteArrayList<>();
+
 	/**
 	 * Retrieves or creates the {@link SSEUpdateQueue} for the given session.
 	 *
@@ -434,18 +439,9 @@ public class SSEUpdateQueue {
 		return collectParticipants(true);
 	}
 
-	private List<RoutingParticipant> collectParticipants(boolean titling) {
-		List<RoutingParticipant> result = new ArrayList<>();
-		ReactControl root = _rootControl;
-		if (root != null) {
-			collectParticipants(root, titling, result);
-		}
-		return result;
-	}
-
 	/**
-	 * Collects the participants of the given control and, where they let it, of the content it
-	 * displays.
+	 * Collects the participants of the {@link VisibleTree visible tree} and, where they let it, of
+	 * the content they display.
 	 *
 	 * <p>
 	 * The participants of a control - the control itself and those
@@ -460,22 +456,40 @@ public class SSEUpdateQueue {
 	 *        Whether to stop as well at a participant that keeps its content out of the title of the
 	 *        page.
 	 */
-	private static void collectParticipants(ReactControl control, boolean titling, List<RoutingParticipant> result) {
-		boolean descend = true;
-		if (control instanceof RoutingParticipant participant) {
-			result.add(participant);
-			descend = includesContent(participant, titling);
+	private List<RoutingParticipant> collectParticipants(boolean titling) {
+		List<RoutingParticipant> result = new ArrayList<>();
+		ReactControl root = _rootControl;
+		if (root != null) {
+			VisibleTree.walk(root, control -> {
+				boolean descend = true;
+				if (control instanceof RoutingParticipant participant) {
+					result.add(participant);
+					descend = includesContent(participant, titling);
+				}
+				for (RoutingParticipant participant : control.routeParticipants()) {
+					result.add(participant);
+					descend &= includesContent(participant, titling);
+				}
+				return descend && !control.isContentOutsidePage();
+			});
 		}
-		for (RoutingParticipant participant : control.routeParticipants()) {
-			result.add(participant);
-			descend &= includesContent(participant, titling);
-		}
-		if (!descend || control.isContentOutsidePage()) {
-			return;
-		}
-		for (ReactControl child : control.visibleChildren()) {
-			collectParticipants(child, titling, result);
-		}
+		return result;
+	}
+
+	/**
+	 * The value {@link ReactControl#anchorValue(String, Object) anchored} under the given key that
+	 * describes what this window displays, e.g. the help page of the view the user sees.
+	 *
+	 * @param key
+	 *        The key the value is anchored under.
+	 * @return The value, {@code null} if no displayed control anchors one under the key or the
+	 *         window displays no tree.
+	 *
+	 * @see VisibleTree#lookup(ReactControl, String)
+	 */
+	public Object displayedValue(String key) {
+		ReactControl root = _rootControl;
+		return root == null ? null : VisibleTree.lookup(root, key);
 	}
 
 	/**
@@ -1165,8 +1179,44 @@ public class SSEUpdateQueue {
 		DeliveryScope scope = DeliveryScope.current();
 		if (scope == null) {
 			flush();
-		} else {
-			scope.collect(this);
+		} else if (scope.collect(this) && !_displayListeners.isEmpty()) {
+			// The first update of this window within the interaction: the display of the window
+			// changes, and its listeners look at it once it has settled.
+			DeliveryScope.afterInteraction(this::notifyDisplayListeners);
+		}
+	}
+
+	/**
+	 * Registers a listener told whenever an interaction has changed what this window displays.
+	 *
+	 * <p>
+	 * The listener runs once the interaction has completed and before what it produced is delivered,
+	 * see {@link DeliveryScope#afterInteraction(Runnable)}: it sees the display as it has settled -
+	 * the tab selected, the frame pushed, the content replaced -, and what it changes in turn is
+	 * delivered with the interaction. An interaction changes the display of a window exactly where
+	 * it sends the window an update.
+	 * </p>
+	 *
+	 * @param listener
+	 *        The listener, see {@link #removeDisplayListener(Runnable)}.
+	 */
+	public void addDisplayListener(Runnable listener) {
+		_displayListeners.add(listener);
+	}
+
+	/**
+	 * Drops a listener registered by {@link #addDisplayListener(Runnable)}.
+	 *
+	 * @param listener
+	 *        The listener to drop.
+	 */
+	public void removeDisplayListener(Runnable listener) {
+		_displayListeners.remove(listener);
+	}
+
+	private void notifyDisplayListeners() {
+		for (Runnable listener : _displayListeners) {
+			listener.run();
 		}
 	}
 

@@ -170,7 +170,7 @@ public class TestCommitsOfOtherThreads extends BasicTestCase {
 		Tool append = appendTool("appendToSection", ", appended");
 		ApprovalCallback personEditsFirst = request -> {
 			elsewhere(() -> _section.tUpdate(_text, "edited in the browser"));
-			return new ApprovalResult.Approved();
+			return new ApprovalResult.Approved(null);
 		};
 
 		Run run = run(model(call("appendToSection"), answer("Done.")), personEditsFirst, append);

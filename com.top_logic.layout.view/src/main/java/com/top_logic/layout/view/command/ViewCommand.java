@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.view.element.WithBadge;
@@ -29,8 +30,6 @@ import com.top_logic.layout.react.control.button.KeyStroke;
 import com.top_logic.layout.react.control.button.KeyStrokeFormat;
 import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -42,6 +41,7 @@ import com.top_logic.util.error.TopLogicException;
  * {@code .view.xml} files and rendered according to their {@link Config#getPlacement() placement}.
  * </p>
  */
+@NoScriptImplementation
 public interface ViewCommand {
 
 	/**
@@ -146,8 +146,7 @@ public interface ViewCommand {
 		 * </p>
 		 */
 		@Name(LABEL_EXPR)
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getLabelExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getLabelExpr();
 
 		/**
 		 * The icon displayed for this command.
@@ -179,8 +178,7 @@ public interface ViewCommand {
 		 * </p>
 		 */
 		@Name(IMAGE_EXPR)
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getImageExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getImageExpr();
 
 		/**
 		 * The tooltip shown on hover for this command's button.
@@ -209,8 +207,7 @@ public interface ViewCommand {
 		 * </p>
 		 */
 		@Name(TOOLTIP_EXPR)
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getTooltipExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getTooltipExpr();
 
 		/**
 		 * Whether the effect of this command is in force, computed from its arguments.
@@ -228,8 +225,7 @@ public interface ViewCommand {
 		 * </p>
 		 */
 		@Name(ACTIVE_EXPR)
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getActiveExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getActiveExpr();
 
 		/**
 		 * Additional CSS classes to apply to the command's UI element.

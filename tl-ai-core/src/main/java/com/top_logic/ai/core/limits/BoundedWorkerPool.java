@@ -5,8 +5,10 @@
  */
 package com.top_logic.ai.core.limits;
 
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
@@ -58,6 +60,11 @@ import com.top_logic.ai.core.agent.AgentRuntimeService;
  * A caller that wants to tell somebody that their task waits submits it with
  * {@link #submit(Runnable, IntConsumer)} and learns the task's place in the queue as it changes.
  * </p>
+ *
+ * <p>
+ * The owner of the pool {@link #close(long, TimeUnit) closes} it when it stops: the workers end and
+ * a task arriving afterwards is refused with a {@link RejectedExecutionException}.
+ * </p>
  */
 public final class BoundedWorkerPool {
 
@@ -90,6 +97,15 @@ public final class BoundedWorkerPool {
 
 	/** The pool in place, built on first use so that the configuration is read once the services are up. */
 	private volatile Built _built;
+
+	/**
+	 * The pools of a former configuration that still run tasks they accepted. Guarded by this
+	 * object.
+	 */
+	private final List<ThreadPoolExecutor> _retired = new ArrayList<>();
+
+	/** Whether the pool was {@link #close(long, TimeUnit) closed}. Guarded by this object. */
+	private boolean _closed;
 
 	/**
 	 * The waiting tasks whose place is reported, see {@link #submit(Runnable, IntConsumer)}, in the
@@ -327,6 +343,79 @@ public final class BoundedWorkerPool {
 		}
 	}
 
+	/**
+	 * Whether this pool was {@link #close(long, TimeUnit) closed}.
+	 */
+	public synchronized boolean isClosed() {
+		return _closed;
+	}
+
+	/**
+	 * Ends this pool for good: no task is accepted any more, the tasks in progress and those
+	 * waiting get the given time to end, and what still runs afterwards is interrupted and gets
+	 * the given time once more.
+	 *
+	 * <p>
+	 * A waiting task that did not start is cancelled, so that nobody waits for its result forever.
+	 * </p>
+	 *
+	 * @param patience
+	 *        How long the accepted tasks may take to end before they are interrupted, and how long
+	 *        the interrupted ones may take.
+	 * @param unit
+	 *        The unit of the given time.
+	 * @return Whether all workers have ended when this method returns. Otherwise, a task that was
+	 *         interrupted is still running.
+	 */
+	public boolean close(long patience, TimeUnit unit) {
+		List<ThreadPoolExecutor> pools;
+		synchronized (this) {
+			_closed = true;
+			pools = new ArrayList<>(_retired);
+			_retired.clear();
+			if (_built != null) {
+				pools.add(_built._pool);
+				_built = null;
+			}
+		}
+		for (ThreadPoolExecutor pool : pools) {
+			pool.shutdown();
+		}
+		boolean ended = awaitAll(pools, patience, unit);
+		if (!ended) {
+			for (ThreadPoolExecutor pool : pools) {
+				for (Runnable waiting : pool.shutdownNow()) {
+					if (waiting instanceof Future<?> future) {
+						future.cancel(false);
+					}
+				}
+			}
+			ended = awaitAll(pools, patience, unit);
+		}
+		return ended;
+	}
+
+	/**
+	 * Waits until the given pools have ended.
+	 *
+	 * @return Whether all of them have ended in the given time. An interrupt of the waiting thread
+	 *         ends the waiting and is kept for the caller.
+	 */
+	private static boolean awaitAll(List<ThreadPoolExecutor> pools, long patience, TimeUnit unit) {
+		long deadline = System.nanoTime() + unit.toNanos(patience);
+		try {
+			for (ThreadPoolExecutor pool : pools) {
+				if (!pool.awaitTermination(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
+					return false;
+				}
+			}
+			return true;
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			return false;
+		}
+	}
+
 	private ThreadPoolExecutor pool() {
 		int ceiling = Math.max(NO_CEILING, _ceiling.getAsInt());
 		int queueLength = normalizedQueue(_queueLength.getAsInt());
@@ -335,12 +424,17 @@ public final class BoundedWorkerPool {
 			return existing._pool;
 		}
 		synchronized (this) {
+			if (_closed) {
+				throw new RejectedExecutionException(_subject + " are no longer accepted: the pool is closed.");
+			}
 			Built current = _built;
 			if (current == null || !current.matches(ceiling, queueLength)) {
 				_built = new Built(ceiling, queueLength, newPool(ceiling, queueLength));
 				if (current != null) {
 					// Lets the tasks it accepted end; then its threads go.
 					current._pool.shutdown();
+					_retired.removeIf(ThreadPoolExecutor::isTerminated);
+					_retired.add(current._pool);
 				}
 			}
 			return _built._pool;

@@ -81,9 +81,9 @@ public class KeySetPartition implements PartitionFunction, ConfiguredInstance<Ke
 				assert objects.size() == 1;
 				Object obj = CollectionUtil.getFirst(objects);
 				@SuppressWarnings({ "rawtypes", "unchecked" })
-				Map<Comparable<?>, Object> map = (Map) obj;
+				Map<Object, Object> map = (Map) obj;
 				List<Partition> result = new ArrayList<>();
-				for (Comparable<?> comp : map.keySet()) {
+				for (Object comp : map.keySet()) {
 					result.add(new Partition(aParent, comp, Collections.singletonList(map.get(comp))));
 				}
 				return result;

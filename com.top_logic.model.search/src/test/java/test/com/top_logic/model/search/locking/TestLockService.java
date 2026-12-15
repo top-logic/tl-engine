@@ -8,6 +8,7 @@ package test.com.top_logic.model.search.locking;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -26,7 +27,10 @@ import com.top_logic.base.locking.Lock;
 import com.top_logic.base.locking.LockService;
 import com.top_logic.base.locking.service.ConfiguredLockService;
 import com.top_logic.base.locking.strategy.LockStrategy;
+import com.top_logic.base.locking.token.ConfiguredTokenService;
+import com.top_logic.base.locking.token.EphemeralTokenService;
 import com.top_logic.base.locking.token.I18NConstants;
+import com.top_logic.base.locking.token.LockInfo;
 import com.top_logic.base.locking.token.Token;
 import com.top_logic.base.locking.token.Token.Kind;
 import com.top_logic.base.locking.token.TokenService;
@@ -43,9 +47,12 @@ import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -216,6 +223,137 @@ public class TestLockService extends BasicTestCase {
 		lock8.unlock();
 	}
 
+	public void testConflictingLockOfOther() throws ConfigurationException {
+		for (TokenService service : tokenServices()) {
+			TLObject obj = createA();
+			Person root = PersonManager.getManager().getRoot();
+
+			List<Token> held = tokens(OPERATION_EDIT_VALUES, obj);
+			Person before = TLContext.getContext().getPerson();
+			TLContext.getContext().setPerson(root);
+			try {
+				service.acquire(expireDate(), held);
+			} finally {
+				TLContext.getContext().setPerson(before);
+			}
+			try {
+				List<Token> requested = tokens(OPERATION_EDIT_VALUES, obj);
+				LockInfo conflict = service.getConflictingLock(requested);
+				assertNotNull(service.toString(), conflict);
+				assertEquals(root, conflict.getOwner());
+				assertEquals(1, conflict.getTokens().size());
+				assertEquals(obj, conflict.getTokens().get(0).getObject());
+				assertNotNull(conflict.getTimeout());
+
+				try {
+					service.acquire(expireDate(), requested);
+					fail("Expected failure.");
+				} catch (TopLogicException ex) {
+					assertEquals(ex.getErrorKey(), service.createLockConflictError(conflict).getErrorKey());
+				}
+			} finally {
+				service.release(held);
+			}
+
+			assertNull(service.getConflictingLock(tokens(OPERATION_EDIT_VALUES, obj)));
+		}
+	}
+
+	public void testNoConflictWhenUnlocked() throws ConfigurationException {
+		for (TokenService service : tokenServices()) {
+			TLObject obj = createA();
+			assertNull(service.toString(), service.getConflictingLock(tokens(OPERATION_EDIT_VALUES, obj)));
+		}
+	}
+
+	public void testOwnLockIsNoConflict() throws ConfigurationException {
+		for (TokenService service : tokenServices()) {
+			TLObject obj = createA();
+			List<Token> held = tokens(OPERATION_EDIT_VALUES, obj);
+			service.acquire(expireDate(), held);
+			try {
+				assertNull(service.toString(), service.getConflictingLock(held));
+				assertNotNull(service.toString(), service.getConflictingLock(tokens(OPERATION_EDIT_VALUES, obj)));
+			} finally {
+				service.release(held);
+			}
+		}
+	}
+
+	public void testQueryDoesNotLock() throws ConfigurationException {
+		for (TokenService service : tokenServices()) {
+			TLObject obj = createA();
+			int locksBefore = service.getAllLocks().size();
+
+			List<Token> requested = tokens(OPERATION_EDIT_VALUES, obj);
+			assertNull(service.toString(), service.getConflictingLock(requested));
+			assertEquals(service.toString(), locksBefore, service.getAllLocks().size());
+
+			// Acquiring the checked tokens is still possible.
+			service.acquire(expireDate(), requested);
+			service.release(requested);
+		}
+	}
+
+	public void testSharedTokensDoNotConflict() throws ConfigurationException {
+		for (TokenService service : tokenServices()) {
+			TLObject root = createS();
+			TLObject n1 = createS(root);
+			TLObject n2 = createS(root);
+			TLObject n21 = createS(n2);
+
+			// Holds a shared structure token on n2 and root.
+			List<Token> held = tokens(OPERATION_EDIT_VALUES, n21);
+			service.acquire(expireDate(), held);
+			try {
+				// Shared structure token on root as well, exclusive values token on another object.
+				assertNull(service.toString(), service.getConflictingLock(tokens(OPERATION_EDIT_VALUES, n1)));
+
+				// Exclusive structure token on n2 against the shared one held.
+				LockInfo conflict = service.getConflictingLock(tokens(OPERATION_EDIT_STRUCTURE, n2));
+				assertNotNull(service.toString(), conflict);
+				assertEquals(n2, conflict.getTokens().get(0).getObject());
+			} finally {
+				service.release(held);
+			}
+		}
+	}
+
+	public void testExpiredLockIsNoConflict() throws ConfigurationException, InterruptedException {
+		for (TokenService service : tokenServices()) {
+			TLObject obj = createA();
+			List<Token> held = tokens(OPERATION_EDIT_VALUES, obj);
+			service.acquire(new Date(System.currentTimeMillis() + 50), held);
+			try {
+				Thread.sleep(100);
+				assertNull(service.toString(), service.getConflictingLock(tokens(OPERATION_EDIT_VALUES, obj)));
+			} finally {
+				service.release(held);
+			}
+		}
+	}
+
+	private List<Token> tokens(String operation, TLObject obj) {
+		return _lockService.createLock(operation, obj).getTokens();
+	}
+
+	private static Date expireDate() {
+		return new Date(System.currentTimeMillis() + 10 * DateUtil.SECOND_MILLIS);
+	}
+
+	/**
+	 * The configured {@link TokenService} (persistent) and an in-memory one.
+	 */
+	private static List<TokenService> tokenServices() {
+		@SuppressWarnings("unchecked")
+		ConfiguredTokenService.Config<EphemeralTokenService> config =
+			TypedConfiguration.newConfigItem(ConfiguredTokenService.Config.class);
+		config.setImplementationClass(EphemeralTokenService.class);
+		TokenService ephemeral =
+			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
+		return List.of(TokenService.getInstance(), ephemeral);
+	}
+
 	private TLObject createS(TLObject parent) throws ConfigurationException {
 		TLObject result = createS();
 		Collection<?> oldChildren = (Collection<?>) parent.tValueByName(StructuredElement.CHILDREN_ATTR);
@@ -296,7 +434,7 @@ public class TestLockService extends BasicTestCase {
 				suite.setName(suiteName);
 				return ServiceTestSetup.createSetup(
 					setupModel(suite),
-					ModelService.Module.INSTANCE, TokenService.Module.INSTANCE);
+					ModelService.Module.INSTANCE, TokenService.Module.INSTANCE, PersonManager.Module.INSTANCE);
 			}
 		});
 	}

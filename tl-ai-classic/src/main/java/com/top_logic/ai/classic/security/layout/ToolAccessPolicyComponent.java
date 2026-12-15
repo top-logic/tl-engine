@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.ConfigurationException;
@@ -73,6 +72,7 @@ import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.AllToolNames;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
+import com.top_logic.ai.core.security.ToolGroupResources;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BackgroundChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BaselineChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.CellState;
@@ -801,7 +801,7 @@ public class ToolAccessPolicyComponent extends FormComponent {
 	/** How a name is labelled in its column header. */
 	private String columnLabel(String name) {
 		if (_dimension == MatrixDimension.CAPABILITIES) {
-			ResKey label = ToolGroups.labelKey(name);
+			ResKey label = ToolGroupResources.labelKey(name);
 			return label == null ? name : resources().getString(label);
 		}
 		return name;

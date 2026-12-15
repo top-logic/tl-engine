@@ -26,6 +26,7 @@ import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.CObj;
 
 import com.top_logic.dob.attr.MOAttributeImpl;
 import com.top_logic.dob.attr.MOPrimitive;
+import com.top_logic.dob.meta.IdentifiedObject;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.AttributeLoader;
@@ -73,9 +74,9 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		{
 			Transaction tx = begin();
 			b1 = BObj.newBObj(kb(), "b1");
-			b1.setValue("flexValue", "a1");
+			b1.tSetData("flexValue", "a1");
 			c1 = CObj.newCObj(kb(), "c1");
-			c1.setValue("flexValue", "a2");
+			c1.tSetData("flexValue", "a2");
 			commit(tx);
 		}
 
@@ -83,7 +84,7 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		assertSame(flexDataManager, c1.tHandle().getFlexDataManager());
 
 		TestingAttributeLoader callback = new TestingAttributeLoader();
-		flexDataManager.loadAll(callback, Wrapper.KEY_MAPPING, list(b1, c1), kb());
+		flexDataManager.loadAll(callback, IdentifiedObject.KEY_MAPPING, list(b1, c1), kb());
 
 		assertTrue(callback.loaded.containsKey(b1));
 		assertTrue(callback.loaded.containsKey(c1));
@@ -103,16 +104,16 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		{
 			Transaction tx = begin();
 			b1 = BObj.newBObj(kb(), "b1");
-			b1.setValue("flexValue", "a1");
+			b1.tSetData("flexValue", "a1");
 			b2 = BObj.newBObj(kb(), "b2");
-			b2.setValue("flexValue", "a2");
+			b2.tSetData("flexValue", "a2");
 			commit(tx);
 		}
 
 		FlexDataManager flexDataManager = b1.tHandle().getFlexDataManager();
 		assertSame(flexDataManager, b2.tHandle().getFlexDataManager());
 		TestingAttributeLoader callback = new TestingAttributeLoader();
-		flexDataManager.loadAll(callback, Wrapper.KEY_MAPPING, list(b1, b2), kb());
+		flexDataManager.loadAll(callback, IdentifiedObject.KEY_MAPPING, list(b1, b2), kb());
 		assertTrue(callback.loaded.containsKey(b2));
 		FlexData loadedValues = callback.loaded.get(b2);
 		assertNotNull("Ticket #7976: last element in list was loaded empty.", loadedValues);
@@ -127,7 +128,7 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		tx.commit();
 		TestingAttributeLoader callback = new TestingAttributeLoader();
 		b1.tHandle().getFlexDataManager()
-			.loadAll(callback, Wrapper.KEY_MAPPING, Collections.<BObj> emptyList(), kb());
+			.loadAll(callback, IdentifiedObject.KEY_MAPPING, Collections.<BObj> emptyList(), kb());
 		assertEquals(Collections.emptySet(), callback.loaded.keySet());
 	}
 
@@ -143,14 +144,14 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 			b1 = BObj.newBObj(kb(), "referenceObject");
 			for (int i = 0; i < numberObjects; i++) {
 				BObj b = BObj.newBObj(kb(), "b1");
-				b.setValue("flexValue", String.valueOf(i));
+				b.tSetData("flexValue", String.valueOf(i));
 				bs.add(b);
 			}
 			commit(tx);
 		}
 
 		TestingAttributeLoader callback = new TestingAttributeLoader();
-		b1.tHandle().getFlexDataManager().loadAll(callback, Wrapper.KEY_MAPPING, bs, kb());
+		b1.tHandle().getFlexDataManager().loadAll(callback, IdentifiedObject.KEY_MAPPING, bs, kb());
 		assertEquals(toSet(bs), callback.loaded.keySet());
 	}
 
@@ -275,13 +276,13 @@ public class TestFlexWrapperCluster extends AbstractDBKnowledgeBaseClusterTest {
 		
 		{
 			Transaction tx = begin();
-			b1.setValue(attributeName, value);
+			b1.tSetData(attributeName, value);
 			commit(tx, (supplementary ? "Surrogate" : (bmp ? "Base multilingual plant" : (latin ? "Latin" : "ASCII"))) + " character storage test", expectFailure);
 		}
 		
 		if (! expectFailure) {
 			refetchNode2();
-			assertEquals(value, b1Node2.getValue(attributeName));
+			assertEquals(value, b1Node2.tGetData(attributeName));
 		}
 	}
 	

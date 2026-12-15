@@ -583,6 +583,15 @@ describe('the host\'s context prefix', () => {
  * wait on the server.
  */
 describe('sending', () => {
+  /** The policy a chat control publishes for images and PDF. */
+  const IMAGES_AND_PDF = {
+    accept: 'image/png,image/jpeg,application/pdf',
+    types: ['image/png', 'image/jpeg', 'application/pdf'],
+    maxFiles: 5,
+    maxFileSize: 10 * 1024 * 1024,
+    maxMessageSize: 50 * 1024 * 1024,
+  }
+
   /** A labelled stand-in for a picked file. */
   function file(name: string, type: string, size = 4): File {
     return new File([new Uint8Array(size)], name, { type })
@@ -726,6 +735,8 @@ describe('sending', () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
 
+    store.takeSubjectFeatures({ attachments: IMAGES_AND_PDF })
+
     const refused = await store.actions.attach([
       file('eins.png', 'image/png'),
       file('zwei.png', 'image/png'),
@@ -733,7 +744,9 @@ describe('sending', () => {
     ])
 
     expect(uploads.map((files) => files.map((f) => f.name))).toEqual([['eins.png', 'zwei.png']])
-    expect(refused).toBe(`notiz.txt: ${bundle('de').onlyImagesAndPdf} · zwei.png: zu viele`)
+    expect(refused).toBe(
+      `notiz.txt: ${bundle('de').typeNotAllowed('image/png, image/jpeg, application/pdf')} · zwei.png: zu viele`,
+    )
 
     await settle()
     release()
@@ -770,6 +783,39 @@ describe('sending', () => {
     expect(store.getState().draftAttachments).toEqual([])
 
     await settle()
+    release()
+  })
+
+  it('checks the files of a new chat against the policy of the subject features, counting what is attached', async () => {
+    answerUploads(async () => ({ success: true, [FIELD_REASON]: [] }))
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
+    store.takeSubjectFeatures({
+      attachments: { ...IMAGES_AND_PDF, maxFiles: 3, maxFileSize: 100, maxMessageSize: 150 },
+    })
+    store.takeAttachments({ '': [{ id: 'f1', fileName: 'a.pdf', mimeType: 'application/pdf', size: 90 }] })
+
+    const refused = await store.actions.attach([
+      file('gross.png', 'image/png', 101),
+      file('passt.png', 'image/png', 50),
+      file('zuviel.png', 'image/png', 20),
+    ])
+
+    const labels = bundle('de')
+    expect(uploads.map((files) => files.map((f) => f.name))).toEqual([['passt.png']])
+    expect(refused).toBe(
+      `gross.png: ${labels.largerThan('100 B')} · zuviel.png: ${labels.messageLargerThan('150 B')}`,
+    )
+    release()
+  })
+
+  it('leaves the decision to the server while no policy is known', async () => {
+    answerUploads(async () => ({ success: true, [FIELD_REASON]: [] }))
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
+
+    expect(await store.actions.attach([file('notiz.txt', 'text/plain')])).toBe('')
+    expect(uploads.map((files) => files.map((f) => f.name))).toEqual([['notiz.txt']])
     release()
   })
 
@@ -875,6 +921,31 @@ describe('the stream', () => {
       askedBy: { subagentId: 'sa-2', agent: 'researcher' },
     })
     expect(messages.find((m) => m.id === 'interaction-y-1')).not.toHaveProperty('askedBy.subagentId')
+
+    await settle()
+    release()
+  })
+
+  /** A sign-in card is a card of its own kind: it names the service, the agent and the hint. */
+  it('keeps what a sign-in card shows', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    streams[0].emit('user_interaction', {
+      requestId: 'interaction-s-1',
+      question: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
+      header: 'Anmeldung',
+      type: 'sign_in',
+      signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche' },
+    })
+
+    expect(store.getState().messages.find((m) => m.id === 'interaction-s-1')).toMatchObject({
+      type: 'interaction_request',
+      interactionType: 'sign_in',
+      signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche' },
+    })
 
     await settle()
     release()
@@ -1190,6 +1261,53 @@ describe('the stream', () => {
     release()
   })
 
+  /*
+   * The same chat is open in two windows and the other one sends: this window learns of the message
+   * only from the run's start, and shows the answer as a turn of its own rather than as more of the
+   * turn before.
+   */
+  it('opens the turn of a run another window sent for with its message', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    const stream = streams[0]
+
+    stream.emit('run_started', { runId: 'r1', userText: 'Frage aus dem anderen Fenster' })
+    stream.emit('turn_started', {})
+    stream.emit('text_delta', { text: 'Antwort' })
+    stream.emit('message_complete', { contentText: 'Antwort' })
+
+    const messages = store.getState().messages
+    expect(messages.map((m) => m.type)).toEqual(['user', 'run_meta', 'assistant_text'])
+    expect(messages[0]).toMatchObject({ text: 'Frage aus dem anderen Fenster' })
+
+    await settle()
+    release()
+  })
+
+  it('shows the message of a run this window sent once', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    const stream = streams[0]
+
+    expect(await store.actions.send('Hallo')).toBe(true)
+    stream.emit('run_started', { runId: 'r1', userText: 'Hallo' })
+    stream.emit('turn_started', {})
+    stream.emit('message_complete', { contentText: 'Guten Tag' })
+
+    expect(store.getState().messages.filter((m) => m.type === 'user')).toHaveLength(1)
+
+    // The next run is another window's again.
+    stream.emit('run_started', { runId: 'r2', userText: 'Noch eine Frage' })
+    expect(store.getState().messages.filter((m) => m.type === 'user')).toHaveLength(2)
+
+    await settle()
+    release()
+  })
+
   /**
    * `lastAssistantId` outliving the run.
    *
@@ -1213,6 +1331,39 @@ describe('the stream', () => {
     expect(answer).toMatchObject({ text: 'Die Hauptstadt von Portugal ist Lissabon.' })
 
     await settle()
+    release()
+  })
+
+  /**
+   * The figures the end of a run reports land on the line of that run: its tokens whether or not it
+   * was priced, its cost only when it was.
+   */
+  it.each([
+    ['without a price', {}, undefined],
+    ['with a price', { totalCost: 0.0123, currency: 'USD' }, { cost: 0.0123, currency: 'USD' }],
+  ])('puts the tokens of a run %s on its line', async (_case, price, expectedCost) => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await vi.waitFor(() => {
+      expect(streams.length).toBe(1)
+      expect(store.getState().connection).toBe('live')
+    })
+    const stream = streams[0]
+    const usage = { inputTokens: 109, outputTokens: 9, thinkingTokens: 3, cacheReadTokens: 200, cacheWriteTokens: 65 }
+
+    stream.emit('run_started', { runId: 'r1' })
+    stream.emit('turn_started', {})
+    stream.emit('text_delta', { text: 'Erledigt.' })
+    stream.emit('run_completed', { reason: 'COMPLETE', totalUsage: usage, ...price })
+    stream.emit('message_complete', { contentText: 'Erledigt.' })
+
+    await vi.waitFor(() => expect(store.getState().busy).toBe(false))
+    const meta = store.getState().messages.find((m) => m.type === 'run_meta')
+    expect(meta && meta.type === 'run_meta' ? meta.usage : 'missing').toEqual(usage)
+    expect(meta && meta.type === 'run_meta' ? (meta.currency ? { cost: meta.cost, currency: meta.currency } : undefined) : 'missing')
+      .toEqual(expectedCost)
+
     release()
   })
 
@@ -1639,6 +1790,36 @@ describe('recovering a run on boot', () => {
     release()
   })
 
+  it('puts an open sign-in back in front of the user', async () => {
+    waiting = [
+      {
+        requestId: 'interaction-s-2',
+        type: 'sign_in',
+        header: 'Anmeldung',
+        prompt: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
+        signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: '', agent: 'Recherche' },
+        sessionId: 's1',
+        remainingMs: 40_000,
+      },
+    ]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await store.actions.selectSession('s1')
+
+    const cards = store.getState().messages.filter((m) => m.type === 'interaction_request')
+    expect(cards).toHaveLength(1)
+    expect(cards[0]).toMatchObject({
+      requestId: 'interaction-s-2',
+      interactionType: 'sign_in',
+      signIn: { server: 'gitea', label: 'Gitea', agent: 'Recherche' },
+    })
+
+    release()
+  })
+
   it('puts the open approval back in front of the user', async () => {
     waiting = [
       {
@@ -1805,9 +1986,9 @@ describe('recovering a run on boot', () => {
       header: 'Rechnungen',
       interactionType: 'choice',
       multiSelect: true,
-      answered: false,
       options: [{ label: 'RE-1' }, { label: 'RE-2', description: 'Vom Montag' }],
     })
+    expect(cards[0].type === 'interaction_request' ? cards[0].end : 'missing').toBeUndefined()
 
     release()
   })
@@ -1969,6 +2150,33 @@ describe('recovering a run on boot', () => {
     release()
   })
 
+  /** A recovered card says what the call changes, as the live one does. */
+  it('recovers an approval with the summary of its call', async () => {
+    waiting = [
+      {
+        requestId: 'r9',
+        type: 'approval',
+        header: 'deleteObject',
+        toolMode: 'DATA_WRITE',
+        summary: 'Löscht den Beleg "RE-42".',
+        sessionId: 's1',
+        remainingMs: 40_000,
+      },
+    ]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await store.actions.selectSession('s1')
+
+    expect(store.getState().messages.find((m) => m.id === 'r9')).toMatchObject({
+      summary: 'Löscht den Beleg "RE-42".',
+    })
+
+    release()
+  })
+
   /**
    * Another window of this account answered the card this one is showing (#393).
    *
@@ -1996,13 +2204,73 @@ describe('recovering a run on boot', () => {
       .messages.find((m) => m.type === 'approval_request' && m.approvalRequestId === 'r7')
     expect(shown).toBeDefined()
 
-    streams[0].emit('interaction_resolved', { requestId: 'r7', outcome: 'REJECTED:Zu teuer.' })
+    streams[0].emit('interaction_resolved', { requestId: 'r7', outcome: 'REJECTED' })
     await settle()
 
     const card = store
       .getState()
       .messages.find((m) => m.type === 'approval_request' && m.approvalRequestId === 'r7')
     expect(card && card.type === 'approval_request' ? card.outcome : 'missing').toBe('REJECTED')
+
+    release()
+  })
+
+  /**
+   * The run's own window hears the end twice: from the store (`interaction_resolved`) and from the
+   * run (`approval_resolved`). The first report closes the card, the second changes nothing.
+   */
+  it('keeps the first end of an approval reported twice', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    streams[0].emit('approval_required', { approvalRequestId: 'r9', toolName: 'writeInvoice', argsJson: '{}' })
+    await settle()
+
+    streams[0].emit('interaction_resolved', { requestId: 'r9', outcome: 'CANCELLED' })
+    await settle()
+    const closed = store.getState().messages
+    streams[0].emit('approval_resolved', { approvalRequestId: 'r9', outcome: 'TIMED_OUT' })
+    await settle()
+
+    const card = store
+      .getState()
+      .messages.find((m) => m.type === 'approval_request' && m.approvalRequestId === 'r9')
+    expect(card && card.type === 'approval_request' ? card.outcome : 'missing').toBe('CANCELLED')
+    expect(store.getState().messages).toBe(closed)
+
+    release()
+  })
+
+  /**
+   * A question's card closes on every end the store reports and keeps how it ended; an end the
+   * client does not know counts as answered. The end of a question is no approval.
+   */
+  it('closes a question on its answer, its timeout and its stop', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    for (const [requestId, outcome] of [
+      ['q-answered', 'RESOLVED'],
+      ['q-late', 'TIMED_OUT'],
+      ['q-stopped', 'CANCELLED'],
+      ['q-unknown', 'SOMETHING_NEW'],
+    ]) {
+      streams[0].emit('user_interaction', { requestId, question: 'Welche Region?', type: 'text' })
+      await settle()
+      streams[0].emit('interaction_resolved', { requestId, outcome })
+    }
+    await settle()
+
+    const questions = store.getState().messages.filter((m) => m.type === 'interaction_request')
+    expect(questions.map((m) => (m.type === 'interaction_request' ? m.end : 'missing'))).toEqual([
+      'RESOLVED',
+      'TIMED_OUT',
+      'CANCELLED',
+      'RESOLVED',
+    ])
+    expect(store.getState().messages.some((m) => m.type === 'approval_request')).toBe(false)
 
     release()
   })
@@ -2886,6 +3154,169 @@ describe('a window opened while the run is in flight', () => {
 
     release()
   })
+
+  /**
+   * A card of a run that is gone takes no answer: the open of the chat closes it, whatever the
+   * transcript still says about it.
+   */
+  it('closes the card of a run that is gone', async () => {
+    turnsJson = IN_FLIGHT
+    runState = { processing: false, tasksJson: '' }
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await store.actions.selectSession('s1')
+
+    const approval = store.getState().messages.find((m) => m.type === 'approval_request')
+    expect(approval).toMatchObject({ approvalRequestId: 'r1', outcome: 'INTERRUPTED' })
+
+    release()
+  })
+
+  /**
+   * The state the open answers with is read before the transcript. A run that started in between
+   * and asked has its card in the transcript but not in that state, and the card must stay open.
+   */
+  it('keeps a card the run asked after the state was read', async () => {
+    turnsJson = IN_FLIGHT
+    runState = { processing: false, tasksJson: '' }
+    inFlight = { streamedChars: 0 }
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await store.actions.selectSession('s1')
+
+    const approval = store.getState().messages.find((m) => m.type === 'approval_request')
+    expect(approval).toMatchObject({ approvalRequestId: 'r1', outcome: 'pending' })
+
+    release()
+  })
+
+  /** A card the run state no longer lists is closed when the state arrives on the stream. */
+  it('closes a card the run state on the stream no longer lists', async () => {
+    turnsJson = IN_FLIGHT
+    waiting = [{ requestId: 'r1', type: 'approval', header: 'editText', sessionId: 's1', remainingMs: 40_000 }]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+    expect(store.getState().messages.find((m) => m.type === 'approval_request')).toMatchObject({ outcome: 'pending' })
+
+    // The stream was lost while the run ended; the state the attach brings lists nothing.
+    runState = { processing: false, tasksJson: '' }
+    waiting = []
+    await store.actions.refreshSubagents()
+
+    expect(store.getState().messages.find((m) => m.type === 'approval_request')).toMatchObject({
+      outcome: 'INTERRUPTED',
+    })
+
+    release()
+  })
+
+  /**
+   * The window closed a card - its run seemed to end - but the run state on the stream, built after
+   * every frame before it, lists it as waiting: the card is open again, and a question too.
+   */
+  it('opens a closed card again when the run state on the stream lists it as waiting', async () => {
+    turnsJson = IN_FLIGHT
+    waiting = [{ requestId: 'r1', type: 'approval', header: 'editText', sessionId: 's1', remainingMs: 40_000 }]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+    streams[0].emit('user_interaction', { requestId: 'q1', question: 'Welche?', type: 'text', remainingMs: 40_000 })
+    streams[0].emit('run_completed', { reason: 'ERROR' })
+    expect(store.getState().messages.find((m) => m.id === 'r1')).toMatchObject({ outcome: 'INTERRUPTED' })
+
+    waiting = [
+      { requestId: 'r1', type: 'approval', header: 'editText', sessionId: 's1', remainingMs: 30_000 },
+      { requestId: 'q1', type: 'question', header: '', prompt: 'Welche?', sessionId: 's1', remainingMs: 30_000, options: [] },
+    ]
+    await store.actions.refreshSubagents()
+
+    const messages = store.getState().messages
+    expect(messages.find((m) => m.id === 'r1')).toMatchObject({ outcome: 'pending' })
+    expect(messages.find((m) => m.id === 'q1')).toMatchObject({ end: undefined })
+
+    release()
+  })
+
+  /** A card the user answered stays answered, whatever an older run state still lists. */
+  it('keeps an answered card answered when the run state still lists it', async () => {
+    turnsJson = IN_FLIGHT
+    waiting = [{ requestId: 'r1', type: 'approval', header: 'editText', sessionId: 's1', remainingMs: 40_000 }]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+
+    streams[0].emit('approval_resolved', { approvalRequestId: 'r1', outcome: 'REJECTED' })
+    await store.actions.refreshSubagents()
+
+    expect(store.getState().messages.find((m) => m.id === 'r1')).toMatchObject({ outcome: 'REJECTED' })
+
+    release()
+  })
+
+  /**
+   * The state the open of a chat answers with is read before the transcript: a card the transcript
+   * shows as closed stays closed, even where that older state still listed it as waiting.
+   */
+  it('does not open a card again from the state the open answered with', async () => {
+    turnsJson = IN_FLIGHT.replace('"decision":""', '"decision":"INTERRUPTED"')
+    runState = { processing: false, tasksJson: '' }
+    waiting = [{ requestId: 'r1', type: 'approval', header: 'editText', sessionId: 's1', remainingMs: 40_000 }]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await store.actions.selectSession('s1')
+
+    expect(store.getState().messages.find((m) => m.id === 'r1')).toMatchObject({ outcome: 'INTERRUPTED' })
+
+    release()
+  })
+})
+
+/**
+ * A run that ends leaves no card open that waits for it (the cards of its subagents, which may still
+ * work, stay).
+ */
+describe('the end of a run', () => {
+  it('closes the cards of the run and keeps those of a subagent', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    const stream = streams[0]
+    stream.emit('subagent_started', { subagentId: 'sa-2', targetAgentName: 'researcher' })
+    stream.emit('approval_required', { approvalRequestId: 'ap-lead', toolName: 'editText', argsJson: '{}' })
+    stream.emit('user_interaction', { requestId: 'q-lead', question: 'Welche?', type: 'text' })
+    stream.emit('delegation_event', {
+      subagentId: 'sa-2',
+      eventType: 'approval_required',
+      eventData: JSON.stringify({ approvalRequestId: 'ap-sub', toolName: 'createObject', argsJson: '{}' }),
+    })
+
+    stream.emit('run_completed', { reason: 'ERROR' })
+
+    const messages = store.getState().messages
+    expect(messages.find((m) => m.id === 'ap-lead')).toMatchObject({ outcome: 'INTERRUPTED' })
+    expect(messages.find((m) => m.id === 'q-lead')).toMatchObject({ end: 'INTERRUPTED' })
+    expect(messages.find((m) => m.id === 'ap-sub')).toMatchObject({ outcome: 'pending' })
+
+    await settle()
+    release()
+  })
 })
 
 /**
@@ -3366,7 +3797,7 @@ describe('the features of a new conversation', () => {
     modelPicker: false,
     effortPicker: false,
     mcpPicker: false,
-    attachments: true,
+    attachments: { accept: 'text/csv', types: ['text/csv'], maxFiles: 2, maxFileSize: 1024, maxMessageSize: 2048 },
     approvals: false,
   }
 

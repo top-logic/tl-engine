@@ -10,6 +10,7 @@ import java.util.Map;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.layout.form.FormContainer;
@@ -40,7 +41,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * @author <a href="mailto:kha@top-logic.com">kha</a>
  */
-public class EditRoleComponent extends EditComponent {
+public abstract class EditRoleComponent extends EditComponent {
 
     /** Name of the field for the name of the role. */
     public static final String FIELD_NAME = BoundedRole.NAME_ATTRIBUTE;
@@ -90,17 +91,24 @@ public class EditRoleComponent extends EditComponent {
 				FormBinding.addSizeConstraint(field, roleType, BoundedRole.NAME_ATTRIBUTE);
 			}
 
-			{
-				StringField field =
-					fieldHelper.createStringField(FIELD_DESC, role.getValue(BoundedRole.ATTRIBUTE_DESCRIPTION), null,
-						context, false, false);
-				FormBinding.addSizeConstraint(field, roleType, BoundedRole.ATTRIBUTE_DESCRIPTION);
-			}
+			context.addMember(createDescriptionField(FIELD_DESC, role.getDescriptionKey()));
 
             fieldHelper.createBooleanField(FIELD_SYSTEM, role.isSystem(), null, context, !BoundHelper.getInstance().isAllowChangeDeleteProtection(), false);
         }
         return context;
     }
+
+	/**
+	 * Creates the field editing the {@link BoundedRole#getDescriptionKey() description} of the
+	 * role in all languages of the application.
+	 *
+	 * @param name
+	 *        The name of the field, {@link #FIELD_DESC}.
+	 * @param description
+	 *        The description of the edited role, <code>null</code> for a role without one.
+	 * @return The field whose value is the description as {@link ResKey}.
+	 */
+	protected abstract FormField createDescriptionField(String name, ResKey description);
 
     @Override
 	protected boolean supportsInternalModel(Object anObject) {
@@ -128,7 +136,7 @@ public class EditRoleComponent extends EditComponent {
             }
             field = FormFieldHelper.getField(formContext.getMember(FIELD_DESC));
             if (field.isChanged()) {
-                role.setValue(BoundedRole.ATTRIBUTE_DESCRIPTION, field.getValue());
+				role.setDescription((ResKey) field.getValue());
             }
             field = FormFieldHelper.getField(formContext.getMember(FIELD_SYSTEM));
             if (field.isChanged()) {

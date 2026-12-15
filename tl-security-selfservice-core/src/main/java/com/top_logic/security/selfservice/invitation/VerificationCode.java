@@ -49,12 +49,31 @@ public class VerificationCode {
 	 * Creates a new random {@link VerificationCode}.
 	 */
 	public VerificationCode() {
-		_code = newCode();
+		this(newCode());
+	}
+
+	private VerificationCode(String code) {
+		_code = code;
 		_createdAt = System.currentTimeMillis();
 	}
 
 	/**
-	 * The digits of the code, to be sent to the person.
+	 * A {@link VerificationCode} that no entry matches.
+	 *
+	 * <p>
+	 * It stands in for a code that was not sent, e.g. because the account a password reset was
+	 * requested for does not exist. It is {@link #check(String) checked} like a sent code - it
+	 * expires, and it is refused altogether after {@link #MAX_MISMATCHES} entries - so that nobody
+	 * learns from the answers whether a code was sent.
+	 * </p>
+	 */
+	public static VerificationCode unmatchable() {
+		return new VerificationCode(null);
+	}
+
+	/**
+	 * The digits of the code, to be sent to the person; <code>null</code> for an
+	 * {@link #unmatchable()} code.
 	 */
 	public String getCode() {
 		return _code;
@@ -77,7 +96,8 @@ public class VerificationCode {
 			throw new TopLogicException(I18NConstants.ERROR_VERIFICATION_CODE_EXPIRED);
 		}
 		String code = entered == null ? "" : entered.trim();
-		if (!MessageDigest.isEqual(_code.getBytes(StandardCharsets.UTF_8), code.getBytes(StandardCharsets.UTF_8))) {
+		if (_code == null
+			|| !MessageDigest.isEqual(_code.getBytes(StandardCharsets.UTF_8), code.getBytes(StandardCharsets.UTF_8))) {
 			_mismatches++;
 			if (_mismatches >= MAX_MISMATCHES) {
 				throw new TopLogicException(I18NConstants.ERROR_VERIFICATION_CODE_TOO_MANY_MISMATCHES);

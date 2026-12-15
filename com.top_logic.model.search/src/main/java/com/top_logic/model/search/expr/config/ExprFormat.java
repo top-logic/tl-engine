@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr.config;
 
 import java.io.StringReader;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.AbstractConfigurationValueProvider;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationValueProvider;
@@ -78,7 +79,8 @@ public class ExprFormat extends AbstractConfigurationValueProvider<Expr> {
 			ParseException ex)
 			throws ConfigurationException {
 		throw new ConfigurationException(
-			withLocation(ex.currentToken.next, I18NConstants.ERROR_EXPRESSION_SYNTAX__DETAILS.fill(ex.getMessage())),
+			withLocation(ex.currentToken.next, I18NConstants.ERROR_EXPRESSION_SYNTAX__DETAILS
+				.fill(ExceptionUtil.reasonKey(ex))),
 			propertyName, propertyValue, ex);
 	}
 
@@ -102,7 +104,7 @@ public class ExprFormat extends AbstractConfigurationValueProvider<Expr> {
 	public static ConfigurationException handleSyntaxError(String propertyName, CharSequence propertyValue,
 			TokenMgrError ex) throws ConfigurationException {
 		throw new ConfigurationException(
-			I18NConstants.ERROR_EXPRESSION_SYNTAX__DETAILS.fill(ex.getMessage()),
+			I18NConstants.ERROR_EXPRESSION_SYNTAX__DETAILS.fill(ExceptionUtil.reasonKey(ex)),
 			propertyName, propertyValue, ex);
 	}
 

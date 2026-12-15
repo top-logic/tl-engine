@@ -12,6 +12,8 @@ import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
+import com.top_logic.layout.responsive.DisplayClass;
+import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.model.listen.ModelScope;
 
 /**
@@ -126,5 +128,19 @@ public interface ReactContext {
 	 */
 	default ObjectNavigator getObjectNavigator() {
 		return null;
+	}
+
+	/**
+	 * The {@link DisplayClassModel} holding the {@link DisplayClass} of the browser window this
+	 * context renders into.
+	 *
+	 * <p>
+	 * A control whose presentation depends on the available space observes it and switches its
+	 * presentation when the class changes. By default, it is the model of the current sub-session,
+	 * see {@link DisplayClassModel#forCurrentSubSession()}.
+	 * </p>
+	 */
+	default DisplayClassModel getDisplayClassModel() {
+		return DisplayClassModel.forCurrentSubSession();
 	}
 }

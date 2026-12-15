@@ -337,7 +337,7 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	 */
 	@Override
 	public TaskState getState() {
-		return TaskState.valueOf(getString(PROPERTY_STATE));
+		return TaskState.valueOf(tGetDataString(PROPERTY_STATE));
 	}
 
 	@Override
@@ -417,7 +417,7 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	 * </p>
 	 */
 	public Collection<? extends TaskResultWrapper> getOwnResults() {
-		return resolveWrappersTyped(RESULTS_QUERY, TaskResultWrapper.class);
+		return resolveWrappersTyped(this, RESULTS_QUERY, TaskResultWrapper.class);
 	}
 
 	@Override
@@ -639,7 +639,7 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	 */
 	public void setState(TaskState newState) {
 		TaskState oldState = getState();
-		setString(PROPERTY_STATE, newState.name());
+		tSetData(PROPERTY_STATE, newState.name());
 
 		notifyListener(newState, oldState);
 	}
@@ -678,7 +678,7 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	 *         and not running.
 	 */
 	public String getClusterLockName() {
-		return getString(PROPERTY_CLUSTER_NAME);
+		return tGetDataString(PROPERTY_CLUSTER_NAME);
 	}
 
 	/**
@@ -688,7 +688,7 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	 *         and not running.
 	 */
 	public Long getClusterLockId() {
-		return getLong(PROPERTY_CLUSTER_ID);
+		return tGetDataLong(PROPERTY_CLUSTER_ID);
 	}
 
 	/**
@@ -702,8 +702,8 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	 * @see #getClusterLockId()
 	 */
 	public void setClusterLock() {
-		setString(PROPERTY_CLUSTER_NAME, getCurrentClusterNodeName());
-		setLong(PROPERTY_CLUSTER_ID, getCurrentClusterNodeId());
+		tSetData(PROPERTY_CLUSTER_NAME, getCurrentClusterNodeName());
+		tSetDataLong(PROPERTY_CLUSTER_ID, getCurrentClusterNodeId());
 	}
 
 	/**
@@ -716,8 +716,8 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	 * @see #getClusterLockId()
 	 */
 	public void clearClusterLock() {
-		setString(PROPERTY_CLUSTER_NAME, null);
-		setLong(PROPERTY_CLUSTER_ID, null);
+		tSetData(PROPERTY_CLUSTER_NAME, null);
+		tSetData(PROPERTY_CLUSTER_ID, null);
 	}
 
 	/**

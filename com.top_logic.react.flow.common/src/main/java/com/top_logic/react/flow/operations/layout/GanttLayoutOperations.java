@@ -40,6 +40,7 @@ import com.top_logic.react.flow.svg.RenderContext;
 import com.top_logic.react.flow.svg.SvgConstants;
 import com.top_logic.react.flow.svg.SvgWriter;
 import com.top_logic.react.flow.svg.event.MouseButton;
+import com.top_logic.react.flow.svg.event.Registration;
 import com.top_logic.react.flow.svg.event.SVGClickEvent;
 import com.top_logic.react.flow.svg.event.SVGEvent;
 import com.top_logic.react.flow.svg.event.SVGKeyEvent;
@@ -617,12 +618,17 @@ public interface GanttLayoutOperations extends BoxOperations, DragController, SV
 	default void draw(SvgWriter out) {
 		GanttLayout self = (GanttLayout) this;
 
+		Registration wheelHandler = self.getWheelHandler();
+		if (wheelHandler != null) {
+			wheelHandler.cancel();
+		}
+
 		// Create a wrapping group linked to the GanttLayout model.
 		// This triggers linkModel() in the SVGBuilder, which assigns clientId
 		// and attaches __tlWidget for DOM-to-model lookup.
 		out.beginGroup();
 		out.attachModel(self);
-		out.attachOnWheel(this, self);
+		self.setWheelHandler(out.attachOnWheel(this, self));
 
 		double x0 = self.getX();
 		double y0 = self.getY();
@@ -670,6 +676,7 @@ public interface GanttLayoutOperations extends BoxOperations, DragController, SV
 			drawRowLabels(self, rows, out, true);
 			drawRowLabels(self, rows, out, false);
 			drawEdges(self, rows, out);
+			drawDecorationLabels(self, rows, out, true);
 			out.endGroup();
 			return;
 		}
@@ -1049,8 +1056,10 @@ public interface GanttLayoutOperations extends BoxOperations, DragController, SV
 	 * in the order of its contents: the row labels, which are drawn together with the collapse
 	 * toggles (see {@link #drawRowLabels(GanttLayout, GanttRowLayout, SvgWriter, boolean)}), the
 	 * item boxes, which are drawn in groups naming their items (see
-	 * {@link #drawItemBoxes(GanttLayout, GanttRowLayout, SvgWriter, boolean)}), and the labels of
-	 * hidden decorations.
+	 * {@link #drawItemBoxes(GanttLayout, GanttRowLayout, SvgWriter, boolean)}), the labels drawn
+	 * above the frozen rows, which are drawn last with a backdrop (see
+	 * {@link #drawDecorationLabels(GanttLayout, GanttRowLayout, SvgWriter, boolean)}), and the
+	 * labels of hidden decorations.
 	 */
 	private static java.util.Set<Box> buildNotInContents(GanttLayout self, GanttRowLayout rows) {
 		java.util.Set<Box> result = new java.util.HashSet<>();
@@ -1066,7 +1075,7 @@ public interface GanttLayoutOperations extends BoxOperations, DragController, SV
 		List<GanttDecoration> decos = self.getDecorations();
 		if (decos != null) {
 			for (GanttDecoration deco : decos) {
-				if (isHiddenDecoration(deco, rows)) {
+				if (isHiddenDecoration(deco, rows) || isPinnedLabel(deco, rows)) {
 					addIfPresent(result, deco.getLabel());
 				}
 			}

@@ -87,7 +87,7 @@ public class TestShippedAgentOverride extends BasicTestCase {
 		AgentDefinition agent = agent();
 
 		assertEquals("The overlay names no skill, so the shipped one is still there.",
-			List.of("TL_annotationDiscovery"), agent.skills());
+			List.of("tl-annotation-discovery"), agent.skills());
 		assertTrue("The overlay names no tool, so the shipped ones are still there: " + agent.tools(),
 			agent.tools().contains("model-browser.listModules"));
 		assertEquals("The shipped tool list flows through entry by entry.", 11, agent.tools().size());

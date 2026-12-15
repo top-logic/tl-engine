@@ -13,6 +13,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObject;
+import com.top_logic.element.meta.kbbased.PersistentObjectImpl;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.importer.base.ImportValueProvider;
 import com.top_logic.importer.base.StructuredDataImportPerformer.StructureImportResult;
@@ -53,7 +54,7 @@ public class StructuredElementDOImportHandler<C extends StructuredElementDOImpor
 	 *        The unique ID to be set.
 	 */
 	protected void setElementID(O anElement, String anID) {
-        anElement.setString(this.getConfig().getID(), anID);
+        PersistentObjectImpl.setValue(anElement, this.getConfig().getID(), anID);
     }
 
     /** 
@@ -67,7 +68,7 @@ public class StructuredElementDOImportHandler<C extends StructuredElementDOImpor
      * @return   The requested ID.
      */
     protected String getElementID(O anElement) {
-        return anElement.getString(this.getConfig().getID());
+        return (String) anElement.tValueByName(this.getConfig().getID());
     }
 
 	@Override

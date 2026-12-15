@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files and the SecurityCoverageCheck.
+description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, what a denied attribute read does in TL-Script (the ReadDenied abort, catch points of filter / map / try, `*****` in displays, restrictive conditions, rolled-back operations), access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in the view layer needs (a remove in TL-Script keeps the part, the classic layout UI does not check it), role rules of the AccessManager, the role PersonalProfile (what a user may write on the own account tl.accounts:Person and contact Contacts:PersonContact, the write-locked account attributes, locking own attributes of an application), the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
 order: 20
 ---
 
@@ -25,9 +25,11 @@ user inherits from the container.
 A type that needs neither has an **access parent** instead: its objects delegate the decision,
 grants and roles, to another object, or to several, any of which may allow the operation - the
 *whole* decision, unless the access parent is restricted to some operations or names the object
-itself as candidate, see [Access parent](#access-parent-delegating-the-decision). A composition part gets its container as
-access parent by default, so the rows of a composition table, the comments of a ticket or the
-attachments of a comment need no definition of their own. See
+itself as candidate, see [Access parent](#access-parent-delegating-the-decision). The rows of a
+composition table, the comments of a ticket or the attachments of a comment typically get their
+container as access parent (`<access-parent><container/></access-parent>`), so they need no grants
+and no roles of their own. An access parent is always configured: a composition part without one
+decides for itself like any other type. See
 [Access parent](#access-parent-delegating-the-decision).
 
 The check itself is `SecurityConfigurationService.isAllowed(Person, TLObject, BoundCommandGroup)`.
@@ -46,7 +48,8 @@ cannot (a plain knowledge item standing for itself) grants no role, so only the 
    `ThreadContext.withoutSecurityChecks(job)`, which keeps the person of the current context, e.g. as
    author of the changes the job commits. `TLContextManager.inPersonContext(person, job)` runs a job
    for the given person with checked security; without a person, every access is denied. An object that is not yet committed is not checked (its
-   roles are computed at commit time).
+   roles are computed at commit time). A check in a transaction with uncommitted changes decides in
+   the committed state, see [Checks in a running transaction](#checks-in-a-running-transaction).
 2. The decision for the person, object and operation is answered from the memo of the current
    interaction, if it was made before (see [Caching](#caching-of-decisions)).
 3. A type marked `without-security` is not checked at all.
@@ -67,9 +70,9 @@ cannot (a plain knowledge item standing for itself) grants no role, so only the 
    altogether, while a restricted one is still decided by its own roles; another access parent of
    the object may still allow the operation.
 5. The roles granted the operation, or an operation implying it, on the object's type are looked
-   up (for a module singleton, the
-   singleton's own grants take precedence; `Discover` on such a singleton is implied by its own
-   grants and by the rights on the attributes and compositions of its type).
+   up (for a module singleton whose `<singleton>` entry names the operation, its own grants
+   **replace** those of its type for this operation, see
+   [Singleton rights](#singleton-rights-which-operations-a-singleton-decides)).
 6. `AccessManager.hasRole(person, object, roles)` decides whether the user holds one of them on the
    object.
 7. For an attribute value: the attribute rights in effect for the object's type and the attribute's
@@ -123,7 +126,7 @@ instead of replacing them.
 			<module name="tl.demo.projectManagement">
 				<grant inherit="true" operation="Read" roles="demo.react.ProjectMember, demo.react.ProjectAdmin"/>
 			</module>
-			<!-- Grants on a module singleton, taking precedence over the class grants. -->
+			<!-- Grants on a module singleton, replacing the class grants of the operations it names. -->
 			<singleton name="SecurityStructure#ROOT">
 				<grant operation="Read" roles="Viewer"/>
 			</singleton>
@@ -165,13 +168,20 @@ instead of replacing them.
   see [Operations](#operations-which-operations-apply-to-a-type). The operation `Discover` is
   implied by every other right on the object or one of its attributes, so it is rarely granted on
   its own; see [the Discover specification](doc:access-discover-spec).
-- `roles` is a comma separated list of role names (`InitialRolesManager` declares roles).
+- `roles` is a comma separated list of role names (`InitialRolesManager` declares roles, see
+  [describing a role](#describing-a-role)).
 - `<grant>` adds roles, `<revoke>` takes them away again, in the order the rules appear. A
   `<revoke>` with `roles` removes these roles and leaves the operation restricted to the remaining
   ones (possibly none). A `<revoke>` without `roles` drops the operation's entry: on a `<class>` or
   `<module>` the operation is then granted to nobody (including what the module and the
   generalizations contributed), on a `<part>` the attribute is no longer restricted and the class
   decision applies. A later `<grant>` may grant the operation again.
+- On a `<part>`, a `<revoke>` with `roles` needs a preceding `<grant>` of the operation on the same
+  attribute, in the same or an underlying configuration layer; otherwise the start fails with a
+  configuration error. Without such a grant the attribute is not restricted, and the class rights
+  apply, so there are no roles to take away. To deny an operation on an attribute to all roles,
+  write `<grant operation="Read" roles=""/>` on the `<part>`; to leave it to some roles only, name
+  these roles in the `<grant>` of the `<part>`.
 - `inherit="true"` passes the rule on to the specializations of the type. The rights of a type are
   computed as: what its generalizations pass on, plus the module rules of its module, plus its own
   rules. A module rule applies to every class of the module, also to specializations defined in
@@ -222,7 +232,7 @@ type explicitly with `ModelAccessRights.getAllowedRoles(TLClass, TLStructuredTyp
 `hasGrant(TLClass, TLStructuredTypePart, ...)`. The variants without a type refer to the owner of
 the given attribute, except that `hasGrant(TLStructuredTypePart, ...)` is conservative: it is true as
 soon as the owner or any of its specializations has an attribute right for the attribute's name, so
-that TL-Script never compiles an access into a query that skips the check a specialization needs.
+that a decision taken without a type never skips the check a specialization needs.
 
 The "Access rights…" dialog of a type shows and edits the attribute rights in effect for that type
 and stores a change as an entry of that type. When the type has no entry of its own for the
@@ -236,6 +246,98 @@ check it on with `<access-control>` and are decided by these grants as well (art
 `view-layer/access-control` of the module `com.top_logic.layout.view`). The operation `Administration` of the
 engine's administration views is declared on the security root (`<singleton
 name="SecurityStructure#ROOT">`) and granted there.
+
+### Singleton rights: which operations a `<singleton>` decides
+
+A `<singleton name="...">` entry grants operations on one module singleton. It replaces the grants
+of the singleton's type **per operation**, like an attribute right does for an attribute:
+
+- An operation the entry names in a `<grant>` or `<revoke>` is decided by the entry alone. The
+  grants of the type for this operation do not apply to the singleton. A `<revoke>` without roles
+  denies the operation to everyone on the singleton.
+- Every other operation is decided by the grants of the singleton's type (with its module and
+  inherited grants), as for any other object of the type.
+- `Discover` on the singleton is held by every role holding an operation on it, and by the rights on
+  the attributes and compositions of its type.
+- An operation granted on the singleton implies the operations declared `implied-by` it, as on a
+  type.
+
+```xml
+<singleton name="SecurityStructure#ROOT">
+	<grant operation="Read" roles="Viewer"/>
+	<grant operation="Administration" roles="Administrator"/>
+</singleton>
+<class name="SecurityStructure:Root">
+	<operations>
+		<operation name="MyOperation"/>
+	</operations>
+	<grant operation="Read" roles="Guest"/>
+	<grant operation="MyOperation" roles="Administrator"/>
+</class>
+```
+
+On `SecurityStructure#ROOT`, `Read` is granted to `Viewer` only (the singleton entry names it),
+`Administration` to `Administrator`, and `MyOperation` to `Administrator` by the class grant (the
+singleton entry does not name it). An entry with `<operations>` only, like the one of the engine
+declaring `Administration`, decides nothing: the singleton is decided by the grants of its type.
+
+The coverage check counts the rights of a singleton for its type: a type whose singleton is granted
+`Read` (or another operation) is not reported as having no read grant, and an operation the
+singleton grants is not reported as ungranted.
+
+### A denied read in TL-Script
+
+A secured TL-Script that reads an attribute the user may not read gets no value, not even the empty
+value: the evaluation is aborted with the message "You do not have the right to read this value."
+The access - and everything computed from it - is undefined, not empty. So
+`` $x.get(`my.module:Named#name`) == null `` is not `true` for a denied `name`, and neither are
+`isEmpty()` or a negation; `and` / `or` evaluate from left to right and stop as soon as the result
+is known, so a denied operand that is not reached does no harm.
+
+| Where the denied read happens | Result |
+|---|---|
+| predicate of `filter` | the element is dropped |
+| function of `map`, `flatMap`, key function of `groupBy`, key or value function of `indexBy` | the element is dropped |
+| mapping function of `groupBy` (applied to a whole group) | not caught, the abort propagates |
+| attribute access on a list (`` $list.get(`my.module:Named#name`) ``) | the element is dropped |
+| `try(...)` | its catch function is called with the message |
+| `{...}` part of an HTML template | the placeholder `*****` |
+| `foreach`, `set`, `new`, other side effects | not caught, the abort propagates |
+
+Where the script does not catch the abort, the engine reacts by the use of the script: a display
+(label, tooltip, template text, a script column of a table of a view) shows `*****`, a script column
+of a table of the classic user interface shows an empty cell; a channel of a view (the `init` of a
+`<channel>`, the `expr` of a `<derived-channel>`) holds no value; the rows of a table or list, the
+options of a select and the children of a tree node of a view are empty; a condition
+(executability, visibility, `accept`, ...) takes the restrictive outcome (not executable, hidden,
+`false`); an operation is aborted and its changes are rolled back. For a command started in the
+user interface, the user sees the message above; a REST request (OpenAPI server) is answered with
+status 403 and the message. A part of a view whose building is aborted nevertheless shows the
+message in place of its contents. Scripts that represent or identify an object are computed without
+the rights of the user and never abort: the label, icon and color the model computes for an object
+(`LabelProviderByExpression`, `IconProviderByExpression`, `ColorByExpression`, and a script
+implementing `LabelProvider`, `IconProvider` or `ValueColorProvider` directly), the name, label,
+heading role and heading class of a dynamic column of a view, and the personalization key of a
+dashboard. Scripts that style a row, a cell or an element of a view by its data - `cell-class`,
+`cell-role`, `row-class` and `row-role` of a table, `css-class` and `role` of a displayed object,
+`CellClassProviderByExpression` - are part of the display of that data and run with the rights of
+the user, like the cell value and its tooltip: a cell colored red because a budget is exceeded would
+otherwise reveal the budget to a user who may not read it. Where such a script reads a denied value,
+the row or cell gets no class or role. A script that should treat a denied attribute as empty checks the right
+explicitly: `` if($x.canReadAttribute(`my.module:Named#name`), $x.get(`my.module:Named#name`), null) ``.
+
+An object being edited in a form is read like the object it stands for: the values are those of the
+form, the right is the one on the edited object. So a script of a form - an options expression, a
+`dynamic-visibility`, a column of a table being edited - gets no value the user may not read on the
+stored object, and `canReadAttribute(...)` answers accordingly. The attributes of an object being
+created can be read.
+
+Java code executing a secured script through a `QueryExecutor` receives the abort as the
+`RuntimeException` `ReadDenied` (module `tl-model-search`): a display catches it and shows
+`*****`, a condition catches it and answers `false`, any other caller lets it propagate to the
+central error handling. A secured filter on a value attribute of the filtered object is still
+compiled into the database query; every database hit is evaluated in memory once more, so the
+result equals that of the interpreted evaluation.
 
 ### Discover attributes: what `Discover` makes readable
 
@@ -287,6 +389,8 @@ that **applies** to a type may be granted on it:
 - The declarations of all configuration layers are appended, like the grants.
 - The operation must be a command group of the `CommandGroupRegistry` and needs labels
   `commandGroup.<Name>` and `commandGroup.<Name>.tooltip` in a resource bundle of the application.
+  The tooltip is one sentence telling an administrator what a role granted the operation may do:
+  the administration shows it at the operation.
 - A type with an access parent may declare operations, too (it has no grants of its own for the
   delegated operations): a custom operation on such a type, if delegated, is checked as the same
   operation on the parent, so it must apply to the parent type as well, unless it is implied by an
@@ -387,7 +491,7 @@ unambiguous:
 
 | `<access-parent>` content | Access parent |
 |---|---|
-| (no `<access-parent>` element) | inherited from the generalizations, else the default below |
+| (no `<access-parent>` element) | inherited from the generalizations, else none: the type decides for itself, a composition part as well |
 | `<container/>` | the container, whichever composition holds the object (`TLObject.tContainer()`) |
 | `<container reference="..."/>` with a composition holding the type | the container, only when it holds the object through that composition (navigated backwards) |
 | `<target reference="..."/>` with a reference of the type (mandatory) | the objects the reference points to (navigated forwards), each of a multi-valued reference |
@@ -420,8 +524,9 @@ all others itself:
   the roles the user holds on the object itself (assignments, role rules, role parents). Without a
   grant the operation is denied.
 - Grants of the type for an operation it delegates take no effect and are reported as ignored
-  (see above), whether the type declares them itself, inherits them with `inherit="true"` from a
-  generalization, or receives them from the entry of its module. To leave the operation to the
+  (see above), whether the type declares them itself or inherits them with `inherit="true"` from a
+  generalization. Grants it receives from the entry of a module only take no effect either, but
+  are not reported: a module grants to all of its types, the delegating ones included. To leave the operation to the
   access parent without a warning, revoke them (`<revoke operation="Read"/>`, also for a delegated
   operation); to let them decide beside the access parent, name the object itself as candidate.
 - Unknown or inapplicable operation names are configuration errors. `operations` is not allowed on
@@ -487,6 +592,13 @@ access-reference="X"` becomes `<access-parent><target reference="X"/></access-pa
 is dropped. Check the `WEB-INF/autoconf/com.top_logic.model.security.SecurityConfigurationService.config.xml`
 of the application, too: the access rights dialog of the coverage view writes there.
 
+**Upgrading: no implicit container for composition parts (#30641).** A composition part without a
+role rule, a role parent rule, a mark and an `<access-parent>` setting no longer delegates to its
+container implicitly. Before the update, the "Access parent" column of the coverage view shows
+"Container (default)" for each such type; give each of them (or a common generalization)
+`<access-parent><container/></access-parent>`. After the update, a type left out is reported as "no
+role source" and its objects are inaccessible to everybody but the technical admin.
+
 **Computed access parent (TL-Script).** Where none of the fixed relations fits - several steps, a
 backward navigation over a reference that is no composition, a multi-valued or derived attribute -
 a TL-Script function computes the access parent (`ScriptAccessParent`, module `tl-model-search`):
@@ -519,22 +631,21 @@ a TL-Script function computes the access parent (`ScriptAccessParent`, module `t
 - The coverage view shows such a type as delegated, with the script text in the access parent
   column.
 
-**The default for composition parts.** A type held in a composition that has no role rule, no role
-parent rule, no marks and no `<access-parent>` setting (own or inherited) delegates to its container by
-default, whichever composition holds the object. Most helper types of an application therefore need
-no configuration at all. A role rule or a role parent rule applying to the type (inherited ones
-included), one of the marks, or any `<access-parent>` setting switches the default off.
+**Composition parts.** A type held in a composition has no access parent unless one is configured
+for it or for one of its generalizations. A composition part following its container states this
+with `<container/>`; configured on a common generalization (an interface, too), it covers all of its
+specializations. Without it, the type decides for itself: without a role rule or a role parent
+rule, no user can hold a role on its objects, and the coverage check reports it as "no role
+source", naming the compositions holding it.
 
-- `<container/>` without a reference states the default explicitly. It is needed for
-  a composition part that inherits a role rule but should delegate nevertheless; the coverage check
-  then reports the shadowed rules.
-- `<self/>` switches the default off for a composition part that decides for itself,
-  e.g. with its own grants and roles assigned directly on its objects (which do not count as a
-  role source for the default). It also stops a specialization from inheriting the access parent
-  of its generalization.
+- Whether a type has an access parent depends on the `<security-config>` alone. A role rule or a
+  role parent rule of the `AccessManager` never switches an access parent on or off; applying to a
+  type with an access parent delegating every operation, it has no effect, and the coverage check
+  reports it as shadowed.
+- `<self/>` stops a specialization from inheriting the access parent of its generalization.
 
 In Java, `ModelAccessRights.getAccessParent(TLClass)` returns the relation in effect as an
-`AccessParentFunction` (`ContainerRelation` - configured or default, any or one composition -,
+`AccessParentFunction` (`ContainerRelation` - any or one composition -,
 `TargetRelation`, `RefererRelation`, `ScriptAccessParent`, `AnyOfRelation`, wrapped in a
 `RestrictedRelation` where `operations` restricts it; `null` for a type deciding for itself).
 `AccessParentFunction.resolveAll(object, operation)` yields the access parents deciding an
@@ -542,7 +653,6 @@ operation, `ModelAccessRights.getRoleHolders(object, operation)` the objects at 
 chains, whose roles decide. The configured side is an `AccessParentDefinition`, resolved once per
 type at startup; an application can add its own implementation with a tag name of its own, see
 [Combining access parents in an application](#combining-access-parents-in-an-application).
-`AccessManager.hasRoleSource(TLClass)` is the hook the default consults.
 
 ### Several access parents (`<any-of>`, `<referer>`)
 
@@ -726,6 +836,43 @@ lists the delegated operations: a combinator of restricted building blocks that 
 the type inherits do not apply. `getParentTypes(type)` returns the union of the parent types of
 the building blocks, `null` where they are not known statically.
 
+### Removing a part from a composition
+
+To take a part out of a composition does not delete the part. The part stays without container,
+and it can be added to another composition, also of another object: a move is a remove followed by
+an add. This needs only the `Write` right on the composition. The TL-Script functions `set` and
+`remove` and `<persist-transient>` into a single-valued composition take a part out in this way.
+
+The view layer deletes the part that the user removes from a composition. This delete needs the
+`Delete` right on the part, as `delete()` does, in addition to the `Write` right on the
+composition. The check runs before the save changes anything: the save of a form, of a
+`<composition-table>` and of a row-editing `<table>` or `<tree-table>` with `on-remove="DELETE"`
+(also for the parts removed in the dialogs that edit the compositions of the rows, at any depth),
+and the delete of rows in a row-editing `<table>` without a form, which deletes them at once.
+A refusal has the message of `delete()`, and nothing changes. For a part the user may not discover
+(a dialog sees only the parts the user may discover), the refusal names only the container and the
+composition, not the part. A row-editing `<table>` or `<tree-table>` with
+`on-remove="DELETE"` deletes each removed row, so it asks the `Delete` right also for a row that is
+no part of a composition.
+
+- A part with an access parent (such as `<container/>`) needs `Write` on its parent for `Delete`,
+  see above. A user who writes the container and the composition removes its parts.
+- A part type that decides for itself (`<self/>`, or a role rule of its own) needs a `Delete`
+  grant for each role that removes such parts in the view layer. The rule "a member adds, only
+  an owner removes" is configuration: grant `Create` to the member and the owner, and `Delete` to
+  the owner only.
+- A part that is deleted with another removed part is not checked on its own, as a delete checks
+  only the deleted object.
+
+The view layer does not offer the remove of a row the user may not delete: a table shows no delete
+button for it and does not execute *Delete selected* while it is selected
+(`RowSetTableControl#isRemovable(Object)`).
+
+The classic layout UI does not check this `Delete` right: its composition field deletes a removed
+part with the `Write` right on the composition alone, as it does not apply the model based
+security throughout (see the note on attribute rights above). An application that relies on the
+`Delete` right of parts must use the view layer for such compositions.
+
 ### Caching of decisions
 
 Every decision of `isAllowed` is memoized per interaction (request) in an `AccessDecisionCache`
@@ -733,7 +880,9 @@ stored on the `InteractionContext`, keyed by person, object and operation. A com
 two hundred rows that all delegate to one container costs one real check of the container. The
 memo is replaced when the knowledge base has a newer revision than the one it was created for, so
 a command that commits and then renders does not reuse decisions from before its change; outside
-an interaction a memo serves a single check and its delegations. The memo also detects cycles: a
+an interaction a memo serves a single check and its delegations. Uncommitted changes of the running
+transaction do not invalidate the memo, since every decision is made in the committed state, see
+[Checks in a running transaction](#checks-in-a-running-transaction). The memo also detects cycles: a
 decision is marked while it is being computed, and a chain of access parents that reaches the mark
 again is denied. A denial computed while a mark was reached relies on the decision marked being a
 denial: it is kept provisionally, answers further checks reaching it, and becomes final when the
@@ -742,6 +891,27 @@ always stored. So even a dense graph of access parents referring to each other (
 pointing to every other one) is decided with each object checked a few times, not once per path
 through the graph. The attribute checks, the initial values, the role holders and the admitting
 roles follow the chains of access parents the same way.
+
+### Checks in a running transaction
+
+The roles a person holds are computed when a transaction commits. A check in a transaction with
+uncommitted changes therefore decides in the committed state: the access parents and the role
+parents of a committed object are navigated as they were committed, and the roles come from the
+committed role assignments. A command that moves an object under another access parent or role
+parent, or sets the reference a role rule follows, sees the effect of the change on access only
+after the commit; until then, the object is decided as before the change. A rolled back change
+never counts.
+
+Two things are settled in the state of the transaction before:
+
+- An object deleted in the running transaction is accessible for nobody.
+- An object created in the running transaction is not checked (it has no roles yet). For the
+  initial attribute values of such an object, its access parents are followed in the state of the
+  transaction up to the first committed object; from there on, the check decides in the committed
+  state.
+
+The same holds for `AccessManager.hasRole` on a committed object, which the checks of the classic
+UI use.
 
 ## Role sources: which roles a user holds on an object
 
@@ -792,6 +962,10 @@ Roles on an object come from three sources, all collected by `ElementAccessManag
 - A rule's `<step attribute="…" inverse="true|false"/>` elements form the navigation path from the
   object to the role holder (role rule) or to the role parent: `inverse="false"` follows the
   attribute value, `inverse="true"` the objects referencing the object through the attribute.
+- The engine ships the role parent rule `FolderForDocument`: a `tl.folder:Document` inherits the
+  roles of the folder owning it, navigating `tl.folder:WebFolder#ownedContent` backwards (the
+  inverse reference is `tl.folder:Document#folder`). A folder merely linking the document passes
+  on nothing.
 - Several role parent rules for one type (or a path reaching several objects) give an object
   several role parents; the user holds the roles of all of them, collected transitively with a
   guard against cycles.
@@ -805,6 +979,41 @@ Roles on an object come from three sources, all collected by `ElementAccessManag
 - A role rule of type `inheritance` (`source-role`, `source-meta-element`) derives the role from a
   role the user holds on the object the path leads to; a rule of type `reference` derives it from
   a relation to a group.
+
+### Describing a role
+
+A role is declared by its name in the `<roles>` of the `InitialRolesManager`. What the role is for
+and where it is held is told by its description, a text in every language of the application given
+in the declaration of the role (`RoleConfig.getDescription()`):
+
+```xml
+<config service-class="com.top_logic.base.services.InitialRolesManager">
+	<instance>
+		<roles>
+			<role name="myapp.Operator">
+				<description>
+					<en>Operates the application: opens the administration and calls the functions reading its configuration. The members of the group "operators" hold this role on the security root.</en>
+					<de>Betreibt die Anwendung: öffnet die Administration und ruft die Funktionen auf, die ihre Konfiguration lesen. Die Mitglieder der Gruppe "operators" haben diese Rolle auf der Sicherheitswurzel.</de>
+				</description>
+			</role>
+		</roles>
+	</instance>
+</config>
+```
+
+The description of a role is the value of its attribute `tl.accounts:Role#description`, an
+internationalized text (`tl.model.i18n:I18NString`), and nothing else: `InitialRolesManager` writes
+the declared description into it when it creates the role, and an administrator edits it per
+language in *Administration → Access control → Roles* from then on. A role that already exists
+keeps its description when the application starts
+(`InitialRolesManager.replacesDescriptionOfExistingRole`).
+
+The administration shows the description as the tooltip of the role wherever a role is displayed
+(`BoundedRole.getDescription()`, the tooltip of `BoundedRoleResourceProvider`), in the language of
+the user; `BoundedRole.getDescriptionKey()` delivers the text in all languages.
+`TestRoleDescriptions` of `com.top_logic` fails for a declared role whose declaration lacks the
+description in one of the languages; an application runs it from its test suite with a class whose
+`suite()` method returns `TestRoleDescriptions.suite(<that class>)`.
 
 ### Roles held on the security root
 
@@ -832,6 +1041,66 @@ The engine ships such rules for the account types `tl.accounts:Group` and `tl.ac
 (`tl.accounts.config.xml`) and for the units and currencies, `tl.units:AbstractUnit` with
 `inherit="true"` (`tl.units.config.xml`). The grants are the application's: for its users to read
 the currencies, it grants `Read` on the module `tl.units` to a role they hold on the security root.
+
+### The role `PersonalProfile`: the own account and contact
+
+Every user holds the role `PersonalProfile` on exactly two objects: the own account
+(`tl.accounts:Person`, identity rule `PersonalProfileForPerson`) and, with the module
+`com.top_logic.contact`, the own contact (`Contacts:PersonContact`, rule `PersonalProfileForContact`
+navigating `tl.accounts:Person#contact` backwards). The engine grants the role `Read` and `Write` on
+both types, so a user reads and edits the own profile without any further configuration.
+
+On the account, `Write` covers the settings of the user: `tl.accounts:Person#language`, `#country`,
+`#timezone`, and `#mfaSecret` (setting up and resetting the multi-factor authentication). The
+attributes that decide who the user is and what the user may do are locked: for each of them a
+`<part>` entry grants `Write` to no role, which replaces the class grant for the attribute (see
+[Attribute rights](#attribute-rights-which-types-a-part-applies-to)). Only administrators, who
+bypass the check, write them:
+
+| Attribute of `tl.accounts:Person` | Locked in |
+|---|---|
+| `name`, `authDeviceID`, `locked`, `restrictedUser`, `mfaRequirement`, `representativeGroup`, `unusedNotified`, `admin` | `tl.accounts.config.xml` (`com.top_logic.element`) |
+| `contact` | `personalProfileContactSecurity.config.xml` (`com.top_logic.contact`) |
+
+The reference `contact` is locked because role rules typically navigate through contacts: a user
+who could point the own account to the contact of another user would hold that user's roles.
+
+An application with a role for user management gives that role the write right on a locked
+attribute with a `<part>` entry of its own. The entry is appended to the engine's entry for the
+attribute, so it adds the role and leaves the attribute locked for everybody else:
+
+```xml
+<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+	<instance>
+		<security-config>
+			<part name="tl.accounts:Person#locked">
+				<grant operation="Write" roles="my.app.UserAdmin"/>
+			</part>
+		</security-config>
+	</instance>
+</config>
+```
+
+A `Write` grant for such a role on the class `tl.accounts:Person` alone does not reach a locked
+attribute, since the attribute rights decide it.
+
+Creating an account is decided the same way: the initial values of a new object are checked
+against the attribute rights, so a role that creates accounts needs the write right on the locked
+attributes the create dialog fills, at least `name`. The demo application `tl-demo` grants its role
+`SecurityStructure.superuser` the locked attributes its user management edits
+(`com.top_logic.model.security.SecurityConfigurationService.config.xml`).
+
+The lock list covers the attributes the engine defines. An application that adds attributes to
+`tl.accounts:Person` or `Contacts:PersonContact` which role rules or other permissions depend on
+(e.g. a reference a role rule navigates) locks them the same way, optionally naming the roles that
+may write - otherwise the owner of the account or contact changes them through the class grant of
+`PersonalProfile`:
+
+```xml
+<part name="Contacts:PersonContact#myDepartment">
+	<grant operation="Write"/>
+</part>
+```
 
 ### Historic versions of objects
 
@@ -895,6 +1164,96 @@ had in its revision.
   forward direction are not kept in the security storage. They are computed when access is checked
   and kept for the current interaction only.
 
+### Security storage of the role rules
+
+The `StorageAccessManager` keeps the roles that role rules and direct assignments give on current
+objects in the security storage (table `SECURITY_STORAGE`, one row per group, object, role and
+reason). The reason of a row from a role rule is the *number* of the rule.
+
+- **Stable numbers.** A rule receives its number when it is loaded for the first time, keyed by the
+  rule's id (the `id` of its definition, combined with the role and source role). It keeps the
+  number across restarts and changes of its definition. The numbers are stored in the global
+  database property `roleRules.numbers` (table `TL_PROPERTIES`), together with a hash of the
+  definition each rule's rows were computed from. All cluster nodes share this state. A new rule's
+  number is stored together with the rule's rows. The number of a removed rule becomes free once
+  the rows of the rule are deleted. The reason column holds at most
+  32768 numbers; a load that needs a number when all are taken fails with an error in the log
+  naming the rule, and the rules loaded before stay in use.
+- **Recomputing changed rules.** When the rules are loaded (at startup, after a refresh request of
+  a contributor), the loaded rules are compared with the stored hashes. The rows of a new rule and
+  of a rule whose definition changed are computed for all objects of its type, the rows of a rule
+  that no longer exists are deleted. Inheritance rules deriving their role from the role of such a
+  rule are computed again, too. The rows of all other rules stay untouched. The new rules, these
+  changes and the new hashes take effect in one commit of the knowledge base, which also increments
+  the *generation* of the storage (global property `roleRules.generation`). Commits of the
+  knowledge base run one after the other across all cluster nodes, so a commit before it updates
+  the rows with the former rules, a commit after it with the new rules.
+- **Cluster.** Every commit compares the stored generation with the generation of the rules its
+  node has loaded, before it computes its changes of the storage. If another node has changed the
+  generation, the commit first loads the rules (configured and contributed) and continues with
+  them; it recomputes nothing if their definitions match the stored hashes. If they differ, the
+  commit brings the storage in line with the rules of its own node as described above. This is the
+  normal case for a node whose rules are not yet in line with the storage (during the startup) and
+  whose transaction changes the data of contributed rules; if instead the node had the rules of the
+  former generation, the nodes run different rule definitions, which is logged as a warning naming
+  the rules. Rules loaded in a commit that fails are replaced by the rules loaded before. A node that has loaded new
+  rules also announces this to the other nodes, which load the rules in the background unless they
+  already have the current generation; this keeps the rules of idle nodes current, the rows of the
+  storage do not depend on it.
+- **Complete rebuild.** The storage is rebuilt completely when `reset-on-init` is set, when the
+  storage is marked dirty (e.g. by the migration processor `<invalidate-security-storage>`), when
+  the stored numbers are not consistent with the storage (the first startup of a database whose
+  storage holds no numbered rows, an interrupted rebuild, a change of the engine changing the rows
+  unchanged rules produce), and on the administration function that rebuilds the storage
+  (`securityStorageRebuild()`). The role parent rules are not part of the storage: the rows of the
+  role parents are combined when access is checked, so changing them requires no rebuild. An
+  inheritance rule reads the roles of its source objects without the role parents, and a role
+  parent with history mode `anchored` gives roles only to historic versions, which are not stored.
+- **Rebuild at the end of the startup.** A rebuild required during the startup (e.g. on a new
+  database) runs at its end, after the startup hooks, with the rules loaded at that time; a load
+  requested concurrently runs before it or brings the rebuilt storage in line afterwards. Commits
+  and loads before the rebuild compute no entries of changed rules and report nothing.
+- **Upgrade.** A database without the property `roleRules.numbers` gets a complete rebuild at the
+  first startup. The properties `roleRules.version` and `security-parents.version` are deleted
+  when the numbers are stored for the first time.
+
+#### Contributed role rules
+
+A module whose role rules are derived from data (e.g. from definitions stored in the knowledge
+base) contributes them through a `RoleRuleContributor` registered at the access manager. It
+delivers ordinary role rule definitions (`RoleRuleConfig`), which are resolved, numbered and stored
+like the configured ones:
+
+```xml
+<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+	<instance>
+		<role-rule-contributors>
+			<contributor class="my.module.MyRoleRuleContributor"/>
+		</role-rule-contributors>
+	</instance>
+</config>
+```
+
+The process engine (`tl-bpe`) gives the actors of a workflow step their roles on the process object
+this way, see the section "Step security" of its article `bpe/task-execution`.
+
+- The id of a contributed rule must not be used by another rule. A rule with a duplicate id, an
+  unknown role or another problem is reported in the log and left out; the other rules are used.
+  A problem in a configured rule leaves all rules unchanged instead.
+- After its rules changed and the change is committed, the contributor calls
+  `ElementAccessManager.refreshRoleRules()`. The node then loads the rules again in a background
+  thread and recomputes the changed rules as described above; the other nodes follow as described
+  under *Cluster*. `ElementAccessManager.reloadRoleRules()` loads the rules synchronously on the
+  current node.
+- A contributor is also asked within a commit, when the commit loads the rules of a new
+  generation. It may then read the knowledge base, which is up to date with all earlier commits,
+  but must not start a transaction or commit of its own.
+- The contributor is asked when the access manager starts, i.e. after the knowledge base and the
+  model service. A contributor depending on a service started later delivers no rules at that
+  point and requests a refresh once its rules are available.
+- A load replaces the rules as a whole: a request running concurrently sees either the rules
+  before or the rules after the load. Loads on one node run one after the other.
+
 ## Where the files are
 
 - Framework and module defaults: `WEB-INF/conf/*.config.xml` of the modules (for example
@@ -906,18 +1265,52 @@ had in its revision.
   `…SecurityConfigurationService.config.xml` for grants and marks). These files layer onto the
   base configuration and are read at startup and by "Apply configuration".
 
+### What an `autoconf` file of a service holds
+
+The base configuration of a service is everything but its `autoconf` file: the configurations of
+the modules and of the application. The file holds only what differs from it, so that a setting it
+does not change keeps following the base configuration, e.g. a rule a module adds in a later
+release. The service editor (Administration → System → Services) and the editors of the access
+definition write the same format (`InAppServiceConfigStore.store`):
+
+- A changed property is written with its value; an unchanged one is left out.
+- An entry of a keyed list or map - a rule by its `id`, the access rights entry of a type by the
+  name of the type - is written alone, with `config:operation="add"`, `"update"` or `"remove"`, and
+  with a `config:position` where it moved against the base.
+- A list without key that differs from the base is written whole, marked `config:override="true"`;
+  this replaces that list only, not the entry around it.
+- An item whose implementation changed (an `<access-parent>` of a different kind, e.g. `<self/>`
+  over `<container/>`) is written whole with `config:override="true"`.
+
+The editors of the access definition (`SecurityDefinitionEditor`) read the base configuration and
+the file read onto it, apply the change, and store the difference to the base again; a file that no
+longer changes anything is deleted. "Stored" in these editors means differing from the base:
+
+- The stored rules are the rules the base lacks or defines differently, each with its complete
+  definition as in effect; a removed rule is an `id` of the base missing from the result.
+- The grants of a type are split into those of the base and its own: when the grants in effect
+  start with the grants of the base, the rest are its own; otherwise all grants in effect are its
+  own. Only its own grants are offered for editing; the declared operations are edited as the full
+  list in effect.
+
+A file whose service entry is marked `config:override="true"` holds the whole configuration of the
+service and replaces the base. Such a file is read as it is and stays in effect; the next save in an
+editor writes it as the difference to the base.
+
 ## Checking that the definition is complete: the coverage check
 
 `SecurityCoverageCheck` (module `com.top_logic.element`) analyses every non-abstract class of every
-module not listed in its `excluded-modules` and reports, per type:
+module not listed in its `excluded-modules` and reports, per type, the findings below. With
+`log-findings` (the default), it writes them to the log at the end of the startup, after the startup
+hooks, so that role rules contributed for data a startup hook creates are taken into account:
 
 | Finding | Meaning | Fix |
 |---|---|---|
-| no role source | neither a role rule nor a role parent rule applies and no composition holds the objects, so no user can hold a role and every access is denied (direct assignments do not count as a definition) | access parent through a reference, role parent rule, role rule, or mark internal |
-| no read grant | no role is granted `Read` on the type (after module and inherited grants), so its objects are inaccessible to every user | grant on the type or its module, or mark internal |
+| no role source | neither a role rule nor a role parent rule applies and the type has no access parent, so no user can hold a role and every access is denied (direct assignments do not count as a definition); for a composition part, the message names the compositions holding it | access parent (`<container/>` for a composition part), role parent rule, role rule, or mark internal |
+| no read grant | no role is granted `Read` on the type (after module and inherited grants) or an operation on a singleton of the type, so its objects are inaccessible to every user | grant on the type, its module or its singleton, or mark internal |
 | dead grant | an operation is granted to roles that no rule can deliver where the operation is checked; the grant never takes effect. `Create` is checked on the context the caller passes (`isAllowedCreate(person, type, context)`, the security root without context). As the context is not known statically, a role counts when it can be delivered on one of the plausible contexts or their role parents: the security root; a container, i.e. a concrete class whose composition - as in effect on that class, a narrowing override included - holds the type or one of its generalizations; a type the created type references (the targets of its references in effect, inverse references included, and their specializations; computed references and its own compositions left out). Every other operation is checked on the type or its role parents | add a rule delivering the role there, or grant a role delivered there |
 | shadowed rules | the type has a configured access parent, but role rules or role parent rules apply to it; they have no effect | delete the rules, or drop the access parent |
-| ignored grant | an operation is granted on the type (by the type, a generalization or its module), but the access parent decides it alone; the grant has no effect | name the object itself as candidate (`<any-of><self/>...</any-of>`), or revoke the grant |
+| ignored grant | an operation is granted on the type (by the type or a generalization; a grant of a module entry only is not reported), but the access parent decides it alone; the grant has no effect | name the object itself as candidate (`<any-of><self/>...</any-of>`), or revoke the grant |
 | ungranted operation | an operation declared for the type (not a built-in one) is held by no role there, neither by a grant nor through an implying operation, so every check of it on the type is refused | grant it to a role, or declare it `implied-by` an operation the roles hold |
 | inapplicable operation | a view unit, a command, a form or a privileged script checks an operation on the type that does not apply to it (a check on the security root is reported for the type of the root) | declare the operation for the type, or check another one |
 | unknown operation | such a place checks an operation that is no registered command group | register the command group, or check another one |
@@ -926,7 +1319,9 @@ module not listed in its `excluded-modules` and reports, per type:
 The places checking an operation are reported to the check by the `OperationUseProvider`s of its
 `operation-uses`: `com.top_logic.layout.view` contributes the `OperationUseIndex`, which scans the
 `*.view.xml` files (`<access-control>`, the `<access>` of commands, `<form edit-operation>`) and the
-privileged scripts of the configured TL-Script functions (see the section "Administration of
+privileged scripts of the configured TL-Script functions, and lists the [TL-Script functions
+requiring an operation](doc:access-script-functions) as places checking it on the security root
+(see the section "Administration of
 grants" of the article `view-layer/access-control` of that module). A place
 naming the type it checks is checked against that type and its concrete specializations; a type
 delegating to an access parent, restricted to operations or not, is not checked for applicability
@@ -964,8 +1359,10 @@ granted, dead or unchecked grants),
   it from access control. Every edit is written to the
   `autoconf` files; "Apply configuration" reads the files again and restarts the access services,
   and only then does the table show the change. An access parent the underlying configuration
-  sets is dropped - by a mark, or by removing it in the dialog - by storing `<self/>`, written with
-  `config:override="true"`, since an access parent left out would leave that one in effect.
+  sets is dropped - by a mark, or by removing it in the dialog - by storing `<self/>`, since an
+  access parent left out would leave that one in effect. The stored `<access-parent>` replaces the
+  one of the underlying configuration; the rest of the `<class>` entry, e.g. the grants a module declares for the type,
+  is merged as usual.
 - The grants of a type are edited as a matrix in Administration → Access control → Grants: a row
   per role a user can hold on the type (`SecurityCoverageAnalysis.getHoldableRoles`) or holding a
   grant that takes effect (`SecurityCoverageAnalysis.isLiveGrant`, e.g. a `Create` grant to a role

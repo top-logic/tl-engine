@@ -8,7 +8,6 @@ package com.top_logic.element.meta.kbbased;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.service.db2.KnowledgeItemImpl;
 import com.top_logic.knowledge.wrap.Address;
 import com.top_logic.model.TLObject;
@@ -26,11 +25,6 @@ public class AttributedAddress extends Address implements AttributedObject {
 	@CalledByReflection
 	public AttributedAddress(KnowledgeObject ko) {
 		super(ko);
-	}
-
-	@Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		AttributedObject.super.generateFullText(buffer);
 	}
 
 }

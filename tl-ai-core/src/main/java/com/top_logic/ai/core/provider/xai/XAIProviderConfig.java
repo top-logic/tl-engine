@@ -20,12 +20,14 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
+import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 import com.top_logic.ai.core.provider.openai.OpenAIResponsesProvider;
 
@@ -77,6 +79,8 @@ public class XAIProviderConfig implements LLMProviderConfig {
 		LLMProviderConfig.Config.MODELS,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -125,11 +129,14 @@ public class XAIProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** */
 	@CalledByReflection
 	public XAIProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+		_tls = context.getInstance(config.getTls());
 	}
 
 	@Override
@@ -138,21 +145,43 @@ public class XAIProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public ClientTLS getClientTLS() {
+		return _tls;
+	}
+
+	@Override
+	public Config getConfig() {
+		return _config;
+	}
+
+	/**
+	 * {@link ChatCompletionsProvider#DEFAULT_PDF_INPUT} for the Chat Completions protocol, the
+	 * {@link LLMProviderConfig#defaultPdfInput() default} for the Responses API.
+	 */
+	@Override
+	public PdfInput defaultPdfInput() {
+		return switch (_config.getProtocol()) {
+			case RESPONSES -> LLMProviderConfig.super.defaultPdfInput();
+			case CHAT_COMPLETIONS -> ChatCompletionsProvider.DEFAULT_PDF_INPUT;
+		};
+	}
+
+	@Override
+	public LLMProvider newProvider() {
 		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
 		int connectTimeout = _config.getConnectTimeout();
 		int requestTimeout = _config.getRequestTimeout();
 		Map<String, String> customHeaders = _config.getCustomHeaders();
 
 		return switch (_config.getProtocol()) {
-			case RESPONSES -> new OpenAIResponsesProvider(_credentials, baseUrl, connectTimeout, requestTimeout, customHeaders);
-			case CHAT_COMPLETIONS -> new ChatCompletionsProvider(_credentials, baseUrl, connectTimeout, requestTimeout, customHeaders);
+			case RESPONSES -> new OpenAIResponsesProvider(_credentials, _tls, baseUrl, connectTimeout, requestTimeout, customHeaders);
+			case CHAT_COMPLETIONS -> new ChatCompletionsProvider(_credentials, _tls, baseUrl, connectTimeout, requestTimeout, customHeaders);
 		};
 	}
 
 	@Override
 	public List<String> discoverModels() {
-		return ModelDiscoveryHelper.fetchModels(_credentials,
+		return ModelDiscoveryHelper.fetchModels(_credentials, _tls,
 			ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl()));
 	}
 

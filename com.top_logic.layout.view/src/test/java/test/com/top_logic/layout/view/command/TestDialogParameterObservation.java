@@ -23,6 +23,7 @@ import test.com.top_logic.layout.view.model.DeletableItem;
 
 import com.top_logic.basic.DefaultFileManager;
 import com.top_logic.basic.FileManager;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.reflect.TypeIndex;
@@ -35,26 +36,30 @@ import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.channel.ChannelBindingConfig;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
+import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.OpenDialogAction;
 import com.top_logic.model.listen.ModelScope;
 
 /**
- * Tests that the parameters of a dialog drop an object deleted while the dialog is displayed, and
- * that the channels the dialog binds from its opener are left to the opener.
+ * Tests that the parameters of a dialog drop an object deleted while the dialog is displayed, that
+ * the channels the dialog binds from its opener are left to the opener, and that the dialog view
+ * must declare the channels bound explicitly.
  */
 public class TestDialogParameterObservation extends TestCase {
 
-	/** The dialog view: a panel, reading none of the channels. */
+	/** The dialog view: a panel, declaring the channels {@link #PARAMETER} and {@link #BOUND}. */
 	private static final String VIEW = "dialog-parameters.view.xml";
 
 	/** The name of the parameter channel of the dialog. */
@@ -62,6 +67,9 @@ public class TestDialogParameterObservation extends TestCase {
 
 	/** The name of the opener's channel bound into the dialog. */
 	private static final String BOUND = "selection";
+
+	/** The name of a channel the dialog view does not declare. */
+	private static final String UNDECLARED = "undeclared";
 
 	private File _webapp;
 
@@ -144,6 +152,71 @@ public class TestDialogParameterObservation extends TestCase {
 		assertSame("The opener's channel follows the display of the opener.", item, selection.get());
 	}
 
+	/**
+	 * Tests that a dialog view not declaring a channel bound from the opener is refused like a
+	 * dialog view that cannot be loaded.
+	 */
+	public void testUndeclaredBoundChannel() {
+		_page.registerChannel(UNDECLARED, new DefaultViewChannel(UNDECLARED));
+
+		try {
+			OpenDialogAction.openDialog(_page, ViewLoader.fullPath(VIEW), false, Map.of(),
+				List.of(binding(UNDECLARED)));
+			fail("A binding to a channel the dialog view does not declare must be refused.");
+		} catch (RuntimeException ex) {
+			assertUndeclared(ex);
+		}
+		assertNull("No dialog is opened.", _dialogs._open);
+	}
+
+	/**
+	 * Tests that an explicitly named input channel must be declared by the dialog view, while the
+	 * default input channel may be left undeclared: the dialog then ignores its input.
+	 */
+	public void testInputChannel() {
+		DeletableItem item = new DeletableItem("item");
+
+		new OpenDialogAction(new ViewRef(VIEW), false, PARAMETER, List.of()).execute(_page, item, continuation());
+		assertSame("The declared input channel receives the input.", item, channel(_dialogs.opened(), PARAMETER).get());
+		_dialogs.closeTopDialog(null);
+
+		try {
+			new OpenDialogAction(new ViewRef(VIEW), false, UNDECLARED, List.of()).execute(_page, item, continuation());
+			fail("An input channel the dialog view does not declare must be refused.");
+		} catch (RuntimeException ex) {
+			assertUndeclared(ex);
+		}
+		assertNull("No dialog is opened.", _dialogs._open);
+
+		new OpenDialogAction(new ViewRef(VIEW), false, null, List.of()).execute(_page, item, continuation());
+		assertNotNull("The default input channel need not be declared.", _dialogs.opened());
+	}
+
+	private static void assertUndeclared(RuntimeException ex) {
+		ConfigurationException cause = (ConfigurationException) ex.getCause();
+		assertEquals(com.top_logic.layout.view.I18NConstants.ERROR_UNDECLARED_CHANNEL__CHANNEL_VIEW.fill(UNDECLARED,
+			ViewLoader.fullPath(VIEW)), cause.getErrorKey());
+	}
+
+	private static Continuation continuation() {
+		return new Continuation() {
+			@Override
+			public void resume(Object result) {
+				// The dialog is open.
+			}
+
+			@Override
+			public void abort() {
+				fail("Opening the dialog was aborted.");
+			}
+
+			@Override
+			public void onAbort(Runnable compensation) {
+				// Nothing is aborted.
+			}
+		};
+	}
+
 	private static ViewChannel channel(ReactControl dialog, String name) {
 		return ((ViewContext) dialog.getReactContext()).resolveChannel(new ChannelRef(name));
 	}
@@ -185,6 +258,16 @@ public class TestDialogParameterObservation extends TestCase {
 		@Override
 		public void closeDialogsAbove(DialogHandle dialog) {
 			throw new UnsupportedOperationException("Nothing is stacked on the dialog of these tests.");
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return List.of();
+		}
+
+		@Override
+		public void closeAllDialogs(DialogResult<Void> result) {
+			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
 		}
 
 		/** The content of the dialog the user is shown. */

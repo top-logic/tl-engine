@@ -8,6 +8,8 @@ package com.top_logic.basic.config;
 import java.text.Format;
 import java.text.ParseException;
 
+import com.top_logic.basic.ExceptionUtil;
+
 /**
  * Adaptor from {@link Format} to {@link ConfigurationValueProvider}.
  * 
@@ -38,7 +40,7 @@ public abstract class FormatValueProvider extends AbstractConfigurationValueProv
 			return format().parseObject(value);
 		} catch (ParseException ex) {
 			throw new ConfigurationException(
-				I18NConstants.ERROR_INVALID_FORMAT__VALUE_PROPERTY_DETAIL.fill(value, propertyName, ex.getMessage()),
+				I18NConstants.ERROR_INVALID_FORMAT__VALUE_PROPERTY_DETAIL.fill(value, propertyName, ExceptionUtil.reasonKey(ex)),
 				propertyName, propertyValue, ex);
 		}
 	}

@@ -75,3 +75,8 @@
   box-shadow: var(--tl-shadow-popover);
 }
 .tl-overlay__action[hidden] { display: none; }
+
+/* Auf reinen Finger-Geräten bleibt die Trefffläche des Knopfs in seiner Fläche (Review !2588): sie reicht bis an deren
+   Rand (Innenabstand plus Linie), nicht in das, worüber die Fläche schwebt — die Scrollknöpfe der Reiterleiste liegen
+   über Reitern, die ein Tipp neben der Fläche auswählt. */
+/* @tl-touch-target: .tl-overlay__action > .tl-button within calc(var(--tl-space-2xs) + var(--tl-border-width-sm)) */

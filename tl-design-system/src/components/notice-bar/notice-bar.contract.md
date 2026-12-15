@@ -34,7 +34,9 @@ Das Control ist `TLNoticeBar` (`ReactNoticeBarControl`).
 
 ## Tokens
 
-Aus `tl-alert`; der Balken hat keine Ecke und die Linie nur unten und am Zeilenanfang.
+Aus `tl-alert`; der Balken hat keine Ecke und die Linie nur unten und am Zeilenanfang. In den Hinweisen der AppShell ist
+der Innenabstand seitlich `--tl-space-md`, mindestens der sichere Bereich (`safe-area-inset-left` / `-right`); der
+Balken reicht bis an den Rand.
 
 ## Attribute
 

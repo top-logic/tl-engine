@@ -1,5 +1,5 @@
 ---
-description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Encrypted and @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL).
+description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL).
 order: 50
 ---
 
@@ -23,31 +23,27 @@ The two form stacks:
 
 ### Classic UI (`EditorFactory`)
 
-1. `@Encrypted` always gets the password input. No map can choose another control, so no module
-   can display a secret in the clear.
-2. `<annotation-controls>`: the first entry whose annotation the property carries and whose
+1. `<annotation-controls>`: the first entry whose annotation the property carries and whose
    provider chooses a control. Annotations are found on the property, on its value type, and in
    the form's `<customizations>`. This also applies to a field created by a `@PropertyEditor`.
-3. `<type-controls>`: the entry for the property type, else for its nearest superclass, else for
+2. `<type-controls>`: the entry for the property type, else for its nearest superclass, else for
    the first interface in breadth-first order. This also applies to a field created by a
    `@PropertyEditor`.
-4. The control of the editor that creates the field: a text line, a checkbox, a date chooser, a
+3. The control of the editor that creates the field: a text line, a checkbox, a date chooser, a
    select for an enum or `@Options`, the color chooser for a `Color`. A single select whose options
    form a tree or whose option count exceeds `selection-dialog-threshold` (default 20) is displayed
    with a selection dialog.
 
 ### React UI (`ConfigControlService`)
 
-1. `@Encrypted` always gets the password input. No map can choose another control, so no module
-   can display a secret in the clear.
-2. `<annotation-controls>`: the first entry whose annotation the property (or its value type)
+1. `<annotation-controls>`: the first entry whose annotation the property (or its value type)
    carries and whose provider creates a control.
-3. A property edited by selecting (`@Options`, an enum) gets the searchable dropdown, for one or
+2. A property edited by selecting (`@Options`, an enum) gets the searchable dropdown, for one or
    several values.
-4. `<providers>`: the entry for the exact Java type of the property value.
-5. `<formats>`: the entry for the property's value provider class or one of its superclasses
+3. `<providers>`: the entry for the exact Java type of the property value.
+4. `<formats>`: the entry for the property's value provider class or one of its superclasses
    (e.g. a time-of-day `Date` gets the time picker).
-6. The built-in widget for the Java type, otherwise a text input through the property's format.
+5. The built-in widget for the Java type, otherwise a text input through the property's format.
 
 An annotation chooses a control, but not the form the value is edited in: the control edits the
 value as the remaining steps hold it (typed, as selected options, or as format text). A provider
@@ -56,12 +52,12 @@ that cannot edit the value in that form returns `null`, and the next step decide
 ## Meaning annotations
 
 All in `com.top_logic.layout.form.values.edit.annotation` unless noted, usable at the property or
-at its value type; `@Inline` and `@Encrypted` only at the property.
+at its value type; `@Inline` only at the property.
 
 Every annotation a form looks up in `<annotation-controls>` is marked with the meta-annotation
 `@ControlAnnotation`. Its usages list all such annotations of an application, including those
-modules define for their own properties. `@Encrypted` and `@Options` are not marked: both stacks
-evaluate them before any map, so no map entry can change their control.
+modules define for their own properties. `@Options` is not marked: it makes the property one edited
+by selecting, which both stacks handle without the map.
 
 | Annotation | Meaning | Classic UI | React UI |
 |---|---|---|---|
@@ -71,7 +67,6 @@ evaluate them before any map, so no map entry can change their control.
 | `@Html(features)` | The text is HTML; `features` names a feature set of the editor (`""` = standard, `macro` = with source view for embedded TL-Script). | CKEditor if `tl-layout-wysiwyg` is present, else HTML source | WYSIWYG editor if `tl-layout-react-wysiwyg` is present, else HTML source |
 | `@Inline` | A nested item is shown without a group of its own: no heading, no type selector, no remove button. Only for `ITEM` properties edited as nested form. | properties inline | properties inline |
 | `@OptionLabels(labelProvider)` | The `LabelProvider` for the options and the value. | labels of the select; read-only value of a property that cannot be set | same |
-| `@Encrypted` (`com.top_logic.basic.config.annotation`) | The value is a secret. | password input (always, see above) | password input (always, see above) |
 | `@Options(fun, mapping)` | The value is chosen from options. | dropdown, selection dialog above the threshold or for tree options | searchable dropdown |
 
 `@MultiLine` on a property that also carries `@Code`, `@Html` or `@CommonMark` gives the number of

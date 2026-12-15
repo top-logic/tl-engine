@@ -34,6 +34,7 @@ import com.top_logic.graphic.flow.data.Widget;
 import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 import com.top_logic.layout.form.values.edit.editor.PlainEditor;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.Args;
@@ -209,9 +210,17 @@ public class ScriptFlowChartBuilder extends AbstractConfiguredInstance<ScriptFlo
 		_getObserved = QueryExecutor.compileOptional(config.getObserved());
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * If the configured function reads a value the user must not read ({@link ReadDenied}), the
+	 * model is not supported.
+	 * </p>
+	 */
 	@Override
 	public boolean supportsModel(Object aModel, LayoutComponent aComponent) {
-		return SearchExpression.asBoolean(_supportModel.execute(aModel));
+		return SearchExpression.asBoolean(_supportModel.executeOr(aModel, false));
 	}
 
 	@Override

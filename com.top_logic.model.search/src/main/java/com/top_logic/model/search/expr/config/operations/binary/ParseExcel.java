@@ -28,6 +28,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryDataSource;
@@ -456,7 +457,8 @@ public class ParseExcel extends GenericMethod {
 			return importedSheets;
 
 		} catch (IOException | MimeTypeParseException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR.fill(ex.getMessage(), this),
+			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR
+				.fill(ExceptionUtil.reasonKey(ex), this),
 				ex);
 		}
 	}

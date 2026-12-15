@@ -103,7 +103,7 @@ public class ExtendedWebFolderAwareHelper {
 	 * @return true if the web folder matches
 	 */
 	public static boolean checkEmpty(boolean nonEmptyOnly, Wrapper aWrapper, String anAttrName) {
-		Object theValue = aWrapper.getValue(anAttrName);
+		Object theValue = aWrapper.tValueByName(anAttrName);
 		if (!(theValue instanceof WebFolder)) {
 			return false;
 		}

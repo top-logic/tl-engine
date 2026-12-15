@@ -33,7 +33,7 @@ public abstract class AttributeFormFactoryBase extends AttributeFormFactory {
 		Object theDefaultValue = null;
 		try {
             if (anAttributed != null) {
-                theDefaultValue = anAttributed.getValue(theMetaAttribute.getName());
+                theDefaultValue = anAttributed.tValueByName(theMetaAttribute.getName());
             }
 		}
 		catch (Exception ex) {

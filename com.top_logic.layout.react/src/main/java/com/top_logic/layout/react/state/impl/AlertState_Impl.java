@@ -172,6 +172,12 @@ public class AlertState_Impl extends com.top_logic.layout.react.state.impl.Contr
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.AlertState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return ALERT_STATE__TYPE;
 	}

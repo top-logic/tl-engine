@@ -16,12 +16,15 @@ import com.top_logic.basic.util.ResKey2;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * Error message when an agent or skill name uses the reserved {@code TL_} prefix.
+	 * Error message when an agent or skill name uses the prefix reserved for the definitions shipped
+	 * with TopLogic.
 	 *
-	 * @en The prefix ''TL_'' is reserved for TopLogic platform definitions: {0}
-	 * @de Das Präfix „TL_“ ist für TopLogic-Plattformdefinitionen reserviert: {0}
+	 * @see ReservedPrefixConstraint
+	 *
+	 * @en The prefix ''{0}'' is reserved for the definitions shipped with TopLogic: {1}
+	 * @de Das Präfix „{0}“ ist für die mit TopLogic ausgelieferten Definitionen reserviert: {1}
 	 */
-	public static ResKey1 RESERVED_PREFIX_ERROR__NAME;
+	public static ResKey2 RESERVED_PREFIX_ERROR__PREFIX_NAME;
 
 	/**
 	 * Error message when an agent or skill name is already in use.

@@ -7,6 +7,7 @@ package com.top_logic.chart.chartjs.component;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
@@ -15,8 +16,6 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.chart.chartjs.control.ChartJsControl;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.structure.ControlRepresentable;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.boundsec.BoundComponent;
 import com.top_logic.util.css.CssUtil;
 
@@ -25,7 +24,7 @@ import com.top_logic.util.css.CssUtil;
  * on the component's model.
  * 
  * <p>
- * The chart data is computed by a TL-Script expression, see {@link Config#getData()}.
+ * The chart data is computed by a configured function, see {@link Config#getData()}.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -42,18 +41,16 @@ public class ChartJsComponent extends BoundComponent implements ControlRepresent
 		@ClassDefault(ChartJsComponent.class)
 		public Class<? extends ChartJsComponent> getImplementationClass();
 
+		/** Configuration name for {@link #getData()}. */
+		String DATA = "data";
+
 		/**
 		 * Function creating the chart configuration data <code>{ type: ..., data: ..., options:
 		 * ... }</code>.
-		 * 
-		 * <p>
-		 * The function takes the component model as single argument and returns a dictionary with
-		 * the three keys "type", "data", and "options".
-		 * </p>
 		 */
 		@Mandatory
-		@Name("data")
-		Expr getData();
+		@Name(DATA)
+		PolymorphicConfiguration<? extends ChartData> getData();
 
 		/**
 		 * The CSS class of the control element.
@@ -62,9 +59,29 @@ public class ChartJsComponent extends BoundComponent implements ControlRepresent
 		@Nullable
 		String getCSSClass();
 
+		/**
+		 * Computation of the configuration data of the chart a {@link ChartJsComponent} displays.
+		 *
+		 * @see Config#getData()
+		 */
+		interface ChartData {
+
+			/**
+			 * The chart configuration data for the given model.
+			 *
+			 * @param model
+			 *        The model of the component.
+			 * @return A dictionary with the three keys <code>type</code>, <code>data</code>, and
+			 *         <code>options</code>, see <a href="https://www.chartjs.org/">chart.js</a>.
+			 *         Other data is displayed as text instead of a chart.
+			 */
+			Object getChartData(Object model);
+
+		}
+
 	}
 
-	private QueryExecutor _dataFun;
+	private final Config.ChartData _data;
 
 	private ChartJsControl _chart;
 
@@ -74,7 +91,7 @@ public class ChartJsComponent extends BoundComponent implements ControlRepresent
 	public ChartJsComponent(InstantiationContext context, Config config) throws ConfigurationException {
 		super(context, config);
 
-		_dataFun = QueryExecutor.compile(config.getData());
+		_data = context.getInstance(config.getData());
 	}
 
 	@Override
@@ -97,7 +114,7 @@ public class ChartJsComponent extends BoundComponent implements ControlRepresent
 	 * Produces a new version of the displayed chart configuration.
 	 */
 	private Object createChartData() {
-		return _dataFun.execute(getModel());
+		return _data.getChartData(getModel());
 	}
 
 	@Override

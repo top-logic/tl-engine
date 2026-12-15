@@ -56,7 +56,7 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * A window of an account that may read a chat but not write it watches the chat's run live: it is
- * streamed the answer and told that the run ended, and its {@code run_state} says the chat is
+ * told the message the run answers, streamed the answer and told that the run ended, and its {@code run_state} says the chat is
  * working - but it is not shown what the run asks its account.
  *
  * <p>
@@ -110,11 +110,12 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	}
 
 	/**
-	 * Anna sends: Ben's window is streamed the answer and told that the run ended, and while the run
+	 * Anna sends: Ben's window is told her message, streamed the answer and told that the run ended, and while the run
 	 * works its {@code run_state} says so, with nothing for Ben to answer.
 	 */
 	public void testTheReaderSeesTheAnswerLive() throws Exception {
 		TaskProgressTracker annasWindow = new TaskProgressTracker();
+		annasWindow.claim(anna);
 		assertTrue(annasWindow.setActiveSessionId(chat, anna));
 		TaskProgressTracker bensWindow = new TaskProgressTracker();
 		assertTrue("A reader opens the chat.", bensWindow.setActiveSessionId(chat, ben));
@@ -153,6 +154,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 			ChatEventHandlerRegistry.unregister(bens);
 		}
 
+		assertTrue("The reader is told what the run answers: " + bens.seen(),
+			bens.seen().contains(Recorder.RUN_STARTED + "Erkläre es."));
 		assertTrue("The reader is streamed the answer: " + bens.seen(), bens.seen().contains(Recorder.TEXT_DELTA));
 		assertTrue("The reader is told that the run ended: " + bens.seen(),
 			bens.seen().contains(Recorder.MESSAGE_COMPLETE));
@@ -165,8 +168,10 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	 */
 	public void testOnlyTheRunsAccountIsAsked() throws Exception {
 		TaskProgressTracker annasWindow = new TaskProgressTracker();
+		annasWindow.claim(anna);
 		assertTrue(annasWindow.setActiveSessionId(chat, anna));
 		TaskProgressTracker bensWindow = new TaskProgressTracker();
+		bensWindow.claim(ben);
 		assertTrue(bensWindow.setActiveSessionId(chat, ben));
 
 		Recorder annas = new Recorder(annasWindow, anna);
@@ -198,8 +203,10 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	 */
 	public void testTheReadersWindowAnswersNoSubagent() {
 		TaskProgressTracker annasWindow = new TaskProgressTracker();
+		annasWindow.claim(anna);
 		assertTrue(annasWindow.setActiveSessionId(chat, anna));
 		TaskProgressTracker bensWindow = new TaskProgressTracker();
+		bensWindow.claim(ben);
 		assertTrue(bensWindow.setActiveSessionId(chat, ben));
 
 		assertNotNull(annasWindow.getActiveSubagentRegistry());
@@ -223,6 +230,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		static final String TEXT_DELTA = "text_delta";
 
 		static final String MESSAGE_COMPLETE = "message_complete";
+
+		static final String RUN_STARTED = "run_started: ";
 
 		private final TaskProgressTracker _window;
 
@@ -267,6 +276,11 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		}
 
 		@Override
+		public void onRunStarted(AgentEvent.RunStarted started, String userText) {
+			_seen.add(RUN_STARTED + userText);
+		}
+
+		@Override
 		public void sendMessageComplete(MessageCompleteEvent event) {
 			_seen.add(MESSAGE_COMPLETE);
 		}
@@ -292,6 +306,7 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE));
+				AgentPolicyService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

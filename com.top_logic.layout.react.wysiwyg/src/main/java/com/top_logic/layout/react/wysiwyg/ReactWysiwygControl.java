@@ -7,11 +7,9 @@ package com.top_logic.layout.react.wysiwyg;
 
 import java.io.IOException;
 import java.net.URLDecoder;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,14 +26,13 @@ import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.encryption.SecureRandomService;
 import com.top_logic.basic.exception.I18NException;
 import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.image.util.ImageUtils;
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -62,6 +59,7 @@ import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.wysiwyg.ui.HTMLTextExtractor;
+import com.top_logic.layout.wysiwyg.ui.MaskedLinkTokens;
 import com.top_logic.layout.wysiwyg.ui.StructuredText;
 import com.top_logic.layout.wysiwyg.ui.TLObjectLinkUtil;
 import com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredTextUtil;
@@ -106,7 +104,8 @@ import de.haumacher.msgbuf.data.DataObject;
  *
  * <p>
  * A text received from the client is stored only if it passes the application's HTML safety check
- * ({@link SafeHTML}), see {@link #setCheckHtml(boolean)}.
+ * ({@link SafeHTML}), see {@link #setCheckHtml(boolean)}. A stored text that the check refuses is
+ * shown as plain text.
  * </p>
  *
  * <p>
@@ -114,7 +113,9 @@ import de.haumacher.msgbuf.data.DataObject;
  * reaches the client as a placeholder without label, link and identity, see
  * {@link TLObjectLinkUtil#maskLinks(String, java.util.function.Function)}. The placeholder holds a
  * token of this editor. A text received from the client gets back the link of each token it holds,
- * so that saving keeps each hidden link that the user did not delete.
+ * so that saving keeps each hidden link that the user did not delete. Each object link that the
+ * client sends as a link is kept only if the current user may discover its object, see
+ * {@link TLObjectLinkUtil#checkClientLinks(String)}.
  * </p>
  *
  * <p>
@@ -248,17 +249,11 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	/** The attribute of an {@link #IMG} naming its source. */
 	private static final String SRC = "src";
 
-	/** Path of the download URLs the images are served under by {@link #getDownloadData(String)}. */
-	private static final String DATA_PATH = "/react-api/data?";
-
 	/** Parameter of a download URL naming the image, the last parameter of the URL. */
-	private static final String KEY_PARAM = "&key=";
+	private static final String KEY_PARAM = "&" + DataProvider.KEY_PARAM + "=";
 
 	/** Start of every download URL of this editor, up to the query parameters. */
 	private final String _dataUrlBase;
-
-	/** Start of the download URL of an image, followed by the image key. */
-	private final String _imageUrlPrefix;
 
 	private StructuredText _shadowCopy;
 
@@ -274,38 +269,31 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	/** Whether the model holds the HTML source as {@link String}, see {@link #setTextOnly(boolean)}. */
 	private boolean _textOnly;
 
-	/** Whether the text received from the client is checked, see {@link #setCheckHtml(boolean)}. */
+	/** Whether the editor applies the HTML safety check, see {@link #setCheckHtml(boolean)}. */
 	private boolean _checkHtml = true;
+
+	/**
+	 * Whether the next stored text that the HTML safety check refuses is reported as a warning.
+	 * Further refusals of this editor are logged at the debug level, see {@link #reportRefusal()}.
+	 */
+	private boolean _warnRefusal = true;
 
 	/** The mentions the editor offers by their trigger characters, see {@link #setMentions(List)}. */
 	private Map<String, Mention> _mentions = Map.of();
 
 	/**
-	 * The markup of each object link the client received masked, by the token of its placeholder.
+	 * The tokens of the object links the client received masked.
 	 *
 	 * <p>
-	 * A token is a random value that no other editor hands out and that cannot be guessed, so that
-	 * a placeholder copied from another editor brings in nothing. A token is valid for the object
-	 * whose text the editor shows: a text that the client sends after the server changed the value
-	 * still gets its links back. When the editor shows the text of another object, it forgets all
-	 * tokens, see {@link #forgetTokensOfOtherObject()}. An editor of a value that is no attribute of
-	 * an object has no object to bind its tokens to: it forgets them when the server sets another
-	 * value, see {@link #handleModelValueChanged(FieldModel, Object, Object)}.
+	 * A token is valid for the object whose text the editor shows: a text that the client sends
+	 * after the server changed the value still gets its links back. When the editor shows the text
+	 * of another object, it forgets all tokens, see {@link #forgetTokensOfOtherObject()}. An editor
+	 * of a value that is no attribute of an object has no object to bind its tokens to: it forgets
+	 * them when the server sets another value, see
+	 * {@link #handleModelValueChanged(FieldModel, Object, Object)}.
 	 * </p>
 	 */
-	private final Map<String, String> _maskedLinks = new HashMap<>();
-
-	/**
-	 * The tokens of {@link #_maskedLinks} by the occurrence and the markup of the link.
-	 *
-	 * <p>
-	 * A link keeps its token when the text is sent again, so that the client's text stays valid. Two
-	 * equal links within one text as the server sends it get tokens of their own, so that the
-	 * client cannot tell that they name the same object. A link of markup inserted at the cursor
-	 * gets a fresh token, see {@link #insertAtCursor(String)}.
-	 * </p>
-	 */
-	private final Map<String, String> _maskTokens = new HashMap<>();
+	private final MaskedLinkTokens _maskedLinks = new MaskedLinkTokens();
 
 	/**
 	 * The object whose text the tokens of {@link #_maskedLinks} are handed out for, see
@@ -370,12 +358,11 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			List<ViewCommand.Config> commandConfigs, String insertChannel) {
 		super(context, model, "TLWysiwygEditor");
 
-		_dataUrlBase = context.getContextPath() + DATA_PATH;
-		_imageUrlPrefix = _dataUrlBase + "controlId=" + getID()
-			+ "&windowName=" + context.getWindowName() + KEY_PARAM;
+		_dataUrlBase = DataProvider.dataUrlBase(context);
 
 		initShadowCopy();
-		putState(FieldState.VALUE__PROP, toClientHtml(extractHtml(_shadowCopy)));
+		showValue();
+		showRejectedInput();
 
 		_insertChannel = insertChannel == null ? null : new DefaultViewChannel(insertChannel);
 		if (_insertChannel != null) {
@@ -496,7 +483,8 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 
 	/**
 	 * Whether a text received from the client is stored only if it passes the application's HTML
-	 * safety check ({@link SafeHTML}).
+	 * safety check ({@link SafeHTML}), and a stored text that the check refuses is shown as plain
+	 * text.
 	 */
 	public boolean isCheckHtml() {
 		return _checkHtml;
@@ -504,11 +492,18 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 
 	/**
 	 * Sets whether a text received from the client is stored only if it passes the application's
-	 * HTML safety check ({@link SafeHTML}).
+	 * HTML safety check ({@link SafeHTML}), and a stored text that the check refuses is shown as
+	 * plain text.
 	 *
 	 * <p>
 	 * A text the check rejects is not stored: the field reports the problem the check finds and
-	 * keeps its last accepted value, while the editor still shows the rejected text.
+	 * keeps its last accepted value, while the editor still shows the rejected text. An editor created
+	 * anew for the field shows its characters as plain text.
+	 * </p>
+	 *
+	 * <p>
+	 * An editor without the check trusts the writers of its texts: it shows each stored text as
+	 * HTML. The value the client shows follows a change of this setting.
 	 * </p>
 	 *
 	 * <p>
@@ -516,7 +511,12 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * </p>
 	 */
 	public void setCheckHtml(boolean checkHtml) {
+		if (checkHtml == _checkHtml) {
+			return;
+		}
 		_checkHtml = checkHtml;
+		showValue();
+		showRejectedInput();
 	}
 
 	/**
@@ -606,7 +606,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * The object the edited text is an attribute of, {@code null} for a field editing no attribute
 	 * of an object.
 	 */
-	private Object editedObject() {
+	private TLObject editedObject() {
 		FieldModel model = getFieldModel();
 		if (model instanceof I18NLocalizedFieldModel localized) {
 			model = localized.getDelegate();
@@ -644,10 +644,23 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	@Override
 	protected void handleModelValueChanged(FieldModel source, Object oldValue, Object newValue) {
 		if (!_applyingClientText && tokenOwner() == null && !Objects.equals(oldValue, newValue)) {
-			forgetTokens();
+			_maskedLinks.forget();
 		}
 		_shadowCopy = toStructuredText(newValue);
-		putState(FieldState.VALUE__PROP, toClientHtml(extractHtml(_shadowCopy)));
+		showValue();
+	}
+
+	private void showValue() {
+		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy), true));
+	}
+
+	/**
+	 * Shows a text the HTML safety check has rejected like a stored text the check refuses: as plain
+	 * text.
+	 */
+	@Override
+	protected void displayRejectedInput(Object input) {
+		putState(FieldState.VALUE__PROP, clientValue(input.toString(), false));
 	}
 
 	/**
@@ -787,7 +800,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * {@link #getDownloadData(String)}.
 	 */
 	private String imageUrl(String key) {
-		return _imageUrlPrefix + URLEncoder.encode(key, StandardCharsets.UTF_8);
+		return DataProvider.dataUrl(getReactContext(), getID(), key);
 	}
 
 	/**
@@ -848,31 +861,62 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	}
 
 	/**
+	 * The value the client shows for the given HTML of the stored text.
+	 *
+	 * <p>
+	 * The client puts the value into the page as HTML. A stored text can come from another source
+	 * than this editor, or from a time with an older HTML safety check ({@link SafeHTML}).
+	 * Therefore, the HTML that the client receives is checked again, unless the editor applies no
+	 * check, see {@link #setCheckHtml(boolean)}. A text that the check refuses is sent as plain
+	 * text: the reader sees its characters, and the browser builds no element from it. The markup
+	 * of a link to an object that the reader may not discover is masked also in these characters,
+	 * see {@link TLObjectLinkUtil#maskLinksInText(String, java.util.function.Predicate)}.
+	 * </p>
+	 *
+	 * @param stored
+	 *        Whether the text is the stored one, whose refusal is logged, or an input that was
+	 *        rejected.
+	 *
+	 * @see #toClientHtml(String)
+	 */
+	private String clientValue(String html, boolean stored) {
+		String clientHtml = toClientHtml(html);
+		if (!_checkHtml) {
+			return clientHtml;
+		}
+		try {
+			SafeHTML.getInstance().check(clientHtml);
+			return clientHtml;
+		} catch (I18NException ex) {
+			if (stored) {
+				reportRefusal();
+			}
+			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinksInText(html, object -> true));
+		}
+	}
+
+	/**
+	 * Logs that the stored text is shown as plain text, without the text.
+	 */
+	private void reportRefusal() {
+		Object object = editedObject();
+		String message = "The HTML safety check refuses the stored text of the editor '" + getID() + "'"
+			+ (object == null ? "" : " for the object '" + object + "'") + ", it is shown as plain text.";
+		if (_warnRefusal) {
+			_warnRefusal = false;
+			Logger.warn(message, ReactWysiwygControl.class);
+		} else {
+			Logger.debug(message, ReactWysiwygControl.class);
+		}
+	}
+
+	/**
 	 * The HTML the client receives for the given HTML of the stored text: masked object links, and
 	 * download URLs for the images.
 	 */
 	private String toClientHtml(String html) {
 		forgetTokensOfOtherObject();
-		Map<String, Integer> occurrences = new HashMap<>();
-		String masked = TLObjectLinkUtil.maskLinks(html,
-			link -> maskToken(link, occurrences.merge(link, 1, Integer::sum)));
-		return rewriteImageUrls(masked);
-	}
-
-	/**
-	 * The token of the given occurrence of the given masked link, see {@link #_maskTokens}.
-	 */
-	private String maskToken(String link, int occurrence) {
-		return _maskTokens.computeIfAbsent(occurrence + ":" + link, key -> newToken(link));
-	}
-
-	/**
-	 * A token that names the given masked link and no other, see {@link #_maskedLinks}.
-	 */
-	private String newToken(String link) {
-		String token = SecureRandomService.getInstance().getRandomString();
-		_maskedLinks.put(token, link);
-		return token;
+		return rewriteImageUrls(_maskedLinks.mask(html));
 	}
 
 	/**
@@ -895,7 +939,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 		if (Objects.equals(owner, _tokenOwner)) {
 			return;
 		}
-		forgetTokens();
+		_maskedLinks.forget();
 		_tokenOwner = owner;
 	}
 
@@ -911,23 +955,21 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 		return owner;
 	}
 
-	private void forgetTokens() {
-		_maskedLinks.clear();
-		_maskTokens.clear();
-	}
-
 	/**
-	 * The HTML to store for the given HTML received from the client: the masked object links taken
-	 * back, and image references for the download URLs.
+	 * The HTML to store for the given HTML received from the client: the object links of the client
+	 * checked, the masked object links taken back, and image references for the download URLs.
 	 *
 	 * <p>
-	 * The links are taken back first, so that the safety check and the image handling see the text
-	 * as it is stored.
+	 * The links of the client are checked before the masked links are taken back, so that the link
+	 * of a placeholder is not checked. It comes from the stored text, or from markup that a command
+	 * of the application inserted, see {@link #insertAtCursor(String)}; the application is
+	 * responsible for the links of its markup. The masked links are taken back before the safety
+	 * check and the image handling, so that these see the text as it is stored.
 	 * </p>
 	 */
 	private String toStoredHtml(String clientHtml) {
 		forgetTokensOfOtherObject();
-		return stripImageUrls(TLObjectLinkUtil.restoreLinks(clientHtml, _maskedLinks::get));
+		return stripImageUrls(_maskedLinks.restore(TLObjectLinkUtil.checkClientLinks(clientHtml)));
 	}
 
 	private String extractHtml(StructuredText text) {
@@ -979,7 +1021,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 		Map<String, Object> insert = new LinkedHashMap<>();
 		insert.put(INSERT_SEQ, Integer.valueOf(++_insertions));
 		forgetTokensOfOtherObject();
-		insert.put(INSERT_HTML, rewriteImageUrls(TLObjectLinkUtil.maskLinks(html, this::newToken)));
+		insert.put(INSERT_HTML, rewriteImageUrls(_maskedLinks.maskInserted(html)));
 		putState(INSERT, insert);
 	}
 
@@ -998,9 +1040,11 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 		String storedHtml = toStoredHtml(rawValue != null ? rawValue.toString() : "");
 		if (_checkHtml) {
 			ResKey problem = rawValue == null ? null : htmlProblem(storedHtml);
-			setInputError(problem);
 			if (problem == null) {
+				getFieldModel().discardRejectedInput();
 				applyClientText(storedHtml);
+			} else {
+				getFieldModel().rejectInput(problem, storedHtml);
 			}
 		} else {
 			applyClientText(storedHtml);
@@ -1034,20 +1078,6 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			return null;
 		} catch (I18NException ex) {
 			return I18NConstants.ERROR_UNSAFE_HTML__PROBLEM.fill(ex.getErrorKey());
-		}
-	}
-
-	/**
-	 * Reports the given problem with the text received from the client on the model, so that the
-	 * field shows it, or clears a reported problem.
-	 */
-	private void setInputError(ResKey problem) {
-		FieldModel model = getFieldModel();
-		if (model instanceof I18NLocalizedFieldModel localized) {
-			model = localized.getDelegate();
-		}
-		if (model instanceof AbstractFieldModel abstractModel) {
-			abstractModel.setError(problem);
 		}
 	}
 

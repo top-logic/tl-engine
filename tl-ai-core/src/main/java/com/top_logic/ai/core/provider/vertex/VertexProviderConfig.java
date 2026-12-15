@@ -27,6 +27,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -113,6 +114,8 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		Config.ANTHROPIC_VERSION,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -249,6 +252,8 @@ public class VertexProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** The publisher of each configured model. */
 	private final Map<String, String> _publishers;
 
@@ -258,6 +263,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(),
 			CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
+		_tls = context.getInstance(config.getTls());
 		_publishers = publishers(config);
 	}
 
@@ -354,9 +360,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		return value == null || value.isBlank();
 	}
 
-	/**
-	 * The configuration of this provider.
-	 */
+	@Override
 	public Config getConfig() {
 		return _config;
 	}
@@ -367,9 +371,14 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public ClientTLS getClientTLS() {
+		return _tls;
+	}
+
+	@Override
+	public LLMProvider newProvider() {
 		// All configured models are of the only supported publisher, see publishers(Config).
-		return new VertexAnthropicProvider(_config.getName(), _credentials, baseUrl(),
+		return new VertexAnthropicProvider(_config.getName(), _credentials, _tls, baseUrl(),
 			modelsPath(PUBLISHER_ANTHROPIC), _config.getAnthropicVersion(), toolChoices(),
 			_config.getConnectTimeout(), _config.getRequestTimeout(), _config.getCustomHeaders(),
 			_config.getCatalogProviderId());

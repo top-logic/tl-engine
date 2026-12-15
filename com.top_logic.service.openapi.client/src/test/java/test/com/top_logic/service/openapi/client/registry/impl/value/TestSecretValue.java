@@ -12,9 +12,10 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -58,9 +59,9 @@ public class TestSecretValue extends TestCase {
 			producer.getValue(null));
 	}
 
-	public void testLiteralAttributeForm() throws Exception {
-		ValueProducer producer = producer("", "secret='" + ConfigurationEncryption.encrypt(SECRET) + "'");
-		assertEquals(SECRET, producer.getValue(null));
+	public void testAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> parse(config("", SecretValue.Config.SECRET + "='" + SECRET + "'")), SECRET);
 	}
 
 	public void testWriteNamedSecretKeepsName() throws Exception {
@@ -68,10 +69,10 @@ public class TestSecretValue extends TestCase {
 		assertTrue(xml, xml.contains("name=\"" + VARIABLE + "\""));
 	}
 
-	public void testWriteLiteralEncrypted() throws Exception {
-		String xml = toXML(parse(config("", "secret='unencrypted:" + SECRET + "'")));
-		assertFalse("The secret must not be written in plain text: " + xml, xml.contains(SECRET));
-		assertTrue(xml, xml.contains("secret=\"" + ConfigurationEncryption.AUTHENTICATED_PREFIX));
+	public void testWriteConfiguredSource() throws Exception {
+		String xml = toXML(parse(config(FixedSecretSource.element(SecretValue.Config.SECRET, SECRET), "")));
+		assertTrue(xml, xml.contains(FixedSecretSource.class.getName()));
+		assertEquals(SECRET, TypedConfigUtil.createInstance(parse(xml)).build(null).getValue(null));
 	}
 
 	private static ValueProducer producer(String secretElement, String secretAttribute) throws ConfigurationException {

@@ -59,14 +59,14 @@ public class RefersTo {
      * true when {@code aWrapper} is {@link RefersTo referred to} by some other KO. 
      */
     public static boolean isReferedTo(Wrapper aWrapper) {
-		return aWrapper.tHandle().getIncomingAssociations(OBJECT_NAME).hasNext();
+		return ((KnowledgeObject) aWrapper.tHandle()).getIncomingAssociations(OBJECT_NAME).hasNext();
     }
 
     /**
      * true when {@code aWrapper} {@link RefersTo} to some other KO. 
      */
     public static boolean refersTo(Wrapper aWrapper) {
-		return aWrapper.tHandle().getOutgoingAssociations(OBJECT_NAME).hasNext();
+		return ((KnowledgeObject) aWrapper.tHandle()).getOutgoingAssociations(OBJECT_NAME).hasNext();
     }
     
     

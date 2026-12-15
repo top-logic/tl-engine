@@ -86,6 +86,12 @@ public class ToolAuthorization {
 	private final Identities _identities;
 
 	/**
+	 * The scope of the credential the run was started with, or <code>null</code> for a run without
+	 * one.
+	 */
+	private final CredentialScope _credential;
+
+	/**
 	 * Creates a {@link ToolAuthorization} for one run.
 	 *
 	 * @param access
@@ -127,11 +133,63 @@ public class ToolAuthorization {
 	 */
 	public ToolAuthorization(RoleToolAccess access, Person principal, Collection<String> heldRoleNames,
 			boolean background, Identities identities) {
+		this(access, principal, heldRoleNames, background, identities, null);
+	}
+
+	/**
+	 * Creates a {@link ToolAuthorization} for one run.
+	 *
+	 * <p>
+	 * What bounds a {@link #isBackground() background run}, which has no human to approve a tool
+	 * call, depends on how it was started:
+	 * </p>
+	 * <ul>
+	 * <li>A client with a credential naming tool groups - a personal access token or an OAuth grant at
+	 * the MCP or A2A endpoint - is bounded by these groups: the person who connected the client chose
+	 * what it may do.</li>
+	 * <li>A client with a credential naming none - an API key or an external bearer token, bound to an
+	 * account by an administrator - is bounded by the roles of that account only
+	 * ({@link CredentialScope#UNRESTRICTED}).</li>
+	 * <li>A run the application starts unattended itself - a scheduled task, a detached subagent, a
+	 * script - has no credential and is bounded by the policy's {@code <background-allowlist>}.</li>
+	 * </ul>
+	 *
+	 * <p>
+	 * In every case the roles of the principal apply as well, and the groups every run holds
+	 * ({@link RoleToolAccess#IMPLICIT_BASELINE}) stay reachable.
+	 * </p>
+	 *
+	 * @param access
+	 *        The policy to evaluate.
+	 * @param principal
+	 *        The user the run acts as.
+	 * @param heldRoleNames
+	 *        The names of the roles {@code principal} holds on the security root.
+	 * @param background
+	 *        Whether this run has no human to answer approval prompts.
+	 * @param identities
+	 *        Resolves the name the policy knows a {@link Tool} by.
+	 * @param credential
+	 *        The scope of the credential the run was started with, replacing the
+	 *        {@code <background-allowlist>} as the ceiling of a background run; <code>null</code> for
+	 *        a run without a credential.
+	 */
+	public ToolAuthorization(RoleToolAccess access, Person principal, Collection<String> heldRoleNames,
+			boolean background, Identities identities, CredentialScope credential) {
 		_access = access;
 		_principal = principal;
 		_heldRoleNames = heldRoleNames == null ? Set.of() : Set.copyOf(heldRoleNames);
 		_background = background;
 		_identities = identities == null ? Identities.DECLARED_ONLY : identities;
+		_credential = credential;
+	}
+
+	/**
+	 * The scope of the credential the run was started with, or <code>null</code> for a run without
+	 * one.
+	 */
+	public CredentialScope credential() {
+		return _credential;
 	}
 
 	/**
@@ -163,7 +221,7 @@ public class ToolAuthorization {
 		if (_background || _access == null) {
 			return this;
 		}
-		return new ToolAuthorization(_access, _principal, _heldRoleNames, true, _identities);
+		return new ToolAuthorization(_access, _principal, _heldRoleNames, true, _identities, _credential);
 	}
 
 	/**
@@ -196,7 +254,7 @@ public class ToolAuthorization {
 				// RoleToolAccess#allowedInBackground - so it is never withheld.
 				continue;
 			}
-			if (_access.capabilityAllowedInBackground(capability)) {
+			if (ceilingAdmitsCapability(capability)) {
 				continue;
 			}
 			if (holdsCapability(capability)) {
@@ -305,7 +363,12 @@ public class ToolAuthorization {
 			// No policy configured: the application has not opted in, so nothing is checked.
 			return null;
 		}
-		if (_background && !_access.capabilityAllowedInBackground(capability)) {
+		if (_background && !ceilingAdmitsCapability(capability)) {
+			if (_credential != null) {
+				return "Permission denied: " + operation + " requires the '" + capability
+					+ "' capability, which the credential of this client does not grant. The person who"
+					+ " connected the client chose the tool groups it may use: " + _credential + ".";
+			}
 			return "Permission denied: " + operation + " requires the '" + capability
 				+ "' capability, which is not on the background allowlist. This run has no user who"
 				+ " could approve it, so only the allowlisted capabilities are reachable.";
@@ -363,7 +426,7 @@ public class ToolAuthorization {
 			return false;
 		}
 		ToolIdentity identity = _identities.identify(tool);
-		if (_access.allowedInBackground(identity)) {
+		if (ceilingAdmits(identity)) {
 			return false;
 		}
 		// Decided in the order of decide(ToolIdentity) with the ceiling left out, so that the answer
@@ -399,7 +462,13 @@ public class ToolAuthorization {
 		// The background ceiling applies to administrators too: its justification is the missing
 		// approval prompt, not the principal's authority. An administrator who needs a write tool in
 		// an unattended run says so by putting its group in the background allowlist.
-		if (_background && !_access.allowedInBackground(tool)) {
+		if (_background && !ceilingAdmits(tool)) {
+			if (_credential != null) {
+				return "Permission denied: tool '" + tool.displayName() + "' belongs to the group '"
+					+ _access.groupOf(tool) + "', which the credential of this client does not grant. The"
+					+ " person who connected the client chose the tool groups it may use: " + _credential
+					+ ".";
+			}
 			return "Permission denied: tool '" + tool.displayName()
 				+ "' is not on the background allowlist. This run has no user who could approve it,"
 				+ " so only the allowlisted capabilities are reachable.";
@@ -412,6 +481,30 @@ public class ToolAuthorization {
 		}
 		Decision decision = _access.check(_heldRoleNames, tool);
 		return decision instanceof Decision.Denied denied ? denied.reason() : null;
+	}
+
+	/**
+	 * Whether the ceiling of a background run admits the given tool: the scope of the credential, or
+	 * the policy's background allowlist for a run without one.
+	 *
+	 * @see #ToolAuthorization(RoleToolAccess, Person, Collection, boolean, Identities, CredentialScope)
+	 */
+	private boolean ceilingAdmits(ToolIdentity tool) {
+		if (_credential == null) {
+			return _access.allowedInBackground(tool);
+		}
+		return _credential.admits(_access.groupOf(tool));
+	}
+
+	/**
+	 * Whether the ceiling of a background run admits the given capability, see
+	 * {@link #ceilingAdmits(ToolIdentity)}.
+	 */
+	private boolean ceilingAdmitsCapability(String capability) {
+		if (_credential == null) {
+			return _access.capabilityAllowedInBackground(capability);
+		}
+		return _credential.admits(capability);
 	}
 
 	/**
@@ -452,6 +545,7 @@ public class ToolAuthorization {
 	private String principalSuffix() {
 		return " user=" + (_principal == null ? "(none)" : _principal.getName())
 			+ " roles=" + _heldRoleNames
-			+ (_background ? " background=true" : "");
+			+ (_background ? " background=true" : "")
+			+ (_credential != null ? " credential=" + _credential : "");
 	}
 }

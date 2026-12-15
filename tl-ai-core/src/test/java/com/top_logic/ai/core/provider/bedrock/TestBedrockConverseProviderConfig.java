@@ -12,17 +12,24 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.LLMProvider;
 
 /**
  * Tests for {@link BedrockConverseProviderConfig}.
  */
 public class TestBedrockConverseProviderConfig extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	/**
 	 * Instantiating the credentials of a provider resolves their configuration types through the
@@ -38,12 +45,12 @@ public class TestBedrockConverseProviderConfig extends TestCase {
 		BedrockConverseProviderConfig.Config config =
 			TypedConfiguration.newConfigItem(BedrockConverseProviderConfig.Config.class);
 		config.setBaseUrl("https://genai-nexus.api.corpinter.net");
-		config.setApiKey(FixedCredentials.secret("test-key"));
+		config.setApiKey(FixedSecretSource.config("test-key"));
 		config.setModels(List.of("claude-sonnet-4.6"));
 
 		BedrockConverseProviderConfig providerConfig =
 			new BedrockConverseProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
-		LLMProvider provider = providerConfig.createProvider();
+		LLMProvider provider = TestResources.closeAfterTest(providerConfig.createProvider());
 
 		assertInstanceOf(BedrockConverseProvider.class, provider);
 	}

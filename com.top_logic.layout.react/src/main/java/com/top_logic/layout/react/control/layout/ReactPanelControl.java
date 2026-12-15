@@ -98,6 +98,20 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	/** @see #setFill(Boolean) */
 	public static final String FILL = "fill";
 
+	/**
+	 * Command the client sends when the minimize button is clicked.
+	 *
+	 * @see #handleToggleMinimize()
+	 */
+	public static final String TOGGLE_MINIMIZE_COMMAND = "toggleMinimize";
+
+	/**
+	 * Command the client sends when the maximize button is clicked.
+	 *
+	 * @see #handleToggleMaximize()
+	 */
+	public static final String TOGGLE_MAXIMIZE_COMMAND = "toggleMaximize";
+
 	/** @see #setWidth(String) */
 	private static final String WIDTH = "width";
 
@@ -244,9 +258,17 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		}
 	}
 
+	/**
+	 * Restores the {@link #setMaximizeRoot(ReactMaximizeRootControl) maximize root} as well while
+	 * this panel is maximized in it, since the root would otherwise keep showing a panel that is
+	 * gone.
+	 */
 	@Override
 	protected void onCleanup() {
 		super.onCleanup();
+		if (_maximizeRoot != null && _maximizeRoot.getMaximizedPanel() == this) {
+			_maximizeRoot.normalize();
+		}
 		if (_toolbar != null) {
 			_toolbar.removeListener(ReactToolbarControl.EMPTY_PROPERTY, _barListener);
 		}
@@ -372,7 +394,14 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	}
 
 	/**
-	 * Sets the maximize root for maximize delegation.
+	 * Sets the maximize root, the area a maximized panel covers.
+	 *
+	 * <p>
+	 * A panel without maximize root is not maximized.
+	 * </p>
+	 *
+	 * @param root
+	 *        The root the panel maximizes into, {@code null} for none.
 	 */
 	public void setMaximizeRoot(ReactMaximizeRootControl root) {
 		_maximizeRoot = root;
@@ -397,15 +426,19 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	}
 
 	/**
-	 * Handles the toggleMinimize command sent by the React client when the minimize button is
-	 * clicked.
+	 * Handles the {@link #TOGGLE_MINIMIZE_COMMAND} sent by the React client when the minimize
+	 * button is clicked.
 	 *
 	 * <p>
-	 * A panel without minimize button is not minimized.
+	 * A panel without minimize button is not minimized, neither is a
+	 * {@link ExpansionState#MAXIMIZED maximized} one.
 	 * </p>
 	 */
-	@ReactCommandHandler(value = "toggleMinimize", technical = true)
+	@ReactCommandHandler(value = TOGGLE_MINIMIZE_COMMAND, technical = true)
 	void handleToggleMinimize() {
+		if (_expansionState == ExpansionState.MAXIMIZED) {
+			return;
+		}
 		boolean wasMinimized = _expansionState == ExpansionState.MINIMIZED;
 		boolean collapsed = !wasMinimized;
 
@@ -425,21 +458,24 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	}
 
 	/**
-	 * Handles the toggleMaximize command sent by the React client when the maximize button is
-	 * clicked.
+	 * Handles the {@link #TOGGLE_MAXIMIZE_COMMAND} sent by the React client when the maximize
+	 * button is clicked.
+	 *
+	 * <p>
+	 * A panel without {@link #setMaximizeRoot(ReactMaximizeRootControl) maximize root} is not
+	 * maximized, neither is a {@link ExpansionState#MINIMIZED minimized} one.
+	 * </p>
 	 */
-	@ReactCommandHandler(value = "toggleMaximize", technical = true)
+	@ReactCommandHandler(value = TOGGLE_MAXIMIZE_COMMAND, technical = true)
 	void handleToggleMaximize() {
 		if (_expansionState == ExpansionState.MAXIMIZED) {
 			setExpansionState(ExpansionState.NORMALIZED);
 			if (_maximizeRoot != null) {
 				_maximizeRoot.normalize();
 			}
-		} else {
+		} else if (_maximizeRoot != null && _expansionState != ExpansionState.MINIMIZED) {
 			setExpansionState(ExpansionState.MAXIMIZED);
-			if (_maximizeRoot != null) {
-				_maximizeRoot.maximize(this);
-			}
+			_maximizeRoot.maximize(this);
 		}
 	}
 

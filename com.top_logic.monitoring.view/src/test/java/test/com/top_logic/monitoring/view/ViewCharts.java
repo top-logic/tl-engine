@@ -5,6 +5,10 @@
  */
 package test.com.top_logic.monitoring.view;
 
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -18,8 +22,6 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.layout.react.chartjs.ChartElement;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
-import com.top_logic.layout.view.channel.InputScript;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * Evaluates the data script of the chart of a view, as the chart does when it is displayed.
@@ -41,8 +43,10 @@ public class ViewCharts {
 			List<ChartElement.Config> charts = new ArrayList<>();
 			collect(config, ChartElement.Config.class, charts);
 			Assert.assertEquals("The view shows one chart.", 1, charts.size());
-			QueryExecutor data = InputScript.compile(charts.get(0), ChartElement.Config.DATA);
-			return (Map<?, ?>) data.execute(inputs);
+			ChartElement.Config chart = charts.get(0);
+			InputFunction data =
+				SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(chart.getData());
+			return (Map<?, ?>) data.compute(InputValues.of(InputRef.names(chart.getInputs()), inputs));
 		});
 	}
 

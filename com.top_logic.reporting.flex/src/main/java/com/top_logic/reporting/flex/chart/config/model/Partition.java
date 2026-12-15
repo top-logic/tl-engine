@@ -25,7 +25,7 @@ public class Partition implements Comparable<Partition> {
 
 	private final List<Object> _objects;
 
-	private final Comparable<?> _key;
+	private final Object _key;
 
 	private final Partition _parent;
 
@@ -41,7 +41,7 @@ public class Partition implements Comparable<Partition> {
 	 * @param objects
 	 *        see {@link #getObjects()}
 	 */
-	public Partition(Partition parent, Comparable<?> key, List<? extends Object> objects) {
+	public Partition(Partition parent, Object key, List<? extends Object> objects) {
 		_parent = parent;
 		_key = key == null ? StringServices.EMPTY_STRING : key;
 		_objects = new ArrayList<>(objects);
@@ -64,12 +64,10 @@ public class Partition implements Comparable<Partition> {
 	/**
 	 * the key of this partition; must not be <code>null</code>
 	 */
-	@SuppressWarnings("rawtypes")
-	public Comparable getKey() {
+	public Object getKey() {
 		return _key;
 	}
 
-	@SuppressWarnings("unchecked")
 	@Override
 	public int compareTo(Partition o) {
 		return KeyCompare.INSTANCE.compare(getKey(), o.getKey());

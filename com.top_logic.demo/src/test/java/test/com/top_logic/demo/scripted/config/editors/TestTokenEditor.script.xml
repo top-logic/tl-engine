@@ -25,6 +25,104 @@
 			comment="Token (optional)"
 		>
 			<actions>
+				<action class="com.top_logic.layout.scripting.action.FormInput$Op"
+					user-id="root"
+				>
+					<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+							name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
+							tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
+						/>
+						<path>
+							<labeled-member label="Eigenschaften mit speziellen GUI-Darstellungen"/>
+							<named-member name="outerContainer"/>
+							<named-member name="contentContainer"/>
+							<named-member name="content"/>
+							<labeled-member label="Token"/>
+							<named-member name="outerContainer"/>
+							<named-member name="options"/>
+						</path>
+					</field>
+					<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
+						<values>
+							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ClassNaming$Name"
+								value="com.top_logic.basic.credential.NamedSecretSource"
+							/>
+						</values>
+					</value>
+				</action>
+				<action class="com.top_logic.layout.scripting.runtime.action.CheckLabeledExecutabilityOp"
+					executable="false"
+					reason-key="class.com.top_logic.layout.form.values.edit.editor.I18NConstants.TOKEN_NAME_MISSING"
+					user-id="root"
+				>
+					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+							name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
+							tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
+						/>
+						<path>
+							<labeled-member label="Eigenschaften mit speziellen GUI-Darstellungen"/>
+							<named-member name="outerContainer"/>
+							<named-member name="contentContainer"/>
+							<named-member name="content"/>
+							<labeled-member label="Token"/>
+							<named-member name="outerContainer"/>
+							<named-member name="contentContainer"/>
+							<named-member name="content"/>
+							<labeled-member label="Name"/>
+							<labeled-member label="Token aktualisieren"/>
+						</path>
+					</model-name>
+				</action>
+				<action class="com.top_logic.layout.scripting.action.FormInput$Op"
+					user-id="root"
+				>
+					<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+							name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
+							tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
+						/>
+						<path>
+							<labeled-member label="Eigenschaften mit speziellen GUI-Darstellungen"/>
+							<named-member name="outerContainer"/>
+							<named-member name="contentContainer"/>
+							<named-member name="content"/>
+							<labeled-member label="Token"/>
+							<named-member name="outerContainer"/>
+							<named-member name="contentContainer"/>
+							<named-member name="content"/>
+							<labeled-member label="Name"/>
+							<named-member name="name"/>
+						</path>
+					</field>
+					<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
+						value="test_token_editor_demo_token"
+					/>
+				</action>
+				<action class="com.top_logic.layout.scripting.runtime.action.CheckLabeledExecutabilityOp"
+					executable="true"
+					user-id="root"
+				>
+					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+							name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
+							tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
+						/>
+						<path>
+							<labeled-member label="Eigenschaften mit speziellen GUI-Darstellungen"/>
+							<named-member name="outerContainer"/>
+							<named-member name="contentContainer"/>
+							<named-member name="content"/>
+							<labeled-member label="Token"/>
+							<named-member name="outerContainer"/>
+							<named-member name="contentContainer"/>
+							<named-member name="content"/>
+							<labeled-member label="Name"/>
+							<labeled-member label="Token aktualisieren"/>
+						</path>
+					</model-name>
+				</action>
 				<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
 					failure-expected="false"
 					user-id="root"
@@ -40,6 +138,10 @@
 							<named-member name="contentContainer"/>
 							<named-member name="content"/>
 							<labeled-member label="Token"/>
+							<named-member name="outerContainer"/>
+							<named-member name="contentContainer"/>
+							<named-member name="content"/>
+							<labeled-member label="Name"/>
 							<labeled-member label="Token aktualisieren"/>
 						</path>
 					</model-name>
@@ -64,49 +166,10 @@
 							<named-member name="contentContainer"/>
 							<named-member name="content"/>
 							<labeled-member label="Token"/>
-							<labeled-member label="Token aktualisieren"/>
-						</path>
-					</model-name>
-				</action>
-				<action class="com.top_logic.layout.scripting.runtime.action.LabeledButtonActionOp"
-					component-name="rootLayout#masterFrame"
-					label="Ok"
-					user-id="root"
-				/>
-				<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
-					failure-expected="false"
-					user-id="root"
-				>
-					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
-						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-							name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
-							tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
-						/>
-						<path>
-							<labeled-member label="Eigenschaften mit speziellen GUI-Darstellungen"/>
 							<named-member name="outerContainer"/>
 							<named-member name="contentContainer"/>
 							<named-member name="content"/>
-							<labeled-member label="Token"/>
-							<labeled-member label="Token zurücksetzen"/>
-						</path>
-					</model-name>
-				</action>
-				<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
-					failure-expected="false"
-					user-id="root"
-				>
-					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
-						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-							name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
-							tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
-						/>
-						<path>
-							<labeled-member label="Eigenschaften mit speziellen GUI-Darstellungen"/>
-							<named-member name="outerContainer"/>
-							<named-member name="contentContainer"/>
-							<named-member name="content"/>
-							<labeled-member label="Token"/>
+							<labeled-member label="Name"/>
 							<labeled-member label="Token aktualisieren"/>
 						</path>
 					</model-name>
@@ -128,11 +191,10 @@
 					label="Ok"
 					user-id="root"
 				/>
-				<action class="com.top_logic.layout.scripting.runtime.action.CheckLabeledExecutabilityOp"
-					executable="true"
+				<action class="com.top_logic.layout.scripting.action.FormInput$Op"
 					user-id="root"
 				>
-					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+					<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
 						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
 							name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
 							tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
@@ -143,104 +205,13 @@
 							<named-member name="contentContainer"/>
 							<named-member name="content"/>
 							<labeled-member label="Token"/>
-							<labeled-member label="Token zurücksetzen"/>
-						</path>
-					</model-name>
-				</action>
-				<action class="com.top_logic.layout.scripting.runtime.action.assertion.CheckActionOp"
-					comment=""
-					user-id="root"
-				>
-					<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.ui.button.ButtonVisibilityNaming$ButtonVisibilityName">
-						<button config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
-							<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-								name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
-								tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
-							/>
-							<path>
-								<labeled-member label="Eigenschaften mit speziellen GUI-Darstellungen"/>
-								<named-member name="outerContainer"/>
-								<named-member name="contentContainer"/>
-								<named-member name="content"/>
-								<labeled-member label="Token"/>
-								<labeled-member label="Token zurücksetzen"/>
-							</path>
-						</button>
-					</actual-value>
-					<constraints>
-						<constraint class="com.top_logic.layout.scripting.check.EqualsCheck">
-							<expected-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.BooleanNaming$Name"
-								value="true"
-							/>
-						</constraint>
-					</constraints>
-				</action>
-				<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
-					failure-expected="false"
-					user-id="root"
-				>
-					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
-						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-							name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
-							tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
-						/>
-						<path>
-							<labeled-member label="Eigenschaften mit speziellen GUI-Darstellungen"/>
 							<named-member name="outerContainer"/>
-							<named-member name="contentContainer"/>
-							<named-member name="content"/>
-							<labeled-member label="Token"/>
-							<labeled-member label="Token zurücksetzen"/>
+							<named-member name="options"/>
 						</path>
-					</model-name>
-				</action>
-				<action class="com.top_logic.layout.scripting.runtime.action.CheckLabeledExecutabilityOp"
-					executable="false"
-					reason-key="class.com.top_logic.layout.form.values.edit.editor.I18NConstants.TOKEN_FIELD_NO_VALUE"
-					user-id="root"
-				>
-					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
-						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-							name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
-							tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
-						/>
-						<path>
-							<labeled-member label="Eigenschaften mit speziellen GUI-Darstellungen"/>
-							<named-member name="outerContainer"/>
-							<named-member name="contentContainer"/>
-							<named-member name="content"/>
-							<labeled-member label="Token"/>
-							<labeled-member label="Token zurücksetzen"/>
-						</path>
-					</model-name>
-				</action>
-				<action class="com.top_logic.layout.scripting.runtime.action.assertion.CheckActionOp"
-					comment=""
-					user-id="root"
-				>
-					<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.ui.button.ButtonVisibilityNaming$ButtonVisibilityName">
-						<button config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
-							<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-								name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
-								tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
-							/>
-							<path>
-								<labeled-member label="Eigenschaften mit speziellen GUI-Darstellungen"/>
-								<named-member name="outerContainer"/>
-								<named-member name="contentContainer"/>
-								<named-member name="content"/>
-								<labeled-member label="Token"/>
-								<labeled-member label="Token zurücksetzen"/>
-							</path>
-						</button>
-					</actual-value>
-					<constraints>
-						<constraint class="com.top_logic.layout.scripting.check.EqualsCheck">
-							<expected-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.BooleanNaming$Name"
-								value="true"
-							/>
-						</constraint>
-					</constraints>
+					</field>
+					<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
+						<values/>
+					</value>
 				</action>
 			</actions>
 		</action>
@@ -248,8 +219,9 @@
 			comment="Token (mandatory)"
 		>
 			<actions>
-				<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
-					failure-expected="false"
+				<action class="com.top_logic.layout.scripting.runtime.action.CheckLabeledExecutabilityOp"
+					executable="false"
+					reason-key="class.com.top_logic.layout.form.values.edit.editor.I18NConstants.TOKEN_NAME_MISSING"
 					user-id="root"
 				>
 					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
@@ -263,21 +235,18 @@
 							<named-member name="contentContainer"/>
 							<named-member name="content"/>
 							<labeled-member label="Token (obligatorisch)"/>
+							<named-member name="outerContainer"/>
+							<named-member name="contentContainer"/>
+							<named-member name="content"/>
+							<labeled-member label="Name"/>
 							<labeled-member label="Token aktualisieren"/>
 						</path>
 					</model-name>
 				</action>
-				<action class="com.top_logic.layout.scripting.runtime.action.LabeledButtonActionOp"
-					component-name="rootLayout#masterFrame"
-					label="Ok"
-					user-id="root"
-				/>
-				<action class="com.top_logic.layout.scripting.runtime.action.CheckLabeledExecutabilityOp"
-					executable="false"
-					reason-key="class.com.top_logic.layout.form.values.edit.editor.I18NConstants.TOKEN_FIELD_NO_VALUE"
+				<action class="com.top_logic.layout.scripting.action.FormInput$Op"
 					user-id="root"
 				>
-					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+					<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
 						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
 							name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
 							tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
@@ -288,37 +257,16 @@
 							<named-member name="contentContainer"/>
 							<named-member name="content"/>
 							<labeled-member label="Token (obligatorisch)"/>
-							<labeled-member label="Token zurücksetzen"/>
+							<named-member name="outerContainer"/>
+							<named-member name="contentContainer"/>
+							<named-member name="content"/>
+							<labeled-member label="Name"/>
+							<named-member name="name"/>
 						</path>
-					</model-name>
-				</action>
-				<action class="com.top_logic.layout.scripting.runtime.action.assertion.CheckActionOp"
-					comment=""
-					user-id="root"
-				>
-					<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.ui.button.ButtonVisibilityNaming$ButtonVisibilityName">
-						<button config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
-							<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-								name="com.top_logic.demo/technical/layoutDemo1/forms/declarative/declarativeFormComponentDemo.layout.xml#DeclarativeFormDefinitionDemo"
-								tab-path="Technisches Demo > Layout-Framework#1 > Formulare > Deklarative Formdefinition"
-							/>
-							<path>
-								<labeled-member label="Eigenschaften mit speziellen GUI-Darstellungen"/>
-								<named-member name="outerContainer"/>
-								<named-member name="contentContainer"/>
-								<named-member name="content"/>
-								<labeled-member label="Token (obligatorisch)"/>
-								<labeled-member label="Token zurücksetzen"/>
-							</path>
-						</button>
-					</actual-value>
-					<constraints>
-						<constraint class="com.top_logic.layout.scripting.check.EqualsCheck">
-							<expected-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.BooleanNaming$Name"
-								value="false"
-							/>
-						</constraint>
-					</constraints>
+					</field>
+					<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
+						value="test_token_editor_demo_token_mandatory"
+					/>
 				</action>
 				<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
 					failure-expected="false"
@@ -335,6 +283,10 @@
 							<named-member name="contentContainer"/>
 							<named-member name="content"/>
 							<labeled-member label="Token (obligatorisch)"/>
+							<named-member name="outerContainer"/>
+							<named-member name="contentContainer"/>
+							<named-member name="content"/>
+							<labeled-member label="Name"/>
 							<labeled-member label="Token aktualisieren"/>
 						</path>
 					</model-name>

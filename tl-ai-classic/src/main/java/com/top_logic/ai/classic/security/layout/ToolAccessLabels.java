@@ -7,7 +7,6 @@ package com.top_logic.ai.classic.security.layout;
 
 import java.util.Collection;
 
-import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.security.RoleAccessPolicy;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
@@ -15,6 +14,7 @@ import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.core.security.ToolAccessExplanation;
 import com.top_logic.ai.core.security.ToolAccessRule;
+import com.top_logic.ai.core.security.ToolGroupResources;
 import com.top_logic.util.Resources;
 
 /**
@@ -213,7 +213,7 @@ public class ToolAccessLabels {
 
 	/**
 	 * A capability group as "display name (technical name)", or the technical name alone for a group
-	 * the framework does not ship.
+	 * the policy gives no label.
 	 *
 	 * @param group
 	 *        The technical group name, may be <code>null</code>.
@@ -223,7 +223,7 @@ public class ToolAccessLabels {
 		if (group == null) {
 			return "";
 		}
-		ResKey label = ToolGroups.labelKey(group);
+		ResKey label = ToolGroupResources.labelKey(group);
 		return label == null ? group : resources().getString(label) + " (" + group + ")";
 	}
 
@@ -232,11 +232,11 @@ public class ToolAccessLabels {
 	 *
 	 * @param group
 	 *        The technical group name, may be <code>null</code>.
-	 * @return The explanation, or <code>null</code> for a group no resource describes.
+	 * @return The explanation, or <code>null</code> for a group the policy describes not.
 	 */
 	public static String groupTooltip(String group) {
-		ResKey label = ToolGroups.labelKey(group);
-		return label == null ? null : resources().getString(label.tooltipOptional());
+		ResKey description = ToolGroupResources.descriptionKey(group);
+		return description == null ? null : resources().getString(description);
 	}
 
 	/**

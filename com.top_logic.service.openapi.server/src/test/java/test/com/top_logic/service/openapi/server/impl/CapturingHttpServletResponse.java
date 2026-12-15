@@ -9,6 +9,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
@@ -19,6 +24,8 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
  * {@code ServiceMethodByExpression#writeResponse}.
  */
 public class CapturingHttpServletResponse extends HttpServletResponseWrapper {
+
+	private static final String CONTENT_TYPE = "Content-Type";
 
 	private int _status = 200;
 
@@ -36,6 +43,11 @@ public class CapturingHttpServletResponse extends HttpServletResponseWrapper {
 
 	private int _errorStatus;
 
+	private final Map<String, List<String>> _headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+	/**
+	 * Creates a {@link CapturingHttpServletResponse} with status 200, encoding UTF-8 and empty body.
+	 */
 	public CapturingHttpServletResponse() {
 		super(new NoopResponse());
 	}
@@ -68,6 +80,52 @@ public class CapturingHttpServletResponse extends HttpServletResponseWrapper {
 	@Override
 	public String getCharacterEncoding() {
 		return _characterEncoding;
+	}
+
+	/**
+	 * Replaces all values of the given header. The header {@code Content-Type} sets the
+	 * {@link #getContentType() content type}, as a servlet container does.
+	 */
+	@Override
+	public void setHeader(String name, String value) {
+		if (CONTENT_TYPE.equalsIgnoreCase(name)) {
+			setContentType(value);
+			return;
+		}
+		List<String> values = new ArrayList<>();
+		values.add(value);
+		_headers.put(name, values);
+	}
+
+	@Override
+	public void addHeader(String name, String value) {
+		if (CONTENT_TYPE.equalsIgnoreCase(name)) {
+			setContentType(value);
+			return;
+		}
+		_headers.computeIfAbsent(name, key -> new ArrayList<>()).add(value);
+	}
+
+	@Override
+	public boolean containsHeader(String name) {
+		return _headers.containsKey(name);
+	}
+
+	@Override
+	public String getHeader(String name) {
+		List<String> values = _headers.get(name);
+		return values == null || values.isEmpty() ? null : values.get(0);
+	}
+
+	@Override
+	public Collection<String> getHeaders(String name) {
+		List<String> values = _headers.get(name);
+		return values == null ? List.of() : List.copyOf(values);
+	}
+
+	@Override
+	public Collection<String> getHeaderNames() {
+		return List.copyOf(_headers.keySet());
 	}
 
 	@Override
@@ -135,10 +193,18 @@ public class CapturingHttpServletResponse extends HttpServletResponseWrapper {
 		}
 	}
 
+	/**
+	 * Whether {@link #sendError(int)} was called.
+	 */
 	public boolean errorSent() {
 		return _errorSent;
 	}
 
+	/**
+	 * The status code passed to {@link #sendError(int)}, or 0 if no error was sent.
+	 *
+	 * @see #errorSent()
+	 */
 	public int errorStatus() {
 		return _errorStatus;
 	}

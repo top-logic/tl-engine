@@ -213,7 +213,7 @@ public class ClassificationDatasetGenerator {
     @SuppressWarnings("unchecked")
     protected Collection<FastListElement> getClassification(Object anObject) {
         if (anObject instanceof Wrapper) {
-            Object theValue = ((Wrapper) anObject).getValue(this.attrName);
+            Object theValue = ((Wrapper) anObject).tValueByName(this.attrName);
 
             if (theValue instanceof Collection) { 
                 return (Collection<FastListElement>) theValue;

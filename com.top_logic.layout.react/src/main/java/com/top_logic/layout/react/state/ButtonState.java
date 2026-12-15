@@ -473,6 +473,9 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	@Override
 	com.top_logic.layout.react.state.ButtonState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.ButtonState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.ButtonState readButtonState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.ButtonState_Impl result = new com.top_logic.layout.react.state.impl.ButtonState_Impl();

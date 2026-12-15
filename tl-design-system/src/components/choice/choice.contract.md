@@ -52,10 +52,12 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier unverändert. Zu
 | Halo (Kästchen, Radio, Schalter) | beim Zeigen `--tl-surface-state-hover`, beim Drücken `--tl-surface-state-active` — durchscheinende Schichten, was darunter liegt bleibt sichtbar; angekreuzt wie leer; als `box-shadow` ohne Versatz und Unschärfe, Ausdehnung (`--tl-size-control` − `--tl-size-choice`) / 2, folgt der Form der Marke (Quadrat mit der Ecke des Kästchens, Kreis, Pille um die Spur); Übergang `--tl-duration-fast`, `--tl-easing-standard` |
 | Fläche | `--tl-surface-field` |
 | Angekreuzt, gemischt, gewähltes Radio | Fläche und Rand `--tl-surface-brand`; Haken, Strich, Punkt `--tl-text-on-brand`, Strichstärke `--tl-border-width-md` |
+| Angekreuzt und gemischt, umrandet (`tl-checkbox--outlined`) | keine Fläche: Fläche `--tl-surface-field`, Rand `--tl-surface-brand`; Haken und Strich `--tl-surface-brand`. Deaktiviert: Fläche `--tl-surface-disabled`, Haken und Strich `--tl-text-disabled`. Schreibgeschützt wie ohne den Modifier |
 | Schalter | Spur `--tl-size-switch` × `--tl-size-choice`, Ecke `--tl-radius-full`; Knopf `--tl-size-switch-knob`, rund `--tl-radius-round`, aus `--tl-icon-secondary`, an `--tl-text-on-brand`; Bewegung `--tl-duration-fast`, `--tl-easing-standard` (Reduced Motion über den globalen Schalter) |
 | Trefferfläche `tl-choice` | Höhe `--tl-size-control` (folgt der Dichte), als `min-height`; Abstand zum Label `--tl-space-xs`; Text `--tl-text-primary` |
 | Gruppe `tl-choice-group` | Abstand `--tl-space-control-gap` |
 | Segmente | Rahmen `--tl-border-control`, `--tl-radius-sm`, `--tl-surface-field`; Segment `--tl-size-control` abzüglich 2 × `--tl-border-width-sm`, Innenabstand `--tl-space-control-x`, Text `--tl-text-primary`; auf der Feldfläche eine Stufe vor wie die Knöpfe im Feld: beim Zeigen `--tl-surface-interactive-strong`, beim Drücken `--tl-surface-interactive-active` (12.10.) |
+| Segmente auf dem Handy | auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`, dieselbe Regel wie die Schrift der Felder, `field.contract.md`) schrumpft kein Segment, jedes behält sein volles Label; passen sie nicht, scrollt die Leiste in ihrem Rahmen waagerecht ohne eigenen Balken, und der Client hält das gewählte und das fokussierte Segment im Blick (wie die Reiterreihe, `tabs.contract.md`; bei Mehrfachwahl nur das erste gewählte Segment und nur, wenn die Leiste erscheint); das Mausrad über der Leiste scrollt den Inhalt um sie, nicht die Leiste; der Fokusring liegt innen (`outline-offset` −`--tl-focus-offset`). Mit Maus oder Trackpad bleibt die Leiste wie zuvor: Die Segmente schrumpfen nur, wo der Behälter die Leiste schmaler macht (eine Flex-Zeile wie die Kopfleiste des Kalenders); dann endet das Label mit Ellipse, und den vollen Text zeigt der Tooltip. In einem Formularfeld begrenzt nichts die Leiste: Sie behält die Breite der vollen Labels und läuft über ihre Spalte hinaus |
 | Entfernbare Kapsel | Rahmen und Fläche wie der Chip; gedrückt `--tl-surface-brand`, Text `--tl-text-on-brand`, Zeigen `--tl-surface-brand-hover`/`--tl-text-on-brand-hover`; Entfernen gedrückt beim Zeigen `--tl-surface-brand-active`/`--tl-text-on-brand-active`. Das Entfernen ist derselbe Kreis wie im Select-Chip (eine Regel, `select.css`, Selektor `.tl-chip > .tl-chip__remove`, damit er `.tl-button--icon.tl-button--sm` schlägt): Durchmesser `--tl-size-control-sm` − 2 × `--tl-border-width-sm` − `--tl-space-2xs`, `--tl-radius-round`, Lücke `--tl-space-2xs` / 2 am Ende; Zeigen und Drücken `--tl-surface-interactive-active` |
 | Chips | Höhe `--tl-size-control-sm`, Innenabstand `--tl-space-sm`, Lücke `--tl-space-2xs` (auch im Segment zwischen Bild und Label), Ecke `--tl-radius-full`; Gruppe `--tl-space-xs`; Fläche `--tl-surface-field`, darum beim Zeigen `--tl-surface-interactive-strong`, beim Drücken `--tl-surface-interactive-active` (12.10.) |
 | Tönung (`data-tl-role`) an Segment und Chip | Fläche `--tl-surface-brand-subtle`, `--tl-status-<s>-subtle`, `--tl-category-<n>-subtle`; Linie `--tl-border-interactive`, `--tl-status-<s>-border`, `--tl-category-<n>-border` |
@@ -64,7 +66,7 @@ Feldes (`field.contract.md`, Abschnitt Zustand) und gelten hier unverändert. Zu
 | Fehler | Rand `--tl-status-error-border` |
 | Warnung | Rand `--tl-status-warning-border` |
 | schreibgeschütztes Kästchen und schreibgeschützter Schalter (`aria-readonly="true"`) | ein Wert, kein Bedienelement: kein Rand, keine Fläche, keine Spur, kein Knopf; Maß `--tl-size-choice` wie das Kästchen. Angekreuzt bzw. an: der Haken des Kästchens in `--tl-text-primary`; nicht angekreuzt bzw. aus: Gedankenstrich (½ `--tl-size-choice` × `--tl-border-width-md`) in `--tl-text-secondary`; ohne Wert (gemischt, `triState`): nichts, wie ein leerer Lesewert. Haken und Strich halten auf jedem Grund eines Lesewerts in beiden Modi den Kontrast (`choice.test.mjs`) |
-| deaktiviert (vom Kontrast-Gate ausgenommen) | Fläche `--tl-surface-disabled`, Text `--tl-text-disabled`, Rand `--tl-border-disabled`; angekreuzt deaktiviert und gewählter Chip deaktiviert: Fläche `--tl-border-disabled` |
+| deaktiviert (vom Kontrast-Gate ausgenommen) | Fläche `--tl-surface-disabled`, Text `--tl-text-disabled`, Rand `--tl-border-disabled`; angekreuzt oder gemischt deaktiviert und gewählter Chip deaktiviert: Fläche `--tl-border-disabled` |
 
 Schrift: Klasse `.tl-type-body` am `tl-choice`, `.tl-type-label` an Segment und Chip, von außen
 gesetzt; die Auswahl hat keine Schriftregel.
@@ -115,13 +117,14 @@ Klassen:
 |---|---|
 | `tl-checkbox` | das `input type="checkbox"` |
 | `tl-checkbox--switch` | dasselbe `input` bei `display: switch`, mit `role="switch"` |
+| `tl-checkbox--outlined` | dasselbe `input`, angekreuzt oder gemischt ohne Fläche gezeichnet: Haken oder Strich und Rand in der Markenfarbe. Ein Kästchen trägt so zwei Aussagen: die Marke die eine, die Fläche die andere (etwa die Zeile eines Baums, die selbst gewählt ist, und ob ihr ganzer Teilbaum gewählt ist). Nie am Schalter |
 | `tl-radio` | das `input type="radio"` |
 | `tl-choice` | das `label` um `input` und Text — Trefferfläche |
 | `tl-choice-group` | die Gruppe mehrerer `tl-choice`; bei Radios mit `role="radiogroup"` |
 | `tl-segmented` | die Leiste der Segmente, `role="radiogroup"` oder `role="group"` |
 | `tl-segmented__segment` | `button type="button"` je Option |
 | `tl-segmented__segment` + `data-tl-role` | die Rolle des Werts (`colorRole`); keine Pill im Chip oder Segment, Bild und Beschriftung stehen nebeneinander mit `--tl-space-2xs` |
-| `tl-segmented__label` | `span` um das Label im Segment; endet mit Ellipse |
+| `tl-segmented__label` | `span` um das Label im Segment; endet mit Ellipse, wo das Segment schrumpft (nicht auf reinen Finger-Geräten) |
 | `tl-chip-group` | die Wolke der Chips, `role="group"` |
 | `tl-chip-group__chips` | Hülle der Chips von `TLFileChips`; sonst `display: contents`, kompakt die rollende Reihe |
 | `tl-chip` | `button type="button"` je Option, mit `aria-pressed` |

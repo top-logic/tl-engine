@@ -9,7 +9,7 @@ Every agent run writes a structured diagnostic trace, correlated by run id with 
 
 ## What is and is not logged
 
-The execution store (`AgentExecutionStore`, written through `ExecutionRecorder`) records per run the run id, agent, model, provider, status, stop reason, error message, token usage and the full transcript. The log does **not** repeat that content: it never contains prompts, tool arguments or tool results, which may hold customer data. It adds what is not in the database:
+The execution store (`AgentExecutionStore`, written through `ExecutionRecorder`) records per run the run id, agent, model, provider, status, stop reason, error message, token usage, and the full transcript as the run's `Turn` objects. The log does **not** repeat that content: it never contains prompts, tool arguments or tool results, which may hold customer data. It adds what is not in the database:
 
 | Logged (diagnostic, not persisted) | Not logged (persisted, or payload) |
 |---|---|

@@ -54,6 +54,7 @@
 				<field attribute="htmlSource"/>
 				<field attribute="markdownSource"/>
 				<field attribute="plainSource"/>
+				<field attribute="htmlCode"/>
 				<field attribute="script"/>
 			</group>
 			<group
@@ -102,6 +103,7 @@
 					label-position="placeholder"
 				/>
 				<field attribute="tags"/>
+				<field attribute="phases"/>
 			</group>
 			<group
 				border="subtle"
@@ -156,6 +158,9 @@
 				<field attribute="contactEmail"/>
 				<field attribute="json"/>
 				<field attribute="image"/>
+				<field attribute="binaryInline"/>
+				<field attribute="binaryRef"/>
+				<field attribute="binaryHybrid"/>
 				<field attribute="pictures"/>
 				<field attribute="gallery"/>
 				<field attribute="attachments"/>
@@ -172,6 +177,25 @@
 				<field attribute="owner"/>
 				<field attribute="watchers"/>
 				<field attribute="related"/>
+				<!-- The prerequisites are displayed by name, the work sequence in the order given by the user. -->
+				<field attribute="prerequisites"/>
+				<field attribute="workSequence"/>
+			</group>
+			<group
+				border="subtle"
+				collapsible="true"
+			>
+				<label>
+					<en>Checks</en>
+					<de>Prüfungen</de>
+				</label>
+				<composition-table attribute="checks">
+					<columns>
+						<column attribute="name"/>
+						<column attribute="done"/>
+					</columns>
+				</composition-table>
+				<field attribute="openChecks"/>
 			</group>
 			<group
 				border="subtle"

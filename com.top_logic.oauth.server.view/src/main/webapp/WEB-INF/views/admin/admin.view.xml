@@ -17,6 +17,7 @@
 					<en>OAuth authorizations</en>
 					<de>OAuth-Autorisierungen</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="oauth/admin-grants.view.xml"/>
 			</tab>
 		</tabs>

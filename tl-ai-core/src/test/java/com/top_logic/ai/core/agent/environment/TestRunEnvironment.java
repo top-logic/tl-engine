@@ -30,7 +30,7 @@ public class TestRunEnvironment extends TestCase {
 
 	/** A prompt that names no placeholder gets the block appended, which is every shipped one. */
 	public void testAPromptWithoutPlaceholdersGetsTheBlockAppended() {
-		String prompt = environment("", "").apply("You are a helpful assistant.");
+		String prompt = environment("", "").apply("You are a helpful assistant.", null);
 
 		assertTrue(prompt, prompt.startsWith("You are a helpful assistant.\n\n<environment>"));
 		assertTrue(prompt, prompt.endsWith("</environment>"));
@@ -38,7 +38,7 @@ public class TestRunEnvironment extends TestCase {
 
 	/** A prompt that names {@code {{environment}}} decides where the block goes. */
 	public void testAPromptWithThePlaceholderDecidesWhereTheBlockGoes() {
-		String prompt = environment("", "").apply("Before.\n{{environment}}\nAfter.");
+		String prompt = environment("", "").apply("Before.\n{{environment}}\nAfter.", null);
 
 		assertTrue(prompt, prompt.startsWith("Before.\n<environment>"));
 		assertTrue(prompt, prompt.endsWith("</environment>\nAfter."));
@@ -47,15 +47,33 @@ public class TestRunEnvironment extends TestCase {
 
 	/** The other placeholders are filled wherever the prompt uses them. */
 	public void testThePromptsOwnPlaceholdersAreFilled() {
-		String prompt = environment("", "").apply("Greet {{user}} by name. {{environment}}");
+		String prompt = environment("", "").apply("Greet {{user}} by name. {{environment}}", null);
 
 		assertTrue(prompt, prompt.startsWith("Greet Ada Lovelace by name."));
 	}
 
+	/**
+	 * The instructions by subject type stand after the prompt and before the block, and no
+	 * placeholder in them is filled: they are data.
+	 */
+	public void testTheInstructionsStandBeforeTheBlockUnfilled() {
+		String prompt = environment("", "").apply("Greet {{user}}.", "Quote {{user}} as written.");
+
+		assertTrue(prompt, prompt.startsWith("Greet Ada Lovelace.\n\nQuote {{user}} as written.\n\n<environment>"));
+	}
+
+	/** A prompt that places the block itself gets the instructions after its own text. */
+	public void testThePlacedBlockLeavesTheInstructionsAtTheEnd() {
+		String prompt = environment("", "").apply("Before.\n{{environment}}\nAfter.", "Rule.");
+
+		assertTrue(prompt, prompt.startsWith("Before.\n<environment>"));
+		assertTrue(prompt, prompt.endsWith("</environment>\nAfter.\n\nRule."));
+	}
+
 	/** An agent with no prompt of its own still gets the block, and nothing else. */
 	public void testAnEmptyPromptIsJustTheBlock() {
-		assertEquals(environment("", "").block(), environment("", "").apply(null));
-		assertEquals(environment("", "").block(), environment("", "").apply("   "));
+		assertEquals(environment("", "").block(), environment("", "").apply(null, null));
+		assertEquals(environment("", "").block(), environment("", "").apply("   ", null));
 	}
 
 	/**

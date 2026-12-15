@@ -224,6 +224,7 @@ import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.tool.execution.InEditModeExecutable;
 import com.top_logic.util.Utils;
+import com.top_logic.util.error.ErrorHandlingHelper;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.TL5Types;
 
@@ -1400,15 +1401,21 @@ public class GridComponent extends EditComponent implements
 		for (Object object : rowObjects) {
 			FormGroup formGroup = getRowGroup(object);
 			if (formGroup == null) {
-				return HandlerResult.DEFAULT_RESULT;
+				continue;
+			}
+
+			if (isTransient(object) && !hasFields(formGroup)) {
+				// A new row whose input fields have not been created yet has nothing to store. It
+				// is part of the given rows, if it was inserted below a row whose selection
+				// includes its descendants.
+				continue;
 			}
 
 			AttributeFormContext theContext = getFormContext();
 			AttributeUpdateContainer theContainer = theContext.getAttributeUpdateContainer();
 			if (!isValid(object)) {
 				removeFields(object, formGroup, theContainer);
-
-				return HandlerResult.DEFAULT_RESULT;
+				continue;
 			}
 
 			try {
@@ -1688,10 +1695,20 @@ public class GridComponent extends EditComponent implements
 		return result;
 	}
 
+	/**
+	 * Whether the input fields of the new row with the given {@link FormGroup} have been created.
+	 */
+	private static boolean hasFields(FormGroup newRowGroup) {
+		return newRowGroup.hasMember(NEW_OBJECT_MARKER_FIELD);
+	}
+
 	private HandlerResult error(Throwable ex) {
 		HandlerResult error = new HandlerResult();
-		error.setException(ex instanceof I18NRuntimeException i18nEx ? i18nEx
-			: new TopLogicException(com.top_logic.util.I18NConstants.INTERNAL_ERROR, ex));
+		if (!(ex instanceof I18NRuntimeException) && ErrorHandlingHelper.isInternalError(ex)) {
+			// Reported to the user as internal error only.
+			Logger.error("Storing the values of a grid row failed.", ex, GridComponent.class);
+		}
+		error.setException(ErrorHandlingHelper.toReportable(ex));
 		return error;
 	}
 

@@ -30,11 +30,17 @@
 
 import { isInteractiveWithin } from './interactive';
 
-/** Time in milliseconds a finger rests on a draggable element until it is picked up. */
-const LONG_PRESS_MS = 450;
+/**
+ * Time in milliseconds a finger rests on a draggable element until it is picked up. A touch held
+ * this long is a long press, not a tap.
+ */
+export const LONG_PRESS_MS = 450;
 
-/** Distance in pixels a resting finger may wander without the press counting as a move. */
-const PRESS_SLOP_PX = 8;
+/**
+ * Distance in pixels a resting finger may wander without the press counting as a move. A finger
+ * lifted farther from where it pressed did not tap.
+ */
+export const PRESS_SLOP_PX = 8;
 
 /** Width in pixels of the band along a scrolled container's edge in which the drag scrolls it. */
 const AUTO_SCROLL_EDGE_PX = 48;

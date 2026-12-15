@@ -19,12 +19,14 @@ import java.util.function.Predicate;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
+import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.security.DeclaredTypeAccess;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RoleAccessPolicy;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RunAuthorization;
 import com.top_logic.ai.core.security.ToolGroupResources;
+import com.top_logic.util.TLContext;
 
 /**
  * What one agent can actually do for the principal of one run.
@@ -108,8 +110,10 @@ public class AgentCapabilities {
 		SkillDefinition skill(String name);
 
 		/**
-		 * The tools of the named MCP server, or <code>null</code> if the server is unknown or not
-		 * connected.
+		 * The tools the named MCP server offers the account of the run, or <code>null</code> if the
+		 * server is unknown or not connected. For a server in the context of the person whose tools
+		 * the account gets only after a sign-in, the {@link McpSignInTool placeholder} that stands
+		 * for them.
 		 */
 		List<Tool> mcpTools(String serverName);
 	}
@@ -204,7 +208,7 @@ public class AgentCapabilities {
 	 * <b>Scoped to the message's own subject</b>, which the first version was not. It said only "do not
 	 * attribute this to a capability unless this message names one", and the withheld-skill message
 	 * <em>does</em> name capabilities - correctly, for the skill it refused. Asked about a tool no agent
-	 * carries, the model was routed to {@code loadSkill("TL_agenticAuthoring")} first, got that
+	 * carries, the model was routed to {@code loadSkill("tl-agentic-authoring")} first, got that
 	 * message, obeyed "relay it", and the user read {@code agent.meta} / {@code agent.authoring} as the
 	 * reason the tool they asked about was unreachable. Nothing untrue had been emitted; what was
 	 * missing was the sentence saying which subject the names belong to. See
@@ -315,7 +319,15 @@ public class AgentCapabilities {
 				if (!McpServerRegistry.Module.INSTANCE.isActive()) {
 					return null;
 				}
-				return McpServerRegistry.getInstance().getTools(serverName);
+				McpServerRegistry registry = McpServerRegistry.getInstance();
+				List<Tool> tools = registry.getTools(TLContext.currentUser(), serverName);
+				if (registry.needsPlaceholder(serverName, tools)) {
+					// What the agent gets for the server: judged, never called.
+					return List.of(new McpSignInTool(serverName, registry, unused -> {
+						// Never called.
+					}));
+				}
+				return tools;
 			}
 		};
 	}

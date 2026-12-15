@@ -53,9 +53,9 @@ public class CompanyContactTest extends BasicTestCase {
             newCompany = theFac.createNewCompanyContact("BOS GmbH", createAnAddress());
             
             assertNotNull(newCompany);
-            newCompany.setValue("state","Hessen");
+            newCompany.tUpdateByName("state","Hessen");
 
-            theBase = newCompany.getKnowledgeBase();
+            theBase = newCompany.tKnowledgeBase();
             
             JournalEntry jEntry = newCompany.getJournalEntry(null, null, null);
             
@@ -76,7 +76,7 @@ public class CompanyContactTest extends BasicTestCase {
      
             AddressHolder theAddress = newCompany.getAddress();
             assertEquals ("Hessen", theAddress.getProperty(AddressHolder.STATE));
-            assertEquals ("60326", newCompany.getValue("ZIPCode"));
+            assertEquals ("60326", newCompany.tValueByName("ZIPCode"));
             
             assertEquals(0, newCompany.getStaff().size());
         }

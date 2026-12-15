@@ -19,12 +19,14 @@ import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.execution.ExecutionHandle;
 import com.top_logic.ai.core.limits.BudgetAllowance;
+import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.tools.ToolExecutor;
 import com.top_logic.ai.core.tools.model.TidResolver;
+import com.top_logic.ai.core.tools.script.ReadingHelp;
 import com.top_logic.util.TLContext;
 
 /**
@@ -55,10 +57,15 @@ public class ToolContext implements ToolExecutionContext {
 	 * sharing this constant would overwrite each other's. {@link #unrestricted()} is the same
 	 * context with a handle of its own.
 	 * </p>
+	 *
+	 * <p>
+	 * Its {@link #readingHelp()} remembers nothing: the callers sharing it are no run, and each of them
+	 * gets the whole help.
+	 * </p>
 	 */
 	public static final ToolContext EMPTY =
 		new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE,
-			TransactionScope.NOOP, CancellationToken.UNCANCELLABLE);
+			TransactionScope.NOOP, CancellationToken.UNCANCELLABLE).withReadingHelp(ReadingHelp.ALWAYS);
 
 	/**
 	 * A fresh context shaped like {@link #EMPTY} - no security restrictions, auto-approval, no-op
@@ -94,9 +101,20 @@ public class ToolContext implements ToolExecutionContext {
 	 * {@code aiAgentChatAsync}, which detaches.
 	 * </p>
 	 *
+	 * <p>
+	 * The exception is a script that a run executes, for example the script of a tool or a fact of
+	 * the agent: the account that started the run does not watch that script. The context then has the
+	 * {@link #security() security context} of that run, which {@link RunSecurityBinding} names, with
+	 * every limit of it: the {@code <background-allowlist>} of a background run the application starts
+	 * itself, the tool groups of the credential of an MCP or A2A client, and each narrowing that the
+	 * entry point of the run added. A nested run is therefore never wider than the run that
+	 * executes it. A new context for the account instead would have the limits of the account only,
+	 * not the limits of the run. The nested run also has the subject of that run.
+	 * </p>
+	 *
 	 * @throws IllegalStateException
-	 *         If no user is bound to the calling thread. A run that cannot name its principal cannot
-	 *         be authorized, and there is no unchecked mode to fall back to.
+	 *         If no run is bound and no user is bound to the calling thread. A run that cannot name
+	 *         its principal cannot be authorized, and there is no unchecked mode to fall back to.
 	 */
 	public static ToolContext forCurrentUser() {
 		return forCurrentUser(null);
@@ -107,16 +125,22 @@ public class ToolContext implements ToolExecutionContext {
 	 *
 	 * @param subject
 	 *        The object the run is about, or <code>null</code> for none. The context names it only if
-	 *        the user may read it - see {@link RunSecurity#contextFor(RunPrincipal)}.
+	 *        the user may read it - see {@link RunSecurity#contextFor(RunPrincipal)}. In a script that
+	 *        a run executes, the context names it only if that run may read it, and <code>null</code>
+	 *        gives the subject of that run - see
+	 *        {@link RunSecurity#forNestedRun(SecurityContext, TLObject)}.
 	 * @throws IllegalStateException
-	 *         If no user is bound to the calling thread - see {@link #forCurrentUser()}.
+	 *         If no run is bound and no user is bound to the calling thread - see
+	 *         {@link #forCurrentUser()}.
 	 */
 	public static ToolContext forCurrentUser(TLObject subject) {
 		CancellationToken cancellationToken = new CancellationToken();
-		return new ToolContext(
-			RunSecurity.contextFor(
-				new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, false, null, subject)),
-			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken), cancellationToken);
+		SecurityContext outer = RunSecurityBinding.current();
+		SecurityContext security = outer != null ? RunSecurity.forNestedRun(outer, subject)
+			: RunSecurity.contextFor(
+				new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, false, null, subject));
+		return new ToolContext(security, ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken),
+			cancellationToken);
 	}
 
 	/**
@@ -129,28 +153,35 @@ public class ToolContext implements ToolExecutionContext {
 	 * </p>
 	 *
 	 * <p>
-	 * The run is therefore a {@link SecurityContext#isBackgroundRun() background run}: its tool
-	 * ceiling is the intersection of the account's grants and the policy's
-	 * {@code <background-allowlist>}, which is the configured substitute for the prompt it cannot
-	 * show. Such a run confirms its own tool calls - hence {@link ApprovalCallback#AUTO_APPROVE} -
-	 * and the allowlist is what bounds it.
+	 * The run is therefore a {@link SecurityContext#isBackgroundRun() background run}. Such a run
+	 * confirms its own tool calls - hence {@link ApprovalCallback#AUTO_APPROVE}.
 	 * </p>
 	 *
 	 * <p>
-	 * Gets a live {@link TransactionScope}, so a write-classified tool the allowlist admits can
+	 * Gets a live {@link TransactionScope}, so a write-classified tool the credential admits can
 	 * actually be committed by whoever drives the call.
+	 * </p>
+	 *
+	 * <p>
+	 * The client's credential, not the {@code <background-allowlist>}, is the upper limit: the tool
+	 * groups a personal access token or an OAuth grant names, or the roles of the account for an API
+	 * key or an external bearer token, see {@link CredentialScope}.
 	 * </p>
 	 *
 	 * @param principal
 	 *        The authenticated account the run acts as. Never <code>null</code>.
+	 * @param credential
+	 *        The scope of the client's credential. Never <code>null</code>.
 	 * @throws IllegalStateException
 	 *         If {@code principal} is <code>null</code> - see
 	 *         {@link TopLogicSecurityContext#forRun(Person, boolean)}.
 	 */
-	public static ToolContext forBackgroundRun(Person principal) {
+	public static ToolContext forBackgroundRun(Person principal, CredentialScope credential) {
 		CancellationToken cancellationToken = new CancellationToken();
 		return new ToolContext(
-			RunSecurity.contextFor(new RunPrincipal(principal, RunEntryPoint.MCP, true)),
+			RunSecurity.contextFor(
+				new RunPrincipal(principal, RunEntryPoint.MCP, true, null, null,
+					Objects.requireNonNull(credential, "An MCP request has a credential."))),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken), cancellationToken)
 				.unattended();
 	}
@@ -175,11 +206,15 @@ public class ToolContext implements ToolExecutionContext {
 
 	private final ReadingList _readingList;
 
+	private final ReadingHelp _readingHelp;
+
 	private final String _model;
 
 	private final boolean _attended;
 
 	private final BudgetAllowance _budgetAllowance;
+
+	private final int _maxResultChars;
 
 	/**
 	 * Creates a context with the given security, approval callback, and transaction scope.
@@ -265,16 +300,16 @@ public class ToolContext implements ToolExecutionContext {
 			int delegationDepth, String toolCallId, CancellationToken cancellationToken,
 			ProgressReporter progressReporter) {
 		this(security, approval, transaction, sessionApprovedTools, delegationDepth, toolCallId,
-			cancellationToken, progressReporter, new ExecutionHandle(), new ReadingList(), null,
-			true, BudgetAllowance.UNLIMITED);
+			cancellationToken, progressReporter, new ExecutionHandle(), new ReadingList(), new ReadingHelp(),
+			null, true, BudgetAllowance.UNLIMITED, UNLIMITED_RESULT_CHARS);
 	}
 
 	private ToolContext(SecurityContext security, ApprovalCallback approval,
 			TransactionScope transaction, Set<String> sessionApprovedTools,
 			int delegationDepth, String toolCallId, CancellationToken cancellationToken,
 			ProgressReporter progressReporter, ExecutionHandle executionHandle,
-			ReadingList readingList, String model, boolean attended,
-			BudgetAllowance budgetAllowance) {
+			ReadingList readingList, ReadingHelp readingHelp, String model, boolean attended,
+			BudgetAllowance budgetAllowance, int maxResultChars) {
 		_security = Objects.requireNonNull(security, "Security context must not be null.");
 		_approval = Objects.requireNonNull(approval, "Approval callback must not be null.");
 		_transaction = Objects.requireNonNull(transaction, "Transaction scope must not be null.");
@@ -285,9 +320,11 @@ public class ToolContext implements ToolExecutionContext {
 		_progressReporter = Objects.requireNonNull(progressReporter, "Progress reporter must not be null.");
 		_executionHandle = Objects.requireNonNull(executionHandle, "Execution handle must not be null.");
 		_readingList = Objects.requireNonNull(readingList, "Reading list must not be null.");
+		_readingHelp = Objects.requireNonNull(readingHelp, "Reading help must not be null.");
 		_model = model;
 		_attended = attended;
 		_budgetAllowance = Objects.requireNonNull(budgetAllowance, "Budget allowance must not be null.");
+		_maxResultChars = maxResultChars;
 	}
 
 	/**
@@ -453,12 +490,36 @@ public class ToolContext implements ToolExecutionContext {
 	}
 
 	/**
+	 * The help a query of this run that failed for how it is written is answered with.
+	 *
+	 * <p>
+	 * One per run, shared by every copy of this context, so the whole help comes with the run's first
+	 * failed query only, whichever tool ran it. A {@link #forDelegation(TransactionScope) delegation}
+	 * and a {@link #forDetachedSubagent(TransactionScope, CancellationToken) detached sub-agent} get
+	 * one of their own: their model has not seen the help of this run.
+	 * </p>
+	 */
+	public ReadingHelp readingHelp() {
+		return _readingHelp;
+	}
+
+	/**
+	 * A copy of this context with the given {@link #readingHelp()}.
+	 */
+	private ToolContext withReadingHelp(ReadingHelp readingHelp) {
+		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
+			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
+			_readingList, readingHelp, _model, _attended, _budgetAllowance, _maxResultChars);
+	}
+
+	/**
 	 * The model of the run this tool executes in, or {@code null} outside an agent loop.
 	 *
 	 * <p>
 	 * Set by the {@link AgentLoop} from its configuration. A tool that produces content the model
-	 * has to <em>perceive</em> - an image, a PDF - uses it to ask the model catalogue whether that
-	 * model can, and to name the model in its explanation when it cannot.
+	 * has to <em>perceive</em> - an image, a PDF - uses it to ask whether that model can
+	 * ({@link com.top_logic.ai.core.tools.perception.ModelPerception}), and to name the model in its
+	 * explanation when it cannot.
 	 * </p>
 	 */
 	public String model() {
@@ -496,7 +557,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext unattended() {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _model, false, _budgetAllowance);
+			_readingList, _readingHelp, _model, false, _budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -530,7 +591,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withBudgetAllowance(BudgetAllowance budgetAllowance) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _model, _attended, budgetAllowance);
+			_readingList, _readingHelp, _model, _attended, budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -539,7 +600,34 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withModel(String model) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, model, _attended, _budgetAllowance);
+			_readingList, _readingHelp, model, _attended, _budgetAllowance, _maxResultChars);
+	}
+
+	/**
+	 * The number of characters a tool result may have before the {@link AgentLoop} truncates it.
+	 *
+	 * <p>
+	 * Set by the {@link AgentLoop} to the limit it truncates with; {@link #UNLIMITED_RESULT_CHARS}
+	 * for a context no loop runs with.
+	 * </p>
+	 *
+	 * @see ToolExecutionContext#maxResultChars()
+	 */
+	@Override
+	public int maxResultChars() {
+		return _maxResultChars;
+	}
+
+	/**
+	 * Returns a copy of this context whose tool results may have the given number of characters.
+	 *
+	 * @see #maxResultChars()
+	 */
+	@Override
+	public ToolContext withMaxResultChars(int maxResultChars) {
+		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
+			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
+			_readingList, _readingHelp, _model, _attended, _budgetAllowance, maxResultChars);
 	}
 
 	/**
@@ -548,7 +636,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withToolCallId(String toolCallId) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _model, _attended, _budgetAllowance);
+			_readingList, _readingHelp, _model, _attended, _budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -557,7 +645,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withProgressReporter(ProgressReporter progressReporter) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, progressReporter, _executionHandle,
-			_readingList, _model, _attended, _budgetAllowance);
+			_readingList, _readingHelp, _model, _attended, _budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -582,7 +670,8 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext forDelegation(TransactionScope childTransaction) {
 		return new ToolContext(_security, _approval, childTransaction, _sessionApprovedTools,
 			_delegationDepth + 1, null, _cancellationToken, ProgressReporter.NOOP,
-			waitedForExecutionHandle(), new ReadingList(), _model, _attended, _budgetAllowance);
+			waitedForExecutionHandle(), new ReadingList(), new ReadingHelp(), _model, _attended, _budgetAllowance,
+			_maxResultChars);
 	}
 
 	/**
@@ -639,7 +728,8 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext forDetachedSubagent(TransactionScope childTransaction, CancellationToken childToken) {
 		return new ToolContext(_security.withBackgroundCeiling(), _approval, childTransaction,
 			_sessionApprovedTools, _delegationDepth + 1, null, childToken, ProgressReporter.NOOP,
-			childExecutionHandle(), new ReadingList(), _model, _attended, _budgetAllowance);
+			childExecutionHandle(), new ReadingList(), new ReadingHelp(), _model, _attended, _budgetAllowance,
+			_maxResultChars);
 	}
 
 	/**

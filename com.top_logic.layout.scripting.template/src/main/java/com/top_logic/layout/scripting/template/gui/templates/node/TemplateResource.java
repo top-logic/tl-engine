@@ -9,6 +9,7 @@ import java.io.IOException;
 
 import javax.xml.stream.XMLStreamException;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.layout.scripting.template.gui.templates.I18NConstants;
 import com.top_logic.layout.scripting.template.gui.templates.Template;
 import com.top_logic.template.xml.source.ResourceTransaction;
@@ -75,7 +76,7 @@ public class TemplateResource extends TemplateLocation {
 			return load();
 		} catch (IOException | XMLStreamException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_TEMPLATE_LOADING_FAILED__NAME_ERROR.fill(
-				getName(), ex.getMessage()));
+				getName(), ExceptionUtil.reasonKey(ex)));
 		}
 	}
 

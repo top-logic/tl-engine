@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The view of Project#viewedCategories: the table of the categories and a field of the project. -->
+<view>
+	<fields>
+		<composition-table attribute="viewedCategories"/>
+		<field attribute="place"/>
+	</fields>
+</view>

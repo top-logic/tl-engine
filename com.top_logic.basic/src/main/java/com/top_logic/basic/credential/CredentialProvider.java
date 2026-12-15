@@ -5,8 +5,6 @@
  */
 package com.top_logic.basic.credential;
 
-import java.net.http.HttpClient;
-
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -36,17 +34,6 @@ import com.top_logic.basic.util.ResKey;
  * </pre>
  *
  * <p>
- * builds its {@link HttpClient} with it, so that the provider can set up the connection, e.g. with
- * a client certificate:
- * </p>
- *
- * <pre>
- * HttpClient.Builder clientBuilder = HttpClient.newBuilder();
- * credentials.configure(clientBuilder);
- * HttpClient client = clientBuilder.build();
- * </pre>
- *
- * <p>
  * and uses it for each request:
  * </p>
  *
@@ -59,6 +46,11 @@ import com.top_logic.basic.util.ResKey;
  *     // Optionally retry once with fresh credentials.
  * }
  * </pre>
+ *
+ * <p>
+ * A credential provider authenticates requests only. A client certificate secures the connection
+ * and is configured apart from the credentials, as {@link ClientTLS} of the consumer.
+ * </p>
  *
  * <p>
  * A consumer whose service expects a static API key in a known header may accept the key as
@@ -83,24 +75,6 @@ public interface CredentialProvider {
 	 * 7617).
 	 */
 	String BASIC = "Basic";
-
-	/**
-	 * Sets up the client the requests are sent with, e.g. with the TLS context presenting a client
-	 * certificate.
-	 *
-	 * <p>
-	 * Called once, when the consumer builds its {@link HttpClient}. Settings that may change while
-	 * the application runs, e.g. a rotated client certificate, are read by what this method
-	 * installs when a connection is opened, not by this method. A provider that authenticates each
-	 * request only, e.g. with a header, leaves the client unchanged.
-	 * </p>
-	 *
-	 * @param builder
-	 *        The builder of the client.
-	 */
-	default void configure(HttpClient.Builder builder) {
-		// Requests are authenticated one by one.
-	}
 
 	/**
 	 * Adds the credentials to the given request.

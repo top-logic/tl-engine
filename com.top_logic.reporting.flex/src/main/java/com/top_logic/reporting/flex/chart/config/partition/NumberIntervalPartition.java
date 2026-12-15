@@ -181,7 +181,7 @@ public class NumberIntervalPartition extends SingleValuePartition {
 	}
 
 	@Override
-	protected Comparable<?> getKey(Object val) {
+	protected Object getKey(Object val) {
 		if (!hasInterval()) {
 			return super.getKey(val);
 		}

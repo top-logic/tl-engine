@@ -6,12 +6,12 @@
 package com.top_logic.model.search.providers;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.layout.Accessor;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -19,8 +19,16 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * Configurable {@link Accessor} using TL-Script expressions.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the accessor with a TL-Script directly, e.g.
+ *             <code>&lt;accessor get-value="object -&gt; property -&gt; ..." set-value="object -&gt; property -&gt; value -&gt; ..."/&gt;</code>
+ *             or, without setter, <code>accessor="object -&gt; property -&gt; ..."</code>, see
+ *             {@link com.top_logic.model.search.script.ScriptImplementation}. The script
+ *             implementing {@link Accessor#setValue(Object, String, Object)} receives its arguments
+ *             in the order of the Java parameters: the object, the property and the value
+ *             ({@link Config#getSetter()} receives the object, the value and the property).
  */
-@InApp
+@Deprecated
 public class AccessorByExpression<C extends AccessorByExpression.Config<?>> extends AbstractConfiguredInstance<C>
 		implements Accessor<Object> {
 
@@ -77,9 +85,18 @@ public class AccessorByExpression<C extends AccessorByExpression.Config<?>> exte
 		_setter = QueryExecutor.compileOptional(config.getSetter());
 	}
 
+	/**
+	 * Evaluates the configured getter.
+	 *
+	 * <p>
+	 * If the getter reads a value the user must not read ({@link ReadDenied}), there is no value: the
+	 * value is typed by its column and also feeds sorting, filtering, export and edit fields, so it
+	 * cannot be replaced by a placeholder text.
+	 * </p>
+	 */
 	@Override
 	public Object getValue(Object object, String property) {
-		return _getter.execute(object, property);
+		return _getter.executeOr(object, property, null);
 	}
 
 	@Override

@@ -190,11 +190,11 @@ public abstract class AbstractJFreeChartBuilder<D extends Dataset> implements JF
 	 * @return true if the given objects are functionally equal
 	 */
 	public static boolean equalKey(Comparable<?> c1, Comparable<?> c2) {
-		Comparable<?> key1 = c1.toString();
+		Object key1 = c1.toString();
 		if (c1 instanceof UniqueName) {
 			key1 = ((UniqueName) c1).getKey();
 		}
-		Comparable<?> key2 = c2.toString();
+		Object key2 = c2.toString();
 		if (c2 instanceof UniqueName) {
 			key2 = ((UniqueName) c2).getKey();
 		}

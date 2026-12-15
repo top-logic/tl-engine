@@ -74,6 +74,9 @@ public interface PasswordInputState extends com.top_logic.layout.react.state.Cle
 	@Override
 	com.top_logic.layout.react.state.PasswordInputState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.PasswordInputState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.PasswordInputState readPasswordInputState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.PasswordInputState_Impl result = new com.top_logic.layout.react.state.impl.PasswordInputState_Impl();

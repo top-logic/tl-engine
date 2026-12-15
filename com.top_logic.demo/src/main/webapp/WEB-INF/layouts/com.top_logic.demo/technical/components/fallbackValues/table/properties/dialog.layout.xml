@@ -33,14 +33,14 @@
 					</channel>
 				</target>
 				<executability>
-					<rule-by-expression show-disabled="true">
-						<decision><![CDATA[input -> {
+					<rule>
+						<is-executable><![CDATA[input -> {
     rows = $input[0];
     model = $input[1];
     index = $rows.elementIndex($model);
     $index > 0 || #"class.com.top_logic.layout.editor.I18NConstants.DYNAMIC_COMPONENT.com.top_logic.model.search.tableWithDialogs.template.defaults.firstRow";
-}]]></decision>
-					</rule-by-expression>
+}]]></is-executable>
+					</rule>
 				</executability>
 				<operation><![CDATA[input -> {
     rows = $input[0];
@@ -69,14 +69,14 @@
 					</channel>
 				</target>
 				<executability>
-					<rule-by-expression show-disabled="true">
-						<decision><![CDATA[input -> {
+					<rule>
+						<is-executable><![CDATA[input -> {
     rows = $input[0];
     model = $input[1];
     index = $rows.elementIndex($model);
     $index < $rows.size() - 1 || #"class.com.top_logic.layout.editor.I18NConstants.DYNAMIC_COMPONENT.com.top_logic.model.search.tableWithDialogs.template.defaults.lastRow"
-}]]></decision>
-					</rule-by-expression>
+}]]></is-executable>
+					</rule>
 				</executability>
 				<operation><![CDATA[input -> {
     rows = $input[0];

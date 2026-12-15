@@ -198,7 +198,7 @@ public class ChartConfigurationComponent extends DefaultProducerFilterComponent 
 	 * @return Always {@code true}.
 	 */
 	public boolean setStoredReport(StoredReport aReport) {
-        String theContent = (String) aReport.getValue(StoredReport.ATTRIBUTE_REPORT);
+        String theContent = (String) aReport.tValueByName(StoredReport.ATTRIBUTE_REPORT);
 
         try {
             ReportConfiguration modifiedConfiguration = ReportReader.readConfig(theContent);
@@ -222,7 +222,7 @@ public class ChartConfigurationComponent extends DefaultProducerFilterComponent 
 		// A different report was selected in the report selection field
 	    if (aModel instanceof StoredReport) {
 			StoredReport theStoredReport = (StoredReport) aModel;
-			String       theContent      = (String) theStoredReport.getValue(StoredReport.ATTRIBUTE_REPORT);
+			String       theContent      = (String) theStoredReport.tValueByName(StoredReport.ATTRIBUTE_REPORT);
 
 			try {
 				ReportConfiguration theConfiguration = ReportReader.readConfig(theContent);
@@ -441,7 +441,7 @@ public class ChartConfigurationComponent extends DefaultProducerFilterComponent 
 	 *             report was not well-formated
 	 */
 	protected ReportConfiguration getConfigurationFromStoredReport(StoredReport aReport) throws ConfigurationException {
-		String theContent = (String) aReport.getValue(StoredReport.ATTRIBUTE_REPORT);
+		String theContent = (String) aReport.tValueByName(StoredReport.ATTRIBUTE_REPORT);
 		try {
 			ReportConfiguration theConfig = ReportReader.readConfig(theContent);
 			return theConfig;

@@ -76,6 +76,18 @@ export interface ControlStateJson {
 	 * the component brings itself.
 	 */
 	cssClass: string;
+
+	/**
+	 * The number of the last request to move the keyboard focus into the control, absent while
+	 * there was none. Each request has a number of its own, so that the client answers a request
+	 * once, also when the same control is asked twice in a row.
+	 *
+	 * <p>
+	 * The client focuses the element of the component that is marked as focus target, otherwise
+	 * the first form field in the component, otherwise its first focusable element.
+	 * </p>
+	 */
+	focus: number;
 }
 
 /**
@@ -84,7 +96,8 @@ export interface ControlStateJson {
 export interface FieldStateJson extends ControlStateJson {
 	/**
 	 * The value of the field. Its JSON form depends on the kind of the field, see the state of the
-	 * concrete field component.
+	 * concrete field component. While the field refuses an input it cannot read (e.g. a text that is
+	 * no number), the value is this input as the component has sent it.
 	 */
 	value?: unknown;
 
@@ -846,6 +859,14 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	freeEntry: boolean;
 
 	/**
+	 * The text the user has entered as {@link DropdownSelectStateJson.freeEntry free entry} last, if the field refuses it;
+	 * absent or `null` otherwise. The field shows it beside its error in place of the value -
+	 * in a field choosing several options in addition to it -, and offers it for correction. An empty
+	 * text sent with the command `enterText` withdraws it.
+	 */
+	rejectedText: string;
+
+	/**
 	 * The label of the choice of no object: the option of its own a group of radio buttons offers
 	 * for it, the text the other shapes show while nothing is chosen.
 	 */
@@ -1342,7 +1363,13 @@ export namespace MenuStateJson {
 		 * A row opening a page of the menu: the label of the {@link MenuStateJson.Entry} is the title, its value the
 		 * choice in force on the page.
 		 */
-		| 'page';
+		| 'page'
+		/**
+		 * The head of the menu: who is logged in. The label of the {@link MenuStateJson.Entry} is the name, its value
+		 * the login name; it can neither be chosen nor focused, has no ID and stands on the first level
+		 * only, before every other entry.
+		 */
+		| 'identity';
 
 	/**
 	 * An entry of the menu.
@@ -1359,7 +1386,8 @@ export namespace MenuStateJson {
 		id: string;
 
 		/**
-		 * The label of an item, a header or a page.
+		 * The label of an item, a header or a page; the name in an
+		 * identity.
 		 */
 		label: string;
 
@@ -1412,9 +1440,22 @@ export namespace MenuStateJson {
 
 		/**
 		 * The choice in force on a page, the label of its chosen
-		 * alternative. Absent where nothing is chosen.
+		 * alternative; the login name of an identity. Absent where
+		 * nothing is chosen, or where the login name equals the name.
 		 */
 		value: string;
+
+		/**
+		 * A second line under the label of an item, in secondary text; it belongs to the item's name
+		 * as its description. Absent: no second line.
+		 */
+		description: string;
+
+		/**
+		 * The second line shown instead of {@link MenuStateJson.Entry.description} while the operating system prefers a
+		 * dark appearance. Absent: {@link MenuStateJson.Entry.description} in both appearances.
+		 */
+		descriptionDark: string;
 	}
 }
 
@@ -1446,7 +1487,11 @@ export interface SnackbarStateJson extends ControlStateJson {
 
 	/**
 	 * The time after which the message is dismissed, in milliseconds; zero for a message that stays
-	 * until it is dismissed.
+	 * until it is dismissed. The server counts the time to read the text in.
+	 *
+	 * The component holds the message while the user points at it or the keyboard focus is within it.
+	 * Holding never shortens the time: once released, the message stays for what is left of it, at
+	 * least for a short grace period.
 	 */
 	duration: number;
 
@@ -2670,6 +2715,14 @@ export namespace SideRailStateJson {
 		 * bar of its own.
 		 */
 		headless: boolean;
+
+		/**
+		 * The largest height of the section in pixels, header included. Above zero, the section takes
+		 * the height of its content up to this height, and the other expanded sections share the
+		 * rest of the column. Zero: the expanded section shares the height of the column equally
+		 * with the other expanded sections.
+		 */
+		maxHeight: number;
 
 		/**
 		 * The content of the section. Present in {@link SideRailSectionsStateJson.sections} only.

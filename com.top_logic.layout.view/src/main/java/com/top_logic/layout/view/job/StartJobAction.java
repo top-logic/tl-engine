@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.job;
 
+import com.top_logic.model.search.script.ImplicitVariables;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
@@ -36,7 +37,6 @@ import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.NamedInputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.form.values.edit.ValueModel;
-import com.top_logic.layout.view.channel.ViewScripts;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
@@ -460,7 +460,8 @@ public class StartJobAction extends ArgumentsViewAction {
 				context.error("A <" + Config.TAG_NAME + "> states its work either as '" + Config.FUNCTION
 					+ "' or as '" + Config.BODY + "', not both.");
 			}
-			return new ScriptJobBody(ViewScripts.compile(function, ScriptJobBody.variables(scope)));
+			return new ScriptJobBody(ImplicitVariables.compile(function, ScriptJobBody.variables(scope),
+				com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT));
 		}
 		if (body == null) {
 			context.error("A <" + Config.TAG_NAME + "> requires either '" + Config.FUNCTION + "' or '"

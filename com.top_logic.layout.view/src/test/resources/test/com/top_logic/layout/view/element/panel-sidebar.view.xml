@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<app-shell>
+		<content>
+			<sidebar active-item="a">
+				<nav-item id="a"
+					label="A"
+				>
+					<panel maximizable="true">
+						<text label="In item"/>
+					</panel>
+				</nav-item>
+			</sidebar>
+		</content>
+	</app-shell>
+</view>

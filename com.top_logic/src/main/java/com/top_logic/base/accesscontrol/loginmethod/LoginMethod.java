@@ -8,6 +8,7 @@ package com.top_logic.base.accesscontrol.loginmethod;
 import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet;
 import com.top_logic.base.accesscontrol.IdentityVerificationHandler;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.basic.ThemeImage;
 
 /**
@@ -125,6 +126,25 @@ public interface LoginMethod {
 	 * </p>
 	 */
 	default boolean canIdentify() {
+		return false;
+	}
+
+	/**
+	 * Whether the given account has an identity at this method's identity provider that is
+	 * connected with it.
+	 *
+	 * <p>
+	 * An account with such an identity can confirm that the person at the keyboard is its holder by
+	 * signing in at this method within a running session, see {@link #getIdentificationUrl(String)},
+	 * even if the session was established otherwise. Asked without side effects.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account to test.
+	 * @return Whether a sign-in at this method can confirm the given account. A method that keeps
+	 *         no connection between accounts and identities answers <code>false</code>.
+	 */
+	default boolean isLinked(Person account) {
 		return false;
 	}
 

@@ -21,6 +21,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.execution.AgentEnvironment;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -48,14 +49,14 @@ import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * A web research run of Albert's {@code TL_deepResearch} skill that needs no chat window (#767).
+ * A web research run of Albert's {@code tl-deep-research} skill that needs no chat window (#767).
  *
  * <p>
  * The run is started by TL-Script - {@code aiResearch}, also from a scheduled {@code ScriptTask} -
  * and works on a background thread as its owner. It is recorded as a <em>chat session</em> of the
  * owner, not as a background session, because the report is meant to be read: the session appears
  * in the owner's chat list, opens like any chat, and shows the report with its footnotes and the
- * cards of the workers. The new entry in the list is how the owner learns that the report is there.
+ * cards of the workers, and the report as a document among the chat's documents. The new entry in the list is how the owner learns that the report is there.
  * The engine has no notification for an account that is not logged in, and mail is a module this
  * product does not depend on.
  * </p>
@@ -76,7 +77,7 @@ public final class HeadlessResearch {
 	static final String LEAD = AgentRuntimeService.DEFAULT_CHAT_ENTRY_POINT;
 
 	/** The skill that tells the lead how to research. */
-	static final String SKILL = "TL_deepResearch";
+	static final String SKILL = "tl-deep-research";
 
 	/** The effort a research gets when the caller names none. */
 	static final String DEFAULT_EFFORT = ResearchReport.STANDARD;
@@ -111,7 +112,7 @@ public final class HeadlessResearch {
 			throw new IllegalStateException("aiResearch needs the AgentExecutionStore service, which is not active.");
 		}
 		AgentSession session = AgentExecutionStore.getInstance()
-			.createSession(SessionKind.CHAT, account, titleOf(question, account));
+			.createSession(SessionKind.CHAT, account, titleOf(question, account), ApprovalMode.AUTO_APPROVE);
 		String text = prompt(question.trim(), level);
 		SchedulerService.getInstance().submit(
 			() -> TLContextManager.inPersonContext(account, () -> run(account, text, session)));
@@ -255,7 +256,7 @@ public final class HeadlessResearch {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentExecution execution = store.beginExecution(session, UUID.randomUUID().toString(), LEAD, null, null, null);
 		store.finishExecution(execution, ExecutionStatus.REJECTED, stopReason, reason, null,
-			ConversationLogSerializer.toJson(log), reason);
+			ConversationLogSerializer.toDtos(log.turns()), reason);
 	}
 
 	/** Records a run that failed before the agent loop could record it, so the handle reports it. */

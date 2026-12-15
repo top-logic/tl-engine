@@ -21,6 +21,7 @@ import junit.framework.TestCase;
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.basic.DefaultFileManager;
 import com.top_logic.basic.FileManager;
@@ -581,6 +582,16 @@ public class TestTileStackDirtyCheck extends TestCase {
 		@Override
 		public void closeDialogsAbove(DialogHandle dialog) {
 			throw new UnsupportedOperationException("Nothing is stacked in these tests.");
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return List.of();
+		}
+
+		@Override
+		public void closeAllDialogs(DialogResult<Void> result) {
+			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
 		}
 
 		/** Number of dialogs opened so far. */

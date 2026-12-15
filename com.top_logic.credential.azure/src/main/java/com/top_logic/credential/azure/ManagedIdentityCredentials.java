@@ -25,6 +25,7 @@ import com.azure.identity.ManagedIdentityCredentialBuilder;
 
 import reactor.core.publisher.Mono;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
@@ -38,6 +39,7 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.format.MillisFormat;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.RequestAuthentication;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
@@ -266,7 +268,7 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 	 * </p>
 	 */
 	@Override
-	public String getSecret() {
+	public String getSecret(SecretPhase phase) {
 		return fetchToken().getToken();
 	}
 
@@ -277,7 +279,7 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 	 *         {@link #invalidate()} or it has expired.
 	 */
 	@Override
-	public String lookup() {
+	public String lookup(SecretPhase phase) {
 		AccessToken token = _lastToken;
 		if (token == null || token.isExpired()) {
 			return null;
@@ -319,6 +321,8 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 	}
 
 	private AccessToken fetchToken() {
+		// Reported as it is, not as a failure of the token request.
+		AzureRuntime.running();
 		_lastOutcome = null;
 		try {
 			AccessToken token = _credential.getTokenSync(_request);
@@ -344,7 +348,7 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 		if (outcome == null) {
 			// No request has been sent, the library itself refused the request.
 			return new I18NRuntimeException(
-				I18NConstants.ERROR_TOKEN_UNAVAILABLE__RESOURCE_DETAIL.fill(resource, ex.getMessage()), ex);
+				I18NConstants.ERROR_TOKEN_UNAVAILABLE__RESOURCE_DETAIL.fill(resource, ExceptionUtil.reasonKey(ex)), ex);
 		}
 		if (outcome.getFailure() != null) {
 			return new I18NRuntimeException(

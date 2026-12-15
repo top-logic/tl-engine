@@ -169,38 +169,43 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 *
 	 * @param name
 	 *        The name of the secret.
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return The secret, never <code>null</code> and never empty.
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the secret is not available. The message of the exception never contains the
 	 *         secret.
 	 */
-	public String getSecret(String name) {
-		return resolve(name, SecretSource::getSecret, store -> store.getSecret(name));
+	public String getSecret(String name, SecretPhase phase) {
+		return resolve(name, source -> source.getSecret(phase), store -> store.getSecret(name, phase));
 	}
 
 	/**
 	 * The current value of the secret with the given name, if it is held where it is looked for.
 	 *
 	 * <p>
-	 * The secret is looked up like in {@link #getSecret(String)}, but a secret that is absent - its
-	 * {@link Config#getOverrides() override} does not hold it, or the {@link Config#getStore()
-	 * store} does not - is answered with <code>null</code> instead of an error.
+	 * The secret is looked up like in {@link #getSecret(String, SecretPhase)}, but a secret that
+	 * is absent - its {@link Config#getOverrides() override} does not hold it, or the
+	 * {@link Config#getStore() store} does not - is answered with <code>null</code> instead of an
+	 * error.
 	 * </p>
 	 *
 	 * @param name
 	 *        The name of the secret.
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return The secret, never empty, or <code>null</code> if it is absent.
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the secret is present but cannot be delivered. The message of the exception
 	 *         never contains the secret.
 	 *
-	 * @see SecretSource#lookup()
-	 * @see SecretStore#lookup(String)
+	 * @see SecretSource#lookup(SecretPhase)
+	 * @see SecretStore#lookup(String, SecretPhase)
 	 */
-	public String lookup(String name) {
-		return resolve(name, SecretSource::lookup, store -> store.lookup(name));
+	public String lookup(String name, SecretPhase phase) {
+		return resolve(name, source -> source.lookup(phase), store -> store.lookup(name, phase));
 	}
 
 	private String resolve(String name, Function<SecretSource, String> fromOverride,
@@ -245,16 +250,17 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 * The store to which the application writes secrets, e.g. access tokens entered by users.
 	 *
 	 * <p>
-	 * A secret written to it is delivered by {@link #getSecret(String)} and {@link #lookup(String)}
-	 * of this service under the same name, unless an {@link Config#getOverrides() override} is
-	 * configured for the name: the override takes precedence over every store.
+	 * A secret written to it is delivered by {@link #getSecret(String, SecretPhase)} and
+	 * {@link #lookup(String, SecretPhase)} of this service under the same name, in every phase the
+	 * store delivers secrets for, unless an {@link Config#getOverrides() override} is configured
+	 * for the name: the override takes precedence over every store.
 	 * </p>
 	 *
 	 * @return The {@link SecretStore#getWritableStore() writable store} of the
 	 *         {@link #getStore() store}, <code>null</code> if the configured store is not writable.
 	 *
 	 * @see WritableSecretStore
-	 * @see #canStore(String)
+	 * @see #canStore(String, SecretPhase)
 	 */
 	public WritableSecretStore getWritableStore() {
 		return _store.getWritableStore();
@@ -265,18 +271,21 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 *
 	 * @param name
 	 *        The name of the secret.
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return <code>false</code> if an {@link Config#getOverrides() override} is configured for the
 	 *         name, if the installation has no {@link #getWritableStore() writable store}, or if
-	 *         the writable store {@link WritableSecretStore#canStore(String) cannot store} it.
+	 *         the writable store reports a
+	 *         {@link WritableSecretStore#storeProblem(String, SecretPhase) reason} not to store it.
 	 */
-	public boolean canStore(String name) {
-		return storeProblem(name) == null;
+	public boolean canStore(String name, SecretPhase phase) {
+		return storeProblem(name, phase) == null;
 	}
 
 	/**
-	 * Whether the secret with the given name {@link #canStore(String) can be stored} and the
-	 * {@link #getWritableStore() writable store} currently holds it, so that
-	 * {@link #remove(String)} removes the secret this service delivers.
+	 * Whether the secret with the given name {@link #canStore(String, SecretPhase) can be stored}
+	 * and the {@link #getWritableStore() writable store} currently holds it, so that
+	 * {@link #remove(String, SecretPhase)} removes the secret this service delivers.
 	 *
 	 * <p>
 	 * A secret delivered by a store behind the writable store, e.g. a value in the configuration,
@@ -285,9 +294,11 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 *
 	 * @param name
 	 *        The name of the secret.
+	 * @param phase
+	 *        When the secret is needed.
 	 */
-	public boolean canRemove(String name) {
-		return canStore(name) && getWritableStore().lookup(name) != null;
+	public boolean canRemove(String name, SecretPhase phase) {
+		return canStore(name, phase) && getWritableStore().lookup(name, phase) != null;
 	}
 
 	/**
@@ -297,13 +308,15 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 *        The name of the secret.
 	 * @param secret
 	 *        The secret, must not be <code>null</code> or empty.
+	 * @param phase
+	 *        When the secret is needed.
 	 *
 	 * @throws I18NRuntimeException
-	 *         If the secret {@link #canStore(String) cannot be stored} or writing fails. The
-	 *         message of the exception names the secret but never contains it.
+	 *         If the secret {@link #canStore(String, SecretPhase) cannot be stored} or writing
+	 *         fails. The message of the exception names the secret but never contains it.
 	 */
-	public void store(String name, String secret) {
-		storable(name).store(name, secret);
+	public void store(String name, String secret, SecretPhase phase) {
+		storable(name, phase).store(name, secret);
 	}
 
 	/**
@@ -311,17 +324,20 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 *
 	 * @param name
 	 *        The name of the secret.
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return Whether the writable store held a secret with the given name.
 	 *
 	 * @throws I18NRuntimeException
-	 *         If the secret {@link #canStore(String) cannot be stored} or removing fails.
+	 *         If the secret {@link #canStore(String, SecretPhase) cannot be stored} or removing
+	 *         fails.
 	 */
-	public boolean remove(String name) {
-		return storable(name).remove(name);
+	public boolean remove(String name, SecretPhase phase) {
+		return storable(name, phase).remove(name);
 	}
 
-	private WritableSecretStore storable(String name) {
-		ResKey problem = storeProblem(name);
+	private WritableSecretStore storable(String name, SecretPhase phase) {
+		ResKey problem = storeProblem(name, phase);
 		if (problem != null) {
 			throw new I18NRuntimeException(problem);
 		}
@@ -331,9 +347,20 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	/**
 	 * The reason why the secret with the given name cannot be stored.
 	 *
-	 * @return The reason, <code>null</code> if the secret can be stored.
+	 * <p>
+	 * The reason is an {@link Config#getOverrides() override} configured for the name, a missing
+	 * {@link #getWritableStore() writable store}, or the
+	 * {@link WritableSecretStore#storeProblem(String, SecretPhase) reason} of the writable store.
+	 * </p>
+	 *
+	 * @param name
+	 *        The name of the secret.
+	 * @param phase
+	 *        When the secret is needed.
+	 * @return The reason, <code>null</code> if the secret {@link #canStore(String, SecretPhase) can
+	 *         be stored}.
 	 */
-	private ResKey storeProblem(String name) {
+	public ResKey storeProblem(String name, SecretPhase phase) {
 		if (_overrides.containsKey(name)) {
 			return I18NConstants.ERROR_SECRET_OVERRIDDEN__NAME.fill(name);
 		}
@@ -341,10 +368,7 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 		if (writable == null) {
 			return I18NConstants.ERROR_NO_WRITABLE_SECRET_STORE__NAME.fill(name);
 		}
-		if (!writable.canStore(name)) {
-			return I18NConstants.ERROR_SECRET_NOT_STORABLE__NAME.fill(name);
-		}
-		return null;
+		return writable.storeProblem(name, phase);
 	}
 
 	/**
@@ -363,51 +387,70 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	/**
 	 * Whether the started {@link SecretStoreService} can store the secret with the given name.
 	 *
-	 * @see #canStore(String)
+	 * @see #canStore(String, SecretPhase)
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the {@link SecretStoreService} has not been started.
 	 */
-	public static boolean canStoreSecret(String name) {
-		return writer().canStore(name);
+	public static boolean canStoreSecret(String name, SecretPhase phase) {
+		return writer().canStore(name, phase);
+	}
+
+	/**
+	 * The reason why the started {@link SecretStoreService} cannot store the secret with the given
+	 * name.
+	 *
+	 * @param name
+	 *        The name of the secret.
+	 * @param phase
+	 *        When the secret is needed.
+	 * @return The reason, <code>null</code> if the secret can be stored.
+	 *
+	 * @see #storeProblem(String, SecretPhase)
+	 */
+	public static ResKey storeSecretProblem(String name, SecretPhase phase) {
+		if (!Module.INSTANCE.isActive()) {
+			return I18NConstants.ERROR_WRITABLE_SECRET_STORE_NOT_STARTED;
+		}
+		return Module.INSTANCE.getImplementationInstance().storeProblem(name, phase);
 	}
 
 	/**
 	 * Whether the started {@link SecretStoreService} can remove the secret with the given name.
 	 *
-	 * @see #canRemove(String)
+	 * @see #canRemove(String, SecretPhase)
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the {@link SecretStoreService} has not been started.
 	 */
-	public static boolean canRemoveSecret(String name) {
-		return writer().canRemove(name);
+	public static boolean canRemoveSecret(String name, SecretPhase phase) {
+		return writer().canRemove(name, phase);
 	}
 
 	/**
 	 * Writes the secret with the given name through the started {@link SecretStoreService}.
 	 *
-	 * @see #store(String, String)
+	 * @see #store(String, String, SecretPhase)
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the secret cannot be stored, or if the {@link SecretStoreService} has not been
 	 *         started.
 	 */
-	public static void storeSecret(String name, String secret) {
-		writer().store(name, secret);
+	public static void storeSecret(String name, String secret, SecretPhase phase) {
+		writer().store(name, secret, phase);
 	}
 
 	/**
 	 * Removes the secret with the given name through the started {@link SecretStoreService}.
 	 *
-	 * @see #remove(String)
+	 * @see #remove(String, SecretPhase)
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the secret cannot be removed, or if the {@link SecretStoreService} has not been
 	 *         started.
 	 */
-	public static boolean removeSecret(String name) {
-		return writer().remove(name);
+	public static boolean removeSecret(String name, SecretPhase phase) {
+		return writer().remove(name, phase);
 	}
 
 	private static SecretStoreService writer() {
@@ -421,34 +464,34 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 * The current value of the secret with the given name from the started
 	 * {@link SecretStoreService}.
 	 *
-	 * @see #getSecret(String)
+	 * @see #getSecret(String, SecretPhase)
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the secret is not available, or if the {@link SecretStoreService} has not been
 	 *         started.
 	 */
-	public static String secret(String name) {
+	public static String secret(String name, SecretPhase phase) {
 		if (!Module.INSTANCE.isActive()) {
 			throw new I18NRuntimeException(I18NConstants.ERROR_SECRET_STORE_NOT_STARTED__NAME.fill(name));
 		}
-		return Module.INSTANCE.getImplementationInstance().getSecret(name);
+		return Module.INSTANCE.getImplementationInstance().getSecret(name, phase);
 	}
 
 	/**
 	 * The current value of the secret with the given name from the started
 	 * {@link SecretStoreService}, if it is held where it is looked for.
 	 *
-	 * @see #lookup(String)
+	 * @see #lookup(String, SecretPhase)
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the secret is present but cannot be delivered, or if the
 	 *         {@link SecretStoreService} has not been started.
 	 */
-	public static String lookupSecret(String name) {
+	public static String lookupSecret(String name, SecretPhase phase) {
 		if (!Module.INSTANCE.isActive()) {
 			throw new I18NRuntimeException(I18NConstants.ERROR_SECRET_STORE_NOT_STARTED__NAME.fill(name));
 		}
-		return Module.INSTANCE.getImplementationInstance().lookup(name);
+		return Module.INSTANCE.getImplementationInstance().lookup(name, phase);
 	}
 
 	/**

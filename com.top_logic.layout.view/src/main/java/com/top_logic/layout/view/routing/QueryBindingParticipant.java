@@ -9,12 +9,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.react.routing.RouteChangeListener;
 import com.top_logic.layout.react.routing.RouteMatch;
 import com.top_logic.layout.react.routing.RoutePattern;
 import com.top_logic.layout.react.routing.RouteSegment;
 import com.top_logic.layout.react.routing.RoutingParticipant;
+import com.top_logic.layout.view.I18NConstants;
+import com.top_logic.layout.view.ViewServlet;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.util.Resources;
 
 /**
  * {@link RoutingParticipant} that connects a view channel to a URL query parameter.
@@ -35,6 +39,11 @@ import com.top_logic.layout.view.channel.ViewChannel;
  * with it.
  * </p>
  *
+ * <p>
+ * The parameter {@link ViewServlet#WINDOW_PARAM} names the browser tab, not a value of the page, and
+ * cannot be bound, see {@link #checkQueryParam(InstantiationContext, QueryBindingConfig)}.
+ * </p>
+ *
  * @see ParamBindingParticipant
  */
 public class QueryBindingParticipant implements RoutingParticipant {
@@ -44,6 +53,27 @@ public class QueryBindingParticipant implements RoutingParticipant {
 	private final ViewChannel _channel;
 
 	private final List<RouteChangeListener> _listeners = new ArrayList<>();
+
+	/**
+	 * Reports a binding of a query parameter whose name is reserved as a configuration error.
+	 *
+	 * <p>
+	 * The parameter {@link ViewServlet#WINDOW_PARAM} carries the name of the browser tab a page is
+	 * requested for and never reaches the routing.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context the binding is instantiated in, receiving the error.
+	 * @param binding
+	 *        The binding to check.
+	 */
+	public static void checkQueryParam(InstantiationContext context, QueryBindingConfig binding) {
+		String name = binding.getQueryParam();
+		if (ViewServlet.WINDOW_PARAM.equals(name)) {
+			context.asI18NLog(Resources.getInstance()).error(
+				I18NConstants.ERROR_RESERVED_QUERY_PARAM__NAME_LOCATION.fill(name, binding.location()));
+		}
+	}
 
 	/**
 	 * Creates a new {@link QueryBindingParticipant}.

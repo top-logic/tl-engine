@@ -89,7 +89,7 @@ public class WebfolderAwareMandatorAdminComponent extends MandatorAdminComponent
      */
     @Override
 	public WebFolder getWebFolder() {
-        WebFolder theFolder = (WebFolder) ((Wrapper) this.getModel()).getValue(this.webfolderName);
+        WebFolder theFolder = (WebFolder) ((Wrapper) this.getModel()).tValueByName(this.webfolderName);
         return theFolder;
     }
     

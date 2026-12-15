@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -49,6 +50,8 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 		Config.VERSION,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -89,16 +92,17 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** */
 	@CalledByReflection
 	public AnthropicProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), AnthropicMessagesProvider.API_KEY_HEADER, null);
+		_tls = context.getInstance(config.getTls());
 	}
 
-	/**
-	 * The configuration of this provider.
-	 */
+	@Override
 	public Config getConfig() {
 		return _config;
 	}
@@ -109,10 +113,15 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public ClientTLS getClientTLS() {
+		return _tls;
+	}
+
+	@Override
+	public LLMProvider newProvider() {
 		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
 		return new AnthropicMessagesProvider(
-			_credentials, baseUrl, _config.getVersion(),
+			_credentials, _tls, baseUrl, _config.getVersion(),
 			_config.getConnectTimeout(), _config.getRequestTimeout(), _config.getCustomHeaders(),
 			_config.getCatalogProviderId());
 	}
@@ -120,7 +129,7 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 	@Override
 	public List<String> discoverModels() {
 		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
-		return ModelDiscoveryHelper.fetchModels(_credentials, baseUrl,
+		return ModelDiscoveryHelper.fetchModels(_credentials, _tls, baseUrl,
 			Map.of(AnthropicMessagesProvider.VERSION_HEADER, _config.getVersion()));
 	}
 

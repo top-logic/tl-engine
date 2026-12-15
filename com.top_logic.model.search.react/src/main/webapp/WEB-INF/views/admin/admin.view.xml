@@ -19,6 +19,7 @@
 					<en>Development</en>
 					<de>Entwicklung</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="admin/development/section.view.xml"/>
 			</tab>
 		</tabs>

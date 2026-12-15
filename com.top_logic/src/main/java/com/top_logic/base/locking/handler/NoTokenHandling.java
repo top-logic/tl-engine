@@ -5,6 +5,8 @@
  */
 package com.top_logic.base.locking.handler;
 
+import java.util.List;
+
 import com.top_logic.base.locking.Lock;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.annotation.Label;
@@ -41,6 +43,11 @@ public class NoTokenHandling implements LockHandler {
 	@Override
 	public void acquireLock(Object contextBase) throws IllegalStateException, TopLogicException {
 		// Ignore.
+	}
+
+	@Override
+	public Lock createLock(Object model) {
+		return Lock.createLock(0, List.of());
 	}
 
 	@Override

@@ -64,10 +64,10 @@ public class SaveReportCommand extends SaveExpressionCommand {
 			return result;
 		}
 		try {
-			KnowledgeBase kb = report.getKnowledgeBase();
+			KnowledgeBase kb = report.tKnowledgeBase();
 			try (Transaction tx = kb.beginTransaction(I18NConstants.UPDATED_SEARCH_REPORT)) {
 				publish(report, selectorContext);
-				report.setValue(FlexReport.ATTRIBUTE_REPORT, configString);
+				report.tUpdateByName(FlexReport.ATTRIBUTE_REPORT, configString);
 				tx.commit();
 			}
 		} catch (Exception e) {

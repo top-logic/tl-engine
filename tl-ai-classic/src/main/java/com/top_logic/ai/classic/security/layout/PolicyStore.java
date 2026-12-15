@@ -6,51 +6,28 @@
 package com.top_logic.ai.classic.security.layout;
 
 import java.io.File;
-import java.io.StringWriter;
-import java.util.Set;
 
+import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.StringServices;
-import com.top_logic.basic.XMLProperties;
-import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.module.ManagedClass.ServiceConfiguration;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
-import com.top_logic.basic.module.TypedRuntimeModule.ModuleConfiguration;
-import com.top_logic.gui.ThemeUtil;
 import com.top_logic.layout.admin.component.TLServiceUtils;
-import com.top_logic.ai.core.security.AiToolAccessService;
-import com.top_logic.util.autoconf.OverrideConfigurationWriter;
+import com.top_logic.util.autoconf.InAppServiceConfigStore;
 import com.top_logic.util.error.TopLogicException;
 
 /**
  * Writes a tool access policy where the next application start reads it, and restarts the service.
  *
  * <p>
- * The same file, the same override attribute and the same reload the service editor of the engine
- * performs when a service configuration is saved there. Both surfaces therefore write one policy, and
- * an administrator can keep using either.
+ * The policy is stored the way the service editor of the engine stores a service configuration, see
+ * {@link TLServiceUtils#storeServiceConfiguration(com.top_logic.basic.module.BasicRuntimeModule, ServiceConfiguration)}:
+ * into the same file, as overlay holding the changes compared to the policy of the configuration
+ * files. Both surfaces therefore write one policy, and an administrator can keep using either. A
+ * grant removed here is stored as removed, so it does not reappear from the configuration files.
  * </p>
  */
-/*
- * P12 of the concept, and the reason the confirmation says out loud what is written: the file this
- * produces carries config:override="true" for the whole service configuration, so from then on the
- * policy of the configuration files - an aspect, the application's own conf - is shadowed by this
- * snapshot. That is how the engine's service editor has always worked; what was missing was anybody
- * saying so.
- *
- * Deliberately assembled from the engine's own public parts (OverrideConfigurationWriter, the autoconf
- * folder of XMLProperties, TLServiceUtils.reloadConfigurations) rather than from a second mechanism of
- * our own. TLSaveServiceConfigHandler does exactly this, but as an apply handler bound to the service
- * editor's edit model, so it cannot be called from here.
- */
 public class PolicyStore {
-
-	/** The root element every application configuration file has. */
-	private static final String APPLICATION = "application";
 
 	private PolicyStore() {
 		// Static utility.
@@ -71,19 +48,13 @@ public class PolicyStore {
 	 *         file is then still in place.
 	 */
 	public static void save(ServiceConfiguration<?> policy) {
-		File target = configurationFile();
 		try {
-			ApplicationConfig.Config file = TypedConfiguration.newConfigItem(ApplicationConfig.Config.class);
-			file.getServices().put(AiToolAccessService.class, moduleConfiguration(policy));
-
-			FileUtilities.enforceDirectory(target.getParentFile());
-			FileUtilities.writeStringToFile(serialize(file), target, StringServices.UTF8);
-			Logger.info("Agent tool access policy written to " + target.getAbsolutePath() + ".",
-				PolicyStore.class);
-		} catch (Exception ex) {
+			TLServiceUtils.storeServiceConfiguration(AiToolAccessService.Module.INSTANCE, policy);
+		} catch (RuntimeException ex) {
 			throw new TopLogicException(I18NConstants.POLICY_SAVE_FAILED, ex);
 		}
-		TLServiceUtils.reloadConfigurations();
+		Logger.info("Agent tool access policy written to " + configurationFile().getAbsolutePath() + ".",
+			PolicyStore.class);
 	}
 
 	/**
@@ -117,39 +88,7 @@ public class PolicyStore {
 	 * The file this writes, which is the one the engine's service editor writes for the same service.
 	 */
 	public static File configurationFile() {
-		return new File(XMLProperties.Setting.resolveAutoconfFolder(),
-			AiToolAccessService.class.getName() + ".config.xml");
+		return InAppServiceConfigStore.fileFor(AiToolAccessService.Module.INSTANCE);
 	}
-
-	private static ModuleConfiguration moduleConfiguration(ServiceConfiguration<?> policy) {
-		ModuleConfiguration module = TypedConfiguration.newConfigItem(ModuleConfiguration.class);
-		module.setServiceClass(AiToolAccessService.class);
-		module.setInstance(policy);
-		return module;
-	}
-
-	/**
-	 * The configuration file's text, with the override attribute on the service entry.
-	 *
-	 * <p>
-	 * The attribute is what makes this file replace the policy of every other configuration file
-	 * instead of being merged with it - a merge would union the grant lists, and an administrator who
-	 * removed a grant here would find it still there.
-	 * </p>
-	 */
-	private static String serialize(ConfigurationItem file) throws Exception {
-		String raw;
-		try (StringWriter buffer = new StringWriter()) {
-			try (OverrideConfigurationWriter writer =
-				new OverrideConfigurationWriter(buffer, OVERRIDDEN)) {
-				TypedConfiguration.serialize(APPLICATION, file, writer);
-			}
-			raw = buffer.toString();
-		}
-		return TypedConfiguration.prettyPrint(raw, ThemeUtil.THEME_PRINTER_CONFIG);
-	}
-
-	/** The configuration types the written file marks as replacing rather than extending. */
-	private static final Set<Class<?>> OVERRIDDEN = Set.of(ModuleConfiguration.class);
 
 }

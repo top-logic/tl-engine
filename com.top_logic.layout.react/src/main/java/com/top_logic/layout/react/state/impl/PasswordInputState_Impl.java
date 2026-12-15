@@ -129,6 +129,12 @@ public class PasswordInputState_Impl extends com.top_logic.layout.react.state.im
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.PasswordInputState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return PASSWORD_INPUT_STATE__TYPE;
 	}

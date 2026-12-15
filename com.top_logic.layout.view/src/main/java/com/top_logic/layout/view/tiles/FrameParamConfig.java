@@ -5,16 +5,15 @@
  */
 package com.top_logic.layout.view.tiles;
 
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.layout.form.values.edit.annotation.TitleProperty;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * One parameter of a {@link FrameRouteConfig frame route}: either converted between the value the
@@ -123,8 +122,7 @@ public interface FrameParamConfig extends FrameContentConfig, Inputs {
 	@Name(EXPR)
 	@Nullable
 	@Supplies(value = DEFAULT_PARAM_VARIABLE, renamedBy = NAME)
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getExpr();
+	PolymorphicConfiguration<? extends ItemFunction> getExpr();
 
 	/**
 	 * Expression mapping the text the URL carries back onto the value of the parameter.
@@ -144,6 +142,5 @@ public interface FrameParamConfig extends FrameContentConfig, Inputs {
 	@Name(REVERSE)
 	@Nullable
 	@Supplies(VALUE)
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getReverse();
+	PolymorphicConfiguration<? extends ItemFunction> getReverse();
 }

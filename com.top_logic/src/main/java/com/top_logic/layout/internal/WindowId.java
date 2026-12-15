@@ -6,6 +6,7 @@
 package com.top_logic.layout.internal;
 
 import java.security.SecureRandom;
+import java.util.regex.Pattern;
 
 import com.top_logic.basic.encryption.SecureRandomService;
 import com.top_logic.layout.WindowContext;
@@ -18,6 +19,22 @@ import com.top_logic.layout.WindowContext;
 public final class WindowId {
 
 	private static final char RENDER_TOKEN_SEPARATOR = '-';
+
+	/**
+	 * Prefix of every window name created by {@link #WindowId()}.
+	 */
+	private static final String WINDOW_NAME_PREFIX = "w";
+
+	/**
+	 * Regular expression (usable in Java and JavaScript) that matches exactly the window names
+	 * created by {@link #WindowId()}: the {@link #WINDOW_NAME_PREFIX} followed by the hexadecimal
+	 * form of a random <code>long</code>.
+	 * 
+	 * @see #isGeneratedWindowName(String)
+	 */
+	public static final String GENERATED_WINDOW_NAME_PATTERN = WINDOW_NAME_PREFIX + "[0-9a-f]{1,16}";
+
+	private static final Pattern GENERATED_WINDOW_NAME = Pattern.compile(GENERATED_WINDOW_NAME_PATTERN);
 
 	private final String _windowName;
 
@@ -35,8 +52,17 @@ public final class WindowId {
 
 	private static String newWindowname() {
 		SecureRandom random = SecureRandomService.getInstance().getRandom();
-		String windowName = "w" + Long.toHexString(random.nextLong());
+		String windowName = WINDOW_NAME_PREFIX + Long.toHexString(random.nextLong());
 		return windowName;
+	}
+
+	/**
+	 * Whether the given window name has the form of the names created by {@link #WindowId()}.
+	 * 
+	 * @see #GENERATED_WINDOW_NAME_PATTERN
+	 */
+	public static boolean isGeneratedWindowName(String windowName) {
+		return GENERATED_WINDOW_NAME.matcher(windowName).matches();
 	}
 
 	/**

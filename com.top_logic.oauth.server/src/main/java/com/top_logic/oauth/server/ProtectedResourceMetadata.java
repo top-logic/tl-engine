@@ -27,12 +27,17 @@ public class ProtectedResourceMetadata extends de.haumacher.msgbuf.data.Abstract
 	/** @see #getAuthorizationServers() */
 	private static final String AUTHORIZATION_SERVERS__PROP = "authorization_servers";
 
+	/** @see #getScopesSupported() */
+	private static final String SCOPES_SUPPORTED__PROP = "scopes_supported";
+
 	/** @see #getBearerMethodsSupported() */
 	private static final String BEARER_METHODS_SUPPORTED__PROP = "bearer_methods_supported";
 
 	private String _resource = "";
 
 	private final java.util.List<String> _authorizationServers = new java.util.ArrayList<>();
+
+	private final java.util.List<String> _scopesSupported = new java.util.ArrayList<>();
 
 	private final java.util.List<String> _bearerMethodsSupported = new java.util.ArrayList<>();
 
@@ -107,6 +112,47 @@ public class ProtectedResourceMetadata extends de.haumacher.msgbuf.data.Abstract
 	}
 
 	/**
+	 * The scopes a client may request at the resource. Empty for a resource without scopes.
+	 */
+	public final java.util.List<String> getScopesSupported() {
+		return _scopesSupported;
+	}
+
+	/**
+	 * @see #getScopesSupported()
+	 */
+	public com.top_logic.oauth.server.ProtectedResourceMetadata setScopesSupported(java.util.List<? extends String> value) {
+		internalSetScopesSupported(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getScopesSupported()} without chain call utility. */
+	protected final void internalSetScopesSupported(java.util.List<? extends String> value) {
+		_scopesSupported.clear();
+		_scopesSupported.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getScopesSupported()} list.
+	 */
+	public com.top_logic.oauth.server.ProtectedResourceMetadata addScopesSupported(String value) {
+		internalAddScopesSupported(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addScopesSupported(String)} without chain call utility. */
+	protected final void internalAddScopesSupported(String value) {
+		_scopesSupported.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getScopesSupported()} list.
+	 */
+	public final void removeScopesSupported(String value) {
+		_scopesSupported.remove(value);
+	}
+
+	/**
 	 * How a token is presented to the resource, here always <code>header</code>.
 	 */
 	public final java.util.List<String> getBearerMethodsSupported() {
@@ -170,6 +216,12 @@ public class ProtectedResourceMetadata extends de.haumacher.msgbuf.data.Abstract
 			out.value(x);
 		}
 		out.endArray();
+		out.name(SCOPES_SUPPORTED__PROP);
+		out.beginArray();
+		for (String x : getScopesSupported()) {
+			out.value(x);
+		}
+		out.endArray();
 		out.name(BEARER_METHODS_SUPPORTED__PROP);
 		out.beginArray();
 		for (String x : getBearerMethodsSupported()) {
@@ -190,6 +242,16 @@ public class ProtectedResourceMetadata extends de.haumacher.msgbuf.data.Abstract
 				}
 				in.endArray();
 				setAuthorizationServers(newValue);
+			}
+			break;
+			case SCOPES_SUPPORTED__PROP: {
+				java.util.List<String> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in));
+				}
+				in.endArray();
+				setScopesSupported(newValue);
 			}
 			break;
 			case BEARER_METHODS_SUPPORTED__PROP: {

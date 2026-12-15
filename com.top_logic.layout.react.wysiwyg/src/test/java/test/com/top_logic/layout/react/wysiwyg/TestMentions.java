@@ -15,6 +15,7 @@ import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
@@ -37,7 +38,6 @@ import com.top_logic.layout.wysiwyg.ui.TLObjectLinkUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkService;
 import com.top_logic.util.error.TopLogicException;
@@ -232,8 +232,8 @@ public class TestMentions extends AbstractSearchExpressionTest {
 			throws ConfigurationException {
 		Mention.Config config = TypedConfiguration.newConfigItem(Mention.Config.class);
 		TypedConfigUtil.setProperty(config, Mention.Config.TRIGGER, trigger);
-		TypedConfigUtil.setProperty(config, Mention.Config.OPTIONS,
-			ExprFormat.INSTANCE.getValue(Mention.Config.OPTIONS, options));
+		PropertyDescriptor optionsProperty = config.descriptor().getProperty(Mention.Config.OPTIONS);
+		config.update(optionsProperty, optionsProperty.getValueProvider().getValue(Mention.Config.OPTIONS, options));
 		if (presentation != null) {
 			TypedConfigUtil.setProperty(config, Mention.Config.PRESENTATION, presentation);
 		}

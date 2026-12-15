@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,6 +25,8 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.ConfigurationSchemaConstants;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.check.ConstraintChecker;
@@ -293,7 +296,7 @@ public class ViewLoader {
 	 *         If the configuration cannot be instantiated.
 	 */
 	public static ViewElement instantiateView(ViewElement.Config config) throws ConfigurationException {
-		DefaultInstantiationContext context = new DefaultInstantiationContext(ViewLoader.class);
+		ViewInstantiationContext context = new ViewInstantiationContext();
 		UIElement uiElement = context.getInstance(config);
 		if (context.hasErrors()) {
 			throw new ConfigurationException("The view cannot be instantiated.", context.getFirstProblem());
@@ -303,7 +306,44 @@ public class ViewLoader {
 			throw new ConfigurationException(
 				"Expected ViewElement but got: " + uiElement.getClass().getName());
 		}
-		return (ViewElement) uiElement;
+		ViewElement view = (ViewElement) uiElement;
+		view.initElementIds(context.elementIds());
+		return view;
+	}
+
+	/**
+	 * {@link DefaultInstantiationContext} instantiating a view, recording the
+	 * {@link UIElement.Config#getId() id} of every element it creates.
+	 *
+	 * @see ViewElement#getElementIds()
+	 */
+	private static final class ViewInstantiationContext extends DefaultInstantiationContext {
+
+		private final Map<UIElement, String> _elementIds = new IdentityHashMap<>();
+
+		ViewInstantiationContext() {
+			super(ViewLoader.class);
+		}
+
+		@Override
+		protected <T> T lookupOrCreate(InstantiationContext self, PolymorphicConfiguration<T> configuration,
+				Class<?> implementationClass) throws ConfigurationException {
+			T result = super.lookupOrCreate(self, configuration, implementationClass);
+			if (result instanceof UIElement element && configuration instanceof UIElement.Config elementConfig) {
+				String id = elementConfig.getId();
+				if (id != null && !id.isEmpty()) {
+					_elementIds.put(element, id);
+				}
+			}
+			return result;
+		}
+
+		/**
+		 * The ids of the elements created, by element.
+		 */
+		Map<UIElement, String> elementIds() {
+			return Collections.unmodifiableMap(_elementIds);
+		}
 	}
 
 	/**

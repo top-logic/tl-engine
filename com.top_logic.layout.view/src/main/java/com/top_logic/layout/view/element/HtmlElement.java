@@ -5,16 +5,17 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
-import com.top_logic.layout.view.command.ViewCommands;
-import com.top_logic.layout.view.command.ActionScopeDefinition;
-import com.top_logic.layout.view.command.ActionScope;
-import com.top_logic.basic.config.annotation.defaults.StringDefault;
-import com.top_logic.basic.config.ConfigurationItem;
+import java.util.List;
+
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
@@ -26,6 +27,7 @@ import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.exception.I18NException;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.exception.I18NRuntimeException;
@@ -39,12 +41,19 @@ import com.top_logic.layout.react.control.html.ReactHtmlControl;
 import com.top_logic.layout.view.HtmlValues;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
-import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
+import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ActionScopeDefinition;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.util.Resources;
 
 /**
@@ -64,6 +73,13 @@ import com.top_logic.util.Resources;
  * by the message the check reports. Content displayed as a document or as a thumbnail is not
  * checked: it is isolated from the page in a frame of its own, in which no script is executed.
  * </p>
+ *
+ * <p>
+ * Content may refer to resources the element serves itself, e.g. the images of a documentation
+ * page: an element carrying the key of such a resource in a
+ * {@link ReactHtmlControl#RESOURCE_ATTRIBUTE} gets the URL under which the
+ * {@link Config#getResource() resource function} delivers it.
+ * </p>
  */
 @InApp
 public class HtmlElement implements UIElement {
@@ -73,7 +89,7 @@ public class HtmlElement implements UIElement {
 	 */
 	@TagName("html")
 	@TypeIcon("css:bi bi-filetype-html")
-	public interface Config extends UIElement.Config, ActionScopeDefinition {
+	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition {
 
 	/** Access to the default methods of this interface for the configuration proxy. */
 	Lookup LOOKUP = MethodHandles.lookup();
@@ -102,6 +118,12 @@ public class HtmlElement implements UIElement {
 
 		/** Configuration name for {@link #getOnLink()}. */
 		String ON_LINK = "on-link";
+
+		/** Configuration name for {@link #getResource()}. */
+		String RESOURCE = "resource";
+
+		/** Name of the variable holding the key of the requested resource in {@link #getResource()}. */
+		String RESOURCE_KEY = "key";
 
 		@Override
 		@ClassDefault(HtmlElement.class)
@@ -205,6 +227,36 @@ public class HtmlElement implements UIElement {
 		String getOnLinkAs();
 
 		/**
+		 * TL-Script function delivering a resource the content refers to, e.g. an image of a
+		 * documentation page.
+		 *
+		 * <p>
+		 * The content refers to such a resource by an element - an image, a link to a file - that
+		 * carries the key of the resource in an attribute of its own instead of a URL. The element
+		 * gets the URL of the resource, and when the browser fetches it, the function is evaluated
+		 * with the key as the variable {@value #RESOURCE_KEY} and the values of the
+		 * {@link #getInputs() inputs} as variables named after their channels, or by their
+		 * <code>as</code> names. It returns the content of the resource as a binary value,
+		 * nothing for a key it knows no resource of:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;html input="docHtml" inputs="doc"&gt;
+		 *   &lt;resource&gt;docsResource($doc, $key)&lt;/resource&gt;
+		 * &lt;/html&gt;
+		 * </pre>
+		 *
+		 * <p>
+		 * Without a function, such elements stay without URL.
+		 * </p>
+		 *
+		 * @implNote The attribute is {@link ReactHtmlControl#RESOURCE_ATTRIBUTE}.
+		 */
+		@Name(RESOURCE)
+		@Supplies(RESOURCE_KEY)
+		PolymorphicConfiguration<? extends ItemFunction> getResource();
+
+		/**
 		 * The {@link #getOnLink() command} runs with the target of the followed link as argument named by
 		 * {@link #getOnLinkAs()}.
 		 */
@@ -237,6 +289,11 @@ public class HtmlElement implements UIElement {
 	/** The configuration {@link #_onLink} was instantiated from, {@code null} without one. */
 	private final ViewCommand.Config _onLinkConfig;
 
+	private final List<InputRef> _inputs;
+
+	/** The function delivering the resources of the content, {@code null} without one. */
+	private final ItemFunction _resource;
+
 	/**
 	 * Creates a new {@link HtmlElement} from configuration.
 	 */
@@ -252,12 +309,19 @@ public class HtmlElement implements UIElement {
 		_onLinkConfig = onLink instanceof ViewCommand.Config linkConfig ? linkConfig : null;
 		_onLink = ViewCommands.instantiate(context, onLink, config.getOnLinkAs());
 		_onLinkAs = config.getOnLinkAs();
+		_inputs = config.getInputs();
+		_resource = context.getInstance(config.getResource());
 	}
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
 		ReactHtmlControl control = new ReactHtmlControl(context, _display.getExternalName(), _print, _cssClass,
 			_thumbnailWidth, _thumbnailHeight);
+
+		if (_resource != null) {
+			InputValues inputs = ChannelInputs.values(_inputs, ChannelInputs.resolve(context, _inputs));
+			control.setResourceHandler(key -> resource(inputs, key));
+		}
 
 		ViewChannel channel = context.resolveChannel(_inputRef);
 		display(control, channel.get());
@@ -272,6 +336,16 @@ public class HtmlElement implements UIElement {
 		}
 
 		return control;
+	}
+
+	/**
+	 * The resource of the given key, as the {@link Config#getResource() resource function}
+	 * delivers it over the current values of the given inputs.
+	 */
+	private BinaryData resource(InputValues inputs, String key) {
+		// A denied read yields no resource, see InputScript.valueOrNone(...).
+		Object result = InputScript.valueOrNone(() -> _resource.apply(inputs, key));
+		return result instanceof BinaryData data ? data : null;
 	}
 
 	/**

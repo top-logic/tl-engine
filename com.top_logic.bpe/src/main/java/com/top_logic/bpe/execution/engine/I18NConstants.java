@@ -8,6 +8,7 @@ package com.top_logic.bpe.execution.engine;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResKey3;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -79,6 +80,30 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en You are not allowed to complete the task "{0}".
 	 */
 	public static ResKey1 ERROR_NOT_ACTOR__TASK;
+
+	/**
+	 * @en Only an administrator may move the process "{0}" to another step without following its
+	 *     sequence flows.
+	 */
+	public static ResKey1 ERROR_FORCE_TRANSITION_NOT_ALLOWED__EXECUTION;
+
+	/**
+	 * @en The step "{0}" gives roles to its actors, but it lies in no lane, so nobody can hold
+	 *     them.
+	 */
+	public static ResKey1 ERROR_STEP_ROLES_WITHOUT_LANE__STEP;
+
+	/**
+	 * @en The step "{0}" gives roles to its actors, but its lane "{1}" has neither actor groups nor
+	 *     an actor function, so nobody can hold them.
+	 */
+	public static ResKey2 ERROR_STEP_ROLES_WITHOUT_ACTORS__STEP_LANE;
+
+	/**
+	 * @en The step "{0}" gives roles to its actors, but the actor function of its lane "{1}" cannot
+	 *     give these roles: {2}
+	 */
+	public static ResKey3 ERROR_STEP_ROLES_UNUSABLE_ACTOR_RULE__STEP_LANE_REASON;
 
 	/**
 	 * @en The task "{0}" cannot be completed with "{1}".

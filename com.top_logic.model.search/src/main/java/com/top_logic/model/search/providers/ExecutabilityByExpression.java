@@ -8,27 +8,40 @@ package com.top_logic.model.search.providers;
 import java.util.Map;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.mig.html.layout.LayoutComponent;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.tool.execution.I18NConstants;
-import com.top_logic.tool.execution.service.CommandApprovalService;
 import com.top_logic.util.TLResKeyUtil;
 
 /**
  * {@link ExecutabilityRule} that can be parameterized with a TL-Script expression.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the rule with a TL-Script directly, as an entry of the list of rules:
+ *             <code>&lt;executability&gt;&lt;rule is-executable="model -&gt; ..."/&gt;&lt;/executability&gt;</code>,
+ *             see {@link com.top_logic.model.search.script.ScriptImplementation}. The short form
+ *             of the list, the comma separated names of rules
+ *             (<code>executability="InViewMode"</code>), takes no script; rules given by name are
+ *             referenced beside the script:
+ *             <code>&lt;executability&gt;&lt;reference rule-id="InViewMode"/&gt;&lt;rule is-executable="..."/&gt;&lt;/executability&gt;</code>.
+ *             The script receives the model of the command. Its result is converted by
+ *             {@link com.top_logic.tool.execution.ToExecutableState}: <code>null</code> or
+ *             <code>true</code> allows the execution, <code>false</code> hides the command, a
+ *             {@link ResKey} or a text displays the command disabled with that reason. A reason
+ *             replaces {@link Config#getShowDisabled()}: a script that returned <code>false</code>
+ *             for a command shown disabled returns the reason instead.
  */
-@InApp(classifiers = CommandApprovalService.APPROVAL_SERVICE_CLASSIFIER)
+@Deprecated
 public class ExecutabilityByExpression extends AbstractConfiguredInstance<ExecutabilityByExpression.Config>
 		implements ExecutabilityRule {
 
@@ -82,9 +95,18 @@ public class ExecutabilityByExpression extends AbstractConfiguredInstance<Execut
 		_decision = QueryExecutor.compile(config.getDecision());
 	}
 
+	/**
+	 * Evaluates the configured decision function on the given model.
+	 *
+	 * <p>
+	 * If the decision reads a value the user must not read ({@link ReadDenied}), the command is not
+	 * executable, with the reason {@link ReadDenied#getErrorKey()} when it is shown disabled.
+	 * </p>
+	 */
 	@Override
 	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
-		return toExecutabilityState(getConfig().getShowDisabled(), _decision.execute(model));
+		Object result = _decision.executeOr(model, ReadDenied.INSTANCE.getErrorKey());
+		return toExecutabilityState(getConfig().getShowDisabled(), result);
 	}
 
 	/**

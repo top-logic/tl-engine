@@ -29,7 +29,8 @@ import com.top_logic.model.util.TLModelUtil;
 
 /**
  * Test of {@link MigrationUtils#addGeneralisation(com.top_logic.basic.Log, Document, QualifiedTypeName, QualifiedTypeName)}
- * in the model baseline, especially that adding an existing generalisation changes nothing.
+ * in the model baseline, especially that adding an existing generalisation changes nothing, and of
+ * {@link MigrationUtils#hasGeneralisations(com.top_logic.basic.Log, Document, QualifiedTypeName)}.
  */
 @SuppressWarnings("javadoc")
 public class TestAddGeneralisationBaseline extends BasicTestCase {
@@ -78,6 +79,19 @@ public class TestAddGeneralisationBaseline extends BasicTestCase {
 		log.checkErrors();
 
 		assertGeneralisations(baseline, "Base", OTHER_MODULE_NAME + ":OtherBase");
+	}
+
+	public void testHasGeneralisations() throws MigrationException {
+		Document baseline = newBaseline();
+		BufferingProtocol log = new BufferingProtocol();
+
+		QualifiedTypeName special = typeName(MODULE_NAME, "Special");
+
+		assertFalse(MigrationUtils.hasGeneralisations(log, baseline, special));
+		MigrationUtils.addGeneralisation(log, baseline, special, typeName(MODULE_NAME, "Base"));
+		assertTrue(MigrationUtils.hasGeneralisations(log, baseline, special));
+		assertFalse(MigrationUtils.hasGeneralisations(log, baseline, typeName(MODULE_NAME, "Base")));
+		log.checkErrors();
 	}
 
 	private static void assertGeneralisations(Document baseline, String... expectedTypes) {

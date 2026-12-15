@@ -146,7 +146,7 @@ public interface DynamicColumnSet {
 	 *        What the values of that column are, see {@link #type(Object)}.
 	 */
 	default ValueCellEditing.Options options(Object column, ColumnType type) {
-		return ValueCellEditing.options(type, null, row -> new Object[0]);
+		return ValueCellEditing.options(type, null);
 	}
 
 	/**

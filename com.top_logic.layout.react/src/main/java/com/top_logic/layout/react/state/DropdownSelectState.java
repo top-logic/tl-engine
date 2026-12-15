@@ -265,6 +265,9 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	/** @see #isFreeEntry() */
 	String FREE_ENTRY__PROP = "freeEntry";
 
+	/** @see #getRejectedText() */
+	String REJECTED_TEXT__PROP = "rejectedText";
+
 	/** @see #getEmptyOptionLabel() */
 	String EMPTY_OPTION_LABEL__PROP = "emptyOptionLabel";
 
@@ -369,6 +372,19 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	com.top_logic.layout.react.state.DropdownSelectState setFreeEntry(boolean value);
 
 	/**
+	 * The text the user has entered as {@link #isFreeEntry() free entry} last, if the field refuses it;
+	 * absent or {@code null} otherwise. The field shows it beside its error in place of the value -
+	 * in a field choosing several options in addition to it -, and offers it for correction. An empty
+	 * text sent with the command {@code enterText} withdraws it.
+	 */
+	String getRejectedText();
+
+	/**
+	 * @see #getRejectedText()
+	 */
+	com.top_logic.layout.react.state.DropdownSelectState setRejectedText(String value);
+
+	/**
 	 * The label of the choice of no object: the option of its own a group of radio buttons offers
 	 * for it, the text the other shapes show while nothing is chosen.
 	 */
@@ -423,6 +439,9 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 
 	@Override
 	com.top_logic.layout.react.state.DropdownSelectState setCssClass(String value);
+
+	@Override
+	com.top_logic.layout.react.state.DropdownSelectState setFocus(int value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.DropdownSelectState readDropdownSelectState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

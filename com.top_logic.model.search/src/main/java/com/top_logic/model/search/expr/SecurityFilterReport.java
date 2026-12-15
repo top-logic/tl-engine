@@ -8,6 +8,7 @@ package com.top_logic.model.search.expr;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -33,9 +34,49 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  */
 public class SecurityFilterReport {
 
+	private static final ThreadLocal<SecurityFilterReport> CURRENT = new ThreadLocal<>();
+
 	private final Map<TLStructuredType, Integer> _droppedByType = new LinkedHashMap<>();
 
 	private int _droppedCount;
+
+	/**
+	 * Runs the given computation, recording into the given report what the scripts it executes
+	 * remove from their results.
+	 *
+	 * <p>
+	 * This reaches scripts the caller does not execute itself, such as the script implementing a
+	 * configured function. A script executed with a report of its own
+	 * ({@link EvalContext#setSecurityReport(SecurityFilterReport)}) keeps using that one.
+	 * </p>
+	 *
+	 * @param report
+	 *        The report to record into.
+	 * @param computation
+	 *        The computation executing scripts in the current thread.
+	 * @return The result of the computation.
+	 */
+	public static <T> T collect(SecurityFilterReport report, Supplier<T> computation) {
+		SecurityFilterReport before = CURRENT.get();
+		CURRENT.set(report);
+		try {
+			return computation.get();
+		} finally {
+			if (before == null) {
+				CURRENT.remove();
+			} else {
+				CURRENT.set(before);
+			}
+		}
+	}
+
+	/**
+	 * The report of the {@link #collect(SecurityFilterReport, Supplier) computation} running in the
+	 * current thread, {@code null} if there is none.
+	 */
+	public static SecurityFilterReport current() {
+		return CURRENT.get();
+	}
 
 	/**
 	 * Records that the given object was removed from the filtered value.

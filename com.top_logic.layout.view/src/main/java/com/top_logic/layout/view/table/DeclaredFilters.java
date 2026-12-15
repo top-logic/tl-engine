@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.table;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -60,7 +61,9 @@ import com.top_logic.table.filter.TextFilterState;
  *
  * <p>
  * A criterion selecting nothing is no error but no criterion either: an input nothing is selected in
- * leaves its column unfiltered. A declaration all of whose criteria select nothing is withheld -
+ * leaves its column unfiltered. A {@link DeclaredFilters.Criterion.Value value} selects nothing if it
+ * is {@code null} or an empty collection, on every kind of column; a
+ * {@link DeclaredFilters.Criterion.State state} if it is {@link FilterState#isEmpty() empty}. A declaration all of whose criteria select nothing is withheld -
  * nothing is left of what it says - and offered again as soon as its inputs select something. A
  * declaration that names no criterion at all is a different thing: it says "no filter", is offered
  * as such, and is the active one exactly while no column of the table is filtered.
@@ -96,7 +99,8 @@ public class DeclaredFilters {
 		 *        The {@link Column#name() name} of the column the value applies to.
 		 * @param value
 		 *        The selected value, evaluated by the declaring tier and handed to the column's
-		 *        {@link ColumnFilter#stateFor(Object)}.
+		 *        {@link ColumnFilter#stateFor(Object)}. {@code null} or an empty collection selects
+		 *        nothing.
 		 * @param inverted
 		 *        Whether the column accepts exactly the rows the value does not select.
 		 */
@@ -268,6 +272,11 @@ public class DeclaredFilters {
 				log.error(problem(table, declaration, columnName) + " that column cannot be filtered.");
 				return null;
 			}
+			if (selectsNothing(criterion)) {
+				// No value is no criterion, whatever kind of column it addresses: an input nothing
+				// is selected in leaves the column unfiltered.
+				continue;
+			}
 			ColumnFilter<?> filter = kindFor(kinds, criterion);
 
 			FilterState declared = declared(log, table, declaration, filter, criterion);
@@ -295,6 +304,18 @@ public class DeclaredFilters {
 			filters.put(columnName, ColumnFilterState.of(kinds, filter.kind(), normalized, criterion.inverted()));
 		}
 		return filters;
+	}
+
+	/**
+	 * Whether the given criterion is a {@link Criterion.Value} naming no value: {@code null} or an
+	 * empty collection.
+	 */
+	private static boolean selectsNothing(Criterion criterion) {
+		if (!(criterion instanceof Criterion.Value declared)) {
+			return false;
+		}
+		Object value = declared.value();
+		return value == null || (value instanceof Collection<?> values && values.isEmpty());
 	}
 
 	/**

@@ -109,6 +109,13 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 	 */
 	private TLObject _discoverNamed;
 
+	/**
+	 * A {@code DiscoverItem}, whose attributes are stored in database columns. {@link #NAME_KEEPER}
+	 * may read its discover attributes {@code code}, {@code shared} and {@code partner}, but neither
+	 * {@code secret} nor {@code restricted}, which has a read grant of its own.
+	 */
+	private TLObject _item;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -126,6 +133,11 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 			_leftRight = newNamed("LeftRight");
 			_discoverNamed = newNamed("DiscoverNamed");
 			_discoverNamed.tUpdateByName("related", List.of(_foo, _bar));
+			_item = newNamed("DiscoverItem");
+			for (String attribute : List.of("code", "secret", "restricted", "shared")) {
+				_item.tUpdateByName(attribute, attribute);
+			}
+			_item.tUpdateByName("partner", _item);
 			tx.commit();
 		}
 	}
@@ -278,7 +290,8 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 	public void testScriptReadsDiscoverAttribute() throws Exception {
 		becomeUser(_keeper);
 		assertEquals("DiscoverNamed", eval("x -> $x.get(`TestTLScriptSecurity:Named#name`)", _discoverNamed));
-		assertNull(eval("x -> $x.get(`TestTLScriptSecurity:Named#accountA`)", _discoverNamed));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> eval("x -> $x.get(`TestTLScriptSecurity:Named#accountA`)", _discoverNamed));
 
 		becomeUser(_reader);
 		assertEquals(_reader, eval("x -> $x.get(`TestTLScriptSecurity:Named#accountA`)", _discoverNamed));
@@ -310,6 +323,80 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 		becomeUser(_keeper);
 		assertEquals(set(_discoverNamed), asSet(eval(byName)));
 		assertEquals(set(), asSet(eval(byAccount)));
+	}
+
+	/**
+	 * A filter on a discover attribute is compiled into the database query.
+	 */
+	public void testFilterOnDiscoverAttributeCompiled() throws Exception {
+		String byCode = filterItems("code");
+		assertTrue(hasDatabaseCondition(byCode));
+
+		becomeUser(_keeper);
+		assertEquals(set(_item), asSet(eval(byCode)));
+		becomeUser(_reader);
+		assertEquals(set(_item), asSet(eval(byCode)));
+	}
+
+	/**
+	 * A filter on an attribute that is no discover attribute is compiled into the database query,
+	 * although {@link #NAME_KEEPER} may discover a {@code DiscoverItem} without reading it: the
+	 * filter function is evaluated on the database hits once more, where the denied read drops the
+	 * object.
+	 */
+	public void testFilterOnOtherAttributeCompiled() throws Exception {
+		String bySecret = filterItems("secret");
+		assertTrue(hasDatabaseCondition(bySecret));
+
+		becomeUser(_keeper);
+		assertEquals(set(), asSet(eval(bySecret)));
+		becomeUser(_reader);
+		assertEquals(set(_item), asSet(eval(bySecret)));
+	}
+
+	/**
+	 * A discover attribute with a read grant of its own is decided by that grant; a filter on it is
+	 * compiled into the database query and evaluated on the database hits once more.
+	 */
+	public void testFilterOnDiscoverAttributeWithOwnGrantCompiled() throws Exception {
+		String byRestricted = filterItems("restricted");
+		assertTrue(hasDatabaseCondition(byRestricted));
+
+		becomeUser(_keeper);
+		assertEquals(set(), asSet(eval(byRestricted)));
+		becomeUser(_reader);
+		assertEquals(set(_item), asSet(eval(byRestricted)));
+	}
+
+	/**
+	 * A filter on a discover attribute that is a reference is not compiled: the interpreted access
+	 * hides the targets the user may not discover.
+	 */
+	public void testFilterOnDiscoverReferenceNotCompiled() throws Exception {
+		String byPartner = "all(`TestTLScriptSecurity:DiscoverItem`)"
+			+ ".filter(x -> $x.get(`TestTLScriptSecurity:DiscoverItem#partner`) != null)";
+		assertFalse(hasDatabaseCondition(byPartner));
+
+		becomeUser(_keeper);
+		assertEquals(set(_item), asSet(eval(byPartner)));
+	}
+
+	/**
+	 * A filter on a discover attribute that a specialization withdraws is compiled into the
+	 * database query, although {@link #NAME_KEEPER} may discover its instances without reading them:
+	 * the filter function is evaluated on the database hits once more.
+	 */
+	public void testFilterOnWithdrawnDiscoverAttributeCompiled() throws Exception {
+		String byShared = filterItems("shared");
+		assertTrue(hasDatabaseCondition(byShared));
+
+		becomeUser(_keeper);
+		assertEquals(set(_item), asSet(eval(byShared)));
+	}
+
+	private static String filterItems(String attribute) {
+		return "all(`TestTLScriptSecurity:DiscoverItem`)"
+			+ ".filter(x -> $x.get(`TestTLScriptSecurity:DiscoverItem#" + attribute + "`) == '" + attribute + "')";
 	}
 
 	/**

@@ -55,10 +55,13 @@ import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.AgentResult;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
@@ -70,6 +73,7 @@ import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.execution.RunRecording;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.limits.RunLimitExceededException;
@@ -84,13 +88,13 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
 import com.top_logic.ai.core.provider.health.ModelHealthMark;
-import com.top_logic.ai.core.provider.health.ModelTarget;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Cause;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RunAuthorization;
@@ -101,6 +105,7 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolExecutions;
 import com.top_logic.ai.core.tools.perception.BinaryPerception;
@@ -403,8 +408,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        <li>Binary data: Treated as user image/document message</li>
 	 *        </ul>
 	 * @param model
-	 *        The model name to use, or {@code null} to use the
-	 *        {@link AgentRuntimeService#defaultTarget() default model}. The call acts as the account
+	 *        The model to use, written {@code provider/model} or only {@code model} (see
+	 *        {@link ModelRef}), or {@code null} to use the
+	 *        {@link AgentRuntimeService#defaultTarget() default model}. A model two providers
+	 *        expose must name the provider. The call acts as the account
 	 *        that executed the script, and the section &lt;model-access&gt; of the tool access
 	 *        policy decides which models this account may use: the default model takes the place
 	 *        of the model of an agent, so another model needs a grant.
@@ -447,14 +454,13 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
 		// Also for a call that names a model: the policy decides against the default model. Without a
 		// default model no provider is available, and the call fails here, naming the missing secrets.
-		ModelTarget defaultTarget = runtime != null ? runtime.defaultTarget() : null;
+		ModelRef defaultTarget = runtime != null ? runtime.defaultTarget() : null;
 		String defaultModel = defaultTarget != null ? defaultTarget.model() : null;
-		String modelName = model;
-		String providerName = null;
-		if (modelName == null && defaultTarget != null) {
-			modelName = defaultModel;
-			providerName = defaultTarget.provider();
-		}
+		ModelRef requested = model != null ? ModelRef.parse(model) : defaultTarget;
+		// Resolved before anything else: the policy decides on the model name, and only a resolved
+		// reference names the model as its provider knows it.
+		ModelRef target = requested == null ? null : registry.resolve(requested);
+		String modelName = target == null ? null : target.model();
 
 		// Build system prompt and user messages from the input
 		String systemPrompt = null;
@@ -507,7 +513,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			// its run limit or spent its budget. Released when the loop returns.
 			try (RunLimits.Admission admission = RunLimits.admit(context)) {
 				ToolContext admitted = context.withBudgetAllowance(admission.allowance());
-				LLMProvider provider = registry.buildProvider(modelName, providerName);
+				LLMProvider provider = registry.buildProvider(target);
 
 				AgentParams config = new AgentParams(
 					modelName, systemPrompt != null ? systemPrompt : "",
@@ -522,7 +528,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				AgentLoop loop = new AgentLoop(config, provider, toolRegistry);
 				int messageCountBefore = conversation.size();
 
-				AgentSession session = createScriptSession("ai.chat (" + modelName + ")");
+				AgentSession session = createScriptSession("ai.chat (" + target + ")");
 				RunRecording recording = RunRecording.open("ai.chat", session, null, admitted.executionHandle(),
 					() -> scriptTranscript(env), NO_LISTENER);
 				AgentResult result;
@@ -695,13 +701,16 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * and model access against that account's rights, and the call is refused outright when the
 	 * calling thread has no user. There is no unrestricted mode to fall back to. A script has no
 	 * approval surface, so the tool calls the account is permitted to make are auto-approved rather
-	 * than confirmed by a human.
+	 * than confirmed by a human. Started by a script of an agent run, for example the script of a
+	 * tool, the run keeps every limit of that run.
 	 * </p>
 	 *
 	 * <p>
 	 * A run about an object names it as {@code subject}. The agent reads it in the environment block
 	 * of its run, as {@code - Subject:} with the identity of the object, if the account may read it.
-	 * The session of the run gets no subject.
+	 * The session of the run gets no subject. Started by a script of an agent run, the run has the
+	 * subject of that run if the script names none, and the named object only if that run may read
+	 * it.
 	 * </p>
 	 *
 	 * <p>
@@ -776,7 +785,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * write/destructive tool action (delete data, call external systems, ...) unattended. Only start
 	 * async runs for agents you trust to act without supervision. An application that has configured
 	 * a tool access policy can bound this: the run is additionally restricted to that policy's
-	 * background allowlist, precisely because approval is the control it has lost.
+	 * background allowlist, precisely because approval is the control it has lost. Started by a
+	 * script of an agent run, for example the script of a tool, the async run also keeps every limit
+	 * of that run, for example allow-writes="false" of an A2A request.
 	 * </p>
 	 *
 	 * <p>
@@ -799,7 +810,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * A run about an object names it as {@code subject}, as for
 	 * {@link #agentChat(String, Object, TLObject)}. The object is taken here, on the calling thread,
-	 * and is checked when the run starts.
+	 * and is checked when the run starts. Started by a script of an agent run, the async run has the
+	 * subject of that run if the script names none, and the named object only if that run may read
+	 * it.
 	 * </p>
 	 *
 	 * <p>
@@ -871,11 +884,16 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentSession session =
 			store.createSession(AgentExecutionStore.SessionKind.BACKGROUND, owner,
-				"ai.agentChatAsync: " + agentName);
+				"ai.agentChatAsync: " + agentName,
+				// The run auto-approves every tool call, see its tool context below.
+				ApprovalMode.AUTO_APPROVE);
 
 		Object messageContent = userMessage;
+		// Read on the calling thread, as the sub-session is: the run whose script starts this one, if
+		// any. The new run must not be wider than that run.
+		SecurityContext outer = RunSecurityBinding.current();
 		SchedulerService.getInstance().submit(() -> ThreadContextManager.inDerivedContext(callerSession,
-			() -> runAsync(agentName, messageContent, subject, session)));
+			() -> runAsync(agentName, messageContent, subject, session, outer)));
 
 		// Return the session's persistent id as a plain String rather than the live AgentSession
 		// wrapper. The session was committed out-of-band on the store's writer thread at a revision
@@ -889,8 +907,13 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	/**
 	 * The background body of {@link #agentChatAsync(String, Object, TLObject)}: runs the agent as the
 	 * re-established user, in its own transaction, recording the execution against {@code session}.
+	 *
+	 * @param outer
+	 *        The security context of the run whose script started this run, or <code>null</code> for a
+	 *        script outside a run.
 	 */
-	private static void runAsync(String agentName, Object userMessage, TLObject subject, AgentSession session) {
+	private static void runAsync(String agentName, Object userMessage, TLObject subject, AgentSession session,
+			SecurityContext outer) {
 		UserMessage request = createUserMessage(userMessage);
 		Conversation conversation = new Conversation();
 		conversation.add(request);
@@ -902,11 +925,15 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		// on this thread - and is marked as a background run, so the policy's background allowlist applies as
 		// an additional ceiling. Auto-approval is exactly the compensating control that allowlist
 		// replaces: a run whose tool calls nobody approves must not reach write tools by default.
-		ToolContext context = new ToolContext(
-			RunSecurity.contextFor(
-				new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, true,
-					ExecutionRecorder.conversationIdOf(session), subject)),
-			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken), cancellationToken);
+		// Started by the script of a run, it keeps every limit of that run, as a detached subagent does:
+		// a context built for the account instead would lose them, for example allow-writes="false" of
+		// an A2A run.
+		SecurityContext security = outer != null
+			? RunSecurity.forNestedRun(outer, subject).withBackgroundCeiling()
+			: RunSecurity.contextFor(new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, true,
+				ExecutionRecorder.conversationIdOf(session), subject));
+		ToolContext context = new ToolContext(security, ApprovalCallback.AUTO_APPROVE,
+			new TransactionScope(cancellationToken), cancellationToken);
 
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
 			recordUserTurn(env.logListener().log(), request);
@@ -949,7 +976,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Starts a web research on a background thread and returns at once with a handle (#767).
 	 *
 	 * <p>
-	 * The research is Albert's {@code TL_deepResearch} skill: Albert plans sub-questions, research
+	 * The research is Albert's {@code tl-deep-research} skill: Albert plans sub-questions, research
 	 * workers read the web in parallel, and Albert writes one report that links the pages the workers
 	 * read. This function starts it without a chat window - from a script, or from a scheduled
 	 * {@code ScriptTask}. The developer article {@code ai/deep-research} describes the run.
@@ -958,7 +985,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * <b>Where the report goes.</b> The run is recorded as a chat of the owner, titled "Research:" and
 	 * the start of the question. The chat appears in the owner's chat list, and the owner reads the
-	 * report there, with its footnotes. {@link #agentRunResult(Object, boolean)} returns the same
+	 * report there, with its footnotes, and as a document of the chat with its list of sources. {@link #agentRunResult(Object, boolean)} returns the same
 	 * report for the handle; {@link #agentRunStatus(Object, boolean)} and
 	 * {@link #agentRunCancel(Object, boolean)} work as for {@link #agentChatAsync(String, Object, TLObject)}.
 	 * As there, read the handle in a later request than the one that started the run.
@@ -1187,7 +1214,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <b>Who reads the transcript.</b> The transcript holds the arguments and the results of the
 	 * tool calls, which the run read with the rights of its owner. A script that applies the access
 	 * rights of the current account reads the transcript only where this account may read the
-	 * attribute {@code transcript} of the run, as {@code $run.get(...)} does. With the shipped access
+	 * attribute {@code transcriptHtml} of the run, which shows the same turns, as
+	 * {@code $run.get(...)} does. With the shipped access
 	 * policy, these are the runs of the account itself, and every run for an administrator. For
 	 * another run, the result is {@code null}, as for an unknown handle. A script without access
 	 * checks, such as a scheduler task, reads the transcript of every run.
@@ -1198,17 +1226,18 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        {@link AgentSession} directly, an {@link AgentExecution} directly, or a run-id string.
 	 * @param usesSecurity
 	 *        Whether the call is evaluated with the access rights of the current account.
-	 * @return The serialized transcript, or {@code null} if the handle cannot be resolved to a run
+	 * @return The run's turns as JSON, or {@code null} if the handle cannot be resolved to a run
 	 *         whose transcript the current account may read, or no transcript has been recorded yet.
 	 */
 	public static String agentRunTranscript(Object handle, @UsesSecurity boolean usesSecurity) {
 		AgentExecution execution =
 			resolveExecution(handle, usesSecurity, SimpleBoundCommandGroup.READ, RUN_TRANSCRIPT_FUNCTION,
-				TlAiExecutionFactory.getTranscriptAgentExecutionAttr());
+				TlAiExecutionFactory.getTranscriptHtmlAgentExecutionAttr());
 		if (execution == null) {
 			return null;
 		}
-		return execution.getTranscript();
+		List<PersistedTurn> turns = AgentExecutionStore.getInstance().readTurns(execution);
+		return turns.isEmpty() ? null : ConversationLogSerializer.dtosToJson(turns);
 	}
 
 	/**
@@ -1357,6 +1386,26 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 */
 	public static boolean memoryDelete(Object memory) {
 		AgentExecutionStore.getInstance().deleteMemory(writableMemory(memory));
+		return true;
+	}
+
+	/**
+	 * Deletes a document an agent wrote in a conversation.
+	 *
+	 * <p>
+	 * Goes through the {@link AgentExecutionStore} and refuses a document the acting account may
+	 * not write, for the reasons {@link #memoryDelete(Object)} gives.
+	 * </p>
+	 *
+	 * @param document
+	 *        The {@code tl.ai.execution:GeneratedDocument} to delete.
+	 * @return Always {@code true}; a refusal is a {@link TopLogicException}, not a {@code false}.
+	 * @throws TopLogicException
+	 *         If {@code document} is not such a document or may not be written.
+	 * @see SimpleBoundCommandGroup#WRITE The right checked on the document.
+	 */
+	public static boolean documentDelete(Object document) {
+		AgentExecutionStore.getInstance().deleteDocument(writableDocument(document));
 		return true;
 	}
 
@@ -1648,6 +1697,21 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * as an administration view.
 	 * </p>
 	 */
+	private static GeneratedDocument writableDocument(Object document) {
+		GeneratedDocument resolved = document instanceof GeneratedDocument found ? found : null;
+		if (resolved == null && document instanceof Collection<?> many && many.size() == 1) {
+			Object only = many.iterator().next();
+			resolved = only instanceof GeneratedDocument found ? found : null;
+		}
+		if (resolved == null) {
+			throw new TopLogicException(I18NConstants.ERROR_NOT_A_DOCUMENT);
+		}
+		if (!mayWrite(resolved)) {
+			throw new TopLogicException(I18NConstants.ERROR_DOCUMENT_WRITE_DENIED);
+		}
+		return resolved;
+	}
+
 	private static UserMemory writableMemory(Object memory) {
 		UserMemory resolved = memory instanceof UserMemory found ? found : null;
 		if (resolved == null && memory instanceof Collection<?> many && many.size() == 1) {
@@ -1885,7 +1949,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		}
 		try {
 			return AgentExecutionStore.getInstance()
-				.createSession(AgentExecutionStore.SessionKind.SCRIPT, currentPerson(), title);
+				.createSession(AgentExecutionStore.SessionKind.SCRIPT, currentPerson(), title,
+					// Both script entry points run with ToolContext.forCurrentUser(), which auto-approves.
+					ApprovalMode.AUTO_APPROVE);
 		} catch (RuntimeException ex) {
 			Logger.warn("Failed to create script session '" + title + "': " + ex.getMessage(),
 				AIScriptFunctions.class);
@@ -1961,11 +2027,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Serializes the invocation's ephemeral conversation log as the execution transcript.
+	 * The turns of the invocation's ephemeral conversation log, as the execution records them.
 	 */
-	private static String scriptTranscript(AgentEnvironment env) {
+	private static List<PersistedTurn> scriptTranscript(AgentEnvironment env) {
 		try {
-			return ConversationLogSerializer.toJson(env.logListener().log());
+			return ConversationLogSerializer.toDtos(env.logListener().log().turns());
 		} catch (RuntimeException ex) {
 			return null;
 		}

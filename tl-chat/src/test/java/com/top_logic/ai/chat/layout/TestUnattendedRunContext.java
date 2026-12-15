@@ -97,6 +97,27 @@ public class TestUnattendedRunContext extends BasicTestCase {
 			context.security().isBackgroundRun());
 	}
 
+	/** A chat window's run can show a card that takes a token: the sign-in at an MCP server. */
+	public void testAWindowsRunHasAChat() {
+		ToolContext context = contextOf(newTracker(ApprovalMode.AUTO_APPROVE, false));
+
+		assertTrue(context.approval().hasChat());
+	}
+
+	/**
+	 * A run without a window has no chat, also when a person answers its approvals from another
+	 * window: such a run is not asked to sign in at an MCP server, but told where the person signs in.
+	 */
+	public void testAWindowlessRunHasNoChat() {
+		TaskProgressTracker tracker = newTracker(ApprovalMode.MANUAL, false);
+		tracker.setWindowless(true);
+
+		ToolContext context = contextOf(tracker);
+
+		assertTrue("A person answers the approvals of this run.", context.attended());
+		assertFalse("No window shows this run.", context.approval().hasChat());
+	}
+
 	private static ToolContext contextOf(TaskProgressTracker tracker) {
 		return ChatProcessor.buildToolContext(new UserInteractionStore(), tracker, tracker.activeChat(), null,
 			new CancellationToken());

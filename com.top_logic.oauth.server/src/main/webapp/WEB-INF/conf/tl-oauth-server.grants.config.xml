@@ -20,7 +20,12 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="OAuthGrantOwner"/>
+					<role name="OAuthGrantOwner">
+						<description>
+							<en>The owner of an authorization given to an OAuth client. The role is derived per authorization from the account that gave it and grants read access to that one authorization; nobody holds it globally.</en>
+							<de>Der Eigentümer einer Autorisierung, die einem OAuth-Client erteilt wurde. Die Rolle wird je Autorisierung aus dem Konto abgeleitet, das sie erteilt hat, und erlaubt den Lesezugriff auf genau diese Autorisierung; global hält sie niemand.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

@@ -15,6 +15,7 @@ import javax.xml.stream.Location;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.LazyTypedAnnotatable;
 import com.top_logic.basic.exception.I18NFailure;
@@ -424,7 +425,7 @@ public class DefaultImportContext extends LazyTypedAnnotatable implements Import
 			_binding.getProperty(handler, obj, name, continuation);
 		} catch (RuntimeException ex) {
 			error(location(), I18NConstants.ERROR_GETTING_PROPERTY_FAILED__HANDLER_OBJ_PROP_MESSAGE.fill(handler.location(),
-				obj, name, ex.getMessage()), ex);
+				obj, name, ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 
@@ -460,7 +461,7 @@ public class DefaultImportContext extends LazyTypedAnnotatable implements Import
 			error(location(), failure.getErrorKey(), ex.getCause());
 		} else {
 			error(location(), I18NConstants.ERROR_SETTING_PROPERTY_FAILED__HANDLER_OBJ_PROP_VALUE_MESSAGE.fill(
-				handler.location(), obj, name, value, ex.getMessage()), ex);
+				handler.location(), obj, name, value, ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 

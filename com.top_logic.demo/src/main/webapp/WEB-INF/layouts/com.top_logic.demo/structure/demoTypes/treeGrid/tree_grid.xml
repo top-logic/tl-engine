@@ -121,17 +121,23 @@
 						contextSelector="com.top_logic.element.layout.grid.SibblingCreateContext"
 						group="Create"
 						image="theme:DEMO_NEW_CS"
-						nodeType="C"
 						resourceKey="layouts.demo.table.tree_grid.newCSibling"
-					/>
+					>
+						<type-options class="com.top_logic.model.search.providers.CreateTypeOptionsByExpression"
+							possible-types="parent -> demoCType($parent)"
+						/>
+					</button>
 					<button id="newCChild"
 						class="com.top_logic.element.layout.grid.GenericStructureCreateHandler"
 						contextSelector="com.top_logic.element.layout.grid.ChildCreateContext"
 						group="Create"
 						image="theme:DEMO_NEW_CS_CHILD"
-						nodeType="C"
 						resourceKey="layouts.demo.table.tree_grid.newCChild"
-					/>
+					>
+						<type-options class="com.top_logic.model.search.providers.CreateTypeOptionsByExpression"
+							possible-types="parent -> demoCType($parent)"
+						/>
+					</button>
 					<button id="openGridCompareView"
 						class="com.top_logic.element.layout.grid.OpenGridCompareViewCommand"
 					/>

@@ -13,6 +13,7 @@ import java.util.concurrent.TimeoutException;
 import junit.framework.TestCase;
 
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
@@ -71,7 +72,7 @@ public class TestAskUserOwnWords extends TestCase {
 		agent.start();
 		try {
 			UserInteractionRequest pending = awaitPending(store);
-			store.resolve(pending.getId(), picked, ownWords);
+			store.end(pending.getId(), InteractionAnswer.resolved(picked, null, ownWords, "test"), null);
 			return asking.get(10, TimeUnit.SECONDS);
 		} finally {
 			agent.interrupt();

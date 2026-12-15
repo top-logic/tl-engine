@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="navPath"/>
+		<channel name="document"/>
+	</channels>
+	<tile-stack
+		initial="bindings-frame.view.xml"
+		path="navPath"
+	>
+		<frame id="document"
+			follow="document"
+			view="bindings-frame.view.xml"
+		>
+			<param name="document"/>
+		</frame>
+	</tile-stack>
+</view>

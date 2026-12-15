@@ -6,6 +6,7 @@ $list.groupBy($key-fun, $map-fun)</code>
 <h2>Description</h2>
 <p>Groups a list by key values calculated by a key function. If a mapping function is specified, it will be executed on each group afterwards.</p>
 <p>The values of the list are filtered according to the key function and stored in a dictionary. If you are only interested in a certain key value, a simple <a class="tlObject" data-custom="true" href="?page=filter&amp;uuid=9db99671-644d-4dfd-bd1b-694c57ed9588">filtering</a> is sufficient. One uses a grouping only if the grouping result is used several times, i.e. many keys are accessed.</p>
+<p>In a secured evaluation, an element for which the key function <code class="hljs inlineCode">key-fun</code> reads an attribute the current user may not read belongs to no group and is left out of the result. The mapping function <code class="hljs inlineCode">map-fun</code> is applied to a whole group; if it reads such an attribute, the abort is not caught and the evaluation of <code class="hljs inlineCode">groupBy()</code> is aborted as well, see <a class="tlObject" data-custom="true" href="?page=get&amp;uuid=b726cba0-21fb-4b2d-b5ad-1c6e87b17077">Missing read permission</a>.</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
  <thead>

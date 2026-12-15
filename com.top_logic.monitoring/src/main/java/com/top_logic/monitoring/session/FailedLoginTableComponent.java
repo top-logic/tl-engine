@@ -108,7 +108,7 @@ public class FailedLoginTableComponent {
 			}
 			Date start = (Date) theMap.get(SessionSearchComponent.START_DATE_FIELD);
 			Date end = (Date) theMap.get(SessionSearchComponent.END_DATE_FIELD);
-			Date date = (Date) ((FailedLogin) listElement).getValue(FailedLogin.DATE);
+			Date date = (Date) ((FailedLogin) listElement).tValueByName(FailedLogin.DATE);
 			return date != null && !start.after(date) && !end.before(date);
 		}
 

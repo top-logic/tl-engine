@@ -124,7 +124,7 @@ public class OidcIdentities {
 	 */
 	public static OidcIdentity connect(Person account, String client, String subject) throws TopLogicException {
 		Objects.requireNonNull(account, "No account.");
-		OidcIdentity existing = findIdentity(account.getKnowledgeBase(), client, subject);
+		OidcIdentity existing = findIdentity(account.tKnowledgeBase(), client, subject);
 		if (existing != null) {
 			if (account.equals(getOwner(existing))) {
 				return existing;
@@ -185,31 +185,14 @@ public class OidcIdentities {
 	/**
 	 * Whether the given account can sign in with a password.
 	 *
-	 * @see #hasPasswordLogin(AuthenticationDevice, Person)
+	 * <p>
+	 * An account without a device has no password, see
+	 * {@link AuthenticationDevice#hasPasswordLogin(Person)}.
+	 * </p>
 	 */
 	public static boolean hasPasswordLogin(Person account) {
-		return hasPasswordLogin(account.getAuthenticationDevice(), account);
-	}
-
-	/**
-	 * Whether the given account can sign in with a password at the given device.
-	 *
-	 * <p>
-	 * An account without a device has no password. A device that stores the passwords itself must
-	 * {@link AuthenticationDevice#hasPassword(Person) hold one for the account}; one that checks the
-	 * password elsewhere (e.g. in an LDAP directory) and therefore does not
-	 * {@link AuthenticationDevice#allowPwdChange() let the password be changed} counts as a
-	 * password, since this application cannot tell whether the directory knows the account.
-	 * </p>
-	 *
-	 * @param device
-	 *        The authentication device of the account, <code>null</code> for none.
-	 */
-	public static boolean hasPasswordLogin(AuthenticationDevice device, Person account) {
-		if (device == null) {
-			return false;
-		}
-		return device.hasPassword(account) || !device.allowPwdChange();
+		AuthenticationDevice device = account.getAuthenticationDevice();
+		return device != null && device.hasPasswordLogin(account);
 	}
 
 }

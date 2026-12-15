@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Deletes the datatype tl.admin:EncryptionFormat of the module tl-layout-view, whose enumeration no
+	longer exists. The migration is part of tl-element, whose version every database stores: a
+	database of a version before tl-layout-view became a migration module has the datatype but no
+	stored version of tl-layout-view, so a migration of tl-layout-view would be skipped there. On a
+	database without the datatype, the migration changes nothing.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30335_delete_encryption_format"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30617_create_connection"
+			module="tl-element"
+		/>
+	</dependencies>
+	<processors>
+		<delete-datatype name="tl.admin:EncryptionFormat"/>
+	</processors>
+	<post-processors/>
+</migration>

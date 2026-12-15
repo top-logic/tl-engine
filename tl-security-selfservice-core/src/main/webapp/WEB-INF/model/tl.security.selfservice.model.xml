@@ -45,17 +45,17 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[email -> self -> $self.get(`tl.security.selfservice:Invitation#accepted`) == null && invitationExistingAccount($email) != null ?
-  #("Es gibt bereits einen Zugang für die E-Mail-Adresse {0}."@de, "There is already an account for the email address {0}."@en).fill($email) :
+							<constraint>
+								<check><![CDATA[self -> attribute -> $self.get(`tl.security.selfservice:Invitation#accepted`) == null && invitationExistingAccount($self.get($attribute)) != null ?
+  #("Es gibt bereits einen Zugang für die E-Mail-Adresse {0}."@de, "There is already an account for the email address {0}."@en).fill($self.get($attribute)) :
   null]]></check>
-							</constraint-by-expression>
-							<constraint-by-expression>
-								<check><![CDATA[email -> invitationEmailRefusal($email)]]></check>
-							</constraint-by-expression>
-							<constraint-by-expression>
-								<check><![CDATA[email -> self -> {
-  lowerCaseMail = $email.toLowerCase();
+							</constraint>
+							<constraint>
+								<check><![CDATA[object -> attribute -> invitationEmailRefusal($object.get($attribute))]]></check>
+							</constraint>
+							<constraint>
+								<check><![CDATA[self -> attribute -> {
+  lowerCaseMail = $self.get($attribute).toLowerCase();
   existingInvitation = all(`tl.security.selfservice:Invitation`)
     .filter(invitation -> $invitation != $self)
     .filter(invitation -> $invitation.get(`tl.security.selfservice:Invitation#state`) == `tl.security.selfservice:InvitationState#OPEN`)
@@ -65,7 +65,7 @@
   #("Es gibt bereits eine Einladung für die E-Mail-Adresse {0}."@de, "There is already an invitation for the email address {0}."@en).fill($existingInvitation.get(`tl.security.selfservice:Invitation#email`)) :
   null;
 }]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>

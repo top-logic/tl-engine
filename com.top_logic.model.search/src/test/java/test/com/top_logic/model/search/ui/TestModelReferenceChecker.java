@@ -4,11 +4,14 @@
  */
 package test.com.top_logic.model.search.ui;
 
+import java.util.List;
+
 import junit.framework.Test;
 
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.layout.form.CheckException;
 import com.top_logic.model.search.ui.ModelReferenceChecker;
 
 /**
@@ -32,6 +35,27 @@ public class TestModelReferenceChecker extends AbstractSearchExpressionTest {
 
 	public void testUnknownTypeIsReported() throws Exception {
 		assertRejected("p -> all(`no.such:Type`)");
+	}
+
+	public void testConstraintAcceptsItsVariables() throws Exception {
+		ModelReferenceChecker checker = new ModelReferenceChecker(() -> List.of("a", "b"));
+		assertTrue(checker.check(parse("$a")));
+		assertTrue(checker.check(parse("x -> $b")));
+		try {
+			checker.check(parse("$c"));
+			fail("A variable the constraint does not know must be rejected.");
+		} catch (CheckException ex) {
+			assertNotNull(ex.getMessage());
+		}
+	}
+
+	public void testConstraintWithoutVariablesRejectsFreeVariable() throws Exception {
+		try {
+			ModelReferenceChecker.INSTANCE.check(parse("$a"));
+			fail("A free variable must be rejected.");
+		} catch (CheckException ex) {
+			assertNotNull(ex.getMessage());
+		}
 	}
 
 	private static void assertRejected(String script) throws Exception {

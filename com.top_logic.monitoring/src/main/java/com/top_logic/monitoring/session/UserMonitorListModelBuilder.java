@@ -62,7 +62,7 @@ public class UserMonitorListModelBuilder implements ListModelBuilder {
 		if (theMap != null) {
 			Date start = (Date) theMap.get(SessionSearchComponent.START_DATE_FIELD);
 			Date end = (Date) theMap.get(SessionSearchComponent.END_DATE_FIELD);
-			Date date = (Date) ((UserSession) listElement).getValue(UserSession.LOGIN);
+			Date date = (Date) ((UserSession) listElement).tValueByName(UserSession.LOGIN);
 			return date != null && !start.after(date) && !end.before(date);
 		} else {
 			return false;

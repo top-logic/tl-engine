@@ -25,6 +25,7 @@ import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokens;
+import com.top_logic.element.connection.Connection;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLClass;
@@ -45,9 +46,13 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  */
 public class TestAccessTokenReadRights extends AbstractSearchExpressionTest {
 
-	/** The attributes of the list of the own tokens, <code>access-tokens.view.xml</code>. */
-	private static final List<String> LISTED = List.of(AccessToken.NAME_ATTRIBUTE, AccessToken.HINT_ATTR,
-		AccessToken.PERMISSIONS_ATTR, AccessToken.EXPIRES_AT_ATTR);
+	/**
+	 * The attributes of the list of the own connections, <code>connections.view.xml</code>, and of
+	 * the token columns the column selection offers.
+	 */
+	private static final List<String> LISTED = List.of(Connection.CONNECTION_NAME_ATTR,
+		Connection.CONNECTION_KIND_ATTR, Connection.CONNECTION_CREATED_ATTR, Connection.CONNECTION_PERMISSIONS_ATTR,
+		AccessToken.NAME_ATTRIBUTE, AccessToken.HINT_ATTR, AccessToken.PERMISSIONS_ATTR, AccessToken.EXPIRES_AT_ATTR);
 
 	private final List<Person> _persons = new ArrayList<>();
 

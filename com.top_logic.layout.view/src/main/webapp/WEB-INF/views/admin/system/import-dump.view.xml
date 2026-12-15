@@ -19,7 +19,7 @@
 	again, the script is executed, and the persistency layer is started again, which ends all
 	sessions, this one included.
 -->
-<view>
+<view help="admin/system/database">
 	<channels>
 		<channel name="dump"/>
 		<derived-channel name="info"

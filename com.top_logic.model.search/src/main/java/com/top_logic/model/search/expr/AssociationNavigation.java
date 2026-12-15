@@ -7,7 +7,6 @@ package com.top_logic.model.search.expr;
 
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
-import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.util.Utils;
@@ -19,6 +18,7 @@ import com.top_logic.knowledge.wrap.util.WrapperUtil;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.TLAssociation;
 import com.top_logic.model.TLAssociationEnd;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.search.expr.query.Args;
@@ -109,15 +109,16 @@ public class AssociationNavigation extends SearchExpressionWithSecurity {
 		boolean withSecurity = usesSecurity();
 		if (withSecurity) {
 			ModelAccessRights accessRights = ModelAccessRights.getInstance();
+			TLObject checked = TLFormObjectBase.editedObject(source);
 			TLReference reference = getSourceEnd().getReference();
 			if (reference != null) {
-				if (!accessRights.isReadAllowed(source, reference)) {
-					return Collections.emptyList();
+				if (!accessRights.isReadAllowed(checked, reference)) {
+					throw ReadDenied.INSTANCE;
 				}
 			} else {
 				// No implementation for the end, therefore no attribute check
-				if (!accessRights.isReadAllowed(source)) {
-					return Collections.emptyList();
+				if (!accessRights.isReadAllowed(checked)) {
+					throw ReadDenied.INSTANCE;
 				}
 			}
 		}

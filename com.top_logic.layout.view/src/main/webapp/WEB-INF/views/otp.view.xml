@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
+<!--
+	Dialog asking for the current code of the authenticator app, in a login and in the replacement
+	of a forgotten password (TotpSecondFactor).
+	
+	A module offers a further way out of the dialog with a same-path overlay of this view: an element
+	in <form config:ref="otp-form">, appended below the code field (tl-layout-view-selfservice adds
+	the reset of a lost authenticator app this way).
+-->
 <view>
 	<channels>
 		<!-- Transient OtpEntry model bound to the form. -->
@@ -17,7 +25,7 @@
 			<en>Two-factor authentication</en>
 			<de>Zwei-Faktor-Authentifizierung</de>
 		</title>
-		<form
+		<form id="otp-form"
 			initial-edit-mode="true"
 			input="model"
 			mode-switch="false"

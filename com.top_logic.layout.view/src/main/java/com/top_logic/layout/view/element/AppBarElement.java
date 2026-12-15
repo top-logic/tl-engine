@@ -258,7 +258,7 @@ public class AppBarElement implements UIElement {
 		for (int i = 0; i < _children.size(); i++) {
 			String segment = Integer.toString(i);
 			ViewContext childContext = derivedContext.childContext(segment).withChildSlotPath(segment);
-			childControls.add((ReactControl) _children.get(i).createControl(childContext));
+			childControls.add((ReactControl) childContext.createControl(_children.get(i)));
 		}
 
 		// Build the two ends of the bar.
@@ -321,7 +321,7 @@ public class AppBarElement implements UIElement {
 		for (int i = 0; i < elements.size(); i++) {
 			String segment = slot + "-" + i;
 			ViewContext elementContext = context.childContext(segment).withChildSlotPath(segment);
-			controls.add((ReactControl) elements.get(i).createControl(elementContext));
+			controls.add((ReactControl) elementContext.createControl(elements.get(i)));
 		}
 		return controls.size() == 1
 			? controls.get(0)

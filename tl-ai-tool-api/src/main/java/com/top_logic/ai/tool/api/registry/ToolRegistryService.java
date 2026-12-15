@@ -5,8 +5,10 @@
  */
 package com.top_logic.ai.tool.api.registry;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -90,6 +92,11 @@ public class ToolRegistryService extends ConfiguredManagedClass<ToolRegistryServ
 	private Map<String, String> _configNames;
 
 	/**
+	 * The factories of the {@link #getTools() tools}, closed when this service shuts down.
+	 */
+	private List<ToolFactory> _factories = List.of();
+
+	/**
 	 * Creates a new {@link ToolRegistryService} from the given configuration.
 	 */
 	public ToolRegistryService(InstantiationContext context, Config<?> config) {
@@ -103,6 +110,7 @@ public class ToolRegistryService extends ConfiguredManagedClass<ToolRegistryServ
 
 		_tools = new HashMap<>();
 		_configNames = new HashMap<>();
+		_factories = new ArrayList<>();
 		for (Map.Entry<String, ToolFactoryConfig> entry : getConfig().getToolFactories().entrySet()) {
 			String factoryName = entry.getKey();
 			try {
@@ -112,6 +120,7 @@ public class ToolRegistryService extends ConfiguredManagedClass<ToolRegistryServ
 						+ "': Factory instance is null.", ToolRegistryService.class);
 					continue;
 				}
+				_factories.add(factory);
 
 				for (Tool tool : factory.createTools()) {
 					String configName = factoryName + "." + tool.name();
@@ -123,6 +132,25 @@ public class ToolRegistryService extends ConfiguredManagedClass<ToolRegistryServ
 				Logger.error("Failed to initialize tool factory '" + factoryName + "': " + ex.getMessage(), ex,
 					ToolRegistryService.class);
 			}
+		}
+	}
+
+	@Override
+	protected void shutDown() {
+		List<ToolFactory> factories = _factories;
+		_factories = List.of();
+		try {
+			for (ToolFactory factory : factories) {
+				// A factory that fails to close does not keep the others from closing.
+				try {
+					factory.close();
+				} catch (RuntimeException ex) {
+					Logger.error("Failed to close tool factory " + factory.getClass().getName() + ": "
+						+ ex.getMessage(), ex, ToolRegistryService.class);
+				}
+			}
+		} finally {
+			super.shutDown();
 		}
 	}
 

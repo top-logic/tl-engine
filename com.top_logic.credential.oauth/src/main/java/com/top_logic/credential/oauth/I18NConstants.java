@@ -52,6 +52,23 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ERROR_ISSUER_MISMATCH__EXPECTED_ACTUAL;
 
 	/**
+	 * @en The authorization response names no issuer, although the authorization server "{0}"
+	 *     announces that its responses name it.
+	 */
+	public static ResKey1 ERROR_RESPONSE_ISSUER_MISSING__ISSUER;
+
+	/**
+	 * @en The authorization response comes from the issuer "{1}" instead of the authorization server
+	 *     "{0}".
+	 */
+	public static ResKey2 ERROR_RESPONSE_ISSUER_MISMATCH__EXPECTED_ACTUAL;
+
+	/**
+	 * @en The authorization response contains no authorization code.
+	 */
+	public static ResKey ERROR_NO_AUTHORIZATION_CODE;
+
+	/**
 	 * @en The authorization server "{0}" cannot be reached.
 	 */
 	public static ResKey1 ERROR_SERVER_UNREACHABLE__URL;

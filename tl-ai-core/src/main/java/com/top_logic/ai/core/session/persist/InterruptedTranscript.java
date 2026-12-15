@@ -5,7 +5,6 @@
  */
 package com.top_logic.ai.core.session.persist;
 
-import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -15,14 +14,9 @@ import java.util.UUID;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
-import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
+import com.top_logic.ai.core.session.persist.messages.ApprovalPartDto;
 import com.top_logic.ai.core.session.persist.messages.PersistedPart;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
-
-import de.haumacher.msgbuf.io.StringR;
-import de.haumacher.msgbuf.io.StringW;
-import de.haumacher.msgbuf.json.JsonReader;
-import de.haumacher.msgbuf.json.JsonWriter;
 
 /**
  * Closes the transcript of a run the process ended in the middle of (#598).
@@ -36,7 +30,7 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * </p>
  *
  * <p>
- * {@link #close(String)} rewrites it as a turn that ended:
+ * {@link #close(List)} rewrites it as a turn that ended:
  * </p>
  * <ul>
  * <li>an approval still waiting for a decision gets
@@ -94,33 +88,47 @@ public final class InterruptedTranscript {
 	}
 
 	/**
-	 * The given run transcript, closed as a run the process ended.
+	 * Closes the given turns of a run as turns of a run the process ended.
 	 *
-	 * @param transcript
-	 *        A run's serialized turns, as {@link ConversationLogSerializer#toJson(java.util.List)}
-	 *        writes them; <code>null</code> or empty when the run recorded none.
-	 * @return The closed transcript, or {@code transcript} itself when it holds no turn.
-	 * @throws IOException
-	 *         When the transcript cannot be read.
+	 * @param turns
+	 *        The turns a run recorded, in their order; changed in place. Empty when the run recorded
+	 *        none.
 	 */
-	public static String close(String transcript) throws IOException {
-		if (transcript == null || transcript.isEmpty()) {
-			return transcript;
-		}
-		PersistedConversationV2 conversation =
-			PersistedConversationV2.readPersistedConversationV2(new JsonReader(new StringR(transcript)));
-		List<PersistedTurn> turns = conversation.getTurns();
-		if (turns.isEmpty()) {
-			return transcript;
-		}
+	public static void close(List<PersistedTurn> turns) {
 		for (int i = 0; i < turns.size(); i++) {
 			closeTurn(turns.get(i), i == turns.size() - 1);
 		}
-		StringW buffer = new StringW();
-		try (JsonWriter json = new JsonWriter(buffer)) {
-			conversation.writeTo(json);
+	}
+
+	/**
+	 * Ends every approval of the given turns that still waits for a decision, as
+	 * {@link com.top_logic.ai.core.session.Part.ApprovalDecision#INTERRUPTED}.
+	 *
+	 * <p>
+	 * For a transcript that is read while no run of its conversation is running: its approvals wait
+	 * for nobody, and a card that offered one would take an answer no run receives. Nothing else of
+	 * the turns changes - unlike {@link #close(List)}, which closes a run the process ended.
+	 * </p>
+	 *
+	 * @param turns
+	 *        The turns, as read from a transcript; changed in place.
+	 * @param now
+	 *        When the approvals are ended.
+	 * @return How many approvals were ended.
+	 */
+	public static int endOpenApprovals(List<PersistedTurn> turns, Instant now) {
+		int ended = 0;
+		for (PersistedTurn turn : turns) {
+			for (PersistedPart part : turn.getAssistantParts()) {
+				ApprovalPartDto approval = part.getApprovalData();
+				if (approval != null && approval.getDecision().isEmpty()) {
+					approval.setDecision(Part.ApprovalDecision.INTERRUPTED.name());
+					approval.setResolvedAt(now.toEpochMilli());
+					ended++;
+				}
+			}
 		}
-		return buffer.toString();
+		return ended;
 	}
 
 	private static void closeTurn(PersistedTurn turn, boolean last) {
@@ -143,7 +151,7 @@ public final class InterruptedTranscript {
 		for (int i = 0; i < parts.size(); i++) {
 			Part part = parts.get(i);
 			if (part instanceof Part.ApprovalPart approval && approval.decision() == null) {
-				parts.set(i, approval.resolve(Part.ApprovalDecision.INTERRUPTED, null, now));
+				parts.set(i, approval.resolve(Part.ApprovalDecision.INTERRUPTED, null, null, now));
 			} else if (part instanceof Part.ToolCallPart call
 				&& call.status() == Part.ToolCallStatus.RUNNING) {
 				parts.set(i, call.failed(INTERRUPTED_CALL, Duration.ZERO));

@@ -34,10 +34,12 @@ import com.top_logic.layout.view.element.SideRailElement;
 import com.top_logic.layout.view.element.SideRailElement.SectionConfig;
 import com.top_logic.layout.view.element.SplitPanelElement;
 import com.top_logic.layout.view.element.SplitPanelElement.PaneConfig;
+import com.top_logic.layout.view.list.DataListElement;
+import com.top_logic.model.search.expr.config.ExprFormat;
 
 /**
  * Tests that a same-path overlay of the shipped chat page {@code tl-chat/albert.view.xml} addresses
- * the sections of its {@code <side-rail>} by their name.
+ * the sections of its {@code <side-rail>} by their name, and a list of the page by its id.
  *
  * <p>
  * The views are folded the way the application reads a view several modules provide, by
@@ -82,10 +84,22 @@ public class TestAlbertRailOverlay extends TestCase {
 			</view>
 			""";
 
+	/** The rows of {@link #REPLACE_MEMORY_ROWS}. */
+	private static final String REPLACED_ROWS = "list()";
+
+	/** Replaces the rows of the list of memories, addressed by its id. */
+	private static final String REPLACE_MEMORY_ROWS = """
+			<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+				<data-list config:ref="memories">
+					<rows>%s</rows>
+				</data-list>
+			</view>
+			""".formatted(REPLACED_ROWS);
+
 	/** The shipped page alone. */
 	public void testShippedSections() throws Exception {
 		SideRailElement.Config rail = rail(view());
-		assertEquals(Arrays.asList("presented", "progress", "sources", "memories"), sectionNames(rail));
+		assertEquals(Arrays.asList("presented", "progress", "sources", "documents", "memories"), sectionNames(rail));
 		assertTrue("The progress section of the shipped page starts open.", section(rail, "progress").getOpen());
 		assertFalse("The sources section of the shipped page starts collapsed.", section(rail, "sources").getOpen());
 		assertTrue("What the agent presents shows itself.", section(rail, "presented").getReveal());
@@ -94,14 +108,14 @@ public class TestAlbertRailOverlay extends TestCase {
 	/** A section with a new name is placed relative to a shipped section. */
 	public void testAddSectionAfterSources() throws Exception {
 		SideRailElement.Config rail = rail(view(ADD_SECTION));
-		assertEquals(Arrays.asList("presented", "progress", "sources", "x", "memories"), sectionNames(rail));
+		assertEquals(Arrays.asList("presented", "progress", "sources", "x", "documents", "memories"), sectionNames(rail));
 		assertEquals("The added section keeps its content.", 1, section(rail, "x").getChildren().size());
 	}
 
 	/** A section with a shipped name updates that section and adds none. */
 	public void testUpdateShippedSection() throws Exception {
 		SideRailElement.Config rail = rail(view(UPDATE_SECTION));
-		assertEquals(Arrays.asList("presented", "progress", "sources", "memories"), sectionNames(rail));
+		assertEquals(Arrays.asList("presented", "progress", "sources", "documents", "memories"), sectionNames(rail));
 		SectionConfig progress = section(rail, "progress");
 		assertFalse("The overlay's value replaces the shipped one.", progress.getOpen());
 		assertEquals("The shipped content of the section stays.", 1, progress.getChildren().size());
@@ -111,7 +125,22 @@ public class TestAlbertRailOverlay extends TestCase {
 	/** A shipped section is removed by its name. */
 	public void testRemoveShippedSection() throws Exception {
 		SideRailElement.Config rail = rail(view(REMOVE_SECTION));
-		assertEquals(Arrays.asList("presented", "progress", "sources"), sectionNames(rail));
+		assertEquals(Arrays.asList("presented", "progress", "sources", "documents"), sectionNames(rail));
+	}
+
+	/** An overlay replaces the rows of the list of memories; everything else of the list stays. */
+	public void testReplaceRowsOfMemories() throws Exception {
+		DataListElement.Config shipped = memories(view());
+		DataListElement.Config changed = memories(view(REPLACE_MEMORY_ROWS));
+
+		String replaced = ExprFormat.INSTANCE.getSpecification(changed.getRows());
+		assertEquals(REPLACED_ROWS, replaced.strip());
+		assertFalse("The shipped rows are others.",
+			replaced.equals(ExprFormat.INSTANCE.getSpecification(shipped.getRows())));
+
+		assertEquals(shipped.getRowChannel(), changed.getRowChannel());
+		assertEquals(shipped.getObservedTypes().size(), changed.getObservedTypes().size());
+		assertEquals("The shipped commands of a row stay.", 1, changed.getRowCommands().size());
 	}
 
 	/** Two sections of one name are refused, because the name is the key of the section. */
@@ -157,6 +186,13 @@ public class TestAlbertRailOverlay extends TestCase {
 		}
 		fail("The page has no <side-rail id='" + RAIL_ID + "'> in a pane of its split panel.");
 		return null;
+	}
+
+	/** The only element of the section "memories", the list of memories. */
+	private static DataListElement.Config memories(ViewElement.Config view) {
+		List<UIElement.Config> content = section(rail(view), "memories").getChildren();
+		assertEquals("The overlay adds no second list.", 1, content.size());
+		return (DataListElement.Config) content.get(0);
 	}
 
 	private static SectionConfig section(SideRailElement.Config rail, String name) {

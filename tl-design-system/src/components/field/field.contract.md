@@ -78,6 +78,7 @@ Zusätze je Control:
 | Lesewert mit Aktion | Lücke zwischen Wert und Aktion `--tl-space-xs` |
 | Suffix (Einheit) | beim Bearbeiten außerhalb des Rahmens, Lücke zum Feld `--tl-space-xs`, Text `--tl-text-secondary`; der Endknopf bleibt im Rahmen. Im Lesewert nach dem Text im Abstand `--tl-space-xs`, Farbe des Werts |
 | Lesewert als Link | `--tl-text-link`, `--tl-text-link-hover`; unterstrichen |
+| Trefffläche der Aktion auf Finger-Geräten | `--tl-size-touch-target` um den Knopf (Vertrag des Buttons), im Feld begrenzt: nach jeder Seite höchstens `--tl-space-2xs` plus `--tl-border-width-sm` über den Knopf hinaus, zum Text hin gar nicht (Marker `@tl-touch-target` mit `within`). Ein Tipp neben dem Feld oder in den Text löscht nichts |
 
 Schrift: Klasse `.tl-type-body` am Feld, von außen gesetzt; `tl-field` hat keine Schriftregel.
 Rand-Rollen halten am Gate 3,0 auf `surface-field` und jeder umgebenden Fläche (`surface-base`,

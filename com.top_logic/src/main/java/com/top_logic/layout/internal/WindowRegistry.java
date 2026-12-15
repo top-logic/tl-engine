@@ -195,11 +195,59 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 		out.beginTag(HEAD);
 		HTMLUtil.writeEdgeDocumentMode(out);
 		out.beginScript();
+		writeWindowNameInstallerScript(out, windowId, rawWindowName);
+		out.endScript();
+
+		FaviconTag.write(context, out);
+
+		out.endTag(HEAD);
+		out.beginBeginTag(BODY);
+		out.endBeginTag();
+		out.beginBeginTag(DIV);
+		out.endBeginTag();
+		out.endTag(DIV);
+		out.endTag(BODY);
+		out.endTag(HTML);
+		out.flushBuffer();
+	}
+
+	/**
+	 * Writes the script that installs the window name in the browser window and navigates to the
+	 * window's content.
+	 * 
+	 * <p>
+	 * A window name already present in the browser window is kept only, if it is one of the names
+	 * this registry hands out: a name matching {@link WindowId#GENERATED_WINDOW_NAME_PATTERN} or the
+	 * {@link #getPreferredRawWindowName() preferred window name}. Any other name (e.g. one of
+	 * another UI shown in the same browser tab before) is replaced by the given raw window name.
+	 * </p>
+	 * 
+	 * @param out
+	 *        The writer to write the script content to.
+	 * @param windowId
+	 *        The {@link WindowId} to use, if the browser window gets a new name.
+	 * @param rawWindowName
+	 *        The window name to install, if the browser window gets a new name.
+	 */
+	void writeWindowNameInstallerScript(TagWriter out, WindowId windowId, String rawWindowName)
+			throws IOException {
 		SubsessionHandler.writeEncodeFunction(out);
 		writeJavaScriptContent(out, "function doOnRender() {");
 		writeJavaScriptContent(out, "   var oldWindowName = window.name;");
 		writeJavaScriptContent(out, "   var newSubsessionId;");
-		writeJavaScriptContent(out, "   if (oldWindowName != '') {");
+
+		out.writeIndent();
+		out.append("   var ownWindowName = new RegExp(");
+		out.writeJsString("^" + WindowId.GENERATED_WINDOW_NAME_PATTERN + "$");
+		out.append(").test(oldWindowName)");
+		String preferredRawWindowName = getPreferredRawWindowName();
+		if (preferredRawWindowName != null) {
+			out.append(" || oldWindowName == ");
+			out.writeJsString(preferredRawWindowName);
+		}
+		out.append(";");
+
+		writeJavaScriptContent(out, "   if (ownWindowName) {");
 		writeJavaScriptContent(out, "      newSubsessionId = encodeWindowName(oldWindowName) + " + "'"
 			+ WindowRegistry.CLIENT_PROVIDED_SUBSESSION_PREFIX + "';");
 		writeJavaScriptContent(out, "   } else {");
@@ -237,19 +285,6 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 		writeJavaScriptContent(out, "   window.location = newLocation;");
 		writeJavaScriptContent(out, "}");
 		writeJavaScriptContent(out, "doOnRender();");
-		out.endScript();
-
-		FaviconTag.write(context, out);
-
-		out.endTag(HEAD);
-		out.beginBeginTag(BODY);
-		out.endBeginTag();
-		out.beginBeginTag(DIV);
-		out.endBeginTag();
-		out.endTag(DIV);
-		out.endTag(BODY);
-		out.endTag(HTML);
-		out.flushBuffer();
 	}
 
 	/**
@@ -356,7 +391,10 @@ public class WindowRegistry<W extends WindowContext & ContentHandler> implements
 		return URLPathBuilder.newLayoutServletURLBuilder(context);
 	}
 
-	private String getID(ContentHandler handler) {
+	/**
+	 * The window name of the given window handler.
+	 */
+	protected String getID(ContentHandler handler) {
 		return cast(handler).getWindowId().getWindowName();
 	}
 

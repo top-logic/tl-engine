@@ -14,6 +14,7 @@ import com.top_logic.common.webfolder.ui.commands.AbstractWebfolderAction;
 import com.top_logic.knowledge.analyze.AnalyseHelper;
 import com.top_logic.knowledge.analyze.KnowledgeObjectResult;
 import com.top_logic.knowledge.analyze.SearchResult;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.knowledge.wrap.Wrapper;
@@ -46,7 +47,7 @@ public class ShowSimilarExecutable extends AbstractWebfolderAction {
 
 	@Override
 	public HandlerResult executeCommand(DisplayContext context) {
-		KnowledgeObject ko = getContentObject().tHandle();
+		KnowledgeItem ko = getContentObject().tHandle();
 		final Collection<? extends KnowledgeObjectResult> similar = new AnalyseHelper().searchSimilar(ko);
 		if (similar.isEmpty()) {
 			return emptySearchResult(context);

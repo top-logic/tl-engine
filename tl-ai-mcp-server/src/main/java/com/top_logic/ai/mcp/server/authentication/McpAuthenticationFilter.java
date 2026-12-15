@@ -18,6 +18,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import com.top_logic.ai.mcp.server.MCPServerService;
+import com.top_logic.ai.mcp.server.MCPTransportServlet;
 import com.top_logic.ai.mcp.server.discovery.McpConnectionGuide;
 import com.top_logic.ai.mcp.server.discovery.ServerCardResource;
 import com.top_logic.base.discovery.DiscoveryContext;
@@ -62,11 +63,14 @@ import io.modelcontextprotocol.spec.HttpHeaders;
  *
  * <ul>
  * <li>The account is bound to the thread ({@link McpCallerContext}) and the {@code TLContext} of that
- * account is opened around the rest of the chain. The MCP server is built with
- * {@code immediateExecution(true)}, so the protocol handlers run on this very thread while the
+ * account is opened around the rest of the chain. The session-based MCP server is built with
+ * {@code immediateExecution(true)}, and the stateless transport resolves a request blocking on the
+ * calling thread, so on both paths the protocol handlers run on this very thread while the
  * transport blocks it - which is what makes a filter the right place for this.</li>
  * <li>The account that opened an MCP session owns it ({@link McpSessionPrincipals}). Without that,
- * two accounts holding valid credentials could take turns on one {@code mcp-session-id}.</li>
+ * two accounts holding valid credentials could take turns on one {@code mcp-session-id}. A request of
+ * the stateless protocol revision ({@link MCPTransportServlet#isStatelessRequest(HttpServletRequest)})
+ * has no session, so session ownership is neither checked nor recorded for it.</li>
  * </ul>
  *
  * <h2>What it refuses</h2>
@@ -166,7 +170,8 @@ public class McpAuthenticationFilter implements Filter {
 			return;
 		}
 
-		String sessionId = req.getHeader(HttpHeaders.MCP_SESSION_ID);
+		boolean stateless = MCPTransportServlet.isStatelessRequest(req);
+		String sessionId = stateless ? null : req.getHeader(HttpHeaders.MCP_SESSION_ID);
 		if (sessionId != null && !sessions.mayUse(sessionId, caller.name())) {
 			refuse(resp, HttpServletResponse.SC_FORBIDDEN,
 				"account '" + caller.name() + "' on a foreign MCP session",
@@ -174,16 +179,19 @@ public class McpAuthenticationFilter implements Filter {
 			return;
 		}
 
-		serve(req, resp, chain, caller, sessions, sessionId);
+		serve(req, resp, chain, caller, stateless ? null : sessions, sessionId);
 	}
 
 	/**
 	 * Runs the rest of the chain as {@code caller}, and maintains that account's session ownership.
+	 *
+	 * @param sessions
+	 *        The session ownership to maintain, <code>null</code> for a request that has no session.
 	 */
 	private static void serve(HttpServletRequest req, HttpServletResponse resp, FilterChain chain,
 			EndpointAuthentication.Caller caller, McpSessionPrincipals sessions, String requestedSession)
 			throws IOException, ServletException {
-		McpCallerContext.<Void, IOException, ServletException> withCaller(caller.account(),
+		McpCallerContext.<Void, IOException, ServletException> withCaller(caller.account(), caller.toolGroups(),
 			() -> TLContextManager.<Void, IOException, ServletException> inPersonContext(caller.account(),
 				() -> {
 					chain.doFilter(req, resp);
@@ -193,6 +201,9 @@ public class McpAuthenticationFilter implements Filter {
 		// After the chain, because only then does an initialize request have a session id: the
 		// transport creates the session while handling the request and writes the id into the
 		// response.
+		if (sessions == null) {
+			return;
+		}
 		String openedSession = resp.getHeader(HttpHeaders.MCP_SESSION_ID);
 		if (openedSession != null) {
 			sessions.bind(openedSession, caller.name());

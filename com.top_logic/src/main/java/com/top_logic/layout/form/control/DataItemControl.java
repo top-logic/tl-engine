@@ -22,6 +22,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
 
 import com.top_logic.base.services.simpleajax.JSSnipplet;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.IDBuilder;
 import com.top_logic.basic.config.ApplicationConfig;
@@ -726,7 +727,7 @@ public class DataItemControl extends AbstractFormFieldControl implements Content
 			try {
 				getDataField().checkFileName(fileName);
 			} catch (CheckException ex) {
-				return ResKey.text(ex.getMessage());
+				return ExceptionUtil.reasonKey(ex);
 			}
 			return null;
 		};

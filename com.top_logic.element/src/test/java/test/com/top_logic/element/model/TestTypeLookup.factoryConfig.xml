@@ -40,20 +40,6 @@
 							</annotations>
 						</property>
 					</attributes>
-					<types>
-						<interface name="Class1Intf1" />
-						<class name="Class1Class1">
-							<annotations>
-								<table name="StructuredElement" />
-								<implementation-binding
-									class-name="com.top_logic.element.structured.wrap.AttributedStructuredElementWrapper"
-								/>
-							</annotations>
-							<generalizations>
-								<generalization scope="this" type="Class1Intf1"/>
-							</generalizations>
-						</class>
-					</types>
 				</class>
 				<class name="Class2">
 					<annotations>
@@ -62,20 +48,6 @@
 					<generalizations>
 						<generalization type="Intf1"/>
 					</generalizations>
-					<types>
-						<interface name="Class1Intf1" />
-						<class name="Class1Class1">
-							<annotations>
-								<table name="StructuredElement" />
-								<implementation-binding
-									class-name="com.top_logic.element.structured.wrap.AttributedStructuredElementWrapper"
-								/>
-							</annotations>
-							<generalizations>
-								<generalization scope="this" type="Class1Intf1"/>
-							</generalizations>
-						</class>
-					</types>
 				</class>
 			</types>
 		</module>
@@ -90,20 +62,6 @@
 					<generalizations>
 						<generalization type="Intf3"/>
 					</generalizations>
-					<types>
-						<interface name="Class1Intf1" />
-						<class name="Class1Class1">
-							<annotations>
-								<table name="StructuredElement" />
-								<implementation-binding
-									class-name="com.top_logic.element.structured.wrap.AttributedStructuredElementWrapper"
-								/>
-							</annotations>
-							<generalizations>
-								<generalization scope="this" type="Class1Intf1"/>
-							</generalizations>
-						</class>
-					</types>
 				</class>
 				<class name="Class2">
 					<annotations>

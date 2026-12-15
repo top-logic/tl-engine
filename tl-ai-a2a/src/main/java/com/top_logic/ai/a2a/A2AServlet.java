@@ -115,7 +115,8 @@ public class A2AServlet extends HttpServlet {
 			return;
 		}
 		String body = new String(req.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		service.handler().handle(body, req.getHeader("A2A-Version"), caller.name(), agent, new Transport(resp));
+		service.handler().handle(body, req.getHeader("A2A-Version"), caller.name(), caller.toolGroups(), agent,
+			new Transport(resp));
 	}
 
 	private static A2AService service(HttpServletResponse resp) throws IOException {

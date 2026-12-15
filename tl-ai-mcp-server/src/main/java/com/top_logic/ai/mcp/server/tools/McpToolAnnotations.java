@@ -5,11 +5,10 @@
  */
 package com.top_logic.ai.mcp.server.tools;
 
+import com.top_logic.ai.mcp.server.publication.McpToolHints;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
-
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * What this server declares about a published tool, derived from the tool's own {@link ToolMode} and
@@ -105,7 +104,7 @@ import io.modelcontextprotocol.spec.McpSchema;
  * application by definition.
  * </p>
  *
- * @see McpToolAdapter#adapt(McpExposure.Published)
+ * @see McpToolAdapter#define(McpExposure.Published)
  */
 public final class McpToolAnnotations {
 
@@ -113,7 +112,7 @@ public final class McpToolAnnotations {
 	 * The annotations to publish for the given tool.
 	 *
 	 * <p>
-	 * The {@link io.modelcontextprotocol.spec.McpSchema.ToolAnnotations#title() title} is carried
+	 * The {@link McpToolHints#title() title} is carried
 	 * here as well as on the tool definition itself. A client's display name for a tool is
 	 * {@code title}, then {@code annotations.title}, then {@code name}; the first field arrived
 	 * with the 2025-06-18 revision, so a client older than that finds a readable name only in the
@@ -126,7 +125,7 @@ public final class McpToolAnnotations {
 	 *        The name a person reads for it.
 	 * @return The {@code annotations} object of its MCP definition, never <code>null</code>.
 	 */
-	public static McpSchema.ToolAnnotations of(Tool tool, String title) {
+	public static McpToolHints of(Tool tool, String title) {
 		ToolMode mode = tool.mode();
 
 		boolean readOnly = mode == ToolMode.READ;
@@ -136,8 +135,8 @@ public final class McpToolAnnotations {
 		};
 		boolean openWorld = mode == ToolMode.EXTERNAL || ToolGroups.EGRESS.equals(tool.group());
 
-		return new McpSchema.ToolAnnotations(title, Boolean.valueOf(readOnly),
-			Boolean.valueOf(destructive), null, Boolean.valueOf(openWorld), null);
+		return new McpToolHints(title, Boolean.valueOf(readOnly),
+			Boolean.valueOf(destructive), null, Boolean.valueOf(openWorld));
 	}
 
 	private McpToolAnnotations() {

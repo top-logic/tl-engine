@@ -221,7 +221,7 @@ public class ReportSelectorComponent extends FormComponent implements ReportCons
 		if (QueryUtils.allowWriteAndPublish(this)) {
 			{
 				List   groupAssociations = MapBasedPersistancySupport.getGroupAssociation(aReport);
-				Person theCreator        = aReport.getCreator();
+				Person theCreator        = aReport.tCreator();
 				Person theCurrentUser    = TLContext.getContext().getCurrentPersonWrapper();
 				
 				// root or owner can modify published queries

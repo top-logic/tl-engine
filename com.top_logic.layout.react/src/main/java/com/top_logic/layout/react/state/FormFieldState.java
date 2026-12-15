@@ -346,6 +346,9 @@ public interface FormFieldState extends com.top_logic.layout.react.state.Control
 	@Override
 	com.top_logic.layout.react.state.FormFieldState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.FormFieldState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.FormFieldState readFormFieldState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.FormFieldState_Impl result = new com.top_logic.layout.react.state.impl.FormFieldState_Impl();

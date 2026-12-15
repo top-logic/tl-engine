@@ -10,6 +10,7 @@ import java.util.List;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.util.ResourceCleaner;
+import com.top_logic.basic.util.ResourceCleaner.OnShutdown;
 import com.top_logic.knowledge.service.UpdateEvent;
 
 
@@ -86,7 +87,7 @@ public class UpdateChainLink {
 			if (_cleanupActions == null) {
 				List<CleanupOldValues> cleanupActions = new ArrayList<>();
 				_cleanupActions = cleanupActions;
-				ResourceCleaner.register(this, () -> cleanup(cleanupActions));
+				ResourceCleaner.register(this, OnShutdown.DISCARD, () -> cleanup(cleanupActions));
 			}
 			_cleanupActions.add(cleanupAction);
 		}

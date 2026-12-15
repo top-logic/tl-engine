@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.listener.Registration;
@@ -131,7 +132,8 @@ public class DesignSession {
 				tree = new DesignTreeBuilder().build(source);
 			} catch (ConfigurationException ex) {
 				throw new TopLogicException(
-					I18NConstants.ERROR_OPEN_VIEW_FAILED__PATH_DETAILS.fill(source.getLabel(), ex.getMessage()),
+					I18NConstants.ERROR_OPEN_VIEW_FAILED__PATH_DETAILS
+						.fill(source.getLabel(), ExceptionUtil.reasonKey(ex)),
 					ex);
 			}
 			_trees.put(source, tree);

@@ -12,9 +12,9 @@
 	The page is generic: it knows nothing of the application. On the left the chats of the logged-in
 	account, grouped by the day of their last change, with "New chat" and, per row, rename and delete.
 	In the middle the conversation. On the right a <side-rail>, open at the first visit, with the plan
-	of the agent (Progress), the sources it cited, and what it remembers about the account; while the
-	agent presents something - a table, a chart or a form - or the user opens an object from it, the
-	rail shows that in place of these sections. The button at the head of the transcript opens and
+	of the agent (Progress), the sources it cited, the documents it created in the open chat, and what
+	it remembers about the account; while the agent presents something - a table, a chart, a form or a
+	document - or the user opens an object from it, the rail shows that in place of these sections. The button at the head of the transcript opens and
 	closes the rail and counts what is new in it.
 
 	The three stand in a split panel: the user drags the widths of the chat list and the rail, and the
@@ -27,7 +27,9 @@
 	of the account, the chat list shows only these chats (and the open one); otherwise it shows all
 	chats of the account.
 
-	The chat list is a TL-Script over all(), which returns only what the account may see. The rights
+	The lists of chats and memories navigate from the logged-in account back to the objects it owns:
+	currentUser().referers(...) over the reference "owner". So a list reads the objects of this account
+	only, however many accounts there are, and returns only what the account may see. The rights
 	of an account on its own chats and memories are shipped by tl-ai-core
 	(tl-ai-core.chatSecurity.config.xml, role AiChatOwner); the application writes nothing for them.
 
@@ -80,10 +82,12 @@
 	  - "conversation": the <chat-conversation> (<placeholder>, <prompts>, <controls>, <actions>,
 	    <context>, <mention>, <agent-commands>, agent);
 	  - "rail": the <side-rail>. Its sections are addressed by their name: "presented", "progress",
-	    "sources", "memories". A <section> with a new name is added; config:position="after"
+	    "sources", "documents", "memories". A <section> with a new name is added; config:position="after"
 	    config:reference="sources" places it after "sources". A <section> with a shipped name changes
 	    that section, config:operation="remove" removes it. A section of its own that is to give way
-	    to what is presented carries the same visibility as the shipped ones.
+	    to what is presented carries the same visibility as the shipped ones;
+	  - "tasks": the list of the agent's plan in the section "progress";
+	  - "memories": the list of the memories in the section of the same name.
 
 	The developer article ai/adding-albert describes the steps around this page.
 -->
@@ -98,17 +102,20 @@
 		<channel name="paneObject"/>
 		<!--
 			The one object open in the pane, and nothing while it shows a table or a chart: the object a
-			new chat is about, and the one the chat list is scoped to.
+			new chat is about, and the one the chat list is scoped to. A document of the chat is none of
+			them: it is private to its owner, and a chat about it would hand it to the next chat.
 		-->
 		<derived-channel name="paneItem"
 			inputs="paneObject"
 		>
-			<expr><![CDATA[ifElse($paneObject.instanceOf(`tl.model:TLObject`), $paneObject, null)]]></expr>
+			<expr><![CDATA[ifElse($paneObject.instanceOf(`tl.ai.execution:GeneratedDocument`), null,
+				ifElse($paneObject.instanceOf(`tl.model:TLObject`), $paneObject, null))]]></expr>
 		</derived-channel>
 		<!-- The counts the rail shows on the section headers and the strip icons. -->
 		<channel name="progressBadge"/>
 		<channel name="sourcesBadge"/>
 		<channel name="memoriesBadge"/>
+		<channel name="documentsBadge"/>
 		<!--
 			Whether the rail is open, which the button at the head of the transcript toggles; what is new
 			in it, the badge of that button; and whether the page is on screen at all - empty on its
@@ -155,8 +162,8 @@
 						chat the user selects, the conversation writes back the chat it creates. "New chat" clears
 						the channel. The list stands in a side rail of one section: closed, its pane shrinks to the
 						strip, and below 44 rem of width it keeps only its strip and opens as a drawer over the
-						conversation, which a picked chat closes (dismiss-on). The width of the pane is the user's;
-						"width" is the width of the drawer.
+						conversation, which a picked chat closes (dismiss-on); in a small area the drawer spans the area beside the strip. The
+						width of the pane is the user's.
 					-->
 					<side-rail id="chatList"
 						drawer-below="44"
@@ -325,17 +332,15 @@
 									object open, or an object that is the subject of no chat (for example something the agent
 									presented), all chats of the account. The open chat stays in the list while it is open.
 
-									The rows ask the chats for their subject, not the object for its referers: the chats of
-									the account are necessary for the fallback, and a referers lookup fails on an object that
-									was deleted while the pane still holds it.
+									The rows start with the chats that refer to the account as their owner, and ask these for
+									their subject: the chats of the account are necessary for the fallback.
 								-->
 								<inputs>
 									<input channel="paneItem"/>
 									<input channel="chatSession"/>
 								</inputs>
 								<rows><![CDATA[object -> open -> {
-									chats = all(`tl.ai.execution:AgentSession`)
-										.filter(s -> $s.get(`tl.ai.execution:AgentSession#owner`) == currentUser())
+									chats = currentUser().referers(`tl.ai.execution:AgentSession#owner`)
 										.filter(s -> $s.get(`tl.ai.execution:AgentSession#kind`) == `tl.ai.execution:SessionKind#CHAT`);
 									about = ifElse(isEmpty($object), list(),
 										$chats.filter(s -> $s.get(`tl.ai.execution:AgentSession#subject`) == $object));
@@ -423,9 +428,9 @@
 						While "paneObject" holds something, the rail shows it in place of its other sections: a table,
 						a chart or a form, for any type. A row clicked in a table opens that object's form, and the
 						pane's "back" returns to the table as it was. Closed, its pane shrinks to the strip. Below 70 rem
-						of width, the rail keeps only its strip and opens as a drawer over the conversation. The width
-						of the pane is the user's; "width" is the width of the drawer, and the section "presented"
-						widens the pane to 420 px while it is shown.
+						of width, the rail keeps only its strip and opens as a drawer over the conversation, which
+						spans the area beside the strip in a small area. The width of the pane is the user's, and the section
+						"presented" widens the pane to 420 px while it is shown.
 					-->
 					<side-rail id="rail"
 						badge-channel="railBadge"
@@ -464,7 +469,7 @@
 								inputs="paneObject"
 							/>
 							<!-- The agent's plan: the AgentTask objects the run of the open chat writes. -->
-							<data-list
+							<data-list id="tasks"
 								count="progressBadge"
 								observed-types="tl.ai.execution:AgentTask"
 								search="false"
@@ -513,8 +518,34 @@
 							<chat-sources badge="sourcesBadge"/>
 						</section>
 						<!--
-							What the agent keeps about this account. The rows are filtered by owner, and "Forget"
-							goes through aiMemoryDelete, which refuses a memory of another account.
+							The documents the agent created in the open chat (tl-chat/chat-documents.view.xml, shared
+							with the classic tab). A row opens the document in the pane, section "presented", which then
+							has the column to itself like every other pane object. The section takes the height of its
+							list, at most 240 px.
+						-->
+						<section name="documents"
+							badge="documentsBadge"
+							icon="css:bi bi-file-earmark-text"
+							max-height="240"
+						>
+							<label>
+								<en>Documents</en>
+								<de>Dokumente</de>
+							</label>
+							<visibility
+								expr="isEmpty($paneObject)"
+								inputs="paneObject"
+							/>
+							<view-ref view="tl-chat/chat-documents.view.xml">
+								<bind channel="chatSession" to="chatSession"/>
+								<bind channel="paneObject" to="paneObject"/>
+								<bind channel="documentsBadge" to="documentsBadge"/>
+							</view-ref>
+						</section>
+						<!--
+							What the agent keeps about this account. The rows are the memories that refer to the
+							account as their owner, and "Forget" goes through aiMemoryDelete, which refuses a memory
+							of another account.
 						-->
 						<section name="memories"
 							badge="memoriesBadge"
@@ -529,7 +560,7 @@
 								expr="isEmpty($paneObject)"
 								inputs="paneObject"
 							/>
-							<data-list
+							<data-list id="memories"
 								count="memoriesBadge"
 								observed-types="tl.ai.execution:UserMemory"
 								row-actions="hover"
@@ -588,8 +619,7 @@
 										</execute-script>
 									</generic-command>
 								</row-commands>
-								<rows><![CDATA[all(`tl.ai.execution:UserMemory`)
-									.filter(m -> $m.get(`tl.ai.execution:UserMemory#owner`) == currentUser())
+								<rows><![CDATA[currentUser().referers(`tl.ai.execution:UserMemory#owner`)
 									.sort((m -> $m.get(`tl.ai.execution:UserMemory#createdAt`)).comparator().desc())]]></rows>
 							</data-list>
 						</section>

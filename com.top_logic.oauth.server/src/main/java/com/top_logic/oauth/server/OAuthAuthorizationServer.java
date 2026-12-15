@@ -10,6 +10,7 @@ import java.net.URISyntaxException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -60,7 +61,9 @@ import com.nimbusds.oauth2.sdk.token.Tokens;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 
 import com.top_logic.base.discovery.DiscoveryContext;
+import com.top_logic.base.security.util.Secret;
 import com.top_logic.basic.DateUtil;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.LRUCache;
 import com.top_logic.basic.config.InstantiationContext;
@@ -79,6 +82,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
 import com.top_logic.element.accesstoken.SecretTokens;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -660,7 +664,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			metadata = ClientMetadata.parse(JSONObjectUtils.parse(registered.getMetadata()));
 		} catch (ParseException ex) {
 			throw new OAuthException(OAuth2Error.INVALID_CLIENT,
-				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM.fill(clientId, ex.getMessage()));
+				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM
+					.fill(clientId, ExceptionUtil.reasonKey(ex)));
 		}
 		return new OAuthClientInfo(clientId, metadata.getName(), metadata.getRedirectionURIs());
 	}
@@ -742,7 +747,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			information = ClientInformation.parse(json);
 		} catch (ParseException ex) {
 			throw new OAuthException(OAuth2Error.INVALID_CLIENT,
-				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM.fill(clientId, ex.getMessage()));
+				I18NConstants.ERROR_INVALID_CLIENT_METADATA__CLIENT_PROBLEM
+					.fill(clientId, ExceptionUtil.reasonKey(ex)));
 		}
 		if (!clientId.equals(information.getID().getValue())) {
 			throw new OAuthException(OAuth2Error.INVALID_CLIENT,
@@ -957,7 +963,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		Instant now = Instant.now();
 		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_ISSUE_CODE)) {
 			OAuthAuthorizationCode stored = TlOauthServerFactory.getInstance().createOAuthAuthorizationCode();
-			stored.setCodeHash(SecretTokens.hash(code));
+			stored.setCodeHash(new Secret(SecretTokens.hash(code)));
 			stored.setOwner(owner);
 			stored.setClientId(authorization.client().clientId());
 			stored.setClientName(authorization.client().clientName());
@@ -990,7 +996,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		Instant now = Instant.now();
 		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_PENDING_AUTHORIZATION)) {
 			OAuthPendingAuthorization pending = TlOauthServerFactory.getInstance().createOAuthPendingAuthorization();
-			pending.setIdHash(SecretTokens.hash(id));
+			pending.setIdHash(new Secret(SecretTokens.hash(id)));
 			pending.setClientId(authorization.client().clientId());
 			pending.setClientName(authorization.client().clientName());
 			pending.setRedirectUri(authorization.redirectUri().toString());
@@ -1021,6 +1027,55 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	}
 
 	/**
+	 * The scopes the given person may grant in the pending authorization: those of the resource
+	 * that are available to the person, and - if the client asked for scopes of the resource - only
+	 * the ones it asked for.
+	 *
+	 * <p>
+	 * A scope the client asked for that the resource does not declare is dropped; a request naming
+	 * only such scopes is treated as one naming none.
+	 * </p>
+	 *
+	 * @param pendingId
+	 *        The identifier from {@link #createPendingAuthorization(ValidatedAuthorization)}.
+	 * @param person
+	 *        The person deciding about the request.
+	 * @return The scopes in the order of the resource; empty for a resource without scopes.
+	 * @throws OAuthException
+	 *         If there is no such pending authorization, or it expired.
+	 */
+	public List<PermissionConfig> offeredScopes(String pendingId, Person person) throws OAuthException {
+		return offeredScopes(pendingAuthorization(pendingId), person);
+	}
+
+	private static List<PermissionConfig> offeredScopes(ValidatedAuthorization authorization, Person person) {
+		String resource = authorization.resource().toString();
+		List<PermissionConfig> available = ProtectedResources.scopes(resource, person);
+		Scope requested = authorization.scope();
+		if (requested == null || !namesAny(requested, ProtectedResources.scopes(resource, null))) {
+			// No scope of the resource was asked for: a scope the resource does not declare is
+			// dropped, and the person chooses among all.
+			return available;
+		}
+		List<PermissionConfig> asked = new ArrayList<>();
+		for (PermissionConfig scope : available) {
+			if (requested.contains(scope.getName())) {
+				asked.add(scope);
+			}
+		}
+		return asked;
+	}
+
+	private static boolean namesAny(Scope requested, List<PermissionConfig> scopes) {
+		for (PermissionConfig scope : scopes) {
+			if (requested.contains(scope.getName())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The person agrees to the pending authorization: issues the authorization code and ends the
 	 * pending authorization.
 	 *
@@ -1028,25 +1083,30 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 *        The identifier from {@link #createPendingAuthorization(ValidatedAuthorization)}.
 	 * @param owner
 	 *        The logged-in person who agreed, on whose behalf the client acts.
+	 * @param chosenScopes
+	 *        The names of the scopes the person chose. Only those {@link #offeredScopes(String,
+	 *        Person) offered} are granted, a scope that was not offered is dropped. What was granted
+	 *        is what the grant stores, not what the client asked for.
 	 * @return The URI to send the browser to: the redirect URI of the request with the code and the
 	 *         state of the client.
 	 * @throws OAuthException
 	 *         If the person is not logged in, or the pending authorization does not exist (any more)
 	 *         or expired.
 	 */
-	public URI approve(String pendingId, Person owner) throws OAuthException {
+	public URI approve(String pendingId, Person owner, Collection<String> chosenScopes) throws OAuthException {
 		if (owner == null || PersonManager.getManager().isAnonymous(owner)) {
 			throw new OAuthException(OAuth2Error.ACCESS_DENIED, I18NConstants.ERROR_CONSENT_WITHOUT_LOGIN);
 		}
 		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_ISSUE_CODE)) {
 			OAuthPendingAuthorization pending = livePending(pendingId);
-			ValidatedAuthorization authorization = toAuthorization(pending);
+			ValidatedAuthorization requested = toAuthorization(pending);
+			ValidatedAuthorization authorization = requested.withScope(chosen(requested, owner, chosenScopes));
 			pending.tDelete();
 			String code = issueCode(authorization, owner);
 			tx.commit();
 			Logger.info("Account '" + owner.getName() + "' authorized OAuth client '"
-				+ authorization.client().clientId() + "' for '" + authorization.resource() + "'.",
-				OAuthAuthorizationServer.class);
+				+ authorization.client().clientId() + "' for '" + authorization.resource() + "' with the scope '"
+				+ scopeValue(authorization.scope()) + "'.", OAuthAuthorizationServer.class);
 			return new AuthorizationSuccessResponse(authorization.redirectUri(), new AuthorizationCode(code), null,
 				authorization.state(), null).toURI();
 		} catch (KnowledgeBaseRuntimeException ex) {
@@ -1239,7 +1299,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			// The code hash is unique among the grants: of two exchanges of the same code running at
 			// the same time, the database refuses the commit of all but the first, see
 			// token(TokenRequest). A code yields at most one token pair.
-			grant.setCodeHash(codeHash);
+			grant.setCodeHash(new Secret(codeHash));
 			code.tDelete();
 			touchRegisteredClient(grant.getClientId(), now);
 			IssuedTokens result = issueTokens(grant, now, null);
@@ -1291,7 +1351,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			// The new refresh token names the old one as its predecessor, which is unique: of two
 			// exchanges of one refresh token at the same time, the database refuses the commit of all
 			// but the first.
-			IssuedTokens result = issueTokens(grant, now, token.getTokenHash());
+			IssuedTokens result = issueTokens(grant, now, token.getTokenHash().getValue());
 			tx.commit();
 			return result;
 		}
@@ -1329,11 +1389,11 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		OAuthToken token = TlOauthServerFactory.getInstance().createOAuthToken();
 		String hash = SecretTokens.hash(plain);
 		token.setGrant(grant);
-		token.setTokenHash(hash);
+		token.setTokenHash(new Secret(hash));
 		// A token without predecessor gets a random value that matches no token, so that the unique
 		// column holds no empty values, which some databases count as equal.
-		token.setPredecessorHash(
-			predecessorHash == null ? SecretTokens.hash(SecretTokens.newToken(NO_PREDECESSOR_PREFIX)) : predecessorHash);
+		token.setPredecessorHash(new Secret(
+			predecessorHash == null ? SecretTokens.hash(SecretTokens.newToken(NO_PREDECESSOR_PREFIX)) : predecessorHash));
 		token.setRefresh(refresh);
 		token.setRetired(false);
 		token.setExpiresAt(Date.from(expiresAt));
@@ -1406,10 +1466,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 * </p>
 	 */
 	public void revoke(OAuthGrant grant) {
-		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_REVOKE)) {
-			grant.tDelete();
-			tx.commit();
-		}
+		grant.revoke();
 	}
 
 	// ---------------------------------------------------------------------------------------------
@@ -1559,6 +1616,40 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 
 	private static boolean isExpired(Date expiresAt, Instant now) {
 		return expiresAt == null || !now.isBefore(expiresAt.toInstant());
+	}
+
+	/**
+	 * The scope granted for the chosen names: those of them that are offered.
+	 */
+	private static Scope chosen(ValidatedAuthorization requested, Person owner, Collection<String> chosenScopes) {
+		Scope result = new Scope();
+		if (chosenScopes != null) {
+			for (PermissionConfig offered : offeredScopes(requested, owner)) {
+				if (chosenScopes.contains(offered.getName())) {
+					result.add(offered.getName());
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The names of the scopes of a stored scope value, as a grant stores it.
+	 *
+	 * @param scope
+	 *        The space-separated scope, may be <code>null</code>.
+	 * @return The names, empty for no scope.
+	 */
+	public static Set<String> scopeNames(String scope) {
+		Scope parsed = scope(scope);
+		if (parsed == null) {
+			return Set.of();
+		}
+		Set<String> result = new LinkedHashSet<>();
+		for (Scope.Value value : parsed) {
+			result.add(value.getValue());
+		}
+		return result;
 	}
 
 	private static String scopeValue(Scope scope) {

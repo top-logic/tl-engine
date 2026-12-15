@@ -5,11 +5,14 @@
  */
 package test.com.top_logic.layout.view.table;
 
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import java.util.List;
 import java.util.Locale;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.AssertNoErrorLogListener;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.basic.config.ConfigurationItem;
@@ -29,7 +32,6 @@ import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.search.expr.config.SearchBuilder;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.Resources;
@@ -102,13 +104,21 @@ public class TestObjectColumn extends AbstractModelAccessTest {
 
 	/**
 	 * An attribute column is headed by the label of its attribute, and by the attribute's name
-	 * where the attribute has no label.
+	 * where the attribute has no label - without reporting the missing label in the log, as warning
+	 * or, with {@link ResourcesModule.Flags#isErrorOnMissingKey()}, as error.
 	 */
 	public void testAttributeColumnLabel() {
-		List<ColumnSetup> columns = resolve(table(PROJECT), type(PROJECT));
+		AssertNoErrorLogListener problems = new AssertNoErrorLogListener();
+		try {
+			List<ColumnSetup> columns = resolve(table(PROJECT), type(PROJECT));
 
-		assertEquals(RATING_LABEL, label(column(columns, RATING).label()));
-		assertEquals(BUDGET_LABEL, label(column(columns, BUDGET).label()));
+			assertEquals(RATING_LABEL, label(column(columns, RATING).label()));
+			assertEquals(BUDGET_LABEL, label(column(columns, BUDGET).label()));
+
+			problems.assertNoErrorLogged("Labelling the attribute columns:");
+		} finally {
+			problems.deactivate();
+		}
 	}
 
 	/** The columns the given table builds for rows of the given type, in display order. */
@@ -145,7 +155,12 @@ public class TestObjectColumn extends AbstractModelAccessTest {
 		if (typeName != null) {
 			set(config, TableElement.Config.TYPES, List.of(TLModelPartRef.ref(MODULE + ":" + typeName)));
 		}
-		set(config, TableElement.Config.ROWS, TypedConfiguration.newConfigItem(Expr.Null.class));
+		try {
+			set(config, TableElement.Config.ROWS, ScriptImplementations.getProvider()
+				.parse(config.descriptor().getProperty(TableElement.Config.ROWS), "null"));
+		} catch (ConfigurationException ex) {
+			throw new AssertionError(ex);
+		}
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestObjectColumn.class);
 		TableElement result = (TableElement) context.getInstance(config);
 		assertNotNull(result);

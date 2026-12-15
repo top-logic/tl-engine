@@ -45,9 +45,11 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `rows[].cellClasses` | Objekt | Klasse der Anwendung je Spaltenname an einzelnen Zellen der Zeile, zusätzlich zur Klasse der Spalte. |
 | `rows[].colorRole` | string | Farbrolle der Zeile (`TableView#rowColor`): `data-tl-role` an `tl-table__row`; fehlt: keine Tönung. |
 | `rows[].cellRoles` | Objekt | Farbrolle je Spaltenname an einzelnen Zellen der Zeile (`TableView#cellColor`): `data-tl-role` an `tl-table__cell`. |
+| `rows[].transferCells` | Liste | Nur im Modus „Werte übertragen“ (#30790): die Spaltennamen der Zellen der Zeile, die ihren Wert übertragen. Eine solche Zelle trägt hinter ihrem Inhalt den Knopf `tl-table__transfer`; eine Zelle, die hier fehlt, hält keinen Platz dafür. |
 | `selectionMode` | `single` \| `multi` | Bei `multi` die Auswahlspalte mit `tl-checkbox` und `aria-multiselectable="true"`. |
 | `selectAllState` | `none` \| `some` \| `all` | Was das Kopf-Kästchen zeigt (leer, teilweise, gesetzt); der Server zählt die Zeilen, auf die „alle auswählen“ wirkt — die der Filter durchlässt, eingeklappte Gruppen eingeschlossen (#29757). |
 | `rowCount` | string | Zeilenzahl unter der Tabelle (`tl-table__row-count`), „von …“ solange gefiltert; leer: keine Zeilenzahl. |
+| `transferTargets` | number | Nur im Modus „Werte übertragen“: wie viele ausgewählte Zeilen der Filter durchlässt. Ziel eines Knopfs `tl-table__transfer` sind sie ohne die Zeile des Knopfs; ohne Ziel ist der Knopf deaktiviert. |
 | `rowCountSelected` | string | Ausgewählte Zeilen (`tl-table__selection-count`); leer, solange keine oder nur Einzelauswahl. |
 | `cursorIndex` | number | Zeile des Tastatur-Cursors; −1: kein Cursor. |
 | `frozenColumnCount` | number | Wie viele Spalten links fixiert sind (`frozen`, die letzte `frozen-last`). |
@@ -92,6 +94,7 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `drop` | Ablegen auf, vor oder hinter einer Zeile oder auf der Tabelle |
 | `dropProbe` | Ziehen über ein Ziel: fragt einmal je Ziel, ob dort abgelegt werden darf |
 | `scroll` | Rollen des Körpers: das neue sichtbare Fenster |
+| `transferValue` | Knopf `tl-table__transfer` einer Zelle: Zeile (`rowId`) und Spalte (`column`) der Zelle |
 
 `TLTableView` sendet heute zusätzlich `group` aus dem Kontextmenü der Kopfzelle („Nach dieser Spalte
 gruppieren“, „Gruppierung aufheben“); die Spaltenwahl sendet dafür `groupBy` (`reorder-list.contract.md`).
@@ -208,13 +211,16 @@ Kopfzelle isoliert ihren Stapel (`isolation: isolate`): die Einfügemarke eines 
 `drag.css`) bleibt in ihrer Zelle und malt nicht über fixierte Kopfzellen, unter die die Überschrift
 gerollt ist. Fixierte und angeheftete Kopfzellen sind deckend: sie erben die Fläche der Kopfzeile. Kopf und
 Körper scrollen waagerecht gemeinsam: das TSX überträgt `scrollLeft` des Körpers auf den Kopf
-(`overflow: hidden`).
+(`overflow: hidden`). Solange Spalten fixiert sind, setzt das TSX am Körper `scroll-padding-inline-start`
+(Inline-Stil) auf die Breite der fixierten Spalten (mit der Auswahlspalte): eine Zelle, die Tab oder der Sprung
+in die Nachbarzeile einblendet, hält vor den fixierten Spalten, nicht unter ihnen. Das Einblenden der
+Cursorzeile ändert nur die senkrechte Lage; die waagerechte bleibt, wie der Benutzer sie gerollt hat.
 
 ## Tokens
 
 | Teil | Token |
 |---|---|
-| Tabelle | abgesetzte Fläche (außer `tl-fill`): `--tl-surface-layer`, Rundung `--tl-radius-md`, Rand `--tl-border-width-sm` in `--tl-border-separator`, kein Schatten (sie liegt in der Oberfläche wie die Karte; eine Tabelle, die eine ganze Fläche füllt, trägt auch weder Rundung noch Rand — ihre Tiefe kommt vom Kopf) |
+| Tabelle | abgesetzte Fläche (außer `tl-fill` und `flowing`): `--tl-surface-layer`, Rundung `--tl-radius-md`, Rand `--tl-border-width-sm` in `--tl-border-separator`, kein Schatten (sie liegt in der Oberfläche wie die Karte; eine Tabelle, die eine ganze Fläche füllt, trägt auch weder Rundung noch Rand — ihre Tiefe kommt vom Kopf) |
 | Schrift | `--tl-text-primary`; Titel im Kopf `--tl-text-secondary` in Großbuchstaben (`text-transform: uppercase`), die Sperrung trägt `tl-type-overline` am `tl-table__label`; Anzahl der Gruppenzeile `--tl-text-primary` |
 | Filterleiste | Lücke `--tl-space-xs`, Innenabstand `--tl-space-xs` `--tl-space-sm`, Fläche `--tl-surface-layer`, Linie darunter `--tl-border-width-sm` in `--tl-border-separator`; Speichern mit Lücke `--tl-space-2xs` |
 | Kopf | Linie darunter `--tl-border-width-sm` in `--tl-border-emphasis`; Kopfzeile `--tl-size-bar` hoch auf `--tl-surface-layer-muted` (dieselbe Fläche wie Zebra und Gruppenzeile; Text darauf `--tl-text-secondary`, `--tl-text-primary` mit Kontrast gegen sie geprüft) |
@@ -222,12 +228,13 @@ Körper scrollen waagerecht gemeinsam: das TSX überträgt `scrollLeft` des Kör
 | Sortiermarke, Trichter | `--tl-icon-secondary`; Trichter bei aktivem Filter `--tl-icon-primary` (Spalte mit `filtered`: Glyphe in `--tl-text-link`). Der Trichter trägt `tl-reveal-on-hover` (`layout.contract.md`; das TSX setzt die Klasse, Task 9) und steht direkt in der Kopfzelle: verborgen per `opacity` (Tab erreicht ihn), sichtbar beim Zeigen auf die Kopfzelle, bei Tastaturfokus und ohne Zeigen (Touch). An einer Spalte mit `data-tl-state~="filtered"` steht er immer (`table.css`, schlägt `tl-reveal-on-hover` durch Spezifität). Verborgen hält er keine Breite (`@media (hover: hover)`, Review !2206): beim Zeigen, bei Tastaturfokus in der Kopfzelle und bei aktivem Filter fährt sein Platz auf; ohne Zeigen (Touch) steht er immer, der Titel einer Zahlenspalte dann um seine Breite vor den Ziffern. Das Auffahren läuft über `--tl-duration-fast` mit `--tl-easing-standard`. Sortierpfeil und Gruppenmarke (`tl-table__mark`) bleiben stets sichtbar: sie stehen nur dort, wo sie gelten |
 | Spaltenwahl | `--tl-size-control` breit (`tl-button--icon`), `--tl-size-bar` hoch, Fläche `--tl-surface-layer-muted` (wie der Kopf; auch der Verlauf davor), unter dem Zeiger `--tl-surface-interactive-strong` wie die Kopfzelle; die Reserve, mit der Kopf und Körper hinter der letzten Spalte enden, ist dasselbe Token (das TSX liest `--tl-size-control`) und passt so in jeder Dichte |
 | Griffe (Breite, Fixiergrenze) | `--tl-space-xs` breit, Fixiergrenze `--tl-size-bar` hoch. Der Griff der Breite zeigt immer einen Trenner im Kopf: in Ruhe `--tl-border-width-sm` in `--tl-border-separator`, oben und unten um `--tl-space-sm` eingerückt (entfällt, wo die Zelle ihre Kante selbst zeichnet: `frozen-last`, `data-tl-column-lines`); unter dem Zeiger, beim Ziehen und bei Tastaturfokus volle Höhe, `--tl-border-width-md` in `--tl-border-interactive` (Review !2014). Die Fixiergrenze zeigt ihre Linie nur unter dem Zeiger und beim Ziehen |
+| Treffflächen auf Finger-Geräten | Auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) trägt der Sortierknopf `tl-table__sort` eine unsichtbare Trefffläche von mindestens `--tl-size-touch-target` (44 px) je Achse um seine Mitte (Marker `@tl-touch-target`, WCAG 2.5.5); die Kopfzelle schneidet sie an ihrem Rand. Der Griff der Breite ist dort `--tl-size-touch-target-min` (24 px, WCAG 2.5.8) breit, über die volle Höhe der Kopfzelle an ihrem Ende, über dem Sortierknopf (`--tl-layer-raised`); sein Trenner bleibt auf der Spaltengrenze. Nicht breiter: die Kopfzelle schneidet, was über die Spaltengrenze ragt, und ein breiterer Griff nähme der Beschriftung ihre Fläche. Die Trefffläche der Spaltenwahl (`tl-table__columns`) wächst nicht zu ihrem Anfang, wo der Griff der Spalte liegt, die unter ihr endet, und oben und unten nicht über die Kopfzeile (`--tl-size-bar`) hinaus. Maße und Layout bleiben, mit Maus und Trackpad gilt beides nicht |
 | Vorschau der Fixiergrenze | `--tl-border-width-md` in `--tl-border-interactive` |
 | Ebenen | Griff der Breite, haftende Zellen `--tl-layer-raised`; Fixiergrenze, Vorschau, Ring und Marke der Zeile `--tl-layer-sticky` |
 | Zeile | `--tl-size-row` hoch (`min-height`), Fläche `--tl-surface-layer`, Linie darunter `--tl-border-width-sm` in `--tl-border-separator`; gerade Zeile mit `data-tl-striped` an der Tabelle (`data-tl-state~="even"`) und Gruppenzeile (`data-tl-state~="group"`) auf `--tl-surface-layer-muted`; gezeigt `--tl-surface-interactive-hover`, Zebra- und Gruppenzeile gezeigt eine Stufe kräftiger `--tl-surface-interactive-strong` (`surface-interactive-hover` ist auf `surface-layer-muted` im Hellen unsichtbar; U62), ausgewählt `--tl-surface-selected`, ausgewählt und gezeigt `--tl-surface-selected-hover`, dazu an der ersten Zelle die Kante (innerer Schatten `--tl-border-width-accent` links (Anfangsseite in LTR; RTL ist nicht gelöst) in `--tl-border-selected`; haftende Zellen erben die Fläche, die Kante sitzt auf der Zelle; ohne fixierte Spalte rollt sie mit der ersten Zelle weg); jede Fläche der Zeile steht in `:where`, Ablegen darauf (`drop-onto`, `drag.css`) übermalt sie. **Vorrang: gewählt vor gezeigt vor Zebra und Gruppe** — gleiche Spezifität, die Reihenfolge in `table.css` entscheidet; eine getönte Zeile (`data-tl-role`) übermalt Zebra und Gruppe |
 | Zelle | Innenabstand `--tl-space-control-x`; ohne Trennlinie, mit `data-tl-column-lines` rechts `--tl-border-width-sm` in `--tl-border-separator` (die letzte Zelle nie; die Kante von `frozen-last` bleibt `--tl-border-emphasis`). Zahlenspalte (`data-tl-align="end"`): rechtsbündig, `justify-content: flex-end`, `font-variant-numeric: tabular-nums`; der Kopf einer solchen Spalte behält die Folge Titel, Sortiermarke, Gruppenmarke, Trichter wie jede Spalte, nur sein Inhalt rückt ans Ende der Zelle; der Titel endet bündig mit den Ziffern, weil der verborgene Trichter keine Breite hält (`test/table-align.test.mjs`) |
 | Kante zur scrollenden Fläche | `frozen-last` rechts, `pinned-first` links: `--tl-border-width-sm` in `--tl-border-emphasis` |
-| Feld in der Zelle | wie im Formular, eine Stufe niedriger (#30383): Fläche `--tl-surface-field`, voller Rahmen `--tl-border-width-sm` in `--tl-border-control`, auf gezeigter und ausgewählter Zeile `--tl-border-emphasis`, Radius `--tl-radius-sm`; Höhe `--tl-size-control` − `--tl-space-2xs` (die Zeile behält ihre Höhe), oben `--tl-space-2xs` − `--tl-border-width-sm`, seitlich `--tl-space-2xs`, Innenabstand `--tl-space-control-x` − `--tl-space-2xs` (der Text steht wie beim Lesen); `disabled`, `readonly` und `aria-disabled` ohne Fläche und Rahmen; Knöpfe im Feld (Leeren, Pfeil, Öffner des kompakten Felds) eine Rahmenbreite kürzer als das Feld; Fokusring innen (`outline-offset` −`--tl-focus-offset`); Warnung innere Linie `--tl-border-width-md` in `--tl-status-warning-border`, Fehler in `--tl-status-error-border` |
+| Feld in der Zelle | wie im Formular, eine Stufe niedriger (#30383): Fläche `--tl-surface-field`, voller Rahmen `--tl-border-width-sm` in `--tl-border-control`, auf gezeigter und ausgewählter Zeile `--tl-border-emphasis`, Radius `--tl-radius-sm`; Höhe `--tl-size-row` − 2 × `--tl-space-2xs` (die Zeile behält ihre Höhe), oben `--tl-space-2xs` − `--tl-border-width-sm`, seitlich `--tl-space-2xs`, Innenabstand `--tl-space-control-x` − `--tl-space-2xs` (der Text steht wie beim Lesen); `disabled`, `readonly` und `aria-disabled` ohne Fläche und Rahmen; Knöpfe im Feld (Leeren, Pfeil, Öffner des kompakten Felds) eine Rahmenbreite kürzer als das Feld; Fokusring innen (`outline-offset` −`--tl-focus-offset`); Warnung innere Linie `--tl-border-width-md` in `--tl-status-warning-border`, Fehler in `--tl-status-error-border` |
 | Pflicht in der bearbeiteten Zeile | Stern im Kopf: `--tl-status-error-text` hinter dem Titel (Symbol, 3:1 gegen `--tl-surface-layer-muted` und `--tl-surface-interactive-strong`, in `pairs.mjs`); Pflichtfeld in der bearbeiteten Zeile: Ecke `--tl-status-error-text`, `--tl-space-xs` breit, oben rechts im Feld, an `[aria-required="true"]`, am kompakten Feld (`role="group"`, das `aria-required` nicht erlaubt) an `[data-tl-state~="required"]`; mit Fokusring (`:focus-visible`) um `--tl-focus-width` größer, weil der Ring nach innen über ihr liegt (3:1 gegen `--tl-surface-field`); nicht an read-only oder inaktiven Feldern |
 | Baum | Toggle und Einzug je Ebene `--tl-size-control-sm` (Platzhalter `tl-table__spacer`); Abstand der Anzahl `--tl-space-xs` |
 | Zelle mit Feldmarke | am Ende eine halbe Markenbreite frei: `--tl-size-icon-sm` / 2; der Fokusring der Marke liegt innen (`outline-offset` −`--tl-focus-offset`) |
@@ -260,6 +267,7 @@ zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 | `data-tl-state~="pinned"` | an Kopf- und Zellen der angehefteten Spalten; die erste zusätzlich `"pinned-first"` |
 | `data-tl-state~="drop-target"` | an den Kopfzellen des Blocks, in den die Ablage die gezogene Spalte fixiert oder löst (nur wenn sich ihr Zustand ändern würde); Fläche `--tl-surface-interactive-strong`, auch an fixierten Zellen |
 | `data-tl-state~="filtered"` | an der Kopfzelle einer Spalte mit aktivem Filter |
+| `data-tl-state~="flowing"` | an `tl-table`, die in einem Fließbereich steht (die Spalte eines untereinander gestellten Splits, `split.contract.md`): sie füllt nicht, ist so hoch wie alle ihre Zeilen und zeigt die Zeilen, die die scrollende Spalte um sie zeigt; wie eine füllende Tabelle ohne Rundung und Rand |
 | `data-tl-state~="covered"` | am Kopf, solange Spalten unter der Spaltenwahl weiterlaufen (Kopf breiter als sein Fenster, nicht ganz nach rechts gescrollt); vor der Spaltenwahl blenden die Überschriften dann aus |
 | `data-tl-state~="dragging"`, `"drop-before"`, `"drop-after"`, `"drop-onto"`, `"drop-refused"` | an Zeile, Kopfzelle oder `tl-table` als Ganzem (`drag.contract.md`) |
 | `draggable="true"` | an ziehbaren Zeilen und verschiebbaren Kopfzellen |
@@ -290,6 +298,7 @@ Klassen:
 | `tl-table` | die Wurzel; Ziel, wenn auf der Tabelle als Ganzem abgelegt wird |
 | `tl-table__filter-bar` | die Filterleiste über dem Rahmen |
 | `tl-table__more` | der Chip „+ n weitere“ in der Filterleiste: ein `tl-chip` (`tl-chip__toggle`, `aria-haspopup="menu"`), der die übrigen benannten Filter als Menü öffnet; die Klasse gibt ihm nur `flex: none`, die Form liefert `tl-chip` |
+| `tl-table__preset` | ein benannter Filter: sein `tl-chip` in der Filterleiste und sein Eintrag im Menü „+ n weitere“ (die Zeile `tl-stack` aus `tl-menu__item` und Entfernen-Knopf, ohne Entfernen der `tl-menu__item` selbst); höchstens `--tl-size-filter-preset-max` breit, ein längerer Name endet mit Ellipse (`tl-chip__label`, `tl-menu__label`), der volle Name steht im Tooltip; der Entfernen-Knopf schrumpft nicht und bleibt sichtbar |
 | `tl-table__search` | die `tl-field-group` der Suche, am rechten Ende |
 | `tl-table__save` | Speichern der Kriterien (Name, Speichern, Abbrechen) |
 | `tl-table__frame` | der Rahmen um Raster, Spaltenwahl und Fixiergrenze |
@@ -317,6 +326,7 @@ Klassen:
 | `tl-table__spacer` | Platzhalter eines Blatts an der Stelle des Toggles |
 | `tl-table__value` | der Wert neben dem Toggle; endet mit Ellipse |
 | `tl-table__count` | Anzahl der Gruppenzeile, eine Kapsel |
+| `tl-table__transfer` | Hülle des Knopfs „Übertragen“ (ghost, klein, nur Symbol) hinter dem Inhalt einer Zelle aus `rows[].transferCells`; gibt nie nach, der Inhalt davor nimmt den übrigen Platz |
 | `tl-table__no-value` | Text an Stelle eines fehlenden Werts, z. B. der Wert der Gruppe der Zeilen ohne Wert in der Gruppierungsspalte („(leer)“ oder die Bezeichnung der Spalte, `empty-group-label`): `--tl-text-secondary` in `tl-type-body`, nicht halbfett wie die übrige Gruppenzeile |
 | `tl-table__placeholder` | Zeile im Fenster, die der Server noch nicht geschickt hat: `aria-hidden`, trägt ein `tl-skeleton`; keine Ladezeile mit `tl-progress` |
 | `tl-table__footer` | die Zeilenzahl unter dem Rahmen, `tl-type-label`; steht nur, solange `rowCount` nicht leer ist |
@@ -343,10 +353,11 @@ Kopfzelle, die Datenzellen tragen sie nicht.
 | `span` ohne Klasse, `tl-text` | Lesewert ohne eigene Form: füllt die Zelle als Block (volle Breite, `nowrap`), endet mit Ellipse. Spezifität (0,2,0), damit `text.css`, das im Bundle danach steht, das Füllen nicht kippt; ein leerer `tl-text` und `hidden` blenden weiterhin aus. |
 | `tl-pill`, `tl-badge`, `tl-chip` | Kapsel: behält ihr `display` und ihre Form, an die Zelle gebunden mit `max-width: 100%`. Die Pill (auch die Wurzel eines Texts als Pill, `text.contract.md`) kürzt ihre Beschriftung `tl-pill__label` mit Ellipse. |
 | `a` | so breit wie sein Text, höchstens die Zelle, endet mit Ellipse. |
-| `tl-field-value`, `tl-select__values`, `tl-choice-group` | bleibt eine Reihe und bricht nicht um; eine Werteliste wird an der Spaltenkante abgeschnitten. |
+| `tl-field-value`, `tl-choice-group` | bleibt eine Reihe und bricht nicht um. |
+| `tl-select__values` (die gewählten Werte einer Auswahl) | eine Zeile wie `tl-select__values--line` (`select.contract.md`): füllt die Zelle, Texte und Links im Fluss, endet mit Ellipse; eine Pill bleibt ganz oder fällt in die Ellipse. In der Zahlenspalte steht sie am Ende. |
 | `tl-value-list` (lesend, `span`) | ein Lesewert wie ein Text: füllt die Zelle als Block, eine Zeile, endet mit Ellipse; die Variante `tl-value-list--block` steht in der Zelle in einer Zeile, Einträge und Trenner im Fluss (`value-list.contract.md`). Spezifität (0,2,0), `hidden` blendet aus. |
 | `tl-stack--row` (Wert mit Zusatzknopf, etwa dem Sprachknopf eines mehrsprachigen Texts) | eine Reihe in Spaltenbreite; mit `tl-stack--grow-first` nimmt der Wert den Platz und endet mit Ellipse. |
-| `tl-field`, `tl-field-group` | steht in der Zelle als Feld eine Stufe niedriger als die Zeile (siehe Tokens, „Feld in der Zelle“). |
+| `tl-field`, `tl-field-group` | steht in der Zelle als Feld eine Stufe niedriger als die Zeile (siehe Tokens, „Feld in der Zelle“). Eine Auswahl mehrerer Werte zeigt sie darin als eine Zeile mit Ellipse, die Wert-Chips stehen in ihrem Popup (`compact`, `select.contract.md`). |
 
 Breiten, Versätze haftender Zellen, Einzug und die Lage der Zeilen sind Daten und stehen inline
 (`style`), alles andere in `table.css`. Inline wird nichts im Namensraum `--tl` definiert.

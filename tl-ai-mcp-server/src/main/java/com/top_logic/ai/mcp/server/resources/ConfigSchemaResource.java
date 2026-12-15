@@ -8,7 +8,9 @@ package com.top_logic.ai.mcp.server.resources;
 import java.util.List;
 import java.util.Map;
 
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpResourceContents;
+import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
 import com.top_logic.ai.mcp.server.UriPattern;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -18,10 +20,6 @@ import com.top_logic.basic.config.json.JsonConfigSchemaBuilder;
 import com.top_logic.basic.config.json.JsonConfigSchemaBuilder.SchemaResolver;
 import com.top_logic.basic.json.schema.JsonSchemaWriter;
 import com.top_logic.basic.json.schema.model.Schema;
-
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.server.McpSyncServerExchange;
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * MCP resource that provides JSON Schema definitions for TopLogic configuration types.
@@ -83,62 +81,50 @@ public class ConfigSchemaResource {
 	private static final String MIME_TYPE = "application/schema+json";
 
 	/**
-	 * Creates the MCP resource template specification for configuration schemas.
+	 * The MCP resource template definition for configuration schemas.
 	 *
 	 * <p>
 	 * This creates a resource template that can handle requests for any configuration type's
 	 * schema by extracting the type name from the URI.
 	 * </p>
 	 *
-	 * @return The resource template specification that can be registered with the MCP server.
+	 * @return The definition to publish.
 	 */
-	public static McpServerFeatures.SyncResourceTemplateSpecification createSpecification() {
-		McpSchema.ResourceTemplate template = McpSchema.ResourceTemplate.builder(URI_TEMPLATE, NAME_TEMPLATE)
-			.description(DESCRIPTION)
-			.mimeType(MIME_TYPE)
-			.build();
-
-		return new McpServerFeatures.SyncResourceTemplateSpecification(
-			template,
-			ConfigSchemaResource::handleReadRequest
-		);
+	public static McpResourceTemplateDefinition definition() {
+		return new McpResourceTemplateDefinition(URI_TEMPLATE, NAME_TEMPLATE, null, DESCRIPTION, MIME_TYPE, ConfigSchemaResource::read);
 	}
 
 	/**
 	 * Handles requests to read a configuration schema resource.
 	 *
 	 * <p>
-	 * Establishes the calling account's TopLogic context and delegates to {@link #readConfigSchema(McpSchema.ReadResourceRequest)}.
+	 * Establishes the calling account's TopLogic context and delegates to {@link #readConfigSchema(String)}.
 	 * </p>
 	 *
-	 * @param exchange
-	 *        The MCP server exchange for interacting with the client.
-	 * @param request
-	 *        The read resource request containing the URI with the type name.
+	 * @param caller
+	 *        The account the request was authenticated as.
+	 * @param uri
+	 *        The URI of the resource, with the type name.
 	 * @return The resource content with the JSON schema.
 	 */
-	private static McpSchema.ReadResourceResult handleReadRequest(
-			McpSyncServerExchange exchange,
-			McpSchema.ReadResourceRequest request) {
-
+	private static List<McpResourceContents> read(McpCaller caller, String uri) {
 		// Read as the account this request was authenticated as, not in system context.
-		return McpCallerContext.inCallerContext(() -> readConfigSchema(request));
+		return McpCaller.require(caller).inContext(() -> readConfigSchema(uri));
 	}
 
 	/**
 	 * Reads the JSON Schema for a specific configuration type.
 	 *
 	 * <p>
-	 * This method must be called within a TopLogic thread context (see {@link #handleReadRequest}).
+	 * This method must be called within a TopLogic thread context (see {@link #read}).
 	 * </p>
 	 *
-	 * @param request
-	 *        The read resource request containing the URI with the type name.
+	 * @param uri
+	 *        The URI of the resource, with the type name.
 	 * @return The resource content with the JSON schema.
 	 */
-	private static McpSchema.ReadResourceResult readConfigSchema(McpSchema.ReadResourceRequest request) {
+	private static List<McpResourceContents> readConfigSchema(String uri) {
 		// Extract type name from URI
-		String uri = request.uri();
 		Map<String, String> parameters = URI_PATTERN.extractParameters(uri);
 		String encodedTypeName = parameters.get(PARAM_TYPE_NAME);
 
@@ -162,11 +148,9 @@ public class ConfigSchemaResource {
 			// Serialize to JSON
 			String jsonContent = JsonSchemaWriter.toJson(schema, true);
 
-			McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(uri, jsonContent)
-				.mimeType(MIME_TYPE)
-				.build();
+			McpResourceContents contents = McpResourceContents.text(uri, MIME_TYPE, jsonContent);
 
-			return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
+			return List.of(contents);
 
 		} catch (ClassNotFoundException ex) {
 			Logger.warn("Class not found for schema: " + encodedTypeName, ex, ConfigSchemaResource.class);

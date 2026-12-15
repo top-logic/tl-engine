@@ -87,6 +87,9 @@ public interface ClearableFieldState extends com.top_logic.layout.react.state.Ty
 	@Override
 	com.top_logic.layout.react.state.ClearableFieldState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.ClearableFieldState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.ClearableFieldState readClearableFieldState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.ClearableFieldState_Impl result = new com.top_logic.layout.react.state.impl.ClearableFieldState_Impl();

@@ -29,6 +29,8 @@ public final class Version {
     
 	private VersionInfo _info;
 
+	private final boolean _hasVersionData;
+
 	/**
 	 * Creates a {@link Version} from given JSON data.
 	 *
@@ -36,6 +38,7 @@ public final class Version {
 	 *        Stream of JSON data. If value is <code>null</code> default settings apply.
 	 */
 	public Version(InputStream versionData) {
+		_hasVersionData = versionData != null;
 		try {
 			if (versionData == null) {
 				_info = VersionInfo.create().setName("TopLogic").setVersion("DEV-SNAPSHOT");
@@ -89,6 +92,27 @@ public final class Version {
 	public String getVersionString() {
 		return _info.getVersion();
     }
+
+	/**
+	 * Whether this version was read from version data.
+	 *
+	 * <p>
+	 * An application built without version data - <code>/license/version.json</code> is missing
+	 * from it - has a version made of default settings, which describes neither the application nor
+	 * its dependencies.
+	 * </p>
+	 */
+	public boolean hasVersionData() {
+		return _hasVersionData;
+	}
+
+	/**
+	 * The complete information of this version: name, version number, description, organization,
+	 * licenses and the dependencies of the application.
+	 */
+	public VersionInfo getInfo() {
+		return _info;
+	}
 
 	/**
 	 * Prints this to the given stream.

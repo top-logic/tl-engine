@@ -566,16 +566,15 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 	 * @param rawValue
 	 *        The raw raw value to parse. May be <code>null</code>.
 	 * @param format
-	 *        Format defining the expected value type. <b>Must not be
-	 *        {@link ParameterFormat#BINARY}.</b> Binary data can not be retrieved from a string.
+	 *        Format defining the expected value type.
 	 * @param parameterName
 	 *        Name of the parameter where the <code>rawValue</code> is taken from.
 	 * @return Parsed version of <code>rawValue</code>. May be <code>null</code> iff the input is
 	 *         <code>null</code>.
 	 * @throws InvalidValueException
-	 *         When the value can not be parsed by the given format.
-	 * @throws IllegalArgumentException
-	 *         If format is {@link ParameterFormat#BINARY}.
+	 *         When the value can not be parsed by the given format, or the format is
+	 *         {@link ParameterFormat#BINARY}: Binary data can not be retrieved from a string, only a
+	 *         request body or a part of a <code>multipart/form-data</code> body can be binary.
 	 */
 	protected static Object parse(String rawValue, ParameterFormat format, String parameterName)
 			throws InvalidValueException {
@@ -633,7 +632,8 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 						ex);
 				}
 			case BINARY:
-				throw new IllegalArgumentException();
+				throw new InvalidValueException("Parameter '" + parameterName
+					+ "' has format binary, which is only supported for a request body or a part of a multipart/form-data body.");
 			case BYTE:
 				try {
 					return BinaryDataFactory.createBinaryData(Base64.getDecoder().decode(rawValue));

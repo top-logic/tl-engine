@@ -16,7 +16,10 @@
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
   overflow: hidden auto;
-  padding: var(--tl-space-lg);
+  /* Sicherer Bereich (viewport-fit=cover): das Raster reicht bis an den Rand, Karte und Fußzeile bleiben aus Notch und
+     Home-Balken. */
+  padding: max(var(--tl-space-lg), env(safe-area-inset-top)) max(var(--tl-space-lg), env(safe-area-inset-right))
+    max(var(--tl-space-lg), env(safe-area-inset-bottom)) max(var(--tl-space-lg), env(safe-area-inset-left));
   background: var(--tl-surface-base);
 }
 .tl-login-backdrop[hidden] { display: none; }

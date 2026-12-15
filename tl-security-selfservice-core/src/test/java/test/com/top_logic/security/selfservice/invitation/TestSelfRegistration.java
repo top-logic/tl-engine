@@ -32,11 +32,13 @@ import com.top_logic.base.accesscontrol.LoginFailuresModule;
 import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.base.mail.MailText;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
+import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.base.user.UserInterface;
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
@@ -49,17 +51,20 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.security.captcha.CaptchaService;
 import com.top_logic.security.selfservice.I18NConstants;
 import com.top_logic.security.selfservice.invitation.InvitationModule;
 import com.top_logic.security.selfservice.invitation.SelfRegistration;
 import com.top_logic.security.selfservice.invitation.SelfRegistrationMode;
 import com.top_logic.security.selfservice.invitation.VerificationCode;
+import com.top_logic.security.selfservice.invitation.script.RegistrationFunctions;
 import com.top_logic.security.selfservice.model.Invitation;
 import com.top_logic.security.selfservice.model.Registration;
 import com.top_logic.security.selfservice.model.RegistrationState;
+import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
@@ -88,6 +93,12 @@ public class TestSelfRegistration extends BasicTestCase {
 
 	/** Kind of the record of the test callback. */
 	private static final String CALLBACK_RECORD = "callback";
+
+	/** Script answering the pending registration of the account it is called with. */
+	private static final String PENDING = "account -> " + RegistrationFunctions.PENDING + "($account)";
+
+	/** Script rejecting the registration it is called with. */
+	private static final String REJECT = "registration -> " + RegistrationFunctions.REJECT + "($registration)";
 
 	private static int _clientCounter;
 
@@ -250,6 +261,116 @@ public class TestSelfRegistration extends BasicTestCase {
 			return null;
 		});
 		assertTrue(RecordedMails.take().isEmpty());
+	}
+
+	/**
+	 * The TL-Script function approving a registration requires the right to change the registration
+	 * in a script evaluated with the access rights of the current user.
+	 */
+	public void testApproveFunctionRequiresWriteRight() throws Exception {
+		configure(SelfRegistrationMode.APPROVAL, false, null);
+
+		Person account = register("approve-function@example.com");
+		Registration record = SelfRegistration.pendingRegistration(account);
+		assertNotNull(record);
+		RecordedMails.take();
+
+		Person approver = createApprover();
+		SecuredCalls.assignRole(approver, SecuredCalls.READER_ROLE);
+		try {
+			TLContextManager.inPersonContext(approver,
+				() -> SecuredCalls.assertChangeRightRequired(RegistrationFunctions.APPROVE, record));
+			assertTrue(account.isLocked());
+			assertTrue(RecordedMails.take().isEmpty());
+
+			SecuredCalls.assignRole(approver, SecuredCalls.WRITER_ROLE);
+			Object sent = TLContextManager.<Object, Exception, RuntimeException> inPersonContext(approver,
+				() -> withPublicAddress(PUBLIC_ADDRESS,
+					() -> SecuredCalls.call("r -> " + RegistrationFunctions.APPROVE + "($r)", record)));
+			assertEquals(Boolean.TRUE, sent);
+			assertFalse(account.isLocked());
+			assertEquals(1, RecordedMails.take().size());
+		} finally {
+			SecuredCalls.removeRole(approver, SecuredCalls.READER_ROLE);
+			SecuredCalls.removeRole(approver, SecuredCalls.WRITER_ROLE);
+		}
+	}
+
+	/**
+	 * The TL-Script function answering the pending registration of an account answers only a
+	 * registration the current user may see in a script evaluated with the access rights of the
+	 * current user, and every pending registration in a script evaluated without access checks.
+	 */
+	public void testPendingFunctionFiltersUndiscoverable() throws Exception {
+		configure(SelfRegistrationMode.APPROVAL, false, null);
+
+		Person account = register("pending-function@example.com");
+		Registration record = SelfRegistration.pendingRegistration(account);
+		assertNotNull(record);
+
+		Person caller = createApprover();
+		TLContextManager.inPersonContext(caller, () -> {
+			assertNull(SecuredCalls.call(PENDING, account));
+			assertSame(record, SecuredCalls.callUnsecured(PENDING, account));
+		});
+
+		SecuredCalls.assignRole(caller, SecuredCalls.READER_ROLE);
+		try {
+			TLContextManager.inPersonContext(caller, () -> {
+				assertSame(record, SecuredCalls.call(PENDING, account));
+				assertSame(record, SecuredCalls.callUnsecured(PENDING, account));
+			});
+		} finally {
+			SecuredCalls.removeRole(caller, SecuredCalls.READER_ROLE);
+		}
+	}
+
+	/**
+	 * The TL-Script function rejecting a registration requires the right to delete the account in a
+	 * script evaluated with the access rights of the current user; without it, nothing is deleted.
+	 */
+	public void testRejectFunctionRequiresDeleteRight() throws Exception {
+		configure(SelfRegistrationMode.APPROVAL, false, null);
+
+		Person account = register("reject-function@example.com");
+		Registration record = SelfRegistration.pendingRegistration(account);
+		assertNotNull(record);
+
+		Person rejecter = createApprover();
+		SecuredCalls.assignRole(rejecter, SecuredCalls.READER_ROLE);
+		try {
+			TLContextManager.inPersonContext(rejecter,
+				() -> assertRefused(com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT,
+					() -> rejectByFunction(record, true)));
+			assertTrue(account.tValid());
+			assertTrue(record.tValid());
+			assertSame(record, SelfRegistration.pendingRegistration(account));
+
+			SecuredCalls.assignRole(account, rejecter, SecuredCalls.ACCOUNT_DELETER_ROLE);
+			TLContextManager.inPersonContext(rejecter, () -> rejectByFunction(record, true));
+			assertFalse(account.tValid());
+			assertFalse(record.tValid());
+		} finally {
+			SecuredCalls.removeRole(rejecter, SecuredCalls.READER_ROLE);
+		}
+	}
+
+	/**
+	 * The TL-Script function rejecting a registration does not check the access rights in a script
+	 * evaluated without access checks.
+	 */
+	public void testUnsecuredRejectFunctionIsNotChecked() throws Exception {
+		configure(SelfRegistrationMode.APPROVAL, false, null);
+
+		Person account = register("reject-unsecured@example.com");
+		Registration record = SelfRegistration.pendingRegistration(account);
+		assertNotNull(record);
+
+		Person rejecter = createApprover();
+		TLContextManager.inPersonContext(rejecter, () -> rejectByFunction(record, false));
+		assertFalse(account.tValid());
+		assertFalse(record.tValid());
+		assertNull(Person.byName(kb(), "reject-unsecured@example.com"));
 	}
 
 	/**
@@ -612,6 +733,24 @@ public class TestSelfRegistration extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * Rejects the given registration through the TL-Script function in a transaction of its own;
+	 * the transaction is rolled back if the rejection fails.
+	 *
+	 * @param secured
+	 *        Whether the function is evaluated with the access rights of the current user.
+	 */
+	private static void rejectByFunction(Registration registration, boolean secured) {
+		try (Transaction tx = kb().beginTransaction(ResKey.text("Reject registration"))) {
+			if (secured) {
+				SecuredCalls.call(REJECT, registration);
+			} else {
+				SecuredCalls.callUnsecured(REJECT, registration);
+			}
+			tx.commit();
+		}
+	}
+
 	private Person register(String email) {
 		_accounts.add(email);
 		return registration().register(email, "Doe", "Jane", PASSWORD.toCharArray());
@@ -649,8 +788,9 @@ public class TestSelfRegistration extends BasicTestCase {
 		SelfRegistration.Config registration = config.getSelfRegistration();
 		update(registration, SelfRegistration.Config.MODE, mode);
 		update(registration, SelfRegistration.Config.CAPTCHA, Boolean.valueOf(captcha));
-		update(registration, SelfRegistration.Config.CALLBACK,
-			callback == null ? null : ExprFormat.INSTANCE.getValue(SelfRegistration.Config.CALLBACK, callback));
+		PropertyDescriptor callbackProperty = registration.descriptor().getProperty(SelfRegistration.Config.CALLBACK);
+		registration.update(callbackProperty, callback == null ? null
+			: callbackProperty.getValueProvider().getValue(SelfRegistration.Config.CALLBACK, callback));
 		ModuleUtil.INSTANCE.restart(InvitationModule.Module.INSTANCE, null);
 	}
 
@@ -729,6 +869,10 @@ public class TestSelfRegistration extends BasicTestCase {
 				LoginFailuresModule.Module.INSTANCE,
 				MailSenderService.Module.INSTANCE,
 				CaptchaService.Module.INSTANCE,
+				AccessManager.Module.INSTANCE,
+				InitialRolesManager.Module.INSTANCE,
+				SecurityConfigurationService.Module.INSTANCE,
+				BoundHelper.Module.INSTANCE,
 				InvitationModule.Module.INSTANCE));
 	}
 

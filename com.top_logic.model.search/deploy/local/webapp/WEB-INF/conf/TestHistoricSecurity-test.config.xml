@@ -90,6 +90,17 @@
 							roles="TestHistoricSecurity.Editor, TestHistoricSecurity.ReleaseRecipient, TestHistoricSecurity.ReleasePartner"
 						/>
 					</part>
+					<!-- The paragraphs of a section and the parts of a chapter are decided by their container. -->
+					<class name="TestHistoricSecurity:Paragraph">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestHistoricSecurity:ChapterPart">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
 				</security-config>
 			</instance>
 		</config>

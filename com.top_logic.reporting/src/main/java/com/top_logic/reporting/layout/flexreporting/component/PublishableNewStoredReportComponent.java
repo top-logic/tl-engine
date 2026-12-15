@@ -163,9 +163,9 @@ public class PublishableNewStoredReportComponent extends AbstractCreateComponent
 			StoredReport theStoredReport = (StoredReport) WrapperFactory.getWrapper(theObject);
 			storeOwner(theStoredReport);
 			String theString = ReportWriter.writeReportConfig(theMaster.getReportConfiguration());
-			theStoredReport.setValue(StoredReport.ATTRIBUTE_NAME, theName);
-			theStoredReport.setValue(StoredReport.ATTRIBUTE_REPORT, theString);
-			theStoredReport.setValue(StoredReport.ATTRIBUTE_BO_TYPE, theMEType);
+			theStoredReport.tSetData(StoredReport.ATTRIBUTE_NAME, theName);
+			theStoredReport.tSetData(StoredReport.ATTRIBUTE_REPORT, theString);
+			theStoredReport.tSetData(StoredReport.ATTRIBUTE_BO_TYPE, theMEType);
 			publish(theStoredReport, aContext);
 			return theStoredReport;
 		}
@@ -187,7 +187,7 @@ public class PublishableNewStoredReportComponent extends AbstractCreateComponent
 	            if (theContext.checkAll()) {
 	                try {
 	                    theReport = this.createNewReport(theContext, aComponent);
-	                    KnowledgeBase theKB = theReport.getKnowledgeBase();
+	                    KnowledgeBase theKB = theReport.tKnowledgeBase();
 					{
 	                        if (theKB.commit()) {
 //	                            theComp.acceptModel(theReport);

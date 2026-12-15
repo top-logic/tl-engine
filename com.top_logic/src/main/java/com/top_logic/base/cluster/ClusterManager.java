@@ -628,7 +628,7 @@ public class ClusterManager extends ManagedClass {
 				}
 				assert koType.equals(input.tTable().getName()) : "Unexpected type of object " + input
 					+ ", expected was '" + koType + "'.";
-				return IdentifierUtil.toExternalForm(input.tHandle().getObjectName());
+				return IdentifierUtil.toExternalForm(input.tIdLocal());
 			}
 		};
 		Mapping<String, Wrapper> parser = new Mapping<>() {

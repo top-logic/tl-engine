@@ -24,6 +24,7 @@ import com.top_logic.ai.core.agent.AgentRuntimeService.AgentOverride;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.LLMProviderServiceFixture;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.vertex.VertexProviderConfig;
 
 /**
@@ -110,7 +111,7 @@ public class TestModelToolChoiceConstraint extends TestCase {
 	private static AgentOverride override(String model, String toolChoice) {
 		AgentOverride result = TypedConfiguration.newConfigItem(AgentOverride.class);
 		result.setName("analyst");
-		set(result, AgentOverride.MODEL, model);
+		set(result, AgentOverride.MODEL, ModelRef.parse(model));
 		set(result, AgentOverride.TOOL_CHOICE, toolChoice);
 		return result;
 	}

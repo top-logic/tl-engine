@@ -8,6 +8,8 @@ package test.com.top_logic.security.selfservice.invitation;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 
@@ -58,6 +60,25 @@ public class RecordedMails extends TLScriptFunctions {
 			MAILS.add(new Mail(kind, to, argument, subject));
 		}
 		return true;
+	}
+
+	/**
+	 * Records a mail like {@link #mail(String, String, String, String)}, but requires the operation
+	 * {@link FunctionOperations#EXTERNAL_COMMUNICATION} like a function sending a mail.
+	 *
+	 * @param kind
+	 *        Which mail script sends the mail.
+	 * @param to
+	 *        The address of the mail.
+	 * @param argument
+	 *        The code or link of the mail.
+	 * @param subject
+	 *        The filled subject of the mail.
+	 * @return <code>true</code>, the mail counts as sent.
+	 */
+	@RequiresOperation(FunctionOperations.EXTERNAL_COMMUNICATION)
+	public static boolean externalMail(String kind, String to, String argument, String subject) {
+		return mail(kind, to, argument, subject);
 	}
 
 	/**

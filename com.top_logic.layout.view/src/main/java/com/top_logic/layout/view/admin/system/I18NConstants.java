@@ -147,20 +147,9 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_SECRET_NOT_NAMED;
 
 	/**
-	 * @en Choose the format of the encrypted value.
+	 * @en The writable secret storage does not hold the secret.
 	 */
-	public static ResKey ERROR_NO_ENCRYPTION_FORMAT;
-
-	/**
-	 * @en The value is not encrypted in the format "{0}". Check that the value was copied
-	 *     completely and that the format it was encrypted in is chosen.
-	 */
-	public static ResKey1 ERROR_NOT_ENCRYPTED__FORMAT;
-
-	/**
-	 * @en The encryption support service is not running.
-	 */
-	public static ResKey ERROR_NO_CRYPT_SUPPORT;
+	public static ResKey ERROR_SECRET_NOT_IN_WRITABLE_STORE;
 
 	/**
 	 * @en {0} (implicit)
@@ -171,6 +160,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en {0} ({1})
 	 */
 	public static ResKey2 CONFIG_VARIABLE_SOURCE_NAME__SOURCE_NAME;
+
+	/**
+	 * @en {0} in {1}
+	 */
+	public static ResKey2 CONFIG_VARIABLE_SOURCE_FILE__SOURCE_FILE;
 
 	/**
 	 * @en No configuration variable is selected.
@@ -202,6 +196,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en The file {0} for the values of configuration variables cannot be written.
 	 */
 	public static ResKey1 ERROR_CONFIG_VARIABLES_NOT_WRITABLE__FILE;
+
+	/**
+	 * @en Only values of configuration variables are stored in the application. {0} is an entry of
+	 *     the section {1}.
+	 */
+	public static ResKey2 ERROR_NO_CONFIG_VARIABLE_ENTRY__NAME_SECTION;
 
 	/**
 	 * @en The system is operating normally.

@@ -6,7 +6,6 @@
 package com.top_logic.model.search.providers;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -26,8 +25,16 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * The function runs with the rights of the current user, since it only transforms the value the
  * user entered.
  * </p>
+ *
+ * @deprecated Configure the normalizer with a TL-Script directly, e.g.
+ *             <code>&lt;normalizer normalize="object -&gt; attribute -&gt; value -&gt; $value.trim()"/&gt;</code>,
+ *             see {@link com.top_logic.model.search.script.ScriptImplementation}. Such a script
+ *             receives the arguments in the order of the parameters of
+ *             {@link ValueNormalizer#normalize(TLObject, TLStructuredTypePart, Object)}: the
+ *             edited object, the attribute and the entered value. The function of this adapter
+ *             receives the entered value and the edited object.
  */
-@InApp
+@Deprecated
 public class NormalizeByExpression<C extends NormalizeByExpression.Config<?>>
 		extends AbstractConfiguredInstance<C> implements ValueNormalizer {
 

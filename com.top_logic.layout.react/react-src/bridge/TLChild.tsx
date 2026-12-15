@@ -4,6 +4,7 @@ import { useI18N } from './i18n';
 import type { ChildControlJson } from '../state/control-state';
 import { adoptChildDescriptor, applyChildDescriptor, createChildContext, unmount, TLControlContext } from './tl-react-bridge';
 import type { TLControlContextValue } from './tl-react-bridge';
+import { FOCUS_STATE, useFocusRequest } from './focus-request';
 
 /**
  * Descriptor for a server-defined child control, as sent in the parent's state: a
@@ -183,6 +184,9 @@ const TLChild: React.FC<{ control: unknown }> = ({ control }) => {
       el.setAttribute('data-view-source', descriptor.viewSource);
     }
   }, [descriptor.controlId, descriptor.viewSource, liveState]);
+
+  // A request of the server to focus the child, answered once the child is rendered.
+  useFocusRequest(descriptor.controlId, liveState[FOCUS_STATE]);
 
   if (!Component) {
     return <span>[Component not registered: {descriptor.module}]</span>;

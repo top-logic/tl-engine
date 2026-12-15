@@ -216,6 +216,24 @@ public class EphemeralTokenService extends ConfiguredTokenService<ConfiguredToke
 		return result.values();
 	}
 
+	@Override
+	public LockInfo getConflictingLock(Collection<Token> tokens) {
+		long now = System.currentTimeMillis();
+		synchronized (_monitor) {
+			for (Token token : tokens) {
+				Semaphore semaphore = getSemaphore(token);
+				if (semaphore == null) {
+					continue;
+				}
+				TokenRef conflict = semaphore.getConflict(token, now);
+				if (conflict != null) {
+					return conflict.toLockInfo();
+				}
+			}
+		}
+		return null;
+	}
+
 	static final class TokenRef {
 
 		private final Token _token;
@@ -284,6 +302,19 @@ public class EphemeralTokenService extends ConfiguredTokenService<ConfiguredToke
 			return _token;
 		}
 
+		/**
+		 * Information about the lock this {@link TokenRef} belongs to, with this {@link Token}
+		 * only.
+		 */
+		public LockInfo toLockInfo() {
+			LockInfo result = new LockInfo();
+			result.addToken(_token);
+			result.setTimeout(_timeout);
+			result.setOwner(_owner);
+			result.setOperation(_operation);
+			return result;
+		}
+
 	}
 
 	final class Semaphore {
@@ -344,6 +375,22 @@ public class EphemeralTokenService extends ConfiguredTokenService<ConfiguredToke
 				}
 				throw createGenericLockConflictError();
 			}
+		}
+
+		/**
+		 * The valid {@link TokenRef} of another process that prevents acquiring the given
+		 * {@link Token}, or <code>null</code>.
+		 */
+		public TokenRef getConflict(Token token, long now) {
+			for (TokenRef ref : _tokens.values()) {
+				if (ref.getToken() == token || !ref.isValid(now)) {
+					continue;
+				}
+				if (ref.getKind() == Kind.EXCLUSIVE || token.getKind() == Kind.EXCLUSIVE) {
+					return ref;
+				}
+			}
+			return null;
 		}
 
 		private boolean hasConflict(Token token) {

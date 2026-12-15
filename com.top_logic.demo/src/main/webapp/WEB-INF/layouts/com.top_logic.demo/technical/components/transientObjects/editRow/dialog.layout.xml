@@ -21,7 +21,7 @@
 				<de>Zeile bearbeiten</de>
 			</resourceKey>
 			<executability>
-				<rule-by-expression decision="selection -> $selection.size() == 1"/>
+				<rule is-executable="selection -> $selection.size() == 1"/>
 			</executability>
 			<postCreateActions>
 				<setModel target="model(com.top_logic.demo/technical/components/transientObjects/editRow/dialog.layout.xml#Dialog)">

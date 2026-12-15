@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
-<view>
+<view help="admin/system/login-messages">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>

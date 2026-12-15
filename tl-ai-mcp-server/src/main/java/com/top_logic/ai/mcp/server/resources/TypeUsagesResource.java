@@ -12,7 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpResourceContents;
+import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
 import com.top_logic.ai.mcp.server.UriPattern;
 import com.top_logic.ai.mcp.server.util.JsonResponseBuilder;
 import com.top_logic.common.json.gstream.JsonWriter;
@@ -23,10 +25,6 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.ModelService;
-
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.server.McpSyncServerExchange;
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * MCP resource that finds usages of a specific TopLogic type.
@@ -84,63 +82,51 @@ public class TypeUsagesResource {
 	private static final String MIME_TYPE = JsonResponseBuilder.JSON_MIME_TYPE;
 
 	/**
-	 * Creates the MCP resource template specification for finding type usages.
+	 * The MCP resource template definition for finding type usages.
 	 *
 	 * <p>
 	 * This creates a resource template that can handle requests for any type's usages by
 	 * extracting the qualified type name from the URI.
 	 * </p>
 	 *
-	 * @return The resource template specification that can be registered with the MCP server.
+	 * @return The definition to publish.
 	 */
-	public static McpServerFeatures.SyncResourceTemplateSpecification createSpecification() {
-		McpSchema.ResourceTemplate template = McpSchema.ResourceTemplate.builder(URI_TEMPLATE, NAME_TEMPLATE)
-			.description(DESCRIPTION)
-			.mimeType(MIME_TYPE)
-			.build();
-
-		return new McpServerFeatures.SyncResourceTemplateSpecification(
-			template,
-			TypeUsagesResource::handleReadRequest
-		);
+	public static McpResourceTemplateDefinition definition() {
+		return new McpResourceTemplateDefinition(URI_TEMPLATE, NAME_TEMPLATE, null, DESCRIPTION, MIME_TYPE, TypeUsagesResource::read);
 	}
 
 	/**
 	 * Handles requests to read a type's usages resource.
 	 *
 	 * <p>
-	 * Establishes the calling account's TopLogic context and delegates to {@link #readTypeUsages(McpSchema.ReadResourceRequest)}.
+	 * Establishes the calling account's TopLogic context and delegates to {@link #readTypeUsages(String)}.
 	 * </p>
 	 *
-	 * @param exchange
-	 *        The MCP server exchange for interacting with the client.
-	 * @param request
-	 *        The read resource request containing the URI with the qualified type name.
+	 * @param caller
+	 *        The account the request was authenticated as.
+	 * @param uri
+	 *        The URI of the resource, with the qualified type name.
 	 * @return The resource content with the list of usages.
 	 */
-	private static McpSchema.ReadResourceResult handleReadRequest(
-			McpSyncServerExchange exchange,
-			McpSchema.ReadResourceRequest request) {
-
+	private static List<McpResourceContents> read(McpCaller caller, String uri) {
 		// Read as the account this request was authenticated as, so that model access rights
 		// apply. The system interaction this used to open is the engine's super-user bypass.
-		return McpCallerContext.inCallerContext(() -> readTypeUsages(request));
+		return McpCaller.require(caller).inContext(() -> readTypeUsages(uri));
 	}
 
 	/**
 	 * Reads the list of usages for a specific TopLogic type.
 	 *
 	 * <p>
-	 * This method must be called within a TopLogic thread context (see {@link #handleReadRequest}).
+	 * This method must be called within a TopLogic thread context (see {@link #read}).
 	 * </p>
 	 *
-	 * @param request
-	 *        The read resource request containing the URI with the qualified type name.
+	 * @param uri
+	 *        The URI of the resource, with the qualified type name.
 	 * @return The resource content with the list of usages as JSON.
 	 */
-	private static McpSchema.ReadResourceResult readTypeUsages(McpSchema.ReadResourceRequest request) {
+	private static List<McpResourceContents> readTypeUsages(String uri) {
 		// Extract qualified type name from URI
-		String uri = request.uri();
 		Map<String, String> parameters = URI_PATTERN.extractParameters(uri);
 		String qualifiedTypeName = parameters.get(PARAM_QUALIFIED_TYPE_NAME);
 
@@ -187,11 +173,9 @@ public class TypeUsagesResource {
 			throw new RuntimeException("Failed to generate JSON: " + ex.getMessage(), ex);
 		}
 
-		McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(request.uri(), buffer.toString())
-			.mimeType(MIME_TYPE)
-			.build();
+		McpResourceContents contents = McpResourceContents.text(uri, MIME_TYPE, buffer.toString());
 
-		return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
+		return List.of(contents);
 	}
 
 	/**

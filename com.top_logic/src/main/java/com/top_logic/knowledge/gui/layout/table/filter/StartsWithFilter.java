@@ -96,7 +96,7 @@ public class StartsWithFilter implements Filter {
 			UserInterface user = account.getUser();
 			name = user == null ? account.getName() : user.getName();
         }else if (anObject instanceof Wrapper) {
-            name = (String)((Wrapper)anObject).getValue(attributeName);
+            name = (String)((Wrapper)anObject).tValueByName(attributeName);
         }
         return !StringServices.isEmpty(name) 
              && name.toUpperCase().startsWith(startsWith);

@@ -60,10 +60,12 @@ public class CompiledAttributeAccess extends CompiledExpression {
 
 	@Override
 	public Object eval(TLObject item, EvalContext context) {
-		if (item == null) {
+		// The base may navigate from the filtered item to another object, e.g. over a reference.
+		TLObject self = (TLObject) _base.eval(item, context);
+		if (self == null) {
 			return null;
 		}
-		return item.tValue(_part);
+		return self.tValue(_part);
 	}
 
 }

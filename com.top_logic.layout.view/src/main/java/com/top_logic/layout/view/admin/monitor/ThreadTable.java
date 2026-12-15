@@ -23,7 +23,6 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
-import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
 import com.top_logic.table.filter.TextColumnFilter;
@@ -101,10 +100,7 @@ public class ThreadTable implements UIElement {
 		DefaultTableView<Thread> view = DefaultTableView.create(columns, source);
 		TableViewControl<Thread> control = new TableViewControl<>(context, view, false);
 
-		if (_selectionRef != null) {
-			ViewChannel selection = context.resolveChannel(_selectionRef);
-			control.addSelectionListener(keys -> selection.set(keys.size() == 1 ? keys.iterator().next() : null));
-		}
+		MonitorTables.bindSelection(context, control, _selectionRef);
 
 		control.setCssClass(_cssClass);
 		return control;

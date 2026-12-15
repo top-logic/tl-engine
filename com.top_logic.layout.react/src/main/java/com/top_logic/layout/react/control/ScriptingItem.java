@@ -8,7 +8,7 @@ package com.top_logic.layout.react.control;
 import java.util.List;
 
 /**
- * An item a container control displays - a row of a table, a card of a board - with the controls
+ * An item a container control displays - a row of a table, a card of a data grid - with the controls
  * it displays for it.
  *
  * <p>

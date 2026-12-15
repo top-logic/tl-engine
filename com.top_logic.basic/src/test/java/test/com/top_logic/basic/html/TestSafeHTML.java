@@ -10,6 +10,9 @@ import java.io.IOException;
 import junit.framework.Test;
 import junit.textui.TestRunner;
 
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
+
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
@@ -265,6 +268,81 @@ public class TestSafeHTML extends BasicTestCase {
 	/** Test that an unclosed void element is still checked, for instance <code>&lt;img onerror&gt;</code>. */
 	public void testUnclosedVoidElementIsChecked() {
 		assertInvalidAttribute("<p><img src=\"x\" onerror=\"alert(1)\"></p>", "onerror", IMG_TAG);
+	}
+
+	/**
+	 * Test that the read-only checkbox of a Markdown task list item is allowed, checked or not.
+	 */
+	public void testReadOnlyCheckbox() throws I18NException {
+		_safeHTML.check("<ul><li><input type=\"checkbox\" disabled=\"\"> open</li>"
+			+ "<li><input type=\"checkbox\" disabled=\"\" checked=\"\"> done</li></ul>");
+		_safeHTML.check("<input type=\"CheckBox\" disabled=\"\">");
+	}
+
+	/**
+	 * Test that an input other than a read-only checkbox is refused: another type, a checkbox the
+	 * user can change, and a checkbox with any further attribute.
+	 */
+	public void testOtherInputIsRefused() {
+		assertInvalidTag("<input type=\"text\" disabled=\"\">", "input");
+		assertInvalidTag("<input disabled=\"\">", "input");
+		assertInvalidTag("<input type=\"checkbox\">", "input");
+		// The Kelvin sign folds to "k" in Java, but a browser reads the type as unknown: a text field.
+		assertInvalidTag("<input type=\"chec\u212Abox\" disabled=\"\">", "input");
+		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" name=\"x\">", "input");
+		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" form=\"f\">", "input");
+		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" onclick=\"alert(1)\">", "input");
+	}
+
+	private void assertInvalidTag(String html, String tag) {
+		try {
+			_safeHTML.check(html);
+			fail("Not refused: " + html);
+		} catch (I18NException exception) {
+			assertEquals(I18NConstants.INVALID_TAG_NAME.fill(tag), getErrorKey(exception));
+		}
+	}
+
+	/** Test that the check of parsed elements accepts allowed elements below the given element. */
+	public void testParsedElementsValid() throws I18NException {
+		_safeHTML.check(Jsoup.parseBodyFragment("<p>a<b>b</b><img src=\"x.png\" alt=\"x\"></p>").body());
+	}
+
+	/** Test that the check of parsed elements refuses an attribute of an element deep below. */
+	public void testParsedElementsInvalidAttribute() {
+		Element content = Jsoup.parseBodyFragment("<p><b><img src=\"x\" onerror=\"alert(1)\"></b></p>").body();
+		try {
+			_safeHTML.check(content);
+			fail("Not refused: " + content.html());
+		} catch (I18NException exception) {
+			assertEquals(I18NConstants.INVALID_ATTRIBUTE_NAME.fill("onerror", IMG_TAG), getErrorKey(exception));
+		}
+	}
+
+	/**
+	 * Test that the check of parsed elements allows the read-only checkbox of a Markdown task list,
+	 * and refuses a checkbox the user can change.
+	 */
+	public void testParsedElementsReadOnlyCheckbox() throws I18NException {
+		_safeHTML.check(Jsoup.parseBodyFragment("<ul><li><input type=\"checkbox\" disabled=\"\" checked=\"\"> done</li></ul>").body());
+		Element editable = Jsoup.parseBodyFragment("<input type=\"checkbox\">").body();
+		try {
+			_safeHTML.check(editable);
+			fail("Not refused: " + editable.html());
+		} catch (I18NException exception) {
+			assertEquals(I18NConstants.INVALID_TAG_NAME.fill("input"), getErrorKey(exception));
+		}
+	}
+
+	/** Test that the check of parsed elements refuses an element that is not allowed. */
+	public void testParsedElementsInvalidTagName() {
+		Element content = Jsoup.parseBodyFragment("<p><" + VIDEO_TAG + "></" + VIDEO_TAG + "></p>").body();
+		try {
+			_safeHTML.check(content);
+			fail("Not refused: " + content.html());
+		} catch (I18NException exception) {
+			assertEquals(I18NConstants.INVALID_TAG_NAME.fill(VIDEO_TAG), getErrorKey(exception));
+		}
 	}
 
 	private void assertInvalidAttribute(String html, String attribute, String tag) {

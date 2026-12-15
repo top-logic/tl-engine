@@ -8,9 +8,6 @@ package com.top_logic.mig.html.layout;
 import java.util.Map;
 
 import com.top_logic.basic.col.TypedAnnotatable;
-import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.exception.ErrorSeverity;
-import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
@@ -24,11 +21,8 @@ import com.top_logic.layout.component.ComponentUtil;
 import com.top_logic.layout.messagebox.MessageBox;
 import com.top_logic.layout.messagebox.MessageBox.ButtonType;
 import com.top_logic.layout.messagebox.MessageBox.MessageType;
-import com.top_logic.layout.scripting.action.ApplicationAction;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder.Event;
-import com.top_logic.layout.scripting.runtime.action.ExpectedFailureActionOp;
-import com.top_logic.layout.scripting.runtime.action.ExpectedFailureActionOp.ExpectedFailureAction;
 import com.top_logic.layout.structure.DefaultLayoutData;
 import com.top_logic.layout.structure.LayoutData;
 import com.top_logic.tool.boundsec.BoundChecker;
@@ -40,7 +34,6 @@ import com.top_logic.tool.boundsec.CommandHandlerUtil;
 import com.top_logic.tool.boundsec.CommandSecurity;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
-import com.top_logic.util.error.TopLogicException;
 
 /**
  * The {@link CommandDispatcher} executes {@link CommandHandler}s after checking their
@@ -93,7 +86,8 @@ public class CommandDispatcher {
 					DefaultLayoutData.newLayoutData(DisplayDimension.px(400), DisplayDimension.px(250));
 
 				HandlerResult suspended = HandlerResult.suspended();
-				Command continuation = suspended.resumeContinuation(COMMAND_APPROVED, Boolean.TRUE);
+				Command continuation = ScriptingRecorder
+					.recordConfirmed(suspended.resumeContinuation(COMMAND_APPROVED, Boolean.TRUE));
 				CommandModel ok = MessageBox.button(ButtonType.OK, continuation);
 
 				MessageBox
@@ -115,11 +109,7 @@ public class CommandDispatcher {
 			// Do actual dispatch
 			result = internalDispatch(command, context, component, someArguments);
 
-			if (!result.isSuccess() && !result.isSuspended()) {
-				if (event != null) {
-					event.setAction(wrapWithExpectedFailure(context, result, event.getAction()));
-				}
-			}
+			ScriptingRecorder.recordFailure(context, event, result);
 		} else {
 			// Do actual dispatch
 			result = internalDispatch(command, context, component, someArguments);
@@ -208,16 +198,8 @@ public class CommandDispatcher {
         	}
     
         	return theResult;
-		} catch (I18NRuntimeException ex) {
-			HandlerResult error = new HandlerResult();
-			error.setException(ex);
-			return error;
 		} catch (Throwable ex) {
-			HandlerResult error = new HandlerResult();
-			TopLogicException tlEx = new TopLogicException(com.top_logic.util.I18NConstants.INTERNAL_ERROR, ex);
-			tlEx.initSeverity(ErrorSeverity.SYSTEM_FAILURE);
-			error.setException(tlEx);
-			return error;
+			return HandlerResult.error(ex);
         }
         finally {
 			if (installed) {
@@ -244,51 +226,6 @@ public class CommandDispatcher {
 	public static DisplayContext approved(DisplayContext context) {
 		context.set(COMMAND_APPROVED, Boolean.TRUE);
 		return context;
-	}
-
-	private ApplicationAction wrapWithExpectedFailure(DisplayContext context, HandlerResult result,
-			ApplicationAction commandAction) {
-		ExpectedFailureAction failureExpectation = TypedConfiguration.newConfigItem(ExpectedFailureAction.class);
-		failureExpectation.setImplementationClass(ExpectedFailureActionOp.class);
-		failureExpectation.setFailureAction(commandAction);
-	
-		ResKey errorKey = getErrorKey(result);
-		if (errorKey != null) {
-			String failureMessage = context.getResources().getString(errorKey);
-			// Record the concrete failure text as a literal expected message. ExpectedFailureAction
-			// matches it as a literal substring by default (regexp mode is off), so no quoting is
-			// required.
-			failureExpectation.setExpectedFailureMessage(failureMessage);
-		}
-		return failureExpectation;
-	}
-
-	private ResKey getErrorKey(HandlerResult result) {
-		I18NRuntimeException problem = result.getException();
-		if (problem != null) {
-			return getErrorKey(problem);
-		}
-	
-		if (result.getEncodedErrors().size() > 0) {
-			return result.getEncodedErrors().get(0);
-		}
-	
-		return null;
-	}
-
-	private ResKey getErrorKey(I18NRuntimeException problem) {
-		ResKey errorKey;
-		errorKey = problem.getErrorKey();
-	
-		// Find error key representing maximum detail.
-		Throwable failure = problem;
-		while (failure.getCause() != null) {
-			failure = failure.getCause();
-			if (failure instanceof I18NRuntimeException) {
-				errorKey = ((I18NRuntimeException) failure).getErrorKey();
-			}
-		}
-		return errorKey;
 	}
 
 	/**

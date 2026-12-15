@@ -33,6 +33,10 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 
 		private String _value = "";
 
+		private String _description = "";
+
+		private String _descriptionDark = "";
+
 		/**
 		 * Creates a {@link Entry_Impl} instance.
 		 *
@@ -237,6 +241,38 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 		}
 
 		@Override
+		public final String getDescription() {
+			return _description;
+		}
+
+		@Override
+		public com.top_logic.layout.react.state.MenuState.Entry setDescription(String value) {
+			internalSetDescription(value);
+			return this;
+		}
+
+		/** Internal setter for {@link #getDescription()} without chain call utility. */
+		protected final void internalSetDescription(String value) {
+			_description = value;
+		}
+
+		@Override
+		public final String getDescriptionDark() {
+			return _descriptionDark;
+		}
+
+		@Override
+		public com.top_logic.layout.react.state.MenuState.Entry setDescriptionDark(String value) {
+			internalSetDescriptionDark(value);
+			return this;
+		}
+
+		/** Internal setter for {@link #getDescriptionDark()} without chain call utility. */
+		protected final void internalSetDescriptionDark(String value) {
+			_descriptionDark = value;
+		}
+
+		@Override
 		public final void writeTo(de.haumacher.msgbuf.json.JsonWriter out) throws java.io.IOException {
 			writeContent(out);
 		}
@@ -268,6 +304,10 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 			out.value(getPage());
 			out.name(VALUE__PROP);
 			out.value(getValue());
+			out.name(DESCRIPTION__PROP);
+			out.value(getDescription());
+			out.name(DESCRIPTION_DARK__PROP);
+			out.value(getDescriptionDark());
 		}
 
 		@Override
@@ -285,6 +325,8 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 				case TONE__PROP: setTone(com.top_logic.layout.react.state.ButtonState.Tone.readTone(in)); break;
 				case PAGE__PROP: setPage(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				case VALUE__PROP: setValue(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+				case DESCRIPTION__PROP: setDescription(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+				case DESCRIPTION_DARK__PROP: setDescriptionDark(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				default: super.readField(in, field);
 			}
 		}
@@ -417,6 +459,12 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 	@Override
 	public com.top_logic.layout.react.state.MenuState setCssClass(String value) {
 		internalSetCssClass(value);
+		return this;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.MenuState setFocus(int value) {
+		internalSetFocus(value);
 		return this;
 	}
 

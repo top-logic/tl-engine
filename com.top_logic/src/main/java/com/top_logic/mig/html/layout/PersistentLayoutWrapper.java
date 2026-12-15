@@ -49,24 +49,24 @@ public class PersistentLayoutWrapper extends AbstractWrapper {
 	 *         which have no specialisation.
 	 */
 	public Person getPerson() {
-		return getReference(Person.class, PERSON_ATTR);
+		return tGetDataReference(Person.class, PERSON_ATTR);
 	}
 
 	/** Setter for {@link #getPerson()}. */
 	public void setPerson(Person p) {
-		setReference(PERSON_ATTR, p);
+		tSetDataReference(PERSON_ATTR, p);
 	}
 
 	/**
 	 * The key to identify {@link #getConfiguration()} for {@link #getPerson()}.
 	 */
 	public String getLayoutKey() {
-		return getString(LAYOUT_KEY_ATTR);
+		return tGetDataString(LAYOUT_KEY_ATTR);
 	}
 
 	/** Setter for {@link #getLayoutKey()}. */
 	public void setLayoutKey(String key) {
-		setString(LAYOUT_KEY_ATTR, key);
+		tSetData(LAYOUT_KEY_ATTR, key);
 	}
 
 	/**
@@ -74,12 +74,12 @@ public class PersistentLayoutWrapper extends AbstractWrapper {
 	 * {@link #getPerson()}.
 	 */
 	public LayoutComponent.Config getConfiguration()	{
-		return (LayoutComponent.Config) getValue(CONFIGURATION_ATTR);
+		return (LayoutComponent.Config) tGetData(CONFIGURATION_ATTR);
 	}
 
 	/** Setter for {@link #getConfiguration()}. */
 	public void setConfiguration(LayoutComponent.Config config) {
-		setValue(CONFIGURATION_ATTR, config);
+		tSetData(CONFIGURATION_ATTR, config);
 	}
 
 }

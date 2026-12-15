@@ -7,7 +7,7 @@ garantiert Funktion, Tastatur, Fokus und Ansage, nicht das Aussehen; wer ins Bil
 
 | Schlüssel | Typ | Bedeutung |
 |---|---|---|
-| `elements[]` | Liste | die Werte, je ein Control |
+| `elements[]` | Liste | die Werte, je ein Control; dessen Id ist der Schlüssel, unter dem eine Aktion den Wert nennt |
 | `layout` | `inline` \| `block` | in einer Zeile (Standard) oder untereinander (`tl-value-list--block`, etwa Texte mehrerer Zeilen) |
 | `editable` | boolean | bearbeitend: Zeilen mit Entfernen-Knopf, darunter Hinzufügen |
 | `disabled` | boolean | die Knöpfe sind deaktiviert |
@@ -21,14 +21,17 @@ garantiert Funktion, Tastatur, Fokus und Ansage, nicht das Aussehen; wer ins Bil
 |---|---|
 | `addElement` | der Hinzufügen-Knopf, außer bei `upload` |
 | Upload über den Upload-Kanal, Teil `file` (`upload.contract.md`) | bei `upload`: gewählte oder auf die Liste gelegte Dateien |
-| `removeElement` | der Entfernen-Knopf einer Zeile |
-| `moveElement` | Ziehen am Griff; Alt+Pfeil hoch, runter auf dem Griff (`useListReorder`) |
+| `removeElement` mit `key` | der Entfernen-Knopf einer Zeile |
+| `moveElement` mit `key` und `targetIndex` | Ziehen am Griff; Alt+Pfeil hoch, runter auf dem Griff (`useListReorder`) |
+
+Ein entfernter oder verschobener Wert ist sofort so zu sehen; nach der Antwort des Servers gilt dessen Liste, auch wenn er
+die Änderung ablehnt. Der Fokus geht vom Entfernen-Knopf auf den der Nachbarzeile, ohne weitere Zeile auf Hinzufügen.
 
 ## Tastatur
 
 | Taste | Wirkung |
 |---|---|
-| Alt+Pfeil hoch, runter auf dem Griff | verschiebt den Wert eine Stelle; der Fokus folgt ihm auf den Griff seiner neuen Zeile, die Ansage nennt die Position (`js.reorder.*`) |
+| Alt+Pfeil hoch, runter auf dem Griff | verschiebt den Wert eine Stelle; der Fokus bleibt auf seinem Griff, die Ansage nennt die Position (`js.reorder.*`) |
 
 ## Semantik
 
@@ -72,6 +75,7 @@ Variante `--block` steht in der Zelle in einer Zeile, mit Trenner (`table.contra
 |---|---|
 | Schrift | `--tl-text-primary`, auch der Trenner (wie im Select) |
 | Zeilen und Knöpfe | Abstand `--tl-space-2xs` |
+| Trefffläche der Knöpfe auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons); in einer Zeile (`--tl-size-control` hoch) oben und unten bis zum halben Abstand `--tl-space-2xs` zur Nachbarzeile, am Hinzufügen nach oben nur dieser halbe Abstand; zwischen Nachbarn in der Zeile wächst sie nicht |
 
 ## Konformität
 

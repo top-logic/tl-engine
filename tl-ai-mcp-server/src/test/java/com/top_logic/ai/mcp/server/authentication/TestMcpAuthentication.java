@@ -17,6 +17,7 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import jakarta.servlet.http.HttpServletResponse;
 
 import com.top_logic.ai.mcp.server.authentication.HttpDoubles.Recorded;
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.openapi.common.authentication.apikey.APIKeyPosition;
@@ -26,6 +27,7 @@ import com.top_logic.service.openapi.server.authentication.apikey.APIKeyAuthenti
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
 import com.top_logic.service.openapi.server.authentication.http.basic.BasicAuthentication;
 import com.top_logic.ai.core.access.EndpointAuthentication;
+import com.top_logic.ai.core.access.I18NConstants;
 
 /**
  * Tests what {@link EndpointAuthentication} builds from a configuration, and what it refuses.
@@ -97,23 +99,22 @@ public class TestMcpAuthentication extends TestCase {
 	}
 
 	/**
-	 * A configured HTTP basic scheme challenges a request that carries no credential.
-	 *
-	 * <p>
-	 * {@code 401} plus {@code WWW-Authenticate: Basic}, both produced by the framework's own
-	 * {@code ResponseEnhancer} - which is the reason this reuses the framework instead of writing a
-	 * credential mechanism: the correct challenge per scheme comes for free.
-	 * </p>
+	 * HTTP basic is refused for the agent endpoints, also next to other schemes: the service does
+	 * not start, and the message names the endpoint, the entry and the alternatives.
 	 */
-	public void testMissingCredentialIsChallenged() throws IOException {
-		Authenticator authenticator = EndpointAuthentication.build("/mcp/*", Map.of("basic", basicAuthentication()), List.of());
+	public void testBasicAuthenticationIsRefused() {
+		assertBasicRefused(Map.of("basic", basicAuthentication()));
+		assertBasicRefused(Map.of("keys", apiKeyAuthentication(), "basic", basicAuthentication()));
+	}
 
-		Recorded recorded = refusalOf(authenticator);
-
-		assertEquals(HttpServletResponse.SC_UNAUTHORIZED, recorded.status);
-		String challenge = recorded.responseHeader("WWW-Authenticate");
-		assertNotNull("A 401 must tell the client how to authenticate.", challenge);
-		assertTrue("The challenge must name the scheme: " + challenge, challenge.startsWith("Basic"));
+	private static void assertBasicRefused(Map<String, ServerAuthentication.Config<?>> authentications) {
+		try {
+			EndpointAuthentication.build("/mcp/*", authentications, List.of());
+			fail("HTTP basic must not be accepted for an agent endpoint.");
+		} catch (ConfigurationError ex) {
+			assertEquals(I18NConstants.ERROR_BASIC_AUTHENTICATION_REFUSED__ENDPOINT_NAME.fill("/mcp/*", "basic"),
+				ex.getErrorKey());
+		}
 	}
 
 	/**
@@ -154,7 +155,8 @@ public class TestMcpAuthentication extends TestCase {
 	 */
 	public void testSchemesAreAlternatives() throws IOException {
 		Authenticator authenticator = EndpointAuthentication.build("/mcp/*", 
-			Map.of("basic", basicAuthentication(), "keys", apiKeyAuthentication()), List.of());
+			Map.of("keys", apiKeyAuthentication(), "other-keys", apiKeyAuthentication("other-keys", "X-Other-Key")),
+			List.of());
 
 		Recorded recorded = refusalOf(authenticator);
 
@@ -173,11 +175,16 @@ public class TestMcpAuthentication extends TestCase {
 
 	/** An API key scheme reading the key from a header. */
 	private static ServerAuthentication.Config<?> apiKeyAuthentication() {
+		return apiKeyAuthentication("keys", "X-Api-Key");
+	}
+
+	/** An API key scheme of the given domain reading the key from the given header. */
+	private static ServerAuthentication.Config<?> apiKeyAuthentication(String domain, String header) {
 		APIKeyAuthentication.Config<?> config =
 			TypedConfiguration.newConfigItem(APIKeyAuthentication.Config.class);
-		config.setDomain("keys");
+		config.setDomain(domain);
 		config.setPosition(APIKeyPosition.HEADER);
-		config.setParameterName("X-Api-Key");
+		config.setParameterName(header);
 		return config;
 	}
 

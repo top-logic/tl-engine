@@ -14,16 +14,21 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.TLID;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.util.TLContext;
 import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.agent.environment.RunFactsBinding;
+import com.top_logic.ai.core.agent.environment.SubjectTypes;
 import com.top_logic.ai.core.agent.environment.TurnContext;
 import com.top_logic.ai.core.agent.environment.UserMemorySettings;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
@@ -31,6 +36,7 @@ import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.agent.skills.Skill;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
+import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
@@ -43,6 +49,8 @@ import com.top_logic.ai.core.provider.ApiFamilies;
 import com.top_logic.ai.core.provider.EffortLevels;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
+import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -69,7 +77,7 @@ import com.top_logic.ai.core.tools.script.QueryLanguage;
  * <p>
  * This is the primary entry point for constructing agents from model-based definitions
  * ({@code tl.ai.core:Agent} instances). It delegates provider creation to
- * {@link LLMProviderService#routeProvider(String, String)} and tool resolution to the service-level
+ * {@link LLMProviderService#routeProvider(ModelRef)} and tool resolution to the service-level
  * {@link ToolRegistryService}.
  * </p>
  *
@@ -182,9 +190,10 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	/**
 	 * Runs the named agent with an optional session-scoped tool registry.
 	 *
-	 * <p>When {@code sessionRegistry} is non-null and the agent has skills,
-	 * the existing registry is reused — tools loaded by previous runs in the same session
-	 * remain available without re-loading skills.</p>
+	 * <p>When {@code sessionRegistry} is non-null, the tools of the agent grow while it runs, and the
+	 * registry was built for a run of the same account, the existing registry is reused: tools loaded
+	 * by previous runs in the same session remain available without re-loading skills. A run of
+	 * another account builds its own registry.</p>
 	 *
 	 * @return a {@link RunResult} carrying the response text and the tool registry used
 	 */
@@ -210,7 +219,11 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		// chat, AgentRunner, the scheduler and TL-Script all arrive here, so a ceiling put here is a
 		// ceiling on every run rather than on one surface. Released when the loop returns. aiChat builds
 		// its own loop without an agent and does not arrive here, so it admits itself.
-		try (RunLimits.Admission admission = RunLimits.admit(context)) {
+		// The run's security context is bound for the same reason, while the run is built and while it
+		// runs: a script that the run executes outside a tool call - a fact of the agent, the commit
+		// message of a script tool - starts a nested run with every limit of this run.
+		try (RunSecurityBinding.Binding security = RunSecurityBinding.bind(context.security());
+				RunLimits.Admission admission = RunLimits.admit(context)) {
 			return runAdmitted(name, conversation, conversationMemory,
 				context.withBudgetAllowance(admission.allowance()), listener, sessionRegistry, overrides);
 		}
@@ -249,13 +262,13 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// Before anything of the request is applied: what a client asked for is not yet what this run
 		// is. The agent's own assignment and its own servers are not a choice and are not checked.
-		authorizeRun(context.security(), agentDef, assignment.model(), overrides);
+		authorizeRun(context.security(), agentDef, assignment.model().model(), overrides);
 
 		if (overrides != null && overrides.mcpServers() != null) {
 			agentDef = agentDef.withMcpServers(overrides.mcpServers());
 		}
 		if (overrides != null && overrides.hasModel()) {
-			assignment = assignment.withModel(overrides.model());
+			assignment = assignment.withModel(chosenModel(assignment.model(), overrides.model()));
 		}
 		if (overrides != null && overrides.hasEffort()) {
 			// The effort travels with the model: it is a property of the model the turn runs on, and a
@@ -265,18 +278,23 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		AgentCapabilities capabilities = AgentCapabilities.forRun(context.security());
 
-		AgentParams coreConfig = buildConfig(agentDef, assignment, capabilities, subjectOf(context.security()));
-		LLMProvider provider = buildProvider(coreConfig.model(), assignment.provider());
+		AgentParams coreConfig = buildConfig(agentDef, assignment, capabilities, context.security().principal());
+		LLMProvider provider = buildProvider(assignment.model());
 
 		// Tell the run's tools which agent they are serving, as plain data. The name is resolved
 		// here and nowhere else, and publishing it here (rather than from the execution recorder)
 		// means an unrecorded run answers the question too - see ExecutionHandle#setAgentName.
 		context.executionHandle().setAgentName(agentDef.name());
 
-		boolean hasDynamicLoading = !agentDef.skills().isEmpty();
-		ToolRegistry registry = sessionRegistry != null && hasDynamicLoading
-			? sessionRegistry
-			: buildToolCatalog(agentDef, capabilities);
+		boolean hasDynamicLoading = growsWhileRunning(agentDef);
+		ToolRegistry registry;
+		if (hasDynamicLoading && sessionRegistry instanceof DynamicToolCatalog catalog
+			&& catalog.serves(accountOfRun())) {
+			registry = catalog;
+			addMissingMcpTools(agentDef, catalog);
+		} else {
+			registry = buildToolCatalog(agentDef, capabilities);
+		}
 
 		validateToolCapability(name, coreConfig.model(), registry);
 
@@ -500,7 +518,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	/** The model the given agent is assigned, or <code>null</code> while that cannot be resolved. */
 	static String assignedModelOf(String agentName) {
 		try {
-			return AgentRuntimeService.getInstance().resolveModelAssignment(agentName).model();
+			return AgentRuntimeService.getInstance().resolveModelAssignment(agentName).model().model();
 		} catch (RuntimeException ex) {
 			Logger.debug("No model assignment to check '" + agentName + "' against.", AgentFactory.class);
 			return null;
@@ -607,9 +625,9 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 */
 	private static AgentModelAssignment applyEffort(AgentModelAssignment assignment, String effort) {
-		String model = assignment.model();
+		String model = assignment.model().model();
 		LLMProviderService llm = LLMProviderService.getInstance();
-		String family = llm.getApiFamily(model, assignment.provider());
+		String family = llm.getApiFamily(assignment.model());
 		ModelInfo info = llm.getModel(model);
 		String level = effort.trim().toLowerCase(Locale.ROOT);
 
@@ -719,11 +737,11 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			AgentRuntimeService.getInstance().resolveModelAssignment(agentDef.name());
 		// And what that agent itself uses, for the same reason: a child of an agent whose own model a
 		// role denies must not start either, and the catalog filter in front of this is a filter.
-		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model(), agentDef.mcpServers()));
+		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model().model(), agentDef.mcpServers()));
 
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
-		AgentParams config = buildConfig(agentDef, assignment, capabilities, subjectOf(security));
-		LLMProvider provider = buildProvider(config.model(), assignment.provider());
+		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
+		LLMProvider provider = buildProvider(assignment.model());
 		ToolRegistry registry = buildToolCatalog(agentDef, capabilities);
 
 		int maxToolResultChars = resolveMaxToolResultChars(assignment);
@@ -744,7 +762,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * tools are omitted (delegation depth stays bounded — a subagent is depth-1). Everything else
 	 * is at full parity with the parent agent, so a subagent has the very same capabilities the
 	 * user would get by talking to that agent directly — including skill-provided tools such as
-	 * web access ({@code TL_webAccess}).
+	 * web access ({@code tl-web-access}).
 	 * </p>
 	 */
 	@Override
@@ -759,14 +777,14 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		AgentModelAssignment assignment =
 			AgentRuntimeService.getInstance().resolveModelAssignment(agentDef.name());
-		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model(), agentDef.mcpServers()));
+		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model().model(), agentDef.mcpServers()));
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
-		AgentParams config = buildConfig(agentDef, assignment, capabilities, subjectOf(security));
-		LLMProvider provider = buildProvider(config.model(), assignment.provider());
+		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
+		LLMProvider provider = buildProvider(assignment.model());
 		// Full parity with the parent agent's toolset, minus the ability to spawn subagents.
-		ToolRegistry registry = agentDef.skills().isEmpty()
-			? buildStaticToolCatalog(agentDef, false, capabilities)
-			: buildDynamicToolCatalog(agentDef, false, capabilities);
+		ToolRegistry registry = growsWhileRunning(agentDef)
+			? buildDynamicToolCatalog(agentDef, false, capabilities)
+			: buildStaticToolCatalog(agentDef, false, capabilities);
 		int maxToolResultChars = resolveMaxToolResultChars(assignment);
 		return new AgentLoop(config, provider, registry, maxToolResultChars);
 	}
@@ -800,14 +818,18 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * which is the one point every run passes through, including the runs that never come through here.
 	 * </p>
 	 *
-	 * @param subject
-	 *        The subject of the run as {@link com.top_logic.ai.core.security.RunSecurity} checked it, or
-	 *        <code>null</code> for none.
+	 * @param run
+	 *        The principal of the run's security context, or <code>null</code> for a context that
+	 *        describes no run. It is read from the context, because
+	 *        {@link com.top_logic.ai.core.security.RunSecurity} removes a subject the run may not read
+	 *        there. A delegate or a subagent carries the context of its parent, so it gets the same
+	 *        subject.
 	 */
 	AgentParams buildConfig(AgentDefinition agent, AgentModelAssignment assignment,
-			AgentCapabilities capabilities, TLObject subject) {
+			AgentCapabilities capabilities, RunPrincipal run) {
+		TLObject subject = run == null ? null : run.subject();
 		LLMProviderService llmRegistry = LLMProviderService.getInstance();
-		String model = assignment.model();
+		String model = assignment.model().model();
 
 		ModelInfo modelInfo = llmRegistry.getModel(model);
 		if (modelInfo == null) {
@@ -820,16 +842,21 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		String systemPrompt = agent.systemPrompt();
 		systemPrompt = injectSkills(agent, systemPrompt, capabilities);
 		systemPrompt = injectDelegateDescriptions(agent, systemPrompt, capabilities);
-		systemPrompt = appendContributions(agent, assignment, systemPrompt,
+		systemPrompt = appendContributions(agent, assignment, run, systemPrompt,
 			AgentApplicationService.promptContributors());
 
 		// The environment block is composed last, so that a placeholder written into a skill or a
 		// delegate description is filled too, and so that the block is the last thing the model reads
 		// when the prompt does not say where it goes.
-		List<EnvironmentFact> facts = runFacts(agent, subject);
+		SubjectTypes.Knowledge knowledge = subjectKnowledge(agent, subject);
+		List<EnvironmentFact> facts = runFacts(agent, subject, knowledge.facts());
 		RunEnvironment environment =
 			RunEnvironment.compose(agent.displayName(), agent.name(), model, facts);
-		systemPrompt = environment.apply(systemPrompt);
+		systemPrompt = environment.apply(systemPrompt, knowledge.instructions());
+		// The run record shows all that the system prompt says about the situation of the run: the
+		// instructions by subject type and the environment block.
+		String situation = knowledge.instructions().isEmpty() ? environment.block()
+			: knowledge.instructions() + "\n\n" + environment.block();
 
 		// The same facts, split by the one question the host answered on each: what holds for the
 		// conversation went into the prompt above, what changes with the next click goes into the
@@ -866,7 +893,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		return new AgentParams(model, systemPrompt, maxTurns,
 			maxOutputTokens, modelOptions, contextWindowTokens,
-			maxRetries, timeoutSeconds, toolChoice, msg -> true, environment.block(), turnContext);
+			maxRetries, timeoutSeconds, toolChoice, msg -> true, situation, turnContext);
 	}
 
 	/**
@@ -886,12 +913,12 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 */
 	static String appendContributions(AgentDefinition agent, AgentModelAssignment assignment,
-			String systemPrompt, List<SystemPromptContributor> contributors) {
+			RunPrincipal run, String systemPrompt, List<SystemPromptContributor> contributors) {
 		String result = systemPrompt == null ? "" : systemPrompt;
 		for (SystemPromptContributor contributor : contributors) {
 			String text;
 			try {
-				text = contributor.contribute(agent, assignment);
+				text = contributor.contribute(agent, assignment, run);
 			} catch (RuntimeException ex) {
 				Logger.error("System prompt contributor " + contributor.getClass().getName()
 					+ " failed for agent '" + agent.name() + "': " + ex.getMessage(), ex,
@@ -908,38 +935,52 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * The subject of the run that the given context authorizes, or <code>null</code> for none.
+	 * What the application states about the subject of the run, for the type of the subject: facts
+	 * and instructions.
 	 *
 	 * <p>
-	 * Read from the principal of the context, because {@link com.top_logic.ai.core.security.RunSecurity}
-	 * removes a subject the run may not read there. A delegate or a subagent carries the context of
-	 * its parent, so it gets the same subject.
+	 * Evaluated here, where the configuration of the run is built, and nowhere else: here the
+	 * functions run as the account of the run, as the facts of an agent do, and a delegate or a
+	 * subagent evaluates them again for its own agent.
 	 * </p>
+	 *
+	 * @param subject
+	 *        The checked subject of the run, or <code>null</code> for none.
 	 */
-	private static TLObject subjectOf(SecurityContext security) {
-		RunPrincipal principal = security.principal();
-		return principal == null ? null : principal.subject();
+	static SubjectTypes.Knowledge subjectKnowledge(AgentDefinition agent, TLObject subject) {
+		if (subject == null) {
+			return SubjectTypes.Knowledge.NONE;
+		}
+		// What these functions read is no read of a tool either: see runFacts.
+		try (ReadingListBinding.Binding none = ReadingListBinding.bind(null)) {
+			return AgentApplicationService.subjectTypes().knowledgeFor(agent.name(), subject);
+		}
 	}
 
 	/**
-	 * Everything the host stated about this run: the subject of the run, what the agent definition
-	 * itself says, plus what the entry point bound for the run - the chat's {@code <context>},
-	 * evaluated where the page was.
+	 * Everything the host stated about this run: the subject of the run, what the application states
+	 * about it, what the agent definition itself says, plus what the entry point bound for the run -
+	 * the chat's {@code <context>}, evaluated where the page was.
 	 *
 	 * <p>
 	 * The subject comes first, as the fact {@value #SUBJECT_FACT} with the identity of the object as
 	 * JSON: it names the object that words such as "here" or "this" in the user's message point to,
 	 * and every agent gets it without a change to its definition. It is stable, because a run keeps
-	 * its subject for the whole conversation. The agent's own facts come next because they hold for
-	 * every run of that agent, whereas the page's facts hold for this conversation only. A fact that
-	 * cannot be evaluated is dropped with a log line; see {@link AgentFact#evaluate()}.
+	 * its subject for the whole conversation. The facts about the subject follow it, so that they are
+	 * read with it. The agent's own facts come next because they hold for every run of that agent,
+	 * whereas the page's facts hold for this conversation only. A fact that cannot be evaluated or has
+	 * no value gives no line; see {@link AgentFact#evaluate(Object...)}.
 	 * </p>
 	 *
 	 * @param subject
 	 *        The checked subject of the run, or <code>null</code> for none. The identity of the
 	 *        object is only written for an object the run may read.
+	 * @param subjectFacts
+	 *        The facts that the application states about the subject, see
+	 *        {@link #subjectKnowledge(AgentDefinition, TLObject)}.
 	 */
-	static List<EnvironmentFact> runFacts(AgentDefinition agent, TLObject subject) {
+	static List<EnvironmentFact> runFacts(AgentDefinition agent, TLObject subject,
+			List<EnvironmentFact> subjectFacts) {
 		List<EnvironmentFact> facts = new ArrayList<>();
 		if (subject != null) {
 			// Naming the subject is not a read of a tool: the configuration of a delegate is built
@@ -948,6 +989,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 				facts.add(new EnvironmentFact(SUBJECT_FACT, ReadFilter.identityJson(subject), true));
 			}
 		}
+		facts.addAll(subjectFacts);
 		for (AgentFact declared : agent.facts()) {
 			EnvironmentFact fact = declared.evaluate();
 			if (fact != null) {
@@ -984,7 +1026,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 	/**
 	 * Builds vendor-specific model options from the model assignment, gated on the model's
-	 * {@link LLMProviderService#getApiFamily(String, String) API family} and capabilities.
+	 * {@link LLMProviderService#getApiFamily(ModelRef) API family} and capabilities.
 	 *
 	 * @param assignment
 	 *        The model and the options assigned to the agent.
@@ -992,7 +1034,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 *        The catalog entry of the model.
 	 */
 	static Map<String, Object> buildModelOptions(AgentModelAssignment assignment, ModelInfo modelInfo) {
-		String family = LLMProviderService.getInstance().getApiFamily(assignment.model(), assignment.provider());
+		String family = LLMProviderService.getInstance().getApiFamily(assignment.model());
 		Map<String, Object> options = new HashMap<>();
 
 		if (modelInfo.capabilities().temperature()) {
@@ -1012,12 +1054,12 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			if (modelInfo.capabilities().reasoning()) {
 				String thinkingEffort = assignment.thinkingEffort();
 				if (thinkingEffort != null) {
-					options.put("thinking_effort", thinkingEffort.toLowerCase());
+					options.put(ProviderRequest.THINKING_EFFORT, thinkingEffort.toLowerCase());
 				}
 			}
 			Integer topK = assignment.topK();
 			if (topK != null) {
-				options.put("top_k", topK);
+				options.put(ProviderRequest.TOP_K, topK);
 			}
 		}
 
@@ -1056,34 +1098,56 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	}
 
 	/**
-	 * Creates an {@link LLMProvider} for the given model, served by the named provider.
+	 * Creates an {@link LLMProvider} for the given model reference.
 	 *
 	 * <p>
-	 * Delegates to {@link LLMProviderService#routeProvider(String, String)}: whether the provider
+	 * Delegates to {@link LLMProviderService#routeProvider(ModelRef)}: whether the provider
 	 * has its credentials is decided by the {@link AgentLoop} before each request, so that a run
 	 * passes an inactive provider over for another model of its failover chain, and a loop that
 	 * serves several runs uses the provider as soon as its secret is provided.
 	 * </p>
-	 *
-	 * @param providerName
-	 *        The provider the agent's assignment names, or {@code null} to let the model's only
-	 *        provider serve it.
 	 */
-	LLMProvider buildProvider(String modelName, String providerName) {
+	LLMProvider buildProvider(ModelRef model) {
 		LLMProviderService registry = LLMProviderService.getInstance();
 		if (registry == null) {
 			throw new IllegalStateException("LLMProviderService is not available.");
 		}
-		return registry.routeProvider(modelName, providerName);
+		return registry.routeProvider(model);
+	}
+
+	/**
+	 * The model a run uses whose client chose the given model instead of the agent's own.
+	 *
+	 * <p>
+	 * The client names a model, not a provider. The provider of the agent's own model serves it if
+	 * it exposes that model; otherwise the choice is a {@link ModelRef#parse(String) reference} of its
+	 * own, resolved like any other.
+	 * </p>
+	 *
+	 * @param assigned
+	 *        The agent's own model.
+	 * @param chosen
+	 *        The model the client chose.
+	 */
+	static ModelRef chosenModel(ModelRef assigned, String chosen) {
+		LLMProviderService registry = LLMProviderService.getInstance();
+		if (registry != null && assigned.provider() != null
+			&& registry.getProvidersOf(chosen).contains(assigned.provider())) {
+			return new ModelRef(assigned.provider(), chosen);
+		}
+		ModelRef ref = ModelRef.parse(chosen);
+		ModelRef target = registry == null ? null : registry.tryResolve(ref);
+		return target == null ? ref : target;
 	}
 
 	/**
 	 * Builds a {@link ToolRegistry} containing the tools assigned to the agent.
 	 *
 	 * <p>
-	 * When the agent has skills, returns a {@link DynamicToolCatalog} with only bootstrap
-	 * tools; skill tools are loaded on demand via {@code loadSkill}. Otherwise returns a
-	 * frozen {@link ToolCatalog} with all tools pre-registered.
+	 * When the agent has skills or uses an MCP server in the context of the person, returns a
+	 * {@link DynamicToolCatalog} with only bootstrap tools; skill tools are loaded on demand via
+	 * {@code loadSkill}, and the tools of such a server are added once the person signed in there.
+	 * Otherwise returns a frozen {@link ToolCatalog} with all tools pre-registered.
 	 * </p>
 	 *
 	 * <p>
@@ -1094,10 +1158,64 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 */
 	public ToolRegistry buildToolCatalog(AgentDefinition agent, AgentCapabilities capabilities) {
-		if (!agent.skills().isEmpty()) {
+		if (growsWhileRunning(agent)) {
 			return buildDynamicToolCatalog(agent, true, capabilities);
 		}
 		return buildStaticToolCatalog(agent, true, capabilities);
+	}
+
+	/**
+	 * Whether the tools of the agent may grow while it runs: it loads skills, or it uses an MCP
+	 * server in the context of the person, whose tools a person may get only after signing in.
+	 */
+	private static boolean growsWhileRunning(AgentDefinition agent) {
+		if (!agent.skills().isEmpty()) {
+			return true;
+		}
+		if (agent.mcpServers().isEmpty() || !McpServerRegistry.Module.INSTANCE.isActive()) {
+			return false;
+		}
+		McpServerRegistry mcpRegistry = McpServerRegistry.getInstance();
+		return agent.mcpServers().stream().anyMatch(mcpRegistry::isUserContext);
+	}
+
+	/**
+	 * The account of the run on this thread, <code>null</code> for a run of no account.
+	 */
+	private static TLID accountOfRun() {
+		Person person = TLContext.currentUser();
+		return person == null ? null : person.tIdLocal();
+	}
+
+	/**
+	 * Appends to the catalog of an earlier turn what it lacks of the MCP servers of this turn.
+	 *
+	 * <p>
+	 * When the catalog was built, a server may not have been chosen yet in the chat, the person may
+	 * have had no sign-in at a server in the context of the person, or the server gave no answer.
+	 * The next turn gets the tools of such a server, and the {@link McpSignInTool placeholder} of a
+	 * server that waits for the sign-in of the person.
+	 * </p>
+	 */
+	private static void addMissingMcpTools(AgentDefinition agent, DynamicToolCatalog catalog) {
+		if (agent.mcpServers().isEmpty() || !McpServerRegistry.Module.INSTANCE.isActive()) {
+			return;
+		}
+		McpServerRegistry mcpRegistry = McpServerRegistry.getInstance();
+		for (String serverName : agent.mcpServers()) {
+			List<Tool> tools = mcpRegistry.getTools(TLContext.currentUser(), serverName);
+			if (tools != null && !tools.isEmpty()) {
+				catalog.addMissingServerTools(serverName, tools);
+			} else if (mcpRegistry.needsPlaceholder(serverName, tools)) {
+				Tool placeholder = new McpSignInTool(serverName, mcpRegistry,
+					serverTools -> catalog.addServerOverlay(serverName, frozenCatalog(serverTools)));
+				if (catalog.getTool(placeholder.name()) == null) {
+					ToolCatalog signIn = new ToolCatalog();
+					signIn.register(placeholder);
+					catalog.addOverlay(signIn.freeze());
+				}
+			}
+		}
 	}
 
 	private ToolCatalog buildStaticToolCatalog(AgentDefinition agent, boolean includeDelegation,
@@ -1134,7 +1252,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 				&& McpServerRegistry.Module.INSTANCE.isActive()) {
 			McpServerRegistry mcpRegistry = McpServerRegistry.getInstance();
 			for (String serverName : mcpServerNames) {
-				List<Tool> mcpTools = mcpRegistry.getTools(serverName);
+				List<Tool> mcpTools = mcpRegistry.getTools(TLContext.currentUser(), serverName);
 				if (mcpTools == null) {
 					Logger.warn("MCP server not found or not connected: " + serverName,
 						AgentFactory.class);
@@ -1156,7 +1274,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// Last, so that it sees every tool the agent ended up with - delegation tools included.
 		// No loadSkill tool: this catalog is built exactly for an agent that declares no skills.
-		registry.register(listToolsTool(agent, registry.tools(), null, capabilities));
+		List<Tool> ownTools = List.copyOf(registry.tools());
+		registry.register(listToolsTool(agent, () -> ownTools, null, capabilities));
 
 		return registry.freeze();
 	}
@@ -1190,14 +1309,24 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// MCP tools go in the base (architectural, not skill-driven)
 		List<String> mcpServerNames = agent.mcpServers();
+		McpServerRegistry mcpRegistry = null;
+		// The servers that list no tools before the person signs in: they get a placeholder.
+		List<String> signInServers = new ArrayList<>();
 		if (!mcpServerNames.isEmpty()
 				&& McpServerRegistry.Module.INSTANCE.isActive()) {
-			McpServerRegistry mcpRegistry = McpServerRegistry.getInstance();
+			mcpRegistry = McpServerRegistry.getInstance();
 			for (String serverName : mcpServerNames) {
-				List<Tool> mcpTools = mcpRegistry.getTools(serverName);
+				List<Tool> mcpTools = mcpRegistry.getTools(TLContext.currentUser(), serverName);
+				if (mcpRegistry.needsPlaceholder(serverName, mcpTools)) {
+					// Without an answer now, the placeholder asks the server again when called. A
+					// later turn appends the tools, see addMissingMcpTools().
+					signInServers.add(serverName);
+				}
 				if (mcpTools == null) {
-					Logger.warn("MCP server not found or not connected: " + serverName,
-						AgentFactory.class);
+					if (!mcpRegistry.isUserContext(serverName)) {
+						Logger.warn("MCP server not found or not connected: " + serverName,
+							AgentFactory.class);
+					}
 					continue;
 				}
 				for (Tool mcpTool : mcpTools) {
@@ -1215,7 +1344,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			baseCatalog.register(new AskLeadTool());
 		}
 
-		DynamicToolCatalog dynamicCatalog = new DynamicToolCatalog(baseCatalog.freeze());
+		DynamicToolCatalog dynamicCatalog = new DynamicToolCatalog(baseCatalog.freeze(), accountOfRun());
 
 		// What is callable without loading anything, for the self-inspection tool below. The base plus
 		// loadSkill itself, which is a tool of this agent like any other.
@@ -1237,13 +1366,36 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			dynamicCatalog.setReachableBySkill(skillTool.declaredToolNames());
 		}
 
+		// A framework overlay, so that it is part of the stable prefix: the placeholder stays after the
+		// sign-in, and the tools of its server are appended behind everything.
+		if (!signInServers.isEmpty()) {
+			ToolCatalog signIns = new ToolCatalog();
+			for (String serverName : signInServers) {
+				Tool placeholder = new McpSignInTool(serverName, mcpRegistry,
+					tools -> dynamicCatalog.addServerOverlay(serverName, frozenCatalog(tools)));
+				signIns.register(placeholder);
+				ownTools.add(placeholder);
+			}
+			dynamicCatalog.addOverlay(signIns.freeze());
+		}
+
 		// Its own overlay rather than the base, because it has to be built after the SkillTool whose
 		// state it reports, and the base is frozen by then.
 		ToolCatalog selfInspection = new ToolCatalog();
-		selfInspection.register(listToolsTool(agent, ownTools, skillTool, capabilities));
+		List<Tool> builtTools = List.copyOf(ownTools);
+		selfInspection.register(
+			listToolsTool(agent, () -> withServerTools(builtTools, dynamicCatalog), skillTool, capabilities));
 		dynamicCatalog.addOverlay(selfInspection.freeze());
 
 		return dynamicCatalog;
+	}
+
+	private static ToolCatalog frozenCatalog(List<Tool> tools) {
+		ToolCatalog catalog = new ToolCatalog();
+		for (Tool tool : tools) {
+			catalog.register(tool);
+		}
+		return catalog.freeze();
 	}
 
 	/**
@@ -1258,14 +1410,14 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * </p>
 	 *
 	 * @param ownTools
-	 *        The tools already in the agent's catalog, which are exactly the ones callable without a
-	 *        {@code loadSkill}.
+	 *        Asked at every call of the tool for the tools in the agent's catalog, which are exactly
+	 *        the ones callable without a {@code loadSkill}.
 	 * @param skillTool
 	 *        The agent's {@code loadSkill} tool, or <code>null</code> if it has none.
 	 * @param capabilities
 	 *        The capability view of the run, whose graph knows the skills the run may read.
 	 */
-	private static Tool listToolsTool(AgentDefinition agent, List<Tool> ownTools, SkillTool skillTool,
+	private static Tool listToolsTool(AgentDefinition agent, Supplier<List<Tool>> ownTools, SkillTool skillTool,
 			AgentCapabilities capabilities) {
 		List<SkillDefinition> skills = new ArrayList<>();
 		for (String skillName : agent.skills()) {
@@ -1275,6 +1427,21 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			}
 		}
 		return new ListToolsTool(agent.name(), ownTools, skills, skillTool);
+	}
+
+	/**
+	 * The tools of a dynamic catalog callable without a {@code loadSkill}: those it was built with,
+	 * and those MCP servers appended since, e.g. after the person signed in.
+	 */
+	private static List<Tool> withServerTools(List<Tool> builtTools, DynamicToolCatalog catalog) {
+		Map<String, Tool> result = new LinkedHashMap<>();
+		for (Tool tool : builtTools) {
+			result.putIfAbsent(tool.name(), tool);
+		}
+		for (Tool tool : catalog.serverTools()) {
+			result.putIfAbsent(tool.name(), tool);
+		}
+		return List.copyOf(result.values());
 	}
 
 	private SkillTool buildDynamicSkillTool(AgentDefinition agent, DynamicToolCatalog dynamicCatalog,

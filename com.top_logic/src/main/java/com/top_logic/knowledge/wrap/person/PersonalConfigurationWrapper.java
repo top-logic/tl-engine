@@ -51,19 +51,20 @@ public class PersonalConfigurationWrapper extends AbstractBoundWrapper implement
         super(ko);
     }
 
+	/**
+	 * Reads the entry from the {@link #tGetData(String) storage} of this object.
+	 */
 	@Override
-	public boolean getBooleanValue(String aKey) {
-		return PersonalConfiguration.super.getBooleanValue(aKey);
+	public Object getValue(String aKey) {
+		return tGetData(aKey);
 	}
 
+	/**
+	 * Writes the entry to the {@link #tSetData(String, Object) storage} of this object.
+	 */
 	@Override
-	public Boolean getBoolean(String key) {
-		return PersonalConfiguration.super.getBoolean(key);
-	}
-
-	@Override
-	public void setBoolean(String key, Boolean value) {
-		PersonalConfiguration.super.setBoolean(key, value);
+	public void setValue(String aName, Object aValue) {
+		tSetData(aName, aValue);
 	}
 
     /**
@@ -107,7 +108,7 @@ public class PersonalConfigurationWrapper extends AbstractBoundWrapper implement
     	}
     	else{ // create a new Config object
     		try{
-	            KnowledgeBase   kb = aPerson.getKnowledgeBase();  
+	            KnowledgeBase   kb = aPerson.tKnowledgeBase();  
 				KnowledgeObject ko = kb.createKnowledgeObject(OBJECT_NAME);
 				kb.createAssociation(aPerson.tHandle(), ko, HAS_CONFIGURATION);
 				return (PersonalConfigurationWrapper) WrapperFactory.getWrapper(ko);

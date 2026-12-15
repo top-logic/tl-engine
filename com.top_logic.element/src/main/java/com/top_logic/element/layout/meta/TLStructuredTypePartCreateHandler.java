@@ -14,6 +14,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.copy.ConfigCopier;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourceTransaction;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.config.AttributeConfig;
@@ -23,6 +24,7 @@ import com.top_logic.element.config.ReferenceConfig.ReferenceKind;
 import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.EditModel;
 import com.top_logic.element.layout.meta.TLStructuredTypePartFormBuilder.PartModel;
+import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.element.model.ModelResolver;
 import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.component.AbstractCreateCommandHandler;
@@ -130,6 +132,12 @@ public class TLStructuredTypePartCreateHandler extends AbstractCreateCommandHand
 		resolver.complete();
 
 		TLStructuredTypePart newPart = owner.getPart(partModel.getName());
+		// The form checks the name of a new property only. An override that overrides only abstract
+		// parts also stores its values in the column of its name.
+		ResKey systemColumnError = PrimitiveStorage.systemColumnError(newPart);
+		if (systemColumnError != null) {
+			throw new TopLogicException(systemColumnError);
+		}
 		try (ResourceTransaction tx = ResourcesModule.getInstance().startResourceTransaction()) {
 			TLMetaModelUtil.saveI18NForPart(newPart, partModel, tx);
 

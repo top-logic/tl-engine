@@ -29,9 +29,24 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance class="com.top_logic.base.services.InitialRolesManager">
 				<roles>
-					<role name="SecurityStructure.Admin"/>
-					<role name="tl.doc.DocumentationReader"/>
-					<role name="tl.doc.DocumentationWriter"/>
+					<role name="SecurityStructure.Admin">
+						<description>
+							<en>Administrator of the application: opens the administration. The members of the group "Admin" hold this role on the security root.</en>
+							<de>Administrator der Anwendung: öffnet die Administration. Die Mitglieder der Gruppe "Admin" haben diese Rolle auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
+					<role name="tl.doc.DocumentationReader">
+						<description>
+							<en>Reads and exports the documentation. The members of the group "DocumentationReader" hold this role on the root of the documentation.</en>
+							<de>Liest und exportiert die Dokumentation. Die Mitglieder der Gruppe "DocumentationReader" haben diese Rolle auf der Wurzel der Dokumentation.</de>
+						</description>
+					</role>
+					<role name="tl.doc.DocumentationWriter">
+						<description>
+							<en>Reads, edits, creates, deletes and exports the pages of the documentation. The members of the group "DocumentationWriter" hold this role on the root of the documentation.</en>
+							<de>Liest, bearbeitet, erstellt, löscht und exportiert die Seiten der Dokumentation. Die Mitglieder der Gruppe "DocumentationWriter" haben diese Rolle auf der Wurzel der Dokumentation.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

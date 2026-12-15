@@ -54,7 +54,7 @@ How the AI modules' own tests are organized and run is in [testing the AI module
     default-model="scripted-model"
   >
     <agent-overrides>
-      <agent name="MyApp_Assistant" model="scripted-model" provider="scripted"/>
+      <agent name="MyApp_Assistant" model="scripted/scripted-model"/>
     </agent-overrides>
   </instance>
 </config>

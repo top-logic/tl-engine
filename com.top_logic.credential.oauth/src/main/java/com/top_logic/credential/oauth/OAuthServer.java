@@ -7,6 +7,7 @@ package com.top_logic.credential.oauth;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.MalformedURLException;
 import java.net.URISyntaxException;
 import java.net.URL;
 
@@ -34,9 +35,18 @@ import com.top_logic.basic.util.ResKey;
  * Connection to an OAuth 2.0 authorization server.
  *
  * <p>
- * Locates the endpoints of the server, either from the configured token URL or from the discovery
- * document of the issuer (OIDC Discovery, RFC 8414), and sends the requests of the Nimbus OAuth 2.0
- * SDK to them with the configured timeouts.
+ * Locates the endpoints of the server, either from the configured token URL or from the metadata of
+ * the issuer, and sends the requests of the Nimbus OAuth 2.0 SDK to them with the configured
+ * timeouts.
+ * </p>
+ *
+ * <p>
+ * The metadata (the discovery document) is first asked for at the address of RFC 8414, which puts
+ * <code>/.well-known/oauth-authorization-server</code> between the host and the path of the issuer.
+ * Many servers that implement OIDC publish it only at the address of OIDC
+ * Discovery, <code>&lt;issuer&gt;/.well-known/openid-configuration</code>, which is asked when the
+ * first address gives no JSON object. Either way, the document must name the configured issuer, so
+ * that a document of another server is not taken.
  * </p>
  *
  * <p>
@@ -63,6 +73,17 @@ public class OAuthServer {
 	 * §4).
 	 */
 	public static final String DEVICE_AUTHORIZATION_ENDPOINT = "device_authorization_endpoint";
+
+	/**
+	 * Field of the discovery document with the URL of the authorization endpoint (RFC 8414 §2).
+	 */
+	public static final String AUTHORIZATION_ENDPOINT = "authorization_endpoint";
+
+	/**
+	 * Path of the authorization server metadata below the host, in front of the path of the
+	 * issuer (RFC 8414 §3.1).
+	 */
+	private static final String OAUTH_METADATA_PATH = "/.well-known/oauth-authorization-server";
 
 	/**
 	 * Field of a token response with the type of the token.
@@ -151,6 +172,63 @@ public class OAuthServer {
 		return announced(getMetadata().getDeviceAuthorizationEndpointURI(), DEVICE_AUTHORIZATION_ENDPOINT);
 	}
 
+	/**
+	 * The URL of the authorization endpoint announced in the discovery document, at which a person
+	 * signs in with the authorization code grant.
+	 *
+	 * <p>
+	 * The browser of the person opens this address, so it must be one of a web page: an address of
+	 * another scheme, e.g. a script, is refused.
+	 * </p>
+	 *
+	 * @throws I18NRuntimeException
+	 *         If the discovery document cannot be fetched, does not announce the endpoint, or
+	 *         announces an address other than an HTTP or HTTPS one.
+	 *
+	 * @see AuthorizationCodeLogin
+	 */
+	public URI getAuthorizationEndpoint() {
+		URI endpoint = announced(getMetadata().getAuthorizationEndpointURI(), AUTHORIZATION_ENDPOINT);
+		String scheme = endpoint.getScheme();
+		if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+			throw new I18NRuntimeException(I18NConstants.ERROR_INVALID_URL__URL.fill(endpoint.toString()));
+		}
+		return endpoint;
+	}
+
+	/**
+	 * Checks the issuer that came back with an authorization response (parameter <code>iss</code>,
+	 * RFC 9207).
+	 *
+	 * <p>
+	 * The parameter tells which server the response came from. A client that uses several
+	 * authorization servers with the same redirect URI is thus not tricked into sending the code of
+	 * one server to another one (mix-up attack). The parameter must name the issuer of the discovery
+	 * document exactly. It may be missing only when the discovery document does not announce it.
+	 * </p>
+	 *
+	 * @param issuer
+	 *        The value of the parameter <code>iss</code>, <code>null</code> if the response has
+	 *        none.
+	 * @throws I18NRuntimeException
+	 *         If the parameter names another issuer, or is missing although the server announces
+	 *         it, or if the discovery document cannot be fetched.
+	 */
+	public void checkResponseIssuer(String issuer) {
+		AuthorizationServerMetadata metadata = getMetadata();
+		String expected = metadata.getIssuer().getValue();
+		if (issuer == null) {
+			if (metadata.supportsAuthorizationResponseIssuerParam()) {
+				throw new I18NRuntimeException(I18NConstants.ERROR_RESPONSE_ISSUER_MISSING__ISSUER.fill(expected));
+			}
+			return;
+		}
+		if (!issuer.equals(expected)) {
+			throw new I18NRuntimeException(
+				I18NConstants.ERROR_RESPONSE_ISSUER_MISMATCH__EXPECTED_ACTUAL.fill(expected, issuer));
+		}
+	}
+
 	private URI announced(URI endpoint, String field) {
 		if (endpoint == null) {
 			throw new I18NRuntimeException(I18NConstants.ERROR_ENDPOINT_NOT_ANNOUNCED__ISSUER_FIELD.fill(_issuer, field));
@@ -183,29 +261,85 @@ public class OAuthServer {
 		if (_issuer == null) {
 			throw new I18NRuntimeException(I18NConstants.ERROR_NO_ISSUER);
 		}
-		URL url;
-		try {
-			url = OIDCProviderMetadata.resolveURL(new Issuer(stripTrailingSlash(_issuer)));
-		} catch (GeneralException | IllegalArgumentException ex) {
-			throw new I18NRuntimeException(I18NConstants.ERROR_INVALID_URL__URL.fill(_issuer), ex);
-		}
-		HTTPRequest request = new HTTPRequest(HTTPRequest.Method.GET, url);
-		HTTPResponse response = send(request);
-		if (!response.indicatesSuccess()) {
-			throw new I18NRuntimeException(
-				I18NConstants.ERROR_DISCOVERY_FAILED__URL_STATUS.fill(url.toString(), response.getStatusCode()));
+		URL url = oauthMetadataUrl(_issuer);
+		JSONObject document = fetchDocument(url);
+		if (document == null) {
+			// No metadata at the address of RFC 8414: the server may publish it only for OIDC.
+			url = openIdConfigurationUrl(_issuer);
+			HTTPResponse response = send(new HTTPRequest(HTTPRequest.Method.GET, url));
+			if (!response.indicatesSuccess()) {
+				throw new I18NRuntimeException(
+					I18NConstants.ERROR_DISCOVERY_FAILED__URL_STATUS.fill(url.toString(), response.getStatusCode()));
+			}
+			try {
+				document = response.getBodyAsJSONObject();
+			} catch (ParseException ex) {
+				throw malformed(url.toString());
+			}
 		}
 		AuthorizationServerMetadata metadata;
 		try {
-			metadata = AuthorizationServerMetadata.parse(response.getBodyAsJSONObject());
+			metadata = AuthorizationServerMetadata.parse(document);
 		} catch (ParseException ex) {
-			throw new I18NRuntimeException(I18NConstants.ERROR_MALFORMED_RESPONSE__URL.fill(url.toString()));
+			throw malformed(url.toString());
 		}
 		String issuer = metadata.getIssuer().getValue();
 		if (!stripTrailingSlash(issuer).equals(stripTrailingSlash(_issuer))) {
 			throw new I18NRuntimeException(I18NConstants.ERROR_ISSUER_MISMATCH__EXPECTED_ACTUAL.fill(_issuer, issuer));
 		}
 		return metadata;
+	}
+
+	/**
+	 * The JSON object at the given address, <code>null</code> if the server answers with an error
+	 * status or with something else than a JSON object, e.g. the HTML page of a web application.
+	 */
+	private JSONObject fetchDocument(URL url) {
+		HTTPResponse response = send(new HTTPRequest(HTTPRequest.Method.GET, url));
+		if (!response.indicatesSuccess()) {
+			return null;
+		}
+		try {
+			return response.getBodyAsJSONObject();
+		} catch (ParseException ex) {
+			return null;
+		}
+	}
+
+	/**
+	 * The address of the authorization server metadata of the given issuer (RFC 8414 §3.1).
+	 *
+	 * <p>
+	 * The well-known path goes between the host and the path of the issuer, e.g.
+	 * <code>https://login.example.com/.well-known/oauth-authorization-server/tenant</code> for the
+	 * issuer <code>https://login.example.com/tenant</code>.
+	 * </p>
+	 *
+	 * @throws I18NRuntimeException
+	 *         If the issuer is no valid URL.
+	 */
+	static URL oauthMetadataUrl(String issuer) {
+		URI uri = toURI(stripTrailingSlash(issuer));
+		String path = uri.getRawPath() == null ? "" : uri.getRawPath();
+		try {
+			return toURI(uri.getScheme() + "://" + uri.getRawAuthority() + OAUTH_METADATA_PATH + path).toURL();
+		} catch (MalformedURLException ex) {
+			throw new I18NRuntimeException(I18NConstants.ERROR_INVALID_URL__URL.fill(issuer), ex);
+		}
+	}
+
+	/**
+	 * The address of the OIDC discovery document of the given issuer.
+	 *
+	 * @throws I18NRuntimeException
+	 *         If the issuer is no valid URL.
+	 */
+	private static URL openIdConfigurationUrl(String issuer) {
+		try {
+			return OIDCProviderMetadata.resolveURL(new Issuer(stripTrailingSlash(issuer)));
+		} catch (GeneralException | IllegalArgumentException ex) {
+			throw new I18NRuntimeException(I18NConstants.ERROR_INVALID_URL__URL.fill(issuer), ex);
+		}
 	}
 
 	/**

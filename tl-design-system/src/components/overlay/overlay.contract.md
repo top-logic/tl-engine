@@ -27,6 +27,7 @@ Das Control ist `TLOverlay` (`ReactOverlayControl`, View-Element `<overlay>` mit
 | Control | Form |
 |---|---|
 | `TLHtml` | Dokument mit Druckknopf: `tl-overlay tl-overlay--fill`, das Dokument (`tl-media--document`) ist die Basis `tl-overlay__base`, der Knopf liegt in `tl-overlay__layer--top-right` in einem `tl-overlay__action` — darin ein Part `Button` `ghost`, icon-only (`tl-button--ghost tl-button--icon`). |
+| `TabStrip` | Scrollknöpfe der Reiterleiste: je ein `tl-overlay__action tl-tabs__scroll` direkt in `tl-tabs__strip` (ohne Ebene), über einem Ende der Reiterreihe; die Lage gibt `tabs.css` (`tabs.contract.md`). |
 | `TLDashboard` | Kachel: `tl-card tl-dashboard__tile tl-overlay tl-overlay--fill`, der Inhalt in `tl-overlay__base`. Im Bearbeiten zuerst eine Ebene `tl-overlay__layer--fill` mit der Abdeckung `tl-dashboard__cover` (nimmt den Zeiger), danach eine Ebene `tl-overlay__layer--top-right` mit dem Ausblenden-Knopf in `tl-overlay__action` (Part `Button` ghost, icon-only) — die spätere Ebene liegt oben (`dashboard.contract.md`). |
 
 ## Tokens
@@ -44,6 +45,7 @@ sie stünde im Dunkelmodus helle Schrift auf dem weißen Dokument (`--tl-surface
 | Schatten | `--tl-shadow-popover` |
 | Innenabstand | `--tl-space-2xs` |
 | Außenabstand | `--tl-space-xs` |
+| Trefffläche des Knopfs auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), begrenzt auf die Fläche `tl-overlay__action`: höchstens ihr Innenabstand `--tl-space-2xs` plus ihre Linie `--tl-border-width-sm` über den Knopf hinaus, nie in das, worüber sie schwebt |
 
 ## Attribute
 

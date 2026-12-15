@@ -8,6 +8,7 @@ package com.top_logic.model.search.expr;
 import java.util.Collections;
 import java.util.Set;
 
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.search.expr.query.Args;
@@ -84,7 +85,9 @@ public class Referers extends SearchExpressionWithSecurity implements WithFlatMa
 	 * </p>
 	 *
 	 * @param usesSecurity
-	 *        Whether the read access to the target must be checked.
+	 *        Whether the read access to the target must be checked. For a target being edited in a
+	 *        form, the right on the {@link TLFormObjectBase#editedObject(TLObject) edited object}
+	 *        decides.
 	 * @param targetValue
 	 *        The object whose referrers are looked up.
 	 * @param reference
@@ -99,9 +102,9 @@ public class Referers extends SearchExpressionWithSecurity implements WithFlatMa
 		if (!self.tValid()) {
 			return Collections.emptySet();
 		}
-		if (usesSecurity && !ModelAccessRights.getInstance().isReadAllowed(self)) {
+		if (usesSecurity && !ModelAccessRights.getInstance().isReadAllowed(TLFormObjectBase.editedObject(self))) {
 			// No read access to the base object - cannot look up its referrers.
-			return Collections.emptySet();
+			throw ReadDenied.INSTANCE;
 		}
 		// Only discoverable referrers are delivered (R4 of the Discover specification).
 		@SuppressWarnings("unchecked")

@@ -7,11 +7,22 @@ package com.top_logic.layout.table.provider;
 
 import com.top_logic.layout.table.CellClassProvider;
 import com.top_logic.layout.table.TableRenderer.Cell;
+import com.top_logic.layout.tree.model.TLTreeModelUtil;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.CssClassProvider;
 import com.top_logic.model.util.TLTypeContext;
 
+/**
+ * {@link CellClassProvider} computing the CSS class of a cell with the {@link CssClassProvider} of
+ * the attribute displayed in its column.
+ *
+ * <p>
+ * The object passed to the {@link CssClassProvider} is the business object of the row, see
+ * {@link TLTreeModelUtil#getInnerBusinessObject(Object)}. A cell of a row that displays no
+ * {@link TLObject} gets no CSS class.
+ * </p>
+ */
 final class CellClassAdapter implements CellClassProvider {
 	private final CssClassProvider _provider;
 
@@ -27,7 +38,11 @@ final class CellClassAdapter implements CellClassProvider {
 
 	@Override
 	public String getCellClass(Cell cell) {
-		return _provider.getCssClass((TLObject) cell.getRowObject(), _attribute, cell.getValue());
+		Object row = TLTreeModelUtil.getInnerBusinessObject(cell.getRowObject());
+		if (!(row instanceof TLObject object)) {
+			return null;
+		}
+		return _provider.getCssClass(object, _attribute, cell.getValue());
 	}
 
 	/**

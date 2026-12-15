@@ -18,7 +18,8 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.layout.provider.label.I18NClassNameProvider;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.util.Resources;
@@ -38,12 +39,13 @@ import com.top_logic.util.Resources;
  *
  * @implNote Every public static method here is a TL-Script function named by the
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
- *           {@link #reload(Collection)} is called <code>reloadableReload</code>. Reloading
- *           changes the state of the running application, which only an administrator may do from
- *           a script entered interactively.
+ *           {@link #reload(Collection)} is called <code>reloadableReload</code>. Reloading changes
+ *           the state of the running application, which requires the operation
+ *           {@link FunctionOperations#ADMINISTRATION} in a script evaluated with the access rights
+ *           of the current user.
  */
 @ScriptPrefix(ReloadableFunctions.PREFIX)
-@AdminOnly
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class ReloadableFunctions extends TLScriptFunctions {
 
 	/** Prefix all function names of this class start with. */

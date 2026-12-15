@@ -12,8 +12,11 @@ import junit.framework.TestCase;
 
 import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.AnswerMarking;
+import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.ai.tool.api.ProgressReporter;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolContent;
+import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
@@ -76,6 +79,18 @@ public class TestAnnotatedToolMarking extends TestCase {
 			// Nothing to answer.
 		}
 
+		/** Answers with the character budget it sees, and is marked. */
+		@ToolMethod(description = "Reports its budget.")
+		public String markedBudget(ToolExecutionContext context) {
+			return Integer.toString(context.maxResultChars());
+		}
+
+		/** Answers with the character budget it sees, and is not marked. */
+		@ToolMethod(description = "Reports its budget.", marking = AnswerMarking.NONE)
+		public String ownBudget(ToolExecutionContext context) {
+			return Integer.toString(context.maxResultChars());
+		}
+
 		/** Answers with something to look at as well as something to read. */
 		@ToolMethod(description = "Shows a document.")
 		public ToolResult showDocument() {
@@ -89,6 +104,60 @@ public class TestAnnotatedToolMarking extends TestCase {
 			.filter(t -> t.name().equals(name))
 			.findFirst()
 			.orElseThrow(() -> new AssertionError("No tool '" + name + "'."));
+	}
+
+	/**
+	 * A marked tool sees the budget of the text it returns: the envelope the framework puts around it
+	 * is already taken off, so that a tool fitting its answer into the budget is not cut by the loop.
+	 */
+	public void testAMarkedToolSeesTheBudgetLeftForItsOwnText() {
+		int budget = 1000;
+		int envelope = UntrustedEnvelope.MODEL_DATA.wrap("markedBudget", "").length();
+
+		String answer = tool("markedBudget").execute(Map.of(), budgeted(budget)).text();
+
+		assertEquals(UntrustedEnvelope.MODEL_DATA.wrap("markedBudget", Integer.toString(budget - envelope)), answer);
+	}
+
+	/** A tool that is not marked sees the whole budget. */
+	public void testAnUnmarkedToolSeesTheWholeBudget() {
+		assertEquals("1000", tool("ownBudget").execute(Map.of(), budgeted(1000)).text());
+	}
+
+	/** Without a budget there is nothing to take off. */
+	public void testAMarkedToolWithoutBudgetSeesNoBudget() {
+		String answer = tool("markedBudget").execute(Map.of(), budgeted(ToolExecutionContext.UNLIMITED_RESULT_CHARS))
+			.text();
+
+		assertEquals(
+			UntrustedEnvelope.MODEL_DATA.wrap("markedBudget",
+				Integer.toString(ToolExecutionContext.UNLIMITED_RESULT_CHARS)),
+			answer);
+	}
+
+	/** A context with the given result budget. */
+	private static ToolExecutionContext budgeted(int maxResultChars) {
+		return new ToolExecutionContext() {
+			@Override
+			public ProgressReporter progressReporter() {
+				return ProgressReporter.NOOP;
+			}
+
+			@Override
+			public CancellationToken cancellationToken() {
+				return CancellationToken.UNCANCELLABLE;
+			}
+
+			@Override
+			public int maxResultChars() {
+				return maxResultChars;
+			}
+
+			@Override
+			public ToolExecutionContext withMaxResultChars(int budget) {
+				return budgeted(budget);
+			}
+		};
 	}
 
 	private static String answerOf(String toolName) {

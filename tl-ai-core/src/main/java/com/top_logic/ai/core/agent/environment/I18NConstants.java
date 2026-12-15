@@ -7,6 +7,7 @@ package com.top_logic.ai.core.agent.environment;
 
 import com.top_logic.basic.i18n.I18NConstantsBase;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
 
 /**
@@ -100,6 +101,14 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @de Unbekannte Platzhalter im System-Prompt: {0}. Bekannt sind: {1}
 	 */
 	public static ResKey2 UNKNOWN_PLACEHOLDER__NAMES_KNOWN;
+
+	/**
+	 * Error message when an entry of the subject types names a type that the model does not have.
+	 *
+	 * @en The model has no class "{0}".
+	 * @de Das Modell hat keine Klasse "{0}".
+	 */
+	public static ResKey1 UNKNOWN_SUBJECT_TYPE__NAME;
 
 	static {
 		initConstants(I18NConstants.class);

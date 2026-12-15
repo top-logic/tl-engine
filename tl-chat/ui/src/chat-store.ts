@@ -35,9 +35,12 @@ import {
   regenerate as regenerateTurn,
   removeAttachment,
   respond,
+  readSignIn,
   sendMessage,
   setApprovalMode,
+  signIn,
   startPromptImprovement,
+  startSignIn,
   STATE_DRAFT_ATTACHMENTS,
   readRunState,
   readRunWaiting,
@@ -51,6 +54,8 @@ import {
   type RunWaiting,
   type SendRequest,
   type SessionDetail,
+  type SignInOutcome,
+  type SignInStart,
   type TurnAnswer,
   type TurnSettings,
 } from './api'
@@ -68,7 +73,7 @@ import { bundle, providerErrorText, toLanguage, type Language } from './i18n'
 import { effortLevelsOf, modelsFor } from './models'
 import { parseTasksJson, type AgentTask } from './progress-model'
 import { argsSummary } from './plain-text'
-import { chatReducer, type ChatAction } from './reducer'
+import { chatReducer, deadlineOf, isOpenPrompt, promptId, type ChatAction, type Prompt } from './reducer'
 import { composeOutboundText } from './send-prefix'
 import { keepUnsent, takeUnsent } from './unsent'
 import { citedSources, latestAnswerSources, type CitedSource } from './sources'
@@ -84,6 +89,7 @@ import {
 } from './store'
 import {
   emptyLive,
+  hasTokens,
   isEnded,
   keepLast,
   MAX_CHILD_STEPS,
@@ -97,6 +103,7 @@ import {
   type ConnectionState,
   type ContextComposition,
   type DraftAttachment,
+  type InteractionEnd,
   type MessageFeedback,
   type ModelOption,
   type NoticeTone,
@@ -156,13 +163,29 @@ function parseToolInput(argsJson: string | undefined): unknown {
 }
 
 /**
- * The decision an approval card shows for an answer another window gave, or `null` when the answer
- * is not an approval decision at all - a question's answer is the user's own text.
+ * How an approval card ends for the outcome of an `interaction_resolved` frame, or `null` for the
+ * end of a question (`RESOLVED`), which no approval card shows.
  */
 function approvalOutcome(raw: string | undefined): ApprovalOutcome | null {
-  if (raw === 'APPROVED' || raw === 'APPROVED_FOR_SESSION' || raw === 'TIMED_OUT') return raw
-  if (raw?.startsWith('REJECTED')) return 'REJECTED'
-  return null
+  switch (raw) {
+    case 'APPROVED':
+    case 'APPROVED_FOR_SESSION':
+    case 'REJECTED':
+    case 'TIMED_OUT':
+    case 'CANCELLED':
+      return raw
+    default:
+      return null
+  }
+}
+
+/**
+ * How a question ends for the outcome of an `interaction_resolved` frame. An outcome the client
+ * does not know still ends the question, as answered: the frame says it is over, and "waiting"
+ * would be wrong for good.
+ */
+function interactionEnd(raw: string | undefined): InteractionEnd {
+  return raw === 'TIMED_OUT' || raw === 'CANCELLED' ? raw : 'RESOLVED'
 }
 
 function parseTraceMode(value: unknown): TraceMode {
@@ -176,6 +199,18 @@ function parseTraceMode(value: unknown): TraceMode {
  * Who asks, when a background subagent does: the id the server sent, with the agent's name taken
  * from the server or, failing that, from the subagent list the chat already holds.
  */
+/** Whether the time to answer the card has run out. */
+function isPastDeadline(prompt: Prompt, now: number): boolean {
+  const deadline = deadlineOf(prompt)
+  return deadline > 0 && deadline <= now
+}
+
+/** Whether the background subagent that raised the card is still at work. */
+function subagentWorks(prompt: Prompt, subagents: SubagentActivity[]): boolean {
+  const asker = prompt.askedBy
+  return !!asker && subagents.some((item) => item.subagentId === asker.subagentId && !isEnded(item.status))
+}
+
 export function asker(
   subagentId: string | undefined,
   agent: string | undefined,
@@ -628,6 +663,10 @@ export interface ChatActions {
    * @throws when the answer did not reach the server.
    */
   respond(answer: InteractionAnswer): Promise<void>
+  /** See `signIn` in `api.ts`. */
+  signIn(requestId: string, token: string): Promise<SignInOutcome>
+  /** See `startSignIn` in `api.ts`. The store keeps the address nowhere. */
+  startSignIn(requestId: string): Promise<SignInStart>
   /**
    * Improves the draft with the conversation's prompt improver: starts the improvement and settles
    * with its result, which the server sends on the stream when the model is done.
@@ -766,6 +805,9 @@ export class ChatStore {
   /** How many files are on their way to the server now. */
   private attaching = 0
 
+  /** The sizes of the files on their way to the server now, together. */
+  private attachingSize = 0
+
   /** Settles once the files on their way to the server have arrived. */
   private uploads: Promise<void> = Promise.resolve()
 
@@ -822,6 +864,13 @@ export class ChatStore {
    * version of them that is whole.
    */
   private watching = false
+
+  /**
+   * Whether this window sent a message whose run has not started yet. Such a window shows the
+   * message already; a run it did not send for - one another window of the conversation sent, or
+   * one the server started - brings its message along in `run_started`.
+   */
+  private sentAwaitingRun = false
 
   /**
    * The chat being opened while its transcript is on its way, with the deltas that arrive before
@@ -972,6 +1021,12 @@ export class ChatStore {
   }
 
   getState = (): ChatState => this.snapshot
+
+  /**
+   * The chat the latest choice of this window leads to: the one being opened, or else the one on
+   * screen; `null` for a new conversation.
+   */
+  chosenSession = (): string | null => this.opening?.sessionId ?? this.state.sessionId
 
   /**
    * Joins an element: `listener` hears every change, `command`, `dataUrl` and `upload` are how the
@@ -1226,7 +1281,8 @@ export class ChatStore {
   private quiesce(): void {
     if (!this.live) return
     this.live = false
-    this.composerApi = null
+    // The composer is left to `bindComposer`: a composer that goes unbinds itself, and an element
+    // built in the same commit as the one that left has bound its own before this runs.
     if (CHATS.get(this.chatId) === this) CHATS.delete(this.chatId)
     if (BUILDING.get(this.chatId) === this) BUILDING.delete(this.chatId)
     for (const effect of this.effects) {
@@ -1298,6 +1354,7 @@ export class ChatStore {
 
     const finish = (error?: string, detail?: string) => {
       this.clearRetryNotice()
+      this.endPromptsOfEndedRun()
       if (this.assistantId) {
         this.dispatch({ type: 'FINALIZE_TEXT', id: this.assistantId })
         this.assistantId = null
@@ -1346,7 +1403,7 @@ export class ChatStore {
           // A frame naming a session other than the open one is a run this conversation has since
           // moved away from - see `eventBelongsToChat`. While a chat is being opened, that chat is
           // the open one: its run's frames are the ones that matter, and the old chat's are not.
-          if (!eventBelongsToChat(name, event.data, this.opening?.sessionId ?? this.state.sessionId)) return
+          if (!eventBelongsToChat(name, event.data, this.chosenSession())) return
           fn(event)
         })
 
@@ -1366,10 +1423,15 @@ export class ChatStore {
       on('heartbeat', () => undefined)
 
       on('run_started', (e) => {
-        const data = frameData<{ runId?: string; usedTokens?: number; contextWindow?: number; model?: string }>(
-          e.data,
-          {},
-        )
+        const data = frameData<{
+          runId?: string
+          usedTokens?: number
+          contextWindow?: number
+          model?: string
+          userText?: string
+        }>(e.data, {})
+        const sentHere = this.sentAwaitingRun
+        this.sentAwaitingRun = false
         this.patch({ busy: true })
         this.clearWaitingNotice()
         this.clearNoticeOnRunStart()
@@ -1377,6 +1439,9 @@ export class ChatStore {
         this.streamMark = null
         this.watching = false
         this.runId = data.runId ?? randomId()
+        // Without the message, the answer of a run another window sent for would read as more of
+        // the turn before.
+        if (!sentHere && data.userText) this.dispatch({ type: 'ADD_USER', id: randomId(), text: data.userText })
         this.dispatch({ type: 'START_RUN', runId: this.runId })
         this.setRun((s) => ({
           ...s,
@@ -1502,15 +1567,14 @@ export class ChatStore {
           argsJson?: string
           displayReason?: string
           toolMode?: string
+          summary?: string
           remainingMs?: number
         }>(e.data, {})
         if (!data.approvalRequestId) return
         if (this.state.autoApprove) {
-          void respond(this.command, {
-            requestId: data.approvalRequestId,
-            response: 'APPROVED',
-            toolName: data.toolName,
-          }).catch(() => undefined)
+          void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
+            () => undefined,
+          )
           return
         }
         this.dispatch({
@@ -1521,6 +1585,7 @@ export class ChatStore {
           argsJson: data.argsJson ?? '',
           displayReason: data.displayReason ?? '',
           toolMode: data.toolMode,
+          summary: data.summary || undefined,
           remainingMs: data.remainingMs,
         })
       })
@@ -1534,24 +1599,29 @@ export class ChatStore {
         })
       })
       on('interaction_resolved', (e) => {
-        // Another window of this account answered something this one may be showing. The window
-        // whose run it is hears the same news as `approval_resolved` from the run itself; this
-        // frame is what reaches a window that only listed the request (a second tab, a reloaded
-        // page). Both message kinds are addressed by the same id, so one of the two takes effect.
+        // An approval or question of a run of this account ended: answered in any window or on
+        // another way, timed out or stopped. Every window of the account hears it, the run's own
+        // too, which may also hear `approval_resolved` from the run; the first report closes the
+        // card. Both message kinds are addressed by the same id, so one of the two takes effect.
         const data = frameData<{ requestId?: string; outcome?: string }>(e.data, {})
         if (!data.requestId) return
         const outcome = approvalOutcome(data.outcome)
         if (outcome) {
           this.dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: data.requestId, outcome })
         }
-        this.dispatch({ type: 'RESOLVE_INTERACTION', requestId: data.requestId })
+        this.dispatch({
+          type: 'RESOLVE_INTERACTION',
+          requestId: data.requestId,
+          end: interactionEnd(data.outcome),
+        })
       })
       on('user_interaction', (e) => {
         const data = frameData<{
           requestId?: string
           question?: string
           header?: string
-          type?: 'text' | 'choice'
+          type?: 'text' | 'choice' | 'sign_in'
+          signIn?: unknown
           options?: { label: string; description?: string }[]
           multiSelect?: boolean
           remainingMs?: number
@@ -1565,6 +1635,7 @@ export class ChatStore {
           question: data.question ?? '',
           header: data.header,
           interactionType: data.type,
+          signIn: readSignIn(data.signIn),
           options: data.options,
           multiSelect: data.multiSelect,
           remainingMs: data.remainingMs,
@@ -1612,17 +1683,16 @@ export class ChatStore {
           approvalRequestId?: string
           displayReason?: string
           toolMode?: string
+          summary?: string
           remainingMs?: number
         }>(wrap.eventData ?? '', {})
         switch (wrap.eventType) {
           case 'approval_required':
             if (!data.approvalRequestId) break
             if (this.state.autoApprove) {
-              void respond(this.command, {
-                requestId: data.approvalRequestId,
-                response: 'APPROVED',
-                toolName: data.toolName,
-              }).catch(() => undefined)
+              void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
+                () => undefined,
+              )
               break
             }
             this.dispatch({
@@ -1633,6 +1703,7 @@ export class ChatStore {
               argsJson: data.argsJson ?? '',
               displayReason: data.displayReason ?? '',
               toolMode: data.toolMode,
+              summary: data.summary || undefined,
               remainingMs: data.remainingMs,
               // A background subagent asks for this approval, not the agent the user talks to.
               askedBy: asker(wrap.subagentId, undefined, this.state.subagents),
@@ -1691,11 +1762,21 @@ export class ChatStore {
         if (data.turnUsage) setTokens(data.contextWindow, undefined, data.turnUsage)
       })
       on('run_completed', (e) => {
-        const data = frameData<{ reason?: string; totalCost?: number; currency?: string }>(e.data, {})
-        // What the run cost, when it reported it - whoever answered: the framework's agent or a
-        // backend.
-        if (this.runId && data.currency && data.totalCost !== undefined) {
-          this.dispatch({ type: 'SET_RUN_COST', runId: this.runId, cost: data.totalCost, currency: data.currency })
+        const data = frameData<{ reason?: string; totalUsage?: TokenUsage; totalCost?: number; currency?: string }>(
+          e.data,
+          {},
+        )
+        // What the run consumed, and what it cost when it was priced - whoever answered: the
+        // framework's agent or a backend.
+        const usage = hasTokens(data.totalUsage) ? data.totalUsage : undefined
+        const priced = Boolean(data.currency) && data.totalCost !== undefined
+        if (this.runId && (usage || priced)) {
+          this.dispatch({
+            type: 'SET_RUN_TOTALS',
+            runId: this.runId,
+            usage,
+            ...(priced ? { cost: data.totalCost, currency: data.currency } : {}),
+          })
         }
         // A run the user stopped is not a failure, and the server does not report it as one
         // (#549). It says so once, in the transcript where the answer stops - the same line the
@@ -1948,8 +2029,17 @@ export class ChatStore {
    * {@link CMD_REFRESH_RUN_STATE}, and answers the open of a chat with it ({@link openSession}). A
    * state of another chat than the one on screen - the window has moved on, or is still opening
    * one - is not this chat's.
+   *
+   * A state on the stream is built after every frame before it (`ChatSSEHandler.sendRunState`), so
+   * it is newer than every card on screen: a card it lists as waiting is open again, also one the
+   * window had closed. The state the open of a chat answers with is read before the transcript, and
+   * is older than the cards that transcript shows.
+   *
+   * @param opened Given for the state the open of a chat answered with: whether the transcript on
+   *   screen was read while a run was in flight, so that the state does not list what the run asked
+   *   in between.
    */
-  private applyRunState(run: RunState): void {
+  private applyRunState(run: RunState, opened?: { inFlight: boolean }): void {
     const sessionId = this.state.sessionId
     if (!run.sessionId || run.sessionId !== sessionId || this.opening) return
     // First, so that a request a subagent asks names the subagent the list knows.
@@ -1980,12 +2070,14 @@ export class ChatStore {
           argsJson: item.payload,
           displayReason: item.prompt,
           toolMode: item.toolMode,
+          summary: item.summary || undefined,
           remainingMs: item.remainingMs,
           askedBy: asker(item.askedBySubagentId, item.askedByAgent, this.state.subagents),
+          keepEnded: Boolean(opened),
         })
         continue
       }
-      if (item.type !== 'question' && item.type !== 'choice') continue
+      if (item.type !== 'question' && item.type !== 'choice' && item.type !== 'sign_in') continue
       // The card is rebuilt with the shape the agent asked in, not with a default: a multi-select
       // question drawn as a radio group would take a different answer from the one it asked for
       // (#466). The shape comes off the waiting run, so an item that reaches here has one.
@@ -1994,13 +2086,54 @@ export class ChatStore {
         requestId: item.requestId,
         question: item.prompt,
         header: item.header,
-        interactionType: item.type === 'choice' ? 'choice' : 'text',
+        interactionType: item.type === 'choice' ? 'choice' : item.type === 'sign_in' ? 'sign_in' : 'text',
+        signIn: item.signIn,
         options: item.options.length > 0 ? item.options : undefined,
         multiSelect: item.multiSelect,
         remainingMs: item.remainingMs,
         askedBy: asker(item.askedBySubagentId, item.askedByAgent, this.state.subagents),
+        keepEnded: Boolean(opened),
       })
     }
+    this.endUnlistedPrompts(run, run.processing || Boolean(opened?.inFlight))
+  }
+
+  /**
+   * Closes the cards the run state does not list as waiting: nobody waits for their answers.
+   *
+   * A run that works may have asked a moment ago: its card can be on screen before its request is
+   * recorded, and so listed. While it works - or the subagent that raised the card works - a card it
+   * does not list is therefore closed only once its deadline has passed.
+   */
+  private endUnlistedPrompts(run: RunState, working: boolean): void {
+    const now = Date.now()
+    const listed = new Map(run.interactions.map((item) => [item.requestId, item.remainingMs]))
+    const ended: Record<string, 'TIMED_OUT' | 'INTERRUPTED'> = {}
+    for (const prompt of this.state.messages.filter(isOpenPrompt)) {
+      const id = promptId(prompt)
+      const left = listed.get(id)
+      if (left !== undefined && left > 0) continue
+      if (left !== undefined || isPastDeadline(prompt, now)) {
+        ended[id] = 'TIMED_OUT'
+      } else if (!working && !subagentWorks(prompt, run.subagents)) {
+        ended[id] = 'INTERRUPTED'
+      }
+    }
+    if (Object.keys(ended).length > 0) this.dispatch({ type: 'END_PROMPTS', ended })
+  }
+
+  /**
+   * Closes the cards of the run that has just ended: nobody waits for their answers any more. A card
+   * a background subagent raised stays, because the subagent may still be at work.
+   */
+  private endPromptsOfEndedRun(): void {
+    const now = Date.now()
+    const ended: Record<string, 'TIMED_OUT' | 'INTERRUPTED'> = {}
+    for (const prompt of this.state.messages.filter(isOpenPrompt)) {
+      if (prompt.askedBy) continue
+      ended[promptId(prompt)] = isPastDeadline(prompt, now) ? 'TIMED_OUT' : 'INTERRUPTED'
+    }
+    if (Object.keys(ended).length > 0) this.dispatch({ type: 'END_PROMPTS', ended })
   }
 
   /**
@@ -2107,12 +2240,14 @@ export class ChatStore {
     // Kept for the reloaded page, should the page be reloaded under the user's hands because the
     // server no longer knows it: the command then never answers here.
     keepUnsent(this.chatId, text)
+    this.sentAwaitingRun = true
     let answer: TurnAnswer
     try {
       answer = edit
         ? await editSendTurn(this.command, edit.turnIndex, request)
         : await sendMessage(this.command, request)
     } catch (err) {
+      this.sentAwaitingRun = false
       if (!isPageLeaving()) takeUnsent(this.chatId)
       if (edit) {
         this.dispatch({ type: 'REPLACE', messages: before })
@@ -2181,14 +2316,15 @@ export class ChatStore {
       showNotice: this.showNotice,
 
       selectSession: async (id: string) => {
-        // The chat the latest choice leads to: the one being opened, or else the one on screen.
-        // Asking for it again must not start a second opening, which could only land late (#577).
-        if (id === (this.opening?.sessionId ?? this.state.sessionId)) return
+        // Asking for the chat the latest choice leads to again must not start a second opening,
+        // which could only land late (#577).
+        if (id === this.chosenSession()) return
         const choice = ++this.choice
         this.assistantId = null
         this.runId = null
         this.streamMark = null
         this.watching = false
+        this.sentAwaitingRun = false
         this.patch({ busy: false, ...this.emptyConversation() })
         this.noticeSticky = false
         // The model does not change when the chat does, so its window survives the reset; only what
@@ -2231,7 +2367,9 @@ export class ChatStore {
         }))
         // The run of the chat now open, as the server answered the open: applied now that the
         // transcript it belongs to is on screen.
-        if (runState && choice === this.choice) this.applyRunState(runState)
+        if (runState && choice === this.choice) {
+          this.applyRunState(runState, { inFlight: Boolean(detail.inFlight) })
+        }
       },
 
       /**
@@ -2310,6 +2448,7 @@ export class ChatStore {
         if (!active || this.state.regenerating) return
         this.showNotice('')
         this.patch({ regenerating: true })
+        this.sentAwaitingRun = true
         try {
           const result = await regenerateTurn(this.command, active, this.turnSettings)
           // The turn is gone server side; drop it here too and let the run rebuild it.
@@ -2319,6 +2458,7 @@ export class ChatStore {
           this.patch({ busy: true })
           this.setRun((snapshot) => ({ ...snapshot, busy: true, measuredTokens: 0 }))
         } catch (err) {
+          this.sentAwaitingRun = false
           if (err instanceof BusyError) {
             this.showNotice(labels.busyHint, '', { tone: 'info' })
           } else if (err instanceof ForbiddenError) {
@@ -2374,17 +2514,25 @@ export class ChatStore {
 
       attach: async (files: File[]) => {
         const labels = this.labels
+        const attached = this.state.draftAttachments
         const { usable, problems } = selectAttachments(
           files,
-          this.state.draftAttachments.length + this.attaching,
+          {
+            count: attached.length + this.attaching,
+            size: attached.reduce((sum, file) => sum + file.size, 0) + this.attachingSize,
+          },
+          this.state.features.attachments,
           labels,
         )
         if (usable.length > 0) {
+          const size = usable.reduce((sum, file) => sum + file.size, 0)
           this.attaching += usable.length
+          this.attachingSize += size
           const upload = uploadAttachments(this.upload, usable, this.state.sessionId)
             .catch(() => [labels.attachFailed])
             .finally(() => {
               this.attaching -= usable.length
+              this.attachingSize -= size
             })
           // A send waits for what is on its way, so the file goes with the message it was meant for.
           const before = this.uploads
@@ -2422,11 +2570,9 @@ export class ChatStore {
         if (!next) return
         for (const message of this.state.messages) {
           if (message.type !== 'approval_request' || message.outcome !== 'pending') continue
-          void respond(this.command, {
-            requestId: message.approvalRequestId,
-            response: 'APPROVED',
-            toolName: message.toolName,
-          }).catch(() => undefined)
+          void respond(this.command, { requestId: message.approvalRequestId, response: 'APPROVED' }).catch(
+            () => undefined,
+          )
           this.dispatch({
             type: 'RESOLVE_APPROVAL',
             approvalRequestId: message.approvalRequestId,
@@ -2436,6 +2582,10 @@ export class ChatStore {
       },
 
       respond: (answer: InteractionAnswer) => respond(this.command, answer),
+
+      signIn: (requestId: string, token: string) => signIn(this.command, requestId, token),
+
+      startSignIn: (requestId: string) => startSignIn(this.command, requestId),
 
       improvePrompt: (draft: string, requestId: string) =>
         new Promise<PromptImproved>((resolve, reject) => {
@@ -2587,6 +2737,13 @@ export interface ChatHandle {
   actions: ChatActions
   /** This chat's run snapshot - what the context ring beside its composer reads. */
   runs: RunStore
+  /** See {@link ChatStore.chosenSession}: read when asked, so asking re-renders nothing. */
+  chosenSession(): string | null
+  /**
+   * The state of the chat as it stands now, which may be ahead of {@link chat}: an effect that runs
+   * in the commit of a render sees what the store did since that render.
+   */
+  currentState(): ChatState
 }
 
 /**
@@ -2620,5 +2777,11 @@ export function useChat(chatId: string, boot: ChatBootstrap): ChatHandle {
   useEffect(() => store.takeLists(boot.capabilities, boot.sessions), [store, boot.capabilities, boot.sessions])
   useEffect(() => store.takeAttachments(boot.draftAttachments), [store, boot.draftAttachments])
   useEffect(() => store.takeSubjectFeatures(boot.subjectFeatures), [store, boot.subjectFeatures])
-  return { chat, actions: store.actions, runs: store.runs }
+  return {
+    chat,
+    actions: store.actions,
+    runs: store.runs,
+    chosenSession: store.chosenSession,
+    currentState: store.getState,
+  }
 }

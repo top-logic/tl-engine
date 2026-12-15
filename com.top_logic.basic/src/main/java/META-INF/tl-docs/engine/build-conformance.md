@@ -34,7 +34,9 @@ articles the module ships below `src/main/java/META-INF/tl-docs/` against the mo
 - every `doc:` link names an article on the class path, so an article links only to articles of its own module and of
   the modules it depends on, and a section it names is a heading of that article;
 - every `#section` link names a heading of the article itself;
-- no link points to a file outside the documentation (a relative `.md` path), which the application does not have;
+- a relative link or image names a file of the documentation (a link to an `.md` file leads to that article, so
+  it must exist like a `doc:` target); a link to a file outside of it (e.g. `../../docs/faq/other.md`) leads nowhere
+  in the application;
 - no Markdown file is left in the workspace folder `docs/faq/`.
 
 A link in code (a code span or block) is text and is not checked.

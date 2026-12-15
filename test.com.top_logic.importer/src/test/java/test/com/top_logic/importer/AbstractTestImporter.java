@@ -164,7 +164,7 @@ public abstract class AbstractTestImporter extends BasicTestCase {
     }
 
     protected ImportLogger createLogger() {
-        ImportMessageLogger theLogger    = new ImportMessageLogger(new ArrayList<ImportMessage>());
+        ImportMessageLogger theLogger    = new ImportMessageLogger(new ArrayList<>());
         FileLogger          theFile      = new FileLogger("TestImporter");
         FirstLastLogger     theFirstLast = new FirstLastLogger();
 

@@ -13,8 +13,7 @@ import com.top_logic.model.TLClass;
 
 /**
  * {@link AccessParentDefinition} of a type deciding for itself through its grants and the roles
- * users hold on its objects. It switches off the default of a composition part and an access
- * parent inherited from a generalization.
+ * users hold on its objects. It switches off an access parent inherited from a generalization.
  *
  * <p>
  * As a candidate of an {@link AnyOfAccessParent}, it lets the type decide by its grants beside the

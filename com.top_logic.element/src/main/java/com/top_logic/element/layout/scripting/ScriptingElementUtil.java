@@ -10,11 +10,9 @@ import java.util.Set;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.meta.AttributeOperations;
-import com.top_logic.element.meta.MetaElementHolder;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLClass;
-import com.top_logic.element.structured.StructuredElementFactory;
 import com.top_logic.knowledge.wrap.Wrapper;
 
 /**
@@ -24,15 +22,6 @@ import com.top_logic.knowledge.wrap.Wrapper;
  * @author     <a href="mailto:Jan.Stolzenburg@top-logic.com">Jan.Stolzenburg</a>
  */
 public class ScriptingElementUtil {
-
-	/**
-	 * The type with the given name defined in the structure with the given name.
-	 */
-	public static TLClass getMetaElement(String structureName, String metaElementTypeName) {
-		StructuredElementFactory structure = StructuredElementFactory.getInstanceForStructure(structureName);
-		MetaElementHolder structureRoot = (MetaElementHolder) structure.getRoot();
-		return structureRoot.getMetaElement(metaElementTypeName);
-	}
 
 	/**
 	 * All objects that reference the given object through the given attribute.

@@ -244,7 +244,9 @@ public class WindowComponent extends BoundLayout implements VisibilityListener, 
 	 * Notify opener that window is being closed or reloaded.
 	 */
 	@Override
-	protected void writeInOnUnload(String aContext, TagWriter out, HttpServletRequest aRequest) throws IOException {
+	protected void writeInOnPageHide(String aContext, TagWriter out, HttpServletRequest aRequest) throws IOException {
+		super.writeInOnPageHide(aContext, out, aRequest);
+
 		HTMLUtil.writeJavaScriptContent(out, "if (winAttached) {");
 		// Black magic to cope with browsers form the dark side.
 		HTMLUtil.writeJavaScriptContent(out, "	opener.winLockWindow(window)");

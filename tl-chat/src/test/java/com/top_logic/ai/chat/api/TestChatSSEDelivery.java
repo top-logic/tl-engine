@@ -21,7 +21,10 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
+import com.top_logic.ai.chat.api.messages.SignInDto;
+import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
 import com.top_logic.ai.chat.layout.ChatProcessor;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.json.JSON;
@@ -29,9 +32,10 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
+import com.top_logic.ai.core.agent.approval.SignInRequest;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.provider.I18NConstants;
 import com.top_logic.ai.core.provider.ProviderException;
@@ -63,13 +67,20 @@ public class TestChatSSEDelivery extends TestCase {
 
 	private ChatSSEHandler _handler;
 
+	private ReactWindowRegistry _registry;
+
 	@Override
 	protected void setUp() {
 		_tracker = new TaskProgressTracker();
 		_wire = new StringWriter();
-		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
-		SSEUpdateQueue queue = registry.getOrCreateQueue("w1");
-		_handler = new ChatSSEHandler(_tracker, null, registry, "w1", queue, "t1") {
+		_registry = new ReactWindowRegistry("test-session");
+		_handler = newHandler(_tracker, "t1", Locale.ENGLISH);
+		_handler.start();
+	}
+
+	/** A handler of window {@code w1} that writes its patches into {@link #_patches} and {@link #_wire}. */
+	private ChatSSEHandler newHandler(TaskProgressTracker tracker, String token, Locale locale) {
+		return new ChatSSEHandler(tracker, null, _registry, "w1", _registry.getOrCreateQueue("w1"), token, locale) {
 			@Override
 			void deliver(String patch) {
 				synchronized (_patches) {
@@ -78,7 +89,6 @@ public class TestChatSSEDelivery extends TestCase {
 				_wire.write(render(patch));
 			}
 		};
-		_handler.start();
 	}
 
 	@Override
@@ -105,7 +115,7 @@ public class TestChatSSEDelivery extends TestCase {
 			new AgentEvent.ApprovalRequired("run1", 1, Instant.now(), "tc-2", "ar-1", "write", "{}",
 				"Writes data", Duration.ofMinutes(30)),
 			new AgentEvent.ApprovalResolved("run1", 1, Instant.now(), "tc-2", "ar-1",
-				ApprovalOutcome.APPROVED))) {
+				ApprovalOutcome.APPROVED, null, null))) {
 			resolved.onEvent(event);
 		}
 
@@ -183,9 +193,54 @@ public class TestChatSSEDelivery extends TestCase {
 		assertEquals(german, providerErrorMessage());
 	}
 
-	/** The message of the first provider error frame on the wire. */
+	/**
+	 * A sign-in card reaches the wire with the names of the agent and the service in the language of
+	 * the window the stream was opened for, although the frame is written by a worker without a
+	 * session.
+	 */
 	@SuppressWarnings("unchecked")
+	public void testSignInCardInTheLanguageOfTheWindow() throws InterruptedException {
+		ResKey service = ResKey.builder()
+			.add(Locale.ENGLISH, "Events")
+			.add(Locale.GERMAN, "Veranstaltungen")
+			.build();
+		ResKey agent = ResKey.builder()
+			.add(Locale.ENGLISH, "Events agent")
+			.add(Locale.GERMAN, "Veranstaltungsagent")
+			.build();
+		assertFalse("A thread without a user must not read German, or this test proves nothing.",
+			"Veranstaltungen".equals(Resources.getInstance().getString(service)));
+
+		TaskProgressTracker tracker = new TaskProgressTracker();
+		UserInteractionStore store = new UserInteractionStore();
+		ChatProcessor.AIProcessingState run = new ChatProcessor.AIProcessingState();
+		run.setUserInteractionStore(store);
+		tracker.addProcessingState("run1", run);
+		ChatSSEHandler window = newHandler(tracker, "t2", Locale.GERMAN);
+		window.start();
+		try {
+			store.createSignInRequest(
+				new SignInRequest("events", service, null, SignInRequest.METHOD_TOKEN, agent),
+				"Veranstaltungsagent möchte Veranstaltungen nutzen.", "Anmeldung");
+
+			awaitFrame("event: user_interaction");
+			Map<String, Object> signIn =
+				(Map<String, Object>) frameData("user_interaction").get(UserInteractionEvent.SIGN_IN__PROP);
+			assertEquals("Veranstaltungen", signIn.get(SignInDto.LABEL__PROP));
+			assertEquals("Veranstaltungsagent", signIn.get(SignInDto.AGENT__PROP));
+		} finally {
+			window.stop();
+		}
+	}
+
+	/** The message of the first provider error frame on the wire. */
 	private String providerErrorMessage() {
+		return (String) frameData("provider_error").get(ProviderErrorEvent.ERROR_MESSAGE__PROP);
+	}
+
+	/** The data of the first frame of the given name on the wire. */
+	@SuppressWarnings("unchecked")
+	private Map<String, Object> frameData(String name) {
 		List<String> patches;
 		synchronized (_patches) {
 			patches = new ArrayList<>(_patches);
@@ -194,18 +249,16 @@ public class TestChatSSEDelivery extends TestCase {
 			try {
 				for (Map<String, Object> frame : (List<Map<String, Object>>) ((Map<String, Object>) JSON
 					.fromString(patch)).get("frames")) {
-					if ("provider_error".equals(frame.get("event"))) {
+					if (name.equals(frame.get("event"))) {
 						Object data = frame.get("data");
-						Map<String, Object> event = (Map<String, Object>) (data instanceof String text
-							? JSON.fromString(text) : data);
-						return (String) event.get(ProviderErrorEvent.ERROR_MESSAGE__PROP);
+						return (Map<String, Object>) (data instanceof String text ? JSON.fromString(text) : data);
 					}
 				}
 			} catch (Exception ex) {
 				throw new AssertionError("A patch must be JSON: " + patch, ex);
 			}
 		}
-		throw new AssertionError("No provider error frame on the wire:\n" + _wire);
+		throw new AssertionError("No " + name + " frame on the wire:\n" + _wire);
 	}
 
 	/** A stopped handler writes nothing further and is no longer resolvable. */
@@ -224,7 +277,7 @@ public class TestChatSSEDelivery extends TestCase {
 	/** Suite providing the resources the message of a provider error is resolved with. */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestChatSSEDelivery.class, ResourcesModule.Module.INSTANCE, ThreadContextManager.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestChatSSEDelivery.class, ResourcesModule.Module.INSTANCE, ThreadContextManager.Module.INSTANCE, ChatThreads.Module.INSTANCE));
 	}
 
 	/** One {@code event: <name>} line per frame of the patch, then the patch itself. */

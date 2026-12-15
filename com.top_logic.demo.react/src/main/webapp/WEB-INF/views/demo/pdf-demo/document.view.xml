@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The frame of a document in the narrow arrangement of the document viewer
+	(demo/pdf-demo.view.xml): a <dashboard> with one tile for the properties and one for the
+	preview of the document in the "document" channel. Activating a tile pushes the frame
+	"properties" or "preview" of the enclosing <tile-stack>, handing the document on.
+-->
+<view>
+	<channels>
+		<channel name="document"/>
+		<derived-channel name="name"
+			expr="$document.get(`demo.documents:Document#name`)"
+			inputs="document"
+		/>
+		<derived-channel name="contentType"
+			expr="if($document == null, null, binaryContentType($document.get(`demo.documents:Document#data`)))"
+			inputs="document"
+		/>
+	</channels>
+	<dashboard id="pdf-demo-document"
+		row-height="10rem"
+	>
+		<tile id="properties"
+			width="half"
+		>
+			<card>
+				<title>
+					<en>Properties</en>
+					<de>Eigenschaften</de>
+				</title>
+				<header-content>
+					<theme-icon image="css:bi bi-chevron-right"/>
+				</header-content>
+				<theme-icon
+					image="css:bi bi-card-list"
+					size="large"
+				/>
+				<text input="name"/>
+			</card>
+			<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
+				bind-input-to="document"
+				frame="properties"
+				inputs="document"
+			>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+			</action>
+		</tile>
+		<tile id="preview"
+			width="half"
+		>
+			<card>
+				<title>
+					<en>Preview</en>
+					<de>Vorschau</de>
+				</title>
+				<header-content>
+					<theme-icon image="css:bi bi-chevron-right"/>
+				</header-content>
+				<theme-icon
+					image="css:bi bi-eye"
+					size="large"
+				/>
+				<text input="contentType"/>
+			</card>
+			<action class="com.top_logic.layout.view.tiles.NavigatePushCommand"
+				bind-input-to="document"
+				frame="preview"
+				inputs="document"
+			>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+			</action>
+		</tile>
+	</dashboard>
+</view>

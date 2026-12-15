@@ -29,6 +29,7 @@ Enter und Leertaste lösen `toggle` aus; das leistet das native `<button>`.
 | Teil | Token |
 |---|---|
 | Maß, quadratisch | `--tl-size-control-sm` |
+| Trefffläche | auf reinen Finger-Geräten (`hover: none` und `pointer: coarse`) unsichtbar mindestens `--tl-size-touch-target` (44 px) je Achse um die Mitte (Marker `@tl-touch-target`, WCAG 2.5.5); Maße und Layout bleiben, mit Maus und Trackpad gilt sie nicht. In einer Baum- oder Tabellenzeile reicht sie über den Anfang der Beschriftung |
 | Rand | `--tl-border-width-sm` |
 | Ecke | `--tl-radius-sm` |
 | Glyph | `--tl-icon-primary`, deaktiviert `--tl-icon-disabled` |

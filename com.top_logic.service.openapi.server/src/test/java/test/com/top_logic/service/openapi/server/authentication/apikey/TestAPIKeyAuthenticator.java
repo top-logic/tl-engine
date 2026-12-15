@@ -14,13 +14,13 @@ import junit.framework.TestCase;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
@@ -129,9 +129,7 @@ public class TestAPIKeyAuthenticator extends TestCase {
 	private static ServerSecret secret(String apiKey, String userId) {
 		ServerAPIKeySecret secret = TypedConfiguration.newConfigItem(ServerAPIKeySecret.class);
 		set(secret, APIKeySecret.DOMAIN, DOMAIN);
-		LiteralSecretSource.Config key = TypedConfiguration.newConfigItem(LiteralSecretSource.Config.class);
-		key.setValue(apiKey);
-		set(secret, APIKeySecret.API_KEY, key);
+		set(secret, APIKeySecret.API_KEY, FixedSecretSource.config(apiKey));
 		set(secret, ServerAPIKeySecret.USER_ID, userId);
 		return secret;
 	}

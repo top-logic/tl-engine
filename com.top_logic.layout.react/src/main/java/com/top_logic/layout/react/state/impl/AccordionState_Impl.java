@@ -274,6 +274,12 @@ public class AccordionState_Impl extends com.top_logic.layout.react.state.impl.C
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.AccordionState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return ACCORDION_STATE__TYPE;
 	}

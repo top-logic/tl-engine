@@ -43,7 +43,7 @@ import com.top_logic.basic.util.ResKey;
  * </pre>
  *
  * <p>
- * Such a property accepts two forms in the configuration:
+ * Such a property accepts two forms in the configuration, both given as element:
  * </p>
  *
  * <ul>
@@ -74,20 +74,15 @@ import com.top_logic.basic.util.ResKey;
  * </pre>
  *
  * </li>
- * <li>An attribute value is an encrypted secret (or a value with the prefix
- * <code>unencrypted:</code>) and stands for a {@link LiteralSecretSource}. This is the form of an
- * encrypted {@link String} property, so existing configurations keep working:
- *
- * <pre>
- * &lt;my-service api-key="unencrypted:my-secret-key"/&gt;
- * </pre>
- *
- * </li>
  * </ul>
  *
  * <p>
- * Writing such a configuration back produces the attribute form (with the secret encrypted) for a
- * {@link LiteralSecretSource}, the element without <code>class</code> for a
+ * A secret given as attribute value or element text is a configuration error: the configuration
+ * holds no secret, see {@link SecretSourceFormat}.
+ * </p>
+ *
+ * <p>
+ * Writing such a configuration back produces the element without <code>class</code> for a
  * {@link NamedSecretSource} and the element with <code>class</code> for all other sources. The
  * service editor preselects the {@link NamedSecretSource} for a new mandatory secret, since it
  * keeps the secret out of the configuration files. A property may choose another default with an
@@ -106,32 +101,61 @@ public interface SecretSource {
 	 * A consumer calls this method each time it uses the secret and does not keep the result.
 	 * </p>
 	 *
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return The secret, never <code>null</code> and never empty.
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the secret is not available. The message of the exception never contains the
 	 *         secret.
 	 */
-	String getSecret();
+	String getSecret(SecretPhase phase);
+
+	/**
+	 * The current value of a secret needed in the running application, shorthand of
+	 * {@link #getSecret(SecretPhase)} with {@link SecretPhase#RUNTIME} for consumers.
+	 *
+	 * <p>
+	 * An implementation implements {@link #getSecret(SecretPhase)} and does not override this
+	 * method.
+	 * </p>
+	 */
+	default String getSecret() {
+		return getSecret(SecretPhase.RUNTIME);
+	}
 
 	/**
 	 * The current value of the secret, if its source holds it.
 	 *
 	 * <p>
-	 * In contrast to {@link #getSecret()}, a secret that is absent from its source - an undefined
+	 * In contrast to {@link #getSecret(SecretPhase)}, a secret that is absent from its source - an undefined
 	 * variable, a file that does not exist, a name the secret store does not hold - is answered with
 	 * <code>null</code> instead of an error. This tells a missing secret from one that is present
 	 * but cannot be read, e.g. when checking whether all secrets of an installation are provided.
 	 * </p>
 	 *
+	 * @param phase
+	 *        When the secret is needed.
 	 * @return The secret, never empty, or <code>null</code> if the source does not hold it.
 	 *
 	 * @throws I18NRuntimeException
 	 *         If the secret is present but cannot be delivered, e.g. an empty or unreadable file.
 	 *         The message of the exception never contains the secret.
 	 */
+	default String lookup(SecretPhase phase) {
+		return getSecret(phase);
+	}
+
+	/**
+	 * The current value of a secret needed in the running application, if its source holds it,
+	 * shorthand of {@link #lookup(SecretPhase)} with {@link SecretPhase#RUNTIME} for consumers.
+	 *
+	 * <p>
+	 * An implementation overrides {@link #lookup(SecretPhase)} instead of this method.
+	 * </p>
+	 */
 	default String lookup() {
-		return getSecret();
+		return lookup(SecretPhase.RUNTIME);
 	}
 
 	/**
@@ -168,7 +192,7 @@ public interface SecretSource {
 	 * <p>
 	 * A source that caches its secret, e.g. an issued access token, drops it, so that the next call
 	 * to {@link #getSecret()} fetches a fresh one. Sources reading their secret on each call
-	 * (variable, file, literal, named secret) ignore the call.
+	 * (variable, file, named secret) ignore the call.
 	 * </p>
 	 */
 	default void invalidate() {

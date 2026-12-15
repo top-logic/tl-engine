@@ -5,10 +5,7 @@
  */
 package com.top_logic.element.meta.kbbased;
 
-import java.util.Set;
-
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.wrap.list.FastList;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -29,17 +26,6 @@ public class PersistentEnumeration extends FastList {
 	}
 
 	@Override
-	public Set<String> getAllAttributeNames() {
-		Set<String> theResult = super.getAllAttributeNames();
-
-		for (TLStructuredTypePart part : tType().getAllParts()) {
-			theResult.add(part.getName());
-		}
-
-		return theResult;
-	}
-
-	@Override
 	public TLObject tContainer() {
 		return PersistentObjectImpl.tContainer(this);
 	}
@@ -50,23 +36,8 @@ public class PersistentEnumeration extends FastList {
 	}
 
 	@Override
-	public Object getValue(String anAttribute) {
-		return PersistentObjectImpl.getValue(this, anAttribute);
-	}
-
-	@Override
 	public Object tValue(TLStructuredTypePart part) {
 		return PersistentObjectImpl.getValue(this, part);
-	}
-
-	@Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		PersistentObjectImpl.generateFullText(buffer, this);
-	}
-
-	@Override
-	public void setValue(String aKey, Object aValue) {
-		PersistentObjectImpl.setValue(this, aKey, aValue);
 	}
 
 	@Override

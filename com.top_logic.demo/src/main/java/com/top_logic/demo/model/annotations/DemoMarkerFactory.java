@@ -55,13 +55,13 @@ public class DemoMarkerFactory implements MarkerFactory {
 		StructuredElement parent = child.getParent();
 
 		Calendar lowerBoundCalendar = null;
-		Date lowerBoundDate = (Date) parent.getValue("date");
+		Date lowerBoundDate = (Date) parent.tValueByName("date");
 		if(lowerBoundDate != null){
 			lowerBoundCalendar = CalendarUtil.createCalendar(lowerBoundDate);
 		}
 		
 		Calendar upperBoundCalendar = null;
-		Date upperBoundDate = (Date) parent.getValue("date2");
+		Date upperBoundDate = (Date) parent.tValueByName("date2");
 		if (upperBoundDate != null) {
 			upperBoundCalendar = CalendarUtil.createCalendar(upperBoundDate);
 		}

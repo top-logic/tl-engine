@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.search.providers;
 
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -18,8 +17,12 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * {@link DynamicSequenceName} that can be implemented with a <i>TL-Script</i> expression.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the property with a TL-Script directly, e.g.
+ *             <code>dynamic-sequence-name="context -&gt; ..."</code>, see
+ *             {@link com.top_logic.model.search.script.ScriptImplementation}.
  */
-@InApp
+@Deprecated
 public class SequenceNameByExpression<C extends SequenceNameByExpression.Config<?>>
 		extends AbstractConfiguredInstance<C> implements DynamicSequenceName {
 

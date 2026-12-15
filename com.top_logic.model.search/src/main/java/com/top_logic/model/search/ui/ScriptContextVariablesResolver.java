@@ -9,8 +9,10 @@ import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.layout.form.values.edit.ValueModel;
+import com.top_logic.model.search.script.ImplicitVariables;
 
 /**
  * Resolves the {@link ScriptContextVariables} annotation of an edited property to the context
@@ -23,8 +25,11 @@ public class ScriptContextVariablesResolver {
 	 *
 	 * @param valueModel
 	 *        The value model of the edited property, or <code>null</code>.
-	 * @return The variable names (without <code>$</code>); empty if there is no value model, no
-	 *         annotation, or the provider fails.
+	 * @return The variable names (without <code>$</code>): those of the provider of a
+	 *         {@link ScriptContextVariables} annotation, or those a script of a method with a
+	 *         {@link com.top_logic.model.search.script.ScriptEnvironment} sees, see
+	 *         {@link ImplicitVariables#variables(ConfigurationItem, PropertyDescriptor)}. Empty if
+	 *         there is no value model, the property has no such variables, or computing them fails.
 	 */
 	public static List<String> resolve(ValueModel valueModel) {
 		if (valueModel == null) {
@@ -36,7 +41,7 @@ public class ScriptContextVariablesResolver {
 		}
 		ScriptContextVariables annotation = property.getAnnotation(ScriptContextVariables.class);
 		if (annotation == null) {
-			return Collections.emptyList();
+			return implicitVariables(valueModel.getModel(), property);
 		}
 		try {
 			ScriptContextVariablesProvider provider = annotation.value().getConstructor().newInstance();
@@ -45,6 +50,20 @@ public class ScriptContextVariablesResolver {
 		} catch (Exception ex) {
 			Logger.error("Failed to compute TL-Script context variables for '" + property.getPropertyName() + "'.",
 				ex, ScriptContextVariablesResolver.class);
+			return Collections.emptyList();
+		}
+	}
+
+	private static List<String> implicitVariables(ConfigurationItem model, PropertyDescriptor property) {
+		if (model == null) {
+			return Collections.emptyList();
+		}
+		try {
+			List<String> variables = ImplicitVariables.variables(model, property);
+			return variables == null ? Collections.emptyList() : variables;
+		} catch (RuntimeException ex) {
+			Logger.error("Failed to compute TL-Script variables for '" + property.getPropertyName() + "'.", ex,
+				ScriptContextVariablesResolver.class);
 			return Collections.emptyList();
 		}
 	}

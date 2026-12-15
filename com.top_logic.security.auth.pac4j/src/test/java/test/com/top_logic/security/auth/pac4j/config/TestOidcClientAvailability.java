@@ -15,6 +15,7 @@ import org.pac4j.oidc.config.OidcConfiguration;
 
 import test.com.top_logic.basic.AssertNoErrorLogListener;
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger.LogEntry;
@@ -41,8 +42,8 @@ public class TestOidcClientAvailability extends AbstractTypedConfigurationTestCa
 	/** The system property a client secret is referenced by, never set in this test. */
 	private static final String MISSING_VARIABLE = "test_oidc_availability_missing_secret";
 
-	private static final String SECRET_ATTRIBUTE =
-		" " + DefaultOidcClientConfigurator.Config.SECRET + "='unencrypted:the-client-secret'";
+	private static final String SECRET_ELEMENT =
+		FixedSecretSource.element(DefaultOidcClientConfigurator.Config.SECRET, "the-client-secret");
 
 	private static final String DISCOVERY_URI_ATTRIBUTE = " " + DefaultOidcClientConfigurator.Config.DISCOVERY_URI
 		+ "='https://provider.test/.well-known/openid-configuration'";
@@ -89,26 +90,26 @@ public class TestOidcClientAvailability extends AbstractTypedConfigurationTestCa
 
 	/** A client without discovery URI and provider metadata is not offered. */
 	public void testNoProviderMetadataSource() throws Exception {
-		assertFalse(configurator(DefaultOidcClientConfigurator.class, SECRET_ATTRIBUTE, "").isAvailable());
+		assertFalse(configurator(DefaultOidcClientConfigurator.class, "", SECRET_ELEMENT).isAvailable());
 	}
 
 	/** A client with a discovery URI is offered. */
 	public void testDiscoveryURI() throws Exception {
-		assertTrue(configurator(DefaultOidcClientConfigurator.class, SECRET_ATTRIBUTE + DISCOVERY_URI_ATTRIBUTE, "")
+		assertTrue(configurator(DefaultOidcClientConfigurator.class, DISCOVERY_URI_ATTRIBUTE, SECRET_ELEMENT)
 			.isAvailable());
 	}
 
 	/** A client with provider metadata is offered. */
 	public void testProviderMetadata() throws Exception {
 		assertTrue(
-			configurator(DefaultOidcClientConfigurator.class, SECRET_ATTRIBUTE + PROVIDER_METADATA_ATTRIBUTE, "")
+			configurator(DefaultOidcClientConfigurator.class, PROVIDER_METADATA_ATTRIBUTE, SECRET_ELEMENT)
 				.isAvailable());
 	}
 
 	/** A Keycloak client derives its discovery URI from base URI and realm and is offered. */
 	public void testKeycloak() throws Exception {
 		assertTrue(configurator(KeycloakClientConfigurator.class,
-			SECRET_ATTRIBUTE + " base-uri='https://keycloak.test' realm='test-realm'", "").isAvailable());
+			" base-uri='https://keycloak.test' realm='test-realm'", SECRET_ELEMENT).isAvailable());
 	}
 
 	/** A client with discovery URI but without available secret is not offered. */

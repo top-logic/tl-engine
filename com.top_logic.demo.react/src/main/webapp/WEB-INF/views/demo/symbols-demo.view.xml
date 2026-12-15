@@ -16,7 +16,9 @@
 -->
 <view>
 	<channels>
-		<channel name="symbol"/>
+		<channel name="symbol"
+			type="demo.react:Symbol"
+		/>
 		<channel name="chosenSymbol"/>
 	</channels>
 
@@ -57,9 +59,6 @@
 					<en>Delete</en>
 					<de>Löschen</de>
 				</label>
-				<executability>
-					<null-input-disabled/>
-				</executability>
 				<delete-object/>
 				<write-channel name="symbol"
 					clear="true"

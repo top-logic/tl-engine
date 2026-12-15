@@ -20,6 +20,8 @@ import test.com.top_logic.element.util.ElementWebTestSetup;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.Protocol;
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationReader;
@@ -28,6 +30,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.basic.config.constraint.check.ConstraintFailure;
+import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.module.TypedRuntimeModule.ModuleConfiguration;
@@ -37,6 +40,7 @@ import com.top_logic.element.boundsec.manager.coverage.SecurityDefinitionEditor;
 import com.top_logic.element.boundsec.manager.rule.config.NavigationRuleConfig;
 import com.top_logic.element.boundsec.manager.rule.config.PathElementConfig;
 import com.top_logic.element.boundsec.manager.rule.config.RoleRuleConfig;
+import com.top_logic.layout.admin.component.TLServiceUtils;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.annotate.security.AccessGrant;
@@ -121,6 +125,15 @@ public class TestSecurityDefinitionEditor extends BasicTestCase {
 	/** The role {@link #BASE_ROLE_RULE_ID} delivers. */
 	private static final String READER_ROLE = MODULE + ".Reader";
 
+	/** Type whose access rights in the test application declare an operation. */
+	private static final String WITH_OPERATIONS = MODULE + ":WithOperations";
+
+	/** An operation the test application declares for some types. */
+	private static final String SHOW_OPERATION = "TestCoverageShow";
+
+	/** Id of a role parent rule a later version of the base configuration adds. */
+	private static final String LATER_BASE_PARENT_ID = "TestSecurityCoverage_later";
+
 	/** The access manager the element test application runs. */
 	private static final String ACCESS_MANAGER_CLASS =
 		"com.top_logic.element.boundsec.manager.StorageAccessManager";
@@ -155,6 +168,35 @@ public class TestSecurityDefinitionEditor extends BasicTestCase {
 			""".formatted(ACCESS_MANAGER_CLASS, BASE_PARENT_ID, CHILD_OF_COVERED, MODULE + ":Covered#children");
 
 	/**
+	 * A configuration layer of a later version of the base configuration adding a role parent rule.
+	 */
+	private static final String LATER_BASE_CONFIG = """
+			<?xml version="1.0" encoding="utf-8" ?>
+			<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+				<services>
+					<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+						<instance class="%s">
+							<security-parents>
+								<rule
+									id="%s"
+									inherit="true"
+									meta-element="%s"
+								>
+									<path>
+										<step
+											attribute="%s"
+											inverse="true"
+										/>
+									</path>
+								</rule>
+							</security-parents>
+						</instance>
+					</config>
+				</services>
+			</application>
+			""".formatted(ACCESS_MANAGER_CLASS, LATER_BASE_PARENT_ID, SINGLE_CONTAINED, CONTAINER_REFERENCE);
+
+	/**
 	 * The access rights of the underlying configuration layers, a module marked internal, in the
 	 * same shape as {@code element.test.config.xml} defines them.
 	 */
@@ -167,27 +209,6 @@ public class TestSecurityDefinitionEditor extends BasicTestCase {
 								<module name="%s"
 									internal="true"
 								/>
-							</security-config>
-						</instance>
-					</config>
-				</services>
-			</application>
-			""";
-
-	/**
-	 * The access rights of the underlying configuration layers, a type declaring an operation.
-	 */
-	private static final String BASE_OPERATIONS = """
-			<application>
-				<services>
-					<config service-class="com.top_logic.model.security.SecurityConfigurationService">
-						<instance class="com.top_logic.model.security.SecurityConfigurationService">
-							<security-config>
-								<class name="%s">
-									<operations>
-										<operation name="publish"/>
-									</operations>
-								</class>
 							</security-config>
 						</instance>
 					</config>
@@ -419,32 +440,38 @@ public class TestSecurityDefinitionEditor extends BasicTestCase {
 
 	/**
 	 * The operations declared for a type are stored with the entry, and the declarations of the
-	 * stored file are appended to those of the underlying configuration layers.
+	 * base configuration stay in effect beside the stored ones.
 	 */
 	public void testOperationDeclarationsRoundTrip() throws Exception {
-		TLClass orphan = type(ORPHAN);
-		TLClassAccessRights entry = _editor.editableAccessRights(orphan);
-		assertEquals(Collections.emptyList(), entry.getOperations());
-		entry.getOperations().add(newOperation(SimpleBoundCommandGroup.FINISH_NAME, SimpleBoundCommandGroup.WRITE_NAME));
-		entry.getGrants().add(newGrant(SimpleBoundCommandGroup.FINISH_NAME, READER_ROLE));
+		TLClass type = type(WITH_OPERATIONS);
+		TLClassAccessRights entry = _editor.editableAccessRights(type);
+		assertEquals("The declarations of the base configuration are shown.",
+			List.of(SimpleBoundCommandGroup.FINISH_NAME), operationNames(entry));
+		entry.getOperations().add(newOperation(SHOW_OPERATION, SimpleBoundCommandGroup.WRITE_NAME));
+		entry.getGrants().add(newGrant(SHOW_OPERATION, READER_ROLE));
 		_editor.putAccessRights(entry);
 
-		TLClassAccessRights stored = _editor.editableAccessRights(orphan);
-		assertEquals(1, stored.getOperations().size());
-		OperationDeclaration operation = stored.getOperations().get(0);
-		assertEquals(SimpleBoundCommandGroup.FINISH_NAME, operation.getName().id());
+		TLClassAccessRights stored = _editor.editableAccessRights(type);
+		assertEquals(List.of(SimpleBoundCommandGroup.FINISH_NAME, SHOW_OPERATION), operationNames(stored));
+		OperationDeclaration operation = stored.getOperations().get(1);
 		assertEquals(SimpleBoundCommandGroup.WRITE_NAME, operation.getImpliedBy().id());
 		assertEquals("Storing the declarations keeps the grants of the entry.", 1, stored.getGrants().size());
 
-		_editor.setInternal(orphan, true);
-		assertEquals("Storing a mark keeps the declarations of the entry.", 1,
-			_editor.editableAccessRights(orphan).getOperations().size());
+		_editor.setInternal(type, true);
+		assertEquals("Storing a mark keeps the declarations of the entry.", 2,
+			_editor.editableAccessRights(type).getOperations().size());
 
-		ModelAccessRights merged = grantsConfig(overlay(BASE_OPERATIONS.formatted(ORPHAN), _editor.getGrantsFile()))
-			.getSecurityConfig().get(ORPHAN);
-		assertEquals("The declarations of both configuration layers are kept.",
-			List.of("publish", SimpleBoundCommandGroup.FINISH_NAME),
-			((TLClassAccessRights) merged).getOperations().stream().map(o -> o.getName().id()).toList());
+		TLClassAccessRights effective =
+			(TLClassAccessRights) grantsConfig(effectiveGrants()).getSecurityConfig().get(WITH_OPERATIONS);
+		assertEquals("The declarations of the base configuration and the stored ones are in effect.",
+			List.of(SimpleBoundCommandGroup.FINISH_NAME, SHOW_OPERATION), operationNames(effective));
+		assertEquals("The grant of the base configuration stays in effect before the stored one.",
+			List.of(SimpleBoundCommandGroup.READ_NAME, SHOW_OPERATION),
+			effective.getGrants().stream().map(grant -> grant.getOperation().id()).toList());
+	}
+
+	private static List<String> operationNames(TLClassAccessRights entry) {
+		return entry.getOperations().stream().map(o -> o.getName().id()).toList();
 	}
 
 	public void testEditShowsTheMarkOfTheBaseConfiguration() throws Exception {
@@ -759,6 +786,122 @@ public class TestSecurityDefinitionEditor extends BasicTestCase {
 	}
 
 	/**
+	 * A file the service editor stored as overlay onto the base configuration - an updated rule of
+	 * the base configuration with a single changed property, an added rule and a removed rule of the
+	 * base configuration - is read by the security definition editor: the changed and the added
+	 * rule are stored rules, complete as they are in effect, the removed rule is a removed rule, and
+	 * the unchanged rules of the base configuration are not stored.
+	 */
+	public void testReadsTheOverlayOfTheServiceEditor() throws Exception {
+		ElementAccessManager.Config config =
+			TypedConfiguration.copy(accessManagerConfig(InAppServiceConfigStore.readBase(_editor.getAccessManagerFile())));
+		findRule(config.getSecurityParents().getRules(), BASE_PARENT_ID).setInherit(false);
+		config.getSecurityParents().getRules().add(newParentRule());
+		config.getRoleRules().getRules().remove(findRule(config.getRoleRules().getRules(), BASE_ROLE_RULE_ID));
+		InAppServiceConfigStore.store(_editor.getAccessManagerFile(), AccessManager.class, config);
+		String written = FileUtilities.readFileToString(_editor.getAccessManagerFile());
+		assertTrue("Only the changed property of the base rule is written: " + written,
+			written.contains("operation=\"update\"") && !written.contains(CHILD_OF_COVERED));
+
+		assertEquals(List.of(BASE_PARENT_ID, PARENT_RULE_ID), parentIds());
+		NavigationRuleConfig changed = _editor.storedRoleParentRules().get(0);
+		assertFalse(changed.isInherit());
+		assertEquals("The changed rule is complete.", CHILD_OF_COVERED, changed.getMetaElement());
+		assertEquals(1, changed.getPathElements().size());
+		assertEquals(Set.of(BASE_ROLE_RULE_ID), _editor.removedRoleRules());
+		assertEquals(Collections.emptySet(), _editor.removedRoleParentRules());
+		assertEquals("Unchanged rules of the base configuration are not stored.", Collections.emptyList(),
+			roleRuleIds());
+		assertEquals(2, _editor.storedRuleCount());
+	}
+
+	/**
+	 * What the security definition editor stores is the configuration the service editor reads, in
+	 * the format the service editor writes.
+	 */
+	public void testStoresTheOverlayOfTheServiceEditor() throws Exception {
+		NavigationRuleConfig edited = _editor.editableRoleParentRule(BASE_PARENT_ID);
+		edited.setInherit(false);
+		_editor.putRoleParentRule(edited);
+		_editor.putRoleParentRule(newParentRule());
+		_editor.removeRoleRule(BASE_ROLE_RULE_ID);
+
+		File file = _editor.getAccessManagerFile();
+		String written = FileUtilities.readFileToString(file);
+		assertFalse("No rule replaces the one of the base configuration: " + written,
+			written.contains("override"));
+
+		ElementAccessManager.Config effective = accessManagerConfig(
+			InAppServiceConfigStore.readOnto(InAppServiceConfigStore.readBase(file), file));
+		List<NavigationRuleConfig> parents = effective.getSecurityParents().getRules();
+		assertFalse(findRule(parents, BASE_PARENT_ID).isInherit());
+		assertEquals(1, findRule(parents, BASE_PARENT_ID).getPathElements().size());
+		assertNotNull(findRule(parents, PARENT_RULE_ID));
+		assertNull(findRule(effective.getRoleRules().getRules(), BASE_ROLE_RULE_ID));
+
+		InAppServiceConfigStore.store(file, AccessManager.class, effective);
+		assertEquals("The service editor stores the same file.", written, FileUtilities.readFileToString(file));
+	}
+
+	/**
+	 * A rule a later version of the base configuration adds is in effect also after the security
+	 * definition editor stored its rules, and is no stored rule.
+	 */
+	public void testLaterBaseRuleStaysInEffect() throws Exception {
+		_editor.putRoleParentRule(newParentRule());
+
+		File autoconf = BasicTestCase.createNamedTestFile("autoconf");
+		FileUtilities.deleteR(autoconf);
+		FileUtilities.enforceDirectory(autoconf);
+		String formerAutoconf = System.getProperty(XMLProperties.Setting.AUTO_CONF);
+		System.setProperty(XMLProperties.Setting.AUTO_CONF, autoconf.getAbsolutePath());
+		try {
+			FileUtilities.writeStringToFile(LATER_BASE_CONFIG,
+				new File(autoconf, "later-base" + InAppServiceConfigStore.FILE_SUFFIX), StringServices.UTF8);
+			TLServiceUtils.reloadConfigurations();
+
+			assertTrue("A rule the base configuration adds is in effect.",
+				effectiveParentIds().contains(LATER_BASE_PARENT_ID));
+			assertFalse(_editor.isStoredRoleParentRule(LATER_BASE_PARENT_ID));
+
+			_editor.removeRoleParentRule(PARENT_RULE_ID);
+			_editor.putRoleParentRule(newParentRule());
+			assertTrue("Storing again keeps the rule the base configuration adds.",
+				effectiveParentIds().contains(LATER_BASE_PARENT_ID));
+			assertFalse(_editor.isStoredRoleParentRule(LATER_BASE_PARENT_ID));
+			assertEquals(List.of(PARENT_RULE_ID), parentIds());
+		} finally {
+			if (formerAutoconf == null) {
+				System.clearProperty(XMLProperties.Setting.AUTO_CONF);
+			} else {
+				System.setProperty(XMLProperties.Setting.AUTO_CONF, formerAutoconf);
+			}
+			TLServiceUtils.reloadConfigurations();
+			FileUtilities.deleteR(autoconf);
+		}
+	}
+
+	private List<String> effectiveParentIds() throws Exception {
+		File file = _editor.getAccessManagerFile();
+		return accessManagerConfig(InAppServiceConfigStore.readOnto(InAppServiceConfigStore.readBase(file), file))
+			.getSecurityParents().getRules().stream().map(NavigationRuleConfig::getId).toList();
+	}
+
+	private static <R extends NavigationRuleConfig> R findRule(List<R> rules, String id) {
+		for (R rule : rules) {
+			if (rule.getId().equals(id)) {
+				return rule;
+			}
+		}
+		return null;
+	}
+
+	private ApplicationConfig.Config effectiveGrants() throws Exception {
+		File file = _editor.getGrantsFile();
+		return InAppServiceConfigStore.readOnto(InAppServiceConfigStore.readBase(file), file);
+	}
+
+	/**
 	 * A role parent rule for {@link #SINGLE_CONTAINED} navigating {@link #CONTAINER_REFERENCE}
 	 * backwards.
 	 */
@@ -811,6 +954,10 @@ public class TestSecurityDefinitionEditor extends BasicTestCase {
 		ApplicationConfig.Config baseConfig = (ApplicationConfig.Config) newAppConfigReader(log)
 			.setSource(CharacterContents.newContent(base))
 			.read();
+		if (!increment.exists()) {
+			// Nothing is stored.
+			return baseConfig;
+		}
 		ApplicationConfig.Config result = (ApplicationConfig.Config) newAppConfigReader(log)
 			.setBaseConfig(baseConfig)
 			.setSource(BinaryDataFactory.createBinaryData(increment))

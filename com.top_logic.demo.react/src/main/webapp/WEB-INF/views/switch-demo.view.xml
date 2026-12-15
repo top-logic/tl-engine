@@ -23,7 +23,9 @@
 <view>
 	<channels>
 		<channel name="model"/>
-		<channel name="selectedDemo"/>
+		<channel name="selectedDemo"
+			type="demo.react:Demo"
+		/>
 		<derived-channel name="selectedLabel"
 			expr="if($selectedDemo == null, '', #('Selected: {0}'@en, 'Ausgewählt: {0}'@de).fill($selectedDemo.get(`demo.react:Demo#name`)))"
 			inputs="selectedDemo"
@@ -93,9 +95,6 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<delete-object/>
 							<write-channel name="selectedDemo"
 								clear="true"

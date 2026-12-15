@@ -314,7 +314,7 @@ public class BenchmarkDBKnowledgeBase extends AbstractDBKnowledgeBaseClusterTest
 	}
 
 	protected void setRandomValue(BObj root) {
-		root.setValue(ATTRIBUTES[_rnd.nextInt(ATTRIBUTES.length)], newValue());
+		root.tSetData(ATTRIBUTES[_rnd.nextInt(ATTRIBUTES.length)], newValue());
 	}
 
 	private String newValue() {

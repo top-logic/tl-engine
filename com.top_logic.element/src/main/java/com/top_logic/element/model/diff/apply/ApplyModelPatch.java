@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -49,6 +50,7 @@ import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.element.meta.kbbased.StorageImplementationFactory;
 import com.top_logic.element.meta.kbbased.storage.LinkStorage;
+import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.element.model.ModelResolver;
 import com.top_logic.element.model.diff.config.AddAnnotations;
 import com.top_logic.element.model.diff.config.AddGeneralization;
@@ -146,7 +148,6 @@ import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.config.DatatypeConfig;
 import com.top_logic.model.config.EnumConfig;
 import com.top_logic.model.config.EnumConfig.ClassifierConfig;
-import com.top_logic.model.config.TypeConfig;
 import com.top_logic.model.factory.TLFactory;
 import com.top_logic.model.migration.data.QualifiedPartName;
 import com.top_logic.model.migration.data.QualifiedTypeName;
@@ -402,12 +403,44 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 	 * @param processors
 	 *        Output list to fill with configurations of {@link MigrationProcessor}s that can be
 	 *        used to apply the patch in SQL.
+	 * @throws TopLogicException
+	 *         If the patch makes a property of a persistent model store its values in a system
+	 *         column, see {@link PrimitiveStorage#systemColumnError(TLStructuredTypePart)}.
 	 */
 	public static void applyPatch(Protocol log, TLModel model, TLFactory factory, List<? extends DiffElement> patch,
 			List<? super PolymorphicConfiguration<? extends MigrationProcessor>> processors) {
+		boolean checkSystemColumns = !model.tTransient();
+		Set<TLStructuredTypePart> systemColumnPropertiesBefore =
+			checkSystemColumns ? PrimitiveStorage.systemColumnProperties(model) : Set.of();
+
 		ApplyModelPatch apply = new ApplyModelPatch(log, model, factory, processors);
 		apply.applyPatch(patch);
 		apply.complete();
+
+		if (checkSystemColumns) {
+			refuseNewSystemColumnProperties(model, systemColumnPropertiesBefore);
+		}
+	}
+
+	/**
+	 * Refuses a property that the patch made store its values in a system column, see
+	 * {@link PrimitiveStorage#systemColumnError(TLStructuredTypePart)}.
+	 *
+	 * <p>
+	 * The whole model is checked after the patch, because several kinds of change lead to such a
+	 * property: a new property, a rename, a new value type, a removed storage annotation, or a
+	 * changed multiplicity. A property that stored its values in a system column before the patch
+	 * is not refused: the model load only reports it, so that an application with such a property
+	 * from an earlier version can still upgrade its model. A transient model is not checked: it
+	 * only computes the migration processors of the patch.
+	 * </p>
+	 */
+	private static void refuseNewSystemColumnProperties(TLModel model, Set<TLStructuredTypePart> before) {
+		for (TLStructuredTypePart part : PrimitiveStorage.systemColumnProperties(model)) {
+			if (!before.contains(part)) {
+				throw new TopLogicException(PrimitiveStorage.systemColumnError(part));
+			}
+		}
 	}
 
 	/**
@@ -781,18 +814,17 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 		if (createProcessors()) {
 			String moduleName = module.getName();
 			if (config instanceof InterfaceConfig) {
-				addObjectType(moduleName, config, Boolean.TRUE, null, Collections.emptyList());
+				addObjectType(moduleName, config, Boolean.TRUE, null);
 			} else if (config instanceof ClassConfig) {
 				ClassConfig type = (ClassConfig) config;
-				addObjectType(moduleName, config, type.isAbstract(), type.isFinal(), type.getTypes());
+				addObjectType(moduleName, config, type.isAbstract(), type.isFinal());
 			} else {
 				throw new UnreachableAssertion("Unexpected type config: " + config);
 			}
 		}
 	}
 
-	private void addObjectType(String moduleName, ObjectTypeConfig type, Boolean isAbstract, Boolean isFinal,
-			Collection<TypeConfig> innerTypes) {
+	private void addObjectType(String moduleName, ObjectTypeConfig type, Boolean isAbstract, Boolean isFinal) {
 		QualifiedTypeName newClassName = qTypeName(moduleName, type.getName());
 		CreateTLClassProcessor.Config newClass = newConfigItem(CreateTLClassProcessor.Config.class);
 		newClass.setName(newClassName);
@@ -823,12 +855,6 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 		}
 
 		addProcessor(newClass);
-
-		if (!innerTypes.isEmpty()) {
-			log().info("Unable to create migration processors for inner types of type '" + newClassName + "'.",
-				Protocol.WARN);
-		}
-
 	}
 
 	private QualifiedTypeName getQualifiedTypeName(String moduleName, String typeName) {

@@ -66,7 +66,7 @@ public class PersonTableComponent extends TableComponent {
     public static class LastLoginAccessor extends ReadOnlyAccessor<Person> {
 		@Override
 		public Object getValue(Person person, String aKey) {
-			KnowledgeBase kb = person.getKnowledgeBase();
+			KnowledgeBase kb = person.tKnowledgeBase();
 			RevisionQuery<KnowledgeObject> query = queryUnresolved(
 				BranchParam.single,
 				RangeParam.head,

@@ -88,6 +88,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey INVALID_OTP;
 
 	/**
+	 * @en The login has taken too long. Please log in again.
+	 */
+	public static ResKey ERROR_LOGIN_EXPIRED;
+
+	/**
 	 * @en Check one-time password
 	 */
 	public static ResKey CHECK_OTP_DIALOG_TITLE;

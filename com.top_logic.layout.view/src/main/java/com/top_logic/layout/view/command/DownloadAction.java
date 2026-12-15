@@ -18,12 +18,10 @@ import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.binary.StreamIOConverter;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.gui.layout.upload.DefaultDataItem;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.view.channel.NamedInputs;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.layout.view.element.ValueLabel;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -87,8 +85,7 @@ public class DownloadAction extends ArgumentsViewAction {
 		 * </p>
 		 */
 		@Name(FILE_NAME)
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getFileName();
+		PolymorphicConfiguration<? extends ActionFunction> getFileName();
 	}
 
 	private final ActionScript _fileName;
@@ -99,7 +96,7 @@ public class DownloadAction extends ArgumentsViewAction {
 	@CalledByReflection
 	public DownloadAction(InstantiationContext context, Config config) {
 		this(config.getFileName() == null ? null
-			: ActionScript.compile(config.getFileName(), ActionScope.of(context), config.getInputs()));
+			: ActionScript.of(context.getInstance(config.getFileName()), config.getInputs()));
 	}
 
 	/**
@@ -120,7 +117,7 @@ public class DownloadAction extends ArgumentsViewAction {
 		}
 		if (!(input instanceof BinaryDataSource source)) {
 			throw new TopLogicException(
-				I18NConstants.ERROR_NOT_A_FILE__VALUE.fill(MetaLabelProvider.INSTANCE.getLabel(input)));
+				I18NConstants.ERROR_NOT_A_FILE__VALUE.fill(ValueLabel.label(input)));
 		}
 
 		BinaryData download = rename(context, arguments, StreamIOConverter.toData(source));

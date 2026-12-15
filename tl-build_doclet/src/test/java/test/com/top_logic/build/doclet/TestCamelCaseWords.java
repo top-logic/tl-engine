@@ -58,7 +58,7 @@ public class TestCamelCaseWords extends TestCase {
 	private List<String> findCamelCaseWords(String input) {
 		Iterator<String> it = CamelCaseIterator.newIterator(input);
 		if (it.hasNext()) {
-			ArrayList<String> result = new ArrayList<String>();
+			ArrayList<String> result = new ArrayList<>();
 			do {
 				result.add(it.next());
 			} while (it.hasNext());

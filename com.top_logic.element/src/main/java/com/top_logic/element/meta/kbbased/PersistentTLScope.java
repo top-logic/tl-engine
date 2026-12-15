@@ -17,8 +17,14 @@ import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLType;
 
 /**
- * A {@link MetaElementHolder} whose types are stored in the knowledge base and accessed through
- * {@link PersistentScope}.
+ * Mixin for a persistent object that serves as {@link com.top_logic.model.TLScope} for types.
+ * 
+ * <p>
+ * An implementation class or the Java interface of a model type opts in by implementing this
+ * interface. Types created in the scope of such an object (e.g. with
+ * {@link com.top_logic.model.util.TLModelUtil#addClass(com.top_logic.model.TLModule, com.top_logic.model.TLScope, String)})
+ * are stored in the knowledge base and accessed through {@link PersistentScope}.
+ * </p>
  */
 public interface PersistentTLScope extends MetaElementHolder {
 

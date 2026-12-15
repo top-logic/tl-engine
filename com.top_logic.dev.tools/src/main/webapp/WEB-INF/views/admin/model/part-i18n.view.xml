@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Label and description of a model part (the part channel) as stored in the application resources,
+	each language with the text stored for it. Embedded by the detail panels of the model editor below
+	the properties of a module, type, attribute, reference or classifier, and shown only while the part
+	is one. Save stores the edited texts through the ModelEditAction in UPDATE_I18N mode, as the model
+	editor of the classic UI does.
+-->
+<view>
+	<channels>
+		<channel name="part"/>
+		<derived-channel name="i18n"
+			expr="modelPartI18n($part)"
+			inputs="part"
+		/>
+	</channels>
+	<visible-if
+		expr="$i18n != null"
+		input="i18n"
+	>
+		<panel
+			fill="false"
+			with-inset="true"
+		>
+			<title>
+				<en>Label and description</en>
+				<de>Beschriftung und Beschreibung</de>
+			</title>
+			<config-form input="i18n">
+				<save-action>
+					<action class="com.top_logic.dev.tools.model.ModelEditAction"
+						container="part"
+						mode="UPDATE_I18N"
+					/>
+				</save-action>
+			</config-form>
+		</panel>
+	</visible-if>
+</view>

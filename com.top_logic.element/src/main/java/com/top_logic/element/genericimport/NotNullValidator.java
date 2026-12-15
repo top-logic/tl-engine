@@ -8,7 +8,7 @@ package com.top_logic.element.genericimport;
 import java.util.Collection;
 import java.util.Properties;
 
-import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.genericimport.interfaces.GenericCache;
 import com.top_logic.element.genericimport.interfaces.GenericValidator;
@@ -57,7 +57,7 @@ public class NotNullValidator extends AbstractGenericDataImportBase implements
                     }
                 }
             } catch (NoSuchAttributeException nsax) {
-                theResult.addError(new AttributeError(theAttr, ResKey.text(nsax.getMessage())));
+                theResult.addError(new AttributeError(theAttr, ExceptionUtil.reasonKey(nsax)));
             }
         }
         return theResult;

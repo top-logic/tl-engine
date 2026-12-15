@@ -23,6 +23,7 @@ import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
@@ -92,7 +93,7 @@ public class TestSubagentApprovalStore extends BasicTestCase {
 		assertFalse("The run's store is let go of when its turn ends; nothing may wait there.",
 			runStore.isPending("ap-1"));
 
-		job.interactionStore().resolve("ap-1", "APPROVED");
+		job.interactionStore().end("ap-1", InteractionAnswer.resolved("APPROVED", null, null, "test"), null);
 
 		assertTrue(decided.get(5, TimeUnit.SECONDS) instanceof ApprovalResult.Approved);
 	}
@@ -116,7 +117,7 @@ public class TestSubagentApprovalStore extends BasicTestCase {
 		while (!runStore.isPending("ap-2") && System.currentTimeMillis() < deadline) {
 			Thread.sleep(10);
 		}
-		runStore.resolve("ap-2", "REJECTED");
+		runStore.end("ap-2", InteractionAnswer.resolved("REJECTED", null, null, "test"), null);
 
 		assertTrue(decided.get(5, TimeUnit.SECONDS) instanceof ApprovalResult.Rejected);
 	}

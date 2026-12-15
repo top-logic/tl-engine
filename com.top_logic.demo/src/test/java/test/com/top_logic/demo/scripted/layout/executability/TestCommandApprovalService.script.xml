@@ -104,8 +104,8 @@
 										value="0"
 									/>
 								</object>
-								<labeled-member label="Ausführbarkeit über TL-Script"/>
-								<labeled-member label="Entscheidung"/>
+								<labeled-member label="TL-Script"/>
+								<labeled-member label="Ist ausführbar"/>
 							</path>
 						</model>
 					</actual-value>

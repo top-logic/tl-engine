@@ -14,10 +14,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Function;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -25,8 +31,9 @@ import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.thread.LiveThreads;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.index.lucene.Vectors;
 
 import de.haumacher.msgbuf.io.StringR;
@@ -37,6 +44,11 @@ import de.haumacher.msgbuf.json.JsonReader;
  * prefixes, order, cut to the configured dimensions, retry and refusal.
  */
 public class TestOpenAiCompatibleEmbedder extends TestCase {
+
+	/** Resolving the configuration of the API key source needs the {@code TypeIndex}. */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(new TestSuite(TestOpenAiCompatibleEmbedder.class));
+	}
 
 	/** One request the fake server received. */
 	private record Received(String authorization, String model, List<String> input, String path) {
@@ -66,8 +78,27 @@ public class TestOpenAiCompatibleEmbedder extends TestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
+		TestResources.closeAll();
 		_server.stop(0);
 		super.tearDown();
+	}
+
+	/**
+	 * Closing the embedder ends the client of its requests, which the index service does when it
+	 * shuts down.
+	 */
+	public void testCloseEndsTheClient() throws Exception {
+		Set<Thread> before = LiveThreads.httpClientSelectors().live();
+		Embedder embedder = embedder(4, 10, 0);
+		try {
+			LiveThreads.httpClientSelectors().assertNoneStartedSince("No client before the first request", before);
+			assertEquals(1, embedder.embedPassages(List.of("a")).size());
+			assertEquals("The request reached the server.", 1, _received.size());
+		} finally {
+			embedder.close();
+		}
+
+		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the embedder", before);
 	}
 
 	/**
@@ -107,7 +138,8 @@ public class TestOpenAiCompatibleEmbedder extends TestCase {
 				TypedConfiguration.getConfigurationDescriptor(PolymorphicConfiguration.class)));
 		reader.setSource(CharacterContents.newContent(xml));
 		PolymorphicConfiguration<?> config = (PolymorphicConfiguration<?>) reader.read();
-		Embedder embedder = (Embedder) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
+		Embedder embedder = TestResources
+			.closeAfterTest((Embedder) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config));
 		embedder.embedQuery("Grundplatte");
 		embedder.embedPassages(List.of("Base plate"));
 		List<Received> requests = new ArrayList<>(_received);
@@ -182,16 +214,14 @@ public class TestOpenAiCompatibleEmbedder extends TestCase {
 		set(config, OpenAiCompatibleEmbedder.Config.BASE_URL,
 			"http://127.0.0.1:" + _server.getAddress().getPort() + "/v1/");
 		set(config, OpenAiCompatibleEmbedder.Config.MODEL, "test-model");
-		LiteralSecretSource.Config key = TypedConfiguration.newConfigItem(LiteralSecretSource.Config.class);
-		key.setValue("secret");
-		set(config, OpenAiCompatibleEmbedder.Config.API_KEY, key);
+		set(config, OpenAiCompatibleEmbedder.Config.API_KEY, FixedSecretSource.config("secret"));
 		set(config, AbstractEmbedder.Config.DIMENSIONS, dimensions);
 		set(config, AbstractEmbedder.Config.BATCH_SIZE, batch);
 		set(config, AbstractEmbedder.Config.QUERY_PREFIX, "query: ");
 		set(config, AbstractEmbedder.Config.PASSAGE_PREFIX, "passage: ");
 		set(config, OpenAiCompatibleEmbedder.Config.RETRIES, retries);
 		set(config, OpenAiCompatibleEmbedder.Config.RETRY_DELAY_MILLIS, 1L);
-		return new OpenAiCompatibleEmbedder(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+		return TestResources.closeAfterTest(new OpenAiCompatibleEmbedder(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config));
 	}
 
 	private static void set(OpenAiCompatibleEmbedder.Config<?> config, String property, Object value) {

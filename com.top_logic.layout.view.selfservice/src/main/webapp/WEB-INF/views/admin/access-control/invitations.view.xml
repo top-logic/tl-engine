@@ -9,9 +9,11 @@
 
 	Ids for overlays: the panel "list-panel" and the table "table".
 -->
-<view>
+<view help="admin/access-control/invitations">
 	<channels>
-		<channel name="selectedInvitation"/>
+		<channel name="selectedInvitation"
+			type="tl.security.selfservice:Invitation"
+		/>
 		<!--
 			What "Revoke access" deletes: the account of the selected invitation, or the invitation
 			itself if it has no account.
@@ -101,7 +103,6 @@
 				</label>
 				<executability>
 					<visible-if expr="$selectedInvitation.get(`tl.security.selfservice:Invitation#state`) != `tl.security.selfservice:InvitationState#ACCEPTED`"/>
-					<null-input-disabled/>
 				</executability>
 				<confirm expr="#('Revoke the invitation to {0}? Its link no longer works.'@en, 'Die Einladung an {0} zurückziehen? Ihr Link funktioniert dann nicht mehr.'@de).fill($selectedInvitation.get(`tl.security.selfservice:Invitation#email`))"/>
 				<delete-object/>
@@ -125,7 +126,6 @@
 				</label>
 				<executability>
 					<visible-if expr="$selectedInvitation.get(`tl.security.selfservice:Invitation#state`) == `tl.security.selfservice:InvitationState#ACCEPTED`"/>
-					<null-input-disabled/>
 					<disabled-if expr="if($invitationRevokeTarget == currentUser(), #('A user cannot delete himself.'@en, 'Ein Benutzer kann sich nicht selber löschen.'@de), null)"/>
 					<disabled-if expr="if($invitationRevokeTarget.instanceOf(`tl.accounts:Person`) and $invitationRevokeTarget.get(`tl.accounts:Person#admin`), #('An administrator cannot be deleted.'@en, 'Ein Administrator kann nicht gelöscht werden.'@de), null)"/>
 				</executability>

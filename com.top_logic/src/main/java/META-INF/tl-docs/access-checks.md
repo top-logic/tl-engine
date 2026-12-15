@@ -108,6 +108,11 @@ constraint, see rule R12 of [the Discover specification](doc:access-discover-spe
 they still report the rights of the current user. The function `canCall` for privileged
 functions is described in [privileged TL-Script functions](doc:access-privileged-scripts).
 
+A function that reads the configuration of the application or has an effect outside of it (e.g.
+`appConfig`, `sendMail`) is itself subject to a check in a secured script: the user must hold an
+operation on the security root, see [TL-Script functions requiring an
+operation](doc:access-script-functions).
+
 ## Secured evaluation in own code
 
 A script executed through a `QueryExecutor` runs **secured** by default: reading filters every
@@ -141,6 +146,9 @@ this:
   the model security.
 - A function whose result depends on the user or the session overrides
   `canEvaluateAtCompileTime(...)` to return `false`.
+- A function that reads the configuration of the application or has an effect outside of it
+  declares the operation its caller must hold with `@RequiresOperation`, see [TL-Script functions
+  requiring an operation](doc:access-script-functions#giving-an-own-function-a-required-operation).
 
 Running code with other rights than those of the current user - a system context, a job keeping
 the person but bypassing the checks, a job for another person - is listed in step 1 of [the access

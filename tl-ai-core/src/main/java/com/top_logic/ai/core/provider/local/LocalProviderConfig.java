@@ -14,10 +14,12 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
+import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 
 /**
@@ -43,6 +45,8 @@ public class LocalProviderConfig implements LLMProviderConfig {
 		LLMProviderConfig.Config.MODELS,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -59,11 +63,14 @@ public class LocalProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** */
 	@CalledByReflection
 	public LocalProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config);
+		_tls = context.getInstance(config.getTls());
 	}
 
 	@Override
@@ -72,16 +79,35 @@ public class LocalProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public ClientTLS getClientTLS() {
+		return _tls;
+	}
+
+	@Override
+	public Config getConfig() {
+		return _config;
+	}
+
+	/**
+	 * {@link ChatCompletionsProvider#DEFAULT_PDF_INPUT}: this provider speaks the Chat Completions
+	 * API.
+	 */
+	@Override
+	public PdfInput defaultPdfInput() {
+		return ChatCompletionsProvider.DEFAULT_PDF_INPUT;
+	}
+
+	@Override
+	public LLMProvider newProvider() {
 		Map<String, String> customHeaders = _config.getCustomHeaders();
 		return new ChatCompletionsProvider(
-			_credentials, resolveBaseUrl(),
+			_credentials, _tls, resolveBaseUrl(),
 			_config.getConnectTimeout(), _config.getRequestTimeout(), customHeaders);
 	}
 
 	@Override
 	public List<String> discoverModels() {
-		return ModelDiscoveryHelper.fetchModels(_credentials, resolveBaseUrl());
+		return ModelDiscoveryHelper.fetchModels(_credentials, _tls, resolveBaseUrl());
 	}
 
 	@Override

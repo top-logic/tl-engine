@@ -52,8 +52,9 @@ import com.top_logic.table.impl.TreeRowSource;
  * Every table the control builds - on each switch between view and edit mode - displays the same
  * tree: its rows are expanded where the rows of the table before were, and the selection channel is
  * applied to it again, so the place the user works at survives the switch. While the session runs,
- * the tree is not observed, so it changes neither with the model nor with the inputs. Outside the
- * session, the tree follows them through the observation of the {@link RowTree}, which takes up what
+ * the tree is not observed, so it changes neither with the model nor with the inputs - except for
+ * the session of a table editing its rows itself, which runs while the table is displayed, see
+ * {@link #followModel(Display)}. Outside the session, the tree follows them through the observation of the {@link RowTree}, which takes up what
  * changed while it was not observed when it observes again.
  * </p>
  *
@@ -116,6 +117,12 @@ public class TreeRowArrangement implements RowArrangement {
 	 * edited, never their buffers.
 	 */
 	private final Map<DefaultTreeUINode, Set<Pointer>> _dependencies = new IdentityHashMap<>();
+
+	/**
+	 * For each node whose children were computed without some rows removed in the {@link #_followed
+	 * session}, the stored objects of these rows.
+	 */
+	private final Map<DefaultTreeUINode, List<TLObject>> _leftOut = new IdentityHashMap<>();
 
 	/** The nodes whose children are computed again when the current interaction has completed. */
 	private final Set<DefaultTreeUINode> _stale = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -213,6 +220,7 @@ public class TreeRowArrangement implements RowArrangement {
 		}
 		_ended = _followed;
 		_dependencies.clear();
+		_leftOut.clear();
 		_stale.clear();
 		_followed = session;
 		if (session != null) {
@@ -247,13 +255,20 @@ public class TreeRowArrangement implements RowArrangement {
 		}
 		_dependencies.put(node, dependencies);
 
+		List<TLObject> leftOut = new ArrayList<>();
 		List<Object> result = new ArrayList<>(children.size());
 		for (Object child : children) {
 			Object object = storedObject(child);
 			if (object instanceof TLObject childObject && session.isRemoved(childObject)) {
+				leftOut.add(childObject);
 				continue;
 			}
 			result.add(object);
+		}
+		if (leftOut.isEmpty()) {
+			_leftOut.remove(node);
+		} else {
+			_leftOut.put(node, leftOut);
 		}
 		return result;
 	}
@@ -431,6 +446,19 @@ public class TreeRowArrangement implements RowArrangement {
 		_editDisplay = display;
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The tree is observed as outside a session: a change of the model or of an input computes the
+	 * tree again, over the buffers of the session.
+	 * </p>
+	 */
+	@Override
+	public void followModel(Display display) {
+		observe(display);
+	}
+
 	@Override
 	public void attach(ModelScope scope) {
 		if (_display != null) {
@@ -455,6 +483,11 @@ public class TreeRowArrangement implements RowArrangement {
 	public void release() {
 		_display = null;
 		_tree.detach();
+		unbindSelection();
+	}
+
+	@Override
+	public void unbindSelection() {
 		_tree.releaseSelection();
 	}
 
@@ -470,9 +503,13 @@ public class TreeRowArrangement implements RowArrangement {
 	public void setRows(List<? extends TLObject> rows) {
 		RowSetEditSession session = _followed;
 		if (session != null) {
-			// A removed row leaves its parent.
+			// A removed row leaves its parent, one that is not removed any longer comes back to it.
 			List<DefaultTreeUINode> holders = new ArrayList<>();
 			for (DefaultTreeUINode node : _tree.computedNodes()) {
+				if (_leftOut.getOrDefault(node, List.of()).stream().anyMatch(object -> !session.isRemoved(object))) {
+					holders.add(node);
+					continue;
+				}
 				for (DefaultTreeUINode child : node.getChildren()) {
 					if (child.getBusinessObject() instanceof TLObject object && session.isRemoved(object)) {
 						holders.add(node);

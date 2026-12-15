@@ -8,6 +8,8 @@ package com.top_logic.ai.core.security;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.ai.core.mcp.McpSignInTool;
+import com.top_logic.ai.core.mcp.McpTool;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 
@@ -33,9 +35,15 @@ import com.top_logic.ai.tool.api.registry.ToolRegistryService;
  * @param declaredGroup
  *        The group the tool declares for itself ({@link Tool#group()}), or <code>null</code> if it
  *        declares none. The policy's own {@code <tool-groups>} assignment overrides this.
+ * @param mcpServer
+ *        The name of the MCP server the tool comes from ({@link McpTool#getServerName()}), or
+ *        stands for until the person signs in ({@link McpSignInTool#getServerName()}), or
+ *        <code>null</code> for a tool of this application. A {@code <tool-groups>} entry naming
+ *        the server assigns the tool a group. Never derived from the name: a tool of one server can
+ *        carry a name that starts like the names of another server.
  * @see RoleToolAccess#check(java.util.Collection, ToolIdentity)
  */
-public record ToolIdentity(String name, String qualifiedName, String declaredGroup) {
+public record ToolIdentity(String name, String qualifiedName, String declaredGroup, String mcpServer) {
 
 	/** */
 	public ToolIdentity {
@@ -44,6 +52,16 @@ public record ToolIdentity(String name, String qualifiedName, String declaredGro
 		}
 		qualifiedName = blankToNull(qualifiedName);
 		declaredGroup = blankToNull(declaredGroup);
+		mcpServer = blankToNull(mcpServer);
+	}
+
+	/**
+	 * The identity of a tool of this application, not of an MCP server.
+	 *
+	 * @see #ToolIdentity(String, String, String, String)
+	 */
+	public ToolIdentity(String name, String qualifiedName, String declaredGroup) {
+		this(name, qualifiedName, declaredGroup, null);
 	}
 
 	/**
@@ -72,7 +90,22 @@ public record ToolIdentity(String name, String qualifiedName, String declaredGro
 	 *        The tool to identify.
 	 */
 	public static ToolIdentity of(Tool tool) {
-		return new ToolIdentity(tool.name(), null, tool.group());
+		return of(tool, null);
+	}
+
+	/**
+	 * The identity of a tool object.
+	 *
+	 * @param tool
+	 *        The tool to identify.
+	 * @param qualifiedName
+	 *        See {@link #qualifiedName()}.
+	 */
+	public static ToolIdentity of(Tool tool, String qualifiedName) {
+		String mcpServer = tool instanceof McpTool mcpTool ? mcpTool.getServerName()
+			: tool instanceof McpSignInTool signInTool ? signInTool.getServerName()
+			: null;
+		return new ToolIdentity(tool.name(), qualifiedName, tool.group(), mcpServer);
 	}
 
 	/**
@@ -100,6 +133,14 @@ public record ToolIdentity(String name, String qualifiedName, String declaredGro
 		if (candidate != null && !names.contains(candidate)) {
 			names.add(candidate);
 		}
+	}
+
+	/**
+	 * Whether this is the identity of the tool that stands for its MCP server until the person signs
+	 * in there ({@link McpSignInTool}).
+	 */
+	public boolean standsForServer() {
+		return mcpServer != null && name.equals(McpSignInTool.nameOf(mcpServer));
 	}
 
 	/**

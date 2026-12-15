@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<accordion>
+		<section id="guarded"
+			expanded="true"
+		>
+			<access-control
+				denied="placeholder"
+				inputs="object"
+				object="$object"
+				operation="Finish"
+				type="TestViewModelAccess:Project"
+			/>
+			<panel/>
+		</section>
+		<section id="open">
+			<panel/>
+		</section>
+	</accordion>
+</view>

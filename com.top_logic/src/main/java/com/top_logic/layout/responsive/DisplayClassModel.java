@@ -12,6 +12,7 @@ import com.top_logic.basic.listener.EventType;
 import com.top_logic.basic.listener.NoBubblingEventType;
 import com.top_logic.basic.listener.PropertyListener;
 import com.top_logic.basic.listener.PropertyObservableBase;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -76,9 +77,18 @@ public class DisplayClassModel extends PropertyObservableBase {
 	/**
 	 * The {@link DisplayClassModel} of the current subsession, creating it on first access.
 	 *
+	 * <p>
+	 * Without a current subsession, e.g. outside a running application where no
+	 * {@link ThreadContextManager} is active, a transient, default-valued model is returned, see
+	 * {@link #forSubSession(SubSessionContext)}.
+	 * </p>
+	 *
 	 * @return The current subsession's model, never {@code null}.
 	 */
 	public static DisplayClassModel forCurrentSubSession() {
+		if (!ThreadContextManager.Module.INSTANCE.isActive()) {
+			return forSubSession(null);
+		}
 		return forSubSession(TLContextManager.getSubSession());
 	}
 

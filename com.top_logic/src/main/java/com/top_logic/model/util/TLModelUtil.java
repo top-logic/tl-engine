@@ -1492,6 +1492,48 @@ public class TLModelUtil {
 	}
 
 	/**
+	 * All {@link TLClassPart}s of the given {@link TLClass} including the inherited ones, the
+	 * inherited ones first.
+	 *
+	 * <p>
+	 * The parts of a generalization come before the parts of its specializations, starting with the
+	 * root of the type hierarchy; each type contributes its own parts in declaration order. A part
+	 * declared in several types appears once, at the position of its first declaration, as the
+	 * declaration of the most specific type (the overriding part). As in {@link TLClass#getAllParts()},
+	 * parts with a {@link TLSortOrder} are ordered by it.
+	 * </p>
+	 *
+	 * <p>
+	 * This is the order in which a form lists the attributes of an object: what all objects of a
+	 * hierarchy have in common comes first.
+	 * </p>
+	 *
+	 * @param tlClass
+	 *        The {@link TLClass} to find {@link TLClassPart}s of.
+	 * @return The list of all {@link TLClassPart}s of the given class.
+	 */
+	public static List<TLClassPart> getAllPartsInheritedFirst(TLClass tlClass) {
+		LinkedHashMap<String, TLClassPart> parts = linkedMap();
+		addPartsInheritedFirst(parts, new HashSet<>(), tlClass);
+		List<TLClassPart> result = list(parts.values());
+		Collections.sort(result, TLStructuredTypePartComparator.INSTANCE);
+		return result;
+	}
+
+	private static void addPartsInheritedFirst(Map<String, TLClassPart> parts, Set<TLClass> seen, TLClass type) {
+		if (!seen.add(type)) {
+			return;
+		}
+		for (TLClass generalization : type.getGeneralizations()) {
+			addPartsInheritedFirst(parts, seen, generalization);
+		}
+		for (TLClassPart part : type.getLocalClassParts()) {
+			// An existing key keeps its position and takes the overriding part.
+			parts.put(part.getName(), part);
+		}
+	}
+
+	/**
 	 * Find all properties of the given class including inherited properties.
 	 * 
 	 * @param clazz

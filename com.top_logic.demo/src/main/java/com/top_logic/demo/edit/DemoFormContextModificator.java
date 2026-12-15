@@ -15,7 +15,9 @@ import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.time.TimeZones;
+import com.top_logic.demo.model.types.A;
 import com.top_logic.demo.model.types.DemoTypesA;
+import com.top_logic.demo.model.types.DemoTypesBC;
 import com.top_logic.demo.model.types.DemoTypesFactory;
 import com.top_logic.element.layout.grid.GridComponent;
 import com.top_logic.element.layout.meta.DefaultFormContextModificator;
@@ -120,6 +122,14 @@ public class DemoFormContextModificator extends DefaultFormContextModificator {
 			StructuredElement attributedElement = (StructuredElement) attributed;
 			children = attributedElement.getChildren();
 			childrenTypes = attributedElement.getChildrenTypes();
+			if (attributedElement instanceof A || attributedElement instanceof DemoTypesBC) {
+				// "Demo C" children are instances of a type defined in the scope of the
+				// nearest "Demo A".
+				TLClass cType = A.childTypeAt(attributedElement);
+				if (cType != null) {
+					childrenTypes.add(cType);
+				}
+			}
 		} else {
 			children = Collections.emptyList();
 			childrenTypes = Collections.emptySet();

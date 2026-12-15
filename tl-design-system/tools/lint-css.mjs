@@ -92,7 +92,7 @@ const MODIFIERS = {
   'tl-field': new Set(['multiline', 'preformatted']), // Fehler, Warnung, Schreibschutz sind Attribute bzw. ein anderes Element.
   'tl-field-group': new Set([]),
   'tl-field-value': new Set(['multiline', 'preformatted']),
-  'tl-checkbox': new Set(['switch']),
+  'tl-checkbox': new Set(['switch', 'outlined']), // Umrandet: angekreuzt und gemischt ohne Fläche (#30811).
   'tl-radio': new Set([]),
   'tl-choice': new Set([]),
   'tl-choice-group': new Set(['vertical']), // Untereinander (TLChoiceGroup, #29654).
@@ -139,11 +139,12 @@ const MODIFIERS = {
   'tl-icon-badge': new Set([]),
   'tl-button-bar': new Set([]), // Leer verborgen über :has, kein Modifier.
   'tl-panel': new Set(['hover-actions', 'full-line']), // Minimiert, maximiert: data-tl-state.
+  'tl-maximize-root': new Set(), // Maximiert: data-tl-state.
   'tl-card': new Set(['nested', 'overlay']), // Die Stufe folgt der Verschachtelung (Weg B), keine Erscheinung.
   'tl-accordion': new Set([]), // Offen: aria-expanded am Auslöser.
   'tl-stack': new Set(['row', 'column', 'gap-compact', 'gap-default', 'gap-loose', 'align-start', 'align-center',
     'align-end', 'align-stretch', 'justify-start', 'justify-center', 'justify-end', 'justify-space-between',
-    'justify-space-around', 'justify-space-evenly', 'wrap', 'grow-first']),
+    'justify-space-around', 'justify-space-evenly', 'wrap', 'grow-first', 'full-line']),
   'tl-grid': new Set(['gap-compact', 'gap-default', 'gap-loose']),
   'tl-inset': new Set(['panel', 'card']), // Ohne Modifier: die Seite.
   'tl-bounded': new Set([]),
@@ -168,7 +169,7 @@ const MODIFIERS = {
   'tl-steps': new Set(['vertical']), // Erledigt: data-tl-state; aktuell: aria-current.
   'tl-job-status': new Set([]),
   'tl-calendar': new Set([]), // Heute, arbeitsfrei, anderer Monat, Termintag, Vorschau, gewählt: Attribute; Kategorie: data-tl-role.
-  'tl-board': new Set([]), // Gewählt: aria-selected am tl-item; Ziehen und Ablegen: data-tl-state (drag.css).
+  'tl-data-grid': new Set([]), // Gewählt: aria-selected am tl-item; Ziehen und Ablegen: data-tl-state (drag.css).
   'tl-dashboard': new Set([]), // Bearbeiten: data-tl-state~="edit"; Aktion deaktiviert: disabled/aria-disabled am Knopf.
   'tl-value-list': new Set(['block']), // Untereinander statt in einer Zeile: eine Form, kein Zustand.
   'tl-drop-hint': new Set([]),
@@ -206,6 +207,7 @@ const ELEMENT_MODIFIERS = {
   'tl-overlay__layer': new Set(['bottom', 'bottom-left', 'bottom-right', 'center', 'fill', 'left', 'right', 'top',
     'top-left', 'top-right']), // Die Anker der Überlagerung.
   'tl-rich-text__markup': new Set(['inline']),
+  'tl-select__values': new Set(['line']), // Mehrere Werte als eine Zeile mit Ellipse, im kompakten Feld.
   'tl-table__cell': new Set(['command']),
   'tl-tooltip__body': new Set(['text']),
 };
@@ -339,10 +341,10 @@ if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv
   const known = knownVariables(readFileSync(new URL('primitives.css', dist), 'utf8') + readFileSync(new URL('tokens.css', dist), 'utf8'));
   const files = [...readdirSync(dist).filter((f) => f.endsWith('.css') && f !== 'primitives.css' && f !== 'components.css').map((f) => [f, readFileSync(new URL(f, dist), 'utf8')])];
   if (existsSync(comps)) {
-    // Mit den erzeugten Rollenregeln (@tl-roles), sonst prüft das Gate sie nirgends.
-    const { componentSources, expandRoles } = await import('./generate.mjs');
+    // Mit den erzeugten Regeln der Marker (@tl-roles, @tl-touch-target), sonst prüft das Gate sie nirgends.
+    const { componentSources, expandMarkers } = await import('./generate.mjs');
     const T = JSON.parse(readFileSync(new URL('../src/tokens.json', import.meta.url), 'utf8'));
-    for (const c of componentSources(comps)) files.push([c.name, expandRoles(c.css, T)]);
+    for (const c of componentSources(comps)) files.push([c.name, expandMarkers(c.css, T)]);
   }
   const base = baseClasses(readFileSync(new URL('base.css', dist), 'utf8'));
   let n = 0;

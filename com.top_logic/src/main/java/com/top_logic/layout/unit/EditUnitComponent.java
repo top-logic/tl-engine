@@ -275,7 +275,7 @@ public class EditUnitComponent extends EditComponent {
 	}
 
 	private static String getObjectIdentifier(Wrapper model, String uniqueAttribute) {
-		return (String) model.getValue(uniqueAttribute);
+		return (String) model.tValueByName(uniqueAttribute);
 	}
 
 	@Override

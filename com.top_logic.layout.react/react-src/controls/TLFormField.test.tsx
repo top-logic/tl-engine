@@ -1,11 +1,28 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
+
+/** The SSE listeners subscribed by the bridge, by control ID: a patch of the server is delivered to them. */
+const sse = vi.hoisted(() => {
+  const listeners = new Map<string, Set<(data: Record<string, unknown>) => void>>();
+  return {
+    listeners,
+    deliver(controlId: string, data: Record<string, unknown>): void {
+      for (const listener of listeners.get(controlId) ?? []) {
+        listener(data);
+      }
+    },
+  };
+});
 
 vi.mock('../bridge/sse-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../bridge/sse-client')>()),
   connect: () => {},
-  subscribe: () => {},
-  unsubscribe: () => {},
+  subscribe: (controlId: string, listener: (data: Record<string, unknown>) => void) => {
+    sse.listeners.set(controlId, (sse.listeners.get(controlId) ?? new Set()).add(listener));
+  },
+  unsubscribe: (controlId: string, listener: (data: Record<string, unknown>) => void) => {
+    sse.listeners.get(controlId)?.delete(listener);
+  },
 }));
 
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
@@ -245,6 +262,74 @@ describe('a compact form field', () => {
     expect(root().querySelector('.tl-form-field__help-text')).toBeNull();
     expect(root().querySelector('.tl-form-field__required')).toBeNull();
     expect(root().querySelector('.tl-form-field__dirty')).toBeNull();
+  });
+});
+
+describe('the focus on a button of the field that vanishes', () => {
+  /** The elements in the tab order before and after the field. */
+  let before: HTMLInputElement;
+  let after: HTMLInputElement;
+
+  beforeEach(() => {
+    // jsdom lays nothing out: every element is visible.
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+    before = document.body.appendChild(document.createElement('input'));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    before.remove();
+    after.remove();
+  });
+
+  async function mountBetween(state: Record<string, unknown>): Promise<void> {
+    await mountField(state);
+    after = document.body.appendChild(document.createElement('input'));
+  }
+
+  async function patch(state: Record<string, unknown>): Promise<void> {
+    act(() => sse.deliver(FIELD_ID, state));
+    await settle();
+  }
+
+  it('goes on to what follows the field when Tab led from the corrected input to the marker', async () => {
+    await mountBetween({ compact: true, error: ERROR });
+    act(() => input().focus());
+    act(() => marker()!.focus());
+    await patch({ error: null });
+
+    expect(marker()).toBeNull();
+    expect(document.activeElement).toBe(after);
+  });
+
+  it('goes to the input when it came to the marker from elsewhere', async () => {
+    await mountBetween({ compact: true, error: ERROR });
+    act(() => after.focus());
+    act(() => marker()!.focus());
+    await patch({ error: null });
+
+    expect(document.activeElement).toBe(input());
+  });
+
+  it('stays where the user has moved it', async () => {
+    await mountBetween({ compact: true, error: ERROR });
+    act(() => input().focus());
+    act(() => marker()!.focus());
+    act(() => before.focus());
+    await patch({ error: null });
+
+    expect(document.activeElement).toBe(before);
+  });
+
+  it('goes to the input when the reset button vanishes with the entered value', async () => {
+    await mountBetween({ resetLabel: 'Reset' });
+    const button = root().querySelector<HTMLButtonElement>('.tl-form-field__reset')!;
+    act(() => button.focus());
+    act(() => button.click());
+    await patch({ resetLabel: null });
+
+    expect(root().querySelector('.tl-form-field__reset')).toBeNull();
+    expect(document.activeElement).toBe(input());
   });
 });
 

@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.security;
 
+import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.channel.InputValues;
 import java.util.List;
 
 import com.top_logic.basic.config.InstantiationContext;
@@ -12,10 +14,8 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.element.WithVisibility;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.CheckedObjects.Decision;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 
@@ -29,7 +29,9 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
  * <li>{@link Display#HIDDEN}: the user can never hold the operation - they hold none of the roles
  * granted it on the type on any object (see
  * {@link ModelAccessPolicy#isOffered(BoundCommandGroup, TLClass)}), or, for a unit without
- * object, it is denied on the security root. The unit is not built at all.</li>
+ * object, it is denied on the security root. The unit is left out of its container and its content
+ * is not created (see {@link UnitHiding} and {@link AccessGuardControl}), until a role the user
+ * gains offers it.</li>
  * <li>{@link Display#EMPTY}: there is no object to check ({@code null} or an empty collection). The
  * unit is shown without content.</li>
  * <li>{@link Display#DENIED}: the operation is refused on a checked object, or a checked value is no
@@ -77,7 +79,7 @@ public final class UnitAccess {
 
 	private final List<InputRef> _inputs;
 
-	private final QueryExecutor _object;
+	private final AccessControl.CheckedObject _object;
 
 	private final DeniedUnitDisplay _denied;
 
@@ -94,12 +96,7 @@ public final class UnitAccess {
 		_check = new OperationCheck(OWNER, config.getOperation(), config.getType(), REMEDY);
 		_inputs = config.getInputs();
 		_denied = config.getDenied();
-		_object = InputScript.compile(config, AccessControl.OBJECT);
-		if (_object != null) {
-			// The checked objects are decided by the check, not filtered by the user's rights before:
-			// an object the user may not even discover is refused instead of vanishing.
-			_object.disableSecurity();
-		}
+		_object = context.getInstance(config.getObject());
 		if (_check.checkDeclaration(context, _object != null, AccessControl.OBJECT, AccessControl.TYPE)) {
 			_check.checkApplies(context, null);
 		}
@@ -119,11 +116,12 @@ public final class UnitAccess {
 	}
 
 	/**
-	 * Whether the unit is displayed to the current user at all.
+	 * Whether the unit is currently displayed to the current user at all.
 	 *
 	 * <p>
-	 * A unit is withheld when the user can never hold the operation, independent of the object
-	 * displayed: see {@link Display#HIDDEN}.
+	 * A unit is withheld while the user holds the operation on no object, independent of the object
+	 * displayed: see {@link Display#HIDDEN}. The answer follows the roles of the user in the current
+	 * revision of the knowledge base.
 	 * </p>
 	 */
 	public boolean isOffered() {
@@ -148,7 +146,9 @@ public final class UnitAccess {
 		if (_object == null) {
 			return SecuredObject.securityRoot();
 		}
-		return new SecuredObject(_check.type(), _object, ChannelInputs.resolve(context, _inputs));
+		List<ViewChannel> channels = ChannelInputs.resolve(context, _inputs);
+		InputValues values = ChannelInputs.values(_inputs, channels);
+		return new SecuredObject(_check.type(), () -> _object.object(values), channels);
 	}
 
 	/**
@@ -156,7 +156,8 @@ public final class UnitAccess {
 	 * re-evaluated when they change.
 	 *
 	 * <p>
-	 * A unit without object is decided on the security root, once by {@link #isOffered()}.
+	 * A unit without object is decided on the security root by {@link #isOffered()} alone, which
+	 * depends on the roles of the user, not on input channels.
 	 * </p>
 	 */
 	public boolean isReactive() {

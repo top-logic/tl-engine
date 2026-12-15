@@ -211,20 +211,23 @@ public class LoginMethodsElement implements UIElement {
 	 * <p>
 	 * The requested route is the URL the {@link RouteManager} carries - the login view takes none of
 	 * it up, so it is still the one the visitor entered - and is prefixed with
-	 * {@link ViewServlet#ROOT_PATH} and the name of the window to name that page in that window. The
-	 * window name is part of the path because the browser does not reliably keep the name of a tab
-	 * across the visit to the identity provider. Context-relative: the authentication servlet's
-	 * redirect prepends the context path itself, so including it here would double it.
+	 * {@link ViewServlet#ROOT_PATH} and followed by the name of the window as
+	 * {@link ViewServlet#WINDOW_PARAM} to name that page in that window. The window name is part of
+	 * the URL because the browser does not reliably keep the name of a tab across the visit to the
+	 * identity provider. Context-relative: the authentication servlet's redirect prepends the context
+	 * path itself, so including it here would double it.
 	 * </p>
 	 */
 	private static String returnPath(ViewContext context) {
 		RouteManager routeManager = context.getRouteManager();
 		String route = routeManager == null ? null : routeManager.currentUrl();
-		String window = ViewServlet.ROOT_PATH + context.getWindowName() + '/';
-		if (route == null || route.isEmpty()) {
-			return window;
+		StringBuilder result = new StringBuilder(ViewServlet.ROOT_PATH);
+		if (route != null) {
+			result.append(route);
 		}
-		return window + route;
+		result.append(route != null && route.indexOf('?') >= 0 ? '&' : '?');
+		result.append(ViewServlet.WINDOW_PARAM).append('=').append(context.getWindowName());
+		return result.toString();
 	}
 
 }

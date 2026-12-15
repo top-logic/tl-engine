@@ -75,6 +75,14 @@ public class TestApplicationContextSource extends TestCase {
 							</hints>
 						</object-ids>
 
+						<subject-types>
+							<subject-type type="tl.accounts:Person">
+								<fact name="Login">
+									<value>p -> $p.get(`tl.accounts:Person#name`)</value>
+								</fact>
+							</subject-type>
+						</subject-types>
+
 						<environment>
 							<application>
 								<en>Demo</en>
@@ -148,6 +156,7 @@ public class TestApplicationContextSource extends TestCase {
 		AgentApplicationService.Config<?> service = serviceConfig(written);
 		assertEquals("The rest of the configuration is the application's.", "APP-[0-9]+",
 			service.getObjectIds().getHints().get(0).getPattern());
+		assertEquals("tl.accounts:Person", service.getSubjectTypes().get(0).getType().qualifiedName());
 		TextPromptContributor context = applicationContext(service);
 		assertEquals(CONTEXT, context.text(Locale.GERMAN));
 		assertEquals(CONTEXT, context.text(Locale.ENGLISH));

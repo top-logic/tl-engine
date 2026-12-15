@@ -28,7 +28,7 @@ import com.top_logic.layout.structure.OrientationAware.Orientation;
  */
 public class TestSplitPanelCollapse extends TestCase {
 
-	private static final String TOGGLE_MINIMIZE = "toggleMinimize";
+	private static final String TOGGLE_MINIMIZE = ReactPanelControl.TOGGLE_MINIMIZE_COMMAND;
 
 	private ReactContext _context;
 

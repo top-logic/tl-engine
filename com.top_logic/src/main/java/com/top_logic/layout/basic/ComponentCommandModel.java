@@ -7,6 +7,7 @@ package com.top_logic.layout.basic;
 
 import java.util.Map;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.check.CheckScope;
 import com.top_logic.layout.basic.check.DefaultCheckScope;
@@ -124,7 +125,7 @@ public class ComponentCommandModel extends DynamicDelegatingCommandModel {
 		} catch (Exception ex) {
 			throw new TopLogicException(I18NConstants.ERROR_UPDATING_EXECUTABILITY__CMD_CMP_MSG
 				.fill(getCommandHandler().getResourceKey(getComponent()), getComponent().getTitleKey(),
-					ex.getMessage()),
+					ExceptionUtil.reasonKey(ex)),
 				ex);
 		}
 	}

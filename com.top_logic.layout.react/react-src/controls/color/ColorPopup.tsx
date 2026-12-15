@@ -2,7 +2,7 @@ import { React, useI18N, usePart, tooltipProps, useTabList, TabStrip, isComposit
 import ColorPalette, { COLOR_DRAG_TYPE } from './ColorPalette';
 import ColorMixer from './ColorMixer';
 import { PickerPopover } from '../picker/PickerPopover';
-import { hexToRgb, rgbToHex, isValidHex, clampByte } from './colorUtils';
+import { hexToRgb, rgbToHex, isValidHex, clampByte, MIXER_START } from './colorUtils';
 
 /** Checks if a hex color already exists in the palette (case-insensitive). */
 function paletteContains(palette: (string | null)[], hex: string): boolean {
@@ -246,7 +246,7 @@ const ColorPopup: React.FC<ColorPopupProps> = ({
                 />
               </div>
             </div>
-            <ColorMixer color={draft ?? '#000000'} onColorChange={setDraft} hidden={tab !== 'mixer'} />
+            <ColorMixer color={draft ?? MIXER_START} onColorChange={setDraft} hidden={tab !== 'mixer'} />
 
             {/* Right: preview and inputs */}
             <div className="tl-stack tl-stack--column tl-stack--gap-compact">

@@ -63,8 +63,8 @@ test('tl-dialog__surface: Overlay-Fläche mit Rahmen, Schatten dialog, Ecke md; 
   assert.match(s, /border:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
   assert.match(s, /box-shadow:\s*var\(--tl-shadow-dialog\)/);
   assert.match(s, /border-radius:\s*var\(--tl-radius-md\)/);
-  assert.match(s, /max-width:\s*calc\(var\(--tl-size-viewport-width\) - 2 \* var\(--tl-space-lg\)\)/);
-  assert.match(s, /max-height:\s*calc\(var\(--tl-size-viewport-height\) - 2 \* var\(--tl-space-lg\)\)/);
+  assert.match(s, /max-width:\s*calc\(var\(--tl-size-viewport-width\)\s+- 2 \* max\(var\(--tl-space-lg\), env\(safe-area-inset-left\), env\(safe-area-inset-right\)\)\)/);
+  assert.match(s, /max-height:\s*calc\(var\(--tl-size-viewport-height\)\s+- 2 \* max\(var\(--tl-space-lg\), env\(safe-area-inset-top\), env\(safe-area-inset-bottom\)\)\)/);
   const m = decl('dialog', '.tl-dialog__surface[data-tl-state~="maximized"]');
   assert.match(m, /inset:\s*0/);
   assert.match(m, /max-width:\s*none/);
@@ -72,9 +72,10 @@ test('tl-dialog__surface: Overlay-Fläche mit Rahmen, Schatten dialog, Ecke md; 
   assert.match(m, /border-radius:\s*0/);
 });
 
-test('tl-dialog: Kopf zum Ziehen, Fuß rechtsbündig und leer verborgen, acht Griffe', () => {
-  assert.match(decl('dialog', '.tl-dialog__surface > .tl-titlebar'), /cursor:\s*grab/);
-  assert.match(decl('dialog', '.tl-dialog__surface[data-tl-state~="maximized"] > .tl-titlebar'), /cursor:\s*default/);
+test('tl-dialog: Kopf zum Ziehen nur an ziehbarer Fläche, Fuß rechtsbündig und leer verborgen, acht Griffe', () => {
+  // U8: der Kamera-Dialog lässt sich nicht ziehen — der Greif-Cursor hängt an ~="movable", nicht an jedem Kopf.
+  assert.doesNotMatch(decl('dialog', '.tl-dialog__surface > .tl-titlebar'), /cursor:/);
+  assert.match(decl('dialog', '.tl-dialog__surface[data-tl-state~="movable"] > .tl-titlebar'), /cursor:\s*grab/);
   assert.match(decl('button-bar', '.tl-button-bar'), /justify-content:\s*end/);
   for (const e of ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'])
     assert.match(decl('dialog', `.tl-dialog__resize[data-tl-edge="${e}"]`), /cursor:\s*[a-z]+-resize/, e);
@@ -107,17 +108,36 @@ test('tl-drawer: geschlossen aus dem Rand geschoben, im RTL gespiegelt, Spiegelu
   assert.ok(open > css.indexOf('.tl-drawer--end:dir(rtl) {'));
 });
 
+// Aus dem Rand geschoben zählt die Schublade zum rollbaren Bereich ihres Ankers; ohne Box zählt sie nicht.
+test('tl-drawer im Behälter: geschlossen ohne Box, gleitet trotzdem hinaus und herein', () => {
+  assert.match(decl('drawer', '.tl-drawer--container:not([data-tl-state~="open"])'), /display:\s*none/);
+  const container = decl('drawer', '.tl-drawer--container');
+  assert.match(container, /transition-property:\s*transform,\s*display/);
+  assert.match(container, /transition-behavior:\s*allow-discrete/);
+});
+
 test('tl-snackbar: schwebt unten mittig auf der Toast-Ebene, Schatten drag, steigt und blendet mit Tokens', () => {
   const s = decl('snackbar', '.tl-snackbar');
   assert.match(s, /position:\s*fixed/);
   assert.match(s, /z-index:\s*var\(--tl-layer-toast\)/);
-  assert.match(s, /bottom:\s*var\(--tl-space-md\)/);
+  assert.match(s, /bottom:\s*calc\(var\(--tl-space-md\) \+ env\(safe-area-inset-bottom\)\)/);
   assert.match(s, /margin-inline:\s*auto/);
   assert.match(s, /max-width:\s*min\(var\(--tl-size-toast-max\)/);
   assert.match(s, /box-shadow:\s*var\(--tl-shadow-drag\)/);
   assert.match(s, /animation:\s*tl-snackbar-in var\(--tl-duration-base\) var\(--tl-easing-entrance\)/);
   assert.match(decl('snackbar', '.tl-snackbar[data-tl-state~="exiting"]'), /animation:\s*tl-snackbar-out var\(--tl-duration-base\) var\(--tl-easing-exit\) forwards/);
   assert.match(decl('snackbar', '.tl-snackbar .tl-alert__message'), /white-space:\s*normal/);
+});
+
+test('tl-snackbar: nie höher als das Fenster, der Text rollt unter dem stehenden Titel', () => {
+  const s = decl('snackbar', '.tl-snackbar');
+  assert.match(s, /max-height:\s*calc\(var\(--tl-size-viewport-height\) - 2 \* var\(--tl-space-md\)\s*- env\(safe-area-inset-top\) - env\(safe-area-inset-bottom\)\)/);
+  assert.match(s, /grid-template-rows:\s*minmax\(0, 1fr\)/);
+  const message = decl('snackbar', '.tl-snackbar .tl-alert__message');
+  assert.match(message, /min-height:\s*0/);
+  assert.match(message, /overflow-y:\s*auto/);
+  assert.match(decl('snackbar', '.tl-snackbar .tl-alert__title'), /position:\s*sticky;\s*top:\s*0/);
+  assert.match(decl('snackbar', '.tl-snackbar :is(.tl-alert__body, .tl-alert__message, .tl-alert__title)'), /background:\s*inherit/);
 });
 
 test('tl-notice-bar: Balken ohne Ecke, Linie nur unten und am Anfang, klickbar zeigt den Zeiger', () => {

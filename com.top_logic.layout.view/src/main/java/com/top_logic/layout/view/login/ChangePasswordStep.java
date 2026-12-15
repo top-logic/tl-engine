@@ -15,6 +15,7 @@ import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 
 /**
@@ -39,6 +40,12 @@ public class ChangePasswordStep extends AbstractConfiguredInstance<ChangePasswor
 	 */
 	public static final Property<Boolean> PASSWORD_EXPIRED =
 		TypedAnnotatable.property(Boolean.class, "passwordExpired", Boolean.FALSE);
+
+	/**
+	 * Channel of the change-password dialog carrying the {@link ResKey} that tells the user why a
+	 * new password is chosen, see {@link #reason(LoginFlow)}.
+	 */
+	public static final String REASON_CHANNEL = "reason";
 
 	/**
 	 * Configuration of a {@link ChangePasswordStep}.
@@ -69,7 +76,8 @@ public class ChangePasswordStep extends AbstractConfiguredInstance<ChangePasswor
 
 	/**
 	 * Opens the change-password dialog with the account on its {@link LoginAction#ACCOUNT_CHANNEL}
-	 * channel and a fresh transient {@link LoginAction#PASSWORD_CHANGE_TYPE} model on its
+	 * channel, the {@link #reason(LoginFlow) reason} on its {@link #REASON_CHANNEL} channel and a
+	 * fresh transient {@link LoginAction#PASSWORD_CHANGE_TYPE} model on its
 	 * {@link LoginAction#MODEL_CHANNEL} channel.
 	 */
 	@Override
@@ -77,7 +85,19 @@ public class ChangePasswordStep extends AbstractConfiguredInstance<ChangePasswor
 		Map<String, Object> channels = new LinkedHashMap<>();
 		channels.put(LoginAction.MODEL_CHANNEL, LoginAction.newTransient(LoginAction.PASSWORD_CHANGE_TYPE));
 		channels.put(LoginAction.ACCOUNT_CHANNEL, flow.getAccount());
+		channels.put(REASON_CHANNEL, reason(flow));
 		LoginFlow.replaceDialog(context, LoginAction.CHANGE_PASSWORD_VIEW, channels);
+	}
+
+	/**
+	 * What the change-password dialog tells the user about why a new password is chosen.
+	 *
+	 * @param flow
+	 *        The flow the step runs in.
+	 * @return By default, that the password has expired.
+	 */
+	protected ResKey reason(LoginFlow flow) {
+		return I18NConstants.PASSWORD_CHANGE_REQUIRED;
 	}
 
 }

@@ -37,7 +37,7 @@ public class CachedSupplierGenerator extends ListGeneratorAdaptor {
 		while (theSuppsIt.hasNext()) {
 			CompanyContact company = (CompanyContact) theSuppsIt.next();
 			
-			Boolean isSupplierB = (Boolean) company.getValue(getBooleanAttributeToCheck());
+			Boolean isSupplierB = (Boolean) company.tValueByName(getBooleanAttributeToCheck());
 			boolean isSupplier = (isSupplierB == null) ? false : isSupplierB.booleanValue();
 
 			if (isSupplier) {

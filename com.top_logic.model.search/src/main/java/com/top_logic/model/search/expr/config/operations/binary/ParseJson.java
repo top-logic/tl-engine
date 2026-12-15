@@ -13,6 +13,7 @@ import java.util.List;
 import jakarta.activation.MimeType;
 import jakarta.activation.MimeTypeParseException;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
@@ -101,7 +102,8 @@ public class ParseJson extends GenericMethod implements WithFlatMapSemantics<Obj
 				return JSON.fromString(json);
 			}
 		} catch (ParseException | IOException | MimeTypeParseException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR.fill(ex.getMessage(), this),
+			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR
+				.fill(ExceptionUtil.reasonKey(ex), this),
 				ex);
 		}
 	}

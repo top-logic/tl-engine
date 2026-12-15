@@ -18,6 +18,7 @@
 					<en>Invitations</en>
 					<de>Einladungen</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="admin/access-control/invitations.view.xml"/>
 			</tab>
 			<tab id="registrations"
@@ -29,6 +30,7 @@
 					<en>Registrations</en>
 					<de>Registrierungen</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="admin/access-control/registrations.view.xml"/>
 			</tab>
 		</tabs>

@@ -279,13 +279,15 @@ public class ListRowSource<R> implements RowSource<R> {
 		if (keys.isEmpty()) {
 			return result;
 		}
-		Set<Object> existing = new HashSet<>();
+		Map<Object, Object> existing = new HashMap<>();
 		for (R element : _elements) {
-			existing.add(_keyOf.apply(element));
+			Object key = _keyOf.apply(element);
+			existing.put(key, key);
 		}
 		for (Object key : keys) {
-			if (existing.contains(key)) {
-				result.add(key);
+			Object own = existing.get(key);
+			if (own != null) {
+				result.add(own);
 			}
 		}
 		return result;

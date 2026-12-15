@@ -26,8 +26,9 @@ import com.top_logic.model.util.TLModelUtil;
  * browser window.
  *
  * <p>
- * Listeners for single objects and for the objects of a type are supported. The registrations are
- * recorded as made, so that a test can check that a listener is registered exactly once.
+ * Listeners for single objects, for the objects of a type and for all objects are supported. The
+ * registrations are recorded as made, so that a test can check that a listener is registered
+ * exactly once.
  * </p>
  */
 public class RecordingScope implements ModelScope {
@@ -36,9 +37,12 @@ public class RecordingScope implements ModelScope {
 
 	private final Map<TLStructuredType, List<ModelListener>> _typeListeners = new LinkedHashMap<>();
 
+	private final List<ModelListener> _globalListeners = new ArrayList<>();
+
 	@Override
 	public Registration addModelListener(ModelListener listener) {
-		throw new UnsupportedOperationException();
+		_globalListeners.add(listener);
+		return Registration.onDispose(() -> removeModelListener(listener));
 	}
 
 	@Override
@@ -56,7 +60,7 @@ public class RecordingScope implements ModelScope {
 	@Deprecated
 	@Override
 	public boolean removeModelListener(ModelListener listener) {
-		return false;
+		return _globalListeners.remove(listener);
 	}
 
 	@Deprecated
@@ -88,14 +92,21 @@ public class RecordingScope implements ModelScope {
 	}
 
 	/**
-	 * Reports the given object as created to everybody listening for its type.
+	 * The listeners registered for all objects, one entry per registration.
+	 */
+	public List<ModelListener> globalListeners() {
+		return List.copyOf(_globalListeners);
+	}
+
+	/**
+	 * Reports the given object as created to everybody listening for its type or for all objects.
 	 */
 	public void reportCreation(TLObject object) {
 		report(new ChangeOf(ChangeType.CREATED, object, object.tType()));
 	}
 
 	/**
-	 * Reports the given object as updated to everybody listening for it.
+	 * Reports the given object as updated to everybody listening for it or for all objects.
 	 */
 	public void reportUpdate(TLObject object) {
 		report(new ChangeOf(ChangeType.UPDATED, object, object.tType()));
@@ -121,7 +132,7 @@ public class RecordingScope implements ModelScope {
 	}
 
 	private void report(ChangeOf event) {
-		List<ModelListener> listeners = new ArrayList<>();
+		List<ModelListener> listeners = new ArrayList<>(_globalListeners);
 		if (event.kind() != ChangeType.CREATED) {
 			listeners.addAll(listeners(event.object()));
 		}

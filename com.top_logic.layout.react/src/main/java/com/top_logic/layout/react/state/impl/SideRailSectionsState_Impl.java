@@ -63,6 +63,12 @@ public class SideRailSectionsState_Impl extends com.top_logic.layout.react.state
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.SideRailSectionsState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return SIDE_RAIL_SECTIONS_STATE__TYPE;
 	}

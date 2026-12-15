@@ -1,6 +1,7 @@
 import {
   React, useTLState, useTLCommand, useGuardedCommand, useCloseOnOutsidePress, useFocusTrap, usePopover, createPortal,
-  rootClassName, ThemeIcon, anchoredOverlayProps, useEscapeClose, ICON_NEXT, ICON_PREVIOUS,
+  rootClassName, ThemeIcon, anchoredOverlayProps, useEscapeClose, ICON_NEXT, ICON_PREVIOUS, usePart,
+  useSystemPrefersDark,
 } from 'tl-react-bridge';
 import type { TLCellProps, MenuStateJson, PopoverAnchor } from 'tl-react-bridge';
 import Paper from '@mui/material/Paper';
@@ -11,6 +12,7 @@ import ListItemText from '@mui/material/ListItemText';
 import ListSubheader from '@mui/material/ListSubheader';
 import Divider from '@mui/material/Divider';
 import Typography from '@mui/material/Typography';
+import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
@@ -30,7 +32,7 @@ const ICON_CLASS = 'tl-icon-sm';
 /** The elevation of a menu in Material UI. */
 const MENU_ELEVATION = 8;
 
-/** An entry as the server describes it, always with its type, ID and label. */
+/** An entry as the server describes it, always with its type, ID and label (an identity has no ID). */
 type MenuEntry = Partial<MenuStateJson.Entry> & Required<Pick<MenuStateJson.Entry, 'type' | 'id' | 'label'>>;
 
 /** The label of an item whose command is in force: strong, as in TLMenu. */
@@ -70,6 +72,23 @@ const PAPER_SX: SxProps<Theme> = { zIndex: 'var(--tl-layer-popover)', overflow: 
  * surface), which the header takes over, so that it does not stand out darker than the menu.
  */
 const HEADER_SX: SxProps<Theme> = { backgroundImage: 'var(--Paper-overlay)' };
+
+/** The head of the menu: the avatar and the name, laid out like the content of an item. */
+const IDENTITY_SX: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1 };
+
+/** The head of the menu: the part `Avatar` and the name, a row that is no `MenuItem`, so no focus target. */
+const Identity: React.FC<{ name: string; login?: string }> = ({ name, login }) => {
+  const Avatar = usePart('Avatar');
+  return (
+    <Box component="li" role="presentation" sx={IDENTITY_SX}>
+      <Avatar name={name} size="medium" decorative />
+      <Box>
+        <Typography variant="body2" sx={{ fontWeight: 'fontWeightMedium' }}>{name}</Typography>
+        {login && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{login}</Typography>}
+      </Box>
+    </Box>
+  );
+};
 
 /**
  * The height a menu at the given anchor can take: the space on the side of the anchor that has
@@ -146,6 +165,10 @@ function availableHeight(anchor: PopoverAnchor): number {
  * alternative in force (also the one item in the tab order), else to the first item of the page, not to the way
  * back. Where an item of the first level has an icon, a row opening a page keeps the space of one (an empty
  * `ListItemIcon`), so that the titles align. A menu opens on the first level and never gets narrower while open.
+ * An entry of type `identity` heads the first level: the part `Avatar` with the name (its label) and the login name
+ * (its value) in a row that is no `MenuItem` and so is neither focused nor roved over. A `description` of an item is
+ * the `secondary` of its `ListItemText`; `descriptionDark` takes its place while the operating system prefers a dark
+ * appearance.
  * Choosing an item of a page - a toggle or an alternative - does not close the menu: the server sends the items
  * again with the choice in force, and the adapter stays on the page.</p>
  */
@@ -153,6 +176,7 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<MenuStateJson>>();
   const sendCommand = useTLCommand();
   const selectItem = useGuardedCommand();
+  const systemDark = useSystemPrefersDark();
 
   const surfaceRef = useRef<HTMLDivElement | null>(null);
 
@@ -310,6 +334,11 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
           if (item.type === 'header') {
             return <ListSubheader key={index} sx={HEADER_SX}>{item.label}</ListSubheader>;
           }
+          if (item.type === 'identity') {
+            return (
+              <Identity key={index} name={item.label} login={item.value} />
+            );
+          }
           // A toggle's `active` is the position of its switch, not a choice among alternatives.
           const toggle = item.toggle === true;
           const active = !toggle && item.active === true;
@@ -329,7 +358,8 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
               {item.icon && (
                 <ListItemIcon><ThemeIcon encoded={item.icon} className={ICON_CLASS} /></ListItemIcon>
               )}
-              <ListItemText slotProps={{ primary: active ? ACTIVE_LABEL_PROPS : undefined }}>
+              <ListItemText slotProps={{ primary: active ? ACTIVE_LABEL_PROPS : undefined }}
+                secondary={systemDark ? item.descriptionDark ?? item.description : item.description}>
                 {item.label}
               </ListItemText>
             </MenuItem>

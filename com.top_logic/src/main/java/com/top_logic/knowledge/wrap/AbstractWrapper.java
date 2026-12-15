@@ -14,22 +14,15 @@ import java.util.List;
 import java.util.RandomAccess;
 import java.util.Set;
 
-import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.col.MappedList;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.util.MetaObjectUtils;
-import com.top_logic.dsa.DataAccessProxy;
-import com.top_logic.dsa.DatabaseAccessException;
-import com.top_logic.dsa.repos.RepositoryDataSourceAdaptor;
-import com.top_logic.dsa.repos.file.FileRepository;
 import com.top_logic.knowledge.objects.KAIterator;
-import com.top_logic.knowledge.objects.KOAttributes;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.AssociationQueryUtil;
 import com.top_logic.knowledge.service.KnowledgeBase;
-import com.top_logic.knowledge.service.KnowledgeBaseRefetch;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.AbstractAssociationQuery;
 import com.top_logic.knowledge.service.db2.LiveAssociationsEndList;
@@ -57,9 +50,6 @@ import com.top_logic.tool.boundsec.wrap.BoundWrapper;
  * @author    <a href="mailto:mer@top-logic.com">Michael Eriksson</a>
  */
 public abstract class AbstractWrapper extends PersistentObject implements BoundWrapper {
-
-    /** Cached access to the {@link DataAccessProxy} */
-    protected transient DataAccessProxy   dap;
 
     /**
 	 * Construct an instance wrapped around the specified
@@ -91,48 +81,6 @@ public abstract class AbstractWrapper extends PersistentObject implements BoundW
 		return source.tKnowledgeBase().createAssociation(source.tHandle(), target.tHandle(), aType);
 	}
 
-	/** get a cached acces to the associated Datasource. 
-     * 
-     * @return null when {@link #getDSN()} is null. 
-     */
-    @Override
-	public DataAccessProxy getDAP() throws DatabaseAccessException {
-        if (dap == null) {
-            String theDSN = this.getDSN ();
-    
-            if (theDSN != null) {
-				dap = new DataAccessProxy(theDSN);
-            } // Else: keep null default.
-        }
-        else
-            this.checkInvalid();
-
-        return dap;
-    }
-
-    /** 
-     * Call this when the Physical resource was changed externally 
-     * 
-     * TODO FMA/KHA properties may still not work in cluster, 
-     *              e.g. when used with 
-     *              {@link FileRepository} /
-     *              {@link RepositoryDataSourceAdaptor}
-     */
-    private void resetDAP() {
-        dap              = null;
-    }
-
-	@Override
-	public Object tSetData(String property, Object newValue) {
-		Object oldValue = super.tSetData(property, newValue);
-		if (KOAttributes.PHYSICAL_RESOURCE.equals(property)) {
-			if (!CollectionUtil.equals(newValue, oldValue)) {
-				this.resetDAP();
-			}
-		}
-		return oldValue;
-    }
-
     /**
 	 * Check invalid and raise exception if invalid.
 	 * 
@@ -144,19 +92,6 @@ public abstract class AbstractWrapper extends PersistentObject implements BoundW
 			// it tries to access some additional information from the object.
 			throw new InvalidWrapperException("Deleted object access: " + tId());
         }
-    }
-
-    /**
-	 * Force the wrapper to refetch the cached values.
-	 * 
-	 * This method will be called (indirectly) by the {@link KnowledgeBaseRefetch}, which
-	 * synchronizes the content between different VMs (in a cluster).
-	 * 
-	 * By default we will forget about eventually cached Attributes.
-	 */
-    @Override
-	public void refetchWrapper() {
-        resetDAP(); // Forget about the DataAccessProxy / Physical resource
     }
 
 	/**

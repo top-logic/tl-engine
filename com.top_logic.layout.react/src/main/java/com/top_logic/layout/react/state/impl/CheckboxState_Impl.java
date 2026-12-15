@@ -142,6 +142,12 @@ public class CheckboxState_Impl extends com.top_logic.layout.react.state.impl.Fi
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.CheckboxState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return CHECKBOX_STATE__TYPE;
 	}

@@ -8,7 +8,7 @@
 	ticked (as the account administration of the classic user interface creates a user with or
 	without login in one dialog), and writes the contact to "selection".
 -->
-<view>
+<view help="admin/access-control/accounts">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>

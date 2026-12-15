@@ -279,9 +279,6 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<delete-object/>
 						</generic-command>
 						<!--

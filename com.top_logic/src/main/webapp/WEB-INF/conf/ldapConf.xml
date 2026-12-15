@@ -2,13 +2,13 @@
 
 <root>
     <alias>
-        <entry name="%LDAP_URL%" value="${env:ldap_url:ldap://ldap.your.domain:389}"/>
-        <entry name="%LDAP_PRINCIPAL%" value="${env:ldap_principal:you@your.domain}"/>
+        <entry name="%LDAP_URL%" value="${env:ldap_url}"/>
+        <entry name="%LDAP_PRINCIPAL%" value="${env:ldap_principal}"/>
         
-        <entry name="%LDAP_BASE_DN%" value="${env:ldap_base_dn:DC=YourDC}"/>
+        <entry name="%LDAP_BASE_DN%" value="${env:ldap_base_dn}"/>
         <entry name="%LDAP_FILTER%" value="${env:ldap_filter:(objectClass=Person)}" comment="Filter is applied to group members. When no group given, this query alone is used to determine user entries"/>
         
-        <entry name="%LDAP_GROUP_1%" value="${env:ldap_group_1:CN=YourCN,DC=YourDC}"/>
+        <entry name="%LDAP_GROUP_1%" value="${env:ldap_group_1:}"/>
         <entry name="%LDAP_GROUP_2%" value="${env:ldap_group_2:}"/>
         <entry name="%LDAP_GROUP_3%" value="${env:ldap_group_3:}"/>
 

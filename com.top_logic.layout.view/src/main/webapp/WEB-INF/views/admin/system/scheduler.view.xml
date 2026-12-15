@@ -15,7 +15,7 @@
 	puts the frame into the address bar as .../task/<technical name of the task>, and names its
 	crumb by the label of the task.
 -->
-<view>
+<view help="admin/system/scheduler">
 	<channels>
 		<channel name="tasks"/>
 		<channel name="schedulerNavPath"/>

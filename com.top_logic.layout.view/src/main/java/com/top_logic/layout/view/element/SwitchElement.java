@@ -5,6 +5,10 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.function.Function;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -24,18 +28,15 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.view.ContentPartConfig;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.SingleInput;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ObservedTypes;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -161,7 +162,7 @@ public class SwitchElement implements UIElement {
 	 * Configuration for a single {@code <case>} of a {@link SwitchElement}.
 	 */
 	@TagName("case")
-	public interface CaseConfig extends ConfigPart {
+	public interface CaseConfig extends ConfigPart, ContentPartConfig {
 
 		/** Configuration name for {@link #getId()}. */
 		String ID = "id";
@@ -197,8 +198,7 @@ public class SwitchElement implements UIElement {
 		@Name(TEST)
 		@Mandatory
 		@NonNullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTest();
+		PolymorphicConfiguration<? extends InputFunction> getTest();
 
 		/**
 		 * The content elements shown when this case is chosen.
@@ -234,7 +234,7 @@ public class SwitchElement implements UIElement {
 		_observedTypeRefs = config.getObservedTypes();
 		_cases = new ArrayList<>();
 		for (CaseConfig caseConfig : config.getCases()) {
-			QueryExecutor test = InputScript.compile(caseConfig, CaseConfig.TEST);
+			Function<Object, Object> test = test(context.getInstance(caseConfig.getTest()), _input);
 			List<UIElement> content = caseConfig.getContent().stream()
 				.map(context::getInstance)
 				.collect(Collectors.toList());
@@ -268,11 +268,26 @@ public class SwitchElement implements UIElement {
 	}
 
 	/**
-	 * A compiled case: its predicate and the content shown when it matches.
+	 * The given predicate as a function of the value of the given input.
+	 *
+	 * @param test
+	 *        The predicate, which sees the value under the name of the input.
+	 * @param input
+	 *        The input whose value the predicate decides about.
+	 */
+	static Function<Object, Object> test(InputFunction test, InputRef input) {
+		List<String> names = List.of(input.getName());
+		return value -> test.compute(InputValues.of(names, value));
+	}
+
+	/**
+	 * A case: its predicate and the content shown when it matches.
 	 *
 	 * @param _id
 	 *        The {@link CaseConfig#getId() id} of the case, {@code null} for an anonymous case.
+	 * @param _test
+	 *        The predicate, taking the value of the input.
 	 */
-	record SwitchCase(String _id, QueryExecutor _test, List<UIElement> _content) {
+	record SwitchCase(String _id, Function<Object, Object> _test, List<UIElement> _content) {
 	}
 }

@@ -81,7 +81,7 @@ public class TestFlexWrapper extends BasicTestCase {
 			Transaction createTX = theKB.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 			KnowledgeObject theKO = theKB.createKnowledgeObject(KBTestMeta.TEST_C);
 			c1 = (FlexTestC) WrapperFactory.getWrapper(theKO);
-			c1.setValue("flexAttr", "value1");
+			c1.tSetData("flexAttr", "value1");
 			createTX.commit();
 			createRevision = createTX.getCommitRevision();
 		}
@@ -95,7 +95,7 @@ public class TestFlexWrapper extends BasicTestCase {
 		}
 
 		Transaction changeTX = theKB.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
-		c1.setValue("flexAttr", "value2");
+		c1.tSetData("flexAttr", "value2");
 		changeTX.commit();
 
 		{
@@ -103,12 +103,12 @@ public class TestFlexWrapper extends BasicTestCase {
 			 * persistent */
 			Wrapper historicWrapper = WrapperHistoryUtils.getWrapper(createRevision, c1);
 
-			assertEquals("value1", historicWrapper.getValue("flexAttr"));
+			assertEquals("value1", historicWrapper.tGetData("flexAttr"));
 			try {
 				Transaction historicChangeTX = theKB.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
-				historicWrapper.setValue("flexAttr", "value3");
+				historicWrapper.tSetData("flexAttr", "value3");
 				historicChangeTX.commit();
-				assertEquals("Historic value changed", "value1", historicWrapper.getValue("flexAttr"));
+				assertEquals("Historic value changed", "value1", historicWrapper.tGetData("flexAttr"));
 				fail("Setting values to historic objects must fail.");
 			} catch (Exception ex) {
 				// expected
@@ -119,12 +119,12 @@ public class TestFlexWrapper extends BasicTestCase {
 			 * persistent */
 			Wrapper historicWrapper = WrapperHistoryUtils.getWrapper(trafficRevision, c1);
 
-			assertEquals("value1", historicWrapper.getValue("flexAttr"));
+			assertEquals("value1", historicWrapper.tGetData("flexAttr"));
 			try {
 				Transaction historicChangeTX = theKB.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
-				historicWrapper.setValue("flexAttr", "value3");
+				historicWrapper.tSetData("flexAttr", "value3");
 				historicChangeTX.commit();
-				assertEquals("Historic value changed", "value1", historicWrapper.getValue("flexAttr"));
+				assertEquals("Historic value changed", "value1", historicWrapper.tGetData("flexAttr"));
 				fail("Setting values to historic objects must fail.");
 			} catch (Exception ex) {
 				// expected
@@ -133,10 +133,10 @@ public class TestFlexWrapper extends BasicTestCase {
 		{
 			/* Check change of transient changes in historic objects */
 			Wrapper historicWrapper = WrapperHistoryUtils.getWrapper(trafficRevision, c1);
-			assertEquals("value1", historicWrapper.getValue("flexAttr"));
+			assertEquals("value1", historicWrapper.tGetData("flexAttr"));
 			try {
-				historicWrapper.setValue("flexAttr", "value3");
-				assertEquals("Historic value changed", "value1", historicWrapper.getValue("flexAttr"));
+				historicWrapper.tSetData("flexAttr", "value3");
+				assertEquals("Historic value changed", "value1", historicWrapper.tGetData("flexAttr"));
 				fail("Setting values to historic objects must fail.");
 			} catch (Exception ex) {
 				// expected
@@ -145,12 +145,12 @@ public class TestFlexWrapper extends BasicTestCase {
 		{
 			/* Check adding flex attributes to historic wrapper */
 			Wrapper historicWrapper = WrapperHistoryUtils.getWrapper(trafficRevision, c1);
-			assertNull(historicWrapper.getValue("newFlexAttr"));
+			assertNull(historicWrapper.tGetData("newFlexAttr"));
 			try {
 				Transaction historicChangeTX = theKB.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
-				historicWrapper.setValue("newFlexAttr", "value");
+				historicWrapper.tSetData("newFlexAttr", "value");
 				historicChangeTX.commit();
-				assertNull("Historic value changed", historicWrapper.getValue("newFlexAttr"));
+				assertNull("Historic value changed", historicWrapper.tGetData("newFlexAttr"));
 				fail("Setting values to historic objects must fail.");
 			} catch (Exception ex) {
 				// expected
@@ -159,12 +159,12 @@ public class TestFlexWrapper extends BasicTestCase {
 		{
 			/* Check changing non flex value historic wrapper */
 			Wrapper historicWrapper = WrapperHistoryUtils.getWrapper(trafficRevision, c1);
-			assertNull(historicWrapper.getValue(KBTestMeta.TEST_C_NAME));
+			assertNull(historicWrapper.tGetData(KBTestMeta.TEST_C_NAME));
 			try {
 				Transaction historicChangeTX = theKB.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
-				historicWrapper.setValue(KBTestMeta.TEST_C_NAME, "value");
+				historicWrapper.tSetData(KBTestMeta.TEST_C_NAME, "value");
 				historicChangeTX.commit();
-				assertNull("Historic value changed", historicWrapper.getValue(KBTestMeta.TEST_C_NAME));
+				assertNull("Historic value changed", historicWrapper.tGetData(KBTestMeta.TEST_C_NAME));
 				fail("Setting values to historic objects must fail.");
 			} catch (Exception ex) {
 				// expected
@@ -177,14 +177,14 @@ public class TestFlexWrapper extends BasicTestCase {
 		KnowledgeObject theKO = theKB.createKnowledgeObject(KBTestMeta.TEST_C);
 		FlexTestC c1 = (FlexTestC) WrapperFactory.getWrapper(theKO);
 
-        c1.setValue("attr1"   , "value1");
-        c1.setValue("attr2"   , "value2");
+        c1.tSetData("attr1"   , "value1");
+        c1.tSetData("attr2"   , "value2");
         
         assertTrue (theKB.commit());
         
-        c1.setValue("attr1"   , null);
-        c1.setValue("attr2"   , "new value2");
-        c1.setValue("attr3"   , "value3");
+        c1.tSetData("attr1"   , null);
+        c1.tSetData("attr2"   , "new value2");
+        c1.tSetData("attr3"   , "value3");
 
         assertTrue (theKB.commit());
 
@@ -204,13 +204,13 @@ public class TestFlexWrapper extends BasicTestCase {
 		KnowledgeObject theKO = theKB.createKnowledgeObject(KBTestMeta.TEST_C);
 		FlexTestC c1 = (FlexTestC) WrapperFactory.getWrapper(theKO);
 
-        c1.setValue("attr1"   , "value1");
-        c1.setValue("attr2"   , Integer.valueOf(42));
+        c1.tSetData("attr1"   , "value1");
+        c1.tSetData("attr2"   , Integer.valueOf(42));
         
         assertTrue (theKB.commit());
         
-        c1.setValue("attr1"   , null);
-        c1.setValue("attr2"   , null);
+        c1.tSetData("attr1"   , null);
+        c1.tSetData("attr2"   , null);
 
         assertTrue (theKB.commit());
 
@@ -225,8 +225,8 @@ public class TestFlexWrapper extends BasicTestCase {
 		KnowledgeObject theKO = theKB.createKnowledgeObject(KBTestMeta.TEST_C);
 		FlexTestC c1 = (FlexTestC) WrapperFactory.getWrapper(theKO);
     	
-    	c1.setValue("attr1"   , "value1");
-    	c1.setValue("attr2"   , "value2");
+    	c1.tSetData("attr1"   , "value1");
+    	c1.tSetData("attr2"   , "value2");
     	
     	c1.tDelete();
     	
@@ -243,8 +243,8 @@ public class TestFlexWrapper extends BasicTestCase {
 		FlexTestC c1 = (FlexTestC) WrapperFactory.getWrapper(c1ko);
 		TLID c1Name = KBUtils.getObjectName(c1ko);
     	
-    	c1.setValue("attr1"   , "value1");
-    	c1.setValue("attr2"   , "value2");
+    	c1.tSetData("attr1"   , "value1");
+    	c1.tSetData("attr2"   , "value2");
 
 		if (commitNew) {
     		assertTrue(kb.commit());
@@ -275,8 +275,8 @@ public class TestFlexWrapper extends BasicTestCase {
 
 		Wrapper theWrapper = WrapperFactory.getWrapper(theKO);
         FlexTestC myDoc      = (FlexTestC) theWrapper;
-        myDoc.setValue("flexValue"   , "wont survive");
-        assertEquals  ("wont survive", myDoc.getValue("flexValue"));
+        myDoc.tSetData("flexValue"   , "wont survive");
+        assertEquals  ("wont survive", myDoc.tGetData("flexValue"));
         assertTrue (theKB.rollback());
 		assertFalse(theKO.isAlive());
 
@@ -297,13 +297,13 @@ public class TestFlexWrapper extends BasicTestCase {
         TestingCommittable tc = new TestingCommittable(
                 /* allowPrep */ true, /* allowDel */ true, /* allowCom */ false, /* allowRol*/ false);
         try {
-            myDoc.setValue("flexValue"   , "wont survive");
-            assertEquals  ("wont survive", myDoc.getValue("flexValue"));
+            myDoc.tSetData("flexValue"   , "wont survive");
+            assertEquals  ("wont survive", myDoc.tGetData("flexValue"));
 
             ((CommitHandler)theKB).addCommittable(tc);
 
             assertFalse (theKB.commit());
-            assertNull(myDoc.getValue("flexValue"));
+            assertNull(myDoc.tGetData("flexValue"));
             assertTrue (tc.wasPrepared);
             // assertTrue(tc.wasCommited);
             // cannot assert as rollback may happen later
@@ -324,7 +324,7 @@ public class TestFlexWrapper extends BasicTestCase {
 
 		Wrapper theWrapper = WrapperFactory.getWrapper(theKO);
         FlexTestC myDoc      = (FlexTestC) theWrapper;
-        assertNull(myDoc.getValue("flexValue"));
+        assertNull(myDoc.tGetData("flexValue"));
         assertTrue (theKB.rollback());
     }
 
@@ -337,18 +337,18 @@ public class TestFlexWrapper extends BasicTestCase {
         theKO.setAttributeValue(KBTestMeta.TEST_C_NAME, "must not be null");
 
 		FlexTestC myDoc = (FlexTestC) WrapperFactory.getWrapper(theKO);
-        myDoc.setValue("flexValue", "to be commited");
-        assertEquals("to be commited", myDoc.getValue("flexValue"));
+        myDoc.tSetData("flexValue", "to be commited");
+        assertEquals("to be commited", myDoc.tGetData("flexValue"));
         TestingCommittable tc = new TestingCommittable(/* allowPrep */ true,
                 /* allowDel */ true, /* allowCom */ true, /* allowRol*/ true);
         ((CommitHandler)theKB).addCommittable(tc);
 
         assertTrue  (theKB.commit());
-        assertEquals("to be commited", myDoc.getValue ("flexValue"));
-        assertEquals("to be commited", myDoc.getString("flexValue"));
+        assertEquals("to be commited", myDoc.tGetData ("flexValue"));
+        assertEquals("to be commited", myDoc.tGetDataString("flexValue"));
 
         // some generic Tests included here
-        assertTrue(myDoc.getAllAttributeNames().contains("flexValue"));
+        assertTrue(myDoc.tHandle().getAllAttributeNames().contains("flexValue"));
 
         assertEquals( KBTestMeta.TEST_C, WrapperUtil.getMetaObjectName(myDoc));
 
@@ -373,13 +373,13 @@ public class TestFlexWrapper extends BasicTestCase {
         theKO.setAttributeValue(KBTestMeta.TEST_C_NAME, "must not be null");
 
 		FlexTestC myDoc = (FlexTestC) WrapperFactory.getWrapper(theKO);
-        myDoc.setValue("flexSmall", SMALL_BINARY_DATA);
-        myDoc.setValue("flexLong" , LONG_BINARY_DATA);
+        myDoc.tSetData("flexSmall", SMALL_BINARY_DATA);
+        myDoc.tSetData("flexLong" , LONG_BINARY_DATA);
 
         assertTrue  (theKB.commit());
 
-        assertEquals(SMALL_BINARY_DATA, myDoc.getValue("flexSmall"));
-        assertEquals(LONG_BINARY_DATA , myDoc.getValue("flexLong"));
+        assertEquals(SMALL_BINARY_DATA, myDoc.tGetData("flexSmall"));
+        assertEquals(LONG_BINARY_DATA , myDoc.tGetData("flexLong"));
         
         assertEquals( KBTestMeta.TEST_C, WrapperUtil.getMetaObjectName(myDoc));
 
@@ -399,20 +399,20 @@ public class TestFlexWrapper extends BasicTestCase {
         theKO.setAttributeValue(KBTestMeta.TEST_C_NAME, "must not be null");
 
 		FlexTestC myDoc = (FlexTestC) WrapperFactory.getWrapper(theKO);
-        myDoc.setValue("flexSmall", SMALL_BINARY_DATA);
-        myDoc.setValue("flexLong" , tmpBinaryData);
+        myDoc.tSetData("flexSmall", SMALL_BINARY_DATA);
+        myDoc.tSetData("flexLong" , tmpBinaryData);
 
         assertTrue  (theKB.commit());
         
         tmpFile.delete(); // break tmpBinaryData for testing
 
-        assertEquals(SMALL_BINARY_DATA, myDoc.getValue("flexSmall"));
-        assertEquals(LONG_BINARY_DATA , myDoc.getValue("flexLong"));
+        assertEquals(SMALL_BINARY_DATA, myDoc.tGetData("flexSmall"));
+        assertEquals(LONG_BINARY_DATA , myDoc.tGetData("flexLong"));
         
         TestFileBasedBinaryData.cleanupFiles();
 
-        assertEquals(SMALL_BINARY_DATA, myDoc.getValue("flexSmall"));
-        assertEquals(LONG_BINARY_DATA , myDoc.getValue("flexLong"));
+        assertEquals(SMALL_BINARY_DATA, myDoc.tGetData("flexSmall"));
+        assertEquals(LONG_BINARY_DATA , myDoc.tGetData("flexLong"));
 
         assertEquals( KBTestMeta.TEST_C, WrapperUtil.getMetaObjectName(myDoc));
 
@@ -432,20 +432,20 @@ public class TestFlexWrapper extends BasicTestCase {
         String dynamicAttribute = "flexValue";
         String initialValue = "to be refetched";
         
-		wrapper.setString(dynamicAttribute, initialValue);
-        assertEquals(initialValue, wrapper.getValue(dynamicAttribute));
+		wrapper.tSetData(dynamicAttribute, initialValue);
+        assertEquals(initialValue, wrapper.tGetData(dynamicAttribute));
         
         wrapper.refetchWrapper();
         
         // The not yet committed local modification are still there. 
-        assertEquals(initialValue, wrapper.getValue(dynamicAttribute));
+        assertEquals(initialValue, wrapper.tGetData(dynamicAttribute));
         
         // Make the changes persistent.
         assertTrue(theKB.commit());
         
         wrapper.refetchWrapper();
         
-        assertEquals(initialValue, wrapper.getValue(dynamicAttribute));
+        assertEquals(initialValue, wrapper.tGetData(dynamicAttribute));
         
         wrapper.tDelete();
         
@@ -455,11 +455,11 @@ public class TestFlexWrapper extends BasicTestCase {
         //
         // assertEquals(null, wrapper.getValue(dynamicAttribute));
 
-		wrapper.setString(dynamicAttribute, "new value");
+		wrapper.tSetData(dynamicAttribute, "new value");
         
         assertTrue(theKB.rollback());
         
-        assertEquals(initialValue, wrapper.getValue(dynamicAttribute));
+        assertEquals(initialValue, wrapper.tGetData(dynamicAttribute));
         
         
         // No longer holds: Must reget it since wrapper is invalid
@@ -480,39 +480,39 @@ public class TestFlexWrapper extends BasicTestCase {
 		FlexTestC myDoc = (FlexTestC) WrapperFactory.getWrapper(theKO);
         assertTrue(theKB.commit());
 
-        Date creationDate = myDoc.getModified();
+        Date creationDate = myDoc.tLastModificationDate();
         assertNotNull("No modified attribute found.", creationDate);
         
         Thread.sleep(500);
         
-        myDoc.setString("flexString", "testString");
+        myDoc.tSetData("flexString", "testString");
         
         assertTrue(theKB.commit());
         
         Thread.sleep(500);
         
-        Date modification1Date = myDoc.getModified();
+        Date modification1Date = myDoc.tLastModificationDate();
         
         assertTrue(modification1Date.compareTo(creationDate) > 0);
         
         Thread.sleep(500);
         
         // reading is not modifying. getModified should still be the same, even with commit
-        myDoc.getString("flexString");
+        myDoc.tGetDataString("flexString");
         
         assertTrue(theKB.commit());
-        Date modification2Date = myDoc.getModified();
+        Date modification2Date = myDoc.tLastModificationDate();
         
         assertEquals(modification1Date, modification2Date);
         
         Thread.sleep(500);
         
         // one more change and commit...
-        myDoc.setDate("flexDate", new Date());
+        myDoc.tSetDataDate("flexDate", new Date());
         
         assertTrue(theKB.commit());
         
-        Date modification3Date = myDoc.getModified();
+        Date modification3Date = myDoc.tLastModificationDate();
         
         // there was a commit between the modification -> d1 < d2
         assertTrue(modification3Date.compareTo(modification2Date) > 0);
@@ -520,7 +520,7 @@ public class TestFlexWrapper extends BasicTestCase {
     }
     
     /**
-	 * Check {@link AbstractBoundWrapper#getAllAttributeNames()} without DataObject and more.
+	 * Check the attribute names of the {@link KnowledgeObject} of a flex wrapper without and with flex data.
 	 */
     public void testGetAllAttributeNames() throws Exception {
         KnowledgeBase   theKB = KBSetup.getKnowledgeBase();
@@ -532,17 +532,17 @@ public class TestFlexWrapper extends BasicTestCase {
         
         // else-Part: DataObject == null
         // getAllAttributeNames with an FlexWrapper with no DataObject will return a List of all Attribute-Names
-        Set<String> gottenList = myDoc.getAllAttributeNames();
+        Set<String> gottenList = myDoc.tHandle().getAllAttributeNames();
         
         List<String> myList = Arrays.asList(myDoc.tHandle().getAttributeNames());
 
         assertEquals(new HashSet<>(myList), gottenList);
         
         // if-Part: DataObject != null
-        myDoc.setString("testString1", "testValue1");
-        myDoc.setDate("testDate1", new Date());
+        myDoc.tSetData("testString1", "testValue1");
+        myDoc.tSetDataDate("testDate1", new Date());
         
-        gottenList = myDoc.getAllAttributeNames();
+        gottenList = myDoc.tHandle().getAllAttributeNames();
         
         assertTrue(gottenList.contains("testString1"));
         assertTrue(gottenList.contains("testDate1"));
@@ -566,42 +566,42 @@ public class TestFlexWrapper extends BasicTestCase {
 		Long aLong1 = Long.valueOf(Long.MAX_VALUE);
 		Long aLong2 = Long.valueOf(Long.MIN_VALUE);
 		FlexTestC myDoc = (FlexTestC) WrapperFactory.getWrapper(theKO);
-        myDoc.setBoolean("boolValue"    , true);
-        myDoc.setBoolean("BooleanValue" , Boolean.FALSE);
-        myDoc.setDate   ("DateValue"    , aDate);
-        myDoc.setFloat  ("FloatValue"   , aFloat);
-        myDoc.setInteger("intValue"     , anInt1.intValue());
-        myDoc.setInteger("IntgerValue"  , anInt2);
-        myDoc.setLong   ("longValue1"   , aLong1.longValue());
-        myDoc.setLong   ("LongValue2"   , aLong2);
+        myDoc.tSetData("boolValue"    , true);
+        myDoc.tSetData("BooleanValue" , Boolean.FALSE);
+        myDoc.tSetDataDate   ("DateValue"    , aDate);
+        myDoc.tSetData  ("FloatValue"   , aFloat);
+        myDoc.tSetData("intValue"     , anInt1.intValue());
+        myDoc.tSetData("IntgerValue"  , anInt2);
+        myDoc.tSetDataLong   ("longValue1"   , aLong1.longValue());
+        myDoc.tSetDataLong   ("LongValue2"   , aLong2);
 
-        assertEquals(Boolean.TRUE       ,myDoc.getBoolean("boolValue"));
-        assertEquals(true               ,myDoc.getBooleanValue("boolValue"));
-        assertEquals(Boolean.FALSE      ,myDoc.getBoolean("BooleanValue"));
-        assertEquals(aDate              ,myDoc.getDate   ("DateValue"));
-        assertEquals(aFloat             ,myDoc.getFloat  ("FloatValue"));
-        assertEquals(anInt1.intValue()  ,myDoc.getInt    ("intValue"));
-        assertEquals(anInt1             ,myDoc.getInteger("intValue"));
-        assertEquals(anInt2             ,myDoc.getInteger("IntgerValue"));
+        assertEquals(Boolean.TRUE       ,myDoc.tGetDataBoolean("boolValue"));
+        assertEquals(true               ,myDoc.tGetDataBooleanValue("boolValue"));
+        assertEquals(Boolean.FALSE      ,myDoc.tGetDataBoolean("BooleanValue"));
+        assertEquals(aDate              ,myDoc.tGetDataDate   ("DateValue"));
+        assertEquals(aFloat             ,myDoc.tGetDataFloat  ("FloatValue"));
+        assertEquals(anInt1.intValue()  ,myDoc.tGetDataInt    ("intValue"));
+        assertEquals(anInt1             ,myDoc.tGetDataInteger("intValue"));
+        assertEquals(anInt2             ,myDoc.tGetDataInteger("IntgerValue"));
         // cannot use "longValue" / "LongValue" with MySQL
-        assertEquals(aLong1.longValue() ,myDoc.getLongValue("longValue1"));
-        assertEquals(aLong1             ,myDoc.getLong   ("longValue1"));
-        assertEquals(aLong2             ,myDoc.getLong   ("LongValue2"));
+        assertEquals(aLong1.longValue() ,myDoc.tGetDataLongValue("longValue1"));
+        assertEquals(aLong1             ,myDoc.tGetDataLong   ("longValue1"));
+        assertEquals(aLong2             ,myDoc.tGetDataLong   ("LongValue2"));
 
         assertTrue  (theKB.commit());
 
-        assertEquals(Boolean.TRUE       ,myDoc.getBoolean("boolValue"));
-        assertEquals(true               ,myDoc.getBooleanValue("boolValue"));
-        assertEquals(Boolean.FALSE      ,myDoc.getBoolean("BooleanValue"));
-        assertEquals(aDate              ,myDoc.getDate   ("DateValue"));
-        assertEquals(aFloat             ,myDoc.getFloat  ("FloatValue"));
-        assertEquals(anInt1.intValue()  ,myDoc.getInt    ("intValue"));
-        assertEquals(anInt1             ,myDoc.getInteger("intValue"));
-        assertEquals(aLong1.longValue() ,myDoc.getLongValue("longValue1"));
-        assertEquals(aLong1             ,myDoc.getLong   ("longValue1"));
-        assertEquals(aLong2             ,myDoc.getLong   ("LongValue2"));
+        assertEquals(Boolean.TRUE       ,myDoc.tGetDataBoolean("boolValue"));
+        assertEquals(true               ,myDoc.tGetDataBooleanValue("boolValue"));
+        assertEquals(Boolean.FALSE      ,myDoc.tGetDataBoolean("BooleanValue"));
+        assertEquals(aDate              ,myDoc.tGetDataDate   ("DateValue"));
+        assertEquals(aFloat             ,myDoc.tGetDataFloat  ("FloatValue"));
+        assertEquals(anInt1.intValue()  ,myDoc.tGetDataInt    ("intValue"));
+        assertEquals(anInt1             ,myDoc.tGetDataInteger("intValue"));
+        assertEquals(aLong1.longValue() ,myDoc.tGetDataLongValue("longValue1"));
+        assertEquals(aLong1             ,myDoc.tGetDataLong   ("longValue1"));
+        assertEquals(aLong2             ,myDoc.tGetDataLong   ("LongValue2"));
 
-        Set<String> allAttributeNames = myDoc.getAllAttributeNames();
+        Set<String> allAttributeNames = myDoc.tHandle().getAllAttributeNames();
         assertTrue(allAttributeNames.contains("boolValue"));
         assertTrue(allAttributeNames.contains("BooleanValue"));
         assertTrue(allAttributeNames.contains("DateValue"));
@@ -639,82 +639,82 @@ public class TestFlexWrapper extends BasicTestCase {
         Long    aLong22  = null;
 
 		FlexTestC myDoc = (FlexTestC) WrapperFactory.getWrapper(theKO);
-        myDoc.setBoolean("boolValue"    , true);
-        myDoc.setBoolean("BooleanValue" , Boolean.FALSE);
-        myDoc.setDate   ("DateValue"    , aDate1);
-        myDoc.setFloat  ("FloatValue"   , aFloat1);
-        myDoc.setInteger("intValue"     , anInt11.intValue());
-        myDoc.setInteger("IntgerValue"  , anInt12);
-        myDoc.setLong   ("longValue1"   , aLong11.longValue());
-        myDoc.setLong   ("LongValue2"   , aLong12);
+        myDoc.tSetData("boolValue"    , true);
+        myDoc.tSetData("BooleanValue" , Boolean.FALSE);
+        myDoc.tSetDataDate   ("DateValue"    , aDate1);
+        myDoc.tSetData  ("FloatValue"   , aFloat1);
+        myDoc.tSetData("intValue"     , anInt11.intValue());
+        myDoc.tSetData("IntgerValue"  , anInt12);
+        myDoc.tSetDataLong   ("longValue1"   , aLong11.longValue());
+        myDoc.tSetDataLong   ("LongValue2"   , aLong12);
 
-        assertEquals(Boolean.TRUE       ,myDoc.getBoolean("boolValue"));
-        assertEquals(true               ,myDoc.getBooleanValue("boolValue"));
-        assertEquals(Boolean.FALSE      ,myDoc.getBoolean("BooleanValue"));
-        assertEquals(aDate1              ,myDoc.getDate   ("DateValue"));
-        assertEquals(aFloat1             ,myDoc.getFloat  ("FloatValue"));
-        assertEquals(anInt11.intValue()  ,myDoc.getInt    ("intValue"));
-        assertEquals(anInt11             ,myDoc.getInteger("intValue"));
-        assertEquals(anInt12             ,myDoc.getInteger("IntgerValue"));
-        assertEquals(aLong11.longValue() ,myDoc.getLongValue("longValue1"));
-        assertEquals(aLong11             ,myDoc.getLong   ("longValue1"));
-        assertEquals(aLong12             ,myDoc.getLong   ("LongValue2"));
+        assertEquals(Boolean.TRUE       ,myDoc.tGetDataBoolean("boolValue"));
+        assertEquals(true               ,myDoc.tGetDataBooleanValue("boolValue"));
+        assertEquals(Boolean.FALSE      ,myDoc.tGetDataBoolean("BooleanValue"));
+        assertEquals(aDate1              ,myDoc.tGetDataDate   ("DateValue"));
+        assertEquals(aFloat1             ,myDoc.tGetDataFloat  ("FloatValue"));
+        assertEquals(anInt11.intValue()  ,myDoc.tGetDataInt    ("intValue"));
+        assertEquals(anInt11             ,myDoc.tGetDataInteger("intValue"));
+        assertEquals(anInt12             ,myDoc.tGetDataInteger("IntgerValue"));
+        assertEquals(aLong11.longValue() ,myDoc.tGetDataLongValue("longValue1"));
+        assertEquals(aLong11             ,myDoc.tGetDataLong   ("longValue1"));
+        assertEquals(aLong12             ,myDoc.tGetDataLong   ("LongValue2"));
 
         assertTrue  (theKB.commit());
 
 		myDoc = (FlexTestC) WrapperFactory.getWrapper(theKO);
 
-        assertEquals(Boolean.TRUE       ,myDoc.getBoolean("boolValue"));
-        assertEquals(true               ,myDoc.getBooleanValue("boolValue"));
-        assertEquals(Boolean.FALSE      ,myDoc.getBoolean("BooleanValue"));
-        assertEquals(aDate1              ,myDoc.getDate   ("DateValue"));
-        assertEquals(aFloat1             ,myDoc.getFloat  ("FloatValue"));
-        assertEquals(anInt11.intValue()  ,myDoc.getInt    ("intValue"));
-        assertEquals(anInt11             ,myDoc.getInteger("intValue"));
-        assertEquals(anInt12             ,myDoc.getInteger("IntgerValue"));
+        assertEquals(Boolean.TRUE       ,myDoc.tGetDataBoolean("boolValue"));
+        assertEquals(true               ,myDoc.tGetDataBooleanValue("boolValue"));
+        assertEquals(Boolean.FALSE      ,myDoc.tGetDataBoolean("BooleanValue"));
+        assertEquals(aDate1              ,myDoc.tGetDataDate   ("DateValue"));
+        assertEquals(aFloat1             ,myDoc.tGetDataFloat  ("FloatValue"));
+        assertEquals(anInt11.intValue()  ,myDoc.tGetDataInt    ("intValue"));
+        assertEquals(anInt11             ,myDoc.tGetDataInteger("intValue"));
+        assertEquals(anInt12             ,myDoc.tGetDataInteger("IntgerValue"));
         // cannnoit use "longValue" / "LongValue" with MySQL
-        assertEquals(aLong11.longValue() ,myDoc.getLongValue("longValue1"));
-        assertEquals(aLong11             ,myDoc.getLong   ("longValue1"));
-        assertEquals(aLong12             ,myDoc.getLong   ("LongValue2"));
+        assertEquals(aLong11.longValue() ,myDoc.tGetDataLongValue("longValue1"));
+        assertEquals(aLong11             ,myDoc.tGetDataLong   ("longValue1"));
+        assertEquals(aLong12             ,myDoc.tGetDataLong   ("LongValue2"));
 
-        myDoc.setBoolean("boolValue"    , false);
-        myDoc.setBoolean("BooleanValue" , Boolean.TRUE);
-        myDoc.setDate   ("DateValue"    , aDate2);
-        myDoc.setFloat  ("FloatValue"   , aFloat2);
-        myDoc.setInteger("intValue"     , anInt21.intValue());
-        myDoc.setInteger("IntgerValue"  , anInt22);
-        myDoc.setLong   ("longValue1"   , aLong21.longValue());
-        myDoc.setLong   ("LongValue2"   , aLong22);
+        myDoc.tSetData("boolValue"    , false);
+        myDoc.tSetData("BooleanValue" , Boolean.TRUE);
+        myDoc.tSetDataDate   ("DateValue"    , aDate2);
+        myDoc.tSetData  ("FloatValue"   , aFloat2);
+        myDoc.tSetData("intValue"     , anInt21.intValue());
+        myDoc.tSetData("IntgerValue"  , anInt22);
+        myDoc.tSetDataLong   ("longValue1"   , aLong21.longValue());
+        myDoc.tSetDataLong   ("LongValue2"   , aLong22);
 
-        assertEquals(Boolean.FALSE       ,myDoc.getBoolean("boolValue"));
-        assertEquals(false               ,myDoc.getBooleanValue("boolValue"));
-        assertEquals(Boolean.TRUE        ,myDoc.getBoolean("BooleanValue"));
-        assertEquals(aDate2              ,myDoc.getDate   ("DateValue"));
-        assertEquals(aFloat2             ,myDoc.getFloat  ("FloatValue"));
-        assertEquals(anInt21.intValue()  ,myDoc.getInt    ("intValue"));
-        assertEquals(anInt21             ,myDoc.getInteger("intValue"));
-        assertEquals(anInt22             ,myDoc.getInteger("IntgerValue"));
+        assertEquals(Boolean.FALSE       ,myDoc.tGetDataBoolean("boolValue"));
+        assertEquals(false               ,myDoc.tGetDataBooleanValue("boolValue"));
+        assertEquals(Boolean.TRUE        ,myDoc.tGetDataBoolean("BooleanValue"));
+        assertEquals(aDate2              ,myDoc.tGetDataDate   ("DateValue"));
+        assertEquals(aFloat2             ,myDoc.tGetDataFloat  ("FloatValue"));
+        assertEquals(anInt21.intValue()  ,myDoc.tGetDataInt    ("intValue"));
+        assertEquals(anInt21             ,myDoc.tGetDataInteger("intValue"));
+        assertEquals(anInt22             ,myDoc.tGetDataInteger("IntgerValue"));
         // cannnot use "longValue" / "LongValue" with MySQL
-        assertEquals(aLong21.longValue() ,myDoc.getLongValue("longValue1"));
-        assertEquals(aLong21             ,myDoc.getLong   ("longValue1"));
-        assertEquals(aLong22             ,myDoc.getLong   ("LongValue2"));
+        assertEquals(aLong21.longValue() ,myDoc.tGetDataLongValue("longValue1"));
+        assertEquals(aLong21             ,myDoc.tGetDataLong   ("longValue1"));
+        assertEquals(aLong22             ,myDoc.tGetDataLong   ("LongValue2"));
 
         assertTrue  (theKB.commit());
 
-        assertEquals(Boolean.FALSE       ,myDoc.getBoolean("boolValue"));
-        assertEquals(false               ,myDoc.getBooleanValue("boolValue"));
-        assertEquals(Boolean.TRUE        ,myDoc.getBoolean("BooleanValue"));
-        assertEquals(aDate2              ,myDoc.getDate   ("DateValue"));
-        assertEquals(aFloat2             ,myDoc.getFloat  ("FloatValue"));
-        assertEquals(anInt21.intValue()  ,myDoc.getInt    ("intValue"));
-        assertEquals(anInt21             ,myDoc.getInteger("intValue"));
-        assertEquals(anInt22             ,myDoc.getInteger("IntgerValue"));
+        assertEquals(Boolean.FALSE       ,myDoc.tGetDataBoolean("boolValue"));
+        assertEquals(false               ,myDoc.tGetDataBooleanValue("boolValue"));
+        assertEquals(Boolean.TRUE        ,myDoc.tGetDataBoolean("BooleanValue"));
+        assertEquals(aDate2              ,myDoc.tGetDataDate   ("DateValue"));
+        assertEquals(aFloat2             ,myDoc.tGetDataFloat  ("FloatValue"));
+        assertEquals(anInt21.intValue()  ,myDoc.tGetDataInt    ("intValue"));
+        assertEquals(anInt21             ,myDoc.tGetDataInteger("intValue"));
+        assertEquals(anInt22             ,myDoc.tGetDataInteger("IntgerValue"));
         // cannnoit use "longValue" / "LongValue" with MySQL
-        assertEquals(aLong21.longValue() ,myDoc.getLongValue("longValue1"));
-        assertEquals(aLong21             ,myDoc.getLong   ("longValue1"));
-        assertEquals(aLong22             ,myDoc.getLong   ("LongValue2"));
+        assertEquals(aLong21.longValue() ,myDoc.tGetDataLongValue("longValue1"));
+        assertEquals(aLong21             ,myDoc.tGetDataLong   ("longValue1"));
+        assertEquals(aLong22             ,myDoc.tGetDataLong   ("LongValue2"));
 
-        Set<String> allAttributeNames = myDoc.getAllAttributeNames();
+        Set<String> allAttributeNames = myDoc.tHandle().getAllAttributeNames();
         assertTrue(allAttributeNames.contains("boolValue"));
         assertTrue(allAttributeNames.contains("BooleanValue"));
         assertTrue(allAttributeNames.contains("DateValue"));
@@ -756,26 +756,26 @@ public class TestFlexWrapper extends BasicTestCase {
             theKO.setAttributeValue(KBTestMeta.TEST_C_NAME, "must not be null");
 			myDoc = (FlexTestC) WrapperFactory.getWrapper(theKO);
 
-            myDoc.setBoolean("boolValue"    , true);
-            myDoc.setBoolean("BooleanValue" , Boolean.FALSE);
-            myDoc.setDate   ("DateValue"    , aDate1);
-            myDoc.setFloat  ("FloatValue"   , aFloat1);
-            myDoc.setInteger("intValue"     , anInt11.intValue());
-            myDoc.setInteger("IntgerValue"  , anInt12);
-            myDoc.setLong   ("longValue1"   , aLong11.longValue());
-            myDoc.setLong   ("LongValue2"   , aLong12);
+            myDoc.tSetData("boolValue"    , true);
+            myDoc.tSetData("BooleanValue" , Boolean.FALSE);
+            myDoc.tSetDataDate   ("DateValue"    , aDate1);
+            myDoc.tSetData  ("FloatValue"   , aFloat1);
+            myDoc.tSetData("intValue"     , anInt11.intValue());
+            myDoc.tSetData("IntgerValue"  , anInt12);
+            myDoc.tSetDataLong   ("longValue1"   , aLong11.longValue());
+            myDoc.tSetDataLong   ("LongValue2"   , aLong12);
 
-            assertEquals(Boolean.TRUE       ,myDoc.getBoolean("boolValue"));
-            assertEquals(true               ,myDoc.getBooleanValue("boolValue"));
-            assertEquals(Boolean.FALSE      ,myDoc.getBoolean("BooleanValue"));
-            assertEquals(aDate1              ,myDoc.getDate   ("DateValue"));
-            assertEquals(aFloat1             ,myDoc.getFloat  ("FloatValue"));
-            assertEquals(anInt11.intValue()  ,myDoc.getInt    ("intValue"));
-            assertEquals(anInt11             ,myDoc.getInteger("intValue"));
-            assertEquals(anInt12             ,myDoc.getInteger("IntgerValue"));
-            assertEquals(aLong11.longValue() ,myDoc.getLongValue("longValue1"));
-            assertEquals(aLong11             ,myDoc.getLong   ("longValue1"));
-            assertEquals(aLong12             ,myDoc.getLong   ("LongValue2"));
+            assertEquals(Boolean.TRUE       ,myDoc.tGetDataBoolean("boolValue"));
+            assertEquals(true               ,myDoc.tGetDataBooleanValue("boolValue"));
+            assertEquals(Boolean.FALSE      ,myDoc.tGetDataBoolean("BooleanValue"));
+            assertEquals(aDate1              ,myDoc.tGetDataDate   ("DateValue"));
+            assertEquals(aFloat1             ,myDoc.tGetDataFloat  ("FloatValue"));
+            assertEquals(anInt11.intValue()  ,myDoc.tGetDataInt    ("intValue"));
+            assertEquals(anInt11             ,myDoc.tGetDataInteger("intValue"));
+            assertEquals(anInt12             ,myDoc.tGetDataInteger("IntgerValue"));
+            assertEquals(aLong11.longValue() ,myDoc.tGetDataLongValue("longValue1"));
+            assertEquals(aLong11             ,myDoc.tGetDataLong   ("longValue1"));
+            assertEquals(aLong12             ,myDoc.tGetDataLong   ("LongValue2"));
         }
 
         assertTrue  (theKB.commit());
@@ -784,39 +784,39 @@ public class TestFlexWrapper extends BasicTestCase {
             theKO = theKOs[i];
 			myDoc = (FlexTestC) WrapperFactory.getWrapper(theKO);
             // String msg = "For: " + theKO.getIdentifier();
-            assertEquals(Boolean.TRUE       ,myDoc.getBoolean("boolValue"));
-            assertEquals(true               ,myDoc.getBooleanValue("boolValue"));
-            assertEquals(Boolean.FALSE      ,myDoc.getBoolean("BooleanValue"));
-            assertEquals(aDate1              ,myDoc.getDate   ("DateValue"));
-            assertEquals(aFloat1             ,myDoc.getFloat  ("FloatValue"));
-            assertEquals(anInt11.intValue()  ,myDoc.getInt    ("intValue"));
-            assertEquals(anInt11             ,myDoc.getInteger("intValue"));
-            assertEquals(anInt12             ,myDoc.getInteger("IntgerValue"));
-            assertEquals(aLong11.longValue() ,myDoc.getLongValue("longValue1"));
-            assertEquals(aLong11             ,myDoc.getLong   ("longValue1"));
-            assertEquals(aLong12             ,myDoc.getLong   ("LongValue2"));
+            assertEquals(Boolean.TRUE       ,myDoc.tGetDataBoolean("boolValue"));
+            assertEquals(true               ,myDoc.tGetDataBooleanValue("boolValue"));
+            assertEquals(Boolean.FALSE      ,myDoc.tGetDataBoolean("BooleanValue"));
+            assertEquals(aDate1              ,myDoc.tGetDataDate   ("DateValue"));
+            assertEquals(aFloat1             ,myDoc.tGetDataFloat  ("FloatValue"));
+            assertEquals(anInt11.intValue()  ,myDoc.tGetDataInt    ("intValue"));
+            assertEquals(anInt11             ,myDoc.tGetDataInteger("intValue"));
+            assertEquals(anInt12             ,myDoc.tGetDataInteger("IntgerValue"));
+            assertEquals(aLong11.longValue() ,myDoc.tGetDataLongValue("longValue1"));
+            assertEquals(aLong11             ,myDoc.tGetDataLong   ("longValue1"));
+            assertEquals(aLong12             ,myDoc.tGetDataLong   ("LongValue2"));
 
-            myDoc.setBoolean("boolValue"    , false);
-            myDoc.setBoolean("BooleanValue" , Boolean.TRUE);
-            myDoc.setDate   ("DateValue"    , aDate2);
-            myDoc.setFloat  ("FloatValue"   , aFloat2);
-            myDoc.setInteger("intValue"     , anInt21.intValue());
-            myDoc.setInteger("IntgerValue"  , anInt22);
-            myDoc.setLong   ("longValue1"   , aLong21.longValue());
-            myDoc.setLong   ("LongValue2"   , aLong22);
+            myDoc.tSetData("boolValue"    , false);
+            myDoc.tSetData("BooleanValue" , Boolean.TRUE);
+            myDoc.tSetDataDate   ("DateValue"    , aDate2);
+            myDoc.tSetData  ("FloatValue"   , aFloat2);
+            myDoc.tSetData("intValue"     , anInt21.intValue());
+            myDoc.tSetData("IntgerValue"  , anInt22);
+            myDoc.tSetDataLong   ("longValue1"   , aLong21.longValue());
+            myDoc.tSetDataLong   ("LongValue2"   , aLong22);
 
-            assertEquals(Boolean.FALSE       ,myDoc.getBoolean("boolValue"));
-            assertEquals(false               ,myDoc.getBooleanValue("boolValue"));
-            assertEquals(Boolean.TRUE        ,myDoc.getBoolean("BooleanValue"));
-            assertEquals(aDate2              ,myDoc.getDate   ("DateValue"));
-            assertEquals(aFloat2             ,myDoc.getFloat  ("FloatValue"));
-            assertEquals(anInt21.intValue()  ,myDoc.getInt    ("intValue"));
-            assertEquals(anInt21             ,myDoc.getInteger("intValue"));
-            assertEquals(anInt22             ,myDoc.getInteger("IntgerValue"));
+            assertEquals(Boolean.FALSE       ,myDoc.tGetDataBoolean("boolValue"));
+            assertEquals(false               ,myDoc.tGetDataBooleanValue("boolValue"));
+            assertEquals(Boolean.TRUE        ,myDoc.tGetDataBoolean("BooleanValue"));
+            assertEquals(aDate2              ,myDoc.tGetDataDate   ("DateValue"));
+            assertEquals(aFloat2             ,myDoc.tGetDataFloat  ("FloatValue"));
+            assertEquals(anInt21.intValue()  ,myDoc.tGetDataInt    ("intValue"));
+            assertEquals(anInt21             ,myDoc.tGetDataInteger("intValue"));
+            assertEquals(anInt22             ,myDoc.tGetDataInteger("IntgerValue"));
             // cannnot use "longValue" / "LongValue" with MySQL
-            assertEquals(aLong21.longValue() ,myDoc.getLongValue("longValue1"));
-            assertEquals(aLong21             ,myDoc.getLong   ("longValue1"));
-            assertEquals(aLong22             ,myDoc.getLong   ("LongValue2"));
+            assertEquals(aLong21.longValue() ,myDoc.tGetDataLongValue("longValue1"));
+            assertEquals(aLong21             ,myDoc.tGetDataLong   ("longValue1"));
+            assertEquals(aLong22             ,myDoc.tGetDataLong   ("LongValue2"));
         }
         assertTrue  (theKB.commit());
 
@@ -824,18 +824,18 @@ public class TestFlexWrapper extends BasicTestCase {
             theKO = theKOs[i];
 			myDoc = (FlexTestC) WrapperFactory.getWrapper(theKO);
 
-            assertEquals(Boolean.FALSE       ,myDoc.getBoolean("boolValue"));
-            assertEquals(false               ,myDoc.getBooleanValue("boolValue"));
-            assertEquals(Boolean.TRUE        ,myDoc.getBoolean("BooleanValue"));
-            assertEquals(aDate2              ,myDoc.getDate   ("DateValue"));
-            assertEquals(aFloat2             ,myDoc.getFloat  ("FloatValue"));
-            assertEquals(anInt21.intValue()  ,myDoc.getInt    ("intValue"));
-            assertEquals(anInt21             ,myDoc.getInteger("intValue"));
-            assertEquals(anInt22             ,myDoc.getInteger("IntgerValue"));
+            assertEquals(Boolean.FALSE       ,myDoc.tGetDataBoolean("boolValue"));
+            assertEquals(false               ,myDoc.tGetDataBooleanValue("boolValue"));
+            assertEquals(Boolean.TRUE        ,myDoc.tGetDataBoolean("BooleanValue"));
+            assertEquals(aDate2              ,myDoc.tGetDataDate   ("DateValue"));
+            assertEquals(aFloat2             ,myDoc.tGetDataFloat  ("FloatValue"));
+            assertEquals(anInt21.intValue()  ,myDoc.tGetDataInt    ("intValue"));
+            assertEquals(anInt21             ,myDoc.tGetDataInteger("intValue"));
+            assertEquals(anInt22             ,myDoc.tGetDataInteger("IntgerValue"));
             // cannnot use "longValue" / "LongValue" with MySQL
-            assertEquals(aLong21.longValue() ,myDoc.getLongValue("longValue1"));
-            assertEquals(aLong21             ,myDoc.getLong   ("longValue1"));
-            assertEquals(aLong22             ,myDoc.getLong   ("LongValue2"));
+            assertEquals(aLong21.longValue() ,myDoc.tGetDataLongValue("longValue1"));
+            assertEquals(aLong21             ,myDoc.tGetDataLong   ("longValue1"));
+            assertEquals(aLong22             ,myDoc.tGetDataLong   ("LongValue2"));
 
             myDoc.tDelete();
         }

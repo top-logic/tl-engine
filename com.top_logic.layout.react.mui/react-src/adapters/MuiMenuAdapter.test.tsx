@@ -1,11 +1,12 @@
 // The wire contract of TLMenu, checked against the MUI adapter.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, cleanup, waitFor } from '@testing-library/react';
+import { screen, cleanup, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ANCHORED_OVERLAY_ATTR, pressClosedSurface } from 'tl-react-bridge';
+import { ANCHORED_OVERLAY_ATTR, pressClosedSurface, registerPart } from 'tl-react-bridge';
 import type { MenuStateJson } from 'tl-react-bridge';
 import MuiMenuAdapter from './MuiMenuAdapter';
+import MuiAvatarAdapter from './MuiAvatarAdapter';
 import { CONTROL_ID, mountAdapter, patchState, settle } from './wire-test-support';
 import type { MountOptions } from './wire-test-support';
 
@@ -474,5 +475,83 @@ describe('TLMenu pages as MUI Menu', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Theme' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Darstellung' }));
     expect(surface().style.minWidth).toBe('260px');
+  });
+});
+
+/** Stubs the preference of the operating system for a dark appearance, with the listeners of its change. */
+function stubSystemDark(dark: boolean) {
+  const listeners = new Set<() => void>();
+  const list = {
+    matches: dark,
+    media: '(prefers-color-scheme: dark)',
+    addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+  };
+  vi.stubGlobal('matchMedia', (query: string) => (query.includes('prefers-color-scheme: dark') ? list : { matches: false }));
+  return (next: boolean) => act(() => { list.matches = next; listeners.forEach(listener => listener()); });
+}
+
+describe('TLMenu identity as MUI Menu', () => {
+  const HEAD: Entry[] = [{ type: 'identity', label: 'Giulia Ferrante', value: 'gferrante' }, { type: 'separator' }];
+  const mountWithHead = (head: Entry[] = HEAD) => {
+    registerPart('Avatar', MuiAvatarAdapter);
+    return mountMenu({ items: [...head, ...ITEMS.filter(item => item.type !== 'header')] as MenuStateJson.Entry[] });
+  };
+
+  it('heads the menu with an avatar, the name and the login name, which are no item', () => {
+    mountWithHead();
+
+    const menu = screen.getByRole('menu');
+    const head = screen.getByText('Giulia Ferrante').closest('li')!;
+    expect(menu.firstElementChild).toBe(head);
+    expect(head.getAttribute('role')).toBe('presentation');
+    expect(head.querySelector('.MuiAvatar-root')!.textContent).toBe('GF');
+    expect(head.querySelector('.MuiAvatar-root')!.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByText('gferrante')).not.toBeNull();
+    expect(head.querySelector('[role="menuitem"], [tabindex]')).toBeNull();
+    expect(shown()).toEqual(['Kopieren', 'Einfügen', 'Fett', 'Löschen']);
+  });
+
+  it('leaves out the second line without a login name', () => {
+    mountWithHead([{ type: 'identity', label: 'root' }]);
+
+    expect(screen.getByText('root').closest('li')!.querySelector('.MuiTypography-caption')).toBeNull();
+  });
+
+  it('takes no focus: the first item has it, and the arrows pass over the head', async () => {
+    mountWithHead();
+    await settle();
+
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Kopieren' }));
+    await userEvent.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Löschen' }));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Kopieren' }));
+  });
+});
+
+describe('TLMenu description as MUI Menu', () => {
+  const SYSTEM: Entry[] = [{
+    type: 'item', id: 'system', label: 'System', active: true, description: 'Follows the system · Light',
+    descriptionDark: 'Follows the system · Dark',
+  }, { type: 'item', id: 'light', label: 'Light' }];
+
+  it('is the secondary line of the item, the light one while the operating system prefers light', () => {
+    stubSystemDark(false);
+    mountMenu({ items: SYSTEM as MenuStateJson.Entry[] });
+
+    const system = screen.getByRole('menuitem', { name: /^System/ });
+    expect(system.querySelector('.MuiListItemText-secondary')!.textContent).toBe('Follows the system · Light');
+    expect(screen.getByRole('menuitem', { name: 'Light' }).querySelector('.MuiListItemText-secondary')).toBeNull();
+  });
+
+  it('is the dark one while the operating system prefers dark, and follows a change of the preference', () => {
+    const prefer = stubSystemDark(true);
+    mountMenu({ items: SYSTEM as MenuStateJson.Entry[] });
+
+    const secondary = () => screen.getByRole('menuitem', { name: /^System/ }).querySelector('.MuiListItemText-secondary')!.textContent;
+    expect(secondary()).toBe('Follows the system · Dark');
+    prefer(false);
+    expect(secondary()).toBe('Follows the system · Light');
   });
 });

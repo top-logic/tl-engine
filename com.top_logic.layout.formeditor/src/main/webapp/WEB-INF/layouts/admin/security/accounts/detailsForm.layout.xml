@@ -27,7 +27,7 @@
 					input="model(self())"
 				/>
 				<executability>
-					<rule-by-expression decision="account -> $account != null"/>
+					<rule is-executable="account -> $account != null"/>
 				</executability>
 				<confirmation class="com.top_logic.tool.boundsec.confirm.CustomConfirmation">
 					<confirmMessage key="dynamic.8baeb646-37f2-428c-b8e7-4fd4bfcc766d">
@@ -45,9 +45,9 @@
 					<de>Benutzer löschen</de>
 				</resourceKey>
 				<executability>
-					<rule-by-expression show-disabled="true">
-						<decision>contact -&gt; if ($contact.get(`Contacts:PersonContact#account`) == null, null, #("Der Benutzer kann nicht gelöscht werden, weil sein Zugang noch aktiv ist."@de,"The user cannot be deleted because their account is still active."@en))</decision>
-					</rule-by-expression>
+					<rule>
+						<is-executable>contact -&gt; if ($contact.get(`Contacts:PersonContact#account`) == null, null, #("Der Benutzer kann nicht gelöscht werden, weil sein Zugang noch aktiv ist."@de,"The user cannot be deleted because their account is still active."@en))</is-executable>
+					</rule>
 				</executability>
 				<confirmation class="com.top_logic.tool.boundsec.confirm.CustomConfirmation">
 					<confirmMessage key="dynamic.6f6ff59d-c794-4418-92f5-02ba4d3f3ca9">
@@ -72,13 +72,13 @@
 					input="model(self())"
 				/>
 				<executability>
-					<rule-by-expression decision="account -> $account != null"/>
-					<rule-by-expression show-disabled="true">
-						<decision>account -&gt; if ($account != currentUser(), null, #("Ein Benutzer kann sich nicht selber löschen."@de, "A user cannot delete himself."@en))</decision>
-					</rule-by-expression>
-					<rule-by-expression show-disabled="true">
-						<decision>account -&gt; if ($account.get(`tl.accounts:Person#admin`) == true, #("Ein Administrator kann nicht gelöscht werden."@de, "An administrator cannot be deleted."@en), null)</decision>
-					</rule-by-expression>
+					<rule is-executable="account -> $account != null"/>
+					<rule>
+						<is-executable>account -&gt; if ($account != currentUser(), null, #("Ein Benutzer kann sich nicht selber löschen."@de, "A user cannot delete himself."@en))</is-executable>
+					</rule>
+					<rule>
+						<is-executable>account -&gt; if ($account.get(`tl.accounts:Person#admin`) == true, #("Ein Administrator kann nicht gelöscht werden."@de, "An administrator cannot be deleted."@en), null)</is-executable>
+					</rule>
 				</executability>
 				<confirmation class="com.top_logic.tool.boundsec.confirm.CustomConfirmation">
 					<confirmMessage key="dynamic.68a3e9b3-08ee-4821-8dc7-457c78ef32f5">
@@ -101,8 +101,8 @@
 					input="model(self())"
 				/>
 				<executability>
-					<rule-by-expression decision="account -> $account != null"/>
-					<rule-by-expression decision="currentUser().get(`tl.accounts:Person#admin`)"/>
+					<rule is-executable="account -> $account != null"/>
+					<rule is-executable="currentUser().get(`tl.accounts:Person#admin`)"/>
 				</executability>
 				<commitMessage key="dynamic.db6b6baf-eccd-4c21-9060-8c9bab4343eb">
 					<en>Multi-factor authentication deactivated</en>

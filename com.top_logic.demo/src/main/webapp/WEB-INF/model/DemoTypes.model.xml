@@ -216,8 +216,7 @@
 				<main-properties properties="name,boolean,string,float,date"/>
 				<legacy-qualified-name qualified-name="DemoTypes.A"/>
 				<dynamic-icon>
-					<icon-by-expression>
-						<icon><![CDATA[x -> {
+					<icon-provider><![CDATA[x -> {
   icon = $x.get(`DemoTypes:A#icon`);
   important = $x.get(`DemoTypes:A#float`) >= 0.9;
   if ($important, {
@@ -225,8 +224,7 @@
   }, {
     $icon;
   })
-}]]></icon>
-					</icon-by-expression>
+}]]></icon-provider>
 				</dynamic-icon>
 			</annotations>
 			<attributes>
@@ -235,7 +233,7 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression check="value->self->if($value and !$self.get(`DemoTypes:DemoTypes.A#booleanMandatory`), #('Darf nur gesetzt werden, wenn auch booleanMandatory gesetzt ist'@de, 'Must only be checked, if booleanMandatory is checked also.'@en))"/>
+							<constraint check="self->attribute->if($self.get($attribute) and !$self.get(`DemoTypes:DemoTypes.A#booleanMandatory`), #('Darf nur gesetzt werden, wenn auch booleanMandatory gesetzt ist'@de, 'Must only be checked, if booleanMandatory is checked also.'@en))"/>
 						</constraints>
 					</annotations>
 				</property>
@@ -311,7 +309,7 @@
 						<storage-algorithm>
 							<derived-storage>
 								<expression-evaluation>
-									<method-call method="com.top_logic.knowledge.wrap.Wrapper#getCreator()"/>
+									<method-call method="com.top_logic.model.TLObject#tCreator()"/>
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>
@@ -325,7 +323,7 @@
 						<storage-algorithm>
 							<derived-storage>
 								<expression-evaluation>
-									<method-call method="com.top_logic.demo.model.types.DemoTypesA#getModifier()"/>
+									<method-call method="com.top_logic.demo.model.types.DemoTypesA#tLastModifier()"/>
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>
@@ -339,7 +337,7 @@
 						<storage-algorithm>
 							<derived-storage>
 								<expression-evaluation>
-									<method-call method="com.top_logic.knowledge.wrap.Wrapper#getCreated()"/>
+									<method-call method="com.top_logic.model.TLObject#tCreationDate()"/>
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>
@@ -353,7 +351,7 @@
 						<storage-algorithm>
 							<derived-storage>
 								<expression-evaluation>
-									<method-call method="com.top_logic.knowledge.wrap.Wrapper#getModified()"/>
+									<method-call method="com.top_logic.model.TLObject#tLastModificationDate()"/>
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>
@@ -570,14 +568,12 @@
 							<format-ref format-id="decimal"/>
 						</format>
 						<css-class>
-							<cell-class-by-expression>
-								<css-classes><![CDATA[value -> switch {
+							<dynamic-css-class><![CDATA[object -> attribute -> value -> switch {
     $value >= 0.9: "tl-danger";
     $value >= 0.7: "tl-warning";
     $value >= 0.4: "tl-success";
     default: null;
-}]]></css-classes>
-							</cell-class-by-expression>
+}]]></dynamic-css-class>
 						</css-class>
 					</annotations>
 				</property>
@@ -1117,9 +1113,7 @@
 ]]]></function>
 							</options-by-expression>
 						</options>
-						<css-class>
-							<cell-class-by-expression css-classes="value -> $value"/>
-						</css-class>
+						<css-class dynamic-css-class="object -> attribute -> value -> $value"/>
 					</annotations>
 				</property>
 				<property name="duration"
@@ -1168,33 +1162,44 @@
 				<generalization type="BNotUnderAChild"/>
 				<generalization type="CChild"/>
 			</generalizations>
-			<types>
-				<interface name="DemoTypes.C">
-					<annotations>
-						<instance-presentation icon="theme:DEMO_CS"/>
-						<legacy-qualified-name qualified-name="DemoTypes.C"/>
-					</annotations>
-					<generalizations>
-						<generalization type="DemoTypes.C.All"/>
-					</generalizations>
-				</interface>
-				<class name="C">
-					<annotations>
-						<table name="DemoTypesC"/>
-					</annotations>
-					<generalizations>
-						<generalization
-							scope="this"
-							type="DemoTypes.C"
-						/>
-						<generalization type="C"/>
-					</generalizations>
-				</class>
-			</types>
+			<annotations>
+				<object-initializers>
+					<initializer class="com.top_logic.demo.model.types.util.LocalTypesInitializer"
+						referenced-type="C"
+						type-reference="childType"
+					>
+						<types>
+							<type name="DemoTypes.C"
+								abstract="true"
+								generalizations="DemoTypes:DemoTypes.C.All"
+							>
+								<annotations>
+									<instance-presentation icon="theme:DEMO_CS"/>
+									<legacy-qualified-name qualified-name="DemoTypes.C"/>
+								</annotations>
+							</type>
+							<type name="C"
+								generalizations="DemoTypes.C, DemoTypes:C"
+							>
+								<annotations>
+									<table name="DemoTypesC"/>
+								</annotations>
+							</type>
+						</types>
+					</initializer>
+				</object-initializers>
+			</annotations>
 			<attributes>
 				<reference name="children"
 					override="true"
 					type="AChild"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</reference>
+				<reference name="childType"
+					type="tl.model:TLClass"
 				>
 					<annotations>
 						<visibility value="hidden"/>
@@ -1379,10 +1384,6 @@
 			<annotations>
 				<table name="DemoTypesC"/>
 				<implementation-binding class-name="com.top_logic.demo.model.types.wrap.CImpl"/>
-				<create-scope
-					create-type="C"
-					scope-ref="A"
-				/>
 			</annotations>
 			<attributes>
 				<reference name="children"
@@ -2114,14 +2115,12 @@
 							</derived-storage>
 						</storage-algorithm>
 						<css-class>
-							<cell-class-by-expression>
-								<css-classes><![CDATA[value -> switch {
+							<dynamic-css-class><![CDATA[object -> attribute -> value -> switch {
     $value >= 0.9: "tl-danger";
     $value >= 0.7: "tl-warning";
     $value >= 0.4: "tl-success";
     default: null;
-}]]></css-classes>
-							</cell-class-by-expression>
+}]]></dynamic-css-class>
 						</css-class>
 					</annotations>
 				</property>

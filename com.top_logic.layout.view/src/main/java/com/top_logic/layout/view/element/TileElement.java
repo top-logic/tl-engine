@@ -212,7 +212,7 @@ public class TileElement implements TileDeclaration {
 		_width = config.getWidth();
 		_rowSpan = Math.max(1, config.getRowSpan());
 		_access = UnitAccess.create(context, config.getAccessControl());
-		_visibility = UnitVisibility.create(config.getVisibility());
+		_visibility = UnitVisibility.create(context, config.getVisibility());
 		_content = context.getInstance(config.getContent());
 		_cssClass = config.getCssClass();
 		PolymorphicConfiguration<? extends ViewCommand> actionConfig = config.getAction();
@@ -220,18 +220,6 @@ public class TileElement implements TileDeclaration {
 		_action = context.getInstance(actionConfig);
 		_label = config.getLabel();
 		_optional = config.isOptional();
-	}
-
-	/**
-	 * Whether this tile is accessible to the current user.
-	 *
-	 * <p>
-	 * A tile whose access control the user can never satisfy is omitted from the dashboard, see
-	 * {@link AccessChecks#isOffered(UnitAccess)}.
-	 * </p>
-	 */
-	public boolean isAccessible() {
-		return AccessChecks.isOffered(_access);
 	}
 
 	/**
@@ -309,7 +297,7 @@ public class TileElement implements TileDeclaration {
 		ViewContext contentContext = AccessChecks.contentContext(_access, context);
 		ReactControl inner =
 			AccessChecks.guard(_access, UnitVisibility.bind(_visibility, contentContext), contentContext,
-				ctx -> (ReactControl) _content.createControl(ctx));
+				ctx -> (ReactControl) ctx.createControl(_content));
 		if (_cssClass != null) {
 			// A tile displays itself through its content, so the class of the tile goes on the control
 			// of that content. It is written only when the tile declares one, so that the content
@@ -357,13 +345,10 @@ public class TileElement implements TileDeclaration {
 	}
 
 	/**
-	 * The one tile of this declaration, none for a user who may never access it.
+	 * The one tile of this declaration.
 	 */
 	@Override
 	public DashboardTiles createTiles(ViewContext context, DashboardTiles.Host host) {
-		if (!isAccessible()) {
-			return List::of;
-		}
 		ResKey name = getName();
 		DashboardTiles.Entry entry = new DashboardTiles.Entry(_id, _width, _rowSpan,
 			name == null ? null : Resources.getInstance().getString(name), getTitle(), _optional, hiding(context),

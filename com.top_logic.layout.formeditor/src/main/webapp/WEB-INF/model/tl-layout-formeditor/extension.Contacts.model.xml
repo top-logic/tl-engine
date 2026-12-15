@@ -5,9 +5,7 @@
 		<class name="PersonContact">
 			<annotations>
 				<dynamic-icon>
-					<icon-by-expression>
-						<icon>contact -&gt; if ($contact.get(`Contacts:PersonContact#account`) == null, icon("css:far fa-user"))</icon>
-					</icon-by-expression>
+					<icon-provider>contact -&gt; if ($contact.get(`Contacts:PersonContact#account`) == null, icon("css:far fa-user"))</icon-provider>
 				</dynamic-icon>
 				<form-definition>
 					<form>
@@ -92,14 +90,14 @@
 					</form>
 				</form-definition>
 				<instance-resolver>
-					<resolver-by-expression>
-						<identity><![CDATA[contact -> {
+					<impl>
+						<build-id><![CDATA[contact -> {
     account = $contact.get(`Contacts:PersonContact#account`);
     $account == null 
     ? "name:" + $contact.get(`Contacts:PersonContact#fullName`)
     : "account:" + $account.get(`tl.accounts:Person#name`)
-}]]></identity>
-						<resolver><![CDATA[id -> switch {
+}]]></build-id>
+						<resolve><![CDATA[context -> kind -> id -> switch {
     $id.stringStartsWith("account:"): {
         login = $id.subString("account:".length());
         all(`tl.accounts:Person`)
@@ -116,8 +114,8 @@
     };
     
     default: throw("Invalid contact ID: " + $id);
-}]]></resolver>
-					</resolver-by-expression>
+}]]></resolve>
+					</impl>
 				</instance-resolver>
 			</annotations>
 		</class>

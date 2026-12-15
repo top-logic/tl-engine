@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import com.top_logic.basic.config.script.ScriptImplementations;
+import com.top_logic.layout.view.channel.InputFunction;
 import java.util.List;
 import java.util.Map;
 
@@ -24,7 +26,7 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
-import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.common.ReactProgressControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -37,13 +39,7 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ProgressElement;
 import com.top_logic.layout.view.element.ProgressElement.Progress;
-import com.top_logic.model.TLModel;
-import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.ExprFormat;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * Tests what a {@link ProgressElement} states: the fraction its two counts are the ratio of, the
@@ -145,6 +141,44 @@ public class TestProgressElement extends TestCase {
 		assertEquals("Working", element.progressOf(null).label());
 	}
 
+	/**
+	 * A fill the user may not read ({@link ReadDenied}) has no value - a bar whose share is
+	 * unknown - but keeps a readable label.
+	 */
+	public void testDeniedFillKeepsTheReadableLabel() {
+		ProgressElement element = new ProgressElement(null, denied(), null, null, constant("Working"), List.of());
+
+		Progress progress = element.progressOf(null);
+		assertNull("A denied fill has no value.", progress.fraction());
+		assertEquals("Working", progress.label());
+	}
+
+	/**
+	 * Counts the user may not read ({@link ReadDenied}) and no label of its own: a bar whose share
+	 * is unknown, labeled with the {@link MaskedValues#placeholder()} instead of the counts.
+	 */
+	public void testDeniedCountsWithoutLabelShowThePlaceholder() {
+		ProgressElement element =
+			new ProgressElement(null, null, denied(), constant(Integer.valueOf(7)), null, List.of());
+
+		Progress progress = element.progressOf(null);
+		assertNull("A denied fill has no value.", progress.fraction());
+		assertEquals(MaskedValues.placeholder(), progress.label());
+	}
+
+	/**
+	 * A label the user may not read ({@link ReadDenied}) is the {@link MaskedValues#placeholder()},
+	 * the readable fill is shown.
+	 */
+	public void testDeniedLabelIsThePlaceholder() {
+		ProgressElement element =
+			new ProgressElement(null, constant(Double.valueOf(0.5)), null, null, denied(), List.of());
+
+		Progress progress = element.progressOf(null);
+		assertEquals(Double.valueOf(0.5), progress.fraction());
+		assertEquals(MaskedValues.placeholder(), progress.label());
+	}
+
 	/** A label that is a text already is displayed as it is written. */
 	public void testATextLabelIsDisplayedAsItIs() {
 		ProgressElement element = new ProgressElement(null, constant(Double.valueOf(0.5)), null, null,
@@ -201,7 +235,12 @@ public class TestProgressElement extends TestCase {
 		ProgressElement.Config config = TypedConfiguration.newConfigItem(ProgressElement.Config.class);
 		for (int n = 0; n < propertyValuePairs.length; n += 2) {
 			PropertyDescriptor property = config.descriptor().getProperty((String) propertyValuePairs[n]);
-			config.update(property, propertyValuePairs[n + 1]);
+			try {
+				config.update(property,
+					ScriptImplementations.getProvider().parse(property, (String) propertyValuePairs[n + 1]));
+			} catch (ConfigurationException ex) {
+				throw new AssertionError("Not a TL-Script expression: " + propertyValuePairs[n + 1], ex);
+			}
 		}
 		return config;
 	}
@@ -218,73 +257,26 @@ public class TestProgressElement extends TestCase {
 		return fraction == null ? null : Double.valueOf(((Number) fraction).doubleValue());
 	}
 
-	/** An expression answering the given value, whatever it is called with. */
-	private static QueryExecutor constant(Object value) {
-		return new QueryExecutor() {
-			@Override
-			protected Object internalExecuteWith(EvalContext definitions, Args args) {
-				return value;
-			}
+	/** A function answering the given value, whatever it is called with. */
+	private static InputFunction constant(Object value) {
+		return inputs -> value;
+	}
 
-			@Override
-			public SearchExpression getSearch() {
-				throw new UnsupportedOperationException();
-			}
-
-			@Override
-			protected KnowledgeBase getKnowledgeBase() {
-				return null;
-			}
-
-			@Override
-			protected TLModel getTLModel() {
-				return null;
-			}
-
-			@Override
-			protected void internalDisableSecurity() {
-				// Nothing to switch off, the expression accesses no data.
-			}
+	/** A function reading a value the user must not read, whatever it is called with. */
+	private static InputFunction denied() {
+		return inputs -> {
+			throw ReadDenied.INSTANCE;
 		};
 	}
 
-	/** An expression answering the value it is called with. */
-	private static QueryExecutor self() {
-		return new QueryExecutor() {
-			@Override
-			protected Object internalExecuteWith(EvalContext definitions, Args args) {
-				return args.value();
-			}
-
-			@Override
-			public SearchExpression getSearch() {
-				throw new UnsupportedOperationException();
-			}
-
-			@Override
-			protected KnowledgeBase getKnowledgeBase() {
-				return null;
-			}
-
-			@Override
-			protected TLModel getTLModel() {
-				return null;
-			}
-
-			@Override
-			protected void internalDisableSecurity() {
-				// Nothing to switch off, the expression accesses no data.
-			}
-		};
+	/** A function answering the value of the input it is called with. */
+	private static InputFunction self() {
+		return inputs -> inputs.get(0);
 	}
 
-	/** The given TL-Script source as the configuration reads it. */
-	private static Expr expr(String source) {
-		try {
-			return ExprFormat.INSTANCE.getValue("expr", source);
-		} catch (ConfigurationException ex) {
-			throw new AssertionError("Not a TL-Script expression: " + source, ex);
-		}
+	/** The given TL-Script source, which {@link #config(Object...)} reads as the function of a property. */
+	private static String expr(String source) {
+		return source;
 	}
 
 	/**

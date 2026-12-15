@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Overlay of the authenticator app dialog of tl-layout-view: offers a user logging in who has lost
+	the authenticator app to remove it from the account with a code mailed to the account
+	(request-second-factor-reset). Shown only while secondFactorResetAvailable() - a login after the
+	password, never the replacement of a forgotten password.
+-->
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<form config:ref="otp-form">
+		<button appearance="link">
+			<action class="com.top_logic.layout.view.command.GenericViewCommand">
+				<label>
+					<en>Lost your authenticator app?</en>
+					<de>Authenticator-App verloren?</de>
+				</label>
+				<executability>
+					<visible-if expr="secondFactorResetAvailable()"/>
+				</executability>
+				<request-second-factor-reset/>
+			</action>
+		</button>
+	</form>
+</view>

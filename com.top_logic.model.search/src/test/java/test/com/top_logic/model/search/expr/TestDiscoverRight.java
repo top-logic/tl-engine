@@ -16,15 +16,31 @@ import java.util.Map;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.AssertProtocol;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.Protocol;
+import com.top_logic.basic.config.ConfigurationDescriptor;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.func.IFunction1;
+import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.element.meta.SimpleEditContext;
+import com.top_logic.element.meta.form.AttributeFormContext;
+import com.top_logic.element.meta.form.overlay.TLFormObject;
+import com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocator;
+import com.top_logic.element.meta.kbbased.storage.DocumentStorage;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -34,20 +50,41 @@ import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.Flavor;
+import com.top_logic.layout.LabelProvider;
+import com.top_logic.layout.ResPrefix;
+import com.top_logic.layout.ScriptFunction1;
+import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.layout.form.model.utility.ListOptionModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
+import com.top_logic.layout.form.model.utility.TreeOptionModel;
+import com.top_logic.layout.tree.model.TLTreeModel;
+import com.top_logic.model.TLAssociationEnd;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.TLLabel;
 import com.top_logic.model.search.constraint.DeleteConstraintByExpression;
+import com.top_logic.model.search.expr.Filter;
+import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.providers.ConstraintCheckByExpression;
+import com.top_logic.model.search.form.WithExpression;
+import com.top_logic.model.search.providers.AttributeValueLocatorByExpression;
 import com.top_logic.model.search.providers.DynamicColumnProviderByExpression;
-import com.top_logic.model.search.providers.I18NConstants;
+import com.top_logic.model.search.providers.IconProviderByExpression;
+import com.top_logic.model.annotate.util.I18NConstants;
+import com.top_logic.model.annotate.util.ToConstraintMessage;
 import com.top_logic.model.search.providers.LabelByExpression;
 import com.top_logic.model.search.providers.LabelProviderByExpression;
+import com.top_logic.model.search.providers.OptionsByExpression;
 import com.top_logic.model.search.providers.TitleByExpression;
 import com.top_logic.model.search.providers.TooltipProviderByExpression;
+import com.top_logic.model.search.providers.TreeOptionsByExpression;
+import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -328,7 +365,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_pathUser);
 		assertEquals(Arrays.asList("a1"),
 			eval("r -> $r.get(`TestTLScriptSecurity:PathRoot#as`).map(a -> toString($a))", _root));
-		assertNull(eval("a -> $a.get(`TestTLScriptSecurity:PathNode#name`)", _a1));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> eval("a -> $a.get(`TestTLScriptSecurity:PathNode#name`)", _a1));
 	}
 
 	public void testReferersFiltered() throws Exception {
@@ -402,6 +440,145 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		assertEquals(set(_a1, _a2), asSet(executor.execute()));
 	}
 
+	private static final String NAME_FILTER =
+		"all(`TestTLScriptSecurity:PathA`).filter(a -> $a.get(`TestTLScriptSecurity:PathNode#name`) == \"a1\")";
+
+	/**
+	 * A filter on an attribute that discover-only objects must not read is compiled into the
+	 * database query and evaluated on the database hits once more, so that no variant without read
+	 * checks is needed (ticket #30682).
+	 */
+	public void testFilterOnRestrictedAttributeCompiledToDatabase() throws Exception {
+		assertTrue(hasDatabaseCondition(NAME_FILTER));
+		assertNull("No variant expected: " + compiledQuery(NAME_FILTER), compiledQuery(NAME_FILTER).getUnrestricted());
+	}
+
+	/**
+	 * Without security, the unrestricted variant is executed (ticket #30673).
+	 */
+	public void testUnsecuredExecutesVariant() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(search(NAME_FILTER));
+		executor.disableSecurity();
+
+		becomeUser(_pathUser);
+		assertEquals(set(_a1), asSet(executor.execute()));
+	}
+
+	/**
+	 * A user executes the secured query, an administrator the unrestricted variant (ticket #30673).
+	 */
+	public void testAdminExecutesVariant() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(search(NAME_FILTER));
+
+		becomeUser(_pathUser);
+		assertEquals("The user must not read the name of the discover-only object.", set(),
+			asSet(executor.execute()));
+
+		becomeUser(PersonManager.getManager().getRoot());
+		assertEquals(set(_a1), asSet(executor.execute()));
+	}
+
+	/**
+	 * While the security checks are bypassed, the unrestricted variant is executed (ticket #30673).
+	 */
+	public void testBypassedSecurityExecutesVariant() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(search(NAME_FILTER));
+
+		becomeUser(_pathUser);
+		assertEquals(set(_a1), asSet(ThreadContext.withoutSecurityChecks(() -> executor.execute())));
+	}
+
+	/**
+	 * The compilable part of a filter is compiled into the database query of the unrestricted
+	 * variant, the remaining part stays interpreted (ticket #30673).
+	 */
+	public void testFilterVariantPartiallyCompiled() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(
+			search("all(`TestTLScriptSecurity:PathA`).filter(a -> "
+				+ "$a.get(`TestTLScriptSecurity:PathNode#name`) != \"a2\" "
+				+ "and $a.get(`TestTLScriptSecurity:PathA#bs`).size() > 1)"));
+		KBQuery query = query(executor);
+		assertTrue("With read checks, the name comparison must stay interpreted: " + query,
+			filters(query).contains("name"));
+		String unrestricted = filters(query.getUnrestricted());
+		assertTrue("Without read checks, the reference navigation must stay interpreted: " + query,
+			unrestricted.contains("bs"));
+		assertFalse("Without read checks, the name comparison must be compiled into the database query: " + query,
+			unrestricted.contains("name"));
+
+		executor.disableSecurity();
+		becomeUser(_pathUser);
+		assertEquals(set(_a1), asSet(executor.execute()));
+	}
+
+	/**
+	 * The filters of a chain are applied in their order in both variants (ticket #30673).
+	 */
+	public void testFilterChainVariant() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(
+			search("all(`TestTLScriptSecurity:PathA`)"
+				+ ".filter(a -> $a.get(`TestTLScriptSecurity:PathA#bs`).size() > 1)"
+				+ ".filter(a -> $a.get(`TestTLScriptSecurity:PathNode#name`) != \"a2\")"));
+		KBQuery query = query(executor);
+		String secured = filters(query);
+		assertTrue("Filters must keep their order: " + query, secured.indexOf("bs") < secured.indexOf("name"));
+		String unrestricted = filters(query.getUnrestricted());
+		assertTrue("Without read checks, the name comparison must be compiled into the database query: " + query,
+			unrestricted.contains("bs") && !unrestricted.contains("name"));
+
+		becomeUser(PersonManager.getManager().getRoot());
+		assertEquals(set(_a1), asSet(executor.execute()));
+		becomeUser(_pathUser);
+		assertEquals(set(_a1), asSet(ThreadContext.withoutSecurityChecks(() -> executor.execute())));
+	}
+
+	/**
+	 * A filter on an outer variable is evaluated correctly for a user and an administrator.
+	 */
+	public void testFilterWithOuterVariable() throws Exception {
+		QueryExecutor executor = QueryExecutor.compile(
+			search("n -> all(`TestTLScriptSecurity:PathA`).filter(a -> $a.get(`TestTLScriptSecurity:PathNode#name`) == $n)"));
+
+		becomeUser(PersonManager.getManager().getRoot());
+		assertEquals(set(_a2), asSet(executor.execute("a2")));
+		becomeUser(_pathUser);
+		assertEquals(set(), asSet(executor.execute("a1")));
+	}
+
+	/**
+	 * Without a read check preventing a compilation, no variant is created (ticket #30673).
+	 */
+	public void testNoVariantWithoutPreventedCompilation() throws Exception {
+		String script =
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)";
+		assertTrue(hasDatabaseCondition(script));
+		KBQuery query = compiledQuery(script);
+		assertNull("No variant expected: " + query, query.getUnrestricted());
+	}
+
+	/**
+	 * The {@link KBQuery} of the compiled filter script, also if a {@link Filter} evaluating the
+	 * filter function once more surrounds it.
+	 */
+	private static KBQuery compiledQuery(String script) throws Exception {
+		SearchExpression search = QueryExecutor.compile(search(script)).getSearch();
+		if (search instanceof Filter filter) {
+			search = filter.getBase();
+		}
+		assertTrue("Expected a database query: " + search, search instanceof KBQuery);
+		return (KBQuery) search;
+	}
+
+	private static KBQuery query(QueryExecutor executor) {
+		SearchExpression search = executor.getSearch();
+		assertTrue("Expected a database query: " + search, search instanceof KBQuery);
+		return (KBQuery) search;
+	}
+
+	private static String filters(KBQuery query) {
+		return query.getFilters().toString();
+	}
+
 	/**
 	 * R4: The inputs of a script are not filtered, the caller delivering them is the object source
 	 * responsible for their discoverability. The result of the script is filtered nevertheless.
@@ -427,7 +604,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 */
 	public void testAttributeOfUndiscoverableInputNotReadable() throws Exception {
 		becomeUser(_pathUser);
-		assertNull(eval("x -> $x.get(`TestTLScriptSecurity:PathNode#name`)", _a2));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> eval("x -> $x.get(`TestTLScriptSecurity:PathNode#name`)", _a2));
 	}
 
 	/**
@@ -908,7 +1086,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		TooltipProviderByExpression<?> provider =
 			new TooltipProviderByExpression<>(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 		becomeUser(_pathUser);
-		assertNull(provider.getTooltip(_a1));
+		// The denied read shows the placeholder (it formerly delivered no tooltip).
+		assertEquals(TagUtil.encodeXML(MaskedValues.placeholder()), provider.getTooltip(_a1));
 	}
 
 	/**
@@ -924,7 +1103,146 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		QueryExecutor tooltipExpr = (QueryExecutor) privateField(LabelByExpression.class, "_tooltipExpr", provider);
 		becomeUser(_pathUser);
 		assertEquals("a1", provider.getLabel(_a1));
-		assertNull(tooltipExpr.execute(_a1));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> tooltipExpr.execute(_a1));
+	}
+
+	/**
+	 * R12: Like the label, an icon script is evaluated unsecured: a user holding only Discover on
+	 * an object gets the same icon as a user who may read the attribute the icon is computed from.
+	 */
+	public void testIconScriptUnsecured() throws Exception {
+		IconProviderByExpression.Config config =
+			TypedConfiguration.newConfigItem(IconProviderByExpression.Config.class);
+		config.update(config.descriptor().getProperty("icon"),
+			parse("x -> if($x.get(`TestTLScriptSecurity:PathNode#name`) == 'a1', 'css:fas fa-check', 'css:fas fa-times')"));
+		IconProviderByExpression provider =
+			new IconProviderByExpression(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+
+		becomeUser(PersonManager.getManager().getRoot());
+		ThemeImage readerIcon = provider.getIcon(_a1, Flavor.DEFAULT);
+		assertEquals(ThemeImage.cssIcon("fas fa-check"), readerIcon);
+
+		becomeUser(_pathUser);
+		// Precondition: the path user holds only Discover on a1.
+		assertReadDenied(() -> eval(NAME_SCRIPT, _a1));
+		assertEquals(readerIcon, provider.getIcon(_a1, Flavor.DEFAULT));
+	}
+
+	/**
+	 * R12: A tooltip script reading the same attribute as the icon script of
+	 * {@link #testIconScriptUnsecured()} stays secured and shows the placeholder to a user holding
+	 * only Discover.
+	 */
+	public void testTooltipBesideIconScriptSecured() throws Exception {
+		TooltipProviderByExpression.Config<?> config =
+			TypedConfiguration.newConfigItem(TooltipProviderByExpression.Config.class);
+		config.update(config.descriptor().getProperty("tooltip"), parse(NAME_SCRIPT));
+		TooltipProviderByExpression<?> provider =
+			new TooltipProviderByExpression<>(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+
+		becomeUser(PersonManager.getManager().getRoot());
+		assertEquals("a1", provider.getTooltip(_a1));
+
+		becomeUser(_pathUser);
+		assertEquals(TagUtil.encodeXML(MaskedValues.placeholder()), provider.getTooltip(_a1));
+	}
+
+	private static final String BS_SCRIPT = "x -> $x.get(`TestTLScriptSecurity:PathA#bs`)";
+
+	/**
+	 * Configuration with a function property implemented by a script.
+	 */
+	public interface WithFunction extends ConfigurationItem {
+		/** Configuration name of {@link #getFunction()}. */
+		String FUNCTION = "function";
+
+		@Name(FUNCTION)
+		ScriptFunction1<Object, Object> getFunction();
+	}
+
+	/**
+	 * A label script configured directly at a property is evaluated without security, whatever its
+	 * configuration says, like the label adapter: it reads the attribute of a discover-only object.
+	 * A script function reading the same attribute is evaluated secured and is aborted.
+	 */
+	public void testDirectLabelScriptWithoutSecurity() throws Exception {
+		LabelProvider secured = instance(read(TLLabel.class,
+			"<config label-provider=\"" + TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/>").getLabelProvider());
+		LabelProvider explicitlySecured = instance(read(TLLabel.class,
+			"<config><label-provider " + WithScriptSecurity.WITHOUT_SECURITY + "=\"false\" get-label=\""
+				+ TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/></config>").getLabelProvider());
+		LabelProvider unsecured = instance(read(TLLabel.class,
+			"<config><label-provider " + WithScriptSecurity.WITHOUT_SECURITY + "=\"true\" get-label=\""
+				+ TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/></config>").getLabelProvider());
+
+		LabelProviderByExpression.Config<?> config =
+			TypedConfiguration.newConfigItem(LabelProviderByExpression.Config.class);
+		config.update(config.descriptor().getProperty(LabelProviderByExpression.Config.LABEL), parse(NAME_SCRIPT));
+		LabelProvider adapter = instance(config);
+
+		IFunction1<Object, Object> function = read(WithFunction.class,
+			"<config function=\"" + TagUtil.encodeXMLAttribute(NAME_SCRIPT) + "\"/>").getFunction().impl();
+
+		becomeUser(_pathUser);
+		assertEquals("a1", secured.getLabel(_a1));
+		assertEquals("a1", explicitlySecured.getLabel(_a1));
+		assertEquals("a1", unsecured.getLabel(_a1));
+		assertEquals("a1", adapter.getLabel(_a1));
+		assertReadDenied(() -> function.apply(_a1));
+	}
+
+	/**
+	 * The result of a script configured directly at a property is filtered for the objects the
+	 * current user may discover, unless its configuration switches the security off.
+	 */
+	public void testDirectScriptResultFilter() throws Exception {
+		AttributeValueLocator secured = instance(read(DocumentStorage.TLFolderLocation.class,
+			"<config><value>" + TagUtil.encodeXML(BS_SCRIPT) + "</value></config>").getValue());
+		AttributeValueLocator unsecured = instance(read(DocumentStorage.TLFolderLocation.class,
+			"<config><value " + WithScriptSecurity.WITHOUT_SECURITY + "=\"true\"><locate-attribute-value>"
+				+ TagUtil.encodeXML(BS_SCRIPT) + "</locate-attribute-value></value></config>").getValue());
+
+		AttributeValueLocatorByExpression.Config<?> config =
+			TypedConfiguration.newConfigItem(AttributeValueLocatorByExpression.Config.class);
+		config.update(config.descriptor().getProperty("expr"), parse(BS_SCRIPT));
+		AttributeValueLocator adapter = instance(config);
+
+		becomeUser(_pathUser);
+		assertEquals(Arrays.asList(_b1), asList(secured.locateAttributeValue(_a1)));
+		assertEquals(Arrays.asList(_b1, _b2), asList(unsecured.locateAttributeValue(_a1)));
+		assertEquals(asList(adapter.locateAttributeValue(_a1)), asList(unsecured.locateAttributeValue(_a1)));
+	}
+
+	/**
+	 * A script function is evaluated secured, unless its configuration switches the security off.
+	 */
+	public void testScriptFunctionWithoutSecurity() throws Exception {
+		IFunction1<Object, Object> secured = read(WithFunction.class,
+			"<config function=\"" + TagUtil.encodeXMLAttribute(BS_SCRIPT) + "\"/>").getFunction().impl();
+		IFunction1<Object, Object> unsecured = read(WithFunction.class,
+			"<config><function " + WithScriptSecurity.WITHOUT_SECURITY + "=\"true\" " + WithExpression.EXPRESSION
+				+ "=\"" + TagUtil.encodeXMLAttribute(BS_SCRIPT) + "\"/></config>").getFunction().impl();
+
+		becomeUser(_pathUser);
+		assertEquals(Arrays.asList(_b1), asList(secured.apply(_a1)));
+		assertEquals(Arrays.asList(_b1, _b2), asList(unsecured.apply(_a1)));
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T extends ConfigurationItem> T read(Class<T> type, String xml) throws Exception {
+		Map<String, ConfigurationDescriptor> descriptors =
+			Collections.singletonMap("config", TypedConfiguration.getConfigurationDescriptor(type));
+		Protocol log = new AssertProtocol();
+		ConfigurationItem result = new ConfigurationReader(new DefaultInstantiationContext(log), descriptors)
+			.setSource(CharacterContents.newContent(xml)).read();
+		log.checkErrors();
+		return (T) result;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T> T instance(PolymorphicConfiguration<?> config) {
+		return (T) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
 	}
 
 	/**
@@ -937,7 +1255,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 			new TitleByExpression<>(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 		QueryExecutor titleExpr = (QueryExecutor) privateField(TitleByExpression.class, "_expr", provider);
 		becomeUser(_pathUser);
-		assertNull(titleExpr.execute(_a1));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> titleExpr.execute(_a1));
 	}
 
 	/**
@@ -956,7 +1275,9 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_pathUser);
 		assertEquals("The path user discovers a1 only.", Arrays.asList(_a1), asList(columns.execute(_root)));
 		assertEquals("The label of a discover-only column object is filled.", "a1", label.invoke(provider, _a1, _root));
-		assertNull("The cell value is read secured.", accessor.execute(_root, _a1, _root));
+		// The cell value is read secured: the denied read throws the read-denied signal (it formerly
+		// delivered null).
+		assertReadDenied(() -> accessor.execute(_root, _a1, _root));
 
 		becomeUser(_stranger);
 		assertEquals("Without Discover, there is no column.", Arrays.asList(), asList(columns.execute(_root)));
@@ -1003,7 +1324,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	public void testConstraintMessageMasksUndiscoverable() {
 		ResKey message = ResKey.forTest("test.masking.two").asResKey2().fill(_a2, _a1);
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		assertSame(I18NConstants.MASKED_OBJECT, masked.arguments()[0]);
 		assertSame(_a1, masked.arguments()[1]);
 		assertEquals(message.plain(), masked.plain());
@@ -1013,7 +1334,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		ResKey inner = ResKey.forTest("test.masking.inner").asResKey1().fill(_a2);
 		ResKey message = ResKey.forTest("test.masking.outer").asResKey1().fill(inner);
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		ResKey maskedInner = (ResKey) masked.arguments()[0];
 		assertSame(I18NConstants.MASKED_OBJECT, maskedInner.arguments()[0]);
 	}
@@ -1021,21 +1342,180 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	public void testConstraintMessageUnchangedForDiscoverable() {
 		ResKey message = ResKey.forTest("test.masking.one").asResKey1().fill(_a1);
 		becomeUser(_pathUser);
-		assertSame(message, ConstraintCheckByExpression.maskUndiscoverable(message));
+		assertSame(message, ToConstraintMessage.maskUndiscoverable(message));
 	}
 
 	public void testConstraintMessageMasksCollectionElements() {
 		ResKey message = ResKey.forTest("test.masking.list").asResKey1().fill(Arrays.asList(_a1, _a2));
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		assertEquals(Arrays.asList(_a1, I18NConstants.MASKED_OBJECT), masked.arguments()[0]);
 	}
 
 	public void testConstraintMessageMasksArrayElements() {
 		ResKey message = ResKey.forTest("test.masking.array").asResKey1().fill((Object) new Object[] { _a2, _a1 });
 		becomeUser(_pathUser);
-		ResKey masked = ConstraintCheckByExpression.maskUndiscoverable(message);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
 		assertTrue(Arrays.equals(new Object[] { I18NConstants.MASKED_OBJECT, _a1 }, (Object[]) masked.arguments()[0]));
+	}
+
+	/**
+	 * Reading an attribute of an object being edited in a form is decided by the right on the edited
+	 * object, while the value is the one of the form.
+	 */
+	public void testReadOfEditedObject() throws Exception {
+		AttributeFormContext form = form();
+		TLFormObject readable = form.editObject(_c1);
+		TLFormObject denied = form.editObject(_a1);
+		readable.tUpdateByName("name", "entered");
+		denied.tUpdateByName("name", "entered");
+		becomeUser(_pathUser);
+		assertEquals("entered", eval(NAME_SCRIPT, readable));
+		assertReadDenied(() -> eval(NAME_SCRIPT, denied));
+		assertReadDenied(() -> eval(NAME_SCRIPT, _a1));
+	}
+
+	/**
+	 * A script can ask for the right before it reads: the answer is the one for the edited object, as
+	 * the read itself is decided.
+	 */
+	public void testRightsOfEditedObjectAsked() throws Exception {
+		AttributeFormContext form = form();
+		TLFormObject readable = form.editObject(_c1);
+		TLFormObject denied = form.editObject(_a1);
+		TLFormObject creation = creation();
+		becomeUser(_pathUser);
+		String guarded = "x -> $x.canReadAttribute(`TestTLScriptSecurity:PathNode#name`)"
+			+ " ? $x.get(`TestTLScriptSecurity:PathNode#name`) : 'denied'";
+		assertEquals("c1", eval(guarded, readable));
+		assertEquals("denied", eval(guarded, denied));
+		assertNull(eval(guarded, creation));
+		for (String script : Arrays.asList("x -> $x.canRead()", "x -> $x.canExecute('Read')")) {
+			assertEquals(script, Boolean.TRUE, eval(script, readable));
+			assertEquals(script, Boolean.FALSE, eval(script, denied));
+			assertEquals(script, Boolean.TRUE, eval(script, creation));
+		}
+	}
+
+	/**
+	 * The attributes of an object being created can be read.
+	 */
+	public void testReadOfObjectBeingCreated() throws Exception {
+		TLFormObject creation = creation();
+		creation.tUpdateByName("name", "entered");
+		becomeUser(_stranger);
+		assertEquals("entered", eval(NAME_SCRIPT, creation));
+		assertNull(eval("x -> $x.container()", creation));
+		assertEquals(set(), asSet(eval("x -> $x.referers(`TestTLScriptSecurity:PathRoot#as`)", creation)));
+	}
+
+	public void testReferersOfEditedObject() throws Exception {
+		AttributeFormContext form = form();
+		TLFormObject readable = form.editObject(_c1);
+		TLFormObject denied = form.editObject(_b1);
+		becomeUser(_pathUser);
+		assertEquals(set(_b1), asSet(eval("c -> $c.referers(`TestTLScriptSecurity:PathB#cs`)", readable)));
+		assertReadDenied(() -> eval("b -> $b.referers(`TestTLScriptSecurity:PathA#bs`)", denied));
+	}
+
+	public void testContainerOfEditedObject() throws Exception {
+		AttributeFormContext form = form();
+		TLFormObject readable = form.editObject(_c1);
+		TLFormObject denied = form.editObject(_b1);
+		becomeUser(_pathUser);
+		assertNull(eval("c -> $c.container()", readable));
+		assertReadDenied(() -> eval("b -> $b.container()", denied));
+	}
+
+	public void testAssociationNavigationFromEditedObject() throws Exception {
+		TLFormObject denied = form().editObject(_b1);
+		TLReference cs = (TLReference) part("PathB", "cs");
+		TLReference bs = (TLReference) part("PathA", "bs");
+		becomeUser(_pathUser);
+		// The end at the node is the one of no reference: the right on the node decides.
+		assertReadDenied(() -> eval(navigation(TLModelUtil.getOtherEnd(cs.getEnd()), cs.getEnd()), denied));
+		// The end at the node is the one of the reference "bs".
+		assertReadDenied(() -> eval(navigation(bs.getEnd(), TLModelUtil.getOtherEnd(bs.getEnd())), denied));
+	}
+
+	private static SearchExpression navigation(TLAssociationEnd source, TLAssociationEnd destination) {
+		return SearchExpressionFactory.lambda("x",
+			SearchExpressionFactory.associationNavigation(SearchExpressionFactory.var("x"), source, destination));
+	}
+
+	/**
+	 * An object being edited in a form is as discoverable as the edited object, an object being
+	 * created is discoverable.
+	 */
+	public void testDiscoverOfFormObject() {
+		AttributeFormContext form = form();
+		TLFormObject discoverable = form.editObject(_a1);
+		TLFormObject undiscoverable = form.editObject(_a2);
+		TLFormObject creation = creation();
+		becomeUser(_pathUser);
+		assertTrue(DiscoverRight.isDiscoverable(discoverable));
+		assertFalse(DiscoverRight.isDiscoverable(undiscoverable));
+		assertTrue(DiscoverRight.isMasked(undiscoverable));
+		assertTrue(DiscoverRight.isDiscoverable(creation));
+		assertEquals(Arrays.asList(discoverable, creation),
+			DiscoverRight.filter(Arrays.asList(discoverable, undiscoverable, creation)));
+		ResKey message = ResKey.forTest("test.masking.two").asResKey2().fill(undiscoverable, creation);
+		ResKey masked = ToConstraintMessage.maskUndiscoverable(message);
+		assertSame(I18NConstants.MASKED_OBJECT, masked.arguments()[0]);
+		assertSame(creation, masked.arguments()[1]);
+	}
+
+	/**
+	 * An option script reading a value of the edited object that the user must not read offers
+	 * nothing instead of failing the form.
+	 */
+	public void testOptionsReadingDeniedValue() throws Exception {
+		OptionsByExpression.Config<?> config = TypedConfiguration.newConfigItem(OptionsByExpression.Config.class);
+		set(config, OptionsByExpression.Config.FUNCTION, "x -> [$x.get(`TestTLScriptSecurity:PathNode#name`)]");
+		OptionsByExpression options =
+			new OptionsByExpression(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+
+		TreeOptionsByExpression.Config<?> treeConfig =
+			TypedConfiguration.newConfigItem(TreeOptionsByExpression.Config.class);
+		set(treeConfig, TreeOptionsByExpression.Config.ROOT_NODE, "x -> 'root'");
+		set(treeConfig, TreeOptionsByExpression.Config.CHILDREN,
+			"node -> x -> $node == 'root' ? [$x.get(`TestTLScriptSecurity:PathNode#name`)] : []");
+		set(treeConfig, TreeOptionsByExpression.Config.PARENTS, "node -> x -> []");
+		TreeOptionsByExpression treeOptions =
+			new TreeOptionsByExpression(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, treeConfig);
+
+		AttributeFormContext form = form();
+		TLFormObject readable = form.editObject(_c1);
+		TLFormObject denied = form.editObject(_a1);
+		TLStructuredTypePart name = part("PathNode", "name");
+		becomeUser(_pathUser);
+		assertEquals(Arrays.asList("c1"), list(options, readable, name));
+		assertEquals(Collections.emptyList(), list(options, denied, name));
+		assertEquals(Arrays.asList("c1"), children(treeOptions, readable, name));
+		assertEquals(Collections.emptyList(), children(treeOptions, denied, name));
+	}
+
+	private static void set(ConfigurationItem config, String property, String script) throws Exception {
+		config.update(config.descriptor().getProperty(property), parse(script));
+	}
+
+	private static List<?> list(OptionsByExpression options, TLFormObject object, TLStructuredTypePart attribute) {
+		return ((ListOptionModel<?>) options.generate(SimpleEditContext.createContext(object, attribute))).getBaseModel();
+	}
+
+	private static List<?> children(TreeOptionsByExpression options, TLFormObject object,
+			TLStructuredTypePart attribute) {
+		TLTreeModel<Object> tree = ((TreeOptionModel<Object>) options
+			.generate(SimpleEditContext.createContext(object, attribute))).getBaseModel();
+		return tree.getChildren(tree.getRoot()).stream().map(tree::getBusinessObject).toList();
+	}
+
+	private static AttributeFormContext form() {
+		return new AttributeFormContext(ResPrefix.forTest("TestDiscoverRight"));
+	}
+
+	private static TLFormObject creation() {
+		return form().createObject((TLClass) TLModelUtil.findType("TestTLScriptSecurity:PathA"), null);
 	}
 
 	public static Test suite() {

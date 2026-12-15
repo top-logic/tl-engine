@@ -135,4 +135,24 @@ public class TestContentBlockAccumulator extends TestCase {
 				+ " but was " + (actual == null ? "null" : actual.getClass().getSimpleName()),
 			expectedType.isInstance(actual));
 	}
+
+	/**
+	 * Blocks opened by their protocol index get consecutive content indices; a protocol index
+	 * under which no block was opened has none.
+	 */
+	public void testOpenBlockByWireIndex() {
+		ContentBlockAccumulator acc = new ContentBlockAccumulator();
+		assertEquals(0, acc.openBlock(1, "text", null, null));
+		assertEquals(1, acc.openBlock(3, "tool_use", "t1", "tool"));
+		assertNull(acc.contentIndex(0));
+		assertNull(acc.contentIndex(2));
+		assertEquals(Integer.valueOf(0), acc.contentIndex(1));
+		assertEquals(Integer.valueOf(1), acc.contentIndex(3));
+
+		acc.appendText(acc.contentIndex(1).intValue(), "Hi");
+		List<ContentPart> parts = acc.buildContentParts();
+		assertEquals(2, parts.size());
+		assertEquals("Hi", ((TextContent) parts.get(0)).text());
+		assertEquals("tool", ((ToolCall) parts.get(1)).name());
+	}
 }

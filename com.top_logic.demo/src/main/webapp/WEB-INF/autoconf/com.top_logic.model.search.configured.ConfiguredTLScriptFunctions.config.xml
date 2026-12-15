@@ -49,6 +49,36 @@
   $newA;
 }]]></implementation>
 					</configured-script>
+					<configured-script name="demoCType">
+						<label key="dynamic.0400675a-e976-465e-b459-7c9d0cc7d43e">
+							<en>Type of Demo C children</en>
+							<de>Typ von Demo-C-Kindern</de>
+						</label>
+						<description key="dynamic.6e5739fe-7cc6-4266-b9db-d15216ebd253">
+							<en><![CDATA[<p>Determines the type of a "Demo C" element created as child of the given element. This is the child type of the nearest "Demo A" at or above the given element. The result is empty, if no "Demo C" can be created below the given element.</p>
+]]></en>
+							<de><![CDATA[<p>Bestimmt den Typ eines "Demo C"-Elements, das als Kind des gegebenen Elements angelegt wird. Das ist der Kindtyp des nächsten "Demo A" am oder über dem gegebenen Element. Das Ergebnis ist leer, wenn unter dem gegebenen Element kein "Demo C" angelegt werden kann.</p>
+]]></de>
+						</description>
+						<parameters>
+							<parameter name="parent"
+								mandatory="true"
+								type="tl.element:StructuredElement"
+							>
+								<description key="dynamic.1ac2fa11-3fdc-4e2c-a4bf-f4b3324d19d3">
+									<en>The parent element of the new "Demo C".</en>
+									<de>Das Elternelement des neuen "Demo C".</de>
+								</description>
+							</parameter>
+						</parameters>
+						<implementation><![CDATA[if ($parent.instanceOf(`DemoTypes:A`) || $parent.instanceOf(`DemoTypes:B`) || $parent.instanceOf(`DemoTypes:C`),
+  $parent
+    .recursion(x -> $x.get(`tl.element:StructuredElement#parent`))
+    .filter(x -> $x.instanceOf(`DemoTypes:A`))
+    .firstElement()
+    .get(`DemoTypes:A#childType`),
+  null)]]></implementation>
+					</configured-script>
 					<configured-script name="demoElementsWithName">
 						<label key="dynamic.5c2028e2-7a64-4209-8d91-d2a7ed5da484">
 							<en>Elements with names</en>

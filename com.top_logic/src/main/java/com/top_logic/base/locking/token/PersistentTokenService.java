@@ -16,6 +16,7 @@ import java.util.Map;
 
 import com.top_logic.base.cluster.ClusterManager;
 import com.top_logic.base.locking.token.Token.Kind;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.TLID;
@@ -69,6 +70,8 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 	private CompiledStatement _getTokens;
 
 	private CompiledStatement _getAllTokens;
+
+	private CompiledStatement _getLockTokens;
 
 	/**
 	 * Creates a {@link PersistentTokenService}.
@@ -217,6 +220,30 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 					table("TL_LOCK", "l"),
 					eqSQL(column("t", "LOCK_ID"), column("l", "ID"))))));
 
+		_getLockTokens = compile(query(
+			parameters(
+				parameterDef(DBType.LONG, "objBranch"),
+				parameterDef(DBType.ID, "objId"),
+				parameterDef(DBType.STRING, "name")),
+			select(
+				columns(
+					columnDef(column("t", "ID")),
+					columnDef(column("t", "OWNER_BRANCH")),
+					columnDef(column("t", "OWNER_ID")),
+					columnDef(column("t", "OWNER_TYPE")),
+					columnDef(column("t", "OPERATION")),
+					columnDef(column("t", "CLUSTER_NODE_ID")),
+					columnDef(column("t", "TIMEOUT")),
+					columnDef(column("l", "EXCLUSIVE"))),
+				join(true,
+					table("TL_LOCK_TOKEN", "t"),
+					table("TL_LOCK", "l"),
+					eqSQL(column("t", "LOCK_ID"), column("l", "ID"))),
+				and(
+					eqSQL(column("l", "OBJ_BRANCH"), parameter(DBType.LONG, "objBranch")),
+					eqSQL(column("l", "OBJ_ID"), parameter(DBType.ID, "objId")),
+					eqSQL(column("l", "NAME"), parameter(DBType.STRING, "name"))))));
+
 		_deleteToken = compile(query(
 			parameters(
 				parameterDef(DBType.LONG, "id")),
@@ -270,7 +297,7 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 				// to date data. See Ticket #1093.
 				PersistencyLayer.getKnowledgeBase().refetch();
 			} catch (RefetchTimeout ex) {
-				throw new TopLogicException(I18NConstants.ERROR_REFETCH__PROBLEM.fill(ex.getMessage()));
+				throw new TopLogicException(I18NConstants.ERROR_REFETCH__PROBLEM.fill(ExceptionUtil.reasonKey(ex)));
 			}
 
 			// Success.
@@ -278,7 +305,7 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 		}
 
 		throw new TopLogicException(
-			I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(problem != null ? problem.getMessage() : ""));
+			I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(problem != null ? ExceptionUtil.reasonKey(problem) : ""));
 	}
 
 	private String getOperation(DisplayContext context) {
@@ -518,7 +545,7 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 		try {
 			return tryGetAllLocks(connection);
 		} catch (SQLException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(ex.getMessage()));
+			throw new TopLogicException(I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(ExceptionUtil.reasonKey(ex)));
 		} finally {
 			pool.releaseReadConnection(connection);
 		}
@@ -558,6 +585,62 @@ public class PersistentTokenService extends ConfiguredTokenService<ConfiguredTok
 			lockInfo.addToken(token);
 		}
 		return result.values();
+	}
+
+	@Override
+	public LockInfo getConflictingLock(Collection<Token> tokens) {
+		ConnectionPool pool = pool();
+		PooledConnection connection = pool.borrowReadConnection();
+		try {
+			long now = System.currentTimeMillis();
+			for (Token token : tokens) {
+				LockInfo conflict = tryGetConflict(connection, token, now);
+				if (conflict != null) {
+					return conflict;
+				}
+			}
+			return null;
+		} catch (SQLException ex) {
+			throw new TopLogicException(I18NConstants.ERROR_DATABASE_ACCESS__PROBLEM.fill(ExceptionUtil.reasonKey(ex)));
+		} finally {
+			pool.releaseReadConnection(connection);
+		}
+	}
+
+	private LockInfo tryGetConflict(PooledConnection connection, Token token, long now) throws SQLException {
+		TLObject object = token.getObject();
+		boolean exclusive = token.getKind() == Kind.EXCLUSIVE;
+		try (ResultSet resultSet =
+			_getLockTokens.executeQuery(connection, objBranch(object), objId(object), token.getName())) {
+			while (resultSet.next()) {
+				long tokenId = resultSet.getLong("ID");
+				if (tokenId == token.getId()) {
+					// The given token itself.
+					continue;
+				}
+				long timeout = getTimeout(resultSet);
+				if (timeout < now) {
+					// Expired, would be cleaned up when acquiring.
+					continue;
+				}
+				boolean lockExclusive = resultSet.getBoolean("EXCLUSIVE");
+				if (!lockExclusive && !exclusive) {
+					continue;
+				}
+
+				LockInfo result = new LockInfo();
+				result.setOwner(getOwner(resultSet));
+				result.setClusterNodeId(getClusterNodeId(resultSet));
+				result.setOperation(resultSet.getString("OPERATION"));
+				result.setTimeout(new Date(timeout));
+				Token conflict =
+					Token.newToken(lockExclusive ? Kind.EXCLUSIVE : Kind.SHARED, object, token.getName());
+				conflict.setId(tokenId);
+				result.addToken(conflict);
+				return result;
+			}
+		}
+		return null;
 	}
 
 	private long getTimeout(ResultSet resultSet) throws SQLException {

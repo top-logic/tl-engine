@@ -71,6 +71,17 @@ public class TestScheduledAgentDemoConfig extends TestCase {
 		assertEquals(TASK_NAME, task.getName());
 	}
 
+	/** The task about one object instantiates with its subject function. */
+	public void testTheSubjectTaskInstantiates() throws Exception {
+		AgentTask.Config config = demoTask(SUBJECT_TASK_NAME);
+		BufferingProtocol log = new BufferingProtocol();
+		DefaultInstantiationContext context = new DefaultInstantiationContext(log);
+
+		assertNotNull(context.getInstance(config.getSubjectExpression()));
+		assertTrue(context.getInstance(config) instanceof AgentTask);
+		assertEquals(String.join(" | ", log.getErrors()), 0, log.getErrors().size());
+	}
+
 	/** A scheduled agent of the demo, read from the assembled application configuration. */
 	private static AgentTask.Config demoTask(String name) throws Exception {
 		SchedulerConfig scheduler =

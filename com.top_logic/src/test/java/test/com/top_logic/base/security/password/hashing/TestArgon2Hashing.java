@@ -9,6 +9,7 @@ import junit.framework.Test;
 
 import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.base.security.password.hashing.Argon2Hashing;
 import com.top_logic.base.security.password.hashing.Argon2Hashing.Argon2Type;
@@ -16,7 +17,6 @@ import com.top_logic.base.security.password.hashing.Argon2Hashing.Config;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 
@@ -107,13 +107,11 @@ public class TestArgon2Hashing extends BasicTestCase {
 		return result;
 	}
 
-	private static PolymorphicConfiguration<? extends SecretSource> literalPepper(String pepper) {
+	private static PolymorphicConfiguration<? extends SecretSource> fixedPepper(String pepper) {
 		if (pepper == null) {
 			return null;
 		}
-		LiteralSecretSource.Config result = TypedConfiguration.newConfigItem(LiteralSecretSource.Config.class);
-		result.setValue(pepper);
-		return result;
+		return FixedSecretSource.config(pepper);
 	}
 
 	private Argon2Hashing newInstance() {
@@ -132,7 +130,7 @@ public class TestArgon2Hashing extends BasicTestCase {
 	}
 
 	private Argon2Hashing newInstance(Argon2Type type, int iterations, int memory, String pepper) {
-		return newInstance(type, iterations, memory, literalPepper(pepper));
+		return newInstance(type, iterations, memory, fixedPepper(pepper));
 	}
 
 	private Argon2Hashing newInstance(Argon2Type type, int iterations, int memory,

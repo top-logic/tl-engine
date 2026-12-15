@@ -51,11 +51,12 @@ public class ByteBasedTokenEstimator implements TokenEstimator {
 	 * </p>
 	 *
 	 * <p>
-	 * The page count is not available here, nor anywhere on the path that builds the part - it costs a
-	 * parse of the document, and a PDF-parsing dependency is not worth taking on for an estimate. So
+	 * The estimate does not parse the document to count its pages: a parse costs far more than an
+	 * estimate is worth, and the provider's reported usage corrects the estimate after each response
+	 * ({@link ConversationMemory#updateTokenBaseline(com.top_logic.ai.core.message.TokenUsage)}). So
 	 * this is a flat per-document figure of roughly two to three pages, the size of the documents that
 	 * actually get looked at. It understates a long manual; that error is bounded and in the same
-	 * order as the estimator's other heuristics, unlike the one it replaces.
+	 * order as the estimator's other heuristics.
 	 * </p>
 	 */
 	static final int PDF_TOKENS = 5000;

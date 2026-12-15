@@ -81,6 +81,24 @@ public class TestShippedProviders extends TestCase {
 		}
 	}
 
+	/**
+	 * Without the variable of its PDF input, a provider has none configured, so its API decides.
+	 */
+	public void testThePdfInputIsNotSetWithoutItsVariable() throws ConfigurationException {
+		Map<String, LLMProviderConfig.Config> providers = providers();
+		for (Shipped shipped : SHIPPED) {
+			if (isSet(pdfInputVariable(shipped))) {
+				continue;
+			}
+			assertNull(shipped.name(), providers.get(shipped.name()).getPdfInput());
+		}
+	}
+
+	/** The variable of the PDF input of a shipped provider. */
+	private static String pdfInputVariable(Shipped shipped) {
+		return "tl_" + shipped.name() + "_pdf_input";
+	}
+
 	/** Every model a shipped provider exposes is one the bundled catalog lists as calling tools. */
 	public void testTheModelsAreInTheCatalogAndCallTools() throws ConfigurationException {
 		for (LLMProviderConfig.Config provider : providers().values()) {
@@ -104,8 +122,8 @@ public class TestShippedProviders extends TestCase {
 		}
 		AgentRuntimeService.Config<?> runtime = (AgentRuntimeService.Config<?>) ApplicationConfig.getInstance()
 			.getServiceConfiguration(AgentRuntimeService.class);
-		String model = runtime.getDefaultModel();
-		assertTrue("Default model: '" + model + "'", model == null || model.isBlank());
+		ModelRef model = runtime.getDefaultModel();
+		assertNull("Default model: '" + model + "'", model);
 	}
 
 	/**

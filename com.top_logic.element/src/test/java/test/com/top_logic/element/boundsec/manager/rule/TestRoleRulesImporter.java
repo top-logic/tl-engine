@@ -76,7 +76,7 @@ public class TestRoleRulesImporter extends BasicTestCase {
     @Override
 	protected void tearDown() throws Exception {
 		final BoundedRole testRole = BoundedRole.getRoleByName(ROLE_TEST_ROLE);
-		try (Transaction tx = testRole.getKnowledgeBase().beginTransaction(ResKey.forTest("Delete test role"))) {
+		try (Transaction tx = testRole.tKnowledgeBase().beginTransaction(ResKey.forTest("Delete test role"))) {
 			testRole.tDelete();
 			tx.commit();
 		}

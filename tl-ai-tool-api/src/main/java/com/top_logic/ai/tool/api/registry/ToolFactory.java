@@ -18,7 +18,7 @@ import com.top_logic.ai.tool.api.Tool;
  * factory's namespace.
  * </p>
  */
-public interface ToolFactory {
+public interface ToolFactory extends AutoCloseable {
 
 	/**
 	 * Creates the list of tools provided by this factory.
@@ -31,5 +31,19 @@ public interface ToolFactory {
 	 * @return A list of tools created by this factory. Must not be null.
 	 */
 	List<Tool> createTools();
+
+	/**
+	 * Releases what this factory and its tools hold, e.g. network clients with threads of their
+	 * own.
+	 *
+	 * <p>
+	 * Called by the {@link ToolRegistryService} when it shuts down. The tools of this factory are
+	 * not called afterwards.
+	 * </p>
+	 */
+	@Override
+	default void close() {
+		// Nothing to release.
+	}
 
 }

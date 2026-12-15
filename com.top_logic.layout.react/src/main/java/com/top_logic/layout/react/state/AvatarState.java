@@ -147,6 +147,9 @@ public interface AvatarState extends com.top_logic.layout.react.state.ImageSourc
 	@Override
 	com.top_logic.layout.react.state.AvatarState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.AvatarState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.AvatarState readAvatarState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.AvatarState_Impl result = new com.top_logic.layout.react.state.impl.AvatarState_Impl();

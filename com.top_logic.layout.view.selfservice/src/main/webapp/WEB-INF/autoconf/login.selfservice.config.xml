@@ -5,7 +5,8 @@
 >
 	<configs>
 		<!--
-			Contribute a "Forgot password?" button and, while visitors can register an account
+			Contribute a "Forgot password?" button, while users can reset a forgotten password
+			(passwordResetEnabled()), and, while visitors can register an account
 			(registrationEnabled()), a "Register" button to the React login dialog. Rendered by the
 			<login-commands> element; mirrors the app-bar login button (create a transient input
 			model, then open the dialog).
@@ -20,6 +21,9 @@
 							<en>Forgot password?</en>
 							<de>Passwort vergessen?</de>
 						</label>
+						<executability>
+							<visible-if expr="passwordResetEnabled()"/>
+						</executability>
 						<execute-script function="new(`tl.login:ForgotPassword`, transient: true)">
 							<with-result>
 								<open-dialog dialog-view="forgot-password.view.xml"

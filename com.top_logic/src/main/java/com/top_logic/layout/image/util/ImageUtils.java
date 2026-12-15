@@ -23,6 +23,7 @@ import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.InMemoryBinaryData;
@@ -321,7 +322,7 @@ public class ImageUtils {
 	}
 
 	private static TopLogicException wrap(IOException ex) {
-		return new TopLogicException(I18NConstants.ERROR_CREATING_IMAGE_DATA__DETAILS.fill(ex.getMessage()), ex);
+		return new TopLogicException(I18NConstants.ERROR_CREATING_IMAGE_DATA__DETAILS.fill(ExceptionUtil.reasonKey(ex)), ex);
 	}
 
 }

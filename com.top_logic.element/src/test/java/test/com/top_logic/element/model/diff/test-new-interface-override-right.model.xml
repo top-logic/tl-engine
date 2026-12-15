@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<model>
+
+	<module name="m0">
+		<datatype name="D1" db_type="varchar" kind="String">
+			<storage-mapping 
+				class="com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping" 
+				application-type="java.lang.String"
+			/>
+		</datatype>
+
+		<class name="Target"/>
+
+		<interface name="Iface">
+			<attributes>
+				<property name="a" type="D1"/>
+				<reference name="r" type="Target"/>
+			</attributes>
+		</interface>
+
+		<class name="Ext">
+			<generalizations>
+				<generalization type="Iface"/>
+			</generalizations>
+
+			<attributes>
+				<property name="a" type="D1" override="true"/>
+				<reference name="r" type="Target" override="true"/>
+				<property name="c" type="D1"/>
+			</attributes>
+		</class>
+	</module>
+</model>

@@ -27,7 +27,6 @@ import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.element.SidebarElement.ItemSite;
 import com.top_logic.layout.view.element.SidebarElement.SidebarItemConfig;
 import com.top_logic.layout.view.element.SidebarElement.SidebarItemElement;
-import com.top_logic.layout.view.security.AccessChecks;
 import com.top_logic.layout.view.security.UnitAccess;
 import com.top_logic.layout.view.security.WithAccessControl;
 import com.top_logic.util.Resources;
@@ -122,7 +121,7 @@ public class SectionItemElement implements SidebarItemElement {
 		_label = config.getLabel();
 		_icon = config.getIcon();
 		_access = UnitAccess.create(context, config.getAccessControl());
-		_visibility = UnitVisibility.create(config.getVisibility());
+		_visibility = UnitVisibility.create(context, config.getVisibility());
 		_items = new ArrayList<>();
 		for (SidebarItemConfig itemConfig : config.getItems()) {
 			_items.add(context.getInstance(itemConfig));
@@ -140,10 +139,6 @@ public class SectionItemElement implements SidebarItemElement {
 
 	@Override
 	public SidebarItem createSidebarItem(ViewContext context, ItemSite site) {
-		if (!AccessChecks.isOffered(_access)) {
-			// Access denied for the current user: the section and everything in it is omitted.
-			return null;
-		}
 		ChannelCondition visible = SidebarElement.both(site.visible(), UnitVisibility.bind(_visibility, context));
 		List<SidebarItem> children = SidebarElement.createItems(_items, context, site.guardedBy(_access, visible));
 		String label = _label == null ? null : Resources.getInstance().getString(_label);

@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import com.yubico.webauthn.AssertionRequest;
@@ -542,9 +543,44 @@ public class PasskeyService extends ConfiguredManagedClass<PasskeyService.Config
 			}
 			checkNotAnonymous(account);
 		}
+		return startAssertion(relyingParty, address, account, getUserVerification());
+	}
+
+	/**
+	 * Starts the confirmation that the holder of the given account is at the keyboard of a session
+	 * already logged in to it, with one of the account's passkeys.
+	 *
+	 * <p>
+	 * Unlike a {@link #startAuthentication(Person) login}, the confirmation is offered under every
+	 * {@link #getUsage() usage} of the passkeys, and the authenticator must always verify its user
+	 * (PIN, biometrics), whatever the {@link Config#getUserVerification() configured} verification:
+	 * possession of the authenticator alone would prove nothing a running session does not already
+	 * prove.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account to confirm: only its passkeys are offered and accepted.
+	 * @return The started confirmation, to be passed to
+	 *         {@link #finishAuthentication(PendingAuthentication, String)}, which answers the given
+	 *         account and refuses a passkey of any other one.
+	 * @throws TopLogicException
+	 *         If passkeys are not {@link #isAvailable() set up}
+	 *         ({@link I18NConstants#ERROR_NOT_SET_UP}), or the given account is the anonymous
+	 *         account.
+	 */
+	public PendingAuthentication startIdentityConfirmation(Person account) {
+		Objects.requireNonNull(account, "No account to confirm.");
+		RelyingParty relyingParty = relyingParty();
+		RelyingPartyAddress address = _address;
+		checkNotAnonymous(account);
+		return startAssertion(relyingParty, address, account, UserVerificationRequirement.REQUIRED);
+	}
+
+	private PendingAuthentication startAssertion(RelyingParty relyingParty, RelyingPartyAddress address,
+			Person account, UserVerificationRequirement userVerification) {
 		StartAssertionOptions.StartAssertionOptionsBuilder options = StartAssertionOptions.builder()
 			.timeout(getConfig().getTimeout())
-			.userVerification(getUserVerification());
+			.userVerification(userVerification);
 		if (account != null) {
 			options.userHandle(PasskeyCredentialRepository.userHandle(account));
 		}
@@ -564,7 +600,8 @@ public class PasskeyService extends ConfiguredManagedClass<PasskeyService.Config
 	 * </p>
 	 *
 	 * @param pending
-	 *        The login started with {@link #startAuthentication(Person)}.
+	 *        The login started with {@link #startAuthentication(Person)}, or the confirmation
+	 *        started with {@link #startIdentityConfirmation(Person)}.
 	 * @param credentialJson
 	 *        The JSON form of the assertion (<code>PublicKeyCredential.toJSON()</code>).
 	 * @return The account the passkey belongs to. If the login was started for an account, it is

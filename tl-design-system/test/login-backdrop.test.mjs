@@ -12,7 +12,10 @@ test('Wurzel: Fläche mit Rand, Inhalt mittig', () => {
   // Reicht die Höhe nicht, scrollt die ganze Seite (Wurzel), kein Kasten darin; seitlich nie.
   for (const d of ['position: relative;', 'overflow: hidden auto;', 'display: grid;', 'place-items: center;',
     'grid-template-rows: 1fr auto;',
-    'background: var(--tl-surface-base);', 'padding: var(--tl-space-lg);']) has('.tl-login-backdrop', d);
+    'background: var(--tl-surface-base);',
+    'padding: max(var(--tl-space-lg), env(safe-area-inset-top)) max(var(--tl-space-lg), env(safe-area-inset-right))'
+      + ' max(var(--tl-space-lg), env(safe-area-inset-bottom)) max(var(--tl-space-lg), env(safe-area-inset-left));',
+  ]) has('.tl-login-backdrop', d);
 });
 
 test('schmales Fenster: Inhalt und Karte werden nie breiter als die Wurzel', () => {

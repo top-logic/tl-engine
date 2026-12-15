@@ -34,7 +34,7 @@ import com.top_logic.layout.view.channel.ObservingChannels;
  * <p>
  * This is the per-element mechanism of every element repeating a template over a computed list,
  * whatever arrangement it places the instances in: the items of an {@link ObjectListElement} as
- * well as the cards of a {@link KanbanBoardElement}.
+ * well as the cards of a {@link DataGridElement}.
  * </p>
  */
 public class TemplateInstances {
@@ -123,7 +123,7 @@ public class TemplateInstances {
 		for (int i = 0; i < _content.size(); i++) {
 			ViewContext childContext =
 				instanceContext.childContext(Integer.toString(i)).withChildSlotPath(segment + "." + i);
-			IReactControl control = _content.get(i).createControl(childContext);
+			IReactControl control = childContext.createControl(_content.get(i));
 			controls.add((ReactControl) control);
 		}
 

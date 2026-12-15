@@ -16,7 +16,9 @@
 -->
 <view>
 	<channels>
-		<channel name="ticket"/>
+		<channel name="ticket"
+			type="demo.tickets:Ticket"
+		/>
 	</channels>
 
 	<panel>
@@ -96,9 +98,6 @@
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
-						<executability>
-							<null-input-disabled/>
-						</executability>
 						<confirm>
 							<expr><![CDATA[#("Delete {0}?"@en, "{0} löschen?"@de).fill($ticket)]]></expr>
 						</confirm>

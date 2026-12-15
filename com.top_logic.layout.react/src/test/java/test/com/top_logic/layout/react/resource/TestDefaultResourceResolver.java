@@ -102,6 +102,22 @@ public class TestDefaultResourceResolver extends TestCase {
 		assertEquals(after, resolve(new DefaultResourceResolver(), script("a", "/script/a.js")));
 	}
 
+	public void testSinglePathVersionedAsDeclaration() throws IOException {
+		write("/script/host.js", "boot(1);");
+		setLastModified("/script/host.js", 1_000_000L);
+		DefaultResourceResolver resolver = new DefaultResourceResolver();
+		String before = resolver.resolvePath("/script/host.js");
+
+		assertTrue(before, before.startsWith("/script/host.js?" + VERSION_PREFIX));
+		assertEquals(resolve(new DefaultResourceResolver(), script("h", "/script/host.js")), before);
+
+		write("/script/host.js", "boot(2);");
+		setLastModified("/script/host.js", 2_000_000L);
+		String after = resolver.resolvePath("/script/host.js");
+
+		assertFalse(version(before).equals(version(after)));
+	}
+
 	public void testUnchangedContent() throws IOException {
 		write("/script/a.js", "alert(1);");
 		DefaultResourceResolver resolver = new DefaultResourceResolver();

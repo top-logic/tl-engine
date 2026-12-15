@@ -30,12 +30,6 @@
 				</annotations>
 			</type>
 
-			<type name="com.top_logic.element.config.annotation.ScopeRef">
-				<annotations>
-					<annotation config:interface="com.top_logic.basic.config.annotation.Hidden"/>
-				</annotations>
-			</type>
-
 			<type name="com.top_logic.model.config.annotation.SystemEnum">
 				<annotations>
 					<annotation config:interface="com.top_logic.basic.config.annotation.Hidden"/>

@@ -220,6 +220,9 @@ public interface CardState extends com.top_logic.layout.react.state.ControlState
 	@Override
 	com.top_logic.layout.react.state.CardState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.CardState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.CardState readCardState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.CardState_Impl result = new com.top_logic.layout.react.state.impl.CardState_Impl();

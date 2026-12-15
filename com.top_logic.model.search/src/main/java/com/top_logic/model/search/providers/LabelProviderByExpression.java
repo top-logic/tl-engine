@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.search.providers;
 
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -13,8 +12,7 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.ResourceProvider;
-import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.layout.ToLabel;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
@@ -22,9 +20,17 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * {@link LabelProvider} that can be implemented with a <i>TL-Script</i> expression.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the label provider with a TL-Script directly, evaluated without access
+ *             checks, e.g.
+ *             <code>&lt;label-provider without-security="true" get-label="object -&gt; ..."/&gt;</code>,
+ *             see {@link com.top_logic.model.search.script.ScriptImplementation} and
+ *             {@link com.top_logic.model.search.script.WithScriptSecurity#isWithoutSecurity()}.
+ *             The result of the script is converted by {@link ToLabel}. The script is also called
+ *             for <code>null</code>.
  */
+@Deprecated
 @Label("Labels via TL-Script")
-@InApp(classifiers = "label-provider")
 public class LabelProviderByExpression<C extends LabelProviderByExpression.Config<?>>
 		extends AbstractConfiguredInstance<C> implements LabelProvider {
 
@@ -63,15 +69,15 @@ public class LabelProviderByExpression<C extends LabelProviderByExpression.Confi
 	}
 
 	/**
-	 * Evaluates the configured {@link Expr label expression} with the given object and routes the
-	 * result through the inner {@link ResourceProvider}.
+	 * Evaluates the configured {@link Config#getLabel() label expression} with the given object and
+	 * converts its result with {@link ToLabel}. For <code>null</code>, there is no label.
 	 */
 	@Override
 	public String getLabel(Object object) {
 		if (object == null) {
 			return null;
 		}
-		return SearchExpression.asString(_labelExpr.execute(object));
+		return ToLabel.INSTANCE.fromScript(_labelExpr.execute(object));
 	}
 
 }

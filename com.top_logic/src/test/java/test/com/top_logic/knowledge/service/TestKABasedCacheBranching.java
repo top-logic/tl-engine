@@ -14,6 +14,7 @@ import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.AObj;
 import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.BObj;
 import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.CObj;
 
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.Branch;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -87,7 +88,7 @@ public class TestKABasedCacheBranching extends AbstractDBKnowledgeBaseTest {
 		}
 		
 		private Wrapper toRevision(Revision revision, Wrapper obj) {
-			KnowledgeObject ko = obj.tHandle();
+			KnowledgeItem ko = obj.tHandle();
 			return WrapperFactory.getWrapper((KnowledgeObject) HistoryUtils.getKnowledgeItem(revision, ko));
 		}
 

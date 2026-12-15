@@ -8,7 +8,7 @@
 	(bound to the list's selectedScope channel, so the created scope becomes selected). Both are
 	offered only while the user may create a project scope at top level.
 -->
-<view>
+<view help="projects/new-project">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>

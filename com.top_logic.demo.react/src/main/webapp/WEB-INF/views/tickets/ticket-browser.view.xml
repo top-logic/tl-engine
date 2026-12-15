@@ -13,7 +13,9 @@
 -->
 <view>
 	<channels>
-		<channel name="ticket"/>
+		<channel name="ticket"
+			type="demo.tickets:Ticket"
+		/>
 	</channels>
 
 	<split-panel
@@ -64,9 +66,6 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<confirm expr="#('Delete ticket {0}?'@en, 'Ticket {0} löschen?'@de).fill($ticket.get(`demo.tickets:Ticket#name`))"/>
 							<delete-object/>
 							<write-channel name="ticket"

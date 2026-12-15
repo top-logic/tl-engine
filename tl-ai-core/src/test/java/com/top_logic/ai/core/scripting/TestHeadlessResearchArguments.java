@@ -80,7 +80,7 @@ public class TestHeadlessResearchArguments extends BasicTestCase {
 	/** The lead is told the skill, the effort, that nobody answers, and the question as given. */
 	public void testTheLeadIsToldWhatTheSkillNeeds() {
 		String prompt = HeadlessResearch.prompt("What changed?", "deep");
-		assertTrue(prompt, prompt.contains("TL_deepResearch"));
+		assertTrue(prompt, prompt.contains("tl-deep-research"));
 		assertTrue(prompt, prompt.contains("Effort: deep."));
 		assertTrue(prompt, prompt.contains("nobody can answer"));
 		assertTrue(prompt, prompt.endsWith("Question:\nWhat changed?"));

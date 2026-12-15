@@ -16,7 +16,7 @@ import com.top_logic.knowledge.journal.JournalAttributeEntry;
 import com.top_logic.knowledge.journal.JournalAttributeEntryExtractor;
 import com.top_logic.knowledge.journal.JournalEntry;
 import com.top_logic.knowledge.objects.ChangeInspectable;
-import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.util.WrapperUtil;
 
@@ -27,7 +27,7 @@ import com.top_logic.knowledge.wrap.util.WrapperUtil;
  */
 abstract public class AbstractFlexWrapperJournalDelegate implements JournalEntry {
 
-	/** The change event of the {@link KnowledgeObject} */
+	/** The change event of the {@link KnowledgeItem} */
 	final ItemChange _change;
 
     /** A collection of additional {@link JournalAttributeEntry}s */
@@ -41,7 +41,7 @@ abstract public class AbstractFlexWrapperJournalDelegate implements JournalEntry
 	public AbstractFlexWrapperJournalDelegate() {
         // get storages of ko attributes
         Wrapper theWrapper = getWrapper();
-        KnowledgeObject theKO = theWrapper.tHandle();
+        KnowledgeItem theKO = theWrapper.tHandle();
         if (theKO instanceof ChangeInspectable) {
         	ChangeInspectable changeInspectable = (ChangeInspectable) theKO;
 			_change = changeInspectable.getChange();

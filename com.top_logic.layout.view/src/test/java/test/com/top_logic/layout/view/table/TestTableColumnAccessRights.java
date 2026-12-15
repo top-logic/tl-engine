@@ -31,6 +31,7 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
@@ -452,14 +453,14 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A computed column reads through TL-Script, which applies the read right itself.
+	 * A computed column reads through TL-Script, which applies the read right itself: a value the
+	 * user may not read is the {@link ColumnProviderService#UNREADABLE} marker.
 	 */
 	public void testComputedColumnReadsWithRights() throws ConfigurationException {
 		becomeUser(_roleless);
 		ColumnSetup computed = column(COMPUTED_BUDGET);
 
-		Object refused = computed.value().apply(_project);
-		assertTrue("Got: " + refused, refused == null || "".equals(refused));
+		assertSame(ColumnProviderService.UNREADABLE, computed.value().apply(_project));
 		assertEquals(OWN_BUDGET_VALUE, computed.value().apply(_own));
 	}
 
@@ -607,7 +608,8 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 	/**
 	 * The header label of a column of {@code <dynamic-columns>} is computed unsecured, so a user who
 	 * may only discover the column object sees its label; the columns themselves and the tooltips are
-	 * computed secured.
+	 * computed secured, a tooltip reading a value the user may not read shows the
+	 * {@link MaskedValues#placeholder()}.
 	 */
 	public void testDynamicColumnLabelOfDiscoverOnlyObject() throws ConfigurationException {
 		String categoryName = "`" + MODULE + ":" + CATEGORY + "#" + NAME + "`";
@@ -625,7 +627,8 @@ public class TestTableColumnAccessRights extends AbstractModelAccessTest {
 		assertTrue(ModelAccessRights.getInstance().isDiscoverAllowed(_category));
 		assertFalse(ModelAccessRights.getInstance().isReadAllowed(_category));
 		ColumnSetup discovered = findByLabel(columns(dynamicColumns), "category");
-		assertNull("The tooltip is computed secured.", discovered.tooltip().apply(_project, null));
+		assertEquals("The tooltip is computed secured.", MaskedValues.placeholder(),
+			discovered.tooltip().apply(_project, null));
 
 		becomeUser(_outsider);
 		assertFalse(ModelAccessRights.getInstance().isDiscoverAllowed(_category));

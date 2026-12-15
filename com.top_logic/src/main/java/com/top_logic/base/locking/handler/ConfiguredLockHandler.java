@@ -64,7 +64,7 @@ public class ConfiguredLockHandler extends AbstractConfiguredLockHandler<Configu
 	}
 
 	@Override
-	protected Lock createLock(Object model) {
+	public Lock createLock(Object model) {
 		List<Token> tokens = _strategy.createTokens(model);
 		return Lock.createLock(lockTimeout(), tokens);
 	}

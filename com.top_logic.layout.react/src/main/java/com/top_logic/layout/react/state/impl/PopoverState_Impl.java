@@ -165,6 +165,12 @@ public class PopoverState_Impl extends com.top_logic.layout.react.state.impl.Con
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.PopoverState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return POPOVER_STATE__TYPE;
 	}

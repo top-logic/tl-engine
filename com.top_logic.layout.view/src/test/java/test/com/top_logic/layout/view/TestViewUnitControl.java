@@ -34,11 +34,13 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
@@ -58,7 +60,9 @@ import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.element.ReactAdaptiveDetailControl;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.Resources;
 
 /**
@@ -105,6 +109,18 @@ public class TestViewUnitControl extends BasicTestCase {
 	/** Names of the {@link UnitProbe}s failing when built. */
 	static final Set<String> FAILING = new HashSet<>();
 
+	/**
+	 * Names of the {@link UnitProbe}s failing when built because they read a value the user must
+	 * not read.
+	 */
+	static final Set<String> DENIED = new HashSet<>();
+
+	/**
+	 * Names of the {@link UnitProbe}s failing when built with a problem that has several messages
+	 * for the user.
+	 */
+	static final Set<String> REFUSED = new HashSet<>();
+
 	/** Names of the {@link UnitProbe}s built successfully, in build order. */
 	static final List<String> BUILT = new ArrayList<>();
 
@@ -122,6 +138,8 @@ public class TestViewUnitControl extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		FAILING.clear();
+		DENIED.clear();
+		REFUSED.clear();
 		BUILT.clear();
 
 		_webapp = Files.createTempDirectory("tl-view-unit").toFile();
@@ -205,6 +223,44 @@ public class TestViewUnitControl extends BasicTestCase {
 		assertFalse("A user who is no administrator does not see the view: " + alert.getMessage(),
 			alert.getMessage().contains(BROKEN_VIEW));
 		assertEquals("The placeholder offers to try again.", 1, alert.actions().size());
+	}
+
+	/**
+	 * Tests that a view failing because a script reads a value the user must not read is replaced
+	 * by a placeholder showing the message of that problem, also to a user who is no
+	 * administrator, instead of an internal error.
+	 */
+	public void testReadDeniedShowsItsMessage() {
+		DENIED.add(BROKEN);
+
+		_root = buildAsUser(OUTER_VIEW);
+		render();
+
+		assertEquals("The enclosing view is built.", List.of(SIBLING), BUILT);
+		ReactAlertControl alert = find(_root, ReactAlertControl.class);
+		assertNotNull("The failing view is replaced by a placeholder.", alert);
+		assertEquals(Resources.getInstance().getString(I18NConstants.ERROR_VIEW_NOT_DISPLAYED), alert.getTitle());
+		assertEquals("The placeholder shows the message of the problem.",
+			Resources.getInstance().getString(ReadDenied.INSTANCE.getErrorKey()), alert.getMessage());
+		assertEquals("The placeholder offers to try again.", 1, alert.actions().size());
+
+		DENIED.clear();
+		retry(alert);
+		assertEquals("Trying again builds the view.", List.of(SIBLING, BROKEN), BUILT);
+	}
+
+	/**
+	 * Tests that the placeholder of a view failing with a problem the user is told about shows all
+	 * messages of that problem.
+	 */
+	public void testAllReasonsOfAProblemAreShown() {
+		REFUSED.add(BROKEN);
+
+		_root = buildAsUser(OUTER_VIEW);
+
+		ReactAlertControl alert = find(_root, ReactAlertControl.class);
+		assertNotNull("The failing view is replaced by a placeholder.", alert);
+		assertEquals("The object is incomplete. It has no owner.", alert.getMessage());
 	}
 
 	/**
@@ -332,7 +388,89 @@ public class TestViewUnitControl extends BasicTestCase {
 
 			selection.set(null);
 			writtenState();
-			assertEquals("The selector is shown again.", List.of(SIBLING, BROKEN, SIBLING), BUILT);
+			assertEquals("The selector kept behind the detail is shown again, not built anew.",
+				List.of(SIBLING, BROKEN), BUILT);
+		} finally {
+			display.setDisplayClass(displayBefore);
+		}
+	}
+
+	/**
+	 * Tests that the compact presentation of a master-detail element keeps its selector while the
+	 * detail is displayed, displays the very same selector again when the selection is dropped, and
+	 * disposes of it with the element.
+	 */
+	public void testCompactKeepsSelector() {
+		FAILING.clear();
+		inDisplayClass(DisplayClass.COMPACT, () -> {
+			_root = build(ADAPTIVE_VIEW);
+			render();
+			ReactAdaptiveDetailControl adaptive = find(_root, ReactAdaptiveDetailControl.class);
+			List<ReactControl> shown = adaptive.visibleChildren();
+			assertEquals(1, shown.size());
+			ReactControl selector = shown.get(0);
+
+			ViewChannel selection = _viewContext.resolveChannel(new ChannelRef(SELECTED));
+			selection.set("item");
+			writtenState();
+			assertTrue("The selector stays a child of the element.", adaptive.displayedChildren().contains(selector));
+			assertFalse("The selector is covered by the detail.", adaptive.visibleChildren().contains(selector));
+			assertFalse(selector.isDisposed());
+			assertTrue("The kept selector stays displayed.", selector.isAttached());
+
+			selection.set("other");
+			writtenState();
+			assertTrue(adaptive.displayedChildren().contains(selector));
+
+			selection.set(null);
+			writtenState();
+			assertEquals("The same selector is shown again.", List.of(selector), adaptive.visibleChildren());
+			assertEquals(List.of(selector), adaptive.displayedChildren());
+			assertFalse(selector.isDisposed());
+			assertEquals("The selector is built once.", 1, BUILT.stream().filter(SIBLING::equals).count());
+
+			_root.cleanupTree();
+			_root = null;
+			assertTrue("The selector is disposed of with the element.", selector.isDisposed());
+		});
+	}
+
+	/**
+	 * Tests that a change of the display class builds the presentation of the new class and disposes
+	 * of the controls of the former one, the selector kept by the compact presentation included.
+	 */
+	public void testDisplayClassChangeReplacesSelector() {
+		inDisplayClass(DisplayClass.COMPACT, () -> {
+			_root = build(ADAPTIVE_VIEW);
+			render();
+			ReactAdaptiveDetailControl adaptive = find(_root, ReactAdaptiveDetailControl.class);
+			ReactControl selector = adaptive.visibleChildren().get(0);
+			ViewChannel selection = _viewContext.resolveChannel(new ChannelRef(SELECTED));
+			selection.set("item");
+			writtenState();
+
+			DisplayClassModel.forCurrentSubSession().setDisplayClass(DisplayClass.REGULAR);
+			writtenState();
+			assertTrue("The kept selector goes with the compact presentation.", selector.isDisposed());
+			ReactControl split = adaptive.visibleChildren().get(0);
+			assertFalse(adaptive.displayedChildren().contains(selector));
+
+			DisplayClassModel.forCurrentSubSession().setDisplayClass(DisplayClass.COMPACT);
+			writtenState();
+			assertTrue(split.isDisposed());
+			List<ReactControl> compactAgain = adaptive.displayedChildren();
+			assertEquals("The detail, and the selector behind it.", 2, compactAgain.size());
+			assertFalse("A new compact presentation builds a selector of its own.", compactAgain.contains(selector));
+			assertTrue(compactAgain.stream().noneMatch(ReactControl::isDisposed));
+		});
+	}
+
+	private static void inDisplayClass(DisplayClass displayClass, Runnable test) {
+		DisplayClassModel display = DisplayClassModel.forCurrentSubSession();
+		DisplayClass displayBefore = display.getDisplayClass();
+		display.setDisplayClass(displayClass);
+		try {
+			test.run();
 		} finally {
 			display.setDisplayClass(displayBefore);
 		}
@@ -441,6 +579,13 @@ public class TestViewUnitControl extends BasicTestCase {
 		public IReactControl createControl(ViewContext context) {
 			if (FAILING.contains(_name)) {
 				throw new IllegalStateException(FAILURE_MESSAGE);
+			}
+			if (DENIED.contains(_name)) {
+				throw ReadDenied.INSTANCE;
+			}
+			if (REFUSED.contains(_name)) {
+				throw CommandErrors.error(ResKey.text("The object is incomplete."),
+					List.of(ResKey.text("It has no owner.")));
 			}
 			BUILT.add(_name);
 			return new ReactStackControl(context, List.of());

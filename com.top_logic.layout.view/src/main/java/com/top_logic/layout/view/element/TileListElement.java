@@ -5,6 +5,11 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
+import com.top_logic.layout.view.channel.InputFunction;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
@@ -32,9 +37,9 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactDashboardControl.TileContent;
 import com.top_logic.layout.react.control.layout.TileWidth;
@@ -42,7 +47,6 @@ import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -52,7 +56,7 @@ import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.list.ElementAsConfig;
-import com.top_logic.layout.view.list.InputValues;
+import com.top_logic.layout.view.list.AliveValues;
 import com.top_logic.layout.view.list.TemplateInstances;
 import com.top_logic.layout.view.model.CommandItemActivation;
 import com.top_logic.layout.view.model.ObservedTypes;
@@ -60,9 +64,7 @@ import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ModelScope;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -166,8 +168,7 @@ public class TileListElement implements TileDeclaration {
 		 */
 		@Name(ITEMS)
 		@Mandatory
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getItems();
+		PolymorphicConfiguration<? extends InputFunction> getItems();
 
 		/**
 		 * Types whose object changes (create / update / delete) compute the
@@ -210,8 +211,7 @@ public class TileListElement implements TileDeclaration {
 		@Name(WIDTH)
 		@Mandatory
 		@Supplies(value = ElementAsConfig.DEFAULT_ELEMENT_AS, renamedBy = ElementAsConfig.ELEMENT_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getWidth();
+		PolymorphicConfiguration<? extends ItemFunction> getWidth();
 
 		/**
 		 * TL-Script expression computing the number of grid rows the tile of an object spans.
@@ -223,8 +223,7 @@ public class TileListElement implements TileDeclaration {
 		 */
 		@Name(ROW_SPAN)
 		@Supplies(value = ElementAsConfig.DEFAULT_ELEMENT_AS, renamedBy = ElementAsConfig.ELEMENT_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getRowSpan();
+		PolymorphicConfiguration<? extends ItemFunction> getRowSpan();
 
 		/**
 		 * TL-Script expression computing the name of the tile of an object.
@@ -237,8 +236,7 @@ public class TileListElement implements TileDeclaration {
 		 */
 		@Name(LABEL)
 		@Supplies(value = ElementAsConfig.DEFAULT_ELEMENT_AS, renamedBy = ElementAsConfig.ELEMENT_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getLabel();
+		PolymorphicConfiguration<? extends ItemFunction> getLabel();
 
 		/**
 		 * The command an activation of a tile runs, with the object of the tile as its main
@@ -273,13 +271,13 @@ public class TileListElement implements TileDeclaration {
 
 	private final UIElement _content;
 
-	private final QueryExecutor _itemsExecutor;
+	private final InputFunction _itemsExecutor;
 
-	private final QueryExecutor _widthExecutor;
+	private final ItemFunction _widthExecutor;
 
-	private final QueryExecutor _rowSpanExecutor;
+	private final ItemFunction _rowSpanExecutor;
 
-	private final QueryExecutor _labelExecutor;
+	private final ItemFunction _labelExecutor;
 
 	/** The instantiated {@link Config#getAction() action}, {@code null} without one. */
 	private final ViewCommand _action;
@@ -294,10 +292,10 @@ public class TileListElement implements TileDeclaration {
 	public TileListElement(InstantiationContext context, Config config) {
 		_config = config;
 		_content = context.getInstance(config.getContent());
-		_itemsExecutor = InputScript.compile(config, Config.ITEMS);
-		_widthExecutor = InputScript.compile(config, Config.WIDTH);
-		_rowSpanExecutor = InputScript.compile(config, Config.ROW_SPAN);
-		_labelExecutor = InputScript.compile(config, Config.LABEL);
+		_itemsExecutor = context.getInstance(config.getItems());
+		_widthExecutor = context.getInstance(config.getWidth());
+		_rowSpanExecutor = context.getInstance(config.getRowSpan());
+		_labelExecutor = context.getInstance(config.getLabel());
 		PolymorphicConfiguration<? extends ViewCommand> action = config.getAction();
 		_actionConfig = action instanceof ViewCommand.Config actionConfig ? actionConfig : null;
 		_action = ViewCommands.instantiate(context, action, elementName(config));
@@ -348,6 +346,9 @@ public class TileListElement implements TileDeclaration {
 
 		private final List<ViewChannel> _inputs;
 
+		/** The names of the {@link #_inputs}, as the configured functions see them. */
+		private final List<String> _inputNames;
+
 		private final TemplateInstances _instances;
 
 		private final RowSourceObserver<Object> _observer;
@@ -365,6 +366,7 @@ public class TileListElement implements TileDeclaration {
 		ComputedTiles(ViewContext context, Host host) {
 			_context = context;
 			_inputs = ChannelInputs.resolve(context, _config.getInputs());
+			_inputNames = InputRef.names(_config.getInputs());
 			_instances = new TemplateInstances(List.of(_content), _config.getElementChannel(), _config.getId());
 			if (_action != null && _actionConfig != null) {
 				_actionModel = ViewCommandModel.forCommand(context, _action, _actionConfig, elementName(_config));
@@ -392,7 +394,9 @@ public class TileListElement implements TileDeclaration {
 		 * The distinct objects the items script yields for the given input values.
 		 */
 		private List<Object> computeItems(Object[] inputValues) {
-			Object result = _itemsExecutor.execute(InputValues.alive(inputValues));
+			// A denied read shows no tiles, see InputScript.valueOrNone(...).
+			Object result = InputScript.valueOrNone(_itemsExecutor,
+				InputValues.of(_inputNames, AliveValues.alive(inputValues)));
 			if (result instanceof Collection<?> collection) {
 				return new ArrayList<>(new LinkedHashSet<>(collection));
 			}
@@ -402,18 +406,28 @@ public class TileListElement implements TileDeclaration {
 		@Override
 		public List<Entry> tiles() {
 			List<Entry> result = new ArrayList<>(_items.size());
+			InputValues inputs = InputValues.of(_inputNames, AliveValues.alive(ChannelInputs.arguments(_inputs)));
 			for (Object item : _items) {
-				Object[] arguments = InputValues.alive(ChannelInputs.arguments(_inputs, item));
-				String label = label(item, arguments);
+				Object alive = AliveValues.aliveOrNull(item);
+				String label = label(item, inputs, alive);
 				ReactControl control = _instances.get(item);
-				result.add(new Entry(tileId(item), width(arguments), rowSpan(arguments), label,
+				result.add(new Entry(tileId(item), width(inputs, alive), rowSpan(inputs, alive), label,
 					ResKey.text(label), false, null, () -> new TileContent(control, null), _activation, item));
 			}
 			return result;
 		}
 
-		private TileWidth width(Object[] arguments) {
-			Object value = _widthExecutor.execute(arguments);
+		/**
+		 * The width of the tile; the narrowest one where the width script reads a value the user
+		 * must not read ({@link ReadDenied}).
+		 */
+		private TileWidth width(InputValues inputs, Object item) {
+			Object value;
+			try {
+				value = _widthExecutor.apply(inputs, item);
+			} catch (ReadDenied ex) {
+				return TileWidth.QUARTER;
+			}
 			String name = value instanceof TLClassifier classifier ? classifier.getName()
 				: value instanceof TileWidth width ? width.getExternalName()
 				: value == null ? null : value.toString();
@@ -426,20 +440,30 @@ public class TileListElement implements TileDeclaration {
 			}
 		}
 
-		private int rowSpan(Object[] arguments) {
+		/**
+		 * The number of rows the tile spans; one where the row span script reads a value the user
+		 * must not read ({@link ReadDenied}).
+		 */
+		private int rowSpan(InputValues inputs, Object item) {
 			if (_rowSpanExecutor == null) {
 				return 1;
 			}
-			Object value = _rowSpanExecutor.execute(arguments);
+			Object value = ReadDenied.orElse(() -> _rowSpanExecutor.apply(inputs, item), 1);
 			return value instanceof Number number ? Math.max(1, number.intValue()) : 1;
 		}
 
-		private String label(Object item, Object[] arguments) {
-			Object value = _labelExecutor == null ? item : _labelExecutor.execute(arguments);
+		/**
+		 * The name of the tile; the {@link MaskedValues#placeholder()} where the label script reads
+		 * a value the user must not read ({@link ReadDenied}).
+		 */
+		private String label(Object item, InputValues inputs, Object alive) {
+			Object value = ReadDenied.orElseGet(
+				() -> _labelExecutor == null ? item : _labelExecutor.apply(inputs, alive),
+				MaskedValues::placeholder);
 			if (value instanceof String text) {
 				return text;
 			}
-			return MetaLabelProvider.INSTANCE.getLabel(value);
+			return ValueLabel.labelOrNone(value);
 		}
 
 		@Override

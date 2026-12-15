@@ -9,6 +9,19 @@
 				</bundles>
 			</instance>
 		</config>
+
+		<!--
+			Temporary workaround for the classic-UI bridge (E3, see CLAUDE.md): the import map
+			entries of the React view layer stand in the import map of every classic page, so that
+			tl-react-host.js does not have to add an import map of its own, which Firefox ignores.
+		-->
+		<config service-class="com.top_logic.gui.JSFileCompiler">
+			<instance>
+				<import-map-contributions>
+					<contribution class="com.top_logic.ai.chat.classic.ReactImportMapContribution"/>
+				</import-map-contributions>
+			</instance>
+		</config>
 	</services>
 
 	<configs>

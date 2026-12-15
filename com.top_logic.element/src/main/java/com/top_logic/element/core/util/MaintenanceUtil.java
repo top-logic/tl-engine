@@ -383,9 +383,9 @@ public class MaintenanceUtil {
             }
         }
 		for (Wrapper object : MetaElementUtil.getAllInstancesOf(aMetaElement, Wrapper.class)) {
-            Object value = object.getValue(aAttributeName);
+            Object value = object.tValueByName(aAttributeName);
             if (value != null && ( !(value instanceof Collection) || !((Collection)value).isEmpty() )) {
-                object.setValue(aAttributeName, null);
+                object.tUpdateByName(aAttributeName, null);
                 result = true;
             }
         }

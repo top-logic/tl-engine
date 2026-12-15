@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.search.react;
 
+import com.top_logic.layout.view.command.ActionFunction;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
@@ -22,13 +23,10 @@ import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.command.WithResultActions;
 import com.top_logic.layout.view.command.ActionArguments;
-import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ActionFunction;
 import com.top_logic.layout.view.command.ActionScript;
-import com.top_logic.layout.view.command.ActionScriptVariables;
 import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.ViewAction;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.search.providers.WithTransaction;
 import com.top_logic.tool.boundsec.CommandHandler.ConfirmConfig.VisibleIf;
 
@@ -49,9 +47,7 @@ import com.top_logic.tool.boundsec.CommandHandler.ConfirmConfig.VisibleIf;
  * configured commit message, by default with a message naming the command and its main argument.
  * </p>
  *
- * @implNote The script is compiled on first use through
- *           {@link ActionScript#compile(Expr, ActionScope, java.util.List, String...)} and kept for
- *           further invocations.
+ * @implNote The script is an {@link ActionFunction} called through an {@link ActionScript}.
  */
 @InApp
 public class EvaluateScriptAction extends AbstractScriptAction {
@@ -79,8 +75,7 @@ public class EvaluateScriptAction extends AbstractScriptAction {
 		 */
 		@Name(SCRIPT)
 		@Mandatory
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getScript();
+		PolymorphicConfiguration<? extends ActionFunction> getScript();
 
 		/**
 		 * The message to annotate to the changes the script performs.
@@ -99,11 +94,7 @@ public class EvaluateScriptAction extends AbstractScriptAction {
 		ResKey1 getCommitMessage();
 	}
 
-	private final Expr _script;
-
-	private final ActionScope _scope;
-
-	private ActionScript _compiled;
+	private final ActionScript _script;
 
 	/**
 	 * Creates a new {@link EvaluateScriptAction} from configuration.
@@ -111,21 +102,12 @@ public class EvaluateScriptAction extends AbstractScriptAction {
 	@CalledByReflection
 	public EvaluateScriptAction(InstantiationContext context, Config config) {
 		super(context, config, null);
-		_script = config.getScript();
-		_scope = ActionScope.of(context);
+		_script = ActionScript.of(context.getInstance(config.getScript()), List.of());
 	}
 
 	@Override
 	public void execute(ReactContext context, ActionArguments arguments, Continuation continuation) {
-		ActionScript script = compiled();
-		continuation.resume(evaluate(() -> script.execute(context, arguments), arguments.value()));
-	}
-
-	private ActionScript compiled() {
-		if (_compiled == null) {
-			_compiled = ActionScript.compile(_script, _scope, List.of());
-		}
-		return _compiled;
+		continuation.resume(evaluate(() -> _script.execute(context, arguments), arguments.value()));
 	}
 
 }

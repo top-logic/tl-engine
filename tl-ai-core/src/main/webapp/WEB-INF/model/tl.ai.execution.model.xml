@@ -29,6 +29,7 @@
 				<classifier name="APPROVAL"/>
 				<classifier name="QUESTION"/>
 				<classifier name="CHOICE"/>
+				<classifier name="SIGN_IN"/>
 			</enum>
 
 			<!--
@@ -42,17 +43,14 @@
 				<classifier name="FEEDBACK"/>
 			</enum>
 
-			<!-- How much a research run set out to read (Issue #827). -->
-			<enum name="ResearchEffort">
-				<classifier name="QUICK"/>
-				<classifier name="STANDARD"/>
-				<classifier name="DEEP"/>
-			</enum>
-
-			<!-- Whether a research run answered its question or stopped before (Issue #827). -->
-			<enum name="ResearchStatus">
-				<classifier name="COMPLETE"/>
-				<classifier name="PARTIAL"/>
+			<!--
+				What a GeneratedDocument is written in: a Markdown or HTML text, shown rendered and
+				exported on demand, or a TL-Script whose file is made when the script is written.
+			-->
+			<enum name="DocumentKind">
+				<classifier name="markdown"/>
+				<classifier name="html"/>
+				<classifier name="script"/>
 			</enum>
 
 			<enum name="InteractionState">
@@ -60,6 +58,18 @@
 				<classifier name="RESOLVED"/>
 				<classifier name="TIMED_OUT"/>
 				<classifier name="CANCELLED"/>
+			</enum>
+
+			<!-- How the tool calls of a conversation are approved. -->
+			<enum name="ApprovalMode">
+				<classifier name="MANUAL"/>
+				<classifier name="AUTO_APPROVE"/>
+			</enum>
+
+			<!-- What the user thought of an answer. -->
+			<enum name="TurnRating">
+				<classifier name="UP"/>
+				<classifier name="DOWN"/>
 			</enum>
 
 			<!--
@@ -123,9 +133,8 @@
 						reference (the default deletion policy) - the conversation about a project
 						outlives the project, and drops out of that project's list.
 
-						Navigating back from the deleted object itself is another matter, and is
-						the engine's rather than this attribute's: referers() refuses a lookup from
-						a deleted object. See TestSessionSubject.
+						The list of a page that still holds the deleted object is empty: referers()
+						finds nothing for a deleted object.
 					-->
 					<reference name="subject"
 						type="tl.model:TLObject"
@@ -136,15 +145,46 @@
 					<property name="status"
 						type="tl.core:String"
 					/>
-					<property name="metadata"
-						type="tl.core:Text"
-					/>
 					<property name="createdAt"
 						mandatory="true"
 						type="tl.core:DateTime"
 					/>
 					<property name="lastUpdated"
 						type="tl.core:DateTime"
+					/>
+					<!-- Whether the tool calls of the conversation ask for approval; empty asks. -->
+					<reference name="approvalMode"
+						type="tl.ai.execution:ApprovalMode"
+					/>
+					<!-- The effort the user chose last in the conversation; empty for the agent's default. -->
+					<property name="lastEffort"
+						type="tl.core:String"
+					/>
+					<!-- The tools the user approved for the rest of the conversation. -->
+					<property name="approvedTools"
+						multiple="true"
+						ordered="true"
+						type="tl.core:String"
+					/>
+					<!-- The skills loaded into the conversation, in load order. -->
+					<property name="loadedSkills"
+						multiple="true"
+						ordered="true"
+						type="tl.core:String"
+					/>
+					<!--
+						When the owner last saw what a background subagent of the conversation
+						finished. A subagent run that ended later is news in the chat list.
+					-->
+					<property name="newsSeen"
+						type="tl.core:DateTime"
+					/>
+					<!--
+						The highest ID a task of the conversation's plan was given, deleted tasks
+						included; the next task gets a higher one.
+					-->
+					<property name="lastTaskId"
+						type="tl.core:Integer"
 					/>
 					<!--
 						The screenshots the browserScreenshot tool took in the runs of this
@@ -156,6 +196,18 @@
 						multiple="true"
 						navigate="true"
 						type="tl.ai.screenshots:Screenshot"
+					/>
+					<!--
+						The documents an agent created for the user in the runs of this conversation.
+						A part of the session: deleting the session deletes them.
+					-->
+					<reference name="documents"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						navigate="true"
+						ordered="true"
+						type="tl.ai.execution:GeneratedDocument"
 					/>
 				</attributes>
 			</class>
@@ -230,8 +282,9 @@
 						type="tl.core:Text"
 					/>
 					<!--
-						What this run told the model about the situation it happened in: the filled
-						<environment> block, written as the run starts.
+						What this run told the model about the situation it happened in: the
+						instructions by subject type and the filled <environment> block, written as
+						the run starts.
 
 						It is a field of its own rather than a slice of the transcript because it is
 						not part of the conversation: it sits in the system prompt, which nothing else
@@ -308,11 +361,8 @@
 							</storage-algorithm>
 						</annotations>
 					</property>
-					<property name="transcript"
-						type="tl.core:Text"
-					/>
 					<!--
-						The transcript rendered as HTML, for the "Transkript" group of the agent
+						The run's turns rendered as HTML, for the "Transkript" group of the agent
 						activity monitor.
 
 						Derived attribute rather than a form element: a macro attribute needs nothing
@@ -320,10 +370,11 @@
 						element would pull tl-layout-formeditor into every application that uses
 						tl-ai-core. As a side effect the rendering is reusable outside that one view.
 
-						Two facts the panel states rather than hides: the transcript is written when a
-						run finishes (AgentExecutionStore.finishExecution), so a running or a crashed
-						run has none; and the column allows 10 MB, so a blob beyond maxChars is
-						reported by its size instead of being parsed in the rendering thread.
+						The turns are the run's Turn objects. A running run shows the turns of its
+						last checkpoint (AgentExecutionStore.checkpointTurns), which it writes when it
+						starts and whenever it waits for a person. The content of a turn allows 10 MB,
+						so a turn whose content exceeds maxChars is reported by its size instead of
+						being parsed in the rendering thread.
 					-->
 					<property name="transcriptHtml"
 						type="tl.model.search:Macro"
@@ -333,7 +384,8 @@
 								<macro>
 									<expr><![CDATA[
 										e -> {
-											raw = $e.get(`tl.ai.execution:AgentExecution#transcript`);
+											rows = $e.referers(`tl.ai.execution:Turn#execution`)
+												.sort(comparator(r -> $r.get(`tl.ai.execution:Turn#turnNumber`)));
 											maxChars = 500000;
 											time = dateFormat("HH:mm:ss");
 											stamp = ms -> ifElse(isEmpty($ms), "", $time.format($ms.toDate()));
@@ -492,19 +544,23 @@
 												}}};
 											};
 
-											turn = t -> {
-												usage = $t['usage'];
+											turn = r -> {
+												raw = $r.get(`tl.ai.execution:Turn#content`);
+												t = isEmpty($raw) || length($raw) > $maxChars ? null : parseJson($raw);
+												started = $r.get(`tl.ai.execution:Turn#startedAt`);
+												input = $r.get(`tl.ai.execution:Turn#inputTokens`);
+												output = $r.get(`tl.ai.execution:Turn#outputTokens`);
 												// What the host stated about this turn. Shown with the turn and not with the
 												// user's parts, because it is not the user's text: it travels beside it.
-												context = $t['turnContext'];
+												context = isEmpty($t) ? null : $t['turnContext'];
 												{{{
 													<details class="aiTrTurn" open="open">
 														<summary>
-															<span class="aiTrTurnNo">{#('Turn {0}'@en, 'Turn {0}'@de).fill($t['turnNumber'])}</span>
-															<span class="aiTrTime">{$stamp($t['timestamp'])}</span>
-															<span class="aiTrTime">{$t['model']}</span>
-															{ isEmpty($usage) ? "" : {{{
-																<span class="aiTrTime">{$usage['inputTokens'] + $usage['outputTokens']} Token</span>
+															<span class="aiTrTurnNo">{#('Turn {0}'@en, 'Turn {0}'@de).fill($r.get(`tl.ai.execution:Turn#turnNumber`))}</span>
+															<span class="aiTrTime">{ifElse(isEmpty($started), "", $time.format($started))}</span>
+															<span class="aiTrTime">{$r.get(`tl.ai.execution:Turn#model`)}</span>
+															{ isEmpty($input) && isEmpty($output) ? "" : {{{
+																<span class="aiTrTime">{ifElse(isEmpty($input), 0, $input) + ifElse(isEmpty($output), 0, $output)} Token</span>
 															}}} }
 														</summary>
 														{ isEmpty($context) ? "" : {{{
@@ -515,25 +571,25 @@
 																<pre class="aiTrCode">{$context}</pre>
 															</div>
 														}}} }
-														{foreach($t['userParts'], p -> {{{ <div class="aiTrUser">{$part($p)}</div> }}})}
-														{foreach($t['assistantParts'], p -> $part($p))}
+														{ isEmpty($raw) || !isEmpty($t) ? "" : {{{
+															<div class="aiTrNote aiTrWarn">{#('The content of this turn is {0} characters long and is not rendered here.'@en, 'Der Inhalt dieses Turns ist {0} Zeichen lang und wird hier nicht dargestellt.'@de).fill(length($raw))}</div>
+														}}} }
+														{ isEmpty($t) ? "" : {{{
+															{foreach($t['userParts'], p -> {{{ <div class="aiTrUser">{$part($p)}</div> }}})}
+															{foreach($t['assistantParts'], p -> $part($p))}
+														}}} }
 													</details>
 												}}};
 											};
 
-											isEmpty($raw) ? {{{
-												<div class="aiTrNote">{#('No transcript. It is written when the run finishes, so a running or a crashed run has none.'@en, 'Kein Transkript. Es wird beim Abschluss des Laufs geschrieben - ein laufender oder abgestürzter Lauf hat keines.'@de)}</div>
-											}}} : (length($raw) > $maxChars ? {{{
-												<div class="aiTrNote aiTrWarn">{#('The transcript is {0} characters long and is not rendered here. The raw value is in the group below.'@en, 'Das Transkript ist {0} Zeichen lang und wird hier nicht dargestellt. Der Rohwert steht in der Gruppe darunter.'@de).fill(length($raw))}</div>
-											}}} : {
-												turns = parseJson($raw)['turns'];
-												{{{
-													<div class="aiTr">
-														<div class="aiTrNote">{#('Recorded turns: {0}'@en, 'Aufgezeichnete Turns: {0}'@de).fill($turns.size())}</div>
-														{foreach($turns, t -> $turn($t))}
-													</div>
-												}}};
-											});
+											isEmpty($rows) ? {{{
+												<div class="aiTrNote">{#('No turns recorded. A run records its turns when it starts, whenever it waits for a person, and when it finishes.'@en, 'Keine Turns aufgezeichnet. Ein Lauf zeichnet seine Turns auf, wenn er beginnt, wenn er auf eine Person wartet und wenn er endet.'@de)}</div>
+											}}} : {{{
+												<div class="aiTr">
+													<div class="aiTrNote">{#('Recorded turns: {0}'@en, 'Aufgezeichnete Turns: {0}'@de).fill($rows.size())}</div>
+													{foreach($rows, r -> $turn($r))}
+												</div>
+											}}};
 										}
 									]]></expr>
 								</macro>
@@ -638,9 +694,109 @@
 			</class>
 
 			<!--
-				The agent todo plan. Session-scoped: cumulative across every execution in the
-				conversation. (TaskStore lives in the session state today and persists in the
-				session metadata.) lastTouchedByExecution is attribution only.
+				One exchange of a conversation: what the user asked in a run and what the agent
+				answered.
+
+				Part of its run: Turn#execution points from the turn to the run, and deleting the run
+				deletes its turns. The attributes an evaluation filters by - the model, the token
+				counts, the question, the answer and the user's rating - are typed attributes; the
+				parts the turn consists of (texts, tool calls, sources, the composition of the
+				context) are the JSON in content, which only the conversation's own readers parse.
+			-->
+			<class name="Turn">
+				<annotations>
+					<table name="AgentTurn"/>
+					<id-column value="displayName"/>
+					<main-properties properties="turnNumber,startedAt,model,rating"/>
+				</annotations>
+				<attributes>
+					<!-- Readable identity: the number of the turn and the beginning of the question. -->
+					<property name="displayName"
+						type="tl.core:String"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[
+										t -> {
+											number = $t.get(`tl.ai.execution:Turn#turnNumber`);
+											question = regex("\\s+").regexReplace($t.get(`tl.ai.execution:Turn#question`), " ");
+											excerpt = ifElse(length($question) > 60, $question.subString(0, 60) + "...", $question);
+											ifElse(isEmpty($number), "", $number + ". ") + ifElse(isEmpty($excerpt), "", $excerpt);
+										}
+									]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<reference name="execution"
+						deletion-policy="delete-referer"
+						mandatory="true"
+						type="tl.ai.execution:AgentExecution"
+					/>
+					<!-- The ID the conversation knows the turn by. -->
+					<property name="turnId"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- The number of the turn in its conversation, counted from 1. -->
+					<property name="turnNumber"
+						type="tl.core:Integer"
+					/>
+					<property name="startedAt"
+						type="tl.core:DateTime"
+					/>
+					<property name="model"
+						type="tl.core:String"
+					/>
+					<property name="provider"
+						type="tl.core:String"
+					/>
+					<property name="inputTokens"
+						type="tl.core:Long"
+					/>
+					<property name="outputTokens"
+						type="tl.core:Long"
+					/>
+					<property name="thinkingTokens"
+						type="tl.core:Long"
+					/>
+					<property name="cacheReadTokens"
+						type="tl.core:Long"
+					/>
+					<property name="cacheWriteTokens"
+						type="tl.core:Long"
+					/>
+					<!-- The text the user wrote in this turn. -->
+					<property name="question"
+						type="tl.core:Text"
+					/>
+					<!-- The text the agent answered in this turn. -->
+					<property name="answer"
+						type="tl.core:Text"
+					/>
+					<!-- What the user thought of the answer; empty when the user did not rate it. -->
+					<reference name="rating"
+						type="tl.ai.execution:TurnRating"
+					/>
+					<!-- What the user wrote with the rating. -->
+					<property name="ratingNote"
+						type="tl.core:Text"
+					/>
+					<property name="ratedAt"
+						type="tl.core:DateTime"
+					/>
+					<!-- The parts of the turn as JSON (PersistedTurn without the attributes above). -->
+					<property name="content"
+						type="tl.core:Text"
+					/>
+				</attributes>
+			</class>
+
+			<!--
+				A task of the agent's plan. Session-scoped: cumulative across every execution in the
+				conversation. The plan a chat shows is restored from these objects.
+				lastTouchedByExecution is attribution only.
 			-->
 			<class name="AgentTask">
 				<annotations>
@@ -694,6 +850,67 @@
 					<property name="ordinal"
 						type="tl.core:Integer"
 					/>
+					<!-- The task as the agent words it while working on it, e.g. "Running the tests". -->
+					<property name="activeForm"
+						type="tl.core:String"
+					/>
+					<!-- The agent that works on the task; empty for the agent of the conversation. -->
+					<property name="owner"
+						type="tl.core:String"
+					/>
+					<!--
+						The tasks of the same plan that must be completed before this one can start.
+						Deleting such a task removes it from here.
+					-->
+					<reference name="blockedBy"
+						multiple="true"
+						ordered="true"
+						type="tl.ai.execution:AgentTask"
+					/>
+				</attributes>
+			</class>
+
+			<!--
+				A document an agent wrote for the user: a text source of a document kind (Markdown, HTML),
+				shown rendered and exported to files on demand, or a TL-Script (kind script) whose file is
+				made when the script is written and stored with it (GeneratedDocuments). A part of the
+				conversation it was created in (AgentSession#documents), and read and written by the owner
+				of that conversation alone (tl-ai-core.chatSecurity.config.xml). Generic storage: no table
+				of its own.
+			-->
+			<class name="GeneratedDocument">
+				<annotations>
+					<id-column value="title"/>
+					<main-properties properties="title,kind,createdAt"/>
+				</annotations>
+				<attributes>
+					<!-- The title, without an extension: each export adds its own. -->
+					<property name="title"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<reference name="kind"
+						mandatory="true"
+						type="tl.ai.execution:DocumentKind"
+					/>
+					<!-- The text the document is written in, in the language of its kind; for kind script the TL-Script. -->
+					<property name="source"
+						type="tl.core:Text"
+					/>
+					<!-- The file the script of a document of kind script made when it was written. -->
+					<property name="file"
+						type="tl.core:Binary"
+					/>
+					<property name="createdAt"
+						type="tl.core:DateTime"
+					/>
+					<reference name="owner"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+						</annotations>
+					</reference>
 				</attributes>
 			</class>
 
@@ -783,7 +1000,7 @@
 				</annotations>
 				<attributes>
 					<!--
-						The unguessable handle the /archived-page/{handle} route addresses this copy
+						The unguessable handle the reference /archived-page/{handle} names this copy
 						by.
 					-->
 					<property name="handle"
@@ -811,277 +1028,6 @@
 					/>
 					<reference name="owner"
 						type="tl.accounts:Person"
-					/>
-				</attributes>
-			</class>
-
-			<!--
-				One research run, kept when its lead has written the report (Issue #764, #827): the
-				question, the report, the sources the run tree read and the findings it recorded.
-
-				The report is the one source of truth: the document the side pane shows and the user
-				downloads is rendered from it and from the sources whenever it is read (document),
-				never stored. What the run spent is read from the execution tree (tokens), never
-				copied.
-
-				Private to its owner: the role rules in tl-ai-core.binarySecurity.config.xml give the
-				owner, and only the owner, the right to read the run, its parts and the archived pages
-				its sources reference; administrators read everything anyway. Written by ResearchRuns
-				on its own thread, never by a user.
-
-				Deleting the run deletes its sources and findings, never an archived page or an object
-				of the application. Deleting the chat the run came from only clears execution (the
-				default deletion policy): the run outlives the conversation, like a user memory.
-			-->
-			<class name="ResearchRun">
-				<annotations>
-					<id-column value="question"/>
-					<main-properties properties="question,status,finished"/>
-				</annotations>
-				<attributes>
-					<property name="question"
-						mandatory="true"
-						type="tl.core:Text"
-					/>
-					<reference name="effort"
-						type="tl.ai.execution:ResearchEffort"
-					/>
-					<reference name="status"
-						type="tl.ai.execution:ResearchStatus"
-					/>
-					<!-- When the run tree read its first source. -->
-					<property name="started"
-						type="tl.core:DateTime"
-					/>
-					<property name="finished"
-						type="tl.core:DateTime"
-					/>
-					<!--
-						The report as an HTML document: the text with its footnotes and the sources it
-						cites, linked. Rendered from report and sources on every read, so that the
-						side pane and the download always show what the run holds now, with links
-						relative to the context path of this application.
-					-->
-					<property name="document"
-						type="tl.core:Binary"
-					>
-						<annotations>
-							<storage-algorithm>
-								<derived-storage>
-									<expression-evaluation>
-										<method-call method="com.top_logic.ai.core.execution.model.impl.ResearchRunImpl#computeDocument()"/>
-									</expression-evaluation>
-								</derived-storage>
-							</storage-algorithm>
-						</annotations>
-					</property>
-					<property name="plan"
-						type="tl.core:Text"
-					/>
-					<!--
-						What the lead run and every run below it spent: the tokens the providers read
-						and wrote. Empty when the run's chat was deleted.
-					-->
-					<property name="tokens"
-						type="tl.core:Long"
-					>
-						<annotations>
-							<storage-algorithm>
-								<derived-storage>
-									<expression-evaluation>
-										<method-call method="com.top_logic.ai.core.execution.model.impl.ResearchRunImpl#computeTokens()"/>
-									</expression-evaluation>
-								</derived-storage>
-							</storage-algorithm>
-						</annotations>
-					</property>
-					<!--
-						The report as the lead wrote it, Markdown with links to its sources: the one
-						source of truth of the document.
-					-->
-					<property name="report"
-						type="tl.core:Text"
-					>
-						<annotations>
-							<visibility value="hidden"/>
-						</annotations>
-					</property>
-					<!-- The lead run; its session is the chat the research ran in. -->
-					<reference name="execution"
-						type="tl.ai.execution:AgentExecution"
-					>
-						<annotations>
-							<visibility value="hidden"/>
-						</annotations>
-					</reference>
-					<reference name="owner"
-						type="tl.accounts:Person"
-					>
-						<annotations>
-							<visibility value="hidden"/>
-						</annotations>
-					</reference>
-					<!--
-						Every source the run tree read: the cited ones first, in the order of their
-						footnotes, then the others in the order they were read. Shown through
-						citedSources and alsoRead.
-					-->
-					<reference name="sources"
-						composite="true"
-						kind="forwards"
-						multiple="true"
-						navigate="true"
-						ordered="true"
-						type="ResearchSource"
-					>
-						<annotations>
-							<visibility value="hidden"/>
-						</annotations>
-					</reference>
-					<!-- The sources the report cites, in the order of its footnotes. -->
-					<reference name="citedSources"
-						multiple="true"
-						ordered="true"
-						type="ResearchSource"
-					>
-						<annotations>
-							<storage-algorithm>
-								<query>
-									<expr><![CDATA[
-										r -> $r.get(`tl.ai.execution:ResearchRun#sources`)
-											.filter(s -> $s.get(`tl.ai.execution:ResearchSource#cited`))
-									]]></expr>
-								</query>
-							</storage-algorithm>
-						</annotations>
-					</reference>
-					<reference name="findings"
-						composite="true"
-						kind="forwards"
-						multiple="true"
-						navigate="true"
-						ordered="true"
-						type="ResearchFinding"
-					/>
-					<!-- The sources the run tree read that the report does not cite. -->
-					<reference name="alsoRead"
-						multiple="true"
-						ordered="true"
-						type="ResearchSource"
-					>
-						<annotations>
-							<collapsed/>
-							<storage-algorithm>
-								<query>
-									<expr><![CDATA[
-										r -> $r.get(`tl.ai.execution:ResearchRun#sources`)
-											.filter(s -> !$s.get(`tl.ai.execution:ResearchSource#cited`))
-									]]></expr>
-								</query>
-							</storage-algorithm>
-						</annotations>
-					</reference>
-				</attributes>
-			</class>
-
-			<!--
-				A source a research run read: a web page, an object of the application, or a record an
-				application put on the reading list.
-
-				A web page references its archived copy (page), an object the object itself (object).
-				url and title are set for a source no reference applies to - a page that was not
-				archived, an application record that is no model object - and, for an object, hold its
-				id and the label it had when it was read.
-
-				Deletion: both references keep the default deletion policy, which clears the reference.
-				An object of the application may be deleted at any time; its source then shows the
-				label it was read with, marked as deleted, and the report's footnote of it keeps its
-				number, because url still holds the id the report cites. An archived page a source
-				references is not deleted by the archive's retention; a page an administrator deletes
-				leaves a source named as a deleted page. The run and its document never break for it.
-				(stabilise-reference is no option: on a model reference it maps to a table that does
-				not stabilise, and the reference is cleared all the same.)
-			-->
-			<class name="ResearchSource">
-				<annotations>
-					<id-column value="displayName"/>
-					<main-properties properties="displayName,readAt"/>
-				</annotations>
-				<attributes>
-					<!--
-						What the source is called: the page's title, the object's label, or the title,
-						marked as deleted when the page or the object was deleted.
-					-->
-					<property name="displayName"
-						type="tl.core:String"
-					>
-						<annotations>
-							<storage-algorithm>
-								<derived-storage>
-									<expression-evaluation>
-										<method-call method="com.top_logic.ai.core.execution.model.impl.ResearchSourceImpl#computeDisplayName()"/>
-									</expression-evaluation>
-								</derived-storage>
-							</storage-algorithm>
-						</annotations>
-					</property>
-					<reference name="page"
-						type="tl.ai.execution:ArchivedPage"
-					/>
-					<reference name="object"
-						type="tl.model:TLObject"
-					/>
-					<property name="url"
-						type="tl.core:String"
-					/>
-					<property name="title"
-						type="tl.core:String"
-					/>
-					<!-- The source kind of the reading list: web, object, or one an application declared. -->
-					<property name="kind"
-						type="tl.core:String"
-					/>
-					<!-- Whether the report cites it. -->
-					<property name="cited"
-						type="tl.core:Boolean"
-					/>
-					<!-- The number of its footnote in the report; empty for a source the report does not cite. -->
-					<property name="footnote"
-						type="tl.core:Integer"
-					/>
-					<property name="readAt"
-						type="tl.core:DateTime"
-					/>
-				</attributes>
-			</class>
-
-			<!--
-				A finding a research run recorded: a claim and the words of its source. A table of
-				findings shows the claim and its source - what a reader scans; the id is the model's and
-				the quote is offered in the column selection.
-			-->
-			<class name="ResearchFinding">
-				<annotations>
-					<id-column value="findingId"/>
-					<main-properties properties="claim,source"/>
-				</annotations>
-				<attributes>
-					<property name="findingId"
-						type="tl.core:String"
-					/>
-					<property name="claim"
-						type="tl.core:Text"
-					/>
-					<property name="quote"
-						type="tl.core:Text"
-					/>
-					<!-- The source the quote is from: one of the sources of the same run. -->
-					<reference name="source"
-						type="ResearchSource"
-					/>
-					<!-- The run that recorded the finding, usually a research worker's. -->
-					<reference name="recordedBy"
-						type="tl.ai.execution:AgentExecution"
 					/>
 				</attributes>
 			</class>

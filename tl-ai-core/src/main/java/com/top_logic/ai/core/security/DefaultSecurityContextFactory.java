@@ -44,7 +44,7 @@ public class DefaultSecurityContextFactory implements SecurityContextFactory {
 	 * @return The context, never <code>null</code>.
 	 */
 	public static SecurityContext defaultContext(RunPrincipal run) {
-		return TopLogicSecurityContext.forRun(run.account(), run.background());
+		return TopLogicSecurityContext.forRun(run.account(), run.background(), run.credential());
 	}
 
 }

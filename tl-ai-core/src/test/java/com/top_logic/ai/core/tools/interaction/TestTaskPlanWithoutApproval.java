@@ -68,7 +68,7 @@ public class TestTaskPlanWithoutApproval extends TestCase {
 
 		run(plan, request -> {
 			asked.add(request.toolName());
-			return new ApprovalResult.Approved();
+			return new ApprovalResult.Approved(null);
 		},
 			List.of(create("Scope the question"), create("Search sources"), create("Write the report")),
 			List.of(update("1", "in_progress")),
@@ -108,7 +108,7 @@ public class TestTaskPlanWithoutApproval extends TestCase {
 	public void testTheUserRejectingAWriteLeavesThePlanAlone() {
 		TaskStore plan = new TaskStore();
 
-		run(plan, request -> new ApprovalResult.Rejected("Not now."),
+		run(plan, request -> new ApprovalResult.Rejected("Not now.", null),
 			List.of(create("Collect figures")),
 			List.of(new ToolCall("c-save", "saveRecord", "{}")),
 			List.of(update("1", "completed")));

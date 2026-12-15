@@ -22,6 +22,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ResponseFormat;
@@ -46,14 +47,12 @@ import com.top_logic.ai.core.session.Citation;
  * </p>
  *
  * @param model
- *        The judge model; empty when the eval names none.
- * @param provider
- *        The provider serving it, or empty when only one provider exposes it.
+ *        The judge model; <code>null</code> when the eval names none.
  */
-public record Judge(String model, String provider) {
+public record Judge(ModelRef model) {
 
 	/** A judge for an eval that names none: every {@link JudgeExpectation} fails, saying so. */
-	public static final Judge NONE = new Judge("", "");
+	public static final Judge NONE = new Judge(null);
 
 	private static final int MAX_OUTPUT_TOKENS = 4000;
 
@@ -76,7 +75,7 @@ public record Judge(String model, String provider) {
 
 	/** Builds the judge an eval file names. */
 	public static Judge of(EvalConfig config) {
-		return new Judge(nonNull(config.getJudgeModel()), nonNull(config.getJudgeProvider()));
+		return new Judge(config.getJudgeModel());
 	}
 
 	/**
@@ -90,7 +89,7 @@ public record Judge(String model, String provider) {
 		if (criteria.isEmpty()) {
 			return Verdict.fail(label, "The rubric names no criterion.");
 		}
-		if (model.isBlank()) {
+		if (model == null) {
 			return Verdict.fail(label, "The eval names no judge model (judge-model on <eval>).");
 		}
 		if (answer.answer().isBlank()) {
@@ -175,10 +174,10 @@ public record Judge(String model, String provider) {
 	}
 
 	private String ask(String prompt) throws ProviderException {
-		LLMProvider llm = provider.isBlank()
-			? LLMProviderService.getInstance().buildProvider(model)
-			: LLMProviderService.getInstance().buildProvider(model, provider);
-		ProviderRequest request = new ProviderRequest(model, UntrustedEnvelope.withStandingRule(SYSTEM_PROMPT),
+		LLMProviderService service = LLMProviderService.getInstance();
+		ModelRef target = service.resolve(model);
+		LLMProvider llm = service.buildProvider(target);
+		ProviderRequest request = new ProviderRequest(target.model(), UntrustedEnvelope.withStandingRule(SYSTEM_PROMPT),
 			List.of(new UserMessage(UUID.randomUUID().toString(), Instant.now(), List.of(new TextContent(prompt)))),
 			List.of(), MAX_OUTPUT_TOKENS, Map.of(), ResponseFormat.jsonSchema("judgement", schema(), true), null);
 		StringBuilder reply = new StringBuilder();
@@ -262,9 +261,5 @@ public record Judge(String model, String provider) {
 	private static String abbreviate(String text) {
 		String flat = text == null ? "" : text.replaceAll("\\s+", " ").strip();
 		return flat.length() <= 300 ? flat : flat.substring(0, 300) + "...";
-	}
-
-	private static String nonNull(String value) {
-		return value == null ? "" : value.strip();
 	}
 }

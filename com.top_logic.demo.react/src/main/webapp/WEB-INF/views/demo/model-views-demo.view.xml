@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Demonstrates views the model names: the form a type names with <form-view>, the view an attribute
+	names with <attribute-view> in a form, in the cells of a table and in the cells of a composition
+	table, and as the contrast the default field of a composition that names no view. Each tab embeds
+	one view of the folder demo/model-views/.
+-->
+<view>
+	<tab-bar active-tab="form-of-type">
+		<tabs>
+			<tab id="form-of-type"
+				icon="css:bi bi-ui-checks-grid"
+			>
+				<label>
+					<en>Form of the type</en>
+					<de>Formular des Typs</de>
+				</label>
+				<view-ref view="demo/model-views/form-of-type.view.xml"/>
+			</tab>
+			<tab id="attribute-in-form"
+				icon="css:bi bi-signpost-split"
+			>
+				<label>
+					<en>View of an attribute</en>
+					<de>View eines Attributs</de>
+				</label>
+				<view-ref view="demo/model-views/attribute-in-form.view.xml"/>
+			</tab>
+			<tab id="table-cells"
+				icon="css:bi bi-table"
+			>
+				<label>
+					<en>In table cells</en>
+					<de>In Tabellenzellen</de>
+				</label>
+				<view-ref view="demo/model-views/table-cells.view.xml"/>
+			</tab>
+			<tab id="composition-table-cells"
+				icon="css:bi bi-map"
+			>
+				<label>
+					<en>In composition tables</en>
+					<de>In Kompositionstabellen</de>
+				</label>
+				<view-ref view="demo/model-views/composition-table-cells.view.xml"/>
+			</tab>
+			<tab id="default-composition-field"
+				icon="css:bi bi-list-nested"
+			>
+				<label>
+					<en>Without view: default field</en>
+					<de>Ohne View: Standardfeld</de>
+				</label>
+				<view-ref view="demo/model-views/default-composition-field.view.xml"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+</view>

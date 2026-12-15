@@ -49,15 +49,6 @@
 			<configuration-storage config-interface="com.top_logic.layout.view.ViewElement$Config"/>
 		</create-datatype>
 		<create-module name="tl.admin"/>
-		<create-datatype name="tl.admin:EncryptionFormat"
-			db_type="string"
-			kind="Custom"
-		>
-			<annotations>
-				<config-type value="ENUM"/>
-			</annotations>
-			<enum-storage enum="com.top_logic.layout.view.admin.system.EncryptionFormat"/>
-		</create-datatype>
 		<create-class name="tl.admin:MaintenanceMode"
 			abstract="false"
 			final="false"

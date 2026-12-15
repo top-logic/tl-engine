@@ -29,13 +29,13 @@ public class PersistentView extends PersBoundComp implements AttributedObject {
 	}
 
 	/**
-	 * Updates through {@link #setValue(String, Object)}, which announces the change through
+	 * Announces the change through
 	 * {@link PersistentObjectImpl#notifyPreChange(com.top_logic.model.TLObject, String, Object)}
 	 * before storing it.
 	 */
 	@Override
 	public void tUpdate(TLStructuredTypePart part, Object value) {
-		setValue(part.getName(), value);
+		PersistentObjectImpl.setValue(this, part.getName(), value);
 	}
 
 }

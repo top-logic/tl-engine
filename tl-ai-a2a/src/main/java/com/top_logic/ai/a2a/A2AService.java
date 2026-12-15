@@ -33,6 +33,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
@@ -108,7 +109,8 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 		/**
 		 * How a calling agent proves who it is: personal access tokens
 		 * (&lt;personal-access-token-authentication&gt;), an API key mapped to an account, OAuth
-		 * bearer tokens, HTTP basic. Empty: every call is refused.
+		 * bearer tokens. Empty: every call is refused. HTTP basic is not accepted: the service does
+		 * not start with it.
 		 */
 		@Override
 		@DisplayMinimized
@@ -222,9 +224,10 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 		 * Whether a run started over A2A may use tools that change the application.
 		 *
 		 * <p>
-		 * An A2A run is a background run, so the background allowlist of the tool access policy
-		 * bounds its tools. On: a tool that changes the application also needs an entry in that list,
-		 * and it then runs without an approval prompt. Off: those tools are not offered to the run.
+		 * An A2A run has nobody to approve a tool call, so the credential of the calling agent bounds
+		 * its tools: the tool groups of its access token, or the roles of the account of an API key.
+		 * On: a tool that changes the application is offered within that bound and runs without an
+		 * approval prompt. Off: those tools are not offered to the run.
 		 * </p>
 		 */
 		@Name("allow-writes")
@@ -277,7 +280,7 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 	/**
 	 * A remote A2A agent.
 	 */
-	public interface RemoteAgentConfig extends NamedConfigMandatory {
+	public interface RemoteAgentConfig extends NamedConfigMandatory, ClientTLSConfig {
 
 		/**
 		 * The URL of the remote agent card.
@@ -332,8 +335,8 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 		 *
 		 * <p>
 		 * If not set, the calls are sent without credentials. The agent card is always fetched
-		 * without credentials. A call whose credentials are rejected (HTTP 401) is repeated once
-		 * with fresh credentials.
+		 * without credentials, but with the {@link #getTls() client TLS}. A call whose credentials
+		 * are rejected (HTTP 401) is repeated once with fresh credentials.
 		 * </p>
 		 */
 		@Name(CREDENTIALS)
@@ -412,6 +415,17 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 	@Override
 	protected void startUp() {
 		super.startUp();
+		try {
+			start();
+		} catch (RuntimeException | Error ex) {
+			// A service whose start failed is not shut down, so nobody else ends the clients of
+			// its remote agents.
+			_remoteAgents.close();
+			throw ex;
+		}
+	}
+
+	private void start() {
 		Config<?> config = getConfig();
 		_authenticator =
 			EndpointAuthentication.build(A2AServlet.ENDPOINT + "/*", config.getAuthentications(), config.getSecrets());
@@ -432,13 +446,31 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 	@Override
 	protected void shutDown() {
 		_instance = null;
+		// Each step runs also when one before it fails.
+		try {
+			stopRuns();
+		} finally {
+			try {
+				if (_observerQueue != null) {
+					_observerQueue.close();
+				}
+			} finally {
+				try {
+					_remoteAgents.close();
+				} finally {
+					super.shutDown();
+				}
+			}
+		}
+	}
+
+	/**
+	 * Stops the runs of the exposed agents. Package-visible for testing.
+	 */
+	void stopRuns() {
 		if (_backend != null) {
 			_backend.shutDown();
 		}
-		if (_observerQueue != null) {
-			_observerQueue.close();
-		}
-		super.shutDown();
 	}
 
 	/** The subject resolvers, in order. */

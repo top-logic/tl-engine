@@ -3,7 +3,8 @@ import { act } from 'react';
 
 // A person who types with an input method (for example for Japanese) ends a composition with Enter.
 // That Enter is the input method's: it triggers nothing - no commit, no submit, no pick in the list of
-// suggestions, no key binding around the field. The next Enter does (ticket #30487).
+// suggestions, no key binding around the field. The next Enter does (ticket #30487). The Enter that ends
+// the composition of a Korean syllable is the application's: the syllable is final text (ticket #30542).
 
 /** The listeners of the server updates, by control ID, so that a test can send an answer of the server. */
 const { serverListeners } = vi.hoisted(() => ({
@@ -41,8 +42,14 @@ const CONTROL_ID = 'field';
 /** The text composed with the input method. */
 const COMPOSED = 'にほん';
 
-/** A suggestion replacing the started term "@K". */
-const KITCHEN = { label: 'Kitchen', text: '@"Kitchen"', from: 0, to: 2 };
+/** A Korean syllable composed with the input method. */
+const SYLLABLE = '한';
+
+/** A term started with the input method, for which the server offers suggestions. */
+const TERM = '@キ';
+
+/** A suggestion replacing the started term {@link TERM}. */
+const KITCHEN = { label: 'キッチン', text: '@"キッチン"', from: 0, to: 2 };
 
 /** A command the mounted control sent, with its arguments. */
 interface Sent {
@@ -73,6 +80,8 @@ const COMPOSITION_ENTERS: [string, CompositionEnter][] = [
   ['during the composition, as Chromium and Firefox report it', { endsFirst: false, keyCode: 229, isComposing: true }],
   ['during the composition, with the key code of Enter', { endsFirst: false, keyCode: 13, isComposing: true }],
   ['after the end of the composition, as Safari reports it', { endsFirst: true, keyCode: 229, isComposing: false }],
+  ['after the end of the composition, with the key code of Enter, as Android keyboards report it',
+    { endsFirst: true, keyCode: 13, isComposing: false }],
 ];
 
 beforeAll(() => {
@@ -146,7 +155,10 @@ function compose(input: HTMLInputElement, text: string): void {
   });
 }
 
-/** Ends the composition in the input with Enter, in the form and the order the given browser reports it. */
+/**
+ * Ends the composition in the input with Enter, in the form and the order the given browser reports it, and
+ * releases the key.
+ */
 function endWithEnter(input: HTMLInputElement, enter: CompositionEnter): void {
   const end = () => input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: input.value }));
   act(() => {
@@ -160,6 +172,7 @@ function endWithEnter(input: HTMLInputElement, enter: CompositionEnter): void {
     if (!enter.endsFirst) {
       end();
     }
+    input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
   });
 }
 
@@ -195,9 +208,9 @@ describe.each(COMPOSITION_ENTERS)('the Enter that ends a composition %s', (_form
   it('picks no suggestion; the next Enter does', async () => {
     const input = mountText({ offersSuggestions: true });
 
-    compose(input, '@K');
+    compose(input, TERM);
     // The answer of the server to the question the typing asked.
-    act(() => serverListeners.get(CONTROL_ID)!({ suggestions: [KITCHEN], suggestionsText: '@K', suggestionsCaret: 2 }));
+    act(() => serverListeners.get(CONTROL_ID)!({ suggestions: [KITCHEN], suggestionsText: TERM, suggestionsCaret: 2 }));
     const option = document.querySelector<HTMLElement>('[role="option"]')!;
     // The pointer rests on the entry, which makes it the active one.
     act(() => {
@@ -208,7 +221,7 @@ describe.each(COMPOSITION_ENTERS)('the Enter that ends a composition %s', (_form
     endWithEnter(input, enter);
     await settle();
 
-    expect(input.value).toBe('@K');
+    expect(input.value).toBe(TERM);
     expect(sent.filter(command => command.command === CMD_SUGGEST).map(command => command.arguments.text))
       .not.toContain(KITCHEN.text);
 
@@ -231,6 +244,39 @@ describe.each(COMPOSITION_ENTERS)('the Enter that ends a composition %s', (_form
     pressEnter(input);
 
     expect(command).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each(COMPOSITION_ENTERS.filter(([, enter]) => enter.endsFirst))(
+  'the Enter that ends the composition of a Korean syllable %s', (_form, enter) => {
+  it('commits and submits the text', async () => {
+    const input = mountText({ commitEdits: true, submitOnEnter: true });
+
+    compose(input, SYLLABLE);
+    endWithEnter(input, enter);
+    await settle();
+
+    expect(actions()).toEqual([
+      { command: CMD_COMMIT, arguments: {} },
+      { command: CMD_SUBMIT, arguments: { value: SYLLABLE } },
+    ]);
+  });
+});
+
+describe('the Enter after the composition of a Korean syllable, as Chromium reports it', () => {
+  it('commits and submits the text', async () => {
+    const input = mountText({ commitEdits: true, submitOnEnter: true });
+
+    compose(input, SYLLABLE);
+    // Chromium ends the syllable with a keydown during the composition and reports the Enter again after it.
+    endWithEnter(input, { endsFirst: false, keyCode: 229, isComposing: true });
+    pressEnter(input);
+    await settle();
+
+    expect(actions()).toEqual([
+      { command: CMD_COMMIT, arguments: {} },
+      { command: CMD_SUBMIT, arguments: { value: SYLLABLE } },
+    ]);
   });
 });
 

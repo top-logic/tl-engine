@@ -1,6 +1,6 @@
 import { React, useTLState, rootClassName } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import { useItems } from './items';
+import { GAPS, useItems } from './items';
 
 /**
  * The gap of each step, the same as the rules of tl-grid in the design system read (layout.css); the column template
@@ -34,7 +34,7 @@ const TLGrid: React.FC<TLCellProps> = ({ controlId }) => {
   const columns = state.columns as number | null;
   const minColumnWidth = state.minColumnWidth as string | null;
   const maxColumns = state.maxColumns as number | null;
-  const gap = (state.gap as string) ?? 'default';
+  const gap = GAPS.has(state.gap as string) ? (state.gap as string) : 'default';
   const maxWidth = (state.maxWidth as string) ?? null;
   const items = useItems(state);
 

@@ -68,22 +68,22 @@ public class CompanyContact extends AbstractContact {
      * Sets the address values of this company.
      */
     public void setAddress (AddressHolder anAddress) {
-        setValue (AddressHolder.STREET,anAddress.getProperty(AddressHolder.STREET));
-        setValue (AddressHolder.ZIP_CODE,anAddress.getProperty(AddressHolder.ZIP_CODE));
-        setValue (AddressHolder.CITY,anAddress.getProperty(AddressHolder.CITY));      
-        setValue (AddressHolder.COUNTRY,anAddress.getCountry());
-        setValue (AddressHolder.PHONE,anAddress.getProperty(AddressHolder.PHONE));
-        setValue (AddressHolder.STATE,anAddress.getProperty(AddressHolder.STATE));
-		setValue(AddressHolder.REMARKS, anAddress.getProperty(AddressHolder.REMARKS));
-		setValue(AddressHolder.FKEY, anAddress.getProperty(AddressHolder.FKEY));
-		setValue(AddressHolder.FKEY2, anAddress.getProperty(AddressHolder.FKEY2));
-		setValue(AddressHolder.MAIL, anAddress.getProperty(AddressHolder.MAIL));
-		setValue(AddressHolder.DEPARTMENT, anAddress.getProperty(AddressHolder.DEPARTMENT));
-		setValue(AddressHolder.SECTOR, anAddress.getProperty(AddressHolder.SECTOR));
+        tUpdateByName (AddressHolder.STREET,anAddress.getProperty(AddressHolder.STREET));
+        tUpdateByName (AddressHolder.ZIP_CODE,anAddress.getProperty(AddressHolder.ZIP_CODE));
+        tUpdateByName (AddressHolder.CITY,anAddress.getProperty(AddressHolder.CITY));      
+        tUpdateByName (AddressHolder.COUNTRY,anAddress.getCountry());
+        tUpdateByName (AddressHolder.PHONE,anAddress.getProperty(AddressHolder.PHONE));
+        tUpdateByName (AddressHolder.STATE,anAddress.getProperty(AddressHolder.STATE));
+		tUpdateByName(AddressHolder.REMARKS, anAddress.getProperty(AddressHolder.REMARKS));
+		tUpdateByName(AddressHolder.FKEY, anAddress.getProperty(AddressHolder.FKEY));
+		tUpdateByName(AddressHolder.FKEY2, anAddress.getProperty(AddressHolder.FKEY2));
+		tUpdateByName(AddressHolder.MAIL, anAddress.getProperty(AddressHolder.MAIL));
+		tUpdateByName(AddressHolder.DEPARTMENT, anAddress.getProperty(AddressHolder.DEPARTMENT));
+		tUpdateByName(AddressHolder.SECTOR, anAddress.getProperty(AddressHolder.SECTOR));
 		boolean isSupplier = Utils.getbooleanValue(anAddress.getProperty(AddressHolder.SUPPLIER));
-		setValue(AddressHolder.SUPPLIER, isSupplier);
+		tUpdateByName(AddressHolder.SUPPLIER, isSupplier);
 		boolean isClient = Utils.getbooleanValue(anAddress.getProperty(AddressHolder.CLIENT));
-		setValue(AddressHolder.CLIENT, isClient);
+		tUpdateByName(AddressHolder.CLIENT, isClient);
     }
     
     /**
@@ -91,23 +91,23 @@ public class CompanyContact extends AbstractContact {
      */
     public AddressHolder getAddress () {
         AddressHolder theAddress = new AddressHolder();
-        theAddress.setProperty(AddressHolder.STREET,(String)this.getValue(AddressHolder.STREET));
-        theAddress.setProperty(AddressHolder.ZIP_CODE,(String)this.getValue(AddressHolder.ZIP_CODE));
-        theAddress.setProperty(AddressHolder.CITY,(String)this.getValue(AddressHolder.CITY));
+        theAddress.setProperty(AddressHolder.STREET,(String)this.tValueByName(AddressHolder.STREET));
+        theAddress.setProperty(AddressHolder.ZIP_CODE,(String)this.tValueByName(AddressHolder.ZIP_CODE));
+        theAddress.setProperty(AddressHolder.CITY,(String)this.tValueByName(AddressHolder.CITY));
 
-        Country    theCountry = (Country)this.getValue(AddressHolder.COUNTRY);
+        Country    theCountry = (Country)this.tValueByName(AddressHolder.COUNTRY);
         theAddress.setProperty(AddressHolder.COUNTRY,theCountry != null ? theCountry.getCode() : StringServices.EMPTY_STRING);
-        theAddress.setProperty(AddressHolder.PHONE,(String)this.getValue(AddressHolder.PHONE));
-        theAddress.setProperty(AddressHolder.STATE,(String)this.getValue(AddressHolder.STATE));
-		theAddress.setProperty(AddressHolder.REMARKS, (String) this.getValue(AddressHolder.REMARKS));
-		theAddress.setProperty(AddressHolder.FKEY, (String) this.getValue(AddressHolder.FKEY));
-		theAddress.setProperty(AddressHolder.FKEY2, (String) this.getValue(AddressHolder.FKEY2));
-		theAddress.setProperty(AddressHolder.MAIL, (String) this.getValue(AddressHolder.MAIL));
-		theAddress.setProperty(AddressHolder.DEPARTMENT, (String) this.getValue(AddressHolder.DEPARTMENT));
-		theAddress.setProperty(AddressHolder.SECTOR, (String) this.getValue(AddressHolder.SECTOR));
-		Boolean isSupplier = (Boolean) this.getValue(AddressHolder.SUPPLIER);
+        theAddress.setProperty(AddressHolder.PHONE,(String)this.tValueByName(AddressHolder.PHONE));
+        theAddress.setProperty(AddressHolder.STATE,(String)this.tValueByName(AddressHolder.STATE));
+		theAddress.setProperty(AddressHolder.REMARKS, (String) this.tValueByName(AddressHolder.REMARKS));
+		theAddress.setProperty(AddressHolder.FKEY, (String) this.tValueByName(AddressHolder.FKEY));
+		theAddress.setProperty(AddressHolder.FKEY2, (String) this.tValueByName(AddressHolder.FKEY2));
+		theAddress.setProperty(AddressHolder.MAIL, (String) this.tValueByName(AddressHolder.MAIL));
+		theAddress.setProperty(AddressHolder.DEPARTMENT, (String) this.tValueByName(AddressHolder.DEPARTMENT));
+		theAddress.setProperty(AddressHolder.SECTOR, (String) this.tValueByName(AddressHolder.SECTOR));
+		Boolean isSupplier = (Boolean) this.tValueByName(AddressHolder.SUPPLIER);
 		theAddress.setProperty(AddressHolder.SUPPLIER, Boolean.toString(isSupplier == null ? false : isSupplier));
-		Boolean isClient = (Boolean) this.getValue(AddressHolder.CLIENT);
+		Boolean isClient = (Boolean) this.tValueByName(AddressHolder.CLIENT);
 		theAddress.setProperty(AddressHolder.CLIENT, Boolean.toString(isClient == null ? false : isClient));
         return theAddress;
     }
@@ -118,7 +118,7 @@ public class CompanyContact extends AbstractContact {
      * @return null when value was null or Wrapper is invalid.
      */
     public String getSector() {
-        return (String) this.getValue(SECTOR_ATTRIBUTE);
+        return (String) this.tValueByName(SECTOR_ATTRIBUTE);
     }
 
 	/**
@@ -126,7 +126,7 @@ public class CompanyContact extends AbstractContact {
 	 * attribute.
 	 */
 	public Collection<PersonContact> getStaff() {
-		return (Collection) this.getValue(ATTRIBUTE_STAFF);
+		return (Collection) this.tValueByName(ATTRIBUTE_STAFF);
 	}
 
     /** 

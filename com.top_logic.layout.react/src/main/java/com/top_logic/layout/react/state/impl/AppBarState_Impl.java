@@ -169,6 +169,12 @@ public class AppBarState_Impl extends com.top_logic.layout.react.state.impl.Cont
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.AppBarState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return APP_BAR_STATE__TYPE;
 	}

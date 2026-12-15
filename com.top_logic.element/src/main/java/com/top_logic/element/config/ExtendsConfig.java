@@ -12,9 +12,6 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.Ref;
-import com.top_logic.basic.config.annotation.defaults.StringDefault;
-import com.top_logic.element.meta.schema.HolderType;
-import com.top_logic.model.TLClass;
 
 /**
  * Configuration of the super type of the type defined in an {@link ObjectTypeConfig}.
@@ -30,9 +27,6 @@ public interface ExtendsConfig extends ConfigurationItem {
 
 	/** Property name of {@link #getTypeName()}. */
 	String TYPE = "type";
-
-	/** Property name of {@link #getScopeRef()}. */
-	String SCOPE_REF = "scope";
 
 	/**
 	 * Name of the super type.
@@ -71,24 +65,4 @@ public interface ExtendsConfig extends ConfigurationItem {
 	@Hidden
 	String getModuleName();
 
-	/**
-	 * The scope in which the referenced type is found.
-	 * 
-	 * <p>
-	 * Valid values are:
-	 * </p>
-	 * <ul>
-	 * <li>{@link HolderType#GLOBAL}</li>
-	 * <li>{@link HolderType#THIS}</li>
-	 * <li>{@link HolderType#PARENT}</li>
-	 * <li>The structure type of the nearest ancestor-or-self element that defines the
-	 * {@link TLClass}</li>
-	 * </ul>
-	 */
-	@Name(SCOPE_REF)
-	@StringDefault(HolderType.GLOBAL)
-	String getScopeRef();
-
-	/** @see #getScopeRef() */
-	void setScopeRef(String value);
 }

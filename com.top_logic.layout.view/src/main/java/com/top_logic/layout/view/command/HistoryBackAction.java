@@ -23,7 +23,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
  * A display whose state is part of its address - a selection bound to the URL with a route
  * parameter, a tab, a sidebar item - returns to the state it had before, since each such change is
  * a history step. A window without a toolbar of its own, e.g. a side window opened by
- * {@link OpenViewWindowCommand}, offers its user the step back with a command running this action:
+ * {@link OpenViewWindowAction}, offers its user the step back with a command running this action:
  * </p>
  *
  * <pre>

@@ -10,7 +10,7 @@
 			<de>Goto-Details</de>
 		</name>
 		<editExecutability>
-			<rule-by-expression decision="false"/>
+			<rule is-executable="false"/>
 		</editExecutability>
 	</arguments>
 </config:template-call>

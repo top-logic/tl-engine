@@ -4,6 +4,16 @@
 	Configuration options for testing tl-ai-mcp-server with JUnit.
  -->
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<!-- The types TestInstanceResourceRepresentation reads as resources. -->
+		<config service-class="com.top_logic.util.model.ModelService">
+			<instance>
+				<declarations>
+					<declaration file="/WEB-INF/model/test.aimcp.model.xml"/>
+				</declarations>
+			</instance>
+		</config>
+	</services>
 	<configs>
 		<config config:interface="test.com.top_logic.basic.util.AbstractBasicTestAll$GlobalConfig"
 			test-layouts-normalized="true"

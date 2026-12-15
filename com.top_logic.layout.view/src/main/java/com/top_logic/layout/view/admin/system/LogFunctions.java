@@ -16,7 +16,8 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.monitor.UserSession;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.monitoring.log.LogLine;
@@ -62,7 +63,7 @@ public class LogFunctions extends TLScriptFunctions {
 	 * @return The mark, <code>null</code> without a session or for a session without id.
 	 */
 	@Label("Log mark of a session")
-	@AdminOnly
+	@RequiresOperation(FunctionOperations.ADMINISTRATION)
 	public static String sessionMark(UserSession session) {
 		if (session == null) {
 			return null;
@@ -86,7 +87,7 @@ public class LogFunctions extends TLScriptFunctions {
 	 *        The log entry to print.
 	 */
 	@Label("Print a log entry to the console")
-	@AdminOnly
+	@RequiresOperation(FunctionOperations.ADMINISTRATION)
 	public static void dump(@Mandatory LogLine entry) {
 		PrintStream out = System.out;
 		out.println("Log entry printed from the log viewer:");

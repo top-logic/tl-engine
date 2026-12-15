@@ -173,6 +173,9 @@ public interface TabBarState extends com.top_logic.layout.react.state.ControlSta
 	@Override
 	com.top_logic.layout.react.state.TabBarState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.TabBarState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.TabBarState readTabBarState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.TabBarState_Impl result = new com.top_logic.layout.react.state.impl.TabBarState_Impl();

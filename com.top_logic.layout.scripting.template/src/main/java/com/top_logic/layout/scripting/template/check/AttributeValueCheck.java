@@ -71,7 +71,7 @@ public class AttributeValueCheck extends ValueCheck<AttributeValueCheckConfig> {
 		assertNotNull(_config, "Value is null, no chance to get attribute " + attributeName, value);
 		assertInstanceOf(_config, "", Wrapper.class, value);
 
-		Object actual = ((Wrapper) value).getValue(attributeName);
+		Object actual = ((Wrapper) value).tValueByName(attributeName);
 		if (actual == null) {
 			if (expected.isEmpty() && _config.getNull()) {
 				// expected null

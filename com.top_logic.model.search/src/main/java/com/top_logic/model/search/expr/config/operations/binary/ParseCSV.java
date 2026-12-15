@@ -22,6 +22,7 @@ import com.fasterxml.jackson.dataformat.csv.CsvMapper;
 import com.fasterxml.jackson.dataformat.csv.CsvParser;
 import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryDataSource;
@@ -197,7 +198,8 @@ public class ParseCSV extends GenericMethod {
 				return all;
 			}
 		} catch (IOException | MimeTypeParseException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR.fill(ex.getMessage(), this),
+			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR
+				.fill(ExceptionUtil.reasonKey(ex), this),
 				ex);
 		}
 	}
@@ -246,7 +248,8 @@ public class ParseCSV extends GenericMethod {
 
 			return iterator;
 		} catch (IOException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR.fill(ex.getMessage(), this),
+			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR
+				.fill(ExceptionUtil.reasonKey(ex), this),
 				ex);
 		}
 	}

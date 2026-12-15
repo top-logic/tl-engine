@@ -58,9 +58,7 @@ public class SecretValue extends AbstractConfiguredInstance<SecretValue.Config<?
 		 * </pre>
 		 *
 		 * <p>
-		 * An element with <code>class</code> attribute selects another source, e.g. a file. An
-		 * attribute value is an encrypted secret (or a value with the prefix
-		 * <code>unencrypted:</code>).
+		 * An element with <code>class</code> attribute selects another source, e.g. a file.
 		 * </p>
 		 */
 		@Name(SECRET)

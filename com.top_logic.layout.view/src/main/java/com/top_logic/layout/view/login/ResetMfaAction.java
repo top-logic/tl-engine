@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.view.login;
 
-import com.top_logic.base.security.util.Password;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
@@ -31,11 +30,6 @@ import com.top_logic.util.error.TopLogicException;
  * a new one at its next login, before it is let in; an account that had chosen its second factor
  * itself logs in with the password alone and may set up a new one from its settings.
  * </p>
- *
- * @implNote The secret is cleared via
- *           {@link com.top_logic.model.TLObject#tUpdateByName(String, Object)} on
- *           {@link Person#MFA_SECRET_ATTR} (avoiding the broken
- *           {@link Person#setMFASecret(Password)}).
  *
  * @see EnableMfaAction
  * @see DisableMfaAction
@@ -74,7 +68,7 @@ public class ResetMfaAction implements ViewAction {
 
 		try (Transaction tx = account.tKnowledgeBase()
 			.beginTransaction(I18NConstants.MFA_RESET__USER.fill(account.getName()))) {
-			account.tUpdateByName(Person.MFA_SECRET_ATTR, null);
+			account.setMFASecret(null);
 			tx.commit();
 		}
 

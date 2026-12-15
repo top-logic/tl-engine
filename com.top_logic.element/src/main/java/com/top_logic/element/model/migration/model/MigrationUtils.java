@@ -493,6 +493,21 @@ public class MigrationUtils {
 		return true;
 	}
 
+	/**
+	 * Whether the given type has explicit generalizations in the model baseline.
+	 *
+	 * <p>
+	 * A type without explicit generalizations extends <code>tl.model:TLObject</code> implicitly.
+	 * </p>
+	 */
+	public static boolean hasGeneralisations(Log log, Document model, QualifiedTypeName type)
+			throws MigrationException {
+		Element module = getTLModuleOrFail(model, type.getModuleName());
+		Element typeElement = getTLTypeOrFail(log, module, type.getTypeName());
+		Element generalizations = getGeneralizations(log, typeElement);
+		return generalizations != null && generalizations.getElementsByTagName(ExtendsConfig.TAG_NAME).getLength() > 0;
+	}
+
 	private static Element getGeneralizations(Log log, Element structuredType) {
 		return getUniqueChild(structuredType,
 			child -> ObjectTypeConfig.GENERALIZATIONS.equals(child.getTagName()),

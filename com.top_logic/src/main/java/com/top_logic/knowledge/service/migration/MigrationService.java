@@ -76,6 +76,7 @@ import com.top_logic.basic.db.schema.setup.SchemaSetup;
 import com.top_logic.basic.db.schema.setup.config.ApplicationTypes;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.encryption.SymmetricEncryption;
+import com.top_logic.basic.io.blob.BlobStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
@@ -157,6 +158,8 @@ import com.top_logic.util.model.CompatibilityService;
 	Settings.Module.class,
 	AttributeSettings.Module.class,
 	CompatibilityService.Module.class,
+	/* Upload of binary content to blob stores */
+	BlobStoreService.Module.class,
 })
 @ServiceExtensionPoint(InitialTableSetup.Module.class)
 @Label("Data migration")
@@ -224,6 +227,14 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 		 * entry must come with the first migration: Each startup stores the maximal version of each
 		 * module without stored version, so that a skipped migration counts as applied afterwards.
 		 * Skipped migrations of a module without stored version are logged.
+		 * </p>
+		 *
+		 * <p>
+		 * The setting applies to every database of the application, also to one that never
+		 * contained the data of a listed module. There, the migrations of the module are applied as
+		 * well; their model processors find no module or type to change, skip their step with a
+		 * warning, and the automatic model update creates the module with its current definition
+		 * afterwards.
 		 * </p>
 		 */
 		@Format(CommaSeparatedStrings.class)

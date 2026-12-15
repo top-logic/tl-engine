@@ -9,7 +9,7 @@ import type { TLCellProps } from 'tl-react-bridge';
  * children list.
  */
 const TLSlotContent: React.FC<TLCellProps> = ({ controlId, state }) => {
-  return <div id={controlId} className={rootClassName(state, 'tlSlotContent')} style={{ display: 'none' }} />;
+  return <div id={controlId} className={rootClassName(state)} style={{ display: 'none' }} />;
 };
 
 export default TLSlotContent;

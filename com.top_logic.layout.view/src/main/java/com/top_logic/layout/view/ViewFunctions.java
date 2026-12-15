@@ -7,6 +7,7 @@ package com.top_logic.layout.view;
 
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -69,16 +70,19 @@ public class ViewFunctions extends TLScriptFunctions {
 		try {
 			return ViewLoader.parseConfig(List.of(CharacterContents.newContent(xml, SOURCE_NAME)));
 		} catch (ConfigurationException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_NO_VIEW_DEFINITION__PROBLEM.fill(ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_NO_VIEW_DEFINITION__PROBLEM
+				.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 
 	/**
-	 * A view with an input field for each attribute a type declares itself.
+	 * A view with an input field for each attribute of a type.
 	 *
 	 * <p>
 	 * The view consists of a <code>&lt;fields&gt;</code> grid with a <code>&lt;field&gt;</code> for
-	 * each attribute the type declares, inherited attributes left out. It is the content of a form
+	 * each attribute of the type, including the inherited ones; attributes hidden by the model get
+	 * no field, and so do the attributes declared by the type <code>without</code> and its
+	 * generalizations, if given. It is the content of a form
 	 * whose type is known only at runtime: embedded with a <code>&lt;dynamic-view&gt;</code> into a
 	 * <code>&lt;form&gt;</code>, its fields edit the object of that form.
 	 * </p>
@@ -89,17 +93,25 @@ public class ViewFunctions extends TLScriptFunctions {
 	 * &lt;/form&gt;
 	 * </pre>
 	 *
+	 * <p>
+	 * A form of the data an application adds to a framework type leaves out the attributes of the
+	 * framework type: <code>viewFields($draft.type(), without: `my.module:FrameworkBase`)</code>.
+	 * </p>
+	 *
 	 * @param type
 	 *        The type whose attributes are edited.
+	 * @param without
+	 *        A generalization of the type whose attributes, and those of its generalizations, get
+	 *        no field; <code>null</code> for a field of each attribute.
 	 * @return The view configuration.
 	 */
 	@Label("Fields of a type")
 	@SideEffectFree
-	public static ViewElement.Config fields(@Mandatory TLClass type) {
+	public static ViewElement.Config fields(@Mandatory TLClass type, TLClass without) {
 		TagWriter out = new TagWriter();
 		out.beginTag(VIEW);
 		out.beginTag(FieldsElement.Config.TAG_NAME);
-		FieldElement.writeFields(out, type);
+		FieldElement.writeFields(out, type, without);
 		out.endTag(FieldsElement.Config.TAG_NAME);
 		out.endTag(VIEW);
 		return parse(out.toString());

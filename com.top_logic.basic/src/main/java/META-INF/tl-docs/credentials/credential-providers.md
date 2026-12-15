@@ -1,5 +1,5 @@
 ---
-description: Read before configuring how an application authenticates its requests to an external HTTP service (the <credentials> of LLM providers, web search, MCP client, A2A remote agents, embedder, DeepL, OpenAPI client, Gitea tool), or before writing an own HTTP consumer - HeaderCredentials, BasicCredentials, NoCredentials, ClientCredentialsProvider of tl-credential-oauth on the Nimbus SDK (client_secret, private_key_jwt, Kubernetes service account token), ManagedIdentityCredentials of tl-credential-azure on the Azure SDK (App Service, AKS workload identity, instance metadata service), DeviceLoginProvider for developers, BasicCredentials with user name and password in one secret (user:password, BasicCredentials.userPasswordSecret), an access token of a token provider as secret (SecretSource) e.g. as basic authentication password (x-access-token), CredentialProvider.create, RequestAuthentication, 401 handling (invalidate).
+description: Read before configuring how an application authenticates its requests to an external HTTP service (the <credentials> of LLM providers, web search, MCP client, A2A remote agents, embedder, DeepL, OpenAPI client, Gitea tool), or before writing an own HTTP consumer - HeaderCredentials, BasicCredentials, NoCredentials, ClientCredentialsProvider of tl-credential-oauth on the Nimbus SDK (client_secret, private_key_jwt, Kubernetes service account token), ManagedIdentityCredentials of tl-credential-azure on the Azure SDK (App Service, AKS workload identity, instance metadata service), DeviceLoginProvider for developers, BasicCredentials with user name and password in one secret (user:password, BasicCredentials.userPasswordSecret), an access token of a token provider as secret (SecretSource) e.g. as basic authentication password (x-access-token), CredentialProvider.create, RequestAuthentication, 401 handling (invalidate), client TLS as the separate consumer property tls (ClientTLSConfig, HttpClients.newBuilder).
 order: 20
 ---
 
@@ -191,6 +191,7 @@ The SDK reads these as environment variables (the AKS variables also as Java sys
 - Transient answers of the endpoint (404/410 during updates, 429, 5xx) are retried `max-attempts` times (default 3), starting with `retry-delay` (default `1s`) and doubling; an unreachable endpoint is reported at once. `connect-timeout` and `request-timeout` limit each request.
 - The SDK caches the token, for the managed identity shared by all instances in the JVM, and renews it five minutes before it expires. `invalidate()` after a 401 rebuilds the SDK credential, which drops the token of the workload identity; a token of the metadata service or an App Service stays until its renewal, since these endpoints cache it themselves and never revoke it early.
 - Error messages name the endpoint, the HTTP status and the error code and description of the response, never other content. The SDK's own log messages (logger `com.microsoft.aad.msal4j`) may quote a failed response.
+- The service `AzureRuntime` of the module (active with the module, no settings) owns the HTTP clients and thread pools of the Azure SDK and ends them when the application stops. It starts directly after the `SecretStoreService`, so a service depending on the secret store can request a token or read a Key Vault secret in its own start. A request while the service is not running is refused with an error.
 
 ## Device login for developers
 
@@ -231,13 +232,13 @@ A server that accepts a short-lived token as basic authentication password, e.g.
 </credentials>
 ```
 
-- `invalidate()` of `BasicCredentials` and `HeaderCredentials` is passed on to their secret source (`SecretSource#invalidate()`), so a request rejected with 401 drops the cached token and the repeated request obtains a new one. Static sources (variable, file, literal, named secret) ignore it. A token of the Azure instance metadata service or of an App Service is the exception, as for `ManagedIdentityCredentials` itself: the Azure SDK keeps it in its cache shared by the whole JVM until shortly before it expires (see [Azure managed identity](#azure-managed-identity)).
-- Asking whether the secret is present (`SecretSource#lookup()`) answers only from the cache and never contacts the authorization server or starts a device login.
+- `invalidate()` of `BasicCredentials` and `HeaderCredentials` is passed on to their secret source (`SecretSource#invalidate()`), so a request rejected with 401 drops the cached token and the repeated request obtains a new one. Static sources (variable, file, named secret) ignore it. A token of the Azure instance metadata service or of an App Service is the exception, as for `ManagedIdentityCredentials` itself: the Azure SDK keeps it in its cache shared by the whole JVM until shortly before it expires (see [Azure managed identity](#azure-managed-identity)).
+- Asking whether the secret is present (`SecretSource#lookup(phase)`) answers only from the cache and never contacts the authorization server or starts a device login.
 - The [secret overview](doc:credentials/secret-stores#checking-the-secrets-of-an-installation) lists the secrets a token provider uses, e.g. its client secret, not the provider itself.
 
 ## Client certificate (mutual TLS)
 
-A service that requires a client certificate is reached with `ClientTLSCredentials` of the module `tl-credential-tls`, which takes the CA certificate, the client certificate and its key from secrets and nests the credentials of the requests. The module documents it in its article `credentials/client-tls`.
+A client certificate secures the connection, not a single request, so it is not a credential provider: a consumer configures it in its property `<tls>` next to its `<credentials>`. The property is declared by the configuration mixin `ClientTLSConfig` and holds a `ClientTLS`, which hands over the TLS settings as an `SSLContext`. `SecretClientTLS` of the module `tl-credential-tls` takes the CA certificate, the client certificate and its key from secrets; the module documents it in its article `credentials/client-tls`.
 
 ## A consumer of an HTTP service
 
@@ -273,12 +274,11 @@ _credentials = CredentialProvider.create(context, "My service", config.getCreden
 	CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
 ```
 
-The consumer builds its HTTP client once and lets the credentials set it up, e.g. with a client certificate:
+The consumer builds its HTTP client once. If its configuration inherits `ClientTLSConfig`, it opens the connections with the configured client TLS (see [client certificate](#client-certificate-mutual-tls)):
 
 ```java
-HttpClient.Builder clientBuilder = HttpClient.newBuilder();
-_credentials.configure(clientBuilder);
-_client = clientBuilder.build();
+ClientTLS tls = context.getInstance(config.getTls());
+_client = HttpClients.newBuilder(tls).build();
 ```
 
 Each request is authenticated right before it is sent. `RequestAuthentication` adapts the request of the HTTP client: `RequestAuthentication.of(HttpRequest.Builder)` and `RequestAuthentication.of(HttpURLConnection)` for the JDK clients, a method reference such as `request::setHeader` for others. A 401 answer means the credentials were rejected - a cached token may have been revoked before its end - so the consumer invalidates them and repeats the request once:

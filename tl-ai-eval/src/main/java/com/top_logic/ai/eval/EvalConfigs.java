@@ -81,7 +81,7 @@ public class EvalConfigs {
 			}
 			for (Expectation expectation : scenario.getExpectations()) {
 				if (expectation instanceof JudgeExpectation judge) {
-					if (config.getJudgeModel() == null || config.getJudgeModel().isBlank()) {
+					if (config.getJudgeModel() == null) {
 						problems.add("Scenario '" + id + "' has a <" + JudgeExpectation.TAG_NAME
 							+ ">, but the eval names no judge-model to decide it.");
 					}

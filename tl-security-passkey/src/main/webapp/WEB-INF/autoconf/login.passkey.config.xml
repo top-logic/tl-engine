@@ -18,5 +18,20 @@
 				</method>
 			</methods>
 		</config>
+
+		<!-- A passkey of the account confirms the identity of the user of a session (<verify-identity>). -->
+		<config config:interface="com.top_logic.layout.view.login.IdentityFactorsConfig">
+			<factors>
+				<factor name="passkey"
+					class="com.top_logic.security.passkey.view.PasskeyIdentityFactor"
+					image="css:bi bi-key"
+				>
+					<label>
+						<en>Use passkey</en>
+						<de>Passkey verwenden</de>
+					</label>
+				</factor>
+			</factors>
+		</config>
 	</configs>
 </application>

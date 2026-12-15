@@ -16,10 +16,12 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
+
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.credential.LiteralSecretSource;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.tools.web.RecordingServer.Reply;
 
 import junit.framework.TestCase;
@@ -33,6 +35,12 @@ import junit.framework.TestCase;
  * </p>
  */
 public class TestSearchEngineRequests extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	private static final String BRAVE_OK = "{\"web\":{\"results\":["
 		+ "{\"title\":\"T1\",\"url\":\"https://a.example/1\",\"description\":\"one\"}]}}";
@@ -255,20 +263,18 @@ public class TestSearchEngineRequests extends TestCase {
 		BraveSearchEngine.Config config = TypedConfiguration.newConfigItem(BraveSearchEngine.Config.class);
 		set(config, BraveSearchEngine.Config.API_KEY, apiKey());
 		set(config, BraveSearchEngine.Config.BASE_URL, api.origin() + "/res/v1/web/search");
-		return new BraveSearchEngine(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config, _waits::add);
+		return TestResources.closeAfterTest(new BraveSearchEngine(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config, _waits::add));
 	}
 
 	private TavilySearchEngine tavily(RecordingServer api) {
 		TavilySearchEngine.Config config = TypedConfiguration.newConfigItem(TavilySearchEngine.Config.class);
 		set(config, TavilySearchEngine.Config.API_KEY, apiKey());
 		set(config, TavilySearchEngine.Config.BASE_URL, api.origin());
-		return new TavilySearchEngine(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config, _waits::add);
+		return TestResources.closeAfterTest(new TavilySearchEngine(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config, _waits::add));
 	}
 
-	private static LiteralSecretSource.Config apiKey() {
-		LiteralSecretSource.Config result = TypedConfiguration.newConfigItem(LiteralSecretSource.Config.class);
-		result.setValue("test-key");
-		return result;
+	private static FixedSecretSource.Config apiKey() {
+		return FixedSecretSource.config("test-key");
 	}
 
 	private static void set(ConfigurationItem config, String property, Object value) {

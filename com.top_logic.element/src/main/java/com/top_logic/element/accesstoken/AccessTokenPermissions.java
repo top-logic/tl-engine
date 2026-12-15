@@ -6,29 +6,37 @@
 package com.top_logic.element.accesstoken;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.RuntimeCategory;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.wrap.person.Person;
 
 /**
  * The permissions an {@link AccessToken} can grant.
@@ -50,11 +58,19 @@ import com.top_logic.basic.util.ResKey;
  * </pre>
  *
  * <p>
- * A token can only be created with permissions listed here.
+ * A module whose permissions follow from its own configuration contributes them through a
+ * {@link PermissionContributor} instead, listed under {@link Config#getContributors()}. A contributed
+ * permission can be offered to some accounts only.
+ * </p>
+ *
+ * <p>
+ * A token can only be created with permissions listed here or contributed, and only with those
+ * available to its owner.
  * </p>
  *
  * @see AccessTokens#create(com.top_logic.knowledge.wrap.person.Person, String, Integer, Collection,
  *      String)
+ * @see PermissionContributor#isAvailable(PermissionConfig, Person)
  */
 @Label("Access token permissions")
 @ServiceCategory.Of(RuntimeCategory.class)
@@ -68,6 +84,9 @@ public class AccessTokenPermissions extends ConfiguredManagedClass<AccessTokenPe
 		/** @see #getPermissions() */
 		String PERMISSIONS = "permissions";
 
+		/** @see #getContributors() */
+		String CONTRIBUTORS = "contributors";
+
 		/**
 		 * The permissions an access token can grant, by their names.
 		 */
@@ -75,6 +94,52 @@ public class AccessTokenPermissions extends ConfiguredManagedClass<AccessTokenPe
 		@Key(PermissionConfig.NAME_ATTRIBUTE)
 		@EntryTag(PermissionConfig.TAG_NAME)
 		Map<String, PermissionConfig> getPermissions();
+
+		/**
+		 * Modules that contribute further permissions, computed from their own configuration.
+		 *
+		 * <p>
+		 * A permission listed under {@link #getPermissions()} wins over a contributed one of the same
+		 * name.
+		 * </p>
+		 */
+		@Name(CONTRIBUTORS)
+		@EntryTag(CONTRIBUTOR_TAG)
+		List<PolymorphicConfiguration<? extends PermissionContributor>> getContributors();
+
+		/** Tag of a contributor in {@link #getContributors()}. */
+		String CONTRIBUTOR_TAG = "contributor";
+	}
+
+	/**
+	 * Contributes {@link PermissionConfig permissions} that follow from the configuration of another
+	 * module.
+	 *
+	 * <p>
+	 * Asked on every use, so that the contributed permissions follow a change of that configuration
+	 * at runtime. An implementation returns the same {@link PermissionConfig} instances as long as
+	 * its source does not change, because a permission chosen in a dialog is compared with the
+	 * offered ones.
+	 * </p>
+	 */
+	public interface PermissionContributor {
+
+		/**
+		 * The permissions contributed now.
+		 *
+		 * @return The permissions, never <code>null</code>. A name must not contain white space.
+		 */
+		Collection<PermissionConfig> getPermissions();
+
+		/**
+		 * Whether the given contributed permission may be granted by a token of the given account.
+		 *
+		 * @param permission
+		 *        One of the {@link #getPermissions() contributed permissions}.
+		 * @param account
+		 *        The owner of the token.
+		 */
+		boolean isAvailable(PermissionConfig permission, Person account);
 	}
 
 	/**
@@ -100,12 +165,66 @@ public class AccessTokenPermissions extends ConfiguredManagedClass<AccessTokenPe
 		/** @see #getSessionBinding() */
 		String SESSION_BINDING = "session-binding";
 
+		/** @see #getDescription() */
+		String DESCRIPTION = "description";
+
+		/** @see #getCategory() */
+		String CATEGORY = "category";
+
+		/** @see #isPreselected() */
+		String PRESELECTED = "preselected";
+
 		/**
 		 * How the permission is shown to the person creating a token.
 		 */
 		@Name(LABEL)
 		@Mandatory
 		ResKey getLabel();
+
+		/**
+		 * @see #getLabel()
+		 */
+		void setLabel(ResKey value);
+
+		/**
+		 * What a client with this permission can do, shown to the person creating a token.
+		 */
+		@Name(DESCRIPTION)
+		@Nullable
+		ResKey getDescription();
+
+		/**
+		 * @see #getDescription()
+		 */
+		void setDescription(ResKey value);
+
+		/**
+		 * The heading under which the permission is offered, together with the other permissions of
+		 * the same heading.
+		 *
+		 * <p>
+		 * Empty for a permission offered without a heading.
+		 * </p>
+		 */
+		@Name(CATEGORY)
+		@Nullable
+		ResKey getCategory();
+
+		/**
+		 * @see #getCategory()
+		 */
+		void setCategory(ResKey value);
+
+		/**
+		 * Whether the permission is chosen in advance when a person creates a token.
+		 */
+		@Name(PRESELECTED)
+		boolean isPreselected();
+
+		/**
+		 * @see #isPreselected()
+		 */
+		void setPreselected(boolean value);
 
 		/**
 		 * Names of further permissions a token with this permission has as well.
@@ -127,9 +246,21 @@ public class AccessTokenPermissions extends ConfiguredManagedClass<AccessTokenPe
 		 */
 		@Name(SESSION_BINDING)
 		PolymorphicConfiguration<? extends SessionBinding> getSessionBinding();
+
+		/**
+		 * @see #getSessionBinding()
+		 */
+		void setSessionBinding(PolymorphicConfiguration<? extends SessionBinding> value);
 	}
 
 	private final Map<String, SessionBinding> _sessionBindings = new HashMap<>();
+
+	private final List<PermissionContributor> _contributors;
+
+	/**
+	 * The session bindings of contributed permissions, created on first use.
+	 */
+	private final Map<PermissionConfig, SessionBinding> _contributedBindings = new ConcurrentHashMap<>();
 
 	/**
 	 * Creates a {@link AccessTokenPermissions} from configuration.
@@ -137,13 +268,15 @@ public class AccessTokenPermissions extends ConfiguredManagedClass<AccessTokenPe
 	public AccessTokenPermissions(InstantiationContext context, Config config) {
 		super(context, config);
 
+		_contributors = TypedConfiguration.getInstanceList(context, config.getContributors());
+
 		Map<String, PermissionConfig> permissions = config.getPermissions();
 		for (PermissionConfig permission : permissions.values()) {
 			String name = permission.getName();
 			if (permission.getSessionBinding() != null) {
 				_sessionBindings.put(name, context.getInstance(permission.getSessionBinding()));
 			}
-			if (name.isEmpty() || !name.equals(name.strip()) || name.chars().anyMatch(Character::isWhitespace)) {
+			if (!isValidName(name)) {
 				context.error("An access token permission name must not contain white space: '" + name + "' at "
 					+ permission.location());
 			}
@@ -156,18 +289,89 @@ public class AccessTokenPermissions extends ConfiguredManagedClass<AccessTokenPe
 		}
 	}
 
+	private static boolean isValidName(String name) {
+		return !name.isEmpty() && name.equals(name.strip()) && name.chars().noneMatch(Character::isWhitespace);
+	}
+
 	/**
-	 * All permissions an access token can grant.
+	 * All permissions an access token can grant: the configured ones followed by the contributed
+	 * ones.
 	 */
 	public Collection<PermissionConfig> getPermissions() {
-		return getConfig().getPermissions().values();
+		Map<String, PermissionConfig> result = new LinkedHashMap<>(getConfig().getPermissions());
+		for (PermissionContributor contributor : _contributors) {
+			for (PermissionConfig permission : contributor.getPermissions()) {
+				String name = permission.getName();
+				if (!isValidName(name)) {
+					Logger.warn("Ignoring the contributed access token permission '" + name
+						+ "': a name must not contain white space.", AccessTokenPermissions.class);
+					continue;
+				}
+				result.putIfAbsent(name, permission);
+			}
+		}
+		return result.values();
+	}
+
+	/**
+	 * The permissions a token of the given account can grant.
+	 *
+	 * @param account
+	 *        The owner of the token.
+	 * @see #isAvailable(String, Person)
+	 */
+	public List<PermissionConfig> getPermissions(Person account) {
+		List<PermissionConfig> result = new ArrayList<>();
+		for (PermissionConfig permission : getPermissions()) {
+			if (isAvailable(permission, account)) {
+				result.add(permission);
+			}
+		}
+		return result;
 	}
 
 	/**
 	 * The permission with the given name, or <code>null</code> if no module offers it.
 	 */
 	public PermissionConfig getPermission(String name) {
-		return getConfig().getPermissions().get(name);
+		PermissionConfig configured = getConfig().getPermissions().get(name);
+		if (configured != null) {
+			return configured;
+		}
+		for (PermissionContributor contributor : _contributors) {
+			for (PermissionConfig permission : contributor.getPermissions()) {
+				if (permission.getName().equals(name)) {
+					return permission;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Whether a token of the given account can grant the permission with the given name.
+	 *
+	 * <p>
+	 * A configured permission is available to every account, a contributed one as its
+	 * {@link PermissionContributor#isAvailable(PermissionConfig, Person) contributor} decides. A
+	 * name no module offers is available to nobody.
+	 * </p>
+	 */
+	public boolean isAvailable(String name, Person account) {
+		PermissionConfig permission = getPermission(name);
+		return permission != null && isAvailable(permission, account);
+	}
+
+	private boolean isAvailable(PermissionConfig permission, Person account) {
+		if (getConfig().getPermissions().get(permission.getName()) == permission) {
+			return true;
+		}
+		for (PermissionContributor contributor : _contributors) {
+			if (contributor.getPermissions().contains(permission)) {
+				return contributor.isAvailable(permission, account);
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -175,7 +379,16 @@ public class AccessTokenPermissions extends ConfiguredManagedClass<AccessTokenPe
 	 * given name, or <code>null</code> if it has none.
 	 */
 	public SessionBinding getSessionBinding(String name) {
-		return _sessionBindings.get(name);
+		SessionBinding configured = _sessionBindings.get(name);
+		if (configured != null) {
+			return configured;
+		}
+		PermissionConfig permission = getPermission(name);
+		if (permission == null || permission.getSessionBinding() == null) {
+			return null;
+		}
+		return _contributedBindings.computeIfAbsent(permission,
+			contributed -> TypedConfigUtil.createInstance(contributed.getSessionBinding()));
 	}
 
 	/**
@@ -184,7 +397,7 @@ public class AccessTokenPermissions extends ConfiguredManagedClass<AccessTokenPe
 	 */
 	public boolean isBindingSession(Collection<String> names) {
 		for (String name : names) {
-			if (_sessionBindings.containsKey(name)) {
+			if (getSessionBinding(name) != null) {
 				return true;
 			}
 		}

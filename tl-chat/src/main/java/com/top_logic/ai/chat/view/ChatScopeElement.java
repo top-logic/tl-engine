@@ -159,6 +159,6 @@ public class ChatScopeElement extends ContainerElement {
 	 */
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		return getChildren().get(0).createControl(context.withScope(ChatScope.class, _scope));
+		return context.withScope(ChatScope.class, _scope).createControl(getChildren().get(0));
 	}
 }

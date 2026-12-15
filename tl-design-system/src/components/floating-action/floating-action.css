@@ -48,6 +48,25 @@
   inset-inline-start: var(--tl-space-md);
 }
 
+/* Sicherer Bereich (viewport-fit=cover): am Fenster gilt der Abstand ab Notch und Home-Balken. An der Seite gilt der
+   größere der beiden seitlichen Bereiche: welche Seite Anfang und Ende ist, folgt der Schreibrichtung. Ohne sichere
+   Bereiche ist env() 0. */
+.tl-fab[data-tl-anchor="viewport"][data-tl-position|="bottom"] {
+  bottom: calc(var(--tl-space-md) + env(safe-area-inset-bottom));
+}
+
+.tl-fab[data-tl-anchor="viewport"][data-tl-position|="top"] {
+  top: calc(var(--tl-space-md) + env(safe-area-inset-top));
+}
+
+.tl-fab[data-tl-anchor="viewport"][data-tl-position$="-end"] {
+  inset-inline-end: calc(var(--tl-space-md) + max(env(safe-area-inset-left), env(safe-area-inset-right)));
+}
+
+.tl-fab[data-tl-anchor="viewport"][data-tl-position$="-start"] {
+  inset-inline-start: calc(var(--tl-space-md) + max(env(safe-area-inset-left), env(safe-area-inset-right)));
+}
+
 /* Der Hauptknopf — die eine Aktion oder der Auslöser des Dials: rund, auf size-fab; mit Beschriftung eine Pille
    (extended FAB). */
 .tl-fab__main {

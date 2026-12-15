@@ -8,15 +8,28 @@ package com.top_logic.model.search.expr.config.operations.binary;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.StringWriter;
+import java.net.URL;
+import java.net.URLConnection;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.xhtmlrenderer.css.sheet.StylesheetInfo;
+import org.xhtmlrenderer.layout.SharedContext;
+import org.xhtmlrenderer.pdf.ITextFontResolver;
+import org.xhtmlrenderer.pdf.ITextOutputDevice;
 import org.xhtmlrenderer.pdf.ITextRenderer;
+import org.xhtmlrenderer.pdf.ITextUserAgent;
+import org.xhtmlrenderer.render.FSFont;
+import org.xhtmlrenderer.render.JustificationInfo;
+import org.xhtmlrenderer.simple.extend.XhtmlNamespaceHandler;
 
 import com.lowagie.text.DocumentException;
+import com.lowagie.text.pdf.BaseFont;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.StreamUtilities;
@@ -78,6 +91,13 @@ import com.top_logic.util.error.TopLogicException;
  * }}}, "invoice-2024-001")
  * </pre>
  *
+ * <p>
+ * The built-in fonts of a PDF know only the characters of the Windows code page 1252; any other
+ * character (a minus sign, an arrow) is left out. For such text, the style of the HTML names the
+ * font family {@value #UNICODE_FONT_FAMILY}, which is embedded into the PDF. A page that does not
+ * name it is rendered with the built-in fonts as before.
+ * </p>
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class PdfFile extends GenericMethod {
@@ -111,6 +131,27 @@ public class PdfFile extends GenericMethod {
 	 * Conversion factor from millimeters to inches.
 	 */
 	private static final float INCH_MILLIES_FACTOR = 25.4F;
+
+	/**
+	 * Font family of the embedded font that knows the characters beyond the built-in fonts.
+	 *
+	 * <p>
+	 * A page uses it when its style names it, e.g. {@code body {font-family: Inter}}.
+	 * </p>
+	 */
+	public static final String UNICODE_FONT_FAMILY = "Inter";
+
+	/**
+	 * The files of {@link #UNICODE_FONT_FAMILY}, shipped by the module {@code ext-com-inter-fonts}.
+	 *
+	 * <p>
+	 * There is no italic file; the renderer slants the regular one. The bold file is semi-bold
+	 * (weight 600); for {@code font-weight: bold} (700) the renderer draws it thicker, so a page
+	 * that wants the face as designed writes weight 600.
+	 * </p>
+	 */
+	private static final List<String> UNICODE_FONT_FILES =
+		List.of("/themes/core/fonts/Inter-Regular.ttf", "/themes/core/fonts/Inter-SemiBold.ttf");
 
 	private static final Pattern DIMENSION_PATTERN =
 		Pattern.compile("(" + "(?:" + "\\d+" + "(?:" + "\\.\\d+" + ")?)" + "|" + "(?:" + "\\.\\d+" + ")" + ")(.*)");
@@ -220,6 +261,7 @@ public class PdfFile extends GenericMethod {
 		Object marginTopVal = arguments[9];
 		Object marginBottomVal = arguments[10];
 		float resolution = asFloat(arguments[11]);
+		boolean offline = asBoolean(arguments[12]);
 
 		// Determine page dimensions: start with pageSize if given, then apply adjustments
 		double pageWidth;
@@ -262,7 +304,8 @@ public class PdfFile extends GenericMethod {
 		try {
 			html = toHtmlString(htmlArg, contentWidth, contentHeight);
 		} catch (IOException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_HTML_RENDER_FAILED__MSG.fill(ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_HTML_RENDER_FAILED__MSG
+				.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 
 		// Return null if HTML is empty after conversion
@@ -278,14 +321,15 @@ public class PdfFile extends GenericMethod {
 		try {
 			// Convert HTML to PDF with specified parameters and return as binary data
 			byte[] pdfBytes = convertHtmlToPdf(html, pageWidth, pageHeight, resolution,
-				marginLeft, marginRight, marginTop, marginBottom);
+				marginLeft, marginRight, marginTop, marginBottom, offline);
 
 			// Wrap as BinaryData with appropriate content type and filename
 			return BinaryDataFactory.createBinaryData(pdfBytes, "application/pdf", filename);
 
 		} catch (DocumentException | IOException ex) {
 			// Log error and return null on conversion failure
-			throw new TopLogicException(I18NConstants.ERROR_PDF_GENERATION_FAILED__MSG.fill(ex.getMessage()), ex);
+			throw new TopLogicException(I18NConstants.ERROR_PDF_GENERATION_FAILED__MSG
+				.fill(ExceptionUtil.reasonKey(ex)), ex);
 		}
 	}
 
@@ -416,13 +460,18 @@ public class PdfFile extends GenericMethod {
 	/**
 	 * Renders an object using the registered {@link Renderer} from {@link LabelProviderService}.
 	 *
+	 * <p>
+	 * This is how a value of a type the engine does not know here - the HTML text of an HTML
+	 * attribute, say - becomes HTML source, with its images inlined.
+	 * </p>
+	 *
 	 * @param value
 	 *        The value to render.
 	 * @return The rendered HTML as a string.
 	 * @throws IOException
 	 *         If rendering fails.
 	 */
-	private String renderWithLabelProvider(Object value) throws IOException {
+	public static String renderWithLabelProvider(Object value) throws IOException {
 		StringWriter htmlBuffer = new StringWriter();
 		DisplayContext context = createDisplayContext();
 
@@ -444,7 +493,7 @@ public class PdfFile extends GenericMethod {
 	 * @throws IOException
 	 *         If rendering fails.
 	 */
-	private String renderFragmentToString(HTMLFragment fragment) throws IOException {
+	private static String renderFragmentToString(HTMLFragment fragment) throws IOException {
 		StringWriter htmlBuffer = new StringWriter();
 		DisplayContext context = createDisplayContext();
 
@@ -458,7 +507,7 @@ public class PdfFile extends GenericMethod {
 	/**
 	 * Creates a display context for rendering HTMLFragment.
 	 */
-	private DisplayContext createDisplayContext() {
+	private static DisplayContext createDisplayContext() {
 		// Note: Must set up a separate display context to allow rendering of fragments.
 		// The "current" display context is not available for control rendering,
 		// since the current session is not in rendering mode.
@@ -491,6 +540,9 @@ public class PdfFile extends GenericMethod {
 	 *        The top margin in pixels.
 	 * @param marginBottom
 	 *        The bottom margin in pixels.
+	 * @param offline
+	 *        Whether the renderer must not fetch anything the content refers to by a URL; only
+	 *        resources embedded as {@code data:} URLs are rendered.
 	 * @return The PDF content as byte array.
 	 * @throws DocumentException
 	 *         If PDF generation fails.
@@ -498,7 +550,7 @@ public class PdfFile extends GenericMethod {
 	 *         If I/O operations fail.
 	 */
 	private byte[] convertHtmlToPdf(String html, double pageWidth, double pageHeight, float resolution,
-			double marginLeft, double marginRight, double marginTop, double marginBottom)
+			double marginLeft, double marginRight, double marginTop, double marginBottom, boolean offline)
 			throws DocumentException, IOException {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 
@@ -506,10 +558,21 @@ public class PdfFile extends GenericMethod {
 			// Create ITextRenderer with resolution conversion factor
 			// Factor converts DPI to points: resolution DPI / 72 points per inch
 			float resolutionFactor = resolution / DPI_TO_POINTS_FACTOR;
-			ITextRenderer renderer = new ITextRenderer(resolutionFactor, ANTI_ALIASING_PASSES);
+			ITextOutputDevice device = new VisibleTextOutputDevice(resolutionFactor);
+			ITextRenderer renderer;
+			if (offline) {
+				renderer = new ITextRenderer(resolutionFactor, ANTI_ALIASING_PASSES, device,
+					new OfflineUserAgent(device, ANTI_ALIASING_PASSES));
+			} else {
+				renderer = new ITextRenderer(resolutionFactor, ANTI_ALIASING_PASSES, device);
+			}
+			addUnicodeFont(renderer.getFontResolver());
+			SharedContext sharedContext = renderer.getSharedContext();
+			sharedContext.setLineBreakingStrategy(
+				new QuoteAwareLineBreakingStrategy(sharedContext.getLineBreakingStrategy()));
 
 			ChainingReplacedElementFactory replacedElementFactory = new ChainingReplacedElementFactory();
-			replacedElementFactory.addFactory(new SVGReplacedElementFactory());
+			replacedElementFactory.addFactory(new SVGReplacedElementFactory(offline));
 			replacedElementFactory.addFactory(renderer.getSharedContext().getReplacedElementFactory());
 			
 			// Configure SVG support for rendering SVG images in HTML
@@ -540,6 +603,16 @@ public class PdfFile extends GenericMethod {
 		} finally {
 			// Ensure output stream is closed
 			out.close();
+		}
+	}
+
+	private static void addUnicodeFont(ITextFontResolver fonts) throws DocumentException, IOException {
+		for (String file : UNICODE_FONT_FILES) {
+			URL font = FileManager.getInstance().getResourceUrl(file);
+			if (font == null) {
+				throw new IOException("Missing font file: " + file);
+			}
+			fonts.addFont(font.toExternalForm(), UNICODE_FONT_FAMILY, BaseFont.IDENTITY_H, BaseFont.EMBEDDED, null);
 		}
 	}
 
@@ -591,6 +664,70 @@ public class PdfFile extends GenericMethod {
 	}
 
 	/**
+	 * {@link ITextOutputDevice} that draws no text of the font size zero.
+	 *
+	 * <p>
+	 * A page sets <code>font-size: 0</code> on a container to remove the gaps the white space between
+	 * its inline blocks would leave. The renderer still draws that white space, and the PDF library
+	 * refuses a font of size zero, so the whole conversion would fail for text nobody can see.
+	 * </p>
+	 */
+	static final class VisibleTextOutputDevice extends ITextOutputDevice {
+
+		private FSFont _font;
+
+		VisibleTextOutputDevice(float dotsPerPoint) {
+			super(dotsPerPoint);
+		}
+
+		@Override
+		public void setFont(FSFont font) {
+			_font = font;
+			super.setFont(font);
+		}
+
+		@Override
+		public void drawString(String s, float x, float y, JustificationInfo info) {
+			if (_font != null && _font.getSize2D() <= 0) {
+				return;
+			}
+			super.drawString(s, x, y, info);
+		}
+
+	}
+
+	/**
+	 * {@link ITextUserAgent} that fetches nothing: every resource the content refers to by a URL
+	 * - an image, a stylesheet, a font, on the network or in the file system - is missing.
+	 *
+	 * <p>
+	 * Resources embedded as {@code data:} URLs do not pass through
+	 * {@link #openConnection(String)} and are rendered as usual, and so is the renderer's own
+	 * default stylesheet, which it loads by its class path URL. Used for content the server must
+	 * not act on, e.g. HTML an agent wrote: a URL in it would otherwise make the server request
+	 * an address of the content's choosing.
+	 * </p>
+	 */
+	static final class OfflineUserAgent extends ITextUserAgent {
+
+		private static final String DEFAULT_STYLESHEET =
+			new XhtmlNamespaceHandler().getDefaultStylesheet().map(StylesheetInfo::getUri).orElse(null);
+
+		OfflineUserAgent(ITextOutputDevice device, int dotsPerPixel) {
+			super(device, dotsPerPixel);
+		}
+
+		@Override
+		protected URLConnection openConnection(String uri) throws IOException {
+			if (uri != null && uri.equals(DEFAULT_STYLESHEET)) {
+				return super.openConnection(uri);
+			}
+			throw new IOException("Resources are not fetched for this document: " + uri);
+		}
+
+	}
+
+	/**
 	 * {@link AbstractSimpleMethodBuilder} creating a {@link PdfFile} function.
 	 */
 	public static final class Builder extends AbstractSimpleMethodBuilder<PdfFile> {
@@ -609,6 +746,7 @@ public class PdfFile extends GenericMethod {
 			.optional("marginTop")
 			.optional("marginBottom")
 			.optional("resolution", 150f)
+			.optional("offline", false)
 			.build();
 
 		/**

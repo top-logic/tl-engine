@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.react.control.layout;
 
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import com.top_logic.layout.form.model.FieldModel;
@@ -20,6 +21,7 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.state.FormFieldState;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
+import com.top_logic.util.css.CssUtil;
 
 /**
  * A {@link ReactControl} that renders field anatomy chrome (label, required indicator, error,
@@ -71,6 +73,9 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 
 	/** The class {@link #setStateCssClass(String) marking the state} of the value, {@code null} for none. */
 	private String _stateCssClass;
+
+	/** The class {@link #setAttributeCssClass(String) of the displayed attribute}, {@code null} for none. */
+	private String _attributeCssClass;
 
 	/**
 	 * Creates a form field chrome wrapper.
@@ -182,8 +187,9 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 * Sets the CSS class configured for this field.
 	 *
 	 * <p>
-	 * The configured class stands beside the class {@link #setStateCssClass(String) marking the
-	 * state} of the displayed value, so that neither replaces the other.
+	 * The configured class stands beside the class {@link #setAttributeCssClass(String) of the
+	 * displayed attribute} and the class {@link #setStateCssClass(String) marking the state} of the
+	 * displayed value, so that none replaces another.
 	 * </p>
 	 */
 	@Override
@@ -198,7 +204,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *
 	 * <p>
 	 * The class is put on the field container beside the {@link #setCssClass(String) configured}
-	 * one.
+	 * one and the one {@link #setAttributeCssClass(String) of the displayed attribute}.
 	 * </p>
 	 *
 	 * @param cssClass
@@ -209,16 +215,29 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 		updateCssClass();
 	}
 
-	private void updateCssClass() {
-		String combined;
-		if (_configuredCssClass == null) {
-			combined = _stateCssClass;
-		} else if (_stateCssClass == null) {
-			combined = _configuredCssClass;
-		} else {
-			combined = _configuredCssClass + ' ' + _stateCssClass;
+	/**
+	 * Sets the CSS class the displayed attribute gives its field, e.g. the one its model annotates
+	 * for the displayed value.
+	 *
+	 * <p>
+	 * The class is put on the field container - the label and the input - beside the
+	 * {@link #setCssClass(String) configured} one and the one {@link #setStateCssClass(String)
+	 * marking the state} of the displayed value.
+	 * </p>
+	 *
+	 * @param cssClass
+	 *        The class, or {@code null} for none.
+	 */
+	public void setAttributeCssClass(String cssClass) {
+		if (Objects.equals(_attributeCssClass, cssClass)) {
+			return;
 		}
-		super.setCssClass(combined);
+		_attributeCssClass = cssClass;
+		updateCssClass();
+	}
+
+	private void updateCssClass() {
+		super.setCssClass(CssUtil.joinCssClasses(_configuredCssClass, _attributeCssClass, _stateCssClass));
 	}
 
 	/**

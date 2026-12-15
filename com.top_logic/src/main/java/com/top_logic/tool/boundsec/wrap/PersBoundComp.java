@@ -178,7 +178,7 @@ public class PersBoundComp extends AbstractWrapper {
     }
 
 	private void addNeedsRoleAssociation(KnowledgeObject role, String group) {
-		KnowledgeAssociation needsRoleKA = getKnowledgeBase().createAssociation(tHandle(), role, NEEDS_ROLE);
+		KnowledgeAssociation needsRoleKA = tKnowledgeBase().createAssociation(tHandle(), role, NEEDS_ROLE);
 		needsRoleKA.setAttributeValue(ATTRIBUTE_CMDGRP, group);
 	}
 
@@ -201,7 +201,7 @@ public class PersBoundComp extends AbstractWrapper {
 			}
 
             if (aGroup == null) {
-				getKnowledgeBase().deleteAll(CollectionUtil.toList(iter));
+				tKnowledgeBase().deleteAll(CollectionUtil.toList(iter));
                 return true;
             } else {
                 String grpId = aGroup.getID();
@@ -215,7 +215,7 @@ public class PersBoundComp extends AbstractWrapper {
 				if (toDelete.isEmpty()) {
 					return false;
 				}
-				getKnowledgeBase().deleteAll(toDelete);
+				tKnowledgeBase().deleteAll(toDelete);
 				return true;
             }
         }
@@ -263,7 +263,7 @@ public class PersBoundComp extends AbstractWrapper {
     		}
     	}
 
-		return (Set<? extends BoundedRole>) resolveWrappers(theQuery);
+		return (Set<? extends BoundedRole>) resolveWrappers(this, theQuery);
     }
 
     /**
@@ -328,11 +328,11 @@ public class PersBoundComp extends AbstractWrapper {
 
 	@Override
 	public String getName() {
-		return getString(IDENTIFIER);
+		return tGetDataString(IDENTIFIER);
 	}
 
 	@Override
 	public void setName(String value) {
-		setString(IDENTIFIER, value);
+		tSetData(IDENTIFIER, value);
 	}
 }

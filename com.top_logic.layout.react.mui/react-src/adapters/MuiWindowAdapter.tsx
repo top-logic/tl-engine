@@ -31,16 +31,28 @@ const I18N_KEYS = {
 
 /**
  * The window: a column of title bar, body and footer, at most as wide as the browser window. The
- * position and the size come from the window frame as inline style.
+ * position and the size come from the window frame as inline style. The margin at the sides is at
+ * least the safe area of the screen (the page has `viewport-fit=cover`), so that a wide window
+ * stays beside the notch in landscape, as in dialog.css of the design system.
  */
 const WINDOW_SX: SxProps<Theme> = {
   position: 'relative',
   display: 'flex',
   flexDirection: 'column',
-  maxWidth: 'calc(100vw - 32px)',
+  maxWidth: 'calc(100vw - 2 * max(16px, env(safe-area-inset-left), env(safe-area-inset-right)))',
   maxHeight: '80vh',
   overflow: 'hidden',
   outline: 'none',
+};
+
+/**
+ * A maximized window fills the browser window. On a phone (the page has `viewport-fit=cover`) its title bar, body and
+ * footer stay out of the safe areas, while its surface reaches the edge, as dialog.css of the design system does.
+ * Without safe areas env() is 0 and nothing changes.
+ */
+const MAXIMIZED_SX: SxProps<Theme> = {
+  boxSizing: 'border-box',
+  padding: 'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)',
 };
 
 /** The title bar: the title, the toolbar of the title bar and the buttons; the window's grip. */
@@ -172,7 +184,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         aria-labelledby={titleId}
         className={rootClassName(state)}
         style={frame.style}
-        sx={WINDOW_SX}
+        sx={[WINDOW_SX, maximized && MAXIMIZED_SX].filter(Boolean) as SxProps<Theme>}
       >
         <DialogTitle
           component="div"

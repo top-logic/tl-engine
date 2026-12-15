@@ -78,7 +78,7 @@ public class TestToolResultsJson extends BasicTestCase {
 		assertEquals(List.of(ReadFilter.idOf(first), ReadFilter.idOf(second)), tids(result));
 
 		String tid = (String) ((Map<?, ?>) ((List<?>) result).get(0)).get(ReadFilter.TID);
-		String read = new InstanceBrowserTool().getInstance(List.of(tid), context());
+		String read = new InstanceBrowserTool().getInstance(List.of(tid), null, context());
 		Map<?, ?> instances = (Map<?, ?>) payload(read);
 		Map<?, ?> instance = (Map<?, ?>) ((List<?>) instances.get("instances")).get(0);
 		assertEquals(tid, instance.get(ReadFilter.TID));
@@ -112,7 +112,7 @@ public class TestToolResultsJson extends BasicTestCase {
 		};
 
 		String answer = present.present(null, List.of(ReadFilter.idOf(first), ReadFilter.idOf(second)),
-			PresentAs.TABLE, null, null, null, context());
+			PresentAs.TABLE, null, null, null, null, null, context());
 
 		assertEquals(List.of(ReadFilter.idOf(first), ReadFilter.idOf(second)), tids(payload(answer)));
 	}

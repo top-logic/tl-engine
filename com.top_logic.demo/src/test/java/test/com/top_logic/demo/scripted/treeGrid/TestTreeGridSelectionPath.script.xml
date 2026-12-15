@@ -413,10 +413,21 @@
 						<action class="com.top_logic.layout.scripting.action.FormRawInput$Op"
 							user-id="root"
 						>
-							<field config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-								label="Ausdruck"
-							>
-								<component config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
+							<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+								<form config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
+								<path>
+									<named-member name="modelBox0"/>
+									<named-member name="modelContent0"/>
+									<named-member name="model"/>
+									<named-member name="outerContainer"/>
+									<named-member name="contentContainer"/>
+									<named-member name="content"/>
+									<named-member name="impl"/>
+									<named-member name="outerContainer"/>
+									<named-member name="contentContainer"/>
+									<named-member name="content"/>
+									<named-member name="get-business-model"/>
+								</path>
 							</field>
 							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
 								value="`DemoTypes#ROOT`"
@@ -1117,10 +1128,21 @@
 						<action class="com.top_logic.layout.scripting.action.FormRawInput$Op"
 							user-id="root"
 						>
-							<field config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-								label="Ausdruck"
-							>
-								<component config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
+							<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+								<form config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
+								<path>
+									<named-member name="modelBox0"/>
+									<named-member name="modelContent0"/>
+									<named-member name="model"/>
+									<named-member name="outerContainer"/>
+									<named-member name="contentContainer"/>
+									<named-member name="content"/>
+									<named-member name="impl"/>
+									<named-member name="outerContainer"/>
+									<named-member name="contentContainer"/>
+									<named-member name="content"/>
+									<named-member name="get-business-model"/>
+								</path>
 							</field>
 							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
 								value="`DemoTypes#ROOT`"

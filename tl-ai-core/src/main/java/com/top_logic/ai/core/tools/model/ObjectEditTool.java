@@ -46,6 +46,9 @@ import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.LockConflictException;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.document.GeneratedDocuments;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.ToolSecurityException;
@@ -53,6 +56,7 @@ import com.top_logic.ai.core.tools.I18NConstants;
 import com.top_logic.ai.core.tools.refusal.ApplicationRefusals;
 import com.top_logic.ai.core.tools.refusal.messages.MandatoryAttributes;
 import com.top_logic.ai.core.tools.refusal.messages.Reason;
+import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
@@ -91,7 +95,8 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * </p>
  * <ul>
  * <li>The object is resolved through {@link TidResolver}, so one the principal may not read is
- * refused like one that does not exist.</li>
+ * refused like one that does not exist. A reference may point to every object the principal may
+ * discover.</li>
  * <li>Write, create and delete are asked of the run's {@link ModelSecurity} - the engine's
  * {@code ModelAccessRights}, deny by default - per object and, for a change, per attribute: a part
  * grant that withholds one attribute refuses that attribute by name. Every check runs before the
@@ -103,8 +108,8 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * <li>The approval prompt of a {@link ToolMode#DATA_WRITE} tool comes on top of all this.</li>
  * <li>The answer shows only values the principal may read.</li>
  * <li>A new value is applied to the value as the principal reads it. The elements of a reference
- * that the principal may not read stay, and a call is a change only if it differs from what the
- * principal reads. An attribute that the principal may write but not read has no such value, so
+ * that the principal may not discover - the placeholders of a read - stay, and a call is a change
+ * only if it differs from what the principal reads. An attribute that the principal may write but not read has no such value, so
  * each call that names it is a change: "No change" would tell the stored value.</li>
  * </ul>
  *
@@ -204,7 +209,8 @@ public class ObjectEditTool {
 		+ " its value name, a reference by the identifier of the object it points to, a list for an"
 		+ " attribute that holds several values (the list replaces them), null to clear. The answer"
 		+ " shows the old and the new values - that IS the confirmation, do not read the object again."
-		+ " For objects chosen by a condition, or values calculated from other data, use changeData. "
+		+ " For objects chosen by a condition, or values calculated from other data, use changeData."
+		+ " The file of a document made by a script follows its script: change the script, never the file. "
 		+ ApplicationRefusals.DESCRIPTION,
 		mode = ToolMode.DATA_WRITE, group = ToolGroups.DATA_WRITE, marking = AnswerMarking.TOOL,
 		commitMessage = "updateMessage")
@@ -243,6 +249,15 @@ public class ObjectEditTool {
 				+ quoted(withheld) + " of " + nameOf(target) + ". Nothing was changed. Tell the user;"
 				+ " do not try another way to change it.");
 		}
+		GeneratedDocument document = target instanceof GeneratedDocument generated ? generated : null;
+		TLStructuredTypePart fileAttribute = document == null ? null : type.getPart(GeneratedDocument.FILE_ATTR);
+		boolean writesSource = document != null && (parts.containsKey(type.getPart(GeneratedDocument.SOURCE_ATTR))
+			|| parts.containsKey(type.getPart(GeneratedDocument.KIND_ATTR)));
+		if (writesSource && !security.canWrite(target, fileAttribute)) {
+			throw new Denied("Permission denied: your account may not change '" + fileAttribute.getName()
+				+ "' of " + nameOf(target) + ", which its script writes. Nothing was changed. Tell the user;"
+				+ " do not try another way to change it.");
+		}
 
 		Map<TLStructuredTypePart, Object> converted = convert(values, parts, security);
 		ReadFilter filter = ReadFilter.forSecurity(security);
@@ -266,15 +281,32 @@ public class ObjectEditTool {
 				+ " already has these values. Nothing was written.");
 		}
 
+		if (writesSource) {
+			// Taken back with the rest when the write is refused; no value of the call.
+			before.put(fileAttribute, snapshot(target.tValue(fileAttribute)));
+		}
+
 		lock(context, target);
-		List<Reason> violations = writing("updateObject", () -> {
+		Written outcome = writing("updateObject", () -> {
 			written.forEach(target::tUpdate);
+			if (writesSource) {
+				String failure = throughWriteRule(document);
+				if (failure != null) {
+					before.forEach(target::tUpdate);
+					return new Written(List.of(), failure);
+				}
+			}
 			List<Reason> problems = ObjectConstraints.violations(target);
 			if (!problems.isEmpty()) {
 				before.forEach(target::tUpdate);
 			}
-			return problems;
+			return new Written(problems, null);
 		});
+		if (outcome.failure() != null) {
+			return refusal("The script of " + nameOf(target) + " failed, so nothing was changed: "
+				+ outcome.failure());
+		}
+		List<Reason> violations = outcome.violations();
 		if (!violations.isEmpty()) {
 			return refusal(ApplicationRefusals.toJson(ApplicationRefusals.refusal()
 				.setObject(filter.disclose(target))
@@ -330,7 +362,8 @@ public class ObjectEditTool {
 		+ " Parts nest up to " + MAX_DEPTH + " levels; the whole tree is one call and one approval."
 		+ " To add a part to an object that exists, name that object as 'container'. The answer gives the"
 		+ " identifiers and values of everything created - that IS the confirmation. For values"
-		+ " calculated from other data, use changeData. " + ApplicationRefusals.DESCRIPTION
+		+ " calculated from other data, use changeData. A document is created with createDocument, not"
+		+ " here. " + ApplicationRefusals.DESCRIPTION
 		+ " A refusal of the application's rules lists the mandatory attributes of the types concerned"
 		+ " under 'mandatory'.",
 		mode = ToolMode.DATA_WRITE, group = ToolGroups.DATA_WRITE, marking = AnswerMarking.TOOL,
@@ -442,6 +475,41 @@ public class ObjectEditTool {
 		return ToolResult.of((count == 1 ? "Created 1 object; use its id to change it further. "
 			: "Created " + count + " objects; use their ids to change them further. ") + SAVED + "\n"
 			+ ReadFilter.marked(ReadFilter.idOf(root), json(created.shown(tree, filter, in))));
+	}
+
+	/**
+	 * What the write of {@code updateObject} ended with.
+	 *
+	 * @param violations
+	 *        The constraints the written object breaks.
+	 * @param failure
+	 *        Why the write rule of a document refused its source, or <code>null</code>.
+	 */
+	private record Written(List<Reason> violations, String failure) {
+		// Plain record.
+	}
+
+	/**
+	 * Stores the source the given document holds through the write rule of documents, in the
+	 * transaction of the call: a document of kind <code>script</code> runs its source now, with the
+	 * rights of the run, and the file is stored with the source.
+	 *
+	 * <p>
+	 * A document without a kind stays as written; the constraint of the mandatory kind refuses it.
+	 * </p>
+	 *
+	 * @return Why the rule refused the source, <code>null</code> when it is stored.
+	 */
+	private static String throughWriteRule(GeneratedDocument document) {
+		if (document.getKind() == null) {
+			return null;
+		}
+		try {
+			GeneratedDocuments.writeSource(document, document.getSource());
+			return null;
+		} catch (TopLogicException ex) {
+			return TLScriptExecutor.messageOf(ex);
+		}
 	}
 
 	/**
@@ -611,6 +679,10 @@ public class ObjectEditTool {
 
 	private static NewObject plan(TLClass type, Map<String, Object> given, Map<TLStructuredTypePart, Object> named,
 			String place, int depth, ModelSecurity security, List<String> problems) {
+		if (TLModelUtil.isGeneralization(TlAiExecutionFactory.getGeneratedDocumentType(), type)) {
+			// A document needs its owner and its chat, which only AgentExecutionStore.createDocument sets.
+			problems.add(at(place, "a document is created with createDocument, not with createObject."));
+		}
 		Map<TLStructuredTypePart, Object> plain = new LinkedHashMap<>();
 		Map<TLReference, Object> compositions = new LinkedHashMap<>();
 		for (Map.Entry<TLStructuredTypePart, Object> entry : named.entrySet()) {
@@ -1187,8 +1259,9 @@ public class ObjectEditTool {
 	 *
 	 * <p>
 	 * <code>null</code> keeps a single target that the run does not see only where the run reads the
-	 * reference: there it sees an empty value, so <code>null</code> asks for no change. A run that may
-	 * write but not read the reference sees no value at all, and <code>null</code> clears it.
+	 * reference: there it sees a placeholder and no object it could name, so <code>null</code> asks for
+	 * no change. A run that may write but not read the reference sees no value at all, and
+	 * <code>null</code> clears it.
 	 * </p>
 	 */
 	private static Object withUnseen(TLStructuredTypePart part, Object stored, Object value, boolean readable,

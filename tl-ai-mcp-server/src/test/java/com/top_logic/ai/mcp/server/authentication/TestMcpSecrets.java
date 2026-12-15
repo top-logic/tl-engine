@@ -15,6 +15,7 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import jakarta.servlet.http.HttpServletResponse;
 
 import com.top_logic.ai.mcp.server.MCPServerService;
@@ -28,6 +29,8 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContent;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
+import com.top_logic.service.openapi.common.authentication.oauth.ClientSecret;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
 import com.top_logic.ai.core.access.EndpointAuthentication;
@@ -77,16 +80,16 @@ public class TestMcpSecrets extends TestCase {
 		+ "  </secrets>";
 
 	/**
-	 * The API-key configuration with the key given as attribute in the configuration.
+	 * The API-key configuration with the key given by a configured source of another class.
 	 */
-	public static final String ATTRIBUTE_API_KEY_CONFIGURATION = ""
+	public static final String CONFIGURED_SOURCE_API_KEY_CONFIGURATION = ""
 		+ "  <authentications>\n"
 		+ "    <api-key-authentication domain=\"mcp\" position=\"header\" parameter-name=\"X-Api-Key\"/>\n"
 		+ "  </authentications>\n"
 		+ "  <secrets>\n"
-		+ "    <api-key-server-secret domain=\"mcp\"\n"
-		+ "      api-key=\"unencrypted:some-key\"\n"
-		+ "      user-id=\"mcp-service\"/>\n"
+		+ "    <api-key-server-secret domain=\"mcp\" user-id=\"mcp-service\">\n"
+		+ "      " + FixedSecretSource.element(APIKeySecret.API_KEY, "some-key") + "\n"
+		+ "    </api-key-server-secret>\n"
 		+ "  </secrets>";
 
 	@Override
@@ -112,10 +115,10 @@ public class TestMcpSecrets extends TestCase {
 	}
 
 	/**
-	 * A key given as attribute in the configuration is read and checked as well.
+	 * A key given by a configured source of another class is read and checked as well.
 	 */
-	public void testAttributeApiKeyConfigurationIsRead() throws Exception {
-		assertApiKeyConfiguration(ATTRIBUTE_API_KEY_CONFIGURATION);
+	public void testConfiguredSourceApiKeyConfigurationIsRead() throws Exception {
+		assertApiKeyConfiguration(CONFIGURED_SOURCE_API_KEY_CONFIGURATION);
 	}
 
 	private void assertApiKeyConfiguration(String xml) throws Exception {
@@ -154,7 +157,9 @@ public class TestMcpSecrets extends TestCase {
 			+ "  </authentications>\n"
 			+ "  <secrets>\n"
 			+ "    <client-credentials-server-secret domain=\"oidc\">\n"
-			+ "      <client-secret client-id=\"mcp\" password=\"unencrypted:pw\"/>\n"
+			+ "      <client-secret client-id=\"mcp\">\n"
+			+ "        " + FixedSecretSource.element(ClientSecret.PASSWORD, "pw") + "\n"
+			+ "      </client-secret>\n"
 			+ "    </client-credentials-server-secret>\n"
 			+ "  </secrets>");
 

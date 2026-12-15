@@ -17,7 +17,10 @@ import type { TLCellProps, ChildDescriptor } from 'tl-react-bridge';
  * height. A CSS class configured on the deck pane therefore styles no box.
  *
  * Takes part in the fill contract as a container: the fill request of the child it shows passes
- * through to the deck pane's own container, so that a filling child makes that container fill.
+ * through to the deck pane's own container, so that a filling child makes that container fill. While
+ * that child fills, the deck pane carries tl-fill like any other filling control. Without a box the
+ * class sizes nothing; it tells the container that its content fills (e.g. a stacked split pane,
+ * which is then as high as the visible area of its split panel).
  *
  * A deck pane in a form field's input slot - showing an input while the field is edited and a
  * display of its value while it is not, say - stands for the child it shows: the field's label
@@ -26,7 +29,7 @@ import type { TLCellProps, ChildDescriptor } from 'tl-react-bridge';
  */
 const TLDeckPane: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
-  const [, fillHost] = useFillHost();
+  const [fillClass, fillHost] = useFillHost();
 
   const activeChild = (state.activeChild as ChildDescriptor | null | undefined) ?? null;
   const activeId = activeChild?.controlId;
@@ -39,7 +42,7 @@ const TLDeckPane: React.FC<TLCellProps> = ({ controlId }) => {
 
   return (
     <FillProvider host={fillHost}>
-      <div id={controlId} className={rootClassName(state, 'tl-deck')}
+      <div id={controlId} className={rootClassName(state, 'tl-deck', fillClass)}
         style={state.hidden === true ? { display: 'none' } : undefined}>
         <FieldLabelContext.Provider value={childLabel}>
           {!!activeChild && <TLChild control={activeChild} />}

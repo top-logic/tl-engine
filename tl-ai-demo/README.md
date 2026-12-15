@@ -29,11 +29,16 @@ without it, the vector index is disabled and the application starts anyway. The 
 [AI](../tl-ai-core/src/main/java/META-INF/tl-docs/ai/index.md) describes the variables of the models
 and how an application changes the providers.
 
-The first start creates the H2 database under `tmp/` and prints the initial password of the `root`
-account to the console:
+The first start creates the H2 database under `tmp/` and logs the generated initial password of the
+`root` account once, as a framed message of level `INFO` at the end of the start messages (the log is
+the console when starting with `mvn`):
 
 ```
-***  Initial password for 'root': ….…  ***
+*************************************************
+***                                           ***
+***  Initial password for 'root': <password>  ***
+***                                           ***
+*************************************************
 ```
 
 ## What you see
@@ -46,9 +51,10 @@ The start page is `/view/` - the React view layer. `WEB-INF/views/app.view.xml` 
 | **Veranstaltungen** | The events: a table on the left, the selected event on the right, on tabs - an overview with the figures the model computes (active registrations, free seats, revenue, expenses, balance) and the master data, then its programme, registrations, sponsors and invoices as `<composition-table>`s edited inside the event's form; a session and an invoice open a detail dialog for their speakers and lines. "Neu" creates an event, "Dazu fragen" writes a sentence about the selected event into the chat's composer - the chat being a *different* view on another nav item, which works because `app.view.xml` declares the `chatDraft` channel and hands the same one to both pages with `<bind>` (#440). `WEB-INF/views/tl-ai-demo/events/`. |
 | **Veranstaltungsorte** | The venues with their rooms (a composition) and their address (a composition of one object, so it has a form of its own). A tile stack: a double-click on a venue opens it as a frame over the list, and the breadcrumb leads back. `WEB-INF/views/tl-ai-demo/venues/`. |
 | **Rechnungen** | The invoices of all events: an invoice is part of its event, so the table shows the event as a column, and "Neu" asks which event the invoice belongs to, its direction and the scan - and has the model read the number, the dates, the tax rate, the counterparty and the lines off the image - try it with `src/test/samples/sample-invoice-scan.png`. `WEB-INF/views/tl-ai-demo/invoices/`. |
+| **Aufgaben** | The task page of the process engine, `bpe/tasks.view.xml` of `tl-bpe-view`: the user's own tasks, the task screen of the selected one, and *Start process* for a released workflow; every account that logged in starts processes and works on its tasks (role `processParticipant`, see [Roles](#roles)). The workflows themselves are edited in the section *Workflows* of the Administration. |
 | **Einstellungen - Assistent** (user menu) | What this account tells every agent about itself: one free-text field (`tl.accounts:Person#aiPreferences`, added by `tl-ai-core`), on the tab *Assistent* that `tl-ai-core` adds to the settings dialog. The harness renders it into the environment block of every run this user triggers, below what the application itself states; a text above the configured cap is refused there. |
 | **Gedächtnis** (rail section on the Albert page) | What Albert has kept about this account across conversations (#439): a `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`, newest first, with a count badge and a Forget command per row. Albert writes one only when the user asked it to in that turn, or after it asked with `askUser` and the user agreed - the `remember` tool refuses anything else, which is a Java check and not a line in its prompt. A new memory appears in this list at once and in Albert's system prompt in the *next* conversation, because that prompt has to stay byte-identical across the turns of one. |
-| **Administration** | The framework's own administration view; visible to accounts holding the `administration` scope. Its "Agent activity" run detail shows the filled environment block of each run, beside the transcript. |
+| **Administration** | The framework's own administration view; visible to accounts holding the `administration` scope. Its "Agent activity" run detail shows the filled environment block of each run, beside the transcript. The section *Entwicklung* holds the *Skript-Konsole* of `tl-model-search-react`: a TL-Script expression evaluated as the logged-in account, e.g. ``agentRepresentation(all(`demo.events:Event`).firstElement(), "full")`` for the representation an agent gets of an event. |
 | **Albert**, the dock (bottom right, on every page but the Albert page) | The Albert page's conversation, reachable without leaving the page: a `<chat-dock>` in the shell's `<footer>` whose launcher opens a card holding the same chat page, `<view-ref view="tl-chat/albert.view.xml">` with the demo's overlay. It is declared in `app.view.xml`, not in the chat page, because the footer is where a shell-wide element belongs. The `<view-ref>` binds the shell's `chatDraft`, so "Dazu fragen" on the page behind it puts its question here (#440), and the shell's `pageSelection`. |
 
 **The dock is a second place for one conversation, not a second conversation.** It names no
@@ -126,7 +132,9 @@ conversation, progress and sources), a conversation of its own beside the React 
 ## Roles
 
 Who may read, create, change and delete the objects of `demo.events` is configured in
-`WEB-INF/conf/demo.events.security.config.xml` (developer article `access-configuration`). The model
+`WEB-INF/conf/demo.events.security.config.xml`, the access to the workflows and processes of the
+process engine in `WEB-INF/conf/demo.bpe.security.config.xml` (developer article
+`access-configuration`). The model
 access rights decide in the views, in TL-Script, for Albert and over MCP alike:
 
 | Who | Mechanism | Role | May |
@@ -137,6 +145,7 @@ access rights decide in the views, in TL-Script, for Albert and over MCP alike:
 | the members of the organizing unit | a role rule from `Event#organizer` over the unit's members (`orgStructure:OrgUnit.base#member`) to their accounts (`tl.accounts:Person#contact`) | `eventOrganizer` | the same as the manager |
 | the members of the group `masterData` | a `<singleton-rule>` on the group | `masterDataManager` | create, change and delete venues (rooms, addresses) and contacts |
 | the members of the group `accounting` | a `<singleton-rule>` on the group | `accounting` | read, create, change and delete the invoices and their lines, also in every event |
+| every account that logged in | a `<singleton-rule>` on the group `user`; the workflows (`tl.bpe.bpml:Collaboration`, `tl.bpe.bpml:AnnotationAssociation`) and the process executions take the roles of the security root by a role parent rule | `processParticipant` | read the workflows and the processes, start processes of the released workflows and work on its tasks - which ones is decided by the lanes of the workflow; editing the workflows stays with the administrator |
 | `root` | administrator | - | everything |
 
 - The roles that do not depend on an object are held on the security root. Events, venues, invoices,
@@ -181,10 +190,39 @@ in this run" instead of waiting, and what its tools may do is bounded by the too
 `<background-allowlist>` rather than by an approval prompt. How to configure one, and what such a run
 has and lacks, is in the developer article `ai/script-and-scheduled-runs`.
 
+## What a run knows about an event
+
+`WEB-INF/autoconf/com.top_logic.ai.core.agent.AgentApplicationService.config.xml` states in
+`<subject-types>` what each run about an event (`demo.events:Event`) is told about it: the fact
+`Freie Plätze` (the event's `remainingCapacity`) and the rule "Nenne bei einer Veranstaltung immer
+Datum und Raum." A run about an event reads `- Freie Plätze: 12` right after its line `- Subject:`,
+and the rule stands in its system prompt in front of the environment block (developer article
+`ai/environment`, section "Facts and instructions by subject type"). It holds for each run whose
+subject is an event, whichever way the run starts:
+
+- **A chat about an event:** in the classic UI, tab "Start chat" ("Chat starten"), select an event
+  and press "Start chat". The tab "Albert" opens the new conversation about the event.
+- **A script:** in the classic UI, **Administration → Development → Script console** ("Script
+  Konsole"), run
+
+  ```
+  aiAgentChatAsync("TL_SingleAgent", "Wie viele Plätze sind noch frei?", all(`demo.events:Event`).firstElement())
+  ```
+
+  `aiAgentChat` takes the same arguments in a script outside the console; the console needs the
+  asynchronous call (see the documentation of `aiAgentChat`).
+- **The scheduled task:** `NextEventBriefing`, the second task of the scheduler file above, whose
+  run is about the next event: in the React UI, open **Administration → System → Scheduler**
+  ("Steuerprogramm"), select `NextEventBriefing` and press "Run now" ("Jetzt ausführen").
+
+Each run shows the fact and the rule in the classic UI, **Administration → Monitor → AI agents →
+Runs** (German UI: *KI-Agenten → Läufe*): select the run and open the group *Environment*
+(*Umgebung*) of its detail.
+
 ## Web research
 
 Ask Albert to research a topic on the web ("Vergleiche die Wärmepumpen-Förderung in Deutschland,
-Österreich und Dänemark"). It loads `TL_deepResearch`, shows a plan, starts research workers that
+Österreich und Dänemark"). It loads `tl-deep-research`, shows a plan, starts research workers that
 search and read the web, and answers with one report whose statements link to the pages the
 workers read (developer article `ai/deep-research`).
 
@@ -212,7 +250,7 @@ starts all the same and the index searches words only.
 Start the demo with the environment variable `tl_mcp_server_enabled=true` (or
 `-Dtl_mcp_server_enabled=true`) and it serves the MCP endpoint `/mcp`; without it, `/mcp` answers 503.
 claude.ai and Claude Code sign in with OAuth against the demo's own accounts, a script with a personal
-access token (*Einstellungen - Zugriffstokens* in the user menu):
+access token (*Einstellungen - Verbundene Anwendungen - Neues Token* in the user menu):
 
 ```bash
 claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
@@ -221,9 +259,42 @@ claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
 `WEB-INF/autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml` configures the
 authentications, the instructions and the published tools: the model outline and search, the model
 browser, `query`, the TL-Script function reference and `change_data`. `WEB-INF/conf/tl-ai-demo.conf.config.xml`
-grants every account reading, changing data and TL-Script (`<baseline>`), and opens the same to
-unattended runs (`<background-allowlist>`), which an MCP call is: every account that signs in reads and
-changes data over MCP within its own access rights (developer article `ai/security/mcp-endpoint`).
+grants every account reading, changing data and TL-Script (`<baseline>`): every account that signs in
+reads and changes data over MCP within its own access rights and within the tool groups the person chose
+for the client - on the consent page or when creating the token (developer article
+`ai/security/mcp-endpoint`). The `<background-allowlist>` there admits only reading; it bounds the
+unattended runs the demo starts itself, not an MCP call.
+
+## Sign-in of each person at an MCP server
+
+The demo can also be the MCP client of its own endpoint `/mcp`, as an MCP server that runs in the
+context of the person (developer article `ai/mcp-sign-in`). The agents *Veranstaltungen über MCP
+(Token)* and *Veranstaltungen über MCP (OAuth)* reach the data only through this server, and each
+person signs in with their own account. So the same question gets different answers: `root` counts
+the four invoices of the demo data, an account outside the group `accounting` sees none.
+
+1. The sign-in with a token is switched on in `metaConf.txt` (`mcp-sign-in-demo.xml` and
+   `mcp-sign-in-demo.config.xml`). Start with `tl_mcp_server_enabled=true`, with `tl_host=http://localhost:<port>` when the port is not 8080,
+   and with a key in `tl_secret_store_key` (`openssl rand -base64 32`, the same value at every start):
+   it encrypts the stored sign-ins.
+2. **Token.** Log in as `root`. In *Einstellungen › Verbundene Anwendungen*, *Neues Token* creates a
+   token with the preselected groups *Modell lesen* and *Daten lesen*. *Dienst anmelden*, service
+   *Veranstaltungen (Token)*, takes it. The chat asks for the same sign-in when the agent first needs
+   the server: start a chat with *Veranstaltungen über MCP (Token)* and ask "Wie viele Rechnungen gibt
+   es?".
+3. **OAuth.** Uncomment the line `mcp-sign-in-oauth-demo.config.xml` in `metaConf.txt` and start
+   again. The configuration names only the address and the scope: the application asks the server
+   for its authorization server and registers itself there at the first sign-in. *Dienst anmelden*,
+   service *Veranstaltungen (OAuth)*, opens the consent page of the demo in a new window; *Erlauben*
+   closes it again. The list then shows two new rows: the sign-in at the MCP server, and the grant of
+   the demo's authorization server to the client the application registered. *Widerrufen* of the
+   sign-in leaves the grant: the application does not revoke at the service.
+4. **A second person.** As `root`, create an account in *Administration › Zugriffskontrolle ›
+   Personen › Neue Person* with *Login erlauben* and no group. Log in as it, sign in with a token of
+   its own and ask the same question: no invoices.
+
+*Administration › MCP-Anmeldungen* lists the sign-ins of all persons and removes one; it shows no
+token.
 
 ## Layout of the module
 

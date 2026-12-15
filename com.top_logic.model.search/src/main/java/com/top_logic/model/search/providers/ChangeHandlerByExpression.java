@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.search.providers;
 
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -26,8 +25,19 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * the annotated attribute.
  *
  * @see TLChangeHandlers
+ *
+ * @deprecated Configure the change handler with a TL-Script directly, evaluated without access
+ *             checks, e.g.
+ *             <code>&lt;handler without-security="true" changed="object -&gt; attribute -&gt; oldValue -&gt; newValue -&gt; ..."/&gt;</code>,
+ *             see {@link com.top_logic.model.search.script.ScriptImplementation} and
+ *             {@link com.top_logic.model.search.script.WithScriptSecurity#isWithoutSecurity()}.
+ *             Such a script receives the arguments in the order of the parameters of
+ *             {@link TLChangeHandler#changed(TLObject, TLStructuredTypePart, Object, Object, CommitActions)}:
+ *             the changed object, the attribute, the old value and the new value. The operation
+ *             of this adapter receives the object, the new value, the old value and the
+ *             attribute.
  */
-@InApp
+@Deprecated
 @Label("Change handler with TL-Script")
 public class ChangeHandlerByExpression extends AbstractConfiguredInstance<ChangeHandlerByExpression.Config>
 		implements TLChangeHandler {

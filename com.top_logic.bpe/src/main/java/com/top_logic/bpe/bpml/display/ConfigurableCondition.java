@@ -11,6 +11,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Ref;
+import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.util.ResKey;
@@ -18,8 +19,7 @@ import com.top_logic.bpe.bpml.model.SequenceFlow;
 import com.top_logic.bpe.execution.model.ProcessExecution;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * {@link RuleCondition} that determines either a {@link SequenceFlow} can be accessed or not and
@@ -29,7 +29,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  */
 public class ConfigurableCondition extends AbstractConfiguredInstance<ConfigurableCondition.Config<?>> implements RuleCondition {
 
-	private final QueryExecutor _condition;
+	private final Config.AccessCondition _condition;
 
 	private final RuleType _ruleType;
 
@@ -47,7 +47,7 @@ public class ConfigurableCondition extends AbstractConfiguredInstance<Configurab
 		super(context, config);
 
 		_ruleType = config.getRuleType();
-		_condition = QueryExecutor.compile(config.getCondition());
+		_condition = context.getInstance(config.getCondition());
 		_message = config.getMessage();
 	}
 
@@ -60,6 +60,7 @@ public class ConfigurableCondition extends AbstractConfiguredInstance<Configurab
 		Config.MESSAGE,
 	})
 	public interface Config<I extends RuleCondition> extends PolymorphicConfiguration<I> {
+
 		/**
 		 * @see #getCondition()
 		 */
@@ -75,22 +76,16 @@ public class ConfigurableCondition extends AbstractConfiguredInstance<Configurab
 		 */
 		String MESSAGE = "message";
 
+		@Override
+		@ClassDefault(ConfigurableCondition.class)
+		Class<? extends I> getImplementationClass();
+
 		/**
-		 * The {@link Expr} used to calculate if the {@link SequenceFlow} is accessible.
-		 * 
-		 * <p>
-		 * The {@link Expr} uses the {@link ProcessExecution} as first argument and
-		 * {@link #getMessage()} as second.
-		 * </p>
-		 *
-		 * <p>
-		 * <code>true</code> as the result means that the condition is met. If a {@link ResKey} or
-		 * false is returned, then the {@link SequenceFlow} is not accessible.
-		 * </p>
+		 * The decision whether the {@link SequenceFlow} is accessible.
 		 */
 		@Name(CONDITION)
 		@Mandatory
-		Expr getCondition();
+		PolymorphicConfiguration<? extends AccessCondition> getCondition();
 
 		/**
 		 * Defines rule enforcement for {@link SequenceFlow} transitions when a
@@ -119,6 +114,30 @@ public class ConfigurableCondition extends AbstractConfiguredInstance<Configurab
 		ResKey getMessage();
 
 		/**
+		 * Decision whether a {@link SequenceFlow} with a {@link ConfigurableCondition} is
+		 * accessible.
+		 */
+		interface AccessCondition {
+
+			/**
+			 * Checks whether the {@link SequenceFlow} is accessible for the given process.
+			 *
+			 * @param process
+			 *        The process whose token is about to pass the {@link SequenceFlow}.
+			 * @param message
+			 *        The configured {@link Config#getMessage() message}, <code>null</code> if
+			 *        none is configured.
+			 * @return <code>true</code>, if the {@link SequenceFlow} is accessible. A
+			 *         {@link ResKey} or a text to deny access with this message.
+			 *         <code>false</code> or <code>null</code> to deny access with the configured
+			 *         {@link Config#getMessage() message}, or with a default message for the
+			 *         {@link Config#getRuleType() rule type}, if no message is configured.
+			 */
+			Object check(ProcessExecution process, ResKey message);
+
+		}
+
+		/**
 		 * Function determining the visibility of {@link Config#getMessage()}.
 		 */
 		class IsHidden extends Function1<FieldMode, RuleType> {
@@ -129,9 +148,18 @@ public class ConfigurableCondition extends AbstractConfiguredInstance<Configurab
 		}
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * If the condition reads a value the user must not read ({@link ReadDenied}), the condition is
+	 * not satisfied and the message is {@link ReadDenied#getErrorKey()}.
+	 * </p>
+	 */
 	@Override
 	public ResKey getMessage(ProcessExecution process) {
-		Object resultMessage = _condition.execute(process, _message);
+		Object resultMessage =
+			ReadDenied.orElse(() -> _condition.check(process, _message), ReadDenied.INSTANCE.getErrorKey());
 		if (resultMessage instanceof ResKey key) {
 			return key;
 		}

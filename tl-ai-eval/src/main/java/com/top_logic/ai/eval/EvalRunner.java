@@ -14,6 +14,7 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.agent.subagent.SubagentJobStatus;
@@ -33,6 +34,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.session.Citation;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -111,7 +113,8 @@ public class EvalRunner {
 			recordUserTurn(env.logListener().log(), scenario.getPrompt());
 
 			AgentSession session = AgentExecutionStore.getInstance()
-				.createSession(SessionKind.SCRIPT, actor, sessionTitle(scenario, arm, repeat));
+				.createSession(SessionKind.SCRIPT, actor, sessionTitle(scenario, arm, repeat),
+					ApprovalMode.AUTO_APPROVE);
 
 			registryKey = SubagentRegistries.conversationKey(ExecutionRecorder.conversationIdOf(session));
 			// Borrowed for the whole run, so that what the subagents spent can still be read after the
@@ -162,7 +165,7 @@ public class EvalRunner {
 		boolean passed = verdicts.stream().allMatch(Verdict::passed);
 		RunOutcome outcome = passed ? RunOutcome.PASS : (error != null ? RunOutcome.ERROR : RunOutcome.FAIL);
 
-		return new RunRecord(scenario.getId(), arm.getName(), arm.getModel(), arm.getAgent(), repeat,
+		return new RunRecord(scenario.getId(), arm.getName(), arm.getModel().toString(), arm.getAgent(), repeat,
 			outcome, observation.turns(), usage.promptTokens(), usage.cacheReadTokens(),
 			usage.outputTokens(), durationMs,
 			stopReason != null ? stopReason.name() : (error != null ? "ERROR" : "UNKNOWN"),
@@ -208,16 +211,17 @@ public class EvalRunner {
 		if (!LLMProviderService.Module.INSTANCE.isActive()) {
 			return "The LLM providers are not running.";
 		}
-		ModelInfo model = LLMProviderService.getInstance().getModel(arm.getModel());
+		LLMProviderService service = LLMProviderService.getInstance();
+		ModelInfo model = catalogEntry(service, arm.getModel());
 		if (model == null) {
 			return "Model '" + arm.getModel() + "' is not in the catalogue of this application."
-				+ " Configured: " + LLMProviderService.getInstance().getConfiguredModelNames();
+				+ " Configured: " + service.getModelReferences();
 		}
 		if (!model.capabilities().toolCall()) {
 			return "Model '" + arm.getModel() + "' cannot call tools, so it cannot run this harness.";
 		}
 		for (EvalConfig.AgentModel agentModel : arm.getAgentModels()) {
-			ModelInfo info = LLMProviderService.getInstance().getModel(agentModel.getModel());
+			ModelInfo info = catalogEntry(service, agentModel.getModel());
 			if (info == null) {
 				return "Model '" + agentModel.getModel() + "' of agent '" + agentModel.getAgent()
 					+ "' is not in the catalogue of this application.";
@@ -228,6 +232,15 @@ public class EvalRunner {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The catalog entry of the model the given reference resolves to; <code>null</code> if the
+	 * reference does not resolve or the catalog does not describe the model.
+	 */
+	private static ModelInfo catalogEntry(LLMProviderService service, ModelRef ref) {
+		ModelRef target = service.tryResolve(ref);
+		return target == null ? null : service.getModel(target.model());
 	}
 
 	/**

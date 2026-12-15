@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.tools.model;
 
+import com.top_logic.base.locking.Lock;
+import com.top_logic.base.locking.LockService;
 import com.top_logic.base.locking.token.LockInfo;
 import com.top_logic.base.locking.token.Token;
 import com.top_logic.base.locking.token.TokenService;
@@ -16,7 +18,7 @@ import com.top_logic.model.TLObject;
  *
  * <p>Shared by {@link LockTool} (lock status queries) and
  * {@link com.top_logic.ai.core.agent.TransactionScope} (lock conflict diagnostics)
- * to avoid duplicating the token-scanning logic.</p>
+ * to avoid duplicating the lookup.</p>
  */
 public final class LockHolderLookup {
 
@@ -25,19 +27,18 @@ public final class LockHolderLookup {
 	}
 
 	/**
-	 * Find the display name of the user holding a lock on the given object.
+	 * Find the display name of the user holding a lock that prevents editing the values of the
+	 * given object.
 	 *
 	 * @param target the object to check
-	 * @return the holder's display label, or {@code null} if the object is not locked
+	 * @return the holder's display label, or {@code null} if the object can be locked for editing
 	 */
 	public static String findLockHolder(TLObject target) {
 		try {
-			for (LockInfo info : TokenService.getInstance().getAllLocks()) {
-				for (Token token : info.getTokens()) {
-					if (target.equals(token.getObject())) {
-						return resolveOwnerLabel(info.getOwner());
-					}
-				}
+			Lock lock = LockService.getInstance().createLock(Token.DEFAULT_OPERATION, target);
+			LockInfo conflict = TokenService.getInstance().getConflictingLock(lock.getTokens());
+			if (conflict != null) {
+				return resolveOwnerLabel(conflict.getOwner());
 			}
 		} catch (Exception e) {
 			// Best effort — don't fail the caller because of holder lookup

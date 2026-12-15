@@ -1,5 +1,5 @@
 ---
-description: Read before giving agents a real web browser - the module tl-ai-browser with the tools web-browser.* (browserNavigate, browserSnapshot, browserClick, browserType, browserBack, browserScreenshot, browserSaveCookies, browserUseCookies), the skill TL_webBrowser, BrowserToolsService (domain lists, timeouts, session pool, headless, sandbox), the Chromium that Playwright provisions, and the encrypted cookie pools of CookiePoolService (tl.ai.cookiepool:CookiePool).
+description: Read before giving agents a real web browser - the module tl-ai-browser with the tools web-browser.* (browserNavigate, browserSnapshot, browserClick, browserType, browserBack, browserScreenshot, browserSaveCookies, browserUseCookies), the skill tl-web-browser, BrowserToolsService (domain lists, timeouts, session pool, headless, sandbox), the Chromium that Playwright provisions, and the encrypted cookie pools of CookiePoolService (tl.ai.cookiepool:CookiePool).
 order: 67
 ---
 
@@ -24,11 +24,11 @@ That is all the configuration it needs. The module's `tl-ai-browser.conf.config.
 |---|---|
 | the services `BrowserToolsService` (the sessions) and `CookiePoolService` (saved logins) | `ModuleSystem` |
 | the tool factory `web-browser` with the tools `browserNavigate`, `browserSnapshot`, `browserClick`, `browserType`, `browserBack`, `browserScreenshot`, `browserSaveCookies`, `browserUseCookies` | `ToolRegistryService` |
-| the skill `TL_webBrowser`, which carries the browser tools and `view-document.viewDocument`, and gives it to the shipped chat agent `TL_SingleAgent` beside `TL_webAccess` | `TopLogicAgentDefinitions` |
+| the skill `tl-web-browser`, which carries the browser tools and `view-document.viewDocument`, and gives it to the shipped chat agent `TL_SingleAgent` beside `tl-web-access` | `TopLogicAgentDefinitions` |
 | the model `tl.ai.cookiepool` and its table `CookiePool` | `ModelService`, `ApplicationTypes` |
 | the migration module `tl-ai-browser` (`WEB-INF/kbase/migration/tl-ai-browser/`) | `MigrationService` |
 
-An application's own agent gets the browser with `<skill name="TL_webBrowser"/>` in its `<skills>`, the same way it names `TL_webAccess` for `webFetch` and `webSearch`.
+An application's own agent gets the browser with `<skill name="tl-web-browser"/>` in its `<skills>`, the same way it names `tl-web-access` for `webFetch` and `webSearch`.
 
 ## The browser
 

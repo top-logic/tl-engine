@@ -8,6 +8,7 @@ package com.top_logic.layout.react.control.table;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -73,6 +74,7 @@ import com.top_logic.table.SelectionMode;
 import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortDirection;
 import com.top_logic.table.SortSpec;
+import com.top_logic.table.SubtreeSelection;
 import com.top_logic.table.TableView;
 import com.top_logic.table.TableViewState;
 import com.top_logic.table.filter.ColumnFilterEditor;
@@ -169,6 +171,40 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Notified when the user ends the edit of a row with a key in an editor of the row: saves it
+	 * with {@code Enter}, discards its changes with {@code Escape}.
+	 *
+	 * @param <T>
+	 *        The row business object type.
+	 *
+	 * @see TableViewControl#setRowEditHandler(RowEditHandler)
+	 */
+	public interface RowEditHandler<T> {
+
+		/**
+		 * The user pressed {@code Enter} in an editor of the given row.
+		 *
+		 * @param row
+		 *        The business object of the row.
+		 * @param column
+		 *        The name of the column of the editor, {@code null} if unknown.
+		 * @throws TopLogicException
+		 *         If the row cannot be saved; reported to the client.
+		 */
+		void commitRow(T row, String column);
+
+		/**
+		 * The user pressed {@code Escape} in an editor of the given row.
+		 *
+		 * @param row
+		 *        The business object of the row.
+		 * @param column
+		 *        The name of the column of the editor, {@code null} if unknown.
+		 */
+		void discardRow(T row, String column);
+	}
+
+	/**
 	 * Notified when a row is activated: opened by a double-click, by {@code Enter} while it carries
 	 * the keyboard cursor, or by a control acting on behalf of the row through
 	 * {@link TableViewControl#activate(Object)}.
@@ -190,6 +226,42 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		 *         to a scripted replay).
 		 */
 		void rowActivated(T row);
+	}
+
+	/**
+	 * Decides which cells offer to transfer their value to other rows, and transfers it when the
+	 * user asks for it, see {@link TableViewControl#setValueTransferHandler(ValueTransferHandler)}.
+	 *
+	 * @param <T>
+	 *        The row business object type.
+	 */
+	public interface ValueTransferHandler<T> {
+
+		/**
+		 * Whether the given cell offers to transfer its value.
+		 *
+		 * <p>
+		 * Asked for the cells of the rows sent to the client, with every push of the rows.
+		 * </p>
+		 *
+		 * @param row
+		 *        The business object of the row of the cell.
+		 * @param column
+		 *        The name of the column of the cell.
+		 */
+		boolean offersTransfer(T row, String column);
+
+		/**
+		 * The user asked to transfer the value of the given cell.
+		 *
+		 * @param row
+		 *        The business object of the row of the cell.
+		 * @param column
+		 *        The name of the column of the cell.
+		 * @throws TopLogicException
+		 *         If the value cannot be transferred; reported to the client.
+		 */
+		void transferValue(T row, String column);
 	}
 
 	private static final String COLUMNS = "columns";
@@ -241,7 +313,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * Decided by how many of the rows {@link #CMD_SELECT_ALL} acts on are selected - the
 	 * {@link TableView#matchingKeys() matching rows}, the members of a collapsed group included -
 	 * not by the size of the selection: a selected row the filter hides takes no part in it, and a
-	 * group header is no row.
+	 * group header is no row. In a table with {@link #hasSubtreeSelection() subtree selection}, by
+	 * how completely the subtrees of the top-level rows are selected, see
+	 * {@link SubtreeSelection.Evaluation#tree()}.
 	 * </p>
 	 */
 	private static final String SELECT_ALL_STATE = "selectAllState";
@@ -254,6 +328,33 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/** {@link #SELECT_ALL_STATE} while all of the matching rows, and at least one, are selected. */
 	private static final String SELECT_ALL_ALL = "all";
+
+	/**
+	 * State key of how completely the subtrees of the {@link #ROWS rows sent} are selected, in a
+	 * table with {@link #hasSubtreeSelection() subtree selection}: a list with an entry for each
+	 * data row sent, telling its {@link #ROW_INDEX index} and its {@link #SUBTREE_DESCENDANTS
+	 * descendants}.
+	 *
+	 * <p>
+	 * Pushed with {@link #SELECTED_ROWS}, only when it changed; absent in every other table.
+	 * </p>
+	 *
+	 * @see SubtreeSelection
+	 */
+	private static final String SUBTREE_SELECTION = "subtreeSelection";
+
+	/**
+	 * Key of an entry of {@link #SUBTREE_SELECTION}: how completely the rows of the subtree below
+	 * the row are selected - {@link #SELECT_ALL_NONE}, {@link #SELECT_ALL_SOME} or
+	 * {@link #SELECT_ALL_ALL}. Together with whether the row is selected itself, it decides what the
+	 * checkbox of the row shows (see {@link #hasSubtreeSelection()}) and what a click on it does:
+	 * with some of them selected, it toggles the row; with none, it selects the row - or, where the
+	 * row is selected already, its subtree with {@link #CMD_SELECT_SUBTREE}; with all, it deselects
+	 * the row - or, where the row is not selected, its subtree.
+	 *
+	 * @see SubtreeSelection.Evaluation#descendants(Row)
+	 */
+	private static final String SUBTREE_DESCENDANTS = "descendants";
 
 	/**
 	 * State key of the text telling how many rows the table has, and how many of them its filter
@@ -397,6 +498,29 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	private static final String ROW_CELL_ROLES = "cellRoles";
+
+	/**
+	 * Per-row state key holding the names of the columns whose cells offer to transfer their value,
+	 * see {@link ValueTransferHandler#offersTransfer(Object, String)}.
+	 *
+	 * <p>
+	 * Sent only while the table has a {@link #setValueTransferHandler(ValueTransferHandler) value
+	 * transfer handler}, and only for a row with such a cell. Evaluated with every push of the rows,
+	 * like the {@link #ROW_CSS_CLASS row class}.
+	 * </p>
+	 */
+	private static final String ROW_TRANSFER_CELLS = "transferCells";
+
+	/**
+	 * State key of the number of selected rows the filter lets pass - the rows a value is
+	 * transferred to, besides the row of the cell itself.
+	 *
+	 * <p>
+	 * Present only while the table has a {@link #setValueTransferHandler(ValueTransferHandler) value
+	 * transfer handler}; pushed whenever the selection or the filter changes.
+	 * </p>
+	 */
+	private static final String TRANSFER_TARGETS = "transferTargets";
 
 	private static final String TREE_DEPTH = "treeDepth";
 
@@ -607,11 +731,70 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public static final String CMD_ACTIVATE = "activate";
 
+	/**
+	 * The command the client sends when the user presses {@code Enter} in an editor of a row of a
+	 * table with a {@link #setRowEditHandler(RowEditHandler) row edit handler}.
+	 *
+	 * @see CommitRowArguments
+	 */
+	public static final String CMD_COMMIT_ROW = "commitRow";
+
+	/**
+	 * The command the client sends when the user presses {@code Escape} in an editor of a row of a
+	 * table with a {@link #setRowEditHandler(RowEditHandler) row edit handler}.
+	 *
+	 * @see DiscardRowArguments
+	 */
+	public static final String CMD_DISCARD_ROW = "discardRow";
+
+	/**
+	 * The command the client sends when the user asks to transfer the value of a cell of a table
+	 * with a {@link #setValueTransferHandler(ValueTransferHandler) value transfer handler}.
+	 *
+	 * @see TransferValueArguments
+	 */
+	public static final String CMD_TRANSFER_VALUE = "transferValue";
+
+	/**
+	 * State key telling the client that {@code Enter} and {@code Escape} in an editor of a row
+	 * send {@link #CMD_COMMIT_ROW} and {@link #CMD_DISCARD_ROW}.
+	 *
+	 * @see #setRowEditHandler(RowEditHandler)
+	 */
+	private static final String ROW_EDIT_KEYS = "rowEditKeys";
+
+	/**
+	 * State key of the last request to move the keyboard focus to a row, see
+	 * {@link #focusRow(Object, boolean, String)}: its {@link #FOCUS_REQUEST_ID number}, the
+	 * {@link #FOCUS_REQUEST_INDEX index} of the row, and the {@link #FOCUS_REQUEST_COLUMN column}.
+	 */
+	private static final String FOCUS_REQUEST = "focusRequest";
+
+	/** Key of the number of a {@link #FOCUS_REQUEST}, telling one request from the next. */
+	private static final String FOCUS_REQUEST_ID = "id";
+
+	/** Key of the index of the row of a {@link #FOCUS_REQUEST}. */
+	private static final String FOCUS_REQUEST_INDEX = "index";
+
+	/** Key of the column of a {@link #FOCUS_REQUEST}, absent for the first editor of the row. */
+	private static final String FOCUS_REQUEST_COLUMN = "col";
+
+	/** Key telling whether the row of a {@link #FOCUS_REQUEST} shows an editor to take the focus. */
+	private static final String FOCUS_REQUEST_EDITOR = "editor";
+
 	/** The command the client sends for the keyboard navigation of the rows. */
 	public static final String CMD_MOVE_SELECTION = "moveSelection";
 
 	/** The command the client sends for the header select-all checkbox and {@code Ctrl+A}. */
 	public static final String CMD_SELECT_ALL = "selectAll";
+
+	/**
+	 * The command the client sends to select or deselect a row together with the rows below it, in
+	 * a table with {@link #hasSubtreeSelection() subtree selection}.
+	 *
+	 * @see SelectSubtreeArguments
+	 */
+	public static final String CMD_SELECT_SUBTREE = "selectSubtree";
 
 	/**
 	 * The command the client sends to change the width of a column.
@@ -687,9 +870,21 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/** The {@link Row#key() keys} of the {@link #ROWS rows sent}, starting at {@link #_bufferedStart}. */
 	private List<Object> _bufferedKeys = List.of();
 
-	private final SelectionMode _selectionMode;
+	/** @see #setSelectionMode(SelectionMode) */
+	private SelectionMode _selectionMode;
 
 	private final Set<Object> _selectedKeys = new LinkedHashSet<>();
+
+	/** @see #setSubtreeSelection(SubtreeSelection) */
+	private SubtreeSelection<R> _subtreeSelection = SubtreeSelection.everyRow();
+
+	/**
+	 * The evaluation of the {@link #_subtreeSelection} for the current rows and selection,
+	 * {@code null} until it is asked for, and after a change of the rows.
+	 *
+	 * @see #subtreeEvaluation()
+	 */
+	private SubtreeSelection<R>.Evaluation _subtreeEvaluation;
 
 	private int _selectionAnchor = -1;
 
@@ -719,8 +914,29 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/** What a row activation runs, {@code null} for a table whose rows cannot be opened. */
 	private ActivationHandler<R> _activationHandler;
 
+	/** @see #setRowEditHandler(RowEditHandler) */
+	private RowEditHandler<R> _rowEditHandler;
+
+	/** @see #setValueTransferHandler(ValueTransferHandler) */
+	private ValueTransferHandler<R> _valueTransferHandler;
+
+	/** The number of the last {@link #focusRow(Object, boolean, String) focus request}. */
+	private int _focusRequests;
+
 	/** What is rendered in the cells of the currently buffered rows, keyed by row key. */
 	private final Map<Object, RowCells> _cellCache = new LinkedHashMap<>();
+
+	/**
+	 * The names of the columns whose cells are built again with the next push of the rows, by the
+	 * {@link Row#key() key} of their row, see {@link #rebuildCells(Map)}.
+	 */
+	private final Map<Object, Set<String>> _staleCells = new HashMap<>();
+
+	/**
+	 * The {@link Row#key() keys} of the rows whose cell classes and cell roles are computed again
+	 * with the next push of the rows, see {@link #refreshCellStyling(Collection)}.
+	 */
+	private final Set<Object> _staleCellStyling = new HashSet<>();
 
 	/** View-supplied custom filter UIs, keyed by column name. */
 	private final Map<String, ColumnFilterUI> _filterUIs = new LinkedHashMap<>();
@@ -836,6 +1052,85 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void setActivationHandler(ActivationHandler<R> handler) {
 		_activationHandler = handler;
+	}
+
+	/**
+	 * Sets what {@code Enter} and {@code Escape} in an editor of a row do: save the row and discard
+	 * its changes.
+	 *
+	 * <p>
+	 * Without a handler, the keys keep their meaning in the editor and the table: {@code Enter}
+	 * opens the cursor row where the editor does not take it.
+	 * </p>
+	 *
+	 * @param handler
+	 *        The handler to call, {@code null} for none.
+	 */
+	public void setRowEditHandler(RowEditHandler<R> handler) {
+		_rowEditHandler = handler;
+		putState(ROW_EDIT_KEYS, Boolean.valueOf(handler != null));
+	}
+
+	/**
+	 * Sets which cells offer to transfer their value to other rows, and what a request of the user
+	 * to transfer it does, see {@link #CMD_TRANSFER_VALUE}.
+	 *
+	 * <p>
+	 * While a handler is set, the client learns which cells of a row offer the transfer
+	 * ({@link #ROW_TRANSFER_CELLS}) and how many selected rows the filter lets pass
+	 * ({@link #TRANSFER_TARGETS}). The rows are pushed again, their cell controls stay as they are.
+	 * </p>
+	 *
+	 * @param handler
+	 *        The handler to call, {@code null} for a table that transfers no values.
+	 */
+	public void setValueTransferHandler(ValueTransferHandler<R> handler) {
+		if (handler == _valueTransferHandler) {
+			return;
+		}
+		_valueTransferHandler = handler;
+		refreshSelectionCounts();
+		repaintRows();
+	}
+
+	/**
+	 * Moves the keyboard focus to the row displaying the given business object, once the client
+	 * shows it: into the editor of the given column, into the first editor of the row without a
+	 * column, onto the row itself where the row shows no editor.
+	 *
+	 * <p>
+	 * This is for an action that changed the rows on behalf of the user - a saved or added row, say
+	 * - so that the user continues where the row is. The keyboard cursor goes to the row as well.
+	 * An object the table displays in no row moves nothing.
+	 * </p>
+	 *
+	 * @param row
+	 *        The business object of the row.
+	 * @param editor
+	 *        Whether the row shows an editor: the focus then waits for the row to be displayed with
+	 *        its editors; otherwise the row itself takes it.
+	 * @param column
+	 *        The name of the column whose editor takes the focus, {@code null} for the first editor
+	 *        of the row.
+	 */
+	public void focusRow(R row, boolean editor, String column) {
+		if (row == null) {
+			return;
+		}
+		int index = rowIndexOfData(row);
+		if (index < 0) {
+			return;
+		}
+		_cursorIndex = index;
+		pushSelectionState();
+		Map<String, Object> request = new HashMap<>();
+		request.put(FOCUS_REQUEST_ID, Integer.valueOf(++_focusRequests));
+		request.put(FOCUS_REQUEST_INDEX, Integer.valueOf(index));
+		request.put(FOCUS_REQUEST_EDITOR, Boolean.valueOf(editor));
+		if (column != null) {
+			request.put(FOCUS_REQUEST_COLUMN, column);
+		}
+		putState(FOCUS_REQUEST, request);
 	}
 
 	/**
@@ -1019,7 +1314,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * <p>
 	 * The mode is what the {@link TableView#state() view state} was seeded with when this control
-	 * was created; it does not change over the life of the control.
+	 * was created, until {@link #setSelectionMode(SelectionMode)} changes it.
 	 * </p>
 	 */
 	public SelectionMode getSelectionMode() {
@@ -1027,10 +1322,94 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Changes whether the user may select one row at a time, or any number of them.
+	 *
+	 * <p>
+	 * The rows, their filter, sorting, grouping and expansion stay as they are. A table going over
+	 * to {@link SelectionMode#SINGLE} while several rows are selected keeps the first of them
+	 * selected only, as {@link #selectRows(Collection)} does it: the
+	 * {@link #addSelectionListener(SelectionListener) selection listeners} learn about the change.
+	 * </p>
+	 *
+	 * @param selectionMode
+	 *        The new mode.
+	 */
+	public void setSelectionMode(SelectionMode selectionMode) {
+		if (selectionMode == _selectionMode) {
+			return;
+		}
+		_selectionMode = selectionMode;
+		putState(SELECTION_MODE, selectionMode.getExternalName());
+		if (selectionMode == SelectionMode.SINGLE && _selectedKeys.size() > 1) {
+			selectRows(List.of(_selectedKeys.iterator().next()));
+		} else {
+			selectInView(_selectedKeys);
+			// The count of the selected rows is shown for a multiple selection only.
+			commitSelection();
+		}
+	}
+
+	/**
 	 * Whether more than one row may be selected at a time.
 	 */
 	private boolean multiSelection() {
 		return _selectionMode == SelectionMode.MULTI;
+	}
+
+	/**
+	 * Sets the rules by which the checkbox of a row selects the rows below it, see
+	 * {@link #hasSubtreeSelection()}.
+	 *
+	 * <p>
+	 * Without a call, every row below a row counts for its subtree.
+	 * </p>
+	 *
+	 * @param subtreeSelection
+	 *        The rules: which rows count for a subtree and below which rows it stops.
+	 */
+	public void setSubtreeSelection(SubtreeSelection<R> subtreeSelection) {
+		_subtreeSelection = Objects.requireNonNull(subtreeSelection);
+		_subtreeEvaluation = null;
+		refreshSelectionCounts();
+		pushSelectionState();
+	}
+
+	/**
+	 * Whether the checkboxes select subtrees: in a table selecting {@link SelectionMode#MULTI
+	 * several rows} whose rows form a tree.
+	 *
+	 * <p>
+	 * The checkbox of a row then cycles through selecting the row, its subtree, deselecting the row
+	 * and its subtree (see {@link #SUBTREE_DESCENDANTS}), and shows two facts: its mark tells
+	 * whether the row is selected (a tick) or, where it is not, whether some row below it is (a
+	 * dash); its fill tells whether all rows below it are selected (filled) or not (outlined). The
+	 * checkbox of the header selects and deselects the subtrees of all top-level rows, the rows
+	 * below collapsed ones included. Which rows belong to a subtree,
+	 * {@link #setSubtreeSelection(SubtreeSelection)} decides.
+	 * </p>
+	 */
+	public boolean hasSubtreeSelection() {
+		return multiSelection() && rowTree() != null;
+	}
+
+	/**
+	 * How completely the subtrees of the rows are selected, {@code null} in a table without
+	 * {@link #hasSubtreeSelection() subtree selection}.
+	 *
+	 * <p>
+	 * Computed once for the current rows and selection.
+	 * </p>
+	 */
+	private SubtreeSelection<R>.Evaluation subtreeEvaluation() {
+		if (!hasSubtreeSelection()) {
+			return null;
+		}
+		SubtreeSelection<R>.Evaluation result = _subtreeEvaluation;
+		if (result == null || !result.selection().equals(_selectedKeys)) {
+			result = _subtreeSelection.evaluate(rowTree(), new HashSet<>(_selectedKeys));
+			_subtreeEvaluation = result;
+		}
+		return result;
 	}
 
 	/**
@@ -1046,6 +1425,87 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			RowCells cells = _cellCache.remove(key);
 			if (cells != null) {
 				cells.dispose();
+				changed = true;
+			}
+		}
+		if (changed) {
+			updateViewport(_viewportStart, _viewportCount);
+		}
+	}
+
+	/**
+	 * Builds single cells again and re-renders the current viewport, keeping the controls of all
+	 * other cells of their rows.
+	 *
+	 * <p>
+	 * For a change of what some cells of a row display, while other cells of the same row must stay
+	 * as they are - the inputs of a row being edited, with their focus and what is being typed. The
+	 * styling of the rows is computed again as well, as by {@link #refreshCellStyling(Collection)}.
+	 * The order and the selection of the rows stay. A row without cells and a column that is not
+	 * displayed are left alone.
+	 * </p>
+	 *
+	 * <p>
+	 * The replaced controls are disposed. A caller learning about the change from a listener must
+	 * wait until the notification has completed, since a control being disposed may be notified as
+	 * well, see {@link com.top_logic.layout.react.servlet.DeliveryScope#afterInteraction(Runnable)}.
+	 * </p>
+	 *
+	 * @param columnsByRow
+	 *        For the {@link Row#key() key} of each row with stale cells, the names of their columns.
+	 *
+	 * @see #invalidateRowCells(Collection) Building all cells of a row again.
+	 */
+	public void rebuildCells(Map<Object, ? extends Collection<String>> columnsByRow) {
+		boolean changed = false;
+		for (Map.Entry<Object, ? extends Collection<String>> entry : columnsByRow.entrySet()) {
+			RowCells cells = _cellCache.get(entry.getKey());
+			if (cells == null) {
+				continue;
+			}
+			Set<String> stale = new HashSet<>(entry.getValue());
+			stale.retainAll(cells.controls().keySet());
+			if (!stale.isEmpty()) {
+				_staleCells.put(entry.getKey(), stale);
+				changed = true;
+			}
+		}
+		if (changed) {
+			updateViewport(_viewportStart, _viewportCount);
+		}
+	}
+
+	/**
+	 * The {@link Row#key() keys} of the rows that have cells: the displayed rows and those around
+	 * them kept ready for scrolling.
+	 */
+	public Set<Object> rowsWithCells() {
+		return Collections.unmodifiableSet(_cellCache.keySet());
+	}
+
+	/**
+	 * Computes the styling the cells of the given rows take from their values again - their
+	 * {@link TableView#cellCssClass(Row, String) CSS classes} and their
+	 * {@link TableView#cellColor(Row, String) color roles} - and re-renders the current viewport,
+	 * keeping the cell controls of those rows as they are.
+	 *
+	 * <p>
+	 * For a change of a value in a row whose cells must not be built again - a row being edited,
+	 * whose inputs keep their focus and what is being typed -, while the classes and the roles of
+	 * its cells follow the value. A row without cells is left alone: its styling is computed when
+	 * its cells are built.
+	 * </p>
+	 *
+	 * @param rowKeys
+	 *        The {@link Row#key() keys} of the rows whose cell styling is stale.
+	 *
+	 * @see #invalidateRowCells(Collection) Building the cells of a row again.
+	 */
+	public void refreshCellStyling(Collection<Object> rowKeys) {
+		boolean changed = false;
+		for (Object key : rowKeys) {
+			if (_cellCache.containsKey(key)) {
+				_staleCellStyling.add(key);
 				changed = true;
 			}
 		}
@@ -1080,6 +1540,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	public void repaintRows() {
+		if (hasSubtreeSelection()) {
+			// The rules of the subtree selection may read what changed.
+			_subtreeEvaluation = null;
+			refreshSelectionCounts();
+		}
 		updateViewport(_viewportStart, _viewportCount);
 	}
 
@@ -1211,6 +1676,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	// -- State building --
 
 	private void buildFullState() {
+		_subtreeEvaluation = null;
 		refreshColumns();
 		refreshFilterBar();
 		putState(TOTAL_ROW_COUNT, Integer.valueOf(_view.rowCount()));
@@ -1245,12 +1711,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		Resources resources = Resources.getInstance();
 		// Grouping buckets rows by a column's value, which is meaningful for the columns the user
 		// may choose at all - an action column carries the row itself, and would yield one group
-		// per row. A tree is structured by its nodes already and is not grouped at all.
+		// per row - that are groupable. A tree is structured by its nodes already and is not grouped
+		// at all.
 		Set<String> groupable = new HashSet<>();
 		Set<String> arrangeable = new HashSet<>();
 		for (ColumnOption option : _view.columnOptions()) {
 			arrangeable.add(option.name());
-			if (!_treeMode) {
+			if (!_treeMode && option.groupable()) {
 				groupable.add(option.name());
 			}
 		}
@@ -1404,7 +1871,17 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		List<Map<String, Object>> rowStates = new ArrayList<>();
 		int index = bufferedStart;
 		for (Row<R> row : rows) {
-			RowCells cells = _cellCache.computeIfAbsent(row.key(), key -> createCells(row));
+			RowCells cells = _cellCache.get(row.key());
+			if (cells == null) {
+				cells = createCells(row);
+				_cellCache.put(row.key(), cells);
+			} else if (_staleCells.containsKey(row.key())) {
+				cells = rebuildCells(row, cells, _staleCells.get(row.key()));
+				_cellCache.put(row.key(), cells);
+			} else if (_staleCellStyling.contains(row.key())) {
+				cells = cells.withStyling(cellCssClasses(row), cellRoles(row));
+				_cellCache.put(row.key(), cells);
+			}
 
 			Map<String, Object> rowState = new LinkedHashMap<>();
 			rowState.put(ROW_ID, rowId(row));
@@ -1440,9 +1917,17 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			if (rowColor != null) {
 				rowState.put(ReactValueColor.ROLE, rowColor.getExternalName());
 			}
+			List<String> transferCells = transferCells(row);
+			if (!transferCells.isEmpty()) {
+				rowState.put(ROW_TRANSFER_CELLS, transferCells);
+			}
 			rowStates.add(rowState);
 			index++;
 		}
+
+		// The cells of a row that left the buffer are gone, and those of every other row are current.
+		_staleCells.clear();
+		_staleCellStyling.clear();
 
 		_viewportStart = start;
 		_viewportCount = count;
@@ -1474,10 +1959,47 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			}
 		}
 		putChangedState(SELECTED_ROWS, selectedRows);
+		pushSubtreeSelection();
 		putChangedState(SELECTED_COUNT, Integer.valueOf(_selectedKeys.size()));
 		putChangedState(CURSOR_INDEX, Integer.valueOf(_cursorIndex));
 		String cursorId = _cursorIndex < 0 ? null : rowIdAt(_cursorIndex);
 		putChangedState(CURSOR_ID, cursorId == null ? NOTHING : cursorId);
+	}
+
+	/**
+	 * Pushes {@link #SUBTREE_SELECTION} for the data rows sent, in a table with
+	 * {@link #hasSubtreeSelection() subtree selection}.
+	 */
+	private void pushSubtreeSelection() {
+		SubtreeSelection<R>.Evaluation evaluation = subtreeEvaluation();
+		if (evaluation == null) {
+			return;
+		}
+		List<Map<String, Object>> entries = new ArrayList<>();
+		if (!_bufferedKeys.isEmpty()) {
+			int index = _bufferedStart;
+			for (Row<R> row : _view.rows(_bufferedStart, _bufferedStart + _bufferedKeys.size())) {
+				if (row.kind() == RowKind.DATA) {
+					Map<String, Object> entry = new LinkedHashMap<>();
+					entry.put(ROW_INDEX, Integer.valueOf(index));
+					entry.put(SUBTREE_DESCENDANTS, stateName(evaluation.descendants(row)));
+					entries.add(entry);
+				}
+				index++;
+			}
+		}
+		putChangedState(SUBTREE_SELECTION, entries);
+	}
+
+	/**
+	 * The name the client knows a {@link SubtreeSelection.State} by.
+	 */
+	private static String stateName(SubtreeSelection.State state) {
+		return switch (state) {
+			case NONE -> SELECT_ALL_NONE;
+			case SOME -> SELECT_ALL_SOME;
+			case ALL -> SELECT_ALL_ALL;
+		};
 	}
 
 	/**
@@ -1501,7 +2023,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		int selectedMatching = selectedCount == 0 ? 0 : _view.matchingKeys(_selectedKeys).size();
 
 		String selectAll;
-		if (selectedMatching == 0) {
+		SubtreeSelection<R>.Evaluation evaluation = subtreeEvaluation();
+		if (evaluation != null) {
+			// The header checkbox stands for the subtrees of the top-level rows.
+			selectAll = stateName(evaluation.tree());
+		} else if (selectedMatching == 0) {
 			selectAll = SELECT_ALL_NONE;
 		} else {
 			int matching = _view.matchCount();
@@ -1535,6 +2061,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		}
 		putChangedState(ROW_COUNT, rows);
 		putChangedState(ROW_COUNT_SELECTED, selected);
+		putChangedState(TRANSFER_TARGETS,
+			_valueTransferHandler == null ? null : Integer.valueOf(selectedMatching));
 	}
 
 	/**
@@ -1759,30 +2287,92 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		return null;
 	}
 
+	/**
+	 * The names of the columns whose cells of the given row offer to transfer their value, see
+	 * {@link #ROW_TRANSFER_CELLS}; empty while the table has no value transfer handler.
+	 */
+	private List<String> transferCells(Row<R> row) {
+		ValueTransferHandler<R> handler = _valueTransferHandler;
+		if (handler == null || row.kind() != RowKind.DATA) {
+			return List.of();
+		}
+		List<String> result = new ArrayList<>();
+		for (ColumnView column : _view.columns()) {
+			if (handler.offersTransfer(row.data(), column.name())) {
+				result.add(column.name());
+			}
+		}
+		return result;
+	}
+
 	private RowCells createCells(Row<R> row) {
 		Map<String, ReactControl> controls = new LinkedHashMap<>();
 		Map<String, String> tooltips = new LinkedHashMap<>();
-		Map<String, String> cssClasses = new LinkedHashMap<>();
-		Map<String, String> roles = new LinkedHashMap<>();
-		String typeClass = row.kind() == RowKind.GROUP_HEADER ? GROUP_HEADER_TYPE_CLASS : null;
 		for (ColumnView column : _view.columns()) {
-			CellContent content = _view.cell(row, column.name());
-			ReactControl cell = CellContentReactAdapter.toControl(getReactContext(), content, typeClass);
-			controls.put(column.name(), cell);
-			String tooltip = content.tooltip();
-			if (!StringServices.isEmpty(tooltip)) {
-				tooltips.put(column.name(), tooltip);
-			}
-			String cssClass = _view.cellCssClass(row, column.name());
-			if (!StringServices.isEmpty(cssClass)) {
-				cssClasses.put(column.name(), cssClass);
-			}
+			createCell(row, column.name(), controls, tooltips);
+		}
+		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row));
+	}
+
+	/**
+	 * The given cells of a row with those in the given columns built again and their former controls
+	 * disposed.
+	 */
+	private RowCells rebuildCells(Row<R> row, RowCells cells, Set<String> columns) {
+		Map<String, ReactControl> controls = new LinkedHashMap<>(cells.controls());
+		Map<String, String> tooltips = new LinkedHashMap<>(cells.tooltips());
+		for (String column : columns) {
+			controls.get(column).cleanupTree();
+			createCell(row, column, controls, tooltips);
+		}
+		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row));
+	}
+
+	/**
+	 * Builds the cell of the given row in the given column, and enters it in the given maps of the
+	 * controls and the tooltips by column name.
+	 */
+	private void createCell(Row<R> row, String column, Map<String, ReactControl> controls,
+			Map<String, String> tooltips) {
+		CellContent content = _view.cell(row, column);
+		String typeClass = row.kind() == RowKind.GROUP_HEADER ? GROUP_HEADER_TYPE_CLASS : null;
+		controls.put(column, CellContentReactAdapter.toControl(getReactContext(), content, typeClass));
+		String tooltip = content.tooltip();
+		if (StringServices.isEmpty(tooltip)) {
+			tooltips.remove(column);
+		} else {
+			tooltips.put(column, tooltip);
+		}
+	}
+
+	/**
+	 * The external name of the {@link TableView#cellColor(Row, String) color role} of each cell of
+	 * the given row that has one, by column name.
+	 */
+	private Map<String, String> cellRoles(Row<R> row) {
+		Map<String, String> roles = new LinkedHashMap<>();
+		for (ColumnView column : _view.columns()) {
 			ValueColor color = _view.cellColor(row, column.name());
 			if (color != null) {
 				roles.put(column.name(), color.getExternalName());
 			}
 		}
-		return new RowCells(controls, tooltips, cssClasses, roles);
+		return roles;
+	}
+
+	/**
+	 * The {@link TableView#cellCssClass(Row, String) CSS class} of each cell of the given row that
+	 * has one, by column name.
+	 */
+	private Map<String, String> cellCssClasses(Row<R> row) {
+		Map<String, String> cssClasses = new LinkedHashMap<>();
+		for (ColumnView column : _view.columns()) {
+			String cssClass = _view.cellCssClass(row, column.name());
+			if (!StringServices.isEmpty(cssClass)) {
+				cssClasses.put(column.name(), cssClass);
+			}
+		}
+		return cssClasses;
 	}
 
 	/**
@@ -1794,8 +2384,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * All are built once per row, so the row is rendered once however often its state is pushed.
 	 * They are built again when the row's cells are invalidated - by
 	 * {@link #invalidateRowCells(Collection)}, {@link #refreshData()}, or the row leaving the
-	 * buffered window. The {@link TableView#rowCssClass(Row) row class} and the
-	 * {@link TableView#rowColor(Row) row color}, in contrast, are evaluated with every push.
+	 * buffered window; single cells of the row by {@link #rebuildCells(Map)}; the CSS classes and
+	 * the color roles alone are computed again by {@link #refreshCellStyling(Collection)}. The
+	 * {@link TableView#rowCssClass(Row) row class} and the {@link TableView#rowColor(Row) row
+	 * color}, in contrast, are evaluated with every push.
 	 * </p>
 	 *
 	 * @param controls
@@ -1812,6 +2404,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private record RowCells(Map<String, ReactControl> controls, Map<String, String> tooltips,
 			Map<String, String> cssClasses, Map<String, String> roles) {
+
+		/** These cells with the given CSS classes and color roles in place of their own. */
+		RowCells withStyling(Map<String, String> newCssClasses, Map<String, String> newRoles) {
+			return new RowCells(controls(), tooltips(), newCssClasses, newRoles);
+		}
 
 		/** Disposes the cell controls. */
 		void dispose() {
@@ -2109,6 +2706,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	public void refreshData() {
+		_subtreeEvaluation = null;
 		_selectedKeys.retainAll(_view.containedKeys(_selectedKeys));
 		commitSelection();
 		rebuildAfterRowChange();
@@ -2383,6 +2981,49 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Saves a row the user pressed {@code Enter} in an editor of, see
+	 * {@link #setRowEditHandler(RowEditHandler)}. An id of no displayed data row saves nothing.
+	 */
+	@ReactCommandHandler(CMD_COMMIT_ROW)
+	void handleCommitRow(CommitRowArguments args) {
+		RowEditHandler<R> handler = _rowEditHandler;
+		Row<R> row = rowAt(rowIndexOfId(args.getRowId()));
+		if (handler == null || row == null || row.kind() != RowKind.DATA) {
+			return;
+		}
+		handler.commitRow(row.data(), args.getColumn());
+	}
+
+	/**
+	 * Discards the changes of a row the user pressed {@code Escape} in an editor of, see
+	 * {@link #setRowEditHandler(RowEditHandler)}. An id of no displayed data row discards nothing.
+	 */
+	@ReactCommandHandler(CMD_DISCARD_ROW)
+	void handleDiscardRow(DiscardRowArguments args) {
+		RowEditHandler<R> handler = _rowEditHandler;
+		Row<R> row = rowAt(rowIndexOfId(args.getRowId()));
+		if (handler == null || row == null || row.kind() != RowKind.DATA) {
+			return;
+		}
+		handler.discardRow(row.data(), args.getColumn());
+	}
+
+	/**
+	 * Transfers the value of a cell the user asked for, see
+	 * {@link #setValueTransferHandler(ValueTransferHandler)}. An id of no displayed data row
+	 * transfers nothing.
+	 */
+	@ReactCommandHandler(CMD_TRANSFER_VALUE)
+	void handleTransferValue(TransferValueArguments args) {
+		ValueTransferHandler<R> handler = _valueTransferHandler;
+		Row<R> row = rowAt(rowIndexOfId(args.getRowId()));
+		if (handler == null || row == null || row.kind() != RowKind.DATA) {
+			return;
+		}
+		handler.transferValue(row.data(), args.getColumn());
+	}
+
+	/**
 	 * Activates the row displaying the given business object, as a double-click on that row does:
 	 * the row becomes the sole selection, then what {@link #setActivationHandler(ActivationHandler)}
 	 * registered runs with the object.
@@ -2591,7 +3232,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * <p>
 	 * Acts on the rows the filter lets pass, the members of a collapsed group included - the rows
-	 * {@link #SELECT_ALL_STATE} reports on. A selected row the filter hides is beyond the gesture:
+	 * {@link #SELECT_ALL_STATE} reports on. In a table with {@link #hasSubtreeSelection() subtree
+	 * selection}, selecting adds the subtrees of the top-level rows, and deselecting takes every
+	 * row of the tree out of the selection, the rows below collapsed ones included. A selected row the filter hides is beyond the gesture:
 	 * it stays selected either way, exactly as it stays selected while the filter hides it.
 	 * </p>
 	 */
@@ -2604,6 +3247,43 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Selects the subtree of a row, or deselects the row and every row below it.
+	 *
+	 * <p>
+	 * Selecting adds the rows of the subtree of the row to the selection, see
+	 * {@link SubtreeSelection#subtreeKeys(RowHierarchy, Row)}; deselecting takes the row and every
+	 * row below it out of the selection, also those the subtree does not reach, see
+	 * {@link SubtreeSelection#allKeys(RowHierarchy, Row)}. The rows below collapsed rows take part.
+	 * The row carries the cursor and becomes the range anchor afterwards.
+	 * </p>
+	 *
+	 * <p>
+	 * An id of no displayed data row, and a table without {@link #hasSubtreeSelection() subtree
+	 * selection}, select nothing.
+	 * </p>
+	 */
+	@ReactCommandHandler(CMD_SELECT_SUBTREE)
+	void handleSelectSubtree(SelectSubtreeArguments args) {
+		if (!hasSubtreeSelection()) {
+			return;
+		}
+		int rowIndex = rowIndexOfId(args.getRowId());
+		Row<R> row = rowAt(rowIndex);
+		if (row == null || row.kind() != RowKind.DATA) {
+			return;
+		}
+		RowHierarchy<R> tree = rowTree();
+		if (args.isSelected()) {
+			_selectedKeys.addAll(_subtreeSelection.subtreeKeys(tree, row));
+		} else {
+			_selectedKeys.removeAll(_subtreeSelection.allKeys(tree, row));
+		}
+		_cursorIndex = rowIndex;
+		_selectionAnchor = rowIndex;
+		pushSelection(true);
+	}
+
+	/**
 	 * The {@link Row#key() keys} of the rows {@link #CMD_SELECT_ALL} selects, without changing the
 	 * selection.
 	 *
@@ -2612,6 +3292,16 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private Set<Object> selectAllSelection(boolean selected) {
 		Set<Object> result = new LinkedHashSet<>(_selectedKeys);
+		if (hasSubtreeSelection()) {
+			// The subtrees of the top-level rows, the rows below collapsed ones included.
+			RowHierarchy<R> tree = rowTree();
+			if (selected) {
+				result.addAll(_subtreeSelection.treeKeys(tree));
+			} else {
+				result.removeAll(_subtreeSelection.allTreeKeys(tree));
+			}
+			return result;
+		}
 		List<Object> matching = _view.matchingKeys();
 		if (selected) {
 			result.addAll(matching);

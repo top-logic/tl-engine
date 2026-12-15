@@ -122,8 +122,8 @@ public class TestModelFailover extends TestCase {
 		assertEquals(1, run.switches().size());
 
 		AgentEvent.ModelSwitched event = run.switches().get(0);
-		assertEquals(PRIMARY, event.fromModel());
-		assertEquals(SECOND, event.toModel());
+		assertEquals(reference(PRIMARY), event.fromModel());
+		assertEquals(reference(SECOND), event.toModel());
 		assertContains(event.reason(), "OVERLOADED");
 		assertContains(event.reason(), "upstream 529");
 	}
@@ -190,9 +190,9 @@ public class TestModelFailover extends TestCase {
 		assertEquals(StopReason.COMPLETE, run.result().stopReason());
 		assertEquals(2, run.switches().size());
 		assertContains(run.switches().get(0).reason(), "OVERLOADED");
-		assertEquals(SECOND, run.switches().get(0).toModel());
+		assertEquals(reference(SECOND), run.switches().get(0).toModel());
 		assertContains(run.switches().get(1).reason(), "BILLING");
-		assertEquals(THIRD, run.switches().get(1).toModel());
+		assertEquals(reference(THIRD), run.switches().get(1).toModel());
 	}
 
 	/** A chain with nothing healthy left fails the run, naming every model it went through. */
@@ -292,7 +292,7 @@ public class TestModelFailover extends TestCase {
 		// out a real sleep, and what is under test starts where those retries stop.
 		AgentParams config = new AgentParams(model, "You are a test assistant.", 4,
 			1024, Map.of(), 200_000, 0, 30, null, msg -> true);
-		return new AgentLoop(config, _service.buildProvider(model), emptyRegistry());
+		return new AgentLoop(config, _service.buildProvider(ModelRef.parse(model)), emptyRegistry());
 	}
 
 	private static ToolCatalog emptyRegistry() {
@@ -358,7 +358,7 @@ public class TestModelFailover extends TestCase {
 
 	private static FailoverConfig.Target fallback(String model) {
 		FailoverConfig.Target result = TypedConfiguration.newConfigItem(FailoverConfig.Target.class);
-		set(result, FailoverConfig.Target.MODEL, model);
+		set(result, FailoverConfig.Target.MODEL, ModelRef.parse(model));
 		return result;
 	}
 
@@ -366,6 +366,14 @@ public class TestModelFailover extends TestCase {
 	 * A {@link ScriptedProvider} entry answering from {@link #SCRIPTS}. Named after the model it serves,
 	 * so that a chain naming models is a chain naming these entries.
 	 */
+	/**
+	 * How a model switch names the given model: as its reference, qualified by the provider serving
+	 * it, which {@link #scripted(String)} names after its model.
+	 */
+	private static String reference(String model) {
+		return new ModelRef(model, model).toString();
+	}
+
 	private static LLMProviderConfig.Config scripted(String model) {
 		ScriptedProvider.Config result =
 			TypedConfiguration.newConfigItem(ScriptedProvider.Config.class);

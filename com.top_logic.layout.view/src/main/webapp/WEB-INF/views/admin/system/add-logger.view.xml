@@ -7,7 +7,7 @@
 	writes the refreshed logger list back to the loggers channel bound to the parent view, and closes the
 	dialog. The level is then adjusted inline in the table.
 -->
-<view>
+<view help="admin/system/log-levels">
 	<channels>
 		<channel name="model"/>
 		<channel name="loggers"/>

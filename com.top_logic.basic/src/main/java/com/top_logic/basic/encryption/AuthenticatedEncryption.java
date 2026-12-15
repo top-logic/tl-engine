@@ -33,6 +33,13 @@ import javax.crypto.spec.GCMParameterSpec;
  * </p>
  * 
  * <p>
+ * Associated data binds a cipher text to its context without being part of it, e.g. to the owner
+ * and purpose of the secret (see {@link #encrypt(byte[], byte[])}). The cipher text decrypts only
+ * with the same associated data, so a cipher text copied into another context is rejected like a
+ * modified one.
+ * </p>
+ * 
+ * <p>
  * In contrast to {@link SymmetricEncryption}, the cipher text is not streamable: the whole cipher
  * text must be available to verify its integrity before any plain text is released.
  * </p>
@@ -58,6 +65,11 @@ public class AuthenticatedEncryption {
 	 * Length in bytes of the authentication tag.
 	 */
 	public static final int TAG_LENGTH = TAG_LENGTH_BITS / Byte.SIZE;
+
+	/**
+	 * Associated data of a cipher text that is bound to no context.
+	 */
+	private static final byte[] NO_ASSOCIATED_DATA = {};
 
 	private final SecretKey _key;
 
@@ -85,15 +97,35 @@ public class AuthenticatedEncryption {
 	}
 
 	/**
-	 * Encrypts the given plain text.
+	 * Encrypts the given plain text without associated data.
 	 * 
 	 * @return The initialization vector followed by the encrypted data and the authentication tag.
+	 * 
+	 * @see #encrypt(byte[], byte[])
 	 */
 	public byte[] encrypt(byte[] plainText) {
+		return encrypt(plainText, NO_ASSOCIATED_DATA);
+	}
+
+	/**
+	 * Encrypts the given plain text and binds it to the given associated data.
+	 * 
+	 * <p>
+	 * The associated data is authenticated but neither encrypted nor stored: decryption needs the
+	 * same associated data again.
+	 * </p>
+	 * 
+	 * @param associatedData
+	 *        The context the cipher text belongs to. An empty array is the same as no associated
+	 *        data.
+	 * @return The initialization vector followed by the encrypted data and the authentication tag.
+	 */
+	public byte[] encrypt(byte[] plainText, byte[] associatedData) {
 		byte[] iv = new byte[IV_LENGTH];
 		_random.nextBytes(iv);
 
 		Cipher cipher = getCipher(Cipher.ENCRYPT_MODE, iv);
+		cipher.updateAAD(associatedData);
 		byte[] result = Arrays.copyOf(iv, IV_LENGTH + cipher.getOutputSize(plainText.length));
 		try {
 			cipher.doFinal(plainText, 0, plainText.length, result, IV_LENGTH);
@@ -104,19 +136,38 @@ public class AuthenticatedEncryption {
 	}
 
 	/**
-	 * Decrypts the given cipher text and verifies its integrity.
+	 * Decrypts the given cipher text without associated data and verifies its integrity.
 	 *
 	 * @param cipherText
 	 *        A cipher text created by {@link #encrypt(byte[])} with the same key.
 	 * @return The plain text.
 	 * @throws InvalidCipherTextException
 	 *         If the given data is too short, was modified, or was not encrypted with this key.
+	 * 
+	 * @see #decrypt(byte[], byte[])
 	 */
 	public byte[] decrypt(byte[] cipherText) throws InvalidCipherTextException {
+		return decrypt(cipherText, NO_ASSOCIATED_DATA);
+	}
+
+	/**
+	 * Decrypts the given cipher text and verifies its integrity and its associated data.
+	 *
+	 * @param cipherText
+	 *        A cipher text created by {@link #encrypt(byte[], byte[])} with the same key.
+	 * @param associatedData
+	 *        The associated data the cipher text was created with.
+	 * @return The plain text.
+	 * @throws InvalidCipherTextException
+	 *         If the given data is too short, was modified, was not encrypted with this key, or was
+	 *         encrypted with other associated data.
+	 */
+	public byte[] decrypt(byte[] cipherText, byte[] associatedData) throws InvalidCipherTextException {
 		if (cipherText.length < IV_LENGTH + TAG_LENGTH) {
 			throw new InvalidCipherTextException("Cipher text too short.");
 		}
 		Cipher cipher = getCipher(Cipher.DECRYPT_MODE, Arrays.copyOf(cipherText, IV_LENGTH));
+		cipher.updateAAD(associatedData);
 		try {
 			return cipher.doFinal(cipherText, IV_LENGTH, cipherText.length - IV_LENGTH);
 		} catch (AEADBadTagException ex) {

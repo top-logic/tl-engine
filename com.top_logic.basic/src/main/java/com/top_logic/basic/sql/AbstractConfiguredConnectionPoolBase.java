@@ -26,6 +26,8 @@ import com.top_logic.basic.config.annotation.Subtypes;
 import com.top_logic.basic.config.annotation.Subtypes.Subtype;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.credential.NeededFor;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 
@@ -174,8 +176,7 @@ public abstract class AbstractConfiguredConnectionPoolBase extends AbstractConne
 			 * Recommended is a reference to the secret by its name, so that the secret is not part
 			 * of the configuration, e.g. <code>&lt;value name="DB_PASSWORD"/&gt;</code>, which the
 			 * default secret store reads from the environment variable of that name holding the
-			 * plain password. An attribute value is an encrypted secret, or a plain secret with
-			 * the prefix <code>unencrypted:</code>.
+			 * plain password.
 			 * </p>
 			 * 
 			 * <p>
@@ -190,6 +191,7 @@ public abstract class AbstractConfiguredConnectionPoolBase extends AbstractConne
 			 */
 			@Name(VALUE)
 			@Format(SecretSourceFormat.class)
+			@NeededFor(SecretPhase.STARTUP)
 			PolymorphicConfiguration<? extends SecretSource> getValue();
 
 			/**

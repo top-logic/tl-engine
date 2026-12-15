@@ -5,32 +5,28 @@
  */
 package com.top_logic.ai.mcp.server.tools;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpToolDefinition;
+import com.top_logic.ai.mcp.server.publication.McpToolResult;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.ToolPermissionFilter;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.TurnCommitMessage;
 import com.top_logic.ai.core.tools.ToolCatalog;
-
-import io.modelcontextprotocol.json.McpJsonDefaults;
-import io.modelcontextprotocol.json.McpJsonMapper;
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.server.McpSyncListFilter;
-import io.modelcontextprotocol.spec.McpSchema;
-import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
+import com.top_logic.ai.core.tools.ToolExecutions;
 
 /**
- * Adapter that converts the {@link McpExposure published} tools of the application to MCP tool
- * specifications.
+ * Adapter that converts the {@link McpExposure published} tools of the application to MCP
+ * {@link McpToolDefinition tool definitions}.
  *
  * <p>
  * This adapter bridges the tl-ai-core tool system (used by in-app AI agents) with the MCP
@@ -41,84 +37,46 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
  * A call executes as the account the request was authenticated as, and is authorized exactly like a
  * call from the chat UI: the account's roles decide which tools it reaches, and its model access
  * rights decide what those tools may see and change. What differs is that an MCP caller has
- * <b>nobody to answer an approval prompt</b>, so the run is a background run and the policy's
- * {@code <background-allowlist>} is its additional ceiling - see
- * {@link ToolContext#forBackgroundRun(Person)}.
+ * <b>nobody to answer an approval prompt</b>, so the run is a background run and the credential of
+ * the request is its additional ceiling: the tool groups of a personal access token or an OAuth
+ * grant, the roles of the account for an API key - see
+ * {@link ToolContext#forBackgroundRun(Person, CredentialScope)}.
  * </p>
  *
  * <p>
  * {@code tools/list} shows a caller only the published tools it may call: the
- * {@link #visibilityFilter(List) visibility filter} asks the same gate a call passes, for the
- * account the listing request authenticated as.
+ * {@link McpToolDefinition#visibility() visibility} of a definition asks the same gate a call
+ * passes, for the account the listing request authenticated as.
  * </p>
  */
 public class McpToolAdapter {
 
 	/**
-	 * Adapts a published tool to an MCP tool specification.
+	 * The MCP definition of a published tool.
 	 *
 	 * <p>
 	 * The definition carries {@link McpToolAnnotations annotations} derived from the tool's
 	 * {@link Tool#mode() mode} and {@link Tool#group() group}, so that a client that does not know
-	 * this application can still tell a read from a write before it calls one.
+	 * this application can still tell a read from a write before it calls one. The same display
+	 * name is given in both places, because the top-level field is the newer one and an older client
+	 * reads only the one in the annotations, see {@link McpToolAnnotations#of(Tool, String)}.
 	 * </p>
 	 *
 	 * @param published
 	 *        The tool and how it is published.
-	 * @return An MCP tool specification that wraps the tool.
+	 * @return The tool definition that wraps the tool.
 	 */
-	public static McpServerFeatures.SyncToolSpecification adapt(McpExposure.Published published) {
+	public static McpToolDefinition define(McpExposure.Published published) {
 		Tool tool = published.tool();
-		McpJsonMapper jsonMapper = McpJsonDefaults.getMapper();
-
-		McpSchema.ToolAnnotations annotations = McpToolAnnotations.of(tool, published.title());
-		McpSchema.Tool mcpTool = McpSchema.Tool
-			.builder(published.name(), jsonMapper, tool.schema().inputSchemaJson())
-			// The same display name in both places, because the top-level field is the newer one and
-			// an older client reads only the one in the annotations. See McpToolAnnotations.of.
-			.title(published.title())
-			.description(published.description())
-			.annotations(annotations)
-			.build();
-
-		return McpServerFeatures.SyncToolSpecification.builder()
-			.tool(mcpTool)
-			.callHandler((exchange, request) -> handleToolCall(request, tool))
-			.build();
+		String name = published.name();
+		return new McpToolDefinition(name, published.title(), published.description(),
+			tool.schema().inputSchemaJson(), McpToolAnnotations.of(tool, published.title()),
+			(caller, arguments) -> handleToolCall(caller, name, arguments, tool),
+			caller -> isVisible(caller, name, tool));
 	}
 
 	/**
-	 * The filter that decides which of the given published tools {@code tools/list} shows to the
-	 * caller of a listing request.
-	 *
-	 * <p>
-	 * A published tool is listed if and only if the caller passes the gate that also decides its
-	 * call - see {@link #isVisible(String, Tool)}. A tool the filter does not know, because it was
-	 * not published through {@link McpExposure}, is left to whoever registered it and stays listed.
-	 * </p>
-	 *
-	 * <p>
-	 * The filter runs on the servlet request thread of the listing request - the MCP server is built
-	 * with {@code immediateExecution(true)} - so the account {@code McpAuthenticationFilter} bound for
-	 * that request is the one it decides for.
-	 * </p>
-	 *
-	 * @param published
-	 *        The tools as they are published, see {@link McpExposure#resolve(List)}.
-	 */
-	public static McpSyncListFilter<McpSchema.Tool> visibilityFilter(List<McpExposure.Published> published) {
-		Map<String, Tool> toolByPublishedName = new HashMap<>();
-		for (McpExposure.Published entry : published) {
-			toolByPublishedName.put(entry.name(), entry.tool());
-		}
-		return (transportContext, mcpTool) -> {
-			Tool tool = toolByPublishedName.get(mcpTool.name());
-			return tool == null || isVisible(mcpTool.name(), tool);
-		};
-	}
-
-	/**
-	 * Whether {@code tools/list} shows the given published tool to the caller of the current request.
+	 * Whether {@code tools/list} shows the given published tool to the given caller.
 	 *
 	 * <p>
 	 * Decided by the {@link #callGate(ToolContext) gate of a call}, in its quiet form: a listing
@@ -127,13 +85,14 @@ public class McpToolAdapter {
 	 * method would fail the whole listing.
 	 * </p>
 	 *
+	 * @param caller
+	 *        The caller of the listing request, <code>null</code> if there is none.
 	 * @param publishedName
 	 *        The name the tool is published under, for the log.
 	 * @param tool
 	 *        The tool behind it.
 	 */
-	static boolean isVisible(String publishedName, Tool tool) {
-		Person caller = McpCallerContext.caller();
+	static boolean isVisible(McpCaller caller, String publishedName, Tool tool) {
 		if (caller == null) {
 			// Defence in depth, as for a call: McpAuthenticationFilter refuses an unauthenticated
 			// request long before this.
@@ -141,11 +100,12 @@ public class McpToolAdapter {
 				+ " authenticated account.", McpToolAdapter.class);
 			return false;
 		}
+		Person account = caller.account();
 		try {
-			return callGate(ToolContext.forBackgroundRun(caller)).test(tool);
+			return callGate(ToolContext.forBackgroundRun(account, caller.credential())).test(tool);
 		} catch (RuntimeException ex) {
 			Logger.error("Hid MCP tool '" + publishedName + "' from the tools/list of account '"
-				+ caller.getName() + "': checking its access failed: " + ex.getMessage(), ex,
+				+ account.getName() + "': checking its access failed: " + ex.getMessage(), ex,
 				McpToolAdapter.class);
 			return false;
 		}
@@ -161,39 +121,31 @@ public class McpToolAdapter {
 
 	/**
 	 * Handles an MCP tool call by delegating to the tool, as the account the request authenticated as.
-	 *
-	 * <p>
-	 * The handler runs on the servlet request thread - the MCP server is built with
-	 * {@code immediateExecution(true)} - so the account and the {@code TLContext}
-	 * {@code McpAuthenticationFilter} established are the ones in force here.
-	 * </p>
 	 */
-	private static McpSchema.CallToolResult handleToolCall(
-			CallToolRequest request,
+	private static McpToolResult handleToolCall(McpCaller caller, String name, Map<String, Object> arguments,
 			Tool tool) {
-
-		Person caller;
 		try {
-			caller = McpCallerContext.requireCaller();
+			McpCaller.require(caller);
 		} catch (IllegalStateException ex) {
 			// Defence in depth: the filter refuses an unauthenticated request long before this. A
 			// call that reaches here without an account has escaped the filter, which is a
 			// deployment fault and not something to run anyway.
-			Logger.error("Refused MCP tool call '" + request.name() + "': " + ex.getMessage(), ex,
+			Logger.error("Refused MCP tool call '" + name + "': " + ex.getMessage(), ex,
 				McpToolAdapter.class);
-			return error(ex.getMessage());
+			return McpToolResult.error(ex.getMessage());
 		}
+		Person account = caller.account();
 
-		ToolContext context = ToolContext.forBackgroundRun(caller);
+		ToolContext context = ToolContext.forBackgroundRun(account, caller.credential());
 
 		String denial = callGate(context).denialReason(tool);
 		if (denial != null) {
-			Logger.info("Denied MCP tool call '" + request.name() + "' for account '"
-				+ caller.getName() + "': " + denial, McpToolAdapter.class);
-			return error(denial);
+			Logger.info("Denied MCP tool call '" + name + "' for account '"
+				+ account.getName() + "': " + denial, McpToolAdapter.class);
+			return McpToolResult.error(denial);
 		}
 
-		return execute(request, tool, context);
+		return execute(name, arguments, tool, context);
 	}
 
 	/**
@@ -209,12 +161,8 @@ public class McpToolAdapter {
 	 * of the call, see {@link TurnCommitMessage}.
 	 * </p>
 	 */
-	private static McpSchema.CallToolResult execute(CallToolRequest request, Tool tool, ToolContext context) {
-		Map<String, Object> arguments = request.arguments();
-		if (arguments == null) {
-			arguments = Map.of();
-		}
-
+	private static McpToolResult execute(String name, Map<String, Object> arguments, Tool tool,
+			ToolContext context) {
 		TransactionScope scope = context.transaction();
 		// The mode of this call, not of the tool: the dry run of a write tool changes nothing.
 		boolean writes = ToolCatalog.callMode(tool, arguments).writesApplicationState();
@@ -222,7 +170,10 @@ public class McpToolAdapter {
 		if (writes) {
 			scope.begin();
 		}
-		try {
+		// What ToolExecutions binds for a tool call of an agent loop, also around the commit message,
+		// whose expression is a script, too: a run that a script of this call starts has the limits of
+		// this request, which is a background run.
+		try (ToolExecutions.RunBinding run = ToolExecutions.bindRun(context)) {
 			if (writes) {
 				// Before the call, in its transaction: what it is about to delete can still be read.
 				commitMessage = TurnCommitMessage.of(context.runInfo().agentName(), null,
@@ -236,9 +187,9 @@ public class McpToolAdapter {
 
 			return published(result);
 		} catch (Exception ex) {
-			Logger.error("Error executing MCP tool call '" + request.name() + "': " + ex.getMessage(),
+			Logger.error("Error executing MCP tool call '" + name + "': " + ex.getMessage(),
 				ex, McpToolAdapter.class);
-			return error("Error executing tool '" + request.name() + "': " + ex.getMessage());
+			return McpToolResult.error("Error executing tool '" + name + "': " + ex.getMessage());
 		} finally {
 			// Rolls back a transaction that is still open - a tool that threw, or a commit that
 			// failed - and releases the locks the tool acquired. A no-op after a successful commit,
@@ -258,22 +209,10 @@ public class McpToolAdapter {
 	 * correctly all along.
 	 * </p>
 	 */
-	static McpSchema.CallToolResult published(ToolResult result) {
+	static McpToolResult published(ToolResult result) {
 		if (result.failed()) {
-			return error(result.text());
+			return McpToolResult.error(result.text());
 		}
-		return McpSchema.CallToolResult.builder()
-			.content(List.of(McpSchema.TextContent.builder(result.text()).build()))
-			.build();
-	}
-
-	/**
-	 * An error result the MCP client sees as the outcome of its call.
-	 */
-	private static McpSchema.CallToolResult error(String message) {
-		return McpSchema.CallToolResult.builder()
-			.content(List.of(McpSchema.TextContent.builder(message).build()))
-			.isError(true)
-			.build();
+		return McpToolResult.of(result.text());
 	}
 }

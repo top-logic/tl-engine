@@ -180,6 +180,9 @@ public interface FloatingActionState extends com.top_logic.layout.react.state.Co
 	@Override
 	com.top_logic.layout.react.state.FloatingActionState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.FloatingActionState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.FloatingActionState readFloatingActionState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.FloatingActionState_Impl result = new com.top_logic.layout.react.state.impl.FloatingActionState_Impl();

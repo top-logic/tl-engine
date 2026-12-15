@@ -14,6 +14,9 @@
 						<storage-algorithm>
 							<implementation class="com.top_logic.element.model.i18n.I18NAttributeStorage" />
 						</storage-algorithm>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.ResKeyFullText"/>
+						</full-text>
 					</annotations>
 				</datatype>
 				<datatype name="I18NHtml" db_type="clob" kind="String">
@@ -23,6 +26,9 @@
 						<storage-algorithm>
 							<implementation class="com.top_logic.model.wysiwyg.i18n.I18NStructuredTextAttributeStorage" />
 						</storage-algorithm>
+						<full-text>
+							<extractor class="com.top_logic.layout.wysiwyg.ui.i18n.I18NHtmlFullText"/>
+						</full-text>
 					</annotations>
 				</datatype>
 			</types>

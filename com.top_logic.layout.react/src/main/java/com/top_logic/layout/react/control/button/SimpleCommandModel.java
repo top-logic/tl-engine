@@ -35,6 +35,10 @@ public final class SimpleCommandModel implements CommandModel {
 
 	private String _tooltip;
 
+	private String _description;
+
+	private String _descriptionDark;
+
 	private String _clique;
 
 	private String _cssClasses;
@@ -89,6 +93,22 @@ public final class SimpleCommandModel implements CommandModel {
 	 */
 	public SimpleCommandModel setTooltip(String tooltip) {
 		_tooltip = tooltip;
+		return this;
+	}
+
+	/**
+	 * Sets the {@link #getDescription() description} for both appearances.
+	 *
+	 * @param light
+	 *        The description.
+	 * @param dark
+	 *        The {@link #getDescriptionDark() description} while the operating system prefers a dark
+	 *        appearance.
+	 * @return This model for call chaining.
+	 */
+	public SimpleCommandModel setDescription(String light, String dark) {
+		_description = light;
+		_descriptionDark = dark;
 		return this;
 	}
 
@@ -190,6 +210,16 @@ public final class SimpleCommandModel implements CommandModel {
 	@Override
 	public String getTooltip() {
 		return _tooltip;
+	}
+
+	@Override
+	public String getDescription() {
+		return _description;
+	}
+
+	@Override
+	public String getDescriptionDark() {
+		return _descriptionDark;
 	}
 
 	@Override

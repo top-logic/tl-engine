@@ -23,16 +23,20 @@ import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.security.RunEntryPoint;
+import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.sched.task.impl.StateHandlingTask;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
@@ -78,7 +82,9 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  * {@link TaskProgressTracker#isUnattended() unattended}: it is bounded by the policy's
  * {@code <background-allowlist>} instead of by an approval prompt, and {@code askUser} answers the
  * model at once rather than parking the run until the interaction timeout. See the developer
- * article {@code ai/script-and-scheduled-runs}.
+ * article {@code ai/script-and-scheduled-runs}. The {@code prompt-expression} and the
+ * {@code subject-expression} have nobody either, in every approval mode: a run that they start with
+ * {@code aiCallTool}, {@code aiAgentChat} or {@code aiChat} is bounded by the allowlist, too.
  * </p>
  *
  * <p>
@@ -145,12 +151,13 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		String getPrompt();
 
 		/**
-		 * TL-Script computing the message to put to the agent, evaluated at the start of every run.
+		 * Computation of the message to put to the agent, evaluated at the start of every run, see
+		 * {@link PromptComputation}.
 		 *
 		 * <p>
 		 * The alternative to {@link #getPrompt()}, for a task whose message depends on what the
 		 * application holds at that moment - "these are the invoices already summarised, take the
-		 * rest". The expression takes no arguments and its result is used as text.
+		 * rest". As TL-Script an expression without arguments, whose result is used as text.
 		 * </p>
 		 *
 		 * <p>
@@ -159,10 +166,32 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		 */
 		@Name(PROMPT_EXPRESSION)
 		@Nullable
-		Expr getPromptExpression();
+		PolymorphicConfiguration<? extends PromptComputation> getPromptExpression();
 
 		/**
-		 * TL-Script computing the object the run is about, evaluated at the start of every run.
+		 * The computation of the message of an {@link AgentTask}.
+		 *
+		 * @see Config#getPromptExpression()
+		 */
+		interface PromptComputation {
+
+			/**
+			 * Computes the message to put to the agent.
+			 *
+			 * <p>
+			 * Runs without access checks, in the system context of the task: the message names what
+			 * the application holds, whatever the {@code run-as} account may see.
+			 * </p>
+			 *
+			 * @return The message; its text is sent. Nothing or an empty text sends nothing.
+			 */
+			Object prompt();
+
+		}
+
+		/**
+		 * Computation of the object the run is about, evaluated at the start of every run, see
+		 * {@link SubjectComputation}.
 		 *
 		 * <p>
 		 * For a task about one object - "summarise the week of this project". The agent reads the
@@ -172,13 +201,35 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		 * </p>
 		 *
 		 * <p>
-		 * The expression takes no arguments. Its result is one object, or nothing for a run without
-		 * a subject. Any other result ends the run with an error, as an expression that fails does.
+		 * As TL-Script an expression without arguments. Its result is one object, or nothing for a
+		 * run without a subject. Any other result ends the run with an error, as an expression that
+		 * fails does.
 		 * </p>
 		 */
 		@Name(SUBJECT_EXPRESSION)
 		@Nullable
-		Expr getSubjectExpression();
+		PolymorphicConfiguration<? extends SubjectComputation> getSubjectExpression();
+
+		/**
+		 * The computation of the object a run of an {@link AgentTask} is about.
+		 *
+		 * @see Config#getSubjectExpression()
+		 */
+		interface SubjectComputation {
+
+			/**
+			 * Computes the object the run is about.
+			 *
+			 * <p>
+			 * Runs without access checks, in the system context of the task. Whether the run may
+			 * read the object is decided with the rights of the {@code run-as} account.
+			 * </p>
+			 *
+			 * @return One object, or nothing for a run without a subject.
+			 */
+			Object subject();
+
+		}
 
 		/**
 		 * Login name of the account the run acts as.
@@ -252,11 +303,11 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	/** Stops the sitting in flight; <code>null</code> when none is. */
 	private volatile StopToken _stop;
 
-	/** The compiled {@link Config#getPromptExpression()}, or <code>null</code> if none is configured. */
-	private final QueryExecutor _promptExpression;
+	/** The {@link Config#getPromptExpression()} function, or <code>null</code> if none is configured. */
+	private final Config.PromptComputation _promptExpression;
 
-	/** The compiled {@link Config#getSubjectExpression()}, or <code>null</code> if none is configured. */
-	private final QueryExecutor _subjectExpression;
+	/** The {@link Config#getSubjectExpression()} function, or <code>null</code> if none is configured. */
+	private final Config.SubjectComputation _subjectExpression;
 
 	/** Creates an {@link AgentTask} from configuration. */
 	@CalledByReflection
@@ -273,23 +324,9 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 				+ (hasText ? "both" : "neither") + ".");
 			_promptExpression = null;
 		} else {
-			_promptExpression = hasExpression ? QueryExecutor.compile(config.getPromptExpression()) : null;
-			if (_promptExpression != null) {
-				// The prompt is computed by the task itself, like the script of a ScriptTask: backend
-				// logic that names what the application holds, not a user's query. Evaluated secured it
-				// would see only what the account the sitting runs as may discover - and nothing at all
-				// where no account is set yet. What the agent then does with the data is governed by
-				// the run's own security context.
-				_promptExpression.disableSecurity();
-			}
+			_promptExpression = context.getInstance(config.getPromptExpression());
 		}
-		Expr subjectExpression = config.getSubjectExpression();
-		_subjectExpression = subjectExpression == null ? null : QueryExecutor.compile(subjectExpression);
-		if (_subjectExpression != null) {
-			// Like the prompt, the subject is named by the task itself. Whether the run may read it
-			// is decided where the run's security context is built, with the run-as account's rights.
-			_subjectExpression.disableSecurity();
-		}
+		_subjectExpression = context.getInstance(config.getSubjectExpression());
 	}
 
 	/**
@@ -351,7 +388,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	 */
 	protected void runSitting(Person account) {
 		String prompt;
-		try {
+		try (RunSecurityBinding.Binding background = bindExpressionRun(account)) {
 			prompt = prompt();
 		} catch (RuntimeException ex) {
 			Logger.error("Task '" + getName() + "': computing the prompt failed: " + ex.getMessage(), ex,
@@ -366,7 +403,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 			return;
 		}
 		Object computedSubject;
-		try {
+		try (RunSecurityBinding.Binding background = bindExpressionRun(account)) {
 			computedSubject = computedSubject();
 		} catch (RuntimeException ex) {
 			Logger.error("Task '" + getName() + "': computing the subject failed: " + ex.getMessage(), ex,
@@ -389,7 +426,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		SessionRecord session = getConfig().isRecordSession() ? new SessionRecord(sessionTitle(), null) : null;
 		HeadlessChatRequest request = new HeadlessChatRequest(account, prompt,
 			new ChatRunOptions(getConfig().getAgent(), null, false, List.of(), null, subject),
-			getConfig().getApprovalMode(), session);
+			getConfig().getApprovalMode(), session, null);
 
 		StopToken stop = new StopToken();
 		_stop = stop;
@@ -479,8 +516,28 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		if (_promptExpression == null) {
 			return getConfig().getPrompt();
 		}
-		Object computed = _promptExpression.execute();
+		// The prompt is computed by the task itself, like the script of a ScriptTask: backend logic
+		// that names what the application holds, not a user's query. Evaluated secured it would see
+		// only what the account the sitting runs as may discover - and nothing at all where no account
+		// is set yet. What the agent then does with the data is governed by the run's own security
+		// context.
+		Object computed = ThreadContext.<Object, RuntimeException, RuntimeException> withoutSecurityChecks(
+			_promptExpression::prompt);
 		return computed == null ? null : computed.toString();
+	}
+
+	/**
+	 * Binds the security context under which the task computes its prompt and its subject.
+	 *
+	 * <p>
+	 * The scheduler computes both, and nobody approves what an expression does, whatever the approval
+	 * mode of the run: a run that an expression starts has the limits of a background run of the
+	 * account.
+	 * </p>
+	 */
+	private static RunSecurityBinding.Binding bindExpressionRun(Person account) {
+		return RunSecurityBinding.bind(
+			RunSecurity.contextFor(new RunPrincipal(account, RunEntryPoint.SCHEDULED, true)));
 	}
 
 	/**
@@ -488,7 +545,13 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	 * is configured.
 	 */
 	private Object computedSubject() {
-		return _subjectExpression == null ? null : _subjectExpression.execute();
+		if (_subjectExpression == null) {
+			return null;
+		}
+		// Like the prompt, the subject is named by the task itself. Whether the run may read it is
+		// decided where the run's security context is built, with the run-as account's rights.
+		return ThreadContext.<Object, RuntimeException, RuntimeException> withoutSecurityChecks(
+			_subjectExpression::subject);
 	}
 
 	/** Whether a computed subject names no object at all, which is a run without a subject. */

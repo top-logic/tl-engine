@@ -4,7 +4,7 @@
 	
 	<parent>
 		<groupId>com.top-logic</groupId>
-		<version>8.0.0-SNAPSHOT</version>
+		<version>8.1.0-SNAPSHOT</version>
 		<artifactId>tl-parent-all</artifactId>
 		<relativePath>..</relativePath>
 	</parent>
@@ -88,7 +88,7 @@
 						<groupId>com.top-logic</groupId>
 						<artifactId>tl-build-doclet</artifactId>
 						<classifier>jar-with-dependencies</classifier>
-						<version>8.0.0-SNAPSHOT</version>
+						<version>8.1.0-SNAPSHOT</version>
 					</dependency>
 				</dependencies>            
 			</plugin>
@@ -139,6 +139,21 @@
 							<sourcePath>src/main/java/META-INF/messages_en.properties</sourcePath>
 							<referencePath>src/main/java/META-INF/messages_en.properties~</referencePath>
 							<generationMarker>${messagesMarker}</generationMarker>
+							<targetLanguages>${tl.javadoc.targetLanguages}</targetLanguages>
+							<glossaries>${tl.javadoc.glossaries}</glossaries>
+						</configuration>
+					</execution>
+					
+					<execution>
+						<id>translate-help</id>
+						
+						<goals>
+							<goal>translate-help</goal>
+						</goals>
+						<phase>generate-resources</phase>
+						
+						<configuration>
+							<skip>${tl.javadoc.skipTranslate}</skip>
 							<targetLanguages>${tl.javadoc.targetLanguages}</targetLanguages>
 							<glossaries>${tl.javadoc.glossaries}</glossaries>
 						</configuration>

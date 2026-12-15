@@ -5,7 +5,6 @@
  */
 package com.top_logic.ai.core.tools.script;
 
-import java.io.StringReader;
 import java.util.List;
 import java.util.function.Function;
 
@@ -14,22 +13,22 @@ import com.top_logic.ai.core.tools.script.messages.ValidationError;
 import com.top_logic.ai.core.tools.script.messages.ValidationResult;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.db2.I18NConstants;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.SearchBuilder;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
-import com.top_logic.model.search.expr.parser.SearchExpressionParserConstants;
-import com.top_logic.model.search.expr.parser.Token;
-import com.top_logic.model.search.expr.parser.TokenMgrError;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.readonly.ReadOnlyScripts;
+import com.top_logic.model.search.readonly.ReadOnlyScripts.ChangingScript;
+import com.top_logic.model.search.readonly.ReadOnlyScripts.InvalidScript;
+import com.top_logic.model.search.readonly.ReadOnlyScripts.Problem;
+import com.top_logic.model.search.readonly.SideEffects;
 import com.top_logic.model.search.ui.ModelReferenceChecker;
-import com.top_logic.util.Resources;
-import com.top_logic.util.model.ModelService;
 
 /**
  * Core utility for validating, compiling and executing TL-Script, shared by the tools that run it.
@@ -64,6 +63,22 @@ public class TLScriptExecutor {
 	public static final String NOT_READ_ONLY = "The expression changes data: '%s' creates, sets, deletes or has"
 		+ " another side effect, and this tool only reads. Remove the writing part. To change data, use"
 		+ " updateObject, createObject or deleteObject for one known object, or changeData.";
+
+	/**
+	 * The message {@link #executeTransient(String)} refuses a script with that acts outside the
+	 * database, a {@link String#format(String, Object...) format} filled with the name of the
+	 * function.
+	 */
+	public static final String OUTSIDE_KNOWLEDGE_BASE = "The expression calls '%s', which has an effect outside"
+		+ " the database, and this tool changes nothing. Remove that call.";
+
+	/**
+	 * The message {@link #executeTransient(String)} refuses a script with that creates or changes
+	 * stored data.
+	 */
+	public static final String CHANGES_STORED_DATA = "The expression creates or changes stored data, and this"
+		+ " tool changes nothing. Create only transient objects, new(`module:Type`, transient: true), and"
+		+ " set attributes only on them. To change stored data, use changeData.";
 
 	/**
 	 * Result of TLScript execution.
@@ -186,6 +201,23 @@ public class TLScriptExecutor {
 	}
 
 	/**
+	 * Thrown by {@link #compileTransient(String)} for an expression with an effect outside the
+	 * knowledge base, which running it without modifications would not stop.
+	 */
+	public static final class OutsideKnowledgeBase extends IllegalArgumentException {
+
+		/**
+		 * Creates a {@link OutsideKnowledgeBase}.
+		 *
+		 * @param function
+		 *        The name of the first function with an effect outside the knowledge base.
+		 */
+		OutsideKnowledgeBase(String function) {
+			super(String.format(OUTSIDE_KNOWLEDGE_BASE, function));
+		}
+	}
+
+	/**
 	 * Validates TLScript code without executing it.
 	 *
 	 * @param script
@@ -193,83 +225,31 @@ public class TLScriptExecutor {
 	 * @return The validation result.
 	 */
 	public static ValidationResult validate(String script) {
-		SearchExpressionParser parser = new SearchExpressionParser(new StringReader(script));
-
 		try {
-			// Step 1: Parse (syntax validation)
-			Expr expr = parser.expr();
-
-			// Step 2: Check for trailing content (garbage after valid expression)
-			Token currentToken = parser.token;
-			if (currentToken.kind != SearchExpressionParserConstants.EOF) {
-				currentToken = parser.getNextToken();
-			}
-			if (currentToken.kind != SearchExpressionParserConstants.EOF) {
-				// Trailing garbage found
-				int line = currentToken.beginLine;
-				int column = currentToken.beginColumn;
-				return ValidationResult.create()
-					.setValid(false)
-					.setError(ValidationError.create()
-						.setType(ErrorType.SYNTAX_ERROR)
-						.setMessage("Unexpected content after expression")
-						.setLine(line)
-						.setColumn(column));
-			}
-
-			// Step 3: Full validation (model references + type checking)
-			ModelReferenceChecker.checkModelElements(expr);
-
-			// Success - all validation passed
 			return ValidationResult.create()
 				.setValid(true)
-				.setExpr(expr);
-
-		} catch (ParseException ex) {
-			// Syntax error with location information
-			Token errorToken = ex.currentToken.next;
-			int line = errorToken.beginLine;
-			int column = errorToken.beginColumn;
-			String message = ex.getMessage();
+				.setExpr(ReadOnlyScripts.parse(script));
+		} catch (InvalidScript ex) {
 			return ValidationResult.create()
 				.setValid(false)
 				.setError(ValidationError.create()
-					.setType(ErrorType.SYNTAX_ERROR)
-					.setMessage(message)
-					.setLine(line)
-					.setColumn(column));
-
-		} catch (TokenMgrError ex) {
-			// Lexical error (invalid characters, malformed tokens)
-			return ValidationResult.create()
-				.setValid(false)
-				.setError(ValidationError.create()
-					.setType(ErrorType.LEXICAL_ERROR)
+					.setType(errorType(ex.getProblem()))
 					.setMessage(ex.getMessage())
-					.setLine(0)
-					.setColumn(0));
-
-		} catch (I18NRuntimeException ex) {
-			// Model reference or type checking error
-			String message = Resources.getInstance().getString(ex.getErrorKey());
-			return ValidationResult.create()
-				.setValid(false)
-				.setError(ValidationError.create()
-					.setType(ErrorType.VALIDATION_ERROR)
-					.setMessage(message)
-					.setLine(0)
-					.setColumn(0));
-
-		} catch (Exception ex) {
-			// Unexpected error during validation
-			return ValidationResult.create()
-				.setValid(false)
-				.setError(ValidationError.create()
-					.setType(ErrorType.VALIDATION_ERROR)
-					.setMessage("Validation failed: " + ex.getMessage())
-					.setLine(0)
-					.setColumn(0));
+					.setLine(ex.getLine())
+					.setColumn(ex.getColumn()));
 		}
+	}
+
+	private static ErrorType errorType(Problem problem) {
+		switch (problem) {
+			case SYNTAX:
+				return ErrorType.SYNTAX_ERROR;
+			case LEXICAL:
+				return ErrorType.LEXICAL_ERROR;
+			case VALIDATION:
+				return ErrorType.VALIDATION_ERROR;
+		}
+		throw new IllegalArgumentException("No such problem: " + problem);
 	}
 
 	/**
@@ -297,7 +277,7 @@ public class TLScriptExecutor {
 
 		try {
 			Object result = PersistencyLayer.getKnowledgeBase().withoutModifications(() -> executor.executeWith(
-				executor.context(true, null, null),
+				executor.context(),
 				prepareArgs(args)));
 			return ExecutionResult.success(result);
 		} catch (RuntimeException ex) {
@@ -343,12 +323,11 @@ public class TLScriptExecutor {
 	 *         As {@link #compile(String)}.
 	 */
 	public static QueryExecutor compileReadOnly(String script) {
-		SearchExpression expression = expression(script);
-		String effect = SideEffects.firstEffect(expression);
-		if (effect != null) {
-			throw new NotReadOnly(effect);
+		try {
+			return ReadOnlyScripts.compileReadOnly(script);
+		} catch (ChangingScript ex) {
+			throw new NotReadOnly(ex.getFunction());
 		}
-		return executor(expression);
 	}
 
 	/**
@@ -370,24 +349,11 @@ public class TLScriptExecutor {
 	}
 
 	private static SearchExpression expression(String script) {
-		ValidationResult validation = validate(script);
-		if (!validation.isValid()) {
-			throw new IllegalArgumentException(validation.getError().getMessage());
-		}
-		try {
-			return SearchBuilder.toSearchExpression(ModelService.getApplicationModel(), validation.getExpr());
-		} catch (I18NRuntimeException ex) {
-			throw new IllegalArgumentException(Resources.getInstance().getString(ex.getErrorKey()), ex);
-		}
+		return ReadOnlyScripts.expression(script);
 	}
 
 	private static QueryExecutor executor(SearchExpression expression) {
-		try {
-			return QueryExecutor.compile(PersistencyLayer.getKnowledgeBase(), ModelService.getApplicationModel(),
-				expression);
-		} catch (I18NRuntimeException ex) {
-			throw new IllegalArgumentException(Resources.getInstance().getString(ex.getErrorKey()), ex);
-		}
+		return ReadOnlyScripts.compile(expression);
 	}
 
 	/**
@@ -410,6 +376,119 @@ public class TLScriptExecutor {
 		} catch (RuntimeException ex) {
 			return ExecutionResult.error(messageOf(ex));
 		}
+	}
+
+	/**
+	 * Evaluates TLScript code that may create and change transient objects, but no stored data.
+	 *
+	 * <p>
+	 * For a tool that shows what a script computes and is classified {@code READ}: {@code present},
+	 * whose script may build the rows of a table that is not to be stored. Unlike
+	 * {@link #executeReadOnly(String)}, creating and setting is not refused before the script runs. A
+	 * write to the knowledge base cannot happen anyway: the script runs
+	 * {@link KnowledgeBase#withoutModifications(ComputationEx2) without modifications}, where every
+	 * write to the knowledge base fails at once, and a transient object is no part of the knowledge
+	 * base. Refused before it runs is still a script whose effect lies outside the knowledge base
+	 * ({@link SideEffects#outsideKnowledgeBase(SearchExpression)}), which nothing would stop.
+	 * </p>
+	 *
+	 * @return The result; an error result for code that does not compile or fails while it runs, a
+	 *         {@link ExecutionResult#isRefusal() refusal} for code that acts outside the knowledge
+	 *         base or writes to it.
+	 */
+	public static ExecutionResult executeTransient(String script) {
+		QueryExecutor executor;
+		try {
+			executor = compileTransient(script);
+		} catch (OutsideKnowledgeBase ex) {
+			return ExecutionResult.refused(ex.getMessage());
+		} catch (RuntimeException ex) {
+			return ExecutionResult.error(messageOf(ex));
+		}
+		try {
+			return ExecutionResult.success(evaluateTransient(executor));
+		} catch (StoredDataChange ex) {
+			return ExecutionResult.refused(ex.getMessage());
+		} catch (RuntimeException ex) {
+			return ExecutionResult.error(messageOf(ex));
+		}
+	}
+
+	/**
+	 * Compiles a script that may create and change transient objects, but no stored data, see
+	 * {@link #executeTransient(String)}.
+	 *
+	 * <p>
+	 * Only an effect outside the knowledge base is refused here; a write to stored data is refused
+	 * when the script runs, see {@link #evaluateTransient(QueryExecutor, Object...)}.
+	 * </p>
+	 *
+	 * @throws OutsideKnowledgeBase
+	 *         For an expression with an effect outside the knowledge base; it names the function.
+	 * @throws IllegalArgumentException
+	 *         As {@link #compile(String)}.
+	 */
+	public static QueryExecutor compileTransient(String script) {
+		SearchExpression expression = expression(script);
+		String outside = SideEffects.outsideKnowledgeBase(expression);
+		if (outside != null) {
+			throw new OutsideKnowledgeBase(outside);
+		}
+		return executor(expression);
+	}
+
+	/**
+	 * Evaluates a script compiled by {@link #compileTransient(String)} with the given arguments,
+	 * {@link KnowledgeBase#withoutModifications(ComputationEx2) without modifications}: it may create
+	 * and change transient objects, but no stored data.
+	 *
+	 * @throws StoredDataChange
+	 *         If the script writes to the knowledge base; its message is
+	 *         {@link #CHANGES_STORED_DATA}.
+	 * @throws RuntimeException
+	 *         Whatever else the script throws; {@link #messageOf(RuntimeException)} says it.
+	 */
+	public static Object evaluateTransient(QueryExecutor executor, Object... args) {
+		try {
+			return evaluate(executor, args);
+		} catch (RuntimeException ex) {
+			if (isStoredDataChange(ex)) {
+				throw new StoredDataChange(ex);
+			}
+			throw ex;
+		}
+	}
+
+	/**
+	 * Thrown by {@link #evaluateTransient(QueryExecutor, Object...)} for a script that writes to the
+	 * knowledge base.
+	 */
+	public static final class StoredDataChange extends IllegalArgumentException {
+
+		/**
+		 * Creates a {@link StoredDataChange}.
+		 *
+		 * @param cause
+		 *        The refused write.
+		 */
+		StoredDataChange(Throwable cause) {
+			super(CHANGES_STORED_DATA, cause);
+		}
+	}
+
+	/**
+	 * Whether the given failure is a write to the knowledge base, refused because the script runs
+	 * {@link KnowledgeBase#withoutModifications(ComputationEx2) without modifications}.
+	 */
+	private static boolean isStoredDataChange(Throwable failure) {
+		String refused = I18NConstants.ACCESS_TO_IMMUTABLE_CONTEXT__ARGS.getKey();
+		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+			if (cause instanceof I18NRuntimeException i18n && i18n.getErrorKey() != null
+				&& refused.equals(i18n.getErrorKey().plain().getKey())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -460,7 +539,7 @@ public class TLScriptExecutor {
 	 * caller owns the transaction.
 	 */
 	static Object run(QueryExecutor executor) {
-		return executor.executeWith(executor.context(true, null, null), Args.none());
+		return executor.executeWith(executor.context(), Args.none());
 	}
 
 	/**
@@ -477,10 +556,7 @@ public class TLScriptExecutor {
 	 *         own sentence, see {@link #messageOf(RuntimeException)}.
 	 */
 	public static Object evaluate(QueryExecutor executor, Object... args) {
-		Args scriptArgs = prepareArgs(List.of(args));
-		return PersistencyLayer.getKnowledgeBase().withoutModifications(() -> executor.executeWith(
-			executor.context(true, null, null),
-			scriptArgs));
+		return ReadOnlyScripts.evaluate(executor, args);
 	}
 
 	/**
@@ -488,7 +564,7 @@ public class TLScriptExecutor {
 	 * {@link ExceptionUtil#reason(Throwable) reason} of the failure.
 	 */
 	public static String messageOf(RuntimeException failure) {
-		return ExceptionUtil.reason(failure);
+		return ReadOnlyScripts.messageOf(failure);
 	}
 
 	/**

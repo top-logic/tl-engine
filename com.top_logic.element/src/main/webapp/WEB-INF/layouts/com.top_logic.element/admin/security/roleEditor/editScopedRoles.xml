@@ -11,7 +11,7 @@
 		</include>
 		<layout>
 			<components>
-				<component class="com.top_logic.tool.boundsec.gui.EditRoleComponent"
+				<component class="com.top_logic.element.boundsec.gui.EditI18NRoleComponent"
 					defaultFor="tl.accounts:Role"
 					model="selection(editRolesTable)"
 					name="EditRole"

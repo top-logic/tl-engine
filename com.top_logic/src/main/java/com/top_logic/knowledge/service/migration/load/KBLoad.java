@@ -24,6 +24,7 @@ import javax.xml.stream.XMLStreamException;
 
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.ConfigurationError;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.Settings;
 import com.top_logic.basic.config.ApplicationConfig;
@@ -150,7 +151,7 @@ public class KBLoad {
 				return new KBLoad(dump, dataVersion, migration);
 			}
 		} catch (ConfigurationException | XMLStreamException | IOException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_EXTRACTING_DATA_VERSION__MESSAGE.fill(ex.getMessage()),
+			throw new TopLogicException(I18NConstants.ERROR_EXTRACTING_DATA_VERSION__MESSAGE.fill(ExceptionUtil.reasonKey(ex)),
 				ex);
 		}
 	}

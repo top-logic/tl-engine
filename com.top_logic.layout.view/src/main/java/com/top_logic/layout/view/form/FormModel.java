@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 
 /**
@@ -30,6 +31,26 @@ public interface FormModel {
 	TLObject getCurrentObject();
 
 	/**
+	 * The object the form shows, without the buffers holding the values entered.
+	 *
+	 * <p>
+	 * While the form is edited, the {@link #getCurrentObject() current object} is a buffer over the
+	 * object the form shows, possibly over the buffer of an enclosing edit (the row of a table
+	 * edited in a dialog). This is the object below all of them: a stored object, or the new
+	 * object that is not stored yet (the draft of a create dialog, a new row of a table). It is
+	 * the same object in view mode and in edit mode, and changes only when the form shows another
+	 * object.
+	 * </p>
+	 *
+	 * @return The object the form shows, or {@code null} if no object is selected.
+	 *
+	 * @see TLFormObjectBase#editedObject(TLObject)
+	 */
+	default TLObject getBaseObject() {
+		return TLFormObjectBase.editedObject(getCurrentObject());
+	}
+
+	/**
 	 * Whether the form is currently in edit mode.
 	 */
 	boolean isEditMode();
@@ -44,6 +65,17 @@ public interface FormModel {
 	 * </p>
 	 */
 	FormControl getFormControl();
+
+	/**
+	 * The form a command works on that is offered by content built on this model: a command saving
+	 * the form or starting its edit, say.
+	 *
+	 * @return {@code null} if such a command finds no form, as in content that only displays an
+	 *         object.
+	 */
+	default FormControl getCommandForm() {
+		return null;
+	}
 
 	/**
 	 * Registers a listener that is notified when the form state changes.

@@ -8,31 +8,27 @@ package com.top_logic.ai.chat.api;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 
 import com.top_logic.ai.chat.api.messages.InteractionOptionDto;
-import com.top_logic.ai.chat.api.messages.MessageFeedbackDto;
-import com.top_logic.ai.chat.api.messages.SessionMetadata;
+import com.top_logic.ai.chat.api.messages.SignInDto;
 import com.top_logic.ai.chat.api.messages.TokenUsageDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
 import com.top_logic.ai.chat.layout.ChatMessage;
-import com.top_logic.ai.chat.layout.ChatState;
-import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
+import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
+import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.scripting.Converters;
-import com.top_logic.ai.core.tools.task.TaskStore;
+import com.top_logic.util.Resources;
 
 import de.haumacher.msgbuf.data.DataObject;
 import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonReader;
-import de.haumacher.msgbuf.json.JsonToken;
 import de.haumacher.msgbuf.json.JsonWriter;
 
 /**
@@ -54,9 +50,11 @@ public final class DtoMapper {
 	 *
 	 * @param req
 	 *        The pending interaction request.
+	 * @param locale
+	 *        The language of the reader, in which the texts of a sign-in card are written.
 	 * @return The event DTO ready for SSE serialization.
 	 */
-	public static UserInteractionEvent toUserInteractionEvent(UserInteractionRequest req) {
+	public static UserInteractionEvent toUserInteractionEvent(UserInteractionRequest req, Locale locale) {
 		UserInteractionEvent event = UserInteractionEvent.create()
 			.setRequestId(req.getId())
 			.setQuestion(req.getQuestion())
@@ -64,16 +62,34 @@ public final class DtoMapper {
 			.setHeader(req.getHeader())
 			.setType(req.getType())
 			.setMultiSelect(req.isMultiSelect())
-			.setRemainingMs(remainingMs(req.getCreatedAt(),
-				InteractionTimeoutService.questionTimeout()));
-		for (InteractionOptionDto option : parseInteractionOptions(req.getOptions())) {
-			event.addOption(option);
+			.setRemainingMs(remainingMs(req.getCreatedAt(), req.getSignIn() != null
+				// A sign-in waits as long as an approval.
+				? InteractionTimeoutService.approvalTimeout()
+				: InteractionTimeoutService.questionTimeout()));
+		for (InteractionOption option : req.getOptions()) {
+			event.addOption(toOptionDto(option));
+		}
+		if (req.getSignIn() != null) {
+			event.setSignIn(toSignInDto(req.getSignIn(), locale));
 		}
 		InteractionAsker asker = req.getAskedBy();
 		if (asker != null) {
 			event.setAskedBySubagentId(asker.subagentId()).setAskedByAgent(asker.agentName());
 		}
 		return event;
+	}
+
+	/**
+	 * The card of a sign-in at an MCP server, with its texts in the given language of the reader.
+	 */
+	public static SignInDto toSignInDto(SignInRequest signIn, Locale locale) {
+		Resources resources = Resources.getInstance(locale);
+		return SignInDto.create()
+			.setServer(signIn.server())
+			.setLabel(resources.getString(signIn.label()))
+			.setMethod(signIn.method())
+			.setHint(signIn.hint() == null ? "" : resources.getString(signIn.hint()))
+			.setAgent(resources.getString(signIn.agent()));
 	}
 
 	/**
@@ -90,61 +106,21 @@ public final class DtoMapper {
 	}
 
 	/**
-	 * Parses a JSON array of choice options.
-	 *
-	 * <p>
-	 * Both element shapes the model may emit are accepted: bare strings
-	 * ({@code ["Approve", "Revise"]}, the form the agent prompts instruct) and objects
-	 * ({@code [{"label":"Approve","description":"..."}]}, the form documented on the tool). A bare
-	 * string becomes the option label. Mixing the two shapes in one array is tolerated.
-	 * </p>
+	 * Converts an option of a choice question to its DTO.
 	 *
 	 * <p>
 	 * Shared by the live {@code user_interaction} frame and by the {@code run_state} frame
 	 * ({@link RunStateFrame}), which hands a reloaded page the same options: a card the user answers
 	 * must offer the same choices however it was drawn.
 	 * </p>
-	 *
-	 * @param optionsJson
-	 *        The options as the model wrote them; may be <code>null</code> or empty.
-	 * @return The parsed options, empty when there are none or the JSON is malformed.
 	 */
-	public static List<InteractionOptionDto> parseInteractionOptions(String optionsJson) {
-		if (optionsJson == null || optionsJson.isEmpty()) {
-			return Collections.emptyList();
+	public static InteractionOptionDto toOptionDto(InteractionOption option) {
+		InteractionOptionDto result = InteractionOptionDto.create();
+		if (option.label() != null) {
+			result.setLabel(option.label());
 		}
-		List<InteractionOptionDto> result = new ArrayList<>();
-		try {
-			try (JsonReader reader = new JsonReader(new StringR(optionsJson))) {
-			reader.beginArray();
-			while (reader.hasNext()) {
-				InteractionOptionDto option = InteractionOptionDto.create();
-				if (reader.peek() == JsonToken.STRING) {
-					option.setLabel(reader.nextString());
-				} else {
-					reader.beginObject();
-					while (reader.hasNext()) {
-						String name = reader.nextName();
-						switch (name) {
-							case "label":
-								option.setLabel(reader.nextString());
-								break;
-							case "description":
-								option.setDescription(reader.nextString());
-								break;
-							default:
-								reader.skipValue();
-								break;
-						}
-					}
-					reader.endObject();
-				}
-				result.add(option);
-			}
-			reader.endArray();
-			}
-		} catch (Exception ex) {
-			// Silently ignore malformed options JSON from LLM output.
+		if (option.description() != null) {
+			result.setDescription(option.description());
 		}
 		return result;
 	}
@@ -205,176 +181,21 @@ public final class DtoMapper {
 	}
 
 	/**
-	 * Serializes a chat's metadata - approved tools, token usage, approval mode, plan, skills,
-	 * ratings and effort - to JSON.
+	 * The given token usage as it is sent to the browser.
 	 *
-	 * @param chat
-	 *        The chat's state.
-	 * @return JSON string for persistence.
+	 * @param usage
+	 *        The usage to map; may be <code>null</code>.
+	 * @return The usage DTO, <code>null</code> for a <code>null</code> usage.
 	 */
-	public static String serializeMetadata(ChatState chat) {
-		SessionMetadata meta = SessionMetadata.create();
-		for (String tool : chat.approvedTools()) {
-			meta.addApprovedTool(tool);
+	public static TokenUsageDto mapTokenUsage(TokenUsage usage) {
+		if (usage == null) {
+			return null;
 		}
-		TokenUsage usage = chat.cumulativeUsage();
-		meta.setCumulativeUsage(TokenUsageDto.create()
+		return TokenUsageDto.create()
 			.setInputTokens(usage.inputTokens())
 			.setOutputTokens(usage.outputTokens())
 			.setThinkingTokens(usage.thinkingTokens())
 			.setCacheReadTokens(usage.cacheReadTokens())
-			.setCacheWriteTokens(usage.cacheWriteTokens()));
-		meta.setApprovalMode(chat.approvalMode().name());
-		meta.setTasksJson(chat.taskStore().toJson());
-		for (String skill : chat.loadedSkills()) {
-			meta.addLoadedSkill(skill);
-		}
-		for (MessageFeedbackDto entry : chat.feedback()) {
-			meta.addFeedback(entry);
-		}
-		String effort = chat.effort();
-		if (effort != null) {
-			meta.setLastEffort(effort);
-		}
-		// Written for the chat a window shows - when it leaves it, or after a turn in it - so the
-		// window has shown it until now.
-		meta.setLastSeen(System.currentTimeMillis());
-		return toJson(meta);
-	}
-
-	/**
-	 * The metadata a window stores for its tracker: its own bag, but with the approval mode the
-	 * stored bag holds.
-	 *
-	 * <p>
-	 * Every window writes the whole bag from its tracker - when a turn ends, when it moves to
-	 * another chat, when an answer is rated. The approval mode is the one value only the switch may
-	 * change: a window that opened the chat before the switch was turned off still holds the old
-	 * mode, and writing its bag must not turn auto-approve back on (#658). Only a chat that has no
-	 * stored mode yet - one whose first turn is being saved - takes the tracker's.
-	 * </p>
-	 *
-	 * @param stored
-	 *        The stored metadata JSON; {@code null} or empty when nothing was stored yet.
-	 * @param fresh
-	 *        The JSON {@link #serializeMetadata(ChatState)} made of the chat's state.
-	 * @return The JSON to store.
-	 */
-	public static String keepStoredApprovalMode(String stored, String fresh) {
-		String mode = storedApprovalMode(stored);
-		if (mode == null || fresh == null) {
-			return fresh;
-		}
-		SessionMetadata meta = parseOrNull(fresh);
-		return meta == null ? fresh : toJson(meta.setApprovalMode(mode));
-	}
-
-	/**
-	 * The stored metadata with the given approval mode, everything else left as stored.
-	 *
-	 * @param stored
-	 *        The stored metadata JSON; {@code null} or empty when nothing was stored yet.
-	 * @param mode
-	 *        The mode the user switched the chat to.
-	 * @return The JSON to store.
-	 */
-	public static String withApprovalMode(String stored, ApprovalMode mode) {
-		SessionMetadata meta = parseOrNull(stored);
-		if (meta == null) {
-			// Nothing stored yet, or corrupted metadata: the mode is still stored, in a bag of its own.
-			meta = SessionMetadata.create();
-		}
-		return toJson(meta.setApprovalMode(mode.name()));
-	}
-
-	/** The approval mode the given metadata JSON stores, or {@code null} when it stores none. */
-	private static String storedApprovalMode(String json) {
-		SessionMetadata meta = parseOrNull(json);
-		if (meta == null) {
-			return null;
-		}
-		String mode = meta.getApprovalMode();
-		return mode == null || mode.isEmpty() ? null : mode;
-	}
-
-	/**
-	 * The metadata the given JSON stores, or {@code null} when it is {@code null}, empty or
-	 * unreadable.
-	 *
-	 * <p>
-	 * Forgiving on purpose: a chat whose stored bag is corrupted must still open and still be saved,
-	 * so every reader falls back to a fresh bag rather than failing.
-	 * </p>
-	 */
-	private static SessionMetadata parseOrNull(String json) {
-		if (json == null || json.isEmpty()) {
-			return null;
-		}
-		try {
-			return SessionMetadata.readSessionMetadata(new JsonReader(new StringR(json)));
-		} catch (IOException | RuntimeException ex) {
-			return null;
-		}
-	}
-
-	/**
-	 * Loads a chat's metadata from JSON into its state, restoring approved tools, cumulative token
-	 * usage, ratings, effort, loaded skills and the approval mode - {@link ApprovalMode#MANUAL} when
-	 * the metadata stores none. The plan is read by {@link #loadTaskStore(String)}.
-	 *
-	 * @param json
-	 *        The JSON string from persistence. May be null or empty.
-	 * @param chat
-	 *        The chat's state to populate.
-	 */
-	public static void loadMetadata(String json, ChatState chat) {
-		// A chat that stores no mode runs with auto-approve off (#808).
-		chat.setApprovalMode(ApprovalMode.MANUAL);
-		SessionMetadata meta = parseOrNull(json);
-		if (meta == null) {
-			// Missing or corrupted metadata — start fresh.
-			return;
-		}
-		try {
-			chat.loadApprovedTools(new HashSet<>(meta.getApprovedTools()));
-			TokenUsageDto usage = meta.getCumulativeUsage();
-			if (usage != null) {
-				chat.addTokenUsage(new TokenUsage(
-					usage.getInputTokens(), usage.getOutputTokens(),
-					usage.getThinkingTokens(), usage.getCacheReadTokens(),
-					usage.getCacheWriteTokens()));
-			}
-			String mode = meta.getApprovalMode();
-			if (mode != null && !mode.isEmpty()) {
-				chat.setApprovalMode(ApprovalMode.valueOf(mode));
-			}
-			chat.loadFeedback(meta.getFeedback());
-			chat.setEffort(meta.getLastEffort());
-			List<String> loadedSkills = meta.getLoadedSkills();
-			if (loadedSkills != null && !loadedSkills.isEmpty()) {
-				chat.loadLoadedSkills(new LinkedHashSet<>(loadedSkills));
-			}
-		} catch (RuntimeException e) {
-			// Corrupted metadata (an unknown approval mode, say) — ignore and start fresh.
-		}
-	}
-
-	/**
-	 * Loads a {@link TaskStore} from the metadata JSON string.
-	 *
-	 * @param json
-	 *        The metadata JSON; may be null or empty.
-	 * @return A {@code TaskStore} populated from the metadata, or an empty store.
-	 */
-	public static TaskStore loadTaskStore(String json) {
-		SessionMetadata meta = parseOrNull(json);
-		if (meta == null) {
-			return new TaskStore();
-		}
-		try {
-			return TaskStore.fromJson(meta.getTasksJson());
-		} catch (RuntimeException e) {
-			return new TaskStore();
-		}
+			.setCacheWriteTokens(usage.cacheWriteTokens());
 	}
 }

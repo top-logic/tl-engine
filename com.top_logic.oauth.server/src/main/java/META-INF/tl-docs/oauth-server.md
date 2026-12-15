@@ -1,5 +1,5 @@
 ---
-description: Read before letting MCP, A2A or REST clients sign in to an application through OAuth instead of a personal access token, or when changing the authorization server of tl-oauth-server - the OAuthAuthorizationServer service and its settings (token lifetimes, consent page, dynamic client registration, client ID metadata documents and their fetcher), the endpoints /.well-known/oauth-authorization-server, /oauth/authorize, /oauth/token and /oauth/register, the consent page oauth-consent.view.xml of tl-oauth-server-view with the TL-Script functions oauthRefusal, oauthRequest, oauthApprove and oauthDeny, the authentication scheme oauth-access-token-authentication with its resource, the protected resource metadata /.well-known/oauth-protected-resource (ProtectedResources, resource_metadata in the challenge), how an MCP client such as Claude Code discovers the server, the grant lists of the settings dialog and the administration with oauthRevoke, and the stored model tl.oauth.server (OAuthPendingAuthorization, OAuthGrant, OAuthToken, OAuthAuthorizationCode, OAuthClient).
+description: Read before letting MCP, A2A or REST clients sign in to an application through OAuth instead of a personal access token, or when changing the authorization server of tl-oauth-server - the OAuthAuthorizationServer service and its settings (token lifetimes, consent page, dynamic client registration, client ID metadata documents and their fetcher), the endpoints /.well-known/oauth-authorization-server, /oauth/authorize, /oauth/token and /oauth/register, the consent page oauth-consent.view.xml of tl-oauth-server-view with the TL-Script functions oauthRefusal, oauthRequest, oauthScopes, oauthPreselectedScopes, oauthApprove and oauthDeny, the authentication scheme oauth-access-token-authentication with its resource and scope-prefix (scopes from access token permissions, the scope chosen on the consent page and stored in the grant, reported to the endpoint through GrantedScopes), the protected resource metadata /.well-known/oauth-protected-resource (ProtectedResources, scopes_supported, resource_metadata in the challenge), how an MCP client such as Claude Code discovers the server, grants as tl.accounts:Connection in the settings tab connections and the administration list with oauthRevoke, and the stored model tl.oauth.server (OAuthPendingAuthorization, OAuthGrant, OAuthToken, OAuthAuthorizationCode, OAuthClient).
 ---
 
 # OAuth authorization server
@@ -100,10 +100,14 @@ an entry point (not anonymous) and sets `consent-page="/view/oauth-consent.view.
   page and returns to it the same way, also through an external login (SSO);
 - shows a logged-in person the client (and for a client ID metadata document the host publishing
   it), the host the answer goes to, the endpoint (resource) and the account, with the buttons
-  *Allow* and *Deny*.
+  *Allow* and *Deny*;
+- lets the person choose the [scopes](#scopes) the client gets, as checkboxes with the label of
+  each and its description as tooltip, the preselected ones ticked in advance. An endpoint without scopes
+  offers no choice.
 
 Both buttons are commands of the page, so another site cannot trigger them. *Allow* issues the
-code for the logged-in account and sends the browser to the redirect URI with `code` and `state`;
+code for the logged-in account and the chosen scopes and sends the browser to the redirect URI with
+`code` and `state`;
 *Deny* sends `error=access_denied` and `state`. Either answers the pending authorization, so it
 cannot be decided twice.
 
@@ -115,7 +119,9 @@ from them:
 |----------|--------|
 | `oauthRefusal($pending)` | Why the request cannot be decided (a message), `null` for an open request. |
 | `oauthRequest($pending)` | Dictionary with `client`, `clientId`, `clientHost`, `redirectUri`, `redirectHost`, `resource`, `scope`; `null` if it cannot be decided. |
-| `oauthApprove($pending)` | Issues the code for the current user, returns the address to send the browser to (e.g. with `<open-url new-window="false"/>`). |
+| `oauthScopes($pending)` | The scopes the current user may grant (access token permissions, shown by label with the description as tooltip); empty for an endpoint without scopes. |
+| `oauthPreselectedScopes($pending)` | Those of `oauthScopes` that are ticked in advance. |
+| `oauthApprove($pending, $scopes)` | Issues the code for the current user and the chosen scopes (as returned by `oauthScopes`, or their names; a scope that was not offered is dropped), returns the address to send the browser to (e.g. with `<open-url new-window="false"/>`). |
 | `oauthDeny($pending)` | Refuses, returns the address with `access_denied`. |
 
 ## Tokens
@@ -131,6 +137,9 @@ from them:
   retired refresh token again revokes the grant, the new refresh token included.
 - Every token is bound to one resource (RFC 8707), an absolute URI of the application, e.g.
   `https://host/context/mcp`.
+- A token carries the scope of its grant. A refresh request may name a part of it; one naming a
+  scope the grant does not have is answered with `invalid_scope`, so a client cannot widen what the
+  person allowed.
 - Single use holds for two exchanges at the same time as well: the grant stores the hash of its
   code, and a new refresh token the hash of the refresh token it replaced, each in a column with a
   unique index. The database lets only the first of two such commits through; the other request
@@ -169,6 +178,33 @@ a database lookup, so the scheme can be configured beside the personal access to
 authentication. When several schemes are configured on an endpoint, a refusal carries the
 challenge of each of them, in the order of the configuration.
 
+### Scopes
+
+`scope-prefix` gives the resource scopes: the access token permissions
+(`com.top_logic.element.accesstoken.AccessTokenPermissions` of `tl-element`) whose names start
+with the prefix. The MCP and A2A endpoints use `agent-endpoints:`, the tool groups of the agent
+tool access policy, contributed by `tl-ai-core`:
+
+```xml
+<oauth-access-token-authentication domain="oauth" resource="/mcp" scope-prefix="agent-endpoints:"/>
+```
+
+- The [protected resource metadata](#protected-resource-metadata) lists them in `scopes_supported`.
+- The consent page offers the person those available to their account, with label, description
+  and preselection of the permission (`OAuthAuthorizationServer.offeredScopes`). If the client asked
+  for scopes of the resource in its `scope` parameter, only those are offered; a request naming
+  only scopes the resource does not declare counts as one naming none.
+- The grant stores the scopes the person chose, and a token of the grant carries them. A refresh
+  does not widen them (see [tokens](#tokens)).
+- The authenticator reports the scope of the grant with every request through
+  `com.top_logic.service.openapi.server.authentication.GrantedScopes` (`tl-service-openapi-server`,
+  a request attribute), where the endpoint reads it after the authentication. The agent endpoints
+  limit the tool calls of the request to the chosen tool groups; the personal access token
+  authentication reports the permissions of a token the same way.
+
+Without `scope-prefix` the resource has no scopes: the consent page offers no choice, and the grant
+and its tokens carry no scope.
+
 The scheme describes its credential to the self-description of the endpoint (`EndpointCredential`
 of `tl-service-openapi-server`): a *sign-in*, a token the client obtains by itself, with the URL
 of the protected resource metadata. The MCP server card therefore requires no header, and the
@@ -185,10 +221,11 @@ application, inside the context of the application:
 ```
 GET /app/.well-known/oauth-protected-resource/mcp
 
-{"resource":"https://host/app/mcp","authorization_servers":["https://host/app"],"bearer_methods_supported":["header"]}
+{"resource":"https://host/app/mcp","authorization_servers":["https://host/app"],"scopes_supported":["agent-endpoints:model.read","agent-endpoints:data.read",...],"bearer_methods_supported":["header"]}
 ```
 
-`resource` is the absolute resource URI, `authorization_servers` the issuer. For a resource
+`resource` is the absolute resource URI, `authorization_servers` the issuer, `scopes_supported`
+the [scopes](#scopes) of the resource. For a resource
 configured as absolute URI, the path of the metadata is the path of that URI. A path no endpoint
 accepts tokens for answers `404`.
 
@@ -281,16 +318,21 @@ that the `issuer` equals the issuer it asked for fails.
 
 ## Authorizations in the user interface
 
-`tl-oauth-server-view` lists the grants:
+A grant is a connection of its person: `OAuthGrant` implements the model interface
+`tl.accounts:Connection` of `tl-element` and derives its attributes from its own ones - the name
+of the client as `connectionName`, the owner, the creation time, the kind *Sign-in* and the stored
+scope as `connectionPermissions` - and `revoke()` deletes it. So the grants appear without a view
+of their own:
 
-- *Settings → Authorized clients* (`oauth/grants.view.xml`, a same-path overlay of
-  `settings-tabs.view.xml`): the clients the logged-in person allowed, with client, endpoint,
-  created and last used, and the command *Revoke*.
-- *Administration → Access control → OAuth authorizations* (`oauth/admin-grants.view.xml`, an
-  overlay of `admin/admin.view.xml`): every grant of every account.
+- *Settings → Connected applications* (tab `connections` of `settings-tabs.view.xml` in
+  `tl-layout-view`): the access tokens and the clients the logged-in person allowed, with name,
+  kind, created and the granted scopes by label, and the command *Revoke*
+  (`connectionRevoke($connection)`).
+- *Administration → Access control → OAuth authorizations* (`oauth/admin-grants.view.xml` of
+  `tl-oauth-server-view`, an overlay of `admin/admin.view.xml`): every grant of every account,
+  revoked through the TL-Script function `oauthRevoke($grant)`.
 
-Both revoke through the TL-Script function `oauthRevoke($grant)`, which allows the owner of the
-grant and administrators. A person reads the own grants through the technical role
+Revoking is allowed to the owner of the grant and to administrators. A person reads the own grants through the technical role
 `OAuthGrantOwner`, derived per grant from its `owner` by a role rule
 (`tl-oauth-server.grants.config.xml`); the other types of the model are marked `internal`.
 
@@ -357,8 +399,9 @@ The model `tl.oauth.server` holds:
 
 - `OAuthClient` - a dynamically registered client with its metadata, registration time and last
   use.
-- `OAuthGrant` - the permission a person gave a client for one resource: client, resource, scope,
-  created, last used, hash of the code it was created from. Deleting it
+- `OAuthGrant` - the permission a person gave a client for one resource: client, resource, the
+  scope the person chose, created, last used, hash of the code it was created from; a
+  `tl.accounts:Connection`. Deleting it
   (`OAuthAuthorizationServer.revoke`, TL-Script `oauthRevoke`) revokes all its tokens; deleting
   the person deletes it.
 - `OAuthToken` - an access or refresh token of a grant: hash, expiry, whether it is an exchanged
@@ -379,6 +422,9 @@ The authorization endpoint and its consent dialog use the service:
   URI or must be shown to the person.
 - `createPendingAuthorization(ValidatedAuthorization)` stores the accepted request and returns the
   identifier for the consent page; `pendingAuthorization(String)` reads it back.
-- `approve(String, Person)` issues the code for the logged-in person and `deny(String)` refuses;
-  both end the pending authorization and return the URI to send the browser to.
+- `offeredScopes(String, Person)` returns the scopes the person may grant in a pending
+  authorization.
+- `approve(String, Person, Collection<String>)` issues the code for the logged-in person and the
+  chosen scopes (only offered ones are granted) and `deny(String)` refuses; both end the pending
+  authorization and return the URI to send the browser to.
 - `issueCode(ValidatedAuthorization, Person)` issues the code once the person agreed.

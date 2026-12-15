@@ -276,6 +276,10 @@ public class ReferenceFactory {
 		if (simpleValueRef.hasValue()) {
 			return simpleValueRef;
 		}
+		if (value instanceof Collection || value instanceof Map) {
+			// There is an entry without name.
+			return Maybe.none();
+		}
 		/* Prefer global variables to labeled values, as the user can always just drop all the
 		 * global variables if they should not be used: ClearGlobalVariablesOp */
 		Maybe<String> key = referenceGlobalVariable(value);
@@ -381,10 +385,14 @@ public class ReferenceFactory {
 		} else if (value instanceof Enum<?>) {
 			return Maybe.<ModelName> toMaybe(ReferenceInstantiator.enumValue((Enum<?>) value));
 		} else if (value instanceof Collection) {
-			List<ModelName> listOfValueRefs = ModelResolver.buildModelNames(valueContext, (Collection<?>) value);
-			return Maybe.<ModelName> toMaybe(ReferenceInstantiator.listValue(listOfValueRefs));
+			Maybe<List<ModelName>> listOfValueRefs =
+				ModelResolver.buildModelNamesIfAvailable(valueContext, (Collection<?>) value);
+			if (!listOfValueRefs.hasValue()) {
+				return Maybe.none();
+			}
+			return Maybe.<ModelName> toMaybe(ReferenceInstantiator.listValue(listOfValueRefs.get()));
 		} else if (value instanceof Map) {
-			return Maybe.<ModelName> toMaybe(referenceMapValue((Map<?, ?>) value, valueContext));
+			return referenceMapValue((Map<?, ?>) value, valueContext);
 		} else {
 			return Maybe.none();
 		}
@@ -392,24 +400,25 @@ public class ReferenceFactory {
 
 	/**
 	 * @see MapNaming
-	 * @deprecated Use {@link ModelResolver#buildModelName(Object)}.
+	 * @deprecated Use {@link ModelResolver#buildModelNameIfAvailable(Object, Object)}.
 	 */
 	@Deprecated
-	private static ModelName referenceMapValue(Map<?, ?> map, Object valueContext) {
+	private static Maybe<ModelName> referenceMapValue(Map<?, ?> map, Object valueContext) {
 		MapValue mapValue = TypedConfiguration.newConfigItem(MapValue.class);
 		List<MapValue.MapEntryValue> entries = new ArrayList<>(map.size());
 		for (Entry<?, ?> entry : map.entrySet()) {
-			entries.add(referenceMapEntry(entry, valueContext));
+			Maybe<? extends ModelName> key = ModelResolver.buildModelNameIfAvailable(valueContext, entry.getKey());
+			Maybe<? extends ModelName> value = ModelResolver.buildModelNameIfAvailable(valueContext, entry.getValue());
+			if (!key.hasValue() || !value.hasValue()) {
+				return Maybe.none();
+			}
+			MapValue.MapEntryValue entryValue = TypedConfiguration.newConfigItem(MapValue.MapEntryValue.class);
+			entryValue.setKey(key.get());
+			entryValue.setValue(value.get());
+			entries.add(entryValue);
 		}
 		mapValue.setEntries(entries);
-		return mapValue;
-	}
-
-	private static MapValue.MapEntryValue referenceMapEntry(Entry<?, ?> entry, Object valueContext) {
-		MapValue.MapEntryValue entryValue = TypedConfiguration.newConfigItem(MapValue.MapEntryValue.class);
-		entryValue.setKey(ModelResolver.buildModelName(valueContext, entry.getKey()));
-		entryValue.setValue(ModelResolver.buildModelName(valueContext, entry.getValue()));
-		return entryValue;
+		return Maybe.some(mapValue);
 	}
 
 	private static Maybe<ObjectRef> objectRef(Wrapper wrapper) {
@@ -421,7 +430,7 @@ public class ReferenceFactory {
 			try {
 				Class<?> structureType = Class.forName("com.top_logic.element.structured.StructuredElement");
 				if (structureType.isAssignableFrom(wrapper.getClass())) {
-					KnowledgeObject knowledgeObject = wrapper.tHandle();
+					KnowledgeObject knowledgeObject = (KnowledgeObject) wrapper.tHandle();
 					String structureName = (String) knowledgeObject.getAttributeValue("structureName");
 					Maybe<List<String>> structurePath = buildStructurePath(knowledgeObject);
 					if (!structurePath.hasValue()) {
@@ -446,7 +455,7 @@ public class ReferenceFactory {
 				return configuredIndexRef;
 			}
 			
-			MOClass objectType = (MOClass) wrapper.tHandle().tTable();
+			MOClass objectType = (MOClass) wrapper.tTable();
 			for (MOIndex moIndex : objectType.getIndexes()) {
 				Maybe<ObjectRef> indexRef = createIndexRef(wrapper, moIndex);
 				if (indexRef.hasValue()) {
@@ -478,7 +487,7 @@ public class ReferenceFactory {
 	}
 
 	private static Set<String> getConfiguredKeyAttributesFromMetaObject(Wrapper wrapper) {
-		MOClass objectType = (MOClass) wrapper.tHandle().tTable();
+		MOClass objectType = (MOClass) wrapper.tTable();
 		return wrapperKeyAttributesProvider.get(objectType.getName());
 	}
 
@@ -488,7 +497,7 @@ public class ReferenceFactory {
 	}
 
 	private static Maybe<ObjectRef> createIndexRef(Wrapper wrapper, MOIndex moIndex) {
-		MOClass objectType = (MOClass) wrapper.tHandle().tTable();
+		MOClass objectType = (MOClass) wrapper.tTable();
 		if (objectType.getPrimaryKey() == moIndex) {
 			// The primary key could be generated.
 			// But we search something stable and not generated.
@@ -522,7 +531,7 @@ public class ReferenceFactory {
 	private static IndexRef createIndexRef(Wrapper wrapper, Set<String> keyNames) {
 		Map<String, AttributeValue> keyValues = new HashMap<>();
 		for (String name : keyNames) {
-			Object value = wrapper.getValue(name);
+			Object value = wrapper.tValueByName(name);
 			ModelName valueRef = ModelResolver.buildModelName(value);
 
 			AttributeValue attributeValueRef = ReferenceInstantiator.attributeValue(name, valueRef);

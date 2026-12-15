@@ -27,11 +27,16 @@ public interface ProcessExecution extends ProcessExecutionBase {
 	/**
 	 * Calculates the duration (in minutes), how long this {@link ProcessExecution} has been
 	 * running.
+	 *
+	 * @return The duration, <code>null</code> for an execution that has no creation date yet, e.g.
+	 *         a transient draft of a creation form.
 	 */
-	default long calculateDurationInMinutes() {
-		Date now = new Date();
+	default Long calculateDurationInMinutes() {
 		Date created = tCreationDate();
-		long duration = now.getTime() - created.getTime();
+		if (created == null) {
+			return null;
+		}
+		long duration = new Date().getTime() - created.getTime();
 		return duration / 1000 / 60;
 	}
 

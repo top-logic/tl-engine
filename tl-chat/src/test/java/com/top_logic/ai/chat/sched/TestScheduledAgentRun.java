@@ -18,6 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ScriptedModel;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome.Status;
@@ -43,6 +44,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.model.ModelService;
 import com.top_logic.util.sched.task.log.TaskLog;
@@ -68,6 +70,9 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
  * </p>
  */
 public class TestScheduledAgentRun extends BasicTestCase {
+
+	/** In {@code agent.meta}, which no background allowlist of this application holds. */
+	private static final String AGENT_META_TOOL = "framework-wiring.listFrameworkAgents";
 
 	private static Person account;
 
@@ -136,6 +141,47 @@ public class TestScheduledAgentRun extends BasicTestCase {
 
 		assertFalse("The expression must be evaluated per run, not compiled into a fixed text: "
 			+ before, before.equals(task.prompt()));
+	}
+
+	/**
+	 * The scheduler computes the prompt with nobody to approve anything: a nested call of the
+	 * expression is bounded by the background allowlist, also for an account whose roles bound
+	 * nothing.
+	 */
+	public void testThePromptExpressionIsBoundedByTheAllowlist() throws Exception {
+		Person root = PersonManager.getManager().getRoot();
+		ProbeTask task = task("<task %s name='Nightly' run-as='" + root.getName() + "'><prompt-expression>"
+			+ "aiCallTool(\"" + AGENT_META_TOOL + "\", null)"
+			+ "</prompt-expression></task>");
+		task.drive();
+
+		String prompt = request(task).message();
+		assertTrue("The nested call must be refused: " + prompt,
+			prompt.contains("Error invoking tool '" + AGENT_META_TOOL + "'"));
+		assertTrue("The refusal must name the allowlist: " + prompt, prompt.contains("background allowlist"));
+	}
+
+	/**
+	 * The scheduler computes the subject with nobody to approve anything, as the prompt: a nested
+	 * call of the expression is bounded by the background allowlist.
+	 *
+	 * <p>
+	 * The expression computes no subject only if the allowlist refuses its nested call. Any other
+	 * answer is a text, which is not one object and ends the task before the prompt is sent.
+	 * </p>
+	 */
+	public void testTheSubjectExpressionIsBoundedByTheAllowlist() throws Exception {
+		Person root = PersonManager.getManager().getRoot();
+		ProbeTask task = task("<task %s name='Nightly' run-as='" + root.getName() + "'>"
+			+ "<prompt>Summarise today.</prompt><subject-expression>"
+			+ "if(aiCallTool(\"" + AGENT_META_TOOL + "\", null).stringContains(\"background allowlist\"),"
+			+ " null, \"escaped\")"
+			+ "</subject-expression></task>");
+		task.drive();
+
+		assertNotNull("The nested call of the subject expression must be refused by the allowlist, result: "
+			+ resultType(task), task.request());
+		assertEquals("Summarise today.", request(task).message());
 	}
 
 	/**
@@ -241,7 +287,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 	 */
 	public void testTurnLimitFails() throws Exception {
 		ScriptedModel.install((request, turn) -> turn == 0
-			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"TL_taskManagement\"}"))
+			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"tl-task-management\"}"))
 			: List.<ContentPart> of(new TextContent("Done.")));
 		ProbeTask task = task("<task %s name='Limited' agent='TestTurnLimitedAgent' run-as='" + account.getName()
 			+ "'><prompt>Work on it.</prompt></task>");
@@ -473,6 +519,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE));
+				AgentPolicyService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

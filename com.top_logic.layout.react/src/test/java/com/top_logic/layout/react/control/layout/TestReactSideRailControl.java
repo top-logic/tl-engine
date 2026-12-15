@@ -256,7 +256,7 @@ public class TestReactSideRailControl extends TestCase {
 	 */
 	public void testHeadlessSectionStaysExpanded() {
 		ReactSideRailControl rail = new ReactSideRailControl(_context, Side.LEFT, true, 0, 280, true,
-			List.of(new Section(TASKS, "Tasks", null, 0, true, text())), Set.of());
+			List.of(new Section(TASKS, "Tasks", null, 0, true, 0, text())), Set.of());
 		assertTrue(rail.isExpanded(TASKS));
 
 		body(rail).executeCommand(ReactSideRailControl.TOGGLE_SECTION_COMMAND,
@@ -278,9 +278,9 @@ public class TestReactSideRailControl extends TestCase {
 
 	private ReactSideRailControl rail(boolean open, Set<String> expanded) {
 		List<Section> sections = List.of(
-			new Section(TASKS, "Tasks", "css:fa-solid fa-list-check", 0, false, text()),
-			new Section(SOURCES, "Sources", null, 0, false, text()),
-			new Section(WIDE, "Wide", null, 480, false, text()));
+			new Section(TASKS, "Tasks", "css:fa-solid fa-list-check", 0, false, 0, text()),
+			new Section(SOURCES, "Sources", null, 0, false, 0, text()),
+			new Section(WIDE, "Wide", null, 480, false, 0, text()));
 		ReactSideRailControl rail =
 			new ReactSideRailControl(_context, Side.RIGHT, true, 44, 280, open, sections, expanded);
 		rail.setListener(new ReactSideRailControl.Listener() {

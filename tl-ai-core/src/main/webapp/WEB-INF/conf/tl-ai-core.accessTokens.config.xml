@@ -4,14 +4,15 @@
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
 >
 	<services>
-		<!-- The permission an access token needs for the agent endpoints, MCP and A2A. -->
+		<!--
+			The permissions an access token needs for the agent endpoints, MCP and A2A: one per tool
+			group, "agent-endpoints:<group>", taken from the <tool-groups> of AiToolAccessService.
+		-->
 		<config service-class="com.top_logic.element.accesstoken.AccessTokenPermissions">
 			<instance>
-				<permissions>
-					<permission name="agent-endpoints"
-						label="class.com.top_logic.ai.core.access.I18NConstants.PERMISSION_AGENT_ENDPOINTS"
-					/>
-				</permissions>
+				<contributors>
+					<contributor class="com.top_logic.ai.core.access.AgentEndpointPermissions"/>
+				</contributors>
 			</instance>
 		</config>
 	</services>

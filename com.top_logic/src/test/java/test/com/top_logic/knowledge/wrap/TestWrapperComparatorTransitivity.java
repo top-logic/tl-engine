@@ -45,7 +45,7 @@ public class TestWrapperComparatorTransitivity extends TestCase {
 
 			DummyWrapper obj = new DummyWrapper(DummyKnowledgeObject.item("foo")) {
 				@Override
-				public Object getValue(String attributeName) {
+				public Object tValueByName(String partName) {
 					return "always the same.";
 				}
 				

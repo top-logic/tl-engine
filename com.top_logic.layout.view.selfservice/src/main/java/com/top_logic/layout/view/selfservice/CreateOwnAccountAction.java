@@ -28,7 +28,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * The input is the {@link CheckVerificationCodeAction#ACCOUNT_CREATION_TYPE} the dialog edits, the
- * request comes from the {@link AccountRequest#REQUEST_CHANNEL} channel. A refusal - missing
+ * request comes from the {@link MailCodeRequest#REQUEST_CHANNEL} channel. A refusal - missing
  * surname, passwords that differ or violate the password rules, a request that can no longer be
  * continued, a callback refusing the account - is reported and leaves the dialog open.
  * </p>
@@ -78,7 +78,7 @@ public class CreateOwnAccountAction implements ViewAction {
 		if (!(input instanceof TLObject)) {
 			return input;
 		}
-		Object requestValue = SelfServiceSupport.channel(context, AccountRequest.REQUEST_CHANNEL);
+		Object requestValue = SelfServiceSupport.channel(context, MailCodeRequest.REQUEST_CHANNEL);
 		if (!(requestValue instanceof AccountRequest)) {
 			throw new TopLogicException(
 				com.top_logic.security.selfservice.I18NConstants.ERROR_VERIFICATION_CODE_EXPIRED);

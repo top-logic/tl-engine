@@ -5,15 +5,10 @@
  */
 package com.top_logic.layout.view.selfservice;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
-
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.base.security.device.interfaces.AuthenticationDevice;
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.Logger;
+import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
@@ -21,51 +16,43 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.layout.react.control.overlay.DialogManager;
-import com.top_logic.layout.react.control.overlay.DialogResult;
-import com.top_logic.layout.view.ViewLoader;
-import com.top_logic.layout.view.command.OpenDialogAction;
 import com.top_logic.layout.view.command.ViewAction;
-import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.impl.TransientObjectFactory;
-import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.security.selfservice.invitation.InvitationModule;
 import com.top_logic.security.selfservice.invitation.VerificationCode;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * {@link ViewAction} that starts the self-service password reset: it generates a verification code,
- * emails it to the identified account, and opens the {@link #RESET_PASSWORD_VIEW reset-password
- * dialog} (carrying the account, the expected code and its creation time on dialog channels).
+ * {@link ViewAction} that starts the reset of a forgotten password: it mails a
+ * {@link VerificationCode} to the account of the entered user name and opens the code dialog in
+ * which the user enters it (see {@link CheckVerificationCodeAction}).
  *
  * <p>
- * To avoid disclosing whether a user name exists, the behaviour is identical regardless of whether
- * the account was found: a code is always generated and the reset dialog always opens; the mail is
- * sent only when a matching, password-changeable account with an email address exists.
+ * To avoid disclosing whether a user name exists, the answer is the same whether the account was
+ * found or not: the code dialog always opens, with the same message. The mail is sent only to an
+ * existing account that allows a password change and has an e-mail address; for any other user
+ * name, the dialog carries a code that no entry matches. Requests for the same user name are
+ * throttled, so that nobody can trigger a stream of mails. Without a configured mail server, the
+ * request is refused and no dialog opens: the code is only ever sent by mail.
  * </p>
  *
- * @implNote When {@link MailSenderService#isConfigured() mail is not configured} (e.g. a dev/demo
- *           setup) the code cannot be emailed; it is logged instead so the flow stays testable. In a
- *           properly configured deployment the code is only ever sent by email.
+ * <p>
+ * The dialog carries the {@link PasswordResetRequest} and the code on its channels; both stay on the
+ * server. A confirmed code begins the {@link PasswordResetFlow} of the account, which confirms its
+ * second factor before the new password is chosen.
+ * </p>
+ *
+ * @implNote The mail is sent through {@link InvitationModule#sendResetPasswordMail(Person, String)},
+ *           requests are throttled by {@link VerificationCode#throttleRequest(String)}.
  */
 @InApp
 public class RequestPasswordResetAction implements ViewAction {
 
-	/** Dialog view (relative to {@link ViewLoader#VIEW_BASE_PATH}) for the password-reset step. */
-	public static final String RESET_PASSWORD_VIEW = "reset-password.view.xml";
+	/** Attribute of the transient form model holding the entered user name. */
+	public static final String USER_NAME_ATTR = "username";
 
-	/** Name of the transient model type holding the reset form input. */
-	public static final String PASSWORD_RESET_TYPE = "tl.login:PasswordReset";
-
-	/** Dialog channel carrying the account whose password is being reset. */
-	public static final String ACCOUNT_CHANNEL = "account";
-
-	/** Dialog channel carrying the expected verification code. */
-	public static final String EXPECTED_CODE_CHANNEL = "expectedCode";
-
-	/** Dialog channel carrying the code's creation timestamp (epoch millis, {@link Long}). */
-	public static final String CREATED_AT_CHANNEL = "createdAt";
+	/** Prefix of the key under which code requests are throttled, followed by the user name. */
+	private static final String THROTTLE_KEY_PREFIX = "password-reset-code:";
 
 	/**
 	 * Configuration for {@link RequestPasswordResetAction}.
@@ -91,73 +78,61 @@ public class RequestPasswordResetAction implements ViewAction {
 		if (!(input instanceof TLObject)) {
 			return input;
 		}
-		String userName = asString(((TLObject) input).tValueByName("username"));
-		if (isEmpty(userName)) {
+		String userName = SelfServiceSupport.stringValue((TLObject) input, USER_NAME_ATTR);
+		if (SelfServiceSupport.isEmpty(userName)) {
 			throw new TopLogicException(I18NConstants.RESET_MISSING_USERNAME);
 		}
-
-		String code = VerificationCode.newCode();
-		Person account = Person.byName(userName);
-		deliverCode(userName, account, code);
-
-		openResetDialog(context, account, code);
-		InfoService.showInfo(I18NConstants.RESET_CODE_SENT);
+		requestCode(context, userName);
 		return input;
 	}
 
-	private static void deliverCode(String userName, Person account, String code) {
-		if (MailSenderService.isConfigured()) {
-			sendResetMail(account, code);
+	/**
+	 * Mails a new code to the account with the given user name, if there is a suitable one, and
+	 * opens the code dialog in place of the top dialog.
+	 *
+	 * @param context
+	 *        The context of the action.
+	 * @param userName
+	 *        The user name the reset is requested for.
+	 * @throws TopLogicException
+	 *         If mail is not configured, or the request must wait.
+	 */
+	public static void requestCode(ReactContext context, String userName) {
+		if (!MailSenderService.isConfigured()) {
+			throw new TopLogicException(
+				com.top_logic.security.selfservice.I18NConstants.ERROR_MAIL_NOT_CONFIGURED);
+		}
+		VerificationCode.throttleRequest(THROTTLE_KEY_PREFIX + userName);
+
+		VerificationCode code = new VerificationCode();
+		Person account = Person.byName(userName);
+		PasswordResetRequest request;
+		if (account != null && allowsPasswordChange(account) && sendMail(account, code)) {
+			request = new PasswordResetRequest(userName, account);
 		} else {
-			// Dev / no-mail fallback: surface the code in the server log so the flow stays testable
-			// without an SMTP setup. In a configured deployment the code is sent by email only and
-			// never logged.
-			Logger.info("Mail not configured; password reset code for '" + userName + "' is " + code
-				+ " (dev fallback)", RequestPasswordResetAction.class);
+			request = new PasswordResetRequest(userName, null);
+			code = VerificationCode.unmatchable();
 		}
-	}
 
-	private static void sendResetMail(Person account, String code) {
-		if (account == null) {
-			return;
-		}
-		AuthenticationDevice device = account.getAuthenticationDevice();
-		if (device == null || !device.allowPwdChange()) {
-			return;
-		}
-		InvitationModule.getInstance().sendResetPasswordMail(account, code);
-	}
-
-	private static void openResetDialog(ReactContext context, Person account, String code) {
-		DialogManager dialogManager = context.getDialogManager();
-		if (dialogManager != null) {
-			dialogManager.closeTopDialog(DialogResult.cancelled());
-		}
-		Map<String, Object> channels = new LinkedHashMap<>();
-		channels.put("model", newReset());
-		channels.put(ACCOUNT_CHANNEL, account);
-		channels.put(EXPECTED_CODE_CHANNEL, code);
-		channels.put(CREATED_AT_CHANNEL, Long.valueOf(System.currentTimeMillis()));
-		// Do not close on a backdrop click: an accidental click outside must not abort the reset.
-		OpenDialogAction.openDialog(context, ViewLoader.VIEW_BASE_PATH + RESET_PASSWORD_VIEW, false, channels,
-			Collections.emptyList());
-	}
-
-	private static TLObject newReset() {
-		TLClass type = (TLClass) TLModelUtil.findType(PASSWORD_RESET_TYPE);
-		return TransientObjectFactory.INSTANCE.createObject(type);
-	}
-
-	private static String asString(Object value) {
-		return value == null ? null : value.toString();
-	}
-
-	private static boolean isEmpty(String value) {
-		return value == null || value.isEmpty();
+		CheckVerificationCodeAction.openCodeDialog(context, request, code);
+		InfoService.showInfo(I18NConstants.RESET_CODE_SENT);
 	}
 
 	/**
-	 * Opens the reset-password dialog.
+	 * Whether the mail was sent: the mail script answers {@link Boolean#FALSE} when it was not, e.g.
+	 * for an account without e-mail address.
+	 */
+	private static boolean sendMail(Person account, VerificationCode code) {
+		return !Boolean.FALSE.equals(InvitationModule.getInstance().sendResetPasswordMail(account, code.getCode()));
+	}
+
+	private static boolean allowsPasswordChange(Person account) {
+		AuthenticationDevice device = account.getAuthenticationDevice();
+		return device != null && device.allowPwdChange();
+	}
+
+	/**
+	 * Opens the code dialog.
 	 */
 	@Override
 	public boolean changesViewState() {

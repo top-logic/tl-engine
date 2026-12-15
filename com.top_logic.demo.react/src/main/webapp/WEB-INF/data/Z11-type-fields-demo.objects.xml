@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!--
+		The catalog of the <type-fields/> demo: books, whose form shows a field for each attribute, and
+		articles, whose form is the view their type names with its <form-view> annotation.
+	-->
+	<object id="type-fields-book-1"
+		type="demo.react:Book"
+	>
+		<attribute name="name"
+			value="Model-Based Applications"
+		/>
+		<attribute name="summary"
+			value="An introduction to applications built from a model."
+		/>
+		<attribute name="author"
+			value="A. Writer"
+		/>
+		<attribute name="pages"
+			value="320"
+		/>
+	</object>
+	<object id="type-fields-book-2"
+		type="demo.react:Book"
+	>
+		<attribute name="name"
+			value="Forms and Views"
+		/>
+		<attribute name="author"
+			value="B. Author"
+		/>
+		<attribute name="pages"
+			value="180"
+		/>
+	</object>
+	<object id="type-fields-article-1"
+		type="demo.react:Article"
+	>
+		<attribute name="name"
+			value="Declarative User Interfaces"
+		/>
+		<attribute name="summary"
+			value="How a view file describes a user interface."
+		/>
+		<attribute name="journal"
+			value="Journal of Examples"
+		/>
+	</object>
+	<object id="type-fields-article-2"
+		type="demo.react:Article"
+	>
+		<attribute name="name"
+			value="Types and Their Forms"
+		/>
+		<attribute name="journal"
+			value="Demo Quarterly"
+		/>
+	</object>
+</objects>

@@ -152,7 +152,7 @@ public class TestJournal extends BasicTestCase {
             
 			KnowledgeObject d1ko = createObject(kb, null);
 			d1 = (JournallableDocument) WrapperFactory.getWrapper(d1ko);
-			d1.setValue("name", "d1");
+			d1.tSetData("name", "d1");
 
 			link = kb.createAssociation(folder.tHandle(), d1ko, WebFolder.CONTENTS_ASSOCIATION);
 			linkKey = link.tId();
@@ -243,17 +243,17 @@ public class TestJournal extends BasicTestCase {
 		JournallableDocument theWrapper1 = (JournallableDocument) WrapperFactory.getWrapper(theTicketKO1);
 		JournallableDocument theWrapper2 = (JournallableDocument) WrapperFactory.getWrapper(theTicketKO2);
         try {
-            theWrapper1.setValue("name", "t1");
-            theWrapper2.setValue("name", "t2");
-            theWrapper1.setValue("definitionId", "t1");
-            theWrapper2.setValue("definitionId", LONG_STRING);
-            theWrapper1.setValue("definitionVersion", "t1");
-            theWrapper2.setValue("definitionVersion", "t2");
+            theWrapper1.tSetData("name", "t1");
+            theWrapper2.tSetData("name", "t2");
+            theWrapper1.tSetData("definitionId", "t1");
+            theWrapper2.tSetData("definitionId", LONG_STRING);
+            theWrapper1.tSetData("definitionVersion", "t1");
+            theWrapper2.tSetData("definitionVersion", "t2");
             long t1 = System.currentTimeMillis();
             Thread.sleep(SLEEP);
 
-            theWrapper1.setValue("att1", "a1");
-            theWrapper2.setValue("att1", LONG_STRING);
+            theWrapper1.tSetData("att1", "a1");
+            theWrapper2.tSetData("att1", LONG_STRING);
             rt.gc();
             Thread.sleep(SLEEP);
             assertTrue(theKB.commit()); // commit_id = 1
@@ -263,8 +263,8 @@ public class TestJournal extends BasicTestCase {
                          
             Thread.sleep(SLEEP);
 
-            theWrapper1.setValue("att1", "b1");
-            theWrapper2.setValue("att1", "b2");
+            theWrapper1.tSetData("att1", "b1");
+            theWrapper2.tSetData("att1", "b2");
             rt.gc();
             Thread.sleep(SLEEP);
             assertTrue(theKB.commit());  // commit_id = 2
@@ -272,8 +272,8 @@ public class TestJournal extends BasicTestCase {
             long t3 = System.currentTimeMillis();
             
             Thread.sleep(SLEEP);
-            theWrapper1.setValue("att1", "c1");
-            theWrapper2.setValue("att1", LONG_STRING);
+            theWrapper1.tSetData("att1", "c1");
+            theWrapper2.tSetData("att1", LONG_STRING);
             rt.gc();
             Thread.sleep(SLEEP);
             assertTrue(theKB.commit());  // commit_id = 3
@@ -728,30 +728,30 @@ public class TestJournal extends BasicTestCase {
 					PREPARE_0_ID = theTicketKO1.getObjectName();
 
 					theWrapper1 = (JournallableDocument) WrapperFactory.getWrapper(theTicketKO1);
-					theWrapper1.setValue("name", "t1");
+					theWrapper1.tSetData("name", "t1");
 
 					KnowledgeObject theTicketKO2 = createObject(theKB, "prepare1");
 					PREPARE_1_ID = theTicketKO2.getObjectName();
 
 					theWrapper2 = (JournallableDocument) WrapperFactory.getWrapper(theTicketKO2);
-					theWrapper2.setValue("name", "t2");
+					theWrapper2.tSetData("name", "t2");
 
 					KnowledgeObject theTicketKO3 = createObject(theKB, "prepare2");
 					PREPARE_2_ID = theTicketKO3.getObjectName();
 
 					theWrapper3 = (JournallableDocument) WrapperFactory.getWrapper(theTicketKO3);
-					theWrapper3.setValue("name", "t3");
+					theWrapper3.tSetData("name", "t3");
 
 					tx.commit();
 				}
 				{
 					final Transaction tx = theKB.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
-					theWrapper1.setValue("definitionId", "t1");
-					theWrapper2.setValue("definitionId", "t2");
-					theWrapper3.setValue("definitionId", "t3");
-					theWrapper1.setValue("definitionVersion", "t1");
-					theWrapper2.setValue("definitionVersion", LONG_STRING);
-					theWrapper3.setValue("definitionVersion", "t3");
+					theWrapper1.tSetData("definitionId", "t1");
+					theWrapper2.tSetData("definitionId", "t2");
+					theWrapper3.tSetData("definitionId", "t3");
+					theWrapper1.tSetData("definitionVersion", "t1");
+					theWrapper2.tSetData("definitionVersion", LONG_STRING);
+					theWrapper3.tSetData("definitionVersion", "t3");
 					rt.gc(); // This may clear the flexReferences and break this testcase
 					Thread.sleep(SLEEP); // Let gc do its evil work ... ;-)
 					tx.commit();
@@ -761,12 +761,12 @@ public class TestJournal extends BasicTestCase {
 				{
 					final Transaction tx = theKB.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 					// TODO TSA/KHA this is not actually checked in checkGetJournalEntry
-					theWrapper1.setValue("att1", "a1"); // add some new values
-					theWrapper2.setValue("att1", "a2");
-					theWrapper3.setValue("att1", "a3");
-					theWrapper1.setValue("definitionId", "t1x"); // Change values, too
-					theWrapper2.setValue("definitionId", LONG_STRING + "x");
-					theWrapper3.setValue("definitionId", "t3x");
+					theWrapper1.tSetData("att1", "a1"); // add some new values
+					theWrapper2.tSetData("att1", "a2");
+					theWrapper3.tSetData("att1", "a3");
+					theWrapper1.tSetData("definitionId", "t1x"); // Change values, too
+					theWrapper2.tSetData("definitionId", LONG_STRING + "x");
+					theWrapper3.tSetData("definitionId", "t3x");
 					rt.gc(); // This may clear the flexReferences and break this testcase
 					Thread.sleep(SLEEP); // Let gc doe its evil work ... ;-)
 					tx.commit();
@@ -820,13 +820,13 @@ public class TestJournal extends BasicTestCase {
             try {
                 KnowledgeBase theKB = KBSetup.getKnowledgeBase();
                 JournallableDocument theWrapper = getJournallableObject();
-                theWrapper.setValue("name"            , "t1");
-                theWrapper.setValue("definitionId"    , "t1");
-                theWrapper.setValue("definitionVersion", "t1");
+                theWrapper.tSetData("name"            , "t1");
+                theWrapper.tSetData("definitionId"    , "t1");
+                theWrapper.tSetData("definitionVersion", "t1");
                 assertTrue(theKB.commit());
 
                 for (int i = 0; i<REPEAT; i++) {
-                    theWrapper.setValue("att1", "a" + (i % 2));
+                    theWrapper.tSetData("att1", "a" + (i % 2));
                     assertTrue(theKB.commit());
                     if (testRetry) {
                         sleep(MYSQL_SLEEP);
@@ -863,9 +863,9 @@ public class TestJournal extends BasicTestCase {
 
                 JournalManager theJM = JournalManager.getInstance();
                 JournallableDocument theWrapper = getJournallableObject();
-                theWrapper.setValue("name", "t1");
-                theWrapper.setValue("definitionId", "t1");
-                theWrapper.setValue("definitionVersion", "t1");
+                theWrapper.tSetData("name", "t1");
+                theWrapper.tSetData("definitionId", "t1");
+                theWrapper.tSetData("definitionVersion", "t1");
                 assertTrue(theKB.commit());
 
 				TLID theKOId = KBUtils.getWrappedObjectName(theWrapper);

@@ -48,6 +48,12 @@ import com.top_logic.layout.react.state.MenuState.EntryType;
  * </p>
  *
  * <p>
+ * A menu may open with an {@link EntryType#IDENTITY identity} head, which the opener asks for each
+ * time it composes the entries and which a separator sets off from the entries. A menu with no
+ * entry to offer shows no head either.
+ * </p>
+ *
+ * <p>
  * An entry that {@link MenuEntry#keepsMenuOpen() keeps the menu open} - a choice on a page, a
  * {@link CommandModel#isToggle() switch} - leaves it: the opener composes the entries anew after
  * the command ran and shows them through {@link MenuRenderer#update(List)}, so that the choice in
@@ -153,6 +159,9 @@ public class ContextMenuOpener {
 	/** Told when the menu currently shown closes, see {@link #open(String, List, Runnable)}. */
 	private Runnable _closed;
 
+	/** The head of the menu currently shown, or {@code null} for none. */
+	private Supplier<MenuEntry> _header;
+
 	/**
 	 * Creates a {@link ContextMenuOpener} backed by the given {@link MenuRenderer}.
 	 */
@@ -191,11 +200,24 @@ public class ContextMenuOpener {
 	 * @return Whether a menu is shown; {@code false} if no contribution offers a visible command.
 	 */
 	public boolean open(int x, int y, List<Targeted> contributions, Runnable closed) {
-		Assembly menu = assemble(currentReactContext(), contributions);
+		return open(x, y, contributions, null, closed);
+	}
+
+	/**
+	 * Opens a composed context menu at the given coordinates, with a head.
+	 *
+	 * @param header
+	 *        Supplies the {@link EntryType#IDENTITY head} of the menu each time its entries are
+	 *        composed, or {@code null} for no head; it may answer {@code null} for none. May be
+	 *        {@code null}.
+	 * @see #open(int, int, List, Runnable)
+	 */
+	public boolean open(int x, int y, List<Targeted> contributions, Supplier<MenuEntry> header, Runnable closed) {
+		Assembly menu = assemble(currentReactContext(), contributions, header);
 		if (menu == null) {
 			return false;
 		}
-		activate(contributions, menu, closed);
+		activate(contributions, header, menu, closed);
 		_renderer.show(x, y, menu.items(), this::handleSelect, this::handleClose);
 		return true;
 	}
@@ -219,11 +241,24 @@ public class ContextMenuOpener {
 	 * @return Whether a menu is shown; {@code false} if no contribution offers a visible command.
 	 */
 	public boolean open(String anchorId, List<Targeted> contributions, Runnable closed) {
-		Assembly menu = assemble(currentReactContext(), contributions);
+		return open(anchorId, contributions, null, closed);
+	}
+
+	/**
+	 * Opens a composed context menu at the client-side element with the given ID, with a head.
+	 *
+	 * @param header
+	 *        Supplies the {@link EntryType#IDENTITY head} of the menu each time its entries are
+	 *        composed, or {@code null} for no head; it may answer {@code null} for none. May be
+	 *        {@code null}.
+	 * @see #open(String, List, Runnable)
+	 */
+	public boolean open(String anchorId, List<Targeted> contributions, Supplier<MenuEntry> header, Runnable closed) {
+		Assembly menu = assemble(currentReactContext(), contributions, header);
 		if (menu == null) {
 			return false;
 		}
-		activate(contributions, menu, closed);
+		activate(contributions, header, menu, closed);
 		_renderer.show(anchorId, menu.items(), this::handleSelect, this::handleClose);
 		return true;
 	}
@@ -244,7 +279,7 @@ public class ContextMenuOpener {
 	 * Publishes the targets and composes the menu, or returns {@code null} if no contribution
 	 * offers a visible command.
 	 */
-	private static Assembly assemble(ReactContext context, List<Targeted> contributions) {
+	private static Assembly assemble(ReactContext context, List<Targeted> contributions, Supplier<MenuEntry> header) {
 		for (Targeted t : contributions) {
 			t.contribution().setTarget().accept(t.target());
 		}
@@ -322,6 +357,12 @@ public class ContextMenuOpener {
 				items.set(row.getValue(), MenuEntry.page(id, entry.label(), entry.icon(), value));
 			}
 		}
+		MenuEntry head = header == null ? null : header.get();
+		if (head != null) {
+			// After the values of the pages were filled in, which address their rows by index.
+			items.add(0, head);
+			items.add(1, MenuEntry.separator());
+		}
 		return new Assembly(items, perContributionCommands);
 	}
 
@@ -351,9 +392,11 @@ public class ContextMenuOpener {
 	 * opening that shows nothing leaves the open menu - and its trigger's expanded state - alone.
 	 * </p>
 	 */
-	private void activate(List<Targeted> contributions, Assembly menu, Runnable closed) {
+	private void activate(List<Targeted> contributions, Supplier<MenuEntry> header, Assembly menu,
+			Runnable closed) {
 		notifyClosed();
 		_active = List.copyOf(contributions);
+		_header = header;
 		_activeCommands = menu.commands();
 		_activeItems = menu.items();
 		_closed = closed;
@@ -380,7 +423,7 @@ public class ContextMenuOpener {
 			if (!first && !clique.equals(currentClique)) {
 				out.add(onPage(MenuEntry.separator(), pageId));
 			}
-			out.add(onPage(MenuEntry.item(
+			MenuEntry entry = MenuEntry.item(
 				contributionIndex + ":" + j,
 				cmd.getLabel(),
 				ReactImages.encode(context, cmd.getImage()),
@@ -389,7 +432,11 @@ public class ContextMenuOpener {
 				cmd.isActive(),
 				cmd.isToggle(),
 				cmd.getTone(),
-				cmd.getTooltip()), pageId));
+				cmd.getTooltip());
+			if (cmd.getDescription() != null) {
+				entry = entry.withDescription(cmd.getDescription(), cmd.getDescriptionDark());
+			}
+			out.add(onPage(entry, pageId));
 			currentClique = clique;
 			first = false;
 		}
@@ -409,7 +456,7 @@ public class ContextMenuOpener {
 		if (cmd != null && keepsMenuOpen(itemId)) {
 			// A choice on a page and a switch leave the menu open, showing the new state.
 			cmd.executeCommand(currentReactContext());
-			Assembly menu = assemble(currentReactContext(), _active);
+			Assembly menu = assemble(currentReactContext(), _active, _header);
 			if (menu == null) {
 				close();
 			} else {
@@ -444,6 +491,7 @@ public class ContextMenuOpener {
 	private void close() {
 		_renderer.hide();
 		_active = List.of();
+		_header = null;
 		_activeCommands = List.of();
 		_activeItems = List.of();
 		notifyClosed();
@@ -451,6 +499,7 @@ public class ContextMenuOpener {
 
 	private void handleClose() {
 		_active = List.of();
+		_header = null;
 		_activeCommands = List.of();
 		_activeItems = List.of();
 		notifyClosed();

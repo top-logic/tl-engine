@@ -20,8 +20,9 @@ public enum FindingKind {
 
 	/**
 	 * Neither a {@link RoleRule} nor a {@link NavigationRule role parent rule} applies to the type,
-	 * and its objects are held in no composition either, so no user can ever hold a role on them and
-	 * no container decides for them.
+	 * and it has no access parent, so no user can ever hold a role on its objects. This holds for a
+	 * type whose objects a composition holds as well: its container decides only when it is
+	 * configured as access parent of the type.
 	 * 
 	 * <p>
 	 * Only rules count as a role source. A role that is assigned on a single object is data, not a
@@ -169,8 +170,8 @@ public enum FindingKind {
 	ANCHOR_STEP_FROM_CURRENT,
 
 	/**
-	 * All rules of the type grant roles on historic versions only. The rules switch off the default
-	 * for composition parts, but nobody holds a role on a current object of the type.
+	 * All rules of the type grant roles on historic versions only, so nobody holds a role on a
+	 * current object of the type.
 	 */
 	NO_CURRENT_ROLE_SOURCE,
 

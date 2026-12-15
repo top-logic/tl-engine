@@ -17,6 +17,9 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
+import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
+import com.top_logic.ai.core.provider.mistral.MistralProviderConfig;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
@@ -28,9 +31,7 @@ import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.io.FileUtilities;
-import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
-import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
-import com.top_logic.ai.core.provider.mistral.MistralProviderConfig;
+import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
 
 /**
@@ -60,7 +61,7 @@ public class TestProviderApiKeyStorage extends TestCase {
 	private static final String MISTRAL = "mistral";
 
 	/**
-	 * The stored configuration, in the form {@link InAppServiceConfigStore} writes it.
+	 * A stored configuration naming the variables holding the API keys.
 	 */
 	private static final String STORED = """
 		<?xml version="1.0" encoding="utf-8" ?>
@@ -126,11 +127,11 @@ public class TestProviderApiKeyStorage extends TestCase {
 		FileUtilities.writeStringToFile(STORED, _file, StringServices.UTF8);
 
 		ApplicationConfig.Config config = InAppServiceConfigStore.read(_file);
-		String written = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG, config,
-			InAppServiceConfigStore.OVERRIDE_SERVICE);
+		String written = storeEffective(_file, LLMProviderService.class);
 
-		assertEquals(STORED.strip(), written.strip());
+		assertTrue(written, written.contains("name=\"" + VARIABLE + "\""));
 		assertFalse(written, written.contains(API_KEY));
+		assertEquals(written, storeEffective(_file, LLMProviderService.class));
 
 		AnthropicProviderConfig.Config provider =
 			(AnthropicProviderConfig.Config) service(config).getProviders().get(ANTHROPIC);
@@ -158,7 +159,7 @@ public class TestProviderApiKeyStorage extends TestCase {
 		service.startUp();
 		try {
 			assertEquals(List.of(ANTHROPIC), service.getProvidersOf(MODEL));
-			assertNotNull(service.buildProvider(MODEL, ANTHROPIC));
+			assertNotNull(service.buildProvider(new ModelRef(ANTHROPIC, MODEL)));
 		} finally {
 			service.shutDown();
 		}
@@ -179,6 +180,19 @@ public class TestProviderApiKeyStorage extends TestCase {
 
 	private static LLMProviderService.Config<?> service(ApplicationConfig.Config config) {
 		return (LLMProviderService.Config<?>) config.getServices().get(LLMProviderService.class).getInstance();
+	}
+
+
+	/**
+	 * Stores the configuration of the given service in effect with the given stored file, in the
+	 * same way as the service editor does, and answers the written file.
+	 */
+	private static String storeEffective(File file, Class<? extends ManagedClass> service)
+			throws IOException, ConfigurationException {
+		ApplicationConfig.Config effective =
+			InAppServiceConfigStore.readOnto(InAppServiceConfigStore.readBase(file), file);
+		InAppServiceConfigStore.store(file, service, effective.getServices().get(service).getInstance());
+		return FileUtilities.readFileToString(file);
 	}
 
 }

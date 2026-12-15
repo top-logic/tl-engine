@@ -160,15 +160,15 @@
 		</config>
 
 		<!--
-			The skill "Web browser", given to the shipped chat entry point next to TL_webAccess. A
+			The skill "Web browser", given to the shipped chat entry point next to tl-web-access. A
 			per-entry keyed list, so this adds it to the agent tl-ai-core defines without restating
-			its list. An application that ships its own agents names <skill name="TL_webBrowser"/>
+			its list. An application that ships its own agents names <skill name="tl-web-browser"/>
 			in their <skills> the same way.
 		-->
 		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
 			<instance>
 				<skills>
-					<skill name="TL_webBrowser"
+					<skill name="tl-web-browser"
 						description="Drive a real headless browser through JavaScript-heavy, interactive and logged-in sites: click, type, log in, walk a multi-step flow. Also captures page screenshots and can stay logged in across sessions via saved cookie pools."
 					>
 						<content><![CDATA[# Web Browser
@@ -221,7 +221,7 @@ PDF - a screenshot you just took, say - call `view-document.viewDocument` with i
 				<agents>
 					<agent name="TL_SingleAgent">
 						<skills>
-							<skill name="TL_webBrowser"/>
+							<skill name="tl-web-browser"/>
 						</skills>
 					</agent>
 				</agents>

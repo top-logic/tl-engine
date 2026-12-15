@@ -31,10 +31,10 @@ public class PersonContactTest extends BasicTestCase {
 
         PersonContact thePerson = theFac.createNewPersonContact("Herberger","Seppl");
         assertNotNull(thePerson);
-        thePerson.setValue(PersonContact.TITLE,"Prof.Dr.");
+        thePerson.tUpdateByName(PersonContact.TITLE,"Prof.Dr.");
         
         assertEquals ("Prof.Dr. Seppl Herberger",thePerson.getFullname());
-        KnowledgeBase theBase = thePerson.getKnowledgeBase();
+        KnowledgeBase theBase = thePerson.tKnowledgeBase();
         theBase.commit();
         
         PersonContactFilter pfc = new PersonContactFilter();

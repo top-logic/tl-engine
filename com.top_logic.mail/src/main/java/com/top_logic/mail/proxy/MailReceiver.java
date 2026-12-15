@@ -132,8 +132,7 @@ public class MailReceiver implements ConnectionListener {
 		 * Recommended is a reference to the password by its secret name, so that the password is
 		 * not part of the configuration, e.g. <code>&lt;password name="imap_pass"/&gt;</code>,
 		 * which the default secret store reads from the environment variable of that name holding
-		 * the plain password. An attribute value is an encrypted password, or a plain password
-		 * with the prefix <code>unencrypted:</code>.
+		 * the plain password.
 		 * </p>
 		 * 
 		 * <p>
@@ -182,7 +181,19 @@ public class MailReceiver implements ConnectionListener {
 	 */
 	private final SecretSource _password;
 
-	MailReceiver(InstantiationContext context, ServerConfig config) {
+	/**
+	 * Creates a {@link MailReceiver} accessing the server of the given configuration.
+	 *
+	 * <p>
+	 * The connection is opened on {@link #login()} or on first access.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context to instantiate the source of the password in.
+	 * @param config
+	 *        The server configuration.
+	 */
+	public MailReceiver(InstantiationContext context, ServerConfig config) {
 		_config = config;
 		_password = context.getInstance(config.getPassword());
 	}

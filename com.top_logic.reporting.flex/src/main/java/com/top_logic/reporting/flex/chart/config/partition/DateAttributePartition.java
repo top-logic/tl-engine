@@ -136,7 +136,7 @@ public class DateAttributePartition extends SingleValuePartition {
 	}
 
 	@Override
-	protected Comparable<?> getKey(Object val) {
+	protected Object getKey(Object val) {
 		return createRegularTimePeriod((Date) val);
 	}
 

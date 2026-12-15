@@ -1,19 +1,25 @@
 import {
+  BACKGROUND_COMMAND,
   EscapeToClose,
   FillBarrier,
+  ICON_CLOSE,
+  isRightToLeft,
   KeyboardScopeProvider,
-  labelWithBadge,
   React,
   rootClassName,
-  StateBadge,
   TLChild,
+  tokenPx,
+  useDisplayClass,
+  usePart,
+  useResizeGesture,
   useTLCommand,
   useTLState,
+  useViewportSize,
+  viewportLength,
 } from 'tl-react-bridge'
-import type { BadgeJson, TLCellProps } from 'tl-react-bridge'
+import type { BadgeJson, ResizeEdge, ResizeSize, TLCellProps } from 'tl-react-bridge'
 import { chatIdOf, readBootstrap, useChat } from './chat-store'
 import { bundle } from './i18n'
-import { ThemeIcon } from './theme-icon'
 
 const { useCallback, useEffect, useMemo, useRef, useState } = React
 
@@ -29,9 +35,58 @@ export const ARG_OPEN = 'open'
  */
 export const DOCK_BADGE = 'badge'
 
+/**
+ * Remembers the size the user dragged the panel to, with {@link ARG_WIDTH} and {@link ARG_HEIGHT}.
+ * Must match `ChatDockControl.CMD_RESIZE`.
+ */
+export const CMD_RESIZE = 'resize'
+
+/** Argument of {@link CMD_RESIZE}: the width in pixels. Must match `ResizeArguments.WIDTH`. */
+export const ARG_WIDTH = 'width'
+
+/** Argument of {@link CMD_RESIZE}: the height in pixels. Must match `ResizeArguments.HEIGHT`. */
+export const ARG_HEIGHT = 'height'
+
+/** Forgets the size the user gave the panel. Must match `ChatDockControl.CMD_RESET_SIZE`. */
+export const CMD_RESET_SIZE = 'resetSize'
+
+/** State key of the configured width, e.g. `800px` or `60%`. Must match `ChatDockControl.STATE_WIDTH`. */
+export const DOCK_WIDTH = 'dockWidth'
+
+/** State key of the configured height. Must match `ChatDockControl.STATE_HEIGHT`. */
+export const DOCK_HEIGHT = 'dockHeight'
+
+/** State key of the width in pixels the user gave the panel. Must match `ChatDockControl.STATE_SAVED_WIDTH`. */
+export const DOCK_SAVED_WIDTH = 'dockSavedWidth'
+
+/** State key of the height in pixels the user gave the panel. Must match `ChatDockControl.STATE_SAVED_HEIGHT`. */
+export const DOCK_SAVED_HEIGHT = 'dockSavedHeight'
+
+/**
+ * The edges the panel is resized at, from left to right: the left one, the top one and the corner
+ * between them. The launcher holds the bottom right corner.
+ */
+export const DOCK_RESIZE_EDGES: readonly ResizeEdge[] = ['w', 'n', 'nw']
+
+/**
+ * The edges the panel is resized at, from right to left: the dock stands at the inline end of the
+ * window, the bottom left corner, so the free edges are the right one, the top one and the corner
+ * between them.
+ */
+export const DOCK_RESIZE_EDGES_RTL: readonly ResizeEdge[] = ['e', 'n', 'ne']
+
+/**
+ * The edges away from the launcher, in the writing direction at the given element (the document
+ * without one).
+ */
+export function dockResizeEdges(at: Element | null): readonly ResizeEdge[] {
+  if (typeof document === 'undefined') return DOCK_RESIZE_EDGES
+  return isRightToLeft(at ?? document.documentElement) ? DOCK_RESIZE_EDGES_RTL : DOCK_RESIZE_EDGES
+}
+
 /** What a `<chat-dock/>` control puts into its state, as the browser reads it. */
 export interface DockState {
-  /** Encoded ThemeImage of the launcher glyph; empty for the built-in one. */
+  /** Encoded ThemeImage of the launcher glyph; empty: the launcher shows its label. */
   icon: string
   /** The dock's name, already localised; empty for the chat's own wording. */
   label: string
@@ -45,17 +100,96 @@ export interface DockState {
    * beyond what the user has seen; `null` for none.
    */
   badge: Partial<BadgeJson> | null
+  /** The configured width of the panel, e.g. `800px` or `60%`; `null` for the stylesheet's. */
+  width: string | null
+  /** The configured height of the panel; `null` for the stylesheet's. */
+  height: string | null
+  /** The size the user gave the panel, remembered for the account; `null` for none. */
+  saved: ResizeSize | null
 }
 
 /** Reads the frame a `<chat-dock/>` control serialized. */
 export function readDockState(state: Record<string, unknown>): DockState {
   const badge = state[DOCK_BADGE]
+  const savedWidth = state[DOCK_SAVED_WIDTH]
+  const savedHeight = state[DOCK_SAVED_HEIGHT]
   return {
     icon: typeof state.icon === 'string' ? state.icon : '',
     label: typeof state.label === 'string' ? state.label.trim() : '',
     open: state.dockOpen === true,
     badge: badge && typeof badge === 'object' ? (badge as Partial<BadgeJson>) : null,
+    width: typeof state[DOCK_WIDTH] === 'string' ? (state[DOCK_WIDTH] as string) : null,
+    height: typeof state[DOCK_HEIGHT] === 'string' ? (state[DOCK_HEIGHT] as string) : null,
+    saved:
+      typeof savedWidth === 'number' && typeof savedHeight === 'number'
+        ? { width: savedWidth, height: savedHeight }
+        : null,
   }
+}
+
+/** The width of the panel's border on each side, which the smallest panel adds to the conversation's minimum. */
+const BORDER_PX = 1
+
+/** The smallest and the largest size of the panel. */
+export interface DockLimits {
+  min: ResizeSize
+  max: ResizeSize
+}
+
+/**
+ * The sizes the panel may take in a browser window of the given size, from the dock's tokens (read
+ * at the given element; the stylesheet's values without one): the largest is the window less the
+ * offsets and, in height, less the launcher below the panel - the `--chat-dock-max-*` tokens of the
+ * stylesheet; the smallest keeps the conversation usable. Where the window is smaller than that, the
+ * window wins.
+ */
+export function dockLimits(at: Element | null, viewport: { width: number; height: number }): DockLimits {
+  const offset = tokenPx(at, '--chat-dock-offset', 24)
+  const launcher = tokenPx(at, '--chat-dock-launcher', 56)
+  const gap = tokenPx(at, '--chat-dock-gap', 12)
+  const max = {
+    width: viewport.width - 2 * offset,
+    height: viewport.height - launcher - gap - 2 * offset,
+  }
+  const min = {
+    width: tokenPx(at, '--chat-conversation-min-width', 320) + 2 * BORDER_PX,
+    height: tokenPx(at, '--chat-dock-min-height', 320),
+  }
+  return {
+    min: { width: Math.min(min.width, max.width), height: Math.min(min.height, max.height) },
+    max,
+  }
+}
+
+/** The given size limited to the given largest one. */
+function fitted(size: ResizeSize, max: ResizeSize): ResizeSize {
+  return { width: Math.min(size.width, max.width), height: Math.min(size.height, max.height) }
+}
+
+/**
+ * The size of the panel, as inline style: the size the user is dragging it to, else the size
+ * remembered for the account - limited to the browser window for as long as the window is smaller,
+ * the remembered value itself stays - else the configured size, capped by the stylesheet's largest
+ * one. Nothing for the stylesheet's own size.
+ */
+function panelStyle(
+  dragged: ResizeSize | null,
+  saved: ResizeSize | null,
+  dock: DockState,
+  limits: DockLimits | null,
+): React.CSSProperties {
+  const shown = dragged ?? (saved && limits ? fitted(saved, limits.max) : saved)
+  if (shown) {
+    return { width: `${shown.width}px`, height: `${shown.height}px` }
+  }
+  const style: Record<string, string> = {}
+  if (dock.width) {
+    style['--chat-dock-width'] = `min(${viewportLength(dock.width, 'width')}, var(--chat-dock-max-width))`
+  }
+  if (dock.height) {
+    style['--chat-dock-height'] = `min(${viewportLength(dock.height, 'height')}, var(--chat-dock-max-height))`
+  }
+  return style as React.CSSProperties
 }
 
 /** What the launcher shows beside its glyph. */
@@ -99,6 +233,13 @@ export function launcherMark(
  * closed dock offers the agent nothing - no channel to present on, no page command, no facts - while
  * nobody sees it.
  *
+ * **The user resizes the open panel** at the edges away from the launcher: its inline start edge,
+ * its top edge and the corner between them ({@link dockResizeEdges}); the launcher holds the
+ * opposite corner. The size is remembered for
+ * the account ({@link CMD_RESIZE}) and shown limited to the browser window while that is smaller; a
+ * double click on a grip returns to the configured size ({@link CMD_RESET_SIZE}). A compact display
+ * has no grips.
+ *
  * **A dock steps aside for a page that shows its conversation.** Not for the transport any more -
  * a window carries as many conversations as it shows - but because these two are the *same* one:
  * two composers on one draft channel overwrite each other's text. While a `<chat-conversation/>` of this chat id is mounted
@@ -137,7 +278,33 @@ export function TLChatDock({ controlId }: TLCellProps) {
   const [settled, setSettled] = useState(false)
   useEffect(() => setSettled(true), [])
   const panelRef = useRef<HTMLDivElement | null>(null)
-  const launcherRef = useRef<HTMLButtonElement | null>(null)
+  const launcherRef = useRef<HTMLElement | null>(null)
+  const Button = usePart('Button')
+
+  /*
+   * The size. The panel stays anchored at the launcher, so dragging its inline start or top edge
+   * moves only that edge. Without a browser window (a render to markup) nothing limits it.
+   */
+  const viewport = useViewportSize()
+  const compact = useDisplayClass() === 'compact'
+  const limits = typeof document === 'undefined' ? null : dockLimits(panelRef.current, viewport)
+  // The remembered size, until the user resets it: the server's answer to the reset follows.
+  const [savedDropped, setSavedDropped] = useState(false)
+  useEffect(() => setSavedDropped(false), [dock.saved?.width, dock.saved?.height])
+  const resize = useResizeGesture({
+    surface: panelRef,
+    edges: dockResizeEdges(panelRef.current),
+    minSize: limits?.min ?? { width: 0, height: 0 },
+    maxSize: () => dockLimits(panelRef.current, { width: window.innerWidth, height: window.innerHeight }).max,
+    onResize: (size) => {
+      void command(CMD_RESIZE, { [ARG_WIDTH]: size.width, [ARG_HEIGHT]: size.height }, BACKGROUND_COMMAND)
+    },
+    onReset: () => {
+      setSavedDropped(true)
+      void command(CMD_RESET_SIZE)
+    },
+  })
+  const style = panelStyle(resize.size, savedDropped ? null : dock.saved, dock, limits)
 
   const name = dock.label || labels.dockName
   const badge = dock.badge
@@ -199,7 +366,13 @@ export function TLChatDock({ controlId }: TLCellProps) {
         aria-label={name}
         tabIndex={-1}
         hidden={!open}
+        style={style}
       >
+        {compact
+          ? null
+          : resize.handles.map(({ edge, props }) => (
+              <div key={edge} className="tl-chat-dock__resize" {...props} />
+            ))}
         <KeyboardScopeProvider active={panelHasFocus}>
           <EscapeToClose onClose={close} />
           <div className="tl-chat-dock__body">
@@ -210,50 +383,22 @@ export function TLChatDock({ controlId }: TLCellProps) {
         </KeyboardScopeProvider>
       </div>
 
-      <button
-        type="button"
-        ref={launcherRef}
-        className="tl-chat-dock__launcher"
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-label={labelWithBadge(
-          open ? labels.dockClose(name) : labels.dockOpen(name),
-          mark === 'badge' ? badge : null,
-        )}
-        title={open ? labels.dockClose(name) : labels.dockOpen(name)}
-        onClick={toggle}
-      >
-        {mark === 'badge' && badge ? (
-          <span className="tl-icon-badge">
-            <LauncherIcon icon={dock.icon} open={open} />
-            <span className="tl-icon-badge__count">
-              <StateBadge badge={badge} alone={true} />
-            </span>
-          </span>
-        ) : (
-          <LauncherIcon icon={dock.icon} open={open} />
-        )}
+      <div className="tl-chat-dock__launcher tl-fab__main">
+        <Button
+          ref={launcherRef}
+          label={open ? labels.dockClose(name) : labels.dockOpen(name)}
+          image={open ? ICON_CLOSE : dock.icon || undefined}
+          display="icon-only"
+          appearance="primary"
+          badge={mark === 'badge' ? badge : null}
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={toggle}
+        />
         {mark === 'busy' ? (
           <span className="tl-chat-dock__busy" role="status" aria-label={labels.dockBusy} />
         ) : null}
-      </button>
+      </div>
     </div>
-  )
-}
-
-/** The configured glyph while the panel is closed, a close cross while it is open. */
-function LauncherIcon({ icon, open }: { icon: string; open: boolean }) {
-  if (open) {
-    return (
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M4 4l8 8M12 4l-8 8" />
-      </svg>
-    )
-  }
-  if (icon) return <ThemeIcon encoded={icon} />
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M13.5 8.2c0 2.6-2.5 4.7-5.5 4.7-.7 0-1.3-.1-1.9-.3L2.5 13.5l1-2.7C2.6 10 2 9.2 2 8.2 2 5.6 4.5 3.5 7.5 3.5S13.5 5.6 13.5 8.2z" />
-    </svg>
   )
 }

@@ -18,7 +18,8 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.version.SoftwareModule;
 import com.top_logic.layout.admin.component.TLServiceUtils;
 import com.top_logic.layout.configedit.ConfigEditorControl;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.util.Resources;
@@ -42,12 +43,13 @@ import com.top_logic.util.TLCollator;
  *
  * @implNote Every public static method here is a TL-Script function named by the
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
- *           {@link #configuration(BasicRuntimeModule)} is called <code>serviceConfiguration</code>.
- *           The functions read the state of the services, which only an administrator may inspect
- *           from a script entered interactively.
+ *           {@link #configuration(BasicRuntimeModule)} is called
+ *           <code>serviceConfiguration</code>. The functions read the state of the services, which
+ *           requires the operation {@link FunctionOperations#ADMINISTRATION} in a script evaluated
+ *           with the access rights of the current user.
  */
 @ScriptPrefix(ServiceFunctions.PREFIX)
-@AdminOnly
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class ServiceFunctions extends TLScriptFunctions {
 
 	/** Prefix all function names of this class start with. */

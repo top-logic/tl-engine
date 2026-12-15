@@ -8,7 +8,6 @@ package com.top_logic.element.config;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.model.config.ScopeConfig;
 
 /**
  * Representation of configuration of a single element type (e.g. Project).
@@ -20,13 +19,11 @@ import com.top_logic.model.config.ScopeConfig;
 	ClassConfig.NAME,
 	ClassConfig.ABSTRACT,
 	ClassConfig.FINAL,
-	ClassConfig.FINAL,
 	ClassConfig.GENERALIZATIONS,
 	ClassConfig.ANNOTATIONS,
 	ClassConfig.ATTRIBUTES,
-	ClassConfig.TYPES,
 })
-public interface ClassConfig extends ObjectTypeConfig, ScopeConfig {
+public interface ClassConfig extends ObjectTypeConfig {
 
 	/** Default tag for defining classes. */
 	String TAG_NAME = "class";

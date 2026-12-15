@@ -80,6 +80,28 @@ public interface ChatEventHandler extends AgentEventListener {
 	}
 
 	/**
+	 * Delivers the start of a run, together with the message of the user it answers.
+	 *
+	 * <p>
+	 * The window the message was sent from shows the message already; every other window showing the
+	 * conversation learns of it only here, and needs it to show the answer as a turn of its own.
+	 * </p>
+	 *
+	 * <p>
+	 * Default: the start as an ordinary event, for a chat UI that shows only the runs it started.
+	 * </p>
+	 *
+	 * @param started
+	 *        The start of the run.
+	 * @param userText
+	 *        What the user said in the message the run answers; empty for a run no message of the
+	 *        user started.
+	 */
+	default void onRunStarted(AgentEvent.RunStarted started, String userText) {
+		onEvent(started);
+	}
+
+	/**
 	 * Delivers the final assistant message of a completed run, already rendered to HTML.
 	 *
 	 * <p>
@@ -100,13 +122,12 @@ public interface ChatEventHandler extends AgentEventListener {
 	 *
 	 * <p>
 	 * A pending approval or question is addressed to an account, and every window of that account
-	 * may list it and answer it. This is what makes a window one of them, and it is asked only to
-	 * decide who to tell when one of them answers.
+	 * may list it and answer it. This is what makes a window one of them, and it decides who is told
+	 * when such a request ends.
 	 * </p>
 	 *
 	 * <p>
-	 * Default: unknown. A chat UI that does not say whose it is is never told about another
-	 * window's answer, which is what every chat UI got before that frame existed.
+	 * Default: unknown. A chat UI that does not say whose it is is never told that a request ended.
 	 * </p>
 	 */
 	default Person getAccount() {
@@ -114,20 +135,23 @@ public interface ChatEventHandler extends AgentEventListener {
 	}
 
 	/**
-	 * Tells this chat UI that an approval or question it may be showing has been answered
-	 * elsewhere.
+	 * Tells this chat UI that an approval or question of a run of its {@link #getAccount() account}
+	 * ended: answered in any window or on another way of the application, timed out, or stopped.
 	 *
 	 * <p>
 	 * A pending request belongs to the account, so every window of that account may list it and
-	 * answer it. The window whose run is parked on it learns the outcome from the run's own
-	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.ApprovalResolved}; a window that only
-	 * listed the request has no run to hear that from, and this is what stops it from showing a
-	 * card nobody is waiting on any more.
+	 * answer it, and every one of them is told when it ends, the window of the asking run as well.
+	 * That window may in addition hear the end of an approval from the run's own
+	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.ApprovalResolved}, before or after this.
 	 * </p>
 	 *
 	 * <p>
-	 * Default: nothing. A chat UI that never lists another window's requests has nothing to take
-	 * back.
+	 * Called on the thread that ends the request, which may be the asking run's own thread, before
+	 * the run goes on. Must not block.
+	 * </p>
+	 *
+	 * <p>
+	 * Default: nothing. A chat UI that never lists requests has nothing to take back.
 	 * </p>
 	 */
 	default void sendInteractionResolved(InteractionResolvedEvent event) {

@@ -239,32 +239,35 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 			Person user = Person.byName(userName);
 			boolean withPasswordChange = !Login.isPasswordValidAndNotExpired(decryptedPassword, user);
 
+			// The dialogs following the password check hold the account for a limited time only.
+			LoginDeadline deadline = LoginDeadline.secondFactor();
 			Password mfaSecret = user.getMFASecret();
 			if (mfaSecret == null) {
 				if (user.getMFARequirement() == MfaRequirement.REQUIRED) {
-					Command loginAndReload = ctx -> loginAndReload(ctx, user, withPasswordChange);
+					Command loginAndReload = ctx -> loginAndReload(ctx, user, withPasswordChange, deadline);
 					return EnableMultiFactorAuthenticationDialog.informMFARequired(context, user, Command.DO_NOTHING,
-						loginAndReload);
+						loginAndReload, deadline);
 				} else {
-					return loginAndReload(context, user, withPasswordChange);
+					return loginAndReload(context, user, withPasswordChange, deadline);
 				}
 			}
 
-			Command loginAndReload = ctx -> loginAndReload(ctx, user, withPasswordChange);
-			return new CheckOTPDialog(loginAndReload, user, mfaSecret).open(context);
+			Command loginAndReload = ctx -> loginAndReload(ctx, user, withPasswordChange, deadline);
+			return new CheckOTPDialog(loginAndReload, user, mfaSecret).setDeadline(deadline).open(context);
 		} finally {
 			Arrays.fill(decryptedPassword, (char) 0);
 		}
 	}
 
-	private HandlerResult loginAndReload(DisplayContext context, Person user, boolean withPasswordChange) {
+	private HandlerResult loginAndReload(DisplayContext context, Person user, boolean withPasswordChange,
+			LoginDeadline deadline) {
 		if (!withPasswordChange) {
 			return loginAndReload(context, user);
 		}
 
 		// Force password change
 		Command loginAndReload = ctx -> loginAndReload(ctx, user);
-		return new ChangePasswordDialog(user, loginAndReload).open(context);
+		return new ChangePasswordDialog(user, loginAndReload).setDeadline(deadline).open(context);
 	}
 
 	private HandlerResult loginAndReload(DisplayContext context, Person user) {

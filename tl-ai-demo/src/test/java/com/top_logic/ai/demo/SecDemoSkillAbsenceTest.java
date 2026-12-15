@@ -34,8 +34,8 @@ import com.top_logic.ai.core.tools.ToolRegistry;
  * <p>
  * The session this pins: as {@code Anna}, asked to use {@code secdemo-editing.addTicket}, the
  * agent followed its own prompt - "when the user names a specific tool, load
- * {@code TL_agenticAuthoring} and confirm before saying it does not exist" - and got
- * <em>"Skill 'TL_agenticAuthoring' is not available for this agent"</em>. It then told the user that
+ * {@code tl-agentic-authoring} and confirm before saying it does not exist" - and got
+ * <em>"Skill 'tl-agentic-authoring' is not available for this agent"</em>. It then told the user that
  * the root cause was "the missing {@code script} capability for this user" and that an administrator
  * should grant it. Every part of that was wrong: the skill was dropped because its tools need
  * {@code agent.meta} / {@code agent.authoring}, {@code script} was the reason for nothing here, and
@@ -62,13 +62,13 @@ public class SecDemoSkillAbsenceTest extends SecDemoPersonaTest {
 	private static final String ENTRY_AGENT = "TL_SingleAgent";
 
 	/** Every tool of it needs {@code agent.meta} or {@code agent.authoring}. */
-	private static final String AUTHORING_SKILL = "TL_agenticAuthoring";
+	private static final String AUTHORING_SKILL = "tl-agentic-authoring";
 
 	/** Four tools, all {@code script}. */
-	private static final String SCRIPT_SKILL = "TL_writingDataChanges";
+	private static final String SCRIPT_SKILL = "tl-change-data";
 
 	/** A framework skill {@code TL_SingleAgent} does not declare - {@code TL_Orchestrator} does. */
-	private static final String FOREIGN_SKILL = "TL_promptModelEditor";
+	private static final String FOREIGN_SKILL = "tl-prompt-model-editor";
 
 	/**
 	 * The sentence that closes every message naming a capability, or deliberately naming none.
@@ -187,7 +187,7 @@ public class SecDemoSkillAbsenceTest extends SecDemoPersonaTest {
 	 * </p>
 	 */
 	public void testUnattendedRefusalStillNamesTheCapability() {
-		String message = loadSkillInBackground(ANNA, "TL_taskManagement");
+		String message = loadSkillInBackground(ANNA, "tl-task-management");
 
 		assertTrue("The capability nobody holds must be named: " + message,
 			message.contains("`" + ToolGroups.WORKSPACE + "`"));

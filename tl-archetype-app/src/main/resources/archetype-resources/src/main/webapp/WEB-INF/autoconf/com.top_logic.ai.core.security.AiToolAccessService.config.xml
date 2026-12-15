@@ -23,8 +23,9 @@
 	- <tool-access>: the tool groups of each role. MyReader reads, MyWriter also changes data. Albert
 	  asks the account to approve each change. A <deny> wins over every grant.
 	- <baseline/>: no tool group for accounts without one of these roles.
-	- <background-allowlist>: the limit of a run without a person (scheduler, MCP). Mandatory as soon
-	  as a role is named.
+	- <background-allowlist>: the limit of a run without a person that the application starts itself
+	  (scheduler, detached subagent). Mandatory as soon as a role is named. A client over MCP or A2A
+	  is bounded by the tool groups chosen for its credential instead.
 	- <agent-access default="none">: only these roles can talk to Albert (TL_SingleAgent).
 
 	The policy is read at the start of the application. In the classic UI, an administrator can also

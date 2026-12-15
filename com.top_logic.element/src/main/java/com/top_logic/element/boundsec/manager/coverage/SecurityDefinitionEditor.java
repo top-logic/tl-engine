@@ -19,40 +19,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
-
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
-import org.xml.sax.SAXException;
-
-import com.top_logic.basic.AliasManager;
-import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.XMLProperties;
 import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.ConfigurationReader;
-import com.top_logic.basic.config.ConfigurationSchemaConstants;
-import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.ConfigurationOverlay;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
-import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.BinaryContent;
-import com.top_logic.basic.io.binary.FileBasedBinaryData;
-import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.module.ManagedClass.ServiceConfiguration;
 import com.top_logic.basic.module.TypedRuntimeModule.ModuleConfiguration;
-import com.top_logic.basic.xml.DOMUtil;
 import com.top_logic.element.boundsec.manager.ElementAccessManager;
 import com.top_logic.element.boundsec.manager.rule.config.NavigationRuleConfig;
 import com.top_logic.element.boundsec.manager.rule.config.RoleRuleConfig;
-import com.top_logic.element.boundsec.manager.rule.config.RoleRulesConfig;
 import com.top_logic.element.boundsec.manager.rule.config.SecurityParentsConfig;
 import com.top_logic.layout.admin.component.TLServiceUtils;
 import com.top_logic.model.TLClass;
@@ -84,11 +64,14 @@ import com.top_logic.util.autoconf.InAppServiceConfigStore;
  * <p>
  * The definition consists of the role rules and role parent rules of the {@link AccessManager}
  * and of the grants of the {@link SecurityConfigurationService}. Each of the two services keeps its
- * stored configuration in a file of the autoconf folder of the application, and every operation of
- * this editor reads that file, applies the change and writes the file back. The file is layered
- * onto the configuration of the underlying layers instead of replacing it: a rule is merged by its
- * id, an access rights entry by the name of the model element it applies to, and everything the
- * underlying layers define stays in effect.
+ * stored configuration in a file of the autoconf folder of the application. Every operation of this
+ * editor reads the configuration of the service from the base configuration - all configuration
+ * layers but that file - and from the file read onto it, applies the change to the latter, and
+ * stores its changes compared to the base configuration, in the same format as the service editor
+ * does, see {@link InAppServiceConfigStore#store(File, Class, ServiceConfiguration)}. A rule is
+ * stored by its id, an access rights entry by the name of the model element it applies to, and
+ * whatever the stored file does not change keeps following the base configuration. The stored
+ * rules and entries are those the base configuration lacks or defines differently.
  * </p>
  *
  * <p>
@@ -101,12 +84,6 @@ import com.top_logic.util.autoconf.InAppServiceConfigStore;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class SecurityDefinitionEditor {
-
-	/**
-	 * Value of the list operation attribute of an entry removing the entry of the same key of the
-	 * underlying configuration layers.
-	 */
-	private static final String OPERATION_REMOVE = "remove";
 
 	private final File _accessManagerFile;
 
@@ -157,35 +134,39 @@ public class SecurityDefinitionEditor {
 	}
 
 	/**
-	 * The role parent rules the stored configuration defines.
+	 * The role parent rules the stored configuration defines: the rules that the base
+	 * configuration lacks or defines differently.
 	 *
-	 * @return A snapshot of the rules of {@link #getAccessManagerFile()}, empty when the file
-	 *         defines none.
+	 * @return A snapshot of the rules, each as it is in effect once the stored configuration is
+	 *         applied, empty when {@link #getAccessManagerFile()} changes no rule.
 	 * @throws ConfigurationException
 	 *         When the stored configuration cannot be parsed.
 	 *
 	 * @see #editableRoleParentRule(String) The rules that are in effect, which also include the
-	 *      rules of the underlying configuration layers.
+	 *      rules of the base configuration.
 	 */
 	public List<NavigationRuleConfig> storedRoleParentRules() throws ConfigurationException {
-		ElementAccessManager.Config config = storedAccessManagerConfig(readAccessManagerFile().config());
-		return config == null ? Collections.emptyList() : List.copyOf(config.getSecurityParents().getRules());
+		AccessManagerDefinition definition = readAccessManager();
+		return changedRules(definition.base().getSecurityParents().getRules(),
+			definition.effective().getSecurityParents().getRules());
 	}
 
 	/**
-	 * The role rules the stored configuration defines.
+	 * The role rules the stored configuration defines: the rules that the base configuration
+	 * lacks or defines differently.
 	 *
-	 * @return A snapshot of the rules of {@link #getAccessManagerFile()}, empty when the file
-	 *         defines none.
+	 * @return A snapshot of the rules, each as it is in effect once the stored configuration is
+	 *         applied, empty when {@link #getAccessManagerFile()} changes no rule.
 	 * @throws ConfigurationException
 	 *         When the stored configuration cannot be parsed.
 	 *
 	 * @see #editableRoleRule(String) The rules that are in effect, which also include the rules of
-	 *      the underlying configuration layers.
+	 *      the base configuration.
 	 */
 	public List<RoleRuleConfig> storedRoleRules() throws ConfigurationException {
-		ElementAccessManager.Config config = storedAccessManagerConfig(readAccessManagerFile().config());
-		return config == null ? Collections.emptyList() : List.copyOf(config.getRoleRules().getRules());
+		AccessManagerDefinition definition = readAccessManager();
+		return changedRules(definition.base().getRoleRules().getRules(),
+			definition.effective().getRoleRules().getRules());
 	}
 
 	/**
@@ -196,11 +177,11 @@ public class SecurityDefinitionEditor {
 	 *         When the stored configuration cannot be parsed.
 	 */
 	public int storedRuleCount() throws ConfigurationException {
-		ElementAccessManager.Config config = storedAccessManagerConfig(readAccessManagerFile().config());
-		if (config == null) {
-			return 0;
-		}
-		return config.getSecurityParents().getRules().size() + config.getRoleRules().getRules().size();
+		AccessManagerDefinition definition = readAccessManager();
+		return changedRules(definition.base().getSecurityParents().getRules(),
+			definition.effective().getSecurityParents().getRules()).size()
+			+ changedRules(definition.base().getRoleRules().getRules(),
+				definition.effective().getRoleRules().getRules()).size();
 	}
 
 	/**
@@ -211,7 +192,7 @@ public class SecurityDefinitionEditor {
 	 * @throws ConfigurationException
 	 *         When the stored configuration cannot be parsed.
 	 *
-	 * @see #removeRoleParentRule(String) Only a stored rule can be removed.
+	 * @see #storedRoleParentRules()
 	 */
 	public boolean isStoredRoleParentRule(String id) throws ConfigurationException {
 		return indexOf(storedRoleParentRules(), id) >= 0;
@@ -225,14 +206,14 @@ public class SecurityDefinitionEditor {
 	 * @throws ConfigurationException
 	 *         When the stored configuration cannot be parsed.
 	 *
-	 * @see #removeRoleRule(String) Only a stored rule can be removed.
+	 * @see #storedRoleRules()
 	 */
 	public boolean isStoredRoleRule(String id) throws ConfigurationException {
 		return indexOf(storedRoleRules(), id) >= 0;
 	}
 
 	/**
-	 * Stores the given role parent rule, replacing a stored rule of the same id.
+	 * Stores the given role parent rule, replacing the rule of the same id.
 	 *
 	 * @param rule
 	 *        The rule to store. A copy is taken, the given configuration is left untouched.
@@ -242,15 +223,14 @@ public class SecurityDefinitionEditor {
 	 *         When the stored configuration cannot be parsed.
 	 */
 	public void putRoleParentRule(NavigationRuleConfig rule) throws IOException, ConfigurationException {
-		StoredRules stored = readAccessManagerFile();
-		putRule(accessManagerConfig(stored.config()).getSecurityParents().getRules(), rule);
-		// A removal entry would remove the stored rule again.
-		stored.removedRoleParentRules().remove(rule.getId());
-		writeAccessManagerFile(stored);
+		AccessManagerDefinition definition = readAccessManager();
+		putRule(definition.base().getSecurityParents().getRules(),
+			definition.effective().getSecurityParents().getRules(), rule);
+		writeAccessManager(definition);
 	}
 
 	/**
-	 * Stores the given role rule, replacing a stored rule of the same id.
+	 * Stores the given role rule, replacing the rule of the same id.
 	 *
 	 * @param rule
 	 *        The rule to store. A copy is taken, the given configuration is left untouched.
@@ -260,42 +240,35 @@ public class SecurityDefinitionEditor {
 	 *         When the stored configuration cannot be parsed.
 	 */
 	public void putRoleRule(RoleRuleConfig rule) throws IOException, ConfigurationException {
-		StoredRules stored = readAccessManagerFile();
-		putRule(accessManagerConfig(stored.config()).getRoleRules().getRules(), rule);
-		// A removal entry would remove the stored rule again.
-		stored.removedRoleRules().remove(rule.getId());
-		writeAccessManagerFile(stored);
+		AccessManagerDefinition definition = readAccessManager();
+		putRule(definition.base().getRoleRules().getRules(), definition.effective().getRoleRules().getRules(),
+			rule);
+		writeAccessManager(definition);
 	}
 
 	/**
 	 * Removes the role parent rule with the given id.
 	 *
 	 * <p>
-	 * A rule stored before is dropped from the stored configuration. A rule of the underlying
-	 * configuration layers is removed by a removal entry in the stored configuration, see
-	 * {@link #removedRoleParentRules()}. A rule of the underlying layers that is stored in an edited
-	 * form is dropped from the stored configuration and removed from the underlying layers.
+	 * A rule of the base configuration stays removed, see {@link #removedRoleParentRules()}, a rule
+	 * only the stored configuration defines is dropped from it.
 	 * </p>
 	 *
 	 * @param id
 	 *        The {@link NavigationRuleConfig#getId()} of the rule to remove.
 	 * @return Whether the rule was removed, <code>false</code> when neither the stored
-	 *         configuration nor the underlying layers define it, or it is removed already.
+	 *         configuration nor the base configuration define it, or it is removed already.
 	 * @throws IOException
 	 *         When the file cannot be written.
 	 * @throws ConfigurationException
 	 *         When the stored configuration cannot be parsed.
 	 */
 	public boolean removeRoleParentRule(String id) throws IOException, ConfigurationException {
-		StoredRules stored = readAccessManagerFile();
-		ElementAccessManager.Config config = storedAccessManagerConfig(stored.config());
-		boolean dropped = config != null && removeRule(config.getSecurityParents().getRules(), id);
-		boolean removed = indexOf(baseConfig().getSecurityParents().getRules(), id) >= 0
-			&& stored.removedRoleParentRules().add(id);
-		if (!dropped && !removed) {
+		AccessManagerDefinition definition = readAccessManager();
+		if (!removeRule(definition.effective().getSecurityParents().getRules(), id)) {
 			return false;
 		}
-		writeAccessManagerFile(stored);
+		writeAccessManager(definition);
 		return true;
 	}
 
@@ -303,56 +276,89 @@ public class SecurityDefinitionEditor {
 	 * Removes the role rule with the given id.
 	 *
 	 * <p>
-	 * A rule stored before is dropped from the stored configuration. A rule of the underlying
-	 * configuration layers is removed by a removal entry in the stored configuration, see
-	 * {@link #removedRoleRules()}. A rule of the underlying layers that is stored in an edited form
-	 * is dropped from the stored configuration and removed from the underlying layers.
+	 * A rule of the base configuration stays removed, see {@link #removedRoleRules()}, a rule only
+	 * the stored configuration defines is dropped from it.
 	 * </p>
 	 *
 	 * @param id
 	 *        The {@link NavigationRuleConfig#getId()} of the rule to remove.
 	 * @return Whether the rule was removed, <code>false</code> when neither the stored
-	 *         configuration nor the underlying layers define it, or it is removed already.
+	 *         configuration nor the base configuration define it, or it is removed already.
 	 * @throws IOException
 	 *         When the file cannot be written.
 	 * @throws ConfigurationException
 	 *         When the stored configuration cannot be parsed.
 	 */
 	public boolean removeRoleRule(String id) throws IOException, ConfigurationException {
-		StoredRules stored = readAccessManagerFile();
-		ElementAccessManager.Config config = storedAccessManagerConfig(stored.config());
-		boolean dropped = config != null && removeRule(config.getRoleRules().getRules(), id);
-		boolean removed = indexOf(baseConfig().getRoleRules().getRules(), id) >= 0
-			&& stored.removedRoleRules().add(id);
-		if (!dropped && !removed) {
+		AccessManagerDefinition definition = readAccessManager();
+		if (!removeRule(definition.effective().getRoleRules().getRules(), id)) {
 			return false;
 		}
-		writeAccessManagerFile(stored);
+		writeAccessManager(definition);
 		return true;
 	}
 
 	/**
-	 * The ids of the role parent rules of the underlying configuration layers the stored
-	 * configuration removes.
+	 * The ids of the role parent rules of the base configuration the stored configuration
+	 * removes.
 	 *
 	 * @see #removeRoleParentRule(String)
 	 * @throws ConfigurationException
 	 *         When the stored configuration cannot be parsed.
 	 */
 	public Set<String> removedRoleParentRules() throws ConfigurationException {
-		return Collections.unmodifiableSet(readAccessManagerFile().removedRoleParentRules());
+		AccessManagerDefinition definition = readAccessManager();
+		return removedIds(definition.base().getSecurityParents().getRules(),
+			definition.effective().getSecurityParents().getRules());
 	}
 
 	/**
-	 * The ids of the role rules of the underlying configuration layers the stored configuration
-	 * removes.
+	 * The ids of the role rules of the base configuration the stored configuration removes.
 	 *
 	 * @see #removeRoleRule(String)
 	 * @throws ConfigurationException
 	 *         When the stored configuration cannot be parsed.
 	 */
 	public Set<String> removedRoleRules() throws ConfigurationException {
-		return Collections.unmodifiableSet(readAccessManagerFile().removedRoleRules());
+		AccessManagerDefinition definition = readAccessManager();
+		return removedIds(definition.base().getRoleRules().getRules(),
+			definition.effective().getRoleRules().getRules());
+	}
+
+	/**
+	 * Copies of the rules of the given effective definition that the given base definition lacks
+	 * or defines differently.
+	 */
+	private static <R extends NavigationRuleConfig> List<R> changedRules(List<R> base, List<R> effective) {
+		List<R> result = new ArrayList<>();
+		for (R rule : effective) {
+			R baseRule = findRule(base, rule.getId());
+			if (baseRule == null || differs(baseRule, rule)) {
+				result.add(TypedConfiguration.copy(rule));
+			}
+		}
+		return Collections.unmodifiableList(result);
+	}
+
+	/**
+	 * The ids of the rules of the given base definition the given effective definition lacks.
+	 */
+	private static Set<String> removedIds(List<? extends NavigationRuleConfig> base,
+			List<? extends NavigationRuleConfig> effective) {
+		Set<String> result = new LinkedHashSet<>();
+		for (NavigationRuleConfig rule : base) {
+			if (indexOf(effective, rule.getId()) < 0) {
+				result.add(rule.getId());
+			}
+		}
+		return Collections.unmodifiableSet(result);
+	}
+
+	/**
+	 * Whether the given edited configuration differs from the given base configuration.
+	 */
+	private static boolean differs(ConfigurationItem base, ConfigurationItem edited) {
+		return !ConfigurationOverlay.isSameType(base, edited) || !ConfigurationOverlay.create(base, edited).isEmpty();
 	}
 
 	/**
@@ -447,16 +453,25 @@ public class SecurityDefinitionEditor {
 	}
 
 	/**
-	 * The access rights entries the stored configuration defines.
+	 * The access rights entries the stored configuration defines: the entries that the base
+	 * configuration lacks or defines differently.
 	 *
-	 * @return A snapshot of the entries of {@link #getGrantsFile()}, empty when the file defines
-	 *         none.
+	 * @return A snapshot of the entries, each as it is in effect once the stored configuration is
+	 *         applied, empty when {@link #getGrantsFile()} changes no entry.
 	 * @throws ConfigurationException
 	 *         When the stored configuration cannot be parsed.
 	 */
 	public List<ModelAccessRights> storedAccessRights() throws ConfigurationException {
-		SecurityConfigurationService.Config config = storedGrantsConfig(readGrantsFile());
-		return config == null ? Collections.emptyList() : List.copyOf(config.getSecurityConfig().values());
+		GrantsDefinition definition = readGrants();
+		Map<String, ModelAccessRights> base = definition.base().getSecurityConfig();
+		List<ModelAccessRights> result = new ArrayList<>();
+		for (ModelAccessRights entry : definition.effective().getSecurityConfig().values()) {
+			ModelAccessRights baseEntry = base.get(entry.getName());
+			if (baseEntry == null || differs(baseEntry, entry)) {
+				result.add(entry);
+			}
+		}
+		return Collections.unmodifiableList(result);
 	}
 
 	/**
@@ -475,10 +490,10 @@ public class SecurityDefinitionEditor {
 	 * <p>
 	 * The copy is meant to be edited and handed back to
 	 * {@link #putAccessRights(ModelAccessRights)}, which stores it under the name of the type.
-	 * Since the grants of all configuration layers are appended to one sequence, the copy holds the
-	 * stored grants only: the grants of the underlying layers stay in effect without being repeated
-	 * here. The marks and the access parent however are those in effect, also when an underlying
-	 * layer sets them.
+	 * The copy holds the {@link #storedRules(String) stored grants} only: the grants of the base
+	 * configuration stay in effect without being repeated here. All other settings are those of
+	 * the base configuration and the stored file, completed by the marks and the access parent in
+	 * effect.
 	 * </p>
 	 *
 	 * @param type
@@ -497,10 +512,10 @@ public class SecurityDefinitionEditor {
 	 * <p>
 	 * The copy is meant to be edited and handed back to
 	 * {@link #putAccessRights(ModelAccessRights)}, which stores it under the name of the module.
-	 * Since the grants of all configuration layers are appended to one sequence, the copy holds the
-	 * stored grants only: the grants of the underlying layers stay in effect without being repeated
-	 * here. The marks and the access parent however are those in effect, also when an underlying
-	 * layer sets them.
+	 * The copy holds the {@link #storedRules(String) stored grants} only: the grants of the base
+	 * configuration stay in effect without being repeated here. All other settings are those of
+	 * the base configuration and the stored file, completed by the marks and the access parent in
+	 * effect.
 	 * </p>
 	 *
 	 * @param module
@@ -514,12 +529,14 @@ public class SecurityDefinitionEditor {
 	}
 
 	/**
-	 * Stores the given access rights entry, replacing a stored entry of the same name.
+	 * Stores the given access rights entry, replacing the entry of the same name.
 	 *
 	 * <p>
-	 * An entry of a type without an access parent drops one an underlying configuration layer
-	 * sets: an unset access parent is not written at all and would leave that one in effect, so
-	 * the stored entry says that the type {@link SelfAccessParent decides for itself} instead.
+	 * The grants of the given entry are its own rules, see
+	 * {@link #editableAccessRights(TLClass)}: they are stored following the grants of the base
+	 * configuration. An entry of a type without an access parent drops one the base configuration
+	 * sets: an unset access parent is not written at all and would leave that one in effect, so the
+	 * stored entry says that the type {@link SelfAccessParent decides for itself} instead.
 	 * </p>
 	 *
 	 * @param entry
@@ -530,32 +547,23 @@ public class SecurityDefinitionEditor {
 	 *         When the stored configuration cannot be parsed.
 	 */
 	public void putAccessRights(ModelAccessRights entry) throws IOException, ConfigurationException {
-		ApplicationConfig.Config appConfig = readGrantsFile();
-		Map<String, ModelAccessRights> stored = grantsConfig(appConfig).getSecurityConfig();
+		GrantsDefinition definition = readGrants();
+		String name = entry.getName();
+		ModelAccessRights base = definition.base().getSecurityConfig().get(name);
+		Map<String, ModelAccessRights> effective = definition.effective().getSecurityConfig();
+		List<AccessRule> baseRules = List.copyOf(baseGrants(base, effective.get(name)));
 		ModelAccessRights copy = TypedConfiguration.copy(entry);
+		setGrants(copy, baseRules, List.copyOf(copy.getGrants()));
 		if (copy instanceof TLClassAccessRights classCopy && classCopy.getAccessParent() == null
-			&& inheritsDelegation(stored.get(entry.getName()), effectiveAccessRights(entry.getName()))) {
+			&& base instanceof TLClassAccessRights classBase && classBase.getAccessParent() != null) {
 			classCopy.setAccessParent(selfAccessParent());
 		}
-		stored.put(entry.getName(), copy);
-		writeGrantsFile(appConfig);
-	}
-
-	/**
-	 * Whether the access parent in effect delegates and comes from an underlying configuration
-	 * layer, not from the stored entry.
-	 *
-	 * <p>
-	 * An access parent the stored entry sets is dropped by storing the entry without it: the
-	 * underlying layers then decide again.
-	 * </p>
-	 */
-	private static boolean inheritsDelegation(ModelAccessRights stored, ModelAccessRights effective) {
-		if (stored instanceof TLClassAccessRights storedClass && storedClass.getAccessParent() != null) {
-			return false;
+		effective.put(name, copy);
+		if (base == null && isEmpty(copy, ModelAccessRights.NAME_ATTRIBUTE)) {
+			// The entry adds nothing to the base configuration.
+			effective.remove(name);
 		}
-		return effective instanceof TLClassAccessRights effectiveClass
-			&& AccessParentConfig.delegates(effectiveClass.getAccessParent());
+		writeGrants(definition);
 	}
 
 	/**
@@ -585,8 +593,13 @@ public class SecurityDefinitionEditor {
 	 * given name, in the order they are applied.
 	 *
 	 * <p>
-	 * The stored rules are applied after those of the underlying configuration layers, so they
-	 * decide what is in effect once the stored definition is applied.
+	 * The rules of all configuration layers form one sequence, and the stored file holds the
+	 * complete sequence of an entry it changes. The stored rules are the part of this sequence
+	 * that follows the rules of the base configuration (see {@link #baseRules()}), if the sequence
+	 * starts with them. Otherwise the stored sequence replaces the one of the base configuration,
+	 * and all its rules are stored rules. Either way the stored rules are applied after the rules
+	 * {@link #baseRules()} answers for the entry, and decide what is in effect once the stored
+	 * definition is applied.
 	 * </p>
 	 *
 	 * @param name
@@ -597,30 +610,35 @@ public class SecurityDefinitionEditor {
 	 *         When the stored configuration cannot be parsed.
 	 */
 	public List<AccessRule> storedRules(String name) throws ConfigurationException {
-		SecurityConfigurationService.Config config = storedGrantsConfig(readGrantsFile());
-		ModelAccessRights entry = config == null ? null : config.getSecurityConfig().get(name);
-		return entry == null ? Collections.emptyList() : List.copyOf(entry.getGrants());
+		GrantsDefinition definition = readGrants();
+		return List.copyOf(ownGrants(definition.base().getSecurityConfig().get(name),
+			definition.effective().getSecurityConfig().get(name)));
 	}
 
 	/**
-	 * The grants and revocations the underlying configuration layers define, by the name of the
-	 * access rights entry they belong to.
+	 * The grants and revocations of the base configuration that stay in effect, by the name of
+	 * the access rights entry they belong to.
 	 *
 	 * <p>
-	 * These are the rules the stored rules of an entry are appended to. Reading them parses the
-	 * configuration of the application, so a caller asking for several entries reads them once.
+	 * These are the rules the {@link #storedRules(String) stored rules} of an entry are applied
+	 * after: the rules of the base configuration, or none for an entry whose stored rules replace
+	 * them. An entry of the base configuration the stored configuration removes is left out.
+	 * Reading them parses the configuration of the application, so a caller asking for several
+	 * entries reads them once.
 	 * </p>
 	 *
-	 * @return The rules of every entry of the underlying layers, in the order they are applied.
+	 * @return The rules of every entry of the base configuration, in the order they are applied.
 	 * @throws ConfigurationException
 	 *         When the configuration cannot be parsed.
 	 */
 	public Map<String, List<AccessRule>> baseRules() throws ConfigurationException {
-		ModuleConfiguration entry = baseApplicationConfig(_grantsFile).getServices().get(SecurityConfigurationService.class);
+		GrantsDefinition definition = readGrants();
+		Map<String, ModelAccessRights> effective = definition.effective().getSecurityConfig();
 		Map<String, List<AccessRule>> result = new HashMap<>();
-		if (entry != null && entry.getInstance() instanceof SecurityConfigurationService.Config base) {
-			for (ModelAccessRights rights : base.getSecurityConfig().values()) {
-				result.put(rights.getName(), List.copyOf(rights.getGrants()));
+		for (ModelAccessRights rights : definition.base().getSecurityConfig().values()) {
+			ModelAccessRights effectiveRights = effective.get(rights.getName());
+			if (effectiveRights != null) {
+				result.put(rights.getName(), List.copyOf(baseGrants(rights, effectiveRights)));
 			}
 		}
 		return result;
@@ -769,33 +787,33 @@ public class SecurityDefinitionEditor {
 
 	/**
 	 * Changes the stored rules of the access rights entry with the given name, creating the entry
-	 * when it is not stored yet.
+	 * when there is none.
+	 *
+	 * <p>
+	 * An entry the base configuration does not define is dropped when it is left without any
+	 * setting.
+	 * </p>
 	 */
 	private void editStoredRules(String name, Class<? extends ModelAccessRights> entryType,
 			Consumer<List<AccessRule>> change) throws IOException, ConfigurationException {
-		ApplicationConfig.Config appConfig = readGrantsFile();
-		Map<String, ModelAccessRights> stored = grantsConfig(appConfig).getSecurityConfig();
-		ModelAccessRights entry = stored.get(name);
+		GrantsDefinition definition = readGrants();
+		ModelAccessRights base = definition.base().getSecurityConfig().get(name);
+		Map<String, ModelAccessRights> effective = definition.effective().getSecurityConfig();
+		ModelAccessRights entry = effective.get(name);
 		if (entry == null) {
 			entry = TypedConfiguration.newConfigItem(entryType);
 			entry.setName(name);
-			stored.put(name, entry);
+			effective.put(name, entry);
 		}
-		change.accept(entry.getGrants());
-		if (isEmpty(entry, ModelAccessRights.NAME_ATTRIBUTE)) {
-			// The entry no longer adds anything to the underlying layers.
-			stored.remove(name);
+		List<AccessRule> baseRules = List.copyOf(baseGrants(base, entry));
+		List<AccessRule> ownRules = new ArrayList<>(ownGrants(base, entry));
+		change.accept(ownRules);
+		setGrants(entry, baseRules, ownRules);
+		if (base == null && isEmpty(entry, ModelAccessRights.NAME_ATTRIBUTE)) {
+			// The entry adds nothing to the base configuration.
+			effective.remove(name);
 		}
-		SecurityConfigurationService.Config service = grantsConfig(appConfig);
-		if (stored.isEmpty() && isEmpty(service, PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME)) {
-			appConfig.getServices().remove(SecurityConfigurationService.class);
-		}
-		if (isEmpty(appConfig)) {
-			// Nothing is stored any more.
-			_grantsFile.delete();
-			return;
-		}
-		writeGrantsFile(appConfig);
+		writeGrants(definition);
 	}
 
 	/**
@@ -1023,257 +1041,209 @@ public class SecurityDefinitionEditor {
 	}
 
 	/**
-	 * The content of {@link #getAccessManagerFile()}: the stored rules and the ids of the rules of
-	 * the underlying configuration layers the file removes.
+	 * The access manager configuration of the base configuration and the one in effect once
+	 * {@link #getAccessManagerFile()} is read onto it.
 	 *
-	 * @param config
-	 *        The stored configuration, without the removal entries.
-	 * @param removedRoleParentRules
-	 *        The ids of the removed role parent rules, modifiable.
-	 * @param removedRoleRules
-	 *        The ids of the removed role rules, modifiable.
+	 * @param base
+	 *        The configuration of the base configuration, not to be modified.
+	 * @param effective
+	 *        The configuration of the base configuration and the stored file, modifiable.
 	 */
-	private record StoredRules(ApplicationConfig.Config config, Set<String> removedRoleParentRules,
-			Set<String> removedRoleRules) {
+	private record AccessManagerDefinition(ElementAccessManager.Config base, ElementAccessManager.Config effective) {
 		// Pure data.
 	}
 
 	/**
-	 * Reads {@link #getAccessManagerFile()}.
+	 * The grants configuration of the base configuration and the one in effect once
+	 * {@link #getGrantsFile()} is read onto it.
+	 *
+	 * @param base
+	 *        The configuration of the base configuration, not to be modified.
+	 * @param effective
+	 *        The configuration of the base configuration and the stored file, modifiable.
+	 */
+	private record GrantsDefinition(SecurityConfigurationService.Config base,
+			SecurityConfigurationService.Config effective) {
+		// Pure data.
+	}
+
+	/**
+	 * Reads the access manager configuration of the base configuration, the configuration of the
+	 * application without {@link #getAccessManagerFile()}, and the one with that file read onto it.
+	 */
+	private AccessManagerDefinition readAccessManager() throws ConfigurationException {
+		ApplicationConfig.Config base = InAppServiceConfigStore.readBase(_accessManagerFile);
+		ApplicationConfig.Config effective = InAppServiceConfigStore.readOnto(base, _accessManagerFile);
+		ElementAccessManager.Config baseConfig = accessManagerConfig(base);
+		if (baseConfig == null) {
+			baseConfig = newAccessManagerConfig();
+		}
+		ElementAccessManager.Config effectiveConfig = accessManagerConfig(effective);
+		if (effectiveConfig == null) {
+			effectiveConfig = TypedConfiguration.copy(baseConfig);
+		}
+		return new AccessManagerDefinition(baseConfig, effectiveConfig);
+	}
+
+	/**
+	 * Stores the changes of the effective access manager configuration of the given definition
+	 * compared to its base configuration in {@link #getAccessManagerFile()}.
+	 */
+	private void writeAccessManager(AccessManagerDefinition definition) throws IOException, ConfigurationException {
+		writeService(_accessManagerFile, AccessManager.class, definition.base(), definition.effective());
+	}
+
+	/**
+	 * Reads the grants configuration of the base configuration, the configuration of the
+	 * application without {@link #getGrantsFile()}, and the one with that file read onto it.
+	 */
+	private GrantsDefinition readGrants() throws ConfigurationException {
+		ApplicationConfig.Config base = InAppServiceConfigStore.readBase(_grantsFile);
+		ApplicationConfig.Config effective = InAppServiceConfigStore.readOnto(base, _grantsFile);
+		SecurityConfigurationService.Config baseConfig = grantsConfig(base);
+		if (baseConfig == null) {
+			baseConfig = newGrantsConfig();
+		}
+		SecurityConfigurationService.Config effectiveConfig = grantsConfig(effective);
+		if (effectiveConfig == null) {
+			effectiveConfig = TypedConfiguration.copy(baseConfig);
+		}
+		return new GrantsDefinition(baseConfig, effectiveConfig);
+	}
+
+	/**
+	 * Stores the changes of the effective grants configuration of the given definition compared
+	 * to its base configuration in {@link #getGrantsFile()}.
+	 */
+	private void writeGrants(GrantsDefinition definition) throws IOException, ConfigurationException {
+		writeService(_grantsFile, SecurityConfigurationService.class, definition.base(), definition.effective());
+	}
+
+	/**
+	 * Stores the changes of the given effective configuration of the given service compared to
+	 * the given base configuration in the given file, in the same format as the service editor.
 	 *
 	 * <p>
-	 * A removal entry refers to a rule of the underlying configuration layers. The read
-	 * configuration does not keep removal entries, but writing the file back must, so their ids
-	 * are taken from the document. The removal entries are taken out before the file is read,
-	 * because reading the file alone would warn about each removal of an entry of the (there
-	 * empty) underlying list.
+	 * When the effective configuration does not differ from the base configuration, nothing is
+	 * left to store, and the file is deleted.
 	 * </p>
-	 */
-	private StoredRules readAccessManagerFile() throws ConfigurationException {
-		Set<String> removedParents = new LinkedHashSet<>();
-		Set<String> removedRoleRules = new LinkedHashSet<>();
-		if (!_accessManagerFile.exists()) {
-			return new StoredRules(TypedConfiguration.newConfigItem(ApplicationConfig.Config.class),
-				removedParents, removedRoleRules);
-		}
-		Document document;
-		try {
-			DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-			factory.setNamespaceAware(true);
-			document = factory.newDocumentBuilder().parse(_accessManagerFile);
-		} catch (ParserConfigurationException | SAXException | IOException ex) {
-			throw new ConfigurationException("Cannot parse '" + _accessManagerFile + "'.", ex);
-		}
-		takeRemovals(document, ElementAccessManager.Config.SECURITY_PARENTS, removedParents);
-		takeRemovals(document, RoleRulesConfig.XML_TAG_ROLE_RULES, removedRoleRules);
-
-		Map<String, ConfigurationDescriptor> descriptors = Collections.singletonMap(
-			InAppServiceConfigStore.APPLICATION_TAG,
-			TypedConfiguration.getConfigurationDescriptor(ApplicationConfig.Config.class));
-		ConfigurationReader reader =
-			new ConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, descriptors);
-		reader.setSource(CharacterContents.newContent(DOMUtil.toString(document), _accessManagerFile.getPath()));
-		ApplicationConfig.Config config = (ApplicationConfig.Config) reader.read();
-		return new StoredRules(config, removedParents, removedRoleRules);
-	}
-
-	/**
-	 * Drops the removal entries from the elements of the given name and adds the ids they remove to
-	 * the given set.
-	 */
-	private static void takeRemovals(Document document, String containerTag, Set<String> removedIds) {
-		NodeList containers = document.getElementsByTagName(containerTag);
-		for (int n = 0, cnt = containers.getLength(); n < cnt; n++) {
-			Node child = containers.item(n).getFirstChild();
-			while (child != null) {
-				Node next = child.getNextSibling();
-				if (child instanceof Element entry && OPERATION_REMOVE.equals(
-					entry.getAttributeNS(ConfigurationSchemaConstants.CONFIG_NS,
-						ConfigurationSchemaConstants.LIST_OPERATION))) {
-					removedIds.add(entry.getAttribute(NavigationRuleConfig.ID));
-					entry.getParentNode().removeChild(entry);
-				}
-				child = next;
-			}
-		}
-	}
-
-	/**
-	 * The access manager configuration of the underlying configuration layers: the configuration of
-	 * the application without {@link #getAccessManagerFile()}.
-	 */
-	private ElementAccessManager.Config baseConfig() throws ConfigurationException {
-		ApplicationConfig.Config config = baseApplicationConfig(_accessManagerFile);
-		ModuleConfiguration entry = config.getServices().get(AccessManager.class);
-		if (entry == null || !(entry.getInstance() instanceof ElementAccessManager.Config base)) {
-			// The underlying layers define no rules.
-			return TypedConfiguration.newConfigItem(ElementAccessManager.Config.class);
-		}
-		return base;
-	}
-
-	/**
-	 * The application configuration of the configuration layers without the given stored file.
-	 */
-	private static ApplicationConfig.Config baseApplicationConfig(File storedFile) throws ConfigurationException {
-		List<BinaryContent> layers = new ArrayList<>();
-		for (BinaryContent layer : XMLProperties.Module.INSTANCE.config().getTypedConfigs()) {
-			if (!isFile(layer, storedFile)) {
-				layers.add(layer);
-			}
-		}
-		Map<String, ConfigurationDescriptor> descriptors = Collections.singletonMap(
-			InAppServiceConfigStore.APPLICATION_TAG,
-			TypedConfiguration.getConfigurationDescriptor(ApplicationConfig.Config.class));
-		ConfigurationReader reader =
-			new ConfigurationReader(new DefaultInstantiationContext(new BufferingProtocol()), descriptors);
-		return (ApplicationConfig.Config) reader.setSources(layers)
-			.setVariableExpander(AliasManager.getInstance().getExpander())
-			.read();
-	}
-
-	/**
-	 * Whether the given configuration layer is the given file.
-	 */
-	private static boolean isFile(BinaryContent layer, File storedFile) {
-		if (!(layer instanceof FileBasedBinaryData file)) {
-			return false;
-		}
-		try {
-			return file.getFile().getCanonicalFile().equals(storedFile.getCanonicalFile());
-		} catch (IOException ex) {
-			return file.getFile().getAbsoluteFile().equals(storedFile.getAbsoluteFile());
-		}
-	}
-
-	/**
-	 * Writes the given configuration to {@link #getAccessManagerFile()}, layered onto the underlying
-	 * configuration.
 	 *
-	 * <p>
-	 * A stored rule replaces the rule of the same id of the underlying layers instead of being
-	 * merged into it: the path of an edited rule would otherwise be appended to the path of the
-	 * rule it was copied from.
-	 * </p>
+	 * @see InAppServiceConfigStore#store(File, Class, ServiceConfiguration)
 	 */
-	private void writeAccessManagerFile(StoredRules stored) throws IOException {
-		ApplicationConfig.Config appConfig = stored.config();
-		Map<PropertyDescriptor, Set<String>> removedEntries = new HashMap<>();
-		if (!stored.removedRoleParentRules().isEmpty() || !stored.removedRoleRules().isEmpty()) {
-			ElementAccessManager.Config config = accessManagerConfig(appConfig);
-			if (!stored.removedRoleParentRules().isEmpty()) {
-				removedEntries.put(markWritten(config.getSecurityParents(), SecurityParentsConfig.RULES),
-					stored.removedRoleParentRules());
-			}
-			if (!stored.removedRoleRules().isEmpty()) {
-				removedEntries.put(markWritten(config.getRoleRules(), RoleRulesConfig.XML_TAG_RULES),
-					stored.removedRoleRules());
-			}
+	private static void writeService(File file, Class<? extends ManagedClass> serviceClass,
+			ServiceConfiguration<?> base, ServiceConfiguration<?> effective)
+			throws IOException, ConfigurationException {
+		if (!differs(base, effective)) {
+			file.delete();
+			return;
 		}
-		InAppServiceConfigStore.write(_accessManagerFile, appConfig, InAppServiceConfigStore.LAYER_ONTO_BASE,
-			Set.of(NavigationRuleConfig.class), removedEntries);
+		InAppServiceConfigStore.store(file, serviceClass, effective);
 	}
 
 	/**
-	 * Sets the value of the given list property of the given item, so that the list is written
-	 * even if it is empty: the removal entries are written into it.
-	 *
-	 * @return The list property.
+	 * The access manager entry of the given application configuration, or <code>null</code> when
+	 * it has none.
 	 */
-	private static PropertyDescriptor markWritten(ConfigurationItem item, String listProperty) {
-		PropertyDescriptor property = item.descriptor().getProperty(listProperty);
-		item.update(property, new ArrayList<>((List<?>) item.value(property)));
-		return property;
-	}
-
-	private ApplicationConfig.Config readGrantsFile() throws ConfigurationException {
-		return InAppServiceConfigStore.read(_grantsFile);
-	}
-
-	/**
-	 * Writes the given configuration to {@link #getGrantsFile()}, layered onto the underlying
-	 * configuration.
-	 *
-	 * <p>
-	 * The definition of an access parent replaces the one of the underlying layers instead of being
-	 * merged into it: a definition of another kind - <code>&lt;self/&gt;</code> over
-	 * <code>&lt;container/&gt;</code> - would otherwise be dropped silently.
-	 * </p>
-	 */
-	private void writeGrantsFile(ApplicationConfig.Config appConfig) throws IOException {
-		InAppServiceConfigStore.write(_grantsFile, appConfig, Set.of(AccessParentConfig.class));
-	}
-
-	/**
-	 * The access manager entry of the given stored configuration, or <code>null</code> when it has
-	 * none.
-	 */
-	private ElementAccessManager.Config storedAccessManagerConfig(ApplicationConfig.Config appConfig) {
-		ModuleConfiguration entry = appConfig.getServices().get(AccessManager.class);
-		return entry == null ? null : accessManagerConfig(entry);
-	}
-
-	/**
-	 * The access manager entry of the given stored configuration, created on demand.
-	 */
-	private ElementAccessManager.Config accessManagerConfig(ApplicationConfig.Config appConfig) {
+	private static ElementAccessManager.Config accessManagerConfig(ApplicationConfig.Config appConfig) {
 		ModuleConfiguration entry = appConfig.getServices().get(AccessManager.class);
 		if (entry == null) {
-			entry = InAppServiceConfigStore.newServiceEntry(AccessManager.class, newAccessManagerConfig());
-			appConfig.getServices().put(AccessManager.class, entry);
+			return null;
 		}
-		return accessManagerConfig(entry);
-	}
-
-	private static ElementAccessManager.Config accessManagerConfig(ModuleConfiguration entry) {
 		ServiceConfiguration<?> instance = entry.getInstance();
 		if (!(instance instanceof ElementAccessManager.Config)) {
-			throw new IllegalStateException("The stored access manager configuration defines no rules: " + instance);
+			throw new IllegalStateException("The access manager configuration defines no rules: " + instance);
 		}
 		return (ElementAccessManager.Config) instance;
 	}
 
 	/**
-	 * The grants entry of the given stored configuration, or <code>null</code> when it has none.
+	 * The grants entry of the given application configuration, or <code>null</code> when it has
+	 * none.
 	 */
-	private SecurityConfigurationService.Config storedGrantsConfig(ApplicationConfig.Config appConfig) {
-		ModuleConfiguration entry = appConfig.getServices().get(SecurityConfigurationService.class);
-		return entry == null ? null : grantsConfig(entry);
-	}
-
-	/**
-	 * The grants entry of the given stored configuration, created on demand.
-	 */
-	private SecurityConfigurationService.Config grantsConfig(ApplicationConfig.Config appConfig) {
+	private static SecurityConfigurationService.Config grantsConfig(ApplicationConfig.Config appConfig) {
 		ModuleConfiguration entry = appConfig.getServices().get(SecurityConfigurationService.class);
 		if (entry == null) {
-			entry = InAppServiceConfigStore.newServiceEntry(SecurityConfigurationService.class, newGrantsConfig());
-			appConfig.getServices().put(SecurityConfigurationService.class, entry);
+			return null;
 		}
-		return grantsConfig(entry);
-	}
-
-	private static SecurityConfigurationService.Config grantsConfig(ModuleConfiguration entry) {
 		ServiceConfiguration<?> instance = entry.getInstance();
 		if (!(instance instanceof SecurityConfigurationService.Config)) {
-			throw new IllegalStateException("The stored configuration defines no access rights: " + instance);
+			throw new IllegalStateException("The configuration defines no access rights: " + instance);
 		}
 		return (SecurityConfigurationService.Config) instance;
 	}
 
 	/**
-	 * Creates the access manager entry of a stored configuration that holds no rules yet.
+	 * The rules of the given effective entry that come from the given base entry: the rules of the
+	 * base entry, if the rules of the effective entry start with them, none otherwise.
+	 *
+	 * @param base
+	 *        The entry of the base configuration, <code>null</code> when it has none.
+	 * @param effective
+	 *        The entry in effect, <code>null</code> when there is none.
+	 *
+	 * @see #storedRules(String)
+	 */
+	private static List<AccessRule> baseGrants(ModelAccessRights base, ModelAccessRights effective) {
+		if (base == null || effective == null) {
+			return Collections.emptyList();
+		}
+		List<AccessRule> baseRules = base.getGrants();
+		List<AccessRule> rules = effective.getGrants();
+		if (baseRules.size() > rules.size()) {
+			return Collections.emptyList();
+		}
+		for (int n = 0, cnt = baseRules.size(); n < cnt; n++) {
+			if (differs(baseRules.get(n), rules.get(n))) {
+				return Collections.emptyList();
+			}
+		}
+		return rules.subList(0, baseRules.size());
+	}
+
+	/**
+	 * The rules of the given effective entry that do not come from the given base entry, see
+	 * {@link #baseGrants(ModelAccessRights, ModelAccessRights)}.
+	 */
+	private static List<AccessRule> ownGrants(ModelAccessRights base, ModelAccessRights effective) {
+		if (effective == null) {
+			return Collections.emptyList();
+		}
+		List<AccessRule> rules = effective.getGrants();
+		return rules.subList(baseGrants(base, effective).size(), rules.size());
+	}
+
+	/**
+	 * Sets the rules of the given entry to the given rules of the base configuration followed by
+	 * the given own rules.
+	 */
+	private static void setGrants(ModelAccessRights entry, List<AccessRule> baseRules, List<AccessRule> ownRules) {
+		List<AccessRule> rules = new ArrayList<>(baseRules.size() + ownRules.size());
+		for (AccessRule rule : baseRules) {
+			rules.add(TypedConfiguration.copy(rule));
+		}
+		for (AccessRule rule : ownRules) {
+			rules.add(TypedConfiguration.copy(rule));
+		}
+		entry.getGrants().clear();
+		entry.getGrants().addAll(rules);
+	}
+
+	/**
+	 * Creates the access manager configuration for a base configuration that defines none.
 	 *
 	 * @implNote Both the configuration interface and the implementation class are taken from the
 	 *           running access manager: the stored entry then offers the same properties as the
-	 *           configuration it is layered onto, and it names the class that is already in effect
-	 *           instead of falling back to the default implementation class of the property.
+	 *           configuration in effect, and it names the class that is already in effect instead
+	 *           of falling back to the default implementation class of the property.
 	 */
-	private ServiceConfiguration<?> newAccessManagerConfig() {
+	private static ElementAccessManager.Config newAccessManagerConfig() {
 		AccessManager manager = AccessManager.getInstance();
 		ServiceConfiguration<AccessManager> result = TypedConfiguration.newConfigItem(configInterface(manager));
 		result.setImplementationClass(manager.getClass());
-		return result;
+		if (!(result instanceof ElementAccessManager.Config)) {
+			throw new IllegalStateException("The access manager does not define rules: " + manager);
+		}
+		return (ElementAccessManager.Config) result;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -1283,9 +1253,9 @@ public class SecurityDefinitionEditor {
 	}
 
 	/**
-	 * Creates the grants entry of a stored configuration that holds no access rights yet.
+	 * Creates the grants configuration for a base configuration that defines none.
 	 */
-	private ServiceConfiguration<?> newGrantsConfig() {
+	private static SecurityConfigurationService.Config newGrantsConfig() {
 		SecurityConfigurationService.Config result =
 			TypedConfiguration.newConfigItem(SecurityConfigurationService.Config.class);
 		result.setImplementationClass(SecurityConfigurationService.class);
@@ -1293,24 +1263,27 @@ public class SecurityDefinitionEditor {
 	}
 
 	/**
-	 * A copy of the stored entry for the given model element, or a fresh entry carrying only its
-	 * name, completed by the marks and the access parent currently in effect.
+	 * A copy of the entry for the given model element defined by the base configuration and the
+	 * stored file, with its {@link #storedRules(String) stored grants} only, or a fresh entry
+	 * carrying only its name, completed by the marks and the access parent currently in effect.
 	 *
 	 * <p>
-	 * A mark or an access parent an underlying configuration layer sets is in effect without being
-	 * stored. The copy shows it nevertheless, so that the user sees what is in effect and can drop
-	 * it: a value handed back to {@link #putAccessRights(ModelAccessRights)} is stored explicitly
-	 * and overrides the one of the underlying layers. A value the stored entry sets takes
-	 * precedence, even before it is {@link #apply() applied}.
+	 * A value the base configuration or the stored file sets takes precedence over the one in
+	 * effect, even before it is {@link #apply() applied}. A value handed back to
+	 * {@link #putAccessRights(ModelAccessRights)} unchanged is not stored, since it does not differ
+	 * from the base configuration.
 	 * </p>
 	 */
 	private <R extends TypeBasedAccessRights> R editableTypeBasedRights(String name, Class<R> entryType)
 			throws ConfigurationException {
-		SecurityConfigurationService.Config config = storedGrantsConfig(readGrantsFile());
-		ModelAccessRights stored = config == null ? null : config.getSecurityConfig().get(name);
+		GrantsDefinition definition = readGrants();
+		ModelAccessRights base = definition.base().getSecurityConfig().get(name);
+		ModelAccessRights defined = definition.effective().getSecurityConfig().get(name);
 		R result;
-		if (entryType.isInstance(stored)) {
-			result = TypedConfiguration.copy(entryType.cast(stored));
+		if (entryType.isInstance(defined)) {
+			result = TypedConfiguration.copy(entryType.cast(defined));
+			List<AccessRule> ownRules = List.copyOf(ownGrants(base, result));
+			setGrants(result, Collections.emptyList(), ownRules);
 		} else {
 			result = TypedConfiguration.newConfigItem(entryType);
 			result.setName(name);
@@ -1374,16 +1347,42 @@ public class SecurityDefinitionEditor {
 	/**
 	 * Adds a copy of the given rule to the given definition, replacing a rule of the same id at its
 	 * position.
+	 *
+	 * <p>
+	 * A rule of the given base definition that the definition lacks is inserted at its position in
+	 * the base definition, so that storing a removed rule again restores the base definition. Any
+	 * other rule is appended.
+	 * </p>
 	 */
-	private static <R extends NavigationRuleConfig> void putRule(List<R> rules, R rule) {
+	private static <R extends NavigationRuleConfig> void putRule(List<R> base, List<R> rules, R rule) {
 		R copy = TypedConfiguration.copy(rule);
 		int index = indexOf(rules, rule.getId());
 		if (index < 0) {
-			rules.add(copy);
+			rules.add(insertIndex(base, rules, rule.getId()), copy);
 		} else {
 			rules.remove(index);
 			rules.add(index, copy);
 		}
+	}
+
+	/**
+	 * The position at which to insert the rule with the given id into the given definition: after
+	 * the nearest rule preceding it in the given base definition, the end for a rule the base
+	 * definition lacks.
+	 */
+	private static int insertIndex(List<? extends NavigationRuleConfig> base,
+			List<? extends NavigationRuleConfig> rules, String id) {
+		int baseIndex = indexOf(base, id);
+		if (baseIndex < 0) {
+			return rules.size();
+		}
+		for (int n = baseIndex - 1; n >= 0; n--) {
+			int index = indexOf(rules, base.get(n).getId());
+			if (index >= 0) {
+				return index + 1;
+			}
+		}
+		return 0;
 	}
 
 	/**

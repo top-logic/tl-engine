@@ -116,7 +116,10 @@ test('tl-reorder-list: Griff und Knöpfe erscheinen über tl-reveal-on-hover, ni
   assert.doesNotMatch(declarationsOfAll(liste, '.tl-reorder-list__handle'), /opacity|transition/);
   assert.equal(declarationsOf(liste, '.tl-reorder-list__actions > .tl-button'), null);
   assert.doesNotMatch(ohne, /opacity:\s*0(;|\s|$)/, 'reorder-list.css verbirgt nichts mehr selbst');
-  assert.doesNotMatch(ohne, /:hover\s*>|@media \(hover: none\)/, 'reorder-list.css blendet nichts mehr selbst ein');
+  assert.doesNotMatch(ohne, /:hover\s*>/, 'reorder-list.css blendet nichts mehr selbst ein');
+  // Ohne Zeigen regelt reorder-list.css nur Treffflächen (#30630), nie das Einblenden.
+  for (const m of ohne.matchAll(/@media [^{]*hover: none[^{]*\{([\s\S]*?)\n\}/g))
+    assert.doesNotMatch(m[1], /opacity|visibility/, 'reorder-list.css blendet nichts mehr selbst ein');
   assert.doesNotMatch(ohne, /:focus-within/, 'Zeigen bei Fokus nur über :focus-visible');
   assert.doesNotMatch(ohne, /visibility:\s*hidden/);
   for (const sel of [

@@ -16,6 +16,7 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.vector.index.VectorIndex.VectorIndexingConfig;
@@ -27,11 +28,11 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.logging.Level;
+import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
 import com.top_logic.util.error.TopLogicException;
@@ -67,11 +68,12 @@ public class TestVectorIndexApiKey extends TestCase {
 		super.tearDown();
 	}
 
-	/** The attribute form of a key still loads, as encrypted value with the prefix for plain text. */
-	public void testAttributeApiKey() throws Exception {
-		VectorIndexingConfig config = config("mistral-api-key='unencrypted:x'", "");
+	/** A key of a configured source builds the model, without contacting Mistral. */
+	public void testConfiguredApiKey() throws Exception {
+		VectorIndexingConfig config =
+			config("", FixedSecretSource.element(VectorIndexingConfig.MISTRAL_API_KEY, "x"));
 
-		assertEquals("x", ((LiteralSecretSource.Config) config.getMistralApiKey()).getValue());
+		assertEquals("x", ((FixedSecretSource.Config) config.getMistralApiKey()).getValue());
 		assertTrue(VectorIndex.createEmbeddingModel(context(), config) instanceof MistralAiEmbeddingModel);
 	}
 
@@ -127,17 +129,13 @@ public class TestVectorIndexApiKey extends TestCase {
 		try {
 			FileUtilities.writeStringToFile(stored, file, StringServices.UTF8);
 			ApplicationConfig.Config config = InAppServiceConfigStore.read(file);
-			String written = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG, config,
-				InAppServiceConfigStore.OVERRIDE_SERVICE);
+			String written = storeEffective(file, VectorIndex.class);
 
 			assertTrue(written, written.contains("name=\"" + VARIABLE + "\""));
 			// An element without class is a NamedSecretSource, the default secret source.
 			assertTrue(written, written.contains("<mistral-api-key name=\"" + VARIABLE + "\"/>"));
 			assertFalse(written, written.contains(API_KEY));
-
-			FileUtilities.writeStringToFile(written, file, StringServices.UTF8);
-			String rewritten = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG,
-				InAppServiceConfigStore.read(file), InAppServiceConfigStore.OVERRIDE_SERVICE);
+			String rewritten = storeEffective(file, VectorIndex.class);
 			assertEquals(written, rewritten);
 		} finally {
 			file.delete();
@@ -188,6 +186,19 @@ public class TestVectorIndexApiKey extends TestCase {
 			+ " class='" + VectorIndex.class.getName() + "' "
 			+ attributes + ">" + content + "</config>";
 		return (VectorIndexingConfig) TypedConfiguration.parse(CharacterContents.newContent(xml));
+	}
+
+
+	/**
+	 * Stores the configuration of the given service in effect with the given stored file, in the
+	 * same way as the service editor does, and answers the written file.
+	 */
+	private static String storeEffective(File file, Class<? extends ManagedClass> service)
+			throws IOException, ConfigurationException {
+		ApplicationConfig.Config effective =
+			InAppServiceConfigStore.readOnto(InAppServiceConfigStore.readBase(file), file);
+		InAppServiceConfigStore.store(file, service, effective.getServices().get(service).getInstance());
+		return FileUtilities.readFileToString(file);
 	}
 
 }

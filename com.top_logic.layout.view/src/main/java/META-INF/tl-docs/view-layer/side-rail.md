@@ -1,5 +1,5 @@
 ---
-description: Read before putting a collapsible column beside other content in a .view.xml with <side-rail> (SideRailElement, ReactSideRailControl, client TLSideRail) - sections with name / label / icon / badge / open / width / header / <visibility> / reveal / dismiss-on, the strip, open-channel / badge-channel / shown, the modal drawer below drawer-below, a rail in a <split-panel>, what is remembered per user, and a collapsible <data-list>.
+description: Read before putting a collapsible column beside other content in a .view.xml with <side-rail> (SideRailElement, ReactSideRailControl, client TLSideRail) - sections with name / label / icon / badge / open / width / max-height / header / <visibility> / reveal / dismiss-on, the strip, open-channel / badge-channel / shown, the modal drawer below drawer-below, a rail in a <split-panel>, what is remembered per user, and a collapsible <data-list>.
 order: 22
 ---
 
@@ -49,7 +49,9 @@ chat. The demo application shows it under *Side rail* (`demo/side-rail-demo.view
 - `open` (default `true`) - whether the rail starts open, for a user who has not opened or closed it
   yet.
 - `width` (pixels, default 280) - the width of the column outside a split panel, which the user drags
-  at its inner edge; the drawer has it as well.
+  at its inner edge. The drawer has the width of the column (the `width` of a shown section taking
+  precedence) where the area beside the strip holds it twice; in a smaller area the drawer spans the
+  area beside the strip.
 - `drawer-below` (rem, default 0 = never) - see [narrow areas](#narrow-areas).
 
 ## Sections
@@ -58,7 +60,12 @@ chat. The demo application shows it under *Side rail* (`demo/side-rail-demo.view
   changes or removes a section by its name.
 - `label`, `icon` - the title of the section in its header and the name and icon of its strip icon.
 - `open` (default `true`) - whether the section starts expanded.
-- `width` (pixels, default 0) - a width the section asks for while it is shown, e.g. for a document.
+- `width` (pixels, default 0) - a width the section asks for while it is shown, in the column and in
+  the drawer, e.g. for a document.
+- `max-height` (pixels, default 0) - the section takes the height of its content up to this height,
+  header included, and the other expanded sections share the rest of the column, e.g. a short list
+  below a section that shows a document. Higher content scrolls within the section. Without it, the
+  expanded sections share the height of the column equally.
 - `badge`, `badge-role`, `badge-label` - as on every [badged element](doc:view-layer/badges): on the
   strip icon and in the header of the section.
 - `<visibility>` - the section is left out of the rail, strip icon included, while its condition

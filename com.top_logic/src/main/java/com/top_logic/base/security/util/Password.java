@@ -5,17 +5,18 @@
  */
 package com.top_logic.base.security.util;
 
+import com.top_logic.basic.ConcealedValue;
 import com.top_logic.basic.config.annotation.Inspectable;
 
 /**
  * Wrapper object for a password value that prevents that the value is rendered to the UI.
  */
-public final class Password {
+public final class Password implements ConcealedValue {
 
 	/**
 	 * The string to render for a non-empty password value.
 	 */
-	public static final String PASSWORD_REPLACEMENT = "***";
+	public static final String PASSWORD_REPLACEMENT = CONCEALED_TEXT;
 
 	@Inspectable(false)
 	private final String _cryptedValue;

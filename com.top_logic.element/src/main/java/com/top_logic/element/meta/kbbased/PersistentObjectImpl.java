@@ -20,7 +20,6 @@ import com.top_logic.element.meta.ValidityCheck;
 import com.top_logic.element.model.PersistentScope;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.service.AssociationQuery;
 import com.top_logic.knowledge.service.db2.AssociationSetQuery;
 import com.top_logic.knowledge.service.db2.PersistentObject;
@@ -468,44 +467,5 @@ public class PersistentObjectImpl {
 		if (thePhys instanceof ChangeAware) {
 			((ChangeAware) thePhys).notifyPreChange(anAttributeName, aNewValue);
     	}
-    }
-
-    /**
-	 * Produces the full-text representation of the given object.
-	 */
-	public static void generateFullText(FullTextBuBuffer buffer, TLObject self) {
-		TLStructuredType type = self.tType();
-		if (type != null) {
-			for (TLStructuredTypePart part : type.getAllParts()) {
-				if (part.getModelKind() == ModelKind.REFERENCE) {
-					TLReference reference = (TLReference) part;
-
-					if (reference.getEnd().isAggregate()) {
-						// Do not consider "parent" references.
-						continue;
-					}
-
-					if (AttributeOperations.isFullTextRelevant(part)) {
-						Object value = getValue(self, part);
-
-						// Prevent descending into references. Note: Referenced objects implement
-						// FullTextSearchable. When passing FullTextSearchable objects to a
-						// FullTextBuffer, its complete contents is analyzed.
-						buffer.genericAddLabel(value);
-					}
-				} else {
-					if (AttributeOperations.isFullTextRelevant(part)) {
-						Object value = getValue(self, part);
-
-						if (part.getType().getModelKind() == ModelKind.DATATYPE) {
-							buffer.genericAddValue(value);
-						} else {
-							// Do not descend into objects.
-							buffer.genericAddLabel(value);
-						}
-					}
-				}
-			}
-		}
     }
 }

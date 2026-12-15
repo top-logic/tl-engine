@@ -66,6 +66,8 @@ public class SingletonLinkStorage<C extends SingletonLinkStorage.Config<?>> exte
 
 	private PreloadContribution _reversePreload;
 
+	private final Map<String, Object> _linkFilter;
+
 	/**
 	 * Creates a {@link SingletonLinkStorage} from configuration.
 	 * 
@@ -77,6 +79,7 @@ public class SingletonLinkStorage<C extends SingletonLinkStorage.Config<?>> exte
 	@CalledByReflection
 	public SingletonLinkStorage(InstantiationContext context, C config) {
 		super(context, config);
+		_linkFilter = LinkStorageUtil.linkFilter(config);
 	}
 
 	/**
@@ -111,10 +114,14 @@ public class SingletonLinkStorage<C extends SingletonLinkStorage.Config<?>> exte
 				WrapperMetaAttributeUtil.META_ATTRIBUTE_ATTR,
 				DBKnowledgeAssociation.REFERENCE_SOURCE_NAME);
 		}
+		LinkStorageUtil.checkLinkFilter(attribute, this);
 	}
 
 	@Override
 	public ObjectKey getBaseObjectId(Map<String, Object> row) {
+		if (!LinkStorageUtil.matchesLinkFilter(this, row)) {
+			return null;
+		}
 		return (ObjectKey) row.get(DBKnowledgeAssociation.REFERENCE_SOURCE_NAME);
 	}
 
@@ -130,6 +137,9 @@ public class SingletonLinkStorage<C extends SingletonLinkStorage.Config<?>> exte
 
 	@Override
 	public ObjectKey getPartId(Map<String, Object> row) {
+		if (!LinkStorageUtil.matchesLinkFilter(this, row)) {
+			return null;
+		}
 		if (monomophicTable()) {
 			return getAttribute().getDefinition().tId();
 		} else {
@@ -208,6 +218,11 @@ public class SingletonLinkStorage<C extends SingletonLinkStorage.Config<?>> exte
 	@Override
 	public boolean monomophicTable() {
 		return ((Config<?>) getConfig()).isMonomorphicTable();
+	}
+
+	@Override
+	public Map<String, ?> getLinkFilter() {
+		return _linkFilter;
 	}
 
 	@Override

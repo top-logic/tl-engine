@@ -47,9 +47,8 @@ public interface LoginCredentials extends EqualityByValue {
 	 * Password to authenticate {@link #getUser()}.
 	 *
 	 * <p>
-	 * The password is read each time it is used. An attribute value is an encrypted password (or a
-	 * value with the prefix <code>unencrypted:</code>). A password from the environment is
-	 * referenced by the name of its variable:
+	 * The password is read each time it is used. It is referenced by its name in the secret storage
+	 * of the installation:
 	 * </p>
 	 *
 	 * <pre>

@@ -26,6 +26,7 @@ import com.top_logic.basic.time.TimeZones;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.mig.html.HTMLFormatter;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.TaskAttributes;
@@ -196,30 +197,22 @@ public abstract class TaskWrapper extends AbstractWrapper implements Task {
     	
     }
 
-    /**
-     * Overwritten to handle differences in data types.
-     * These problems will be resolved in further versions. 
-     * 
-     * @see com.top_logic.knowledge.wrap.Wrapper#setValue(java.lang.String, java.lang.Object)
-     */
-    @Override
-	public void setValue(String aName, Object aValue) {
-           // Really stupid solution to convert
-           // the incoming strings to the right DataTypes. 
-           // TODO ASC: Should be replaced by a generic solution
-           // The cause for this solution is, that the JAVA-Datatypes for KnowledgeAttributes
-           // do not seem to be readable in any way (getAttribute.getMetaObject().getAttributes("att_name")
-           // and all other possibilities lead to empty, Exception throwing or nonexisting methods.)
-          Object theRealValue;
-          if (aValue instanceof Date) {
-              theRealValue = aValue;
-         }  else {
-              theRealValue = convertToRightDataType(aName, aValue);
-              
-          } 
-            setTaskImplValue(aName, theRealValue);
-            super.setValue(aName, theRealValue);
-    }
+	/**
+	 * Converts the value to the data type of the task attribute, passes it to the wrapped
+	 * {@link Task} and stores it.
+	 */
+	@Override
+	public void tUpdate(TLStructuredTypePart part, Object value) {
+		String name = part.getName();
+		Object convertedValue;
+		if (value instanceof Date) {
+			convertedValue = value;
+		} else {
+			convertedValue = convertToRightDataType(name, value);
+		}
+		setTaskImplValue(name, convertedValue);
+		tSetData(name, convertedValue);
+	}
     
        
     /**

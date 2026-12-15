@@ -13,10 +13,10 @@ import junit.framework.TestCase;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
@@ -24,6 +24,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
 import com.top_logic.service.openapi.server.OpenApiServer;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
@@ -89,8 +90,8 @@ public class TestAPIKeySecretsOrder extends TestCase {
 
 	private static String secrets() {
 		return "<secrets>"
-			+ "<api-key-server-secret domain='" + DOMAIN + "' api-key='" + ConfigurationEncryption.encrypt(API_KEY)
-			+ "'/>"
+			+ "<api-key-server-secret domain='" + DOMAIN + "'>"
+			+ FixedSecretSource.element(APIKeySecret.API_KEY, API_KEY) + "</api-key-server-secret>"
 			+ "</secrets>";
 	}
 

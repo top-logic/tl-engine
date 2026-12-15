@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.form.model;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.listener.EventType;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.tool.execution.ExecutableState;
@@ -43,7 +44,7 @@ public abstract class AbstractExecutabilityModel extends ExecutabilityObservable
 		try {
 			_executability = calculateExecutability();
 		} catch (Exception ex) {
-			ResKey msg = com.top_logic.layout.basic.I18NConstants.FAILED_TO_COMPUTE_STATE__MSG.fill(ex.getMessage());
+			ResKey msg = com.top_logic.layout.basic.I18NConstants.FAILED_TO_COMPUTE_STATE__MSG.fill(ExceptionUtil.reasonKey(ex));
 
 			// Make sure that the new executability is initialized to prevent NPEs later on.
 			_executability = ExecutableState.createDisabledState(msg);

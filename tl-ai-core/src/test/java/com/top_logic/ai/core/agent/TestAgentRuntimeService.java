@@ -19,7 +19,9 @@ import com.top_logic.ai.core.provider.AgentModelAssignment;
 import com.top_logic.ai.core.provider.I18NConstants;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.LLMProviderServiceFixture;
-import com.top_logic.ai.core.provider.health.ModelTarget;
+import com.top_logic.ai.core.provider.ModelRef;
+import com.top_logic.ai.core.provider.vertex.VertexAnthropicProvider;
+import com.top_logic.ai.core.provider.vertex.VertexProviderConfig;
 import com.top_logic.ai.core.security.DefaultSecurityContextFactory;
 import com.top_logic.util.error.TopLogicException;
 
@@ -39,11 +41,13 @@ public class TestAgentRuntimeService extends TestCase {
 					<instance class="com.top_logic.ai.core.provider.LLMProviderService">
 						<providers>
 							<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
-								api-key="unencrypted:test"
 								catalog-provider-id=""
 								models="app-model, other-model"
 								name="anthropic"
-							/>
+							>
+								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
+									value="test"/>
+							</provider>
 						</providers>
 					</instance>""");
 
@@ -88,6 +92,32 @@ public class TestAgentRuntimeService extends TestCase {
 						</providers>
 					</instance>""");
 
+	/** The model both providers of {@link #TWO_PROVIDERS} offer. */
+	private static final String OPUS = "claude-opus-5-5";
+
+	/** Two providers offering the same model: the Anthropic API and Google Vertex AI. */
+	private static final String TWO_PROVIDERS = ServiceConfigFixture.file(LLMProviderService.class.getName(), """
+					<instance class="com.top_logic.ai.core.provider.LLMProviderService">
+						<providers>
+							<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
+								models="claude-opus-5-5"
+								name="anthropic"
+							>
+								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
+									value="test"/>
+							</provider>
+							<provider class="com.top_logic.ai.core.provider.vertex.VertexProviderConfig"
+								location="eu"
+								models="claude-opus-5-5"
+								name="vertex"
+								project="my-project"
+							>
+								<api-key class="test.com.top_logic.basic.credential.FixedSecretSource"
+									value="test"/>
+							</provider>
+						</providers>
+					</instance>""");
+
 	private LLMProviderService _providers;
 
 	private AgentRuntimeService _runtime;
@@ -119,9 +149,9 @@ public class TestAgentRuntimeService extends TestCase {
 		start(RUNTIME);
 
 		assertEquals("App_Agent", _runtime.getChatEntryPoint());
-		assertEquals("app-model", _runtime.getDefaultModel());
+		assertEquals(ModelRef.parse("app-model"), _runtime.getDefaultModel());
 		AgentModelAssignment own = _runtime.resolveModelAssignment("App_Agent");
-		assertEquals("other-model", own.model());
+		assertEquals("other-model", own.model().model());
 		assertEquals(Integer.valueOf(7), own.maxTurns());
 		assertEquals("app-model", _runtime.resolveModel("Other_Agent"));
 		assertEquals("The default turn limit is configured here.", 12, _runtime.getMaxTurns());
@@ -142,8 +172,7 @@ public class TestAgentRuntimeService extends TestCase {
 		assertNull(_runtime.getCapacity());
 		AgentModelAssignment assignment = _runtime.resolveModelAssignment("App_Agent");
 		assertEquals("Without a default model, a run uses the first model of the first available provider.",
-			"app-model", assignment.model());
-		assertEquals("anthropic", assignment.provider());
+			new ModelRef("anthropic", "app-model"), assignment.model());
 	}
 
 	/**
@@ -152,12 +181,10 @@ public class TestAgentRuntimeService extends TestCase {
 	 */
 	public void testAnEmptyDefaultModelIsUnset() throws Exception {
 		start(ServiceConfigFixture.file(AgentRuntimeService.class.getName(),
-			"<instance class=\"com.top_logic.ai.core.agent.AgentRuntimeService\" default-model=\"\""
-				+ " default-provider=\"\"/>"));
+			"<instance class=\"com.top_logic.ai.core.agent.AgentRuntimeService\" default-model=\"\"/>"));
 
 		assertNull(_runtime.getDefaultModel());
-		assertNull(_runtime.getDefaultProvider());
-		ModelTarget target = _runtime.defaultTarget();
+		ModelRef target = _runtime.defaultTarget();
 		assertEquals("app-model", target.model());
 		assertEquals("anthropic", target.provider());
 		assertEquals("app-model", _runtime.resolveModel("App_Agent"));
@@ -175,13 +202,11 @@ public class TestAgentRuntimeService extends TestCase {
 		System.setProperty(SECOND_KEY, "sk-second");
 		AgentModelAssignment second = _runtime.resolveModelAssignment("App_Agent");
 		assertEquals("The first provider has no key, so the second one's first model is used.",
-			"second-model", second.model());
-		assertEquals("second", second.provider());
+			new ModelRef("second", "second-model"), second.model());
 
 		System.setProperty(FIRST_KEY, "sk-first");
 		AgentModelAssignment first = _runtime.resolveModelAssignment("App_Agent");
-		assertEquals("first-model", first.model());
-		assertEquals("first", first.provider());
+		assertEquals(new ModelRef("first", "first-model"), first.model());
 	}
 
 	/** No provider has its key: the run is refused with a message naming the secrets looked for. */
@@ -211,6 +236,44 @@ public class TestAgentRuntimeService extends TestCase {
 			assertTrue(ex.getMessage(), ex.getMessage().contains("gone-model"));
 		}
 		assertFalse(AgentRuntimeService.isRunning());
+	}
+
+	/**
+	 * The default model - the value of the variable {@code tl_ai_default_model} - names the provider
+	 * of a model two providers offer, and every agent without a model of its own runs through it.
+	 */
+	public void testTheDefaultModelNamesItsProvider() throws Exception {
+		startOn(TWO_PROVIDERS, defaultModel("vertex/" + OPUS));
+
+		assertEquals(new ModelRef("vertex", OPUS), _runtime.getDefaultModel());
+		AgentModelAssignment assignment = _runtime.resolveModelAssignment("App_Agent");
+		assertEquals(new ModelRef("vertex", OPUS), assignment.model());
+		assertTrue(_providers.getProvider(assignment.model().provider()) instanceof VertexProviderConfig);
+		assertTrue(_providers.buildProvider(assignment.model()) instanceof VertexAnthropicProvider);
+		assertEquals(OPUS, _runtime.resolveModel("App_Agent"));
+	}
+
+	/**
+	 * A default model two providers offer, named without a provider, refuses the start, naming the
+	 * references that would resolve.
+	 */
+	public void testAnAmbiguousDefaultModelRefusesTheStart() throws Exception {
+		try {
+			startOn(TWO_PROVIDERS, defaultModel(OPUS));
+			fail("Expected the ambiguous default model to refuse the start.");
+		} catch (ConfigurationError ex) {
+			String message = ex.getMessage();
+			assertTrue(message, message.contains("The default model"));
+			assertTrue(message, message.contains("anthropic/" + OPUS));
+			assertTrue(message, message.contains("vertex/" + OPUS));
+		}
+		assertFalse(AgentRuntimeService.isRunning());
+	}
+
+	private static String defaultModel(String model) {
+		return ServiceConfigFixture.file(AgentRuntimeService.class.getName(),
+			"<instance class=\"com.top_logic.ai.core.agent.AgentRuntimeService\" default-model=\"" + model
+				+ "\"/>");
 	}
 
 	/** While the service is down, the accessors answer what a minimal setup always got. */

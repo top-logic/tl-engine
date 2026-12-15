@@ -9,6 +9,7 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.stream.XMLStreamWriter;
 
+import com.top_logic.basic.ConcealedValue;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.xml.XMLStreamUtil;
 import com.top_logic.basic.xml.log.XMLStreamLog;
@@ -47,9 +48,13 @@ public abstract class AbstractPrimitiveAttributeValueBinding<T> implements Attri
 	 */
 	protected abstract T parseValue(XMLStreamLog log, XMLStreamReader in, TLStructuredTypePart attribute, String rawValue);
 
+	/**
+	 * Writes the given value, unless it is <code>null</code> or a {@link ConcealedValue}, whose
+	 * serialized form would be what it conceals.
+	 */
 	@Override
 	public void storeValue(Log log, XMLStreamWriter out, TLStructuredTypePart attribute, T value) throws XMLStreamException {
-		if (value != null) {
+		if (value != null && !(value instanceof ConcealedValue)) {
 			out.writeAttribute(VALUE_ATTR, serializeValue(attribute, value));
 		}
 	}

@@ -575,6 +575,9 @@ public interface DataListState extends com.top_logic.layout.react.state.ControlS
 	@Override
 	com.top_logic.layout.react.state.DataListState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.DataListState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.DataListState readDataListState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.DataListState_Impl result = new com.top_logic.layout.react.state.impl.DataListState_Impl();

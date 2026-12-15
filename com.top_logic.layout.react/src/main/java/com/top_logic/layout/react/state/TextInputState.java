@@ -283,6 +283,9 @@ public interface TextInputState extends com.top_logic.layout.react.state.Clearab
 	@Override
 	com.top_logic.layout.react.state.TextInputState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.TextInputState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.TextInputState readTextInputState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.TextInputState_Impl result = new com.top_logic.layout.react.state.impl.TextInputState_Impl();

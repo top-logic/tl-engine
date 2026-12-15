@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
@@ -18,12 +20,12 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.Flavor;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.table.ReactResourceCellControl;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputsOf;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.table.AbstractColumnDeclaration;
@@ -31,10 +33,8 @@ import com.top_logic.layout.view.table.ValueAsConfig;
 import com.top_logic.model.annotate.ui.AnnotationValueColorProvider;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.annotate.ui.ValueColorProvider;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -123,8 +123,7 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 		@Name(LABEL)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
 		@InputsOf(Config.class)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getLabel();
+		PolymorphicConfiguration<? extends ItemFunction> getLabel();
 
 		/**
 		 * The icon of the displayed object: an expression computing the icon shown before the
@@ -143,8 +142,7 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 		@Name(ICON)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
 		@InputsOf(Config.class)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getIcon();
+		PolymorphicConfiguration<? extends ItemFunction> getIcon();
 
 		/**
 		 * The color role of the display: an expression computing the role the object is drawn in,
@@ -166,12 +164,17 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 		 * The {@link #getCssClass() CSS class} next to it is the hook for the application's own
 		 * stylesheet.
 		 * </p>
+		 *
+		 * <p>
+		 * The script is evaluated with the rights of the user, like the value it styles: a role computed
+		 * from data the user may not read would reveal that data. Where the script reads such a value,
+		 * the display is drawn as if the script yielded nothing.
+		 * </p>
 		 */
 		@Name(ROLE)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
 		@InputsOf(Config.class)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getRole();
+		PolymorphicConfiguration<? extends ItemFunction> getRole();
 
 		/**
 		 * The CSS class of the display: an expression computing the class put on the display of the
@@ -184,12 +187,17 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 		 * text. Unset, the display carries the class the type of the object gives it. The display
 		 * is colored by its {@link #getRole() role}.
 		 * </p>
+		 *
+		 * <p>
+		 * The script is evaluated with the rights of the user, like the value it styles: a class computed
+		 * from data the user may not read would reveal that data. Where the script reads such a value,
+		 * the display gets no class.
+		 * </p>
 		 */
 		@Name(CSS_CLASS)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
 		@InputsOf(Config.class)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getCssClass();
+		PolymorphicConfiguration<? extends ItemFunction> getCssClass();
 
 		/**
 		 * The tooltip of the display: an expression computing what the user reads when pointing at
@@ -204,8 +212,7 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 		@Name(TOOLTIP)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
 		@InputsOf(Config.class)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTooltip();
+		PolymorphicConfiguration<? extends ItemFunction> getTooltip();
 
 		/**
 		 * Whether the icon of the displayed object is shown before its label.
@@ -229,15 +236,15 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 
 	}
 
-	private final QueryExecutor _label;
+	private final ItemFunction _label;
 
-	private final QueryExecutor _icon;
+	private final ItemFunction _icon;
 
-	private final QueryExecutor _role;
+	private final ItemFunction _role;
 
-	private final QueryExecutor _cssClass;
+	private final ItemFunction _cssClass;
 
-	private final QueryExecutor _tooltip;
+	private final ItemFunction _tooltip;
 
 	private final boolean _useImage;
 
@@ -253,11 +260,11 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 	 */
 	@CalledByReflection
 	public ResourceDisplayByExpression(InstantiationContext context, Config config) {
-		_label = InputScript.compile(config, Config.LABEL);
-		_icon = InputScript.compile(config, Config.ICON);
-		_role = InputScript.compile(config, Config.ROLE);
-		_cssClass = InputScript.compile(config, Config.CSS_CLASS);
-		_tooltip = InputScript.compile(config, Config.TOOLTIP);
+		_label = context.getInstance(config.getLabel());
+		_icon = context.getInstance(config.getIcon());
+		_role = context.getInstance(config.getRole());
+		_cssClass = context.getInstance(config.getCssClass());
+		_tooltip = context.getInstance(config.getTooltip());
 		_useImage = config.getImage();
 		_useLink = config.getLink();
 	}
@@ -272,13 +279,15 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 	 *
 	 * <p>
 	 * The label the {@link Config#getLabel() label expression} computes, the object's own where it
-	 * computes nothing.
+	 * computes nothing, the {@link MaskedValues#placeholder()} where it reads a value the user must
+	 * not read ({@link ReadDenied}).
 	 * </p>
 	 */
 	@Override
 	public String getLabel(Object object) {
 		if (_label != null && object != null) {
-			Object result = _label.execute(object);
+			Object result = ReadDenied.orElseGet(() -> _label.apply(InputValues.NONE, object),
+				MaskedValues::placeholder);
 			if (result != null) {
 				return result instanceof ResKey key ? Resources.getInstance().getString(key)
 					: SearchExpression.asString(result);
@@ -292,13 +301,14 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 	 *
 	 * <p>
 	 * The icon the {@link Config#getIcon() icon expression} computes, the object's own where it
-	 * computes none.
+	 * computes none or reads a value the user must not read ({@link ReadDenied}).
 	 * </p>
 	 */
 	@Override
 	public ThemeImage getImage(Object object, Flavor flavor) {
 		if (_icon != null && object != null) {
-			ThemeImage icon = ThemeImage.fromValue(_icon.execute(object));
+			Object result = ReadDenied.orElse(() -> _icon.apply(InputValues.NONE, object), null);
+			ThemeImage icon = ThemeImage.fromValue(result);
 			if (icon != null) {
 				return icon;
 			}
@@ -311,7 +321,7 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 	 *
 	 * <p>
 	 * The class the {@link Config#getCssClass() CSS class expression} computes, {@code null} where
-	 * it computes none.
+	 * it computes none or reads a value the user must not read ({@link ReadDenied}).
 	 * </p>
 	 */
 	@Override
@@ -319,7 +329,8 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 		if (_cssClass == null) {
 			return MetaResourceProvider.INSTANCE.getCssClass(object);
 		}
-		return AbstractColumnDeclaration.cssClass(_cssClass.execute(object));
+		return ReadDenied.orElse(
+			() -> AbstractColumnDeclaration.cssClass(_cssClass.apply(InputValues.NONE, object)), null);
 	}
 
 	/**
@@ -327,7 +338,9 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 	 *
 	 * <p>
 	 * The text the {@link Config#getTooltip() tooltip expression} computes, written as HTML with a
-	 * line break for each line break of the text, {@code null} where it computes nothing.
+	 * line break for each line break of the text, {@code null} where it computes nothing, the
+	 * {@link MaskedValues#placeholder()} where it reads a value the user must not read
+	 * ({@link ReadDenied}).
 	 * </p>
 	 */
 	@Override
@@ -335,7 +348,8 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 		if (_tooltip == null) {
 			return MetaResourceProvider.INSTANCE.getTooltip(object);
 		}
-		return AbstractColumnDeclaration.tooltipHtml(_tooltip.execute(object));
+		Object result = ReadDenied.orElseGet(() -> _tooltip.apply(InputValues.NONE, object), MaskedValues::placeholder);
+		return AbstractColumnDeclaration.tooltipHtml(result);
 	}
 
 	/**
@@ -343,13 +357,15 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 	 *
 	 * <p>
 	 * The role the {@link Config#getRole() role expression} computes, the color the model gives
-	 * the object where it computes none.
+	 * the object where it computes none or reads a value the user must not read
+	 * ({@link ReadDenied}).
 	 * </p>
 	 */
 	@Override
 	public ValueColor colorOf(Object value) {
 		if (_role != null && value != null) {
-			ValueColor color = AbstractColumnDeclaration.valueColor(_role.execute(value));
+			Object result = ReadDenied.orElse(() -> _role.apply(InputValues.NONE, value), null);
+			ValueColor color = AbstractColumnDeclaration.valueColor(result);
 			if (color != null) {
 				return color;
 			}

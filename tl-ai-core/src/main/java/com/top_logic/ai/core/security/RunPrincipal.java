@@ -29,7 +29,8 @@ import com.top_logic.model.TLObject;
  *        How the run was started. Never <code>null</code>.
  * @param background
  *        Whether nobody approves a tool call of the run. Such a run is additionally bounded by the
- *        tool access policy's {@code <background-allowlist>}. It says nothing about questions:
+ *        tool access policy's {@code <background-allowlist>}, or by its {@code credential} where it
+ *        has one. It says nothing about questions:
  *        whether somebody answers them is {@link com.top_logic.ai.core.agent.ToolContext#attended()}.
  *        An A2A run is both: the calling agent answers its questions but approves no tool call.
  * @param conversationId
@@ -41,14 +42,45 @@ import com.top_logic.model.TLObject;
  *        factory is asked with the stated subject. The context that
  *        {@link RunSecurity#contextFor(RunPrincipal)} hands out names it only if the run may read it,
  *        because the model reads it in the environment block of the run.
+ * @param credential
+ *        The scope of the credential of the external client that started the run at the MCP or A2A
+ *        endpoint, or <code>null</code> for a run the application started itself. For a background
+ *        run it is the upper limit in place of the {@code <background-allowlist>}, see
+ *        {@link ToolAuthorization}.
  * @see SecurityContextFactory
  */
 public record RunPrincipal(Person account, RunEntryPoint entryPoint, boolean background,
-		String conversationId, TLObject subject) {
+		String conversationId, TLObject subject, CredentialScope credential) {
 
 	/** */
 	public RunPrincipal {
 		Objects.requireNonNull(entryPoint, "The entry point of a run must be stated.");
+	}
+
+	/**
+	 * A run the application started itself, without the credential of an external client.
+	 *
+	 * @param account
+	 *        The account the run acts as.
+	 * @param entryPoint
+	 *        How the run was started.
+	 * @param background
+	 *        Whether nobody approves a tool call of the run.
+	 * @param conversationId
+	 *        The chat session the run belongs to, or <code>null</code>.
+	 * @param subject
+	 *        The object the run is about, or <code>null</code>.
+	 */
+	public RunPrincipal(Person account, RunEntryPoint entryPoint, boolean background, String conversationId,
+			TLObject subject) {
+		this(account, entryPoint, background, conversationId, subject, null);
+	}
+
+	/**
+	 * The same run, without its subject.
+	 */
+	public RunPrincipal withoutSubject() {
+		return new RunPrincipal(account, entryPoint, background, conversationId, null, credential);
 	}
 
 	/**

@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputValues;
 import java.util.Collections;
 import java.util.List;
 
@@ -21,13 +22,13 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.layout.form.values.edit.DefaultValueModel;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.element.AbstractTableElement.CriterionConfig;
 import com.top_logic.layout.view.element.AbstractTableElement.PresetConfig;
 import com.top_logic.layout.view.element.AlertElement;
@@ -41,6 +42,8 @@ import com.top_logic.layout.view.list.ObjectListElement;
 import com.top_logic.layout.view.table.FilterStateConfig;
 import com.top_logic.layout.view.table.TableExportCommand;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.search.script.ScriptImplementationType;
+import com.top_logic.model.search.script.TLScriptImplementationProvider;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
 import com.top_logic.util.model.ModelService;
 
@@ -180,15 +183,40 @@ public class TestElementInputScripts extends BasicTestCase {
 		instantiation.getInstance(switchConfig);
 		instantiation.checkErrors();
 
-		assertEquals(Boolean.TRUE, InputScript.compile(switchConfig.getCases().get(0), SwitchElement.CaseConfig.TEST)
-			.execute("on"));
+		assertEquals(Boolean.TRUE, instantiation.getInstance(switchConfig.getCases().get(0).getTest())
+			.compute(InputValues.of(List.of("s"), "on")));
+	}
+
+	private static List<String> editorVariables(ConfigurationItem config, String property) {
+		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
+		Object value = config.value(descriptor);
+		boolean unset = value == null && PolymorphicConfiguration.class.isAssignableFrom(descriptor.getType());
+		if (unset) {
+			// The editor creates the script implementation, before it edits its script.
+			try {
+				value = TLScriptImplementationProvider.newScriptConfig(descriptor);
+			} catch (ConfigurationException ex) {
+				throw new AssertionError(ex);
+			}
+			config.update(descriptor, value);
+		}
+		try {
+			if (value instanceof PolymorphicConfiguration<?> function) {
+				// A function implemented by a script: the editor edits the script of the implementation.
+				ScriptImplementationType type = ScriptImplementationType.forDescriptor(function.descriptor());
+				return ScriptContextVariablesResolver
+					.resolve(new DefaultValueModel(function, type.getProperty(type.getFunctionalMethod())));
+			}
+			return ScriptContextVariablesResolver.resolve(new DefaultValueModel(config, descriptor));
+		} finally {
+			if (unset) {
+				config.update(descriptor, null);
+			}
+		}
 	}
 
 	private static void assertScope(List<String> expected, ConfigurationItem config, String property) {
-		assertEquals("Editor scope of '" + property + "'.", expected, ScriptContextVariablesResolver
-			.resolve(new DefaultValueModel(config, config.descriptor().getProperty(property))));
-		assertEquals("Runtime scope of '" + property + "'.", expected,
-			InputScript.variables(config, config.descriptor().getProperty(property)));
+		assertEquals("Scope of '" + property + "'.", expected, editorVariables(config, property));
 	}
 
 	/**

@@ -6,17 +6,15 @@
 package com.top_logic.layout.react.control.form;
 
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
-import com.top_logic.basic.exception.I18NException;
-import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.html.ReactHtmlControl;
 import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
-import com.top_logic.util.Resources;
 
 /**
  * A text field that is edited as its source text and displayed as the HTML the server renders from
@@ -32,13 +30,16 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * The text is the value itself for a text field. A field whose value is not a plain text - an
- * internationalized text, for instance - names the text to display for its value.
+ * internationalized text, for instance - names the text to display for its value. A value that
+ * computes its HTML itself - a template - is displayed by the HTML it computes, see
+ * {@link #displayingHtmlOf(ReactContext, FieldModel, ChildFactory, Object, BiFunction)}, and
+ * follows the object it is computed for, see {@link OwnerDependentDisplay}.
  * </p>
  *
  * <p>
  * The rendered HTML is inserted into the page, so it passes the application's HTML safety check
- * ({@link SafeHTML}) first. HTML the check rejects - a script, an attribute that carries one - is
- * not displayed; its place is taken by the message the check reports.
+ * first, see {@link ReactRenderedHtmlControl}. HTML the check rejects - a script, an attribute
+ * that carries one - is not displayed; its place is taken by the message the check reports.
  * </p>
  *
  * <p>
@@ -48,7 +49,7 @@ import com.top_logic.util.Resources;
  * field's label as if it stood in the field itself.
  * </p>
  */
-public class ReactRenderedTextControl extends ReactDeckPaneControl {
+public class ReactRenderedTextControl extends ReactDeckPaneControl implements OwnerDependentDisplay {
 
 	/** Index of the pane holding the input. */
 	private static final int INPUT_PANE = 0;
@@ -63,7 +64,7 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 	private final FieldModelListener _listener = new FieldModelListener() {
 		@Override
 		public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-			_panes.render(newValue);
+			// The display follows the value itself.
 		}
 
 		@Override
@@ -112,7 +113,30 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 	 */
 	public ReactRenderedTextControl(ReactContext context, FieldModel model, ChildFactory input,
 			Function<Object, String> text, Function<String, String> renderer) {
-		this(context, model, new Panes(context, model, input, text, renderer));
+		this(context, model, new Panes(context, model, input, null, (owner, value) -> render(text, renderer, value)));
+	}
+
+	/**
+	 * Creates a {@link ReactRenderedTextControl} for a field whose value computes the HTML it
+	 * displays itself - a template evaluated for an object, for instance.
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param model
+	 *        The field model.
+	 * @param input
+	 *        Creates the control that edits the value of the given model, shown while the model is
+	 *        editable.
+	 * @param owner
+	 *        The object the value belongs to when the control is created, {@code null} for none.
+	 *        Later objects are given by {@link #ownerChanged(Object)}.
+	 * @param html
+	 *        The HTML fragment to display for an object (first argument) and a value of the model
+	 *        (second argument), <code>null</code> or empty for none.
+	 */
+	public static ReactRenderedTextControl displayingHtmlOf(ReactContext context, FieldModel model,
+			ChildFactory input, Object owner, BiFunction<Object, Object, String> html) {
+		return new ReactRenderedTextControl(context, model, new Panes(context, model, input, owner, html));
 	}
 
 	private ReactRenderedTextControl(ReactContext context, FieldModel model, Panes panes) {
@@ -142,8 +166,28 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 		return _panes.display();
 	}
 
+	/**
+	 * Hands the object on to the display of the rendered HTML and to the input, which display the
+	 * value for it.
+	 */
+	@Override
+	public void ownerChanged(Object owner) {
+		_panes.ownerChanged(owner);
+	}
+
 	private static int paneFor(boolean editable) {
 		return editable ? INPUT_PANE : DISPLAY_PANE;
+	}
+
+	/**
+	 * The HTML fragment for the given value, {@code null} for a value without text.
+	 */
+	private static String render(Function<Object, String> text, Function<String, String> renderer, Object value) {
+		String source = text.apply(value);
+		if (source == null || source.isEmpty()) {
+			return null;
+		}
+		return renderer.apply(source);
 	}
 
 	/**
@@ -157,21 +201,21 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 
 		private final ChildFactory _inputFactory;
 
-		private final Function<Object, String> _text;
+		private final BiFunction<Object, Object, String> _html;
 
-		private final Function<String, String> _renderer;
+		private Object _owner;
 
 		private ReactControl _input;
 
-		private ReactHtmlControl _display;
+		private ReactRenderedHtmlControl _display;
 
-		Panes(ReactContext context, FieldModel model, ChildFactory inputFactory, Function<Object, String> text,
-				Function<String, String> renderer) {
+		Panes(ReactContext context, FieldModel model, ChildFactory inputFactory, Object owner,
+				BiFunction<Object, Object, String> html) {
 			_context = context;
 			_model = model;
 			_inputFactory = inputFactory;
-			_text = text;
-			_renderer = renderer;
+			_owner = owner;
+			_html = html;
 		}
 
 		ReactControl input() {
@@ -183,33 +227,18 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 
 		ReactHtmlControl display() {
 			if (_display == null) {
-				_display = new ReactHtmlControl(_context, ReactHtmlControl.DISPLAY_INLINE, false, null, 0, 0);
-				render(_model.getValue());
+				_display = new ReactRenderedHtmlControl(_context, _model, _owner, _html);
 			}
 			return _display;
 		}
 
 		/**
-		 * Shows the given value in the display, if it has been built.
+		 * Remembers the object for a pane built later and tells the panes already built.
 		 */
-		void render(Object value) {
-			if (_display == null) {
-				return;
-			}
-			String text = _text.apply(value);
-			if (text == null || text.isEmpty()) {
-				_display.setHtml(null);
-				return;
-			}
-
-			String html = _renderer.apply(text);
-			try {
-				SafeHTML.getInstance().check(html);
-			} catch (I18NException ex) {
-				_display.setError(Resources.getInstance().getString(ex.getErrorKey()));
-				return;
-			}
-			_display.setHtml(html);
+		void ownerChanged(Object owner) {
+			_owner = owner;
+			OwnerDependentDisplay.notifyOwner(_display, owner);
+			OwnerDependentDisplay.notifyOwner(_input, owner);
 		}
 	}
 

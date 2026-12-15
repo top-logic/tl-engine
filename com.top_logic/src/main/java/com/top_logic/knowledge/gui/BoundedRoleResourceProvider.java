@@ -47,13 +47,26 @@ public class BoundedRoleResourceProvider extends WrapperResourceProvider {
         return super.getLabel(anObject);
     }
 
+	/**
+	 * The tooltip of a role starts with its {@link BoundedRole#getDescription() description},
+	 * followed by its type and its technical name.
+	 */
 	@Override
 	protected ResKey getTooltipNonNull(Object object) {
 		String techName = object instanceof BoundRole ? ((BoundRole) object).getName() : StringServices.EMPTY_STRING;
-		return I18NConstants.BOUNDED_ROLE_TOOLTIP.fill(
+		String description =
+			object instanceof BoundedRole ? ((BoundedRole) object).getDescription() : StringServices.EMPTY_STRING;
+		if (description.isEmpty()) {
+			return I18NConstants.BOUNDED_ROLE_TOOLTIP.fill(
+				quote(object),
+				quote(TLModelUtil.type(object)),
+				quote(techName));
+		}
+		return I18NConstants.BOUNDED_ROLE_TOOLTIP_WITH_DESCRIPTION.fill(
 			quote(object),
 			quote(TLModelUtil.type(object)),
-			quote(techName));
-    }
+			quote(techName),
+			quote(description));
+	}
 
 }

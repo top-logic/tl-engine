@@ -19,6 +19,9 @@ import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.model.TLObject;
+import com.top_logic.ai.core.representation.AgentRepresentation;
+import com.top_logic.ai.core.representation.AgentRepresentations;
+import com.top_logic.ai.core.representation.AgentRepresentations.Level;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.model.TidResolver;
@@ -37,6 +40,11 @@ import com.top_logic.ai.index.query.SearchRequest;
  * Both read under the run's rights - the same {@link ModelSecurity} every other read tool uses - and
  * put every hit on the run's reading list, so the answer may cite it. Their answers are business
  * data and are marked as such.
+ * </p>
+ *
+ * <p>
+ * A hit whose type has an {@link AgentRepresentation} with a brief description carries this
+ * description next to its identity.
  * </p>
  */
 public class IndexTools {
@@ -67,7 +75,7 @@ public class IndexTools {
 	@ToolMethod(description = "Search the application's objects by words and by meaning in one query. It finds an"
 		+ " object by what its text is about, also when the text uses other words or another language: a German"
 		+ " question finds an English text. Answers the best objects you may read, best first, each with its"
-		+ " identity (pass its " + ReadFilter.TID + " to other tools), the passage that matched and where that passage is (the page of a document). Use it to find objects by"
+		+ " identity (pass its " + ReadFilter.TID + " to other tools), a brief description where its type has one, the passage that matched and where that passage is (the page of a document). Use it to find objects by"
 		+ " their content; use a query on attributes for exact conditions.",
 		mode = ToolMode.READ, group = ToolGroups.DATA_READ, unavailable = "unavailable")
 	public String search(
@@ -94,8 +102,9 @@ public class IndexTools {
 			return "error: A filter must be written as name=value, e.g. kind=RISK.";
 		}
 		try {
-			Hits hits = _index.get().search(request, ReadFilter.of(context).security());
-			return render("Search for '" + query.strip() + "'", hits);
+			ReadFilter reader = ReadFilter.of(context);
+			Hits hits = _index.get().search(request, reader.security());
+			return render("Search for '" + query.strip() + "'", hits, reader);
 		} catch (SearchRefusedException ex) {
 			return "error: " + ex.getMessage();
 		}
@@ -118,7 +127,8 @@ public class IndexTools {
 			@P(value = "Keyword filters as \"name=value\"", required = false) List<String> filters,
 			@P(value = "How many objects to answer, default 10, at most 50", required = false) Integer limit,
 			ToolExecutionContext context) {
-		ModelSecurity security = ReadFilter.of(context).security();
+		ReadFilter reader = ReadFilter.of(context);
+		ModelSecurity security = reader.security();
 		TLObject object;
 		try {
 			object = TidResolver.resolve(id, security);
@@ -131,7 +141,7 @@ public class IndexTools {
 		}
 		try {
 			Hits hits = _index.get().similar(object, request, security);
-			return render("Objects similar to " + ReadFilter.identityJson(object), hits);
+			return render("Objects similar to " + ReadFilter.identityJson(object), hits, reader);
 		} catch (SearchRefusedException ex) {
 			return "error: " + ex.getMessage();
 		}
@@ -183,9 +193,10 @@ public class IndexTools {
 
 	/**
 	 * The answer: one entry per hit with its identity ({@link ReadFilter#identityJson(TLObject)}), where
-	 * the passage is and the passage itself, then what the search could not see.
+	 * the passage is, its brief {@link AgentRepresentation} if it has one, and the passage itself, then
+	 * what the search could not see.
 	 */
-	static String render(String title, Hits hits) {
+	static String render(String title, Hits hits, ReadFilter reader) {
 		StringBuilder out = new StringBuilder();
 		out.append(title).append(": ");
 		if (hits.hits().isEmpty()) {
@@ -204,6 +215,10 @@ public class IndexTools {
 			out.append(", characters ").append(hit.locator().start()).append('-').append(hit.locator().end());
 			if (hit.stale()) {
 				out.append(" (changed since it was indexed; the new state is on its way)");
+			}
+			String brief = AgentRepresentations.represent(reader, hit.object(), Level.BRIEF);
+			if (brief != null) {
+				out.append("\nBrief: ").append(brief);
 			}
 			out.append('\n').append(hit.text().strip());
 		}

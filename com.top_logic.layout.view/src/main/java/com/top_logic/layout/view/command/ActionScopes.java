@@ -5,9 +5,12 @@
  */
 package com.top_logic.layout.view.command;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.container.ConfigPart;
 
 /**
@@ -45,6 +48,41 @@ public class ActionScopes {
 		ActionScope outer = scopeAt(container);
 		if (container instanceof ActionScopeDefinition definition) {
 			return definition.actionScope(item, outer);
+		}
+		return outer;
+	}
+
+	/**
+	 * The scope the value of the given property of the given configuration is instantiated in.
+	 *
+	 * <p>
+	 * A configuration that is an {@link ActionScopeDefinition} defines the scope of its own parts,
+	 * e.g. a command the scope of the functions computing its label: they see the arguments of the
+	 * command.
+	 * </p>
+	 *
+	 * @param holder
+	 *        A configuration within a configuration tree.
+	 * @param property
+	 *        A property of the given configuration holding a configuration, or a list of them.
+	 * @return The scope the given configuration {@link ActionScopeDefinition#actionScope(ConfigurationItem,
+	 *         ActionScope) defines} for the value of the property, the {@link #scopeAt(ConfigurationItem)
+	 *         scope of the configuration} itself for a configuration defining none and for a
+	 *         property without value.
+	 */
+	public static ActionScope scopeOf(ConfigurationItem holder, PropertyDescriptor property) {
+		ActionScope outer = scopeAt(holder);
+		if (holder instanceof ActionScopeDefinition definition) {
+			Object value = holder.value(property);
+			if (value instanceof Map<?, ?> entries) {
+				value = entries.values();
+			}
+			if (value instanceof Collection<?> entries && !entries.isEmpty()) {
+				value = entries.iterator().next();
+			}
+			if (value instanceof ConfigurationItem part) {
+				return definition.actionScope(part, outer);
+			}
 		}
 		return outer;
 	}

@@ -94,10 +94,7 @@ public class ComponentCommand extends AbstractDynamicCommand implements CheckSco
 	 */
 	@Override
 	public HandlerResult executeCommand(DisplayContext context) {
-		/* Does not use the arguments stored in this ButtonModel since some CommandHandler change
-		 * the arguments (original example has been deleted). */
-		HashMap<String, Object> theArguments = new HashMap<>(arguments);
-		theArguments.put(COMMAND_MODEL_KEY, _model);
+		Map<String, Object> theArguments = createExecutionArguments();
 
 		HandlerResult result = CommandDispatcher.getInstance().dispatchCommand(command, context, component, theArguments);
 
@@ -111,6 +108,19 @@ public class ComponentCommand extends AbstractDynamicCommand implements CheckSco
 			result.initContinuation(command, component, theArguments);
 		}
 
+		return result;
+	}
+
+	/**
+	 * Creates the arguments passed to the {@link #getCommand()} when executing.
+	 * 
+	 * @return A modifiable copy of the {@link #getArguments()} with additional technical arguments.
+	 */
+	public final Map<String, Object> createExecutionArguments() {
+		/* Does not use the arguments stored in this ButtonModel since some CommandHandler change
+		 * the arguments (original example has been deleted). */
+		Map<String, Object> result = new HashMap<>(arguments);
+		result.put(COMMAND_MODEL_KEY, _model);
 		return result;
 	}
 

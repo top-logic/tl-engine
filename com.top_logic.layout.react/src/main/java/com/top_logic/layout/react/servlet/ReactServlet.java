@@ -9,10 +9,12 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import jakarta.servlet.MultipartConfigElement;
 import jakarta.servlet.ServletException;
@@ -36,6 +38,7 @@ import com.top_logic.base.services.simpleajax.PropertyUpdate;
 import com.top_logic.base.services.simpleajax.RangeReplacement;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.DirectDownload;
 import com.top_logic.basic.io.binary.scan.UploadGuardRequest;
 import com.top_logic.basic.io.binary.scan.UploadRejectedException;
 import com.top_logic.basic.json.JSON;
@@ -53,7 +56,6 @@ import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.internal.SubsessionHandler;
 import com.top_logic.layout.react.DataProvider;
 import com.top_logic.layout.react.I18NConstants;
-import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.TooltipProvider;
 import com.top_logic.layout.react.UploadHandler;
@@ -62,8 +64,6 @@ import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandAnswer;
 import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.overlay.DialogManager;
-import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.protocol.RouteRefusal;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue.PendingDownload;
@@ -76,6 +76,7 @@ import com.top_logic.layout.react.protocol.JSSnipplet;
 import com.top_logic.layout.react.protocol.Property;
 import com.top_logic.layout.react.protocol.RouteResumeEvent;
 import com.top_logic.layout.react.protocol.SSEEvent;
+import com.top_logic.layout.react.routing.RefusedNavigation;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.window.ElementPicker;
 import com.top_logic.layout.react.window.Interaction;
@@ -182,6 +183,22 @@ public class ReactServlet extends TopLogicServlet {
 	 */
 	public static final String MISSING_WINDOW_NAME_MESSAGE = "Missing windowName parameter.";
 
+	/**
+	 * The Content-Security-Policy of a document the data endpoint serves, see
+	 * {@link #contentSecurityPolicy(String)}.
+	 *
+	 * <p>
+	 * The document may load images, styles, fonts and media of the application and from
+	 * {@code data:} URLs, and inline styles; nothing from another origin, no script, no frame, no
+	 * connection, no form submission. A document a frame shows is content the application does not
+	 * vouch for - a mail, a page an agent wrote - and an image or font URL to another host would
+	 * hand that host whatever the content put into the URL.
+	 * </p>
+	 */
+	public static final String DOCUMENT_POLICY = "default-src 'none'; img-src 'self' data:; "
+		+ "style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' data:; "
+		+ "base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+
 	/** Name of the global command the client sends when the browser navigated in its history. */
 	private static final String CMD_NAVIGATE_TO_ROUTE = "navigateToRoute";
 
@@ -216,6 +233,15 @@ public class ReactServlet extends TopLogicServlet {
 
 	/** Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the size of the refused file. */
 	private static final String ARG_SIZE = "size";
+
+	/** Name of the HTTP header controlling the caching of a response. */
+	private static final String HEADER_CACHE_CONTROL = "Cache-Control";
+
+	/**
+	 * Value of the {@link #HEADER_CACHE_CONTROL} header of a redirect to a direct download, whose
+	 * target URL is valid for a short time only.
+	 */
+	private static final String CACHE_CONTROL_NO_STORE = "private, no-store";
 
 	/**
 	 * Request attribute through which Jetty takes the {@link MultipartConfigElement} to apply to
@@ -285,8 +311,8 @@ public class ReactServlet extends TopLogicServlet {
 
 	private void handleDataDownload(HttpServletRequest request, HttpServletResponse response, HttpSession session)
 			throws IOException {
-		String controlId = request.getParameter("controlId");
-		String windowName = request.getParameter("windowName");
+		String controlId = request.getParameter(DataProvider.CONTROL_ID_PARAM);
+		String windowName = request.getParameter(DataProvider.WINDOW_NAME_PARAM);
 		if (controlId == null) {
 			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing controlId parameter.");
 			return;
@@ -304,10 +330,19 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 
-		String key = request.getParameter("key");
+		String key = request.getParameter(DataProvider.KEY_PARAM);
 		BinaryData data = ((DataProvider) control).getDownloadData(key);
 		if (data == null) {
 			response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+			return;
+		}
+
+		URI directDownloadUrl = DirectDownload.getDirectDownloadUrl(data, false);
+		if (directDownloadUrl != null) {
+			// The browser fetches the content from the storage. The target URL expires soon, so the
+			// redirect must not be cached.
+			response.setHeader(HEADER_CACHE_CONTROL, CACHE_CONTROL_NO_STORE);
+			response.sendRedirect(directDownloadUrl.toASCIIString());
 			return;
 		}
 
@@ -317,15 +352,49 @@ public class ReactServlet extends TopLogicServlet {
 	/**
 	 * Sends the content of the given file as the response, with its content type and - where it is
 	 * known - its size.
+	 *
+	 * <p>
+	 * The browser takes the declared content type as it is ({@code nosniff}), so a file of the user
+	 * cannot become a script or a page by its content. The response is not stored in any cache: its
+	 * URL names a window and a control, not a content, and the same URL serves another content once
+	 * the control shows another file; the content may also be confidential to the user.
+	 * </p>
 	 */
-	private static void sendData(HttpServletResponse response, BinaryData data) throws IOException {
+	static void sendData(HttpServletResponse response, BinaryData data) throws IOException {
 		response.setContentType(data.getContentType());
+		response.setHeader("X-Content-Type-Options", "nosniff");
+		response.setHeader("Cache-Control", "no-store");
+		String policy = contentSecurityPolicy(data.getContentType());
+		if (policy != null) {
+			response.setHeader("Content-Security-Policy", policy);
+		}
 		long size = data.getSize();
 		if (size >= 0) {
 			response.setContentLengthLong(size);
 		}
 		try (OutputStream out = response.getOutputStream()) {
 			data.deliverTo(out);
+		}
+	}
+
+	/**
+	 * The Content-Security-Policy a response of the data endpoint with the given content type is
+	 * sent with: {@link #DOCUMENT_POLICY} for a type the browser displays as a document that loads
+	 * further resources (HTML, and every XML type: an XML document may hold XHTML script, an SVG
+	 * image is XML too), none for any other type.
+	 */
+	public static String contentSecurityPolicy(String contentType) {
+		if (contentType == null) {
+			return null;
+		}
+		String mimeType = contentType.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+		switch (mimeType) {
+			case "text/html":
+			case "text/xml":
+			case "application/xml":
+				return DOCUMENT_POLICY;
+			default:
+				return mimeType.endsWith("+xml") ? DOCUMENT_POLICY : null;
 		}
 	}
 
@@ -353,8 +422,14 @@ public class ReactServlet extends TopLogicServlet {
 		}
 		try {
 			BinaryData data = download.data();
+			response.setHeader(HEADER_CACHE_CONTROL, CACHE_CONTROL_NO_STORE);
+			URI directDownloadUrl = DirectDownload.getDirectDownloadUrl(data, true);
+			if (directDownloadUrl != null) {
+				// The browser fetches the file from the storage, which announces it as attachment.
+				response.sendRedirect(directDownloadUrl.toASCIIString());
+				return;
+			}
 			ContentDisposition.setAttachment(response, data.getName());
-			response.setHeader("Cache-Control", "no-store");
 			sendData(response, data);
 		} finally {
 			download.discard();
@@ -839,6 +914,12 @@ public class ReactServlet extends TopLogicServlet {
 	 * </p>
 	 *
 	 * <p>
+	 * A move that {@link RefusedNavigation#leavesPage(RouteManager, String) leaves the page} leaves
+	 * the dialogs opened on it as well: unsaved input in one of them refuses the move like a form of
+	 * the page, and once the move is taken up, the dialogs are closed.
+	 * </p>
+	 *
+	 * <p>
 	 * The resumed move arrives here as an ordinary command again, so a form deeper in the display
 	 * refusing it in turn is asked about exactly like the first one.
 	 * </p>
@@ -889,11 +970,19 @@ public class ReactServlet extends TopLogicServlet {
 			boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
 			try {
 				try {
+					boolean leavesPage = RefusedNavigation.leavesPage(routeManager, url);
+					if (leavesPage) {
+						RefusedNavigation.refuseForDialogs(queue);
+					}
+
 					routeManager.navigateToRoute(url);
 
 					// The display has taken the URL as far as it can: a segment it cannot reproduce is
 					// dropped, and what the display adds from here on is a navigation again.
 					routeManager.finishAdoption();
+					if (leavesPage) {
+						RefusedNavigation.closeDialogs(queue);
+					}
 					sendSuccess(response);
 				} catch (ChannelVetoException veto) {
 					Logger.info("Route navigation refused by unsaved changes for url '" + url + "'.",
@@ -901,14 +990,14 @@ public class ReactServlet extends TopLogicServlet {
 
 					// The refusal is complete before the question is put: display and address bar agree
 					// on the page that is kept, so the user stays on it whatever they answer.
-					sendRefused(response, restoreUrl(routeManager));
+					sendRefused(response, RefusedNavigation.restoreUrl(routeManager));
 
-					askAndResume(queue, url, veto);
+					RefusedNavigation.askAndResume(queue, veto, RouteResumeEvent.create().setUrl(url));
 				} catch (Exception ex) {
-					Logger.info("Route navigation failed for url '" + url + "': " + ex.getMessage(),
+					Logger.info("Route navigation failed for url '" + url + "': " + CommandErrors.logText(ex),
 						ReactServlet.class);
 
-					sendRefused(response, restoreUrl(routeManager));
+					sendRefused(response, RefusedNavigation.restoreUrl(routeManager));
 				}
 			} finally {
 				if (rootHandler != null) {
@@ -916,55 +1005,6 @@ public class ReactServlet extends TopLogicServlet {
 				}
 			}
 		}
-	}
-
-	/**
-	 * Ends the adoption of a URL the display does not take up, and answers with the URL of the page
-	 * the display is left on.
-	 *
-	 * <p>
-	 * The client shows the URL that was not reached - the browser moved there by itself - so it is
-	 * told the address of the page it is left on instead. That address is what the
-	 * {@link RouteManager} records as shown from now on, without which the user's next navigation
-	 * would be reported as a replacement of it rather than as a history entry.
-	 * </p>
-	 *
-	 * @return The URL of the page the display keeps.
-	 */
-	private String restoreUrl(RouteManager routeManager) {
-		routeManager.cancelAdoption();
-
-		return routeManager.currentUrl();
-	}
-
-	/**
-	 * Asks the user about the unsaved changes that refused a URL, and lets the client make the
-	 * refused move again once they answered.
-	 *
-	 * <p>
-	 * The move belongs to the browser's history: the client is on the page it keeps and travels
-	 * back to the entry it came from, which the display then takes up like any other move of the
-	 * user. Reaching the URL from here instead would leave a second entry for a page the history
-	 * already holds, and the entry the user moved away from unreachable by the forward button.
-	 * </p>
-	 *
-	 * <p>
-	 * The {@link RouteResumeEvent} is enqueued from the dialog button the user pressed and reaches
-	 * the client when that command's interaction closes.
-	 * </p>
-	 */
-	private void askAndResume(SSEUpdateQueue queue, String url, ChannelVetoException veto) {
-		DialogManager dialogManager = queue.getDialogManager();
-		ReactControl root = queue.getRootControl();
-		ReactContext context = root != null ? root.getReactContext() : null;
-		if (dialogManager == null || context == null) {
-			Logger.warn("Nothing can ask about the unsaved changes refusing url '" + url
-				+ "', which is therefore not reached.", ReactServlet.class);
-			return;
-		}
-
-		DirtyConfirmDialogControl.openDialog(context, dialogManager, veto.getDirtyHandlers(),
-			() -> queue.enqueue(RouteResumeEvent.create().setUrl(url)), null);
 	}
 
 	/**

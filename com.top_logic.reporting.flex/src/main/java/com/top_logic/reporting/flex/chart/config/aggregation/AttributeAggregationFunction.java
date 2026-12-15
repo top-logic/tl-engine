@@ -91,7 +91,7 @@ public class AttributeAggregationFunction extends AbstractAggregationFunction {
 	}
 
 	private Object getAttribute(Object anObject) {
-		return ((Wrapper) anObject).getValue(getAttributeName());
+		return ((Wrapper) anObject).tValueByName(getAttributeName());
 	}
 
 	@Override

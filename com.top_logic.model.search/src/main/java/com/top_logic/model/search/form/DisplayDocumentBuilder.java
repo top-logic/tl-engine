@@ -5,21 +5,20 @@
  */
 package com.top_logic.model.search.form;
 
-import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.tiles.document.AbstractDisplayDocumentBuilder;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
- * {@link AbstractDisplayDocumentBuilder} computing the document to display using an {@link Expr}
- * from the given business model.
+ * {@link AbstractDisplayDocumentBuilder} computing the document to display from the given business
+ * model by a configured {@link Config.DocumentProvider}.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -32,15 +31,37 @@ public class DisplayDocumentBuilder extends AbstractDisplayDocumentBuilder<Displ
 	 */
 	public interface Config extends PolymorphicConfiguration<DisplayDocumentBuilder> {
 
+		/** Configuration name for {@link #getDocument()}. */
+		String DOCUMENT = "document";
+
 		/**
-		 * Search expression used to calculate the document to be displayed from the business model.
+		 * The document to be displayed for the business model.
 		 */
+		@Name(DOCUMENT)
 		@Mandatory
-		Expr getDocument();
+		PolymorphicConfiguration<? extends DocumentProvider> getDocument();
+
+		/**
+		 * Computation of the document displayed for a business object.
+		 *
+		 * @see DocumentTilePreview.Config#getDocument()
+		 */
+		interface DocumentProvider {
+
+			/**
+			 * The document to display.
+			 *
+			 * @param model
+			 *        The business object to display the document for.
+			 * @return The document to display, or <code>null</code>, if there is none.
+			 */
+			BinaryDataSource getDocument(TLObject model);
+
+		}
 
 	}
 
-	private final QueryExecutor _documentExpr;
+	private final Config.DocumentProvider _document;
 
 	/**
 	 * Create a {@link DisplayDocumentBuilder}.
@@ -52,7 +73,7 @@ public class DisplayDocumentBuilder extends AbstractDisplayDocumentBuilder<Displ
 	 */
 	public DisplayDocumentBuilder(InstantiationContext context, Config config) {
 		super(context, config);
-		_documentExpr = QueryExecutor.compile(getConfig().getDocument());
+		_document = context.getInstance(config.getDocument());
 	}
 
 	@Override
@@ -67,16 +88,19 @@ public class DisplayDocumentBuilder extends AbstractDisplayDocumentBuilder<Displ
 		return createDisplayPDFField(fieldName, document);
 	}
 
+	/**
+	 * The document the configured expression finds for the given model.
+	 *
+	 * <p>
+	 * If the expression reads a value the user must not read ({@link ReadDenied}), there is no
+	 * document.
+	 * </p>
+	 */
 	private BinaryDataSource searchDocument(Object businessModel) {
-		if (!(businessModel instanceof TLObject)) {
+		if (!(businessModel instanceof TLObject model)) {
 			return null;
 		}
-		Object searchResult = CollectionUtil.getFirst(_documentExpr.execute(businessModel));
-		if (searchResult instanceof BinaryDataSource) {
-			return (BinaryDataSource) searchResult;
-		}
-		return null;
+		return ReadDenied.orElse(() -> _document.getDocument(model), null);
 	}
 
 }
-

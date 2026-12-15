@@ -31,6 +31,7 @@ import com.top_logic.layout.form.model.utility.TreeOptionModel;
 import com.top_logic.layout.tree.model.BusinessObjectTreeModel;
 import com.top_logic.layout.tree.model.TLTreeModel;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.trace.ScriptTracer;
@@ -257,10 +258,24 @@ public class TreeOptionsByExpression extends AbstractConfiguredInstance<TreeOpti
 			return FilterFactory.and(filters);
 		}
 
+		/**
+		 * Adds the configured selection filter.
+		 *
+		 * <p>
+		 * If the filter reads a value the user must not read ({@link ReadDenied}), the node cannot be
+		 * selected.
+		 * </p>
+		 */
 		private void addConfiguredSelectionFilter(List<Filter<Object>> filters, TLObject currentObject) {
 			if (_selectionFilter != null) {
-				filters.add(node -> SearchExpression
-					.asBoolean(_selectionFilter.execute(this, _updateContainer, node, currentObject)));
+				filters.add(node -> {
+					try {
+						return SearchExpression
+							.asBoolean(_selectionFilter.execute(this, _updateContainer, node, currentObject));
+					} catch (ReadDenied ex) {
+						return false;
+					}
+				});
 			}
 		}
 
@@ -277,21 +292,31 @@ public class TreeOptionsByExpression extends AbstractConfiguredInstance<TreeOpti
 			}
 		}
 
+		/**
+		 * The tree of options.
+		 *
+		 * <p>
+		 * A function reading a value the user must not read ({@link ReadDenied}) delivers nothing: no
+		 * root, no children, or no parents.
+		 * </p>
+		 */
 		private BusinessObjectTreeModel<Object> createTreeModel(TLObject currentObject) {
 			Function<Object, Collection<?>> childrenByNode = createChildrenByNode(currentObject);
 			Function<Object, Collection<?>> parentsByNode = createParentsByNode(currentObject);
 
 			return new BusinessObjectTreeModel<>(
-				_root.execute(this, _updateContainer, currentObject), childrenByNode, parentsByNode, _finite);
+				ReadDenied.orElse(() -> _root.execute(this, _updateContainer, currentObject), null), childrenByNode,
+				parentsByNode, _finite);
 		}
 
 		private Function<Object, Collection<?>> createParentsByNode(TLObject currentObject) {
-			return node -> SearchExpression.asCollection(_parents.execute(this, _updateContainer, node, currentObject));
+			return node -> SearchExpression.asCollection(
+				ReadDenied.orElse(() -> _parents.execute(this, _updateContainer, node, currentObject), null));
 		}
 
 		private Function<Object, Collection<?>> createChildrenByNode(TLObject currentObject) {
-			return node -> SearchExpression
-				.asCollection(_children.execute(this, _updateContainer, node, currentObject));
+			return node -> SearchExpression.asCollection(
+				ReadDenied.orElse(() -> _children.execute(this, _updateContainer, node, currentObject), null));
 		}
 	}
 		

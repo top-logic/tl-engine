@@ -12,6 +12,31 @@
  * known before the first mount() that gives a context path, see {@link isContextKnown}.
  */
 
+/**
+ * The query parameter in which the bootstrap page of the view application passes the name of the
+ * browser window to the server, with the one request that loads the page.
+ *
+ * The parameter names the window, not anything of the page, so it never stays in the address bar:
+ * a link or a bookmark of the page must not carry it. Must match {@code WINDOW_PARAM} in
+ * {@code ViewServlet}.
+ */
+export const WINDOW_PARAM = 'tl-window';
+
+/**
+ * The given query string without the parameter {@link WINDOW_PARAM}.
+ *
+ * @param search The query string as {@code location.search} gives it: empty, or starting with "?".
+ * @return The query string with the remaining parameters, starting with "?"; empty for none. A
+ *         query string without the parameter is returned as it is.
+ */
+export function withoutWindowParam(search: string): string {
+  const params = new URLSearchParams(search);
+  if (!params.has(WINDOW_PARAM)) return search;
+  params.delete(WINDOW_PARAM);
+  const rest = params.toString();
+  return rest ? '?' + rest : '';
+}
+
 /** The context path given to the last mount() that gave one, e.g. "/demo"; null before. */
 let _mountContextPath: string | null = null;
 

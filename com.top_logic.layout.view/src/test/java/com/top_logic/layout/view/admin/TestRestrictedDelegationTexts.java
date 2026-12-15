@@ -57,11 +57,11 @@ public class TestRestrictedDelegationTexts extends TestCase {
 		new RestrictedRelation(ContainerRelation.ANY, Set.of(SimpleBoundCommandGroup.READ));
 
 	private static final AnyOfRelation ANY_OF = new AnyOfRelation(List.of(ContainerRelation.ANY,
-		new RestrictedRelation(ContainerRelation.DEFAULT, Set.of(SimpleBoundCommandGroup.READ))));
+		new RestrictedRelation(ContainerRelation.ANY, Set.of(SimpleBoundCommandGroup.READ))));
 
 	private static final AnyOfRelation RESTRICTED_ANY_OF = new AnyOfRelation(List.of(
 		new RestrictedRelation(ContainerRelation.ANY, Set.of(SimpleBoundCommandGroup.WRITE)),
-		new RestrictedRelation(ContainerRelation.DEFAULT, Set.of(SimpleBoundCommandGroup.READ))));
+		new RestrictedRelation(ContainerRelation.ANY, Set.of(SimpleBoundCommandGroup.READ))));
 
 	public void testGrantsOfRestrictedType() {
 		ResKey restricted = SecurityGrantFunctions.delegation(RESTRICTED);
@@ -86,13 +86,13 @@ public class TestRestrictedDelegationTexts extends TestCase {
 		assertEquals(I18NConstants.EFFECTIVE_ACCESS_DELEGATED_RESTRICTED_DISCOVER_IMPLIED__TYPE_OBJECT_OPERATIONS.getKey(),
 			EffectiveAccessFunctions.delegation("Entry", "Catalog", implied).plain().getKey());
 
-		AnyOfRelation allImplied = new AnyOfRelation(List.of(implied, new RestrictedRelation(ContainerRelation.DEFAULT,
+		AnyOfRelation allImplied = new AnyOfRelation(List.of(implied, new RestrictedRelation(ContainerRelation.ANY,
 			Set.of(SimpleBoundCommandGroup.WRITE), DiscoverDelegation.IMPLIED)));
 		assertEquals(I18NConstants.GRANTS_DELEGATED_RESTRICTED_ANY_OF_DISCOVER_IMPLIED__CANDIDATES_OPERATIONS.getKey(),
 			SecurityGrantFunctions.delegation(allImplied).plain().getKey());
 
 		AnyOfRelation mixed = new AnyOfRelation(List.of(implied,
-			new RestrictedRelation(ContainerRelation.DEFAULT, Set.of(SimpleBoundCommandGroup.WRITE))));
+			new RestrictedRelation(ContainerRelation.ANY, Set.of(SimpleBoundCommandGroup.WRITE))));
 		assertEquals("Another candidate delegates Discover.",
 			I18NConstants.GRANTS_DELEGATED_RESTRICTED_ANY_OF__CANDIDATES_OPERATIONS.getKey(),
 			SecurityGrantFunctions.delegation(mixed).plain().getKey());

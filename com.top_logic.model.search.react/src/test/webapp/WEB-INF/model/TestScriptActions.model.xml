@@ -15,6 +15,86 @@
 						<property name="name"
 							type="tl.core:String"
 						/>
+						<property name="htmlCode"
+							type="tl.model.search:Code"
+						>
+							<annotations>
+								<code-editor-language value="ace/mode/html"/>
+							</annotations>
+						</property>
+						<property name="plainCode"
+							type="tl.model.search:Code"
+						/>
+						<property name="unknownCode"
+							type="tl.model.search:Code"
+						>
+							<annotations>
+								<code-editor-language value="ace/mode/unknown"/>
+							</annotations>
+						</property>
+						<property name="textCode"
+							type="tl.model.search:Code"
+						>
+							<annotations>
+								<input-control>
+									<impl class="com.top_logic.layout.view.form.TextInputControlProvider"/>
+								</input-control>
+							</annotations>
+						</property>
+						<property name="json"
+							type="tl.util:JSON"
+						/>
+						<property name="markdownJson"
+							type="tl.util:JSON"
+						>
+							<annotations>
+								<code-editor-language value="ace/mode/markdown"/>
+							</annotations>
+						</property>
+						<property name="template"
+							type="tl.model.search:Template"
+						>
+							<annotations>
+								<multi-line rows="7"/>
+							</annotations>
+						</property>
+						<property name="report"
+							type="tl.model.search:Report"
+						/>
+						<property name="summary"
+							type="tl.model.search:Macro"
+						>
+							<annotations>
+								<storage-algorithm>
+									<macro>
+										<expr><![CDATA[x -> {{{<p>Item <b>{$x.get(`TestScriptActions:Item#name`)}</b></p><p>Second line</p>}}}]]></expr>
+									</macro>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="viewedSummary"
+							type="tl.model.search:Macro"
+						>
+							<annotations>
+								<storage-algorithm>
+									<macro>
+										<expr><![CDATA[x -> {{{<p>Viewed <b>{$x.get(`TestScriptActions:Item#name`)}</b></p>}}}]]></expr>
+									</macro>
+								</storage-algorithm>
+								<attribute-view view="test/summary.view.xml"/>
+							</annotations>
+						</property>
+						<property name="unsafeSummary"
+							type="tl.model.search:Macro"
+						>
+							<annotations>
+								<storage-algorithm>
+									<macro>
+										<expr><![CDATA[x -> {{{<p onclick="alert(1)">{$x.get(`TestScriptActions:Item#name`)}</p>}}}]]></expr>
+									</macro>
+								</storage-algorithm>
+							</annotations>
+						</property>
 					</attributes>
 				</class>
 			</types>

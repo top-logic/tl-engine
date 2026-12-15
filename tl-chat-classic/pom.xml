@@ -6,7 +6,7 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-chat-classic</artifactId>
@@ -63,6 +63,13 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-layout-view</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <!-- The base of the tests of the rows of a chat page (AbstractChatPageRowsTest). -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-chat</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>

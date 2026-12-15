@@ -28,6 +28,7 @@ import com.nimbusds.oauth2.sdk.OAuth2Error;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.DateUtil;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -168,7 +169,7 @@ public class HttpClientMetadataFetcher extends AbstractConfiguredInstance<HttpCl
 			throw failure(I18NConstants.ERROR_CLIENT_METADATA_PRIVATE_HOST__URL.fill(documentUrl.toString()), ex);
 		} catch (IOException ex) {
 			throw failure(I18NConstants.ERROR_CLIENT_METADATA_UNREACHABLE__URL_PROBLEM.fill(documentUrl.toString(),
-				String.valueOf(ex.getMessage())), ex);
+				ExceptionUtil.reasonKey(ex)), ex);
 		}
 
 		if (fetched.status() != HttpStatus.SC_OK) {

@@ -14,8 +14,9 @@ import com.ibm.mq.jakarta.jms.MQConnectionFactory;
 import com.ibm.msg.client.jakarta.wmq.WMQConstants;
 
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
+import test.com.top_logic.basic.credential.SecretAssertions;
 
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.NamedSecretSource;
@@ -23,7 +24,7 @@ import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.services.jms.ibmmq.IBMMQClient;
 
 /**
- * Tests the password of an {@link IBMMQClient} given by a secret source: the attribute forms,
+ * Tests the password of an {@link IBMMQClient} given by a secret source: a configured source,
  * the reference to an environment variable read for each connection factory, and the written form
  * of the configuration.
  *
@@ -52,20 +53,20 @@ public class TestIBMMQPassword extends AbstractTypedConfigurationTestCase {
 		super.tearDown();
 	}
 
-	/** The password attribute with prefix <code>unencrypted:</code> keeps working. */
-	public void testUnencryptedAttribute() throws Exception {
-		MQConnectionFactory factory = factory(client(IBMMQClient.Config.PASSWORD + "='unencrypted:" + PASSWORD + "'", ""));
+	/** The password of a configured source is used. */
+	public void testConfiguredSource() throws Exception {
+		MQConnectionFactory factory = factory(client("", fixedPassword()));
 		assertEquals(USER, factory.getStringProperty(WMQConstants.USERID));
 		assertEquals(PASSWORD, factory.getStringProperty(WMQConstants.PASSWORD));
 	}
 
-	/** An encrypted password attribute keeps working. */
-	public void testEncryptedAttribute() throws Exception {
-		assertEquals(PASSWORD, factory(client(
-			IBMMQClient.Config.PASSWORD + "='" + ConfigurationEncryption.encrypt(PASSWORD) + "'", "")).getStringProperty(WMQConstants.PASSWORD));
+	/** A password given as attribute value is rejected without reporting it. */
+	public void testAttributeRejected() {
+		SecretAssertions.assertSecretRejected(
+			() -> read(client(IBMMQClient.Config.PASSWORD + "='" + PASSWORD + "'", "")), PASSWORD);
 	}
 
-	/** Without password, the factory has no password, as before. */
+	/** Without password, the factory has no password. */
 	public void testNoPassword() throws Exception {
 		assertNull(factory(client("", "")).getStringProperty(WMQConstants.PASSWORD));
 	}
@@ -96,14 +97,13 @@ public class TestIBMMQPassword extends AbstractTypedConfigurationTestCase {
 		assertEquals(written, toXML(copy));
 	}
 
-	/** A configured password is written encrypted. */
-	public void testWriteLiteralPassword() throws Exception {
-		IBMMQClient.Config<?> config = read(client(IBMMQClient.Config.PASSWORD + "='unencrypted:" + PASSWORD + "'", ""));
+	/** A configured password source is written with its class and read back. */
+	public void testWriteConfiguredSource() throws Exception {
+		IBMMQClient.Config<?> config = read(client("", fixedPassword()));
 
 		String written = toXML(config);
-		assertFalse("Password written in plain text: " + written, written.contains(PASSWORD));
-		assertTrue("Not written as encrypted attribute: " + written,
-			written.contains(IBMMQClient.Config.PASSWORD + "=\"" + ConfigurationEncryption.AUTHENTICATED_PREFIX));
+		assertTrue("Source not written with its class: " + written,
+			written.contains(FixedSecretSource.class.getName()));
 
 		IBMMQClient.Config<?> copy = (IBMMQClient.Config<?>) fromXML(written);
 		assertEquals(PASSWORD, factory(copy).getStringProperty(WMQConstants.PASSWORD));
@@ -125,6 +125,10 @@ public class TestIBMMQPassword extends AbstractTypedConfigurationTestCase {
 			+ " " + IBMMQClient.Config.QUEUE_MANAGER + "='QM1'"
 			+ " " + IBMMQClient.Config.USER + "='" + USER + "' "
 			+ attributes + ">" + content + "</" + ROOT_TAG + ">";
+	}
+
+	private static String fixedPassword() {
+		return FixedSecretSource.element(IBMMQClient.Config.PASSWORD, PASSWORD);
 	}
 
 	private static String environmentPassword() {

@@ -28,7 +28,8 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
@@ -57,11 +58,11 @@ import com.top_logic.util.Resources;
  * @implNote Every public static method here is a TL-Script function named by {@link #PREFIX}
  *           followed by the capitalized method name, so {@link #explain(Person, TLObject)} is
  *           called <code>effectiveAccessExplain</code>. The functions reveal the access rights of
- *           every account, which only an administrator may read from a script entered
- *           interactively.
+ *           every account, which requires the operation {@link FunctionOperations#ADMINISTRATION}
+ *           in a script evaluated with the access rights of the current user.
  */
 @ScriptPrefix(EffectiveAccessFunctions.PREFIX)
-@AdminOnly
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class EffectiveAccessFunctions extends TLScriptFunctions {
 
 	/** Prefix all function names of this class start with. */

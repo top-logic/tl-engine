@@ -24,6 +24,7 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.ImageProvider;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.basic.DefaultDisplayContext;
@@ -34,6 +35,7 @@ import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.boxes.reactive_tag.AbstractGroupSettings;
 import com.top_logic.layout.form.control.Icons;
 import com.top_logic.layout.form.model.FormGroup;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.template.model.FieldSetBoxTemplate;
 import com.top_logic.layout.form.template.model.Member;
 import com.top_logic.layout.form.template.model.Templates;
@@ -48,10 +50,10 @@ import com.top_logic.model.form.ReactiveFormCSS;
 import com.top_logic.model.form.implementation.AbstractFormElementProvider;
 import com.top_logic.model.form.implementation.FormDefinitionTemplateProvider;
 import com.top_logic.model.form.implementation.FormEditorContext;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.util.css.CssUtil;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * {@link AbstractFormElementProvider} for {@link ForeignObjects}.
@@ -63,11 +65,21 @@ public class ForeignObjectsTemplateProvider extends AbstractFormElementProvider<
 	private static final ImageProvider IMAGE_PROVIDER =
 		(any, flavor) -> Icons.FORM_EDITOR__REFERENCE;
 
+	private final ForeignObjects.ItemsProvider _items;
+
+	private final LabelProvider _groupLabel;
+
+	private final ForeignObjects.ReadOnlyCondition _readOnly;
+
 	/**
 	 * Creates a new {@link ForeignObjectsTemplateProvider}.
 	 */
 	public ForeignObjectsTemplateProvider(InstantiationContext context, ForeignObjects config) {
 		super(context, config);
+		_items = context.getInstance(config.getItems());
+		LabelProvider groupLabel = context.getInstance(config.getLabel());
+		_groupLabel = groupLabel == null ? MetaLabelProvider.INSTANCE : groupLabel;
+		_readOnly = context.getInstance(config.getReadOnly());
 	}
 
 	@Override
@@ -104,29 +116,28 @@ public class ForeignObjectsTemplateProvider extends AbstractFormElementProvider<
 	protected HTMLTemplateFragment createDisplayTemplate(FormEditorContext context) {
 		TLClass targetType = OptionalTypeTemplateParameters.resolve(getConfig());
 		FormDefinitionTemplateProvider globalLayout = TypedConfigUtil.createInstance(getConfig().getLayout());
-		QueryExecutor itemsExpr = QueryExecutor.compile(getConfig().getItems());
-		QueryExecutor readOnlyExpr = QueryExecutor.compileOptional(getConfig().getReadOnly());
 		TLObject model = context.getModel();
-		// Note: The displayed objects contain only those the current user is allowed to read, the
-		// executor secures them, see QueryExecutor#executeWith(EvalContext, Args).
-		Collection<?> objects = SearchExpression.asCollection(itemsExpr.execute(model));
-		QueryExecutor labelExpr = QueryExecutor.compileOptional(getConfig().getLabel());
+		// Note: A TL-Script computing the items delivers only those objects the current user is
+		// allowed to read, see com.top_logic.model.search.script.ScriptImplementation.
+		Collection<? extends TLObject> objects = _items.getItems(model);
 		HTMLTemplateFragment[] templates = new HTMLTemplateFragment[objects.size()];
 		FormContainer contentGroup = context.getContentGroup();
 		ConfigKey personalizationKey = ConfigKey.field(contentGroup);
 		personalizationKey = ConfigKey.derived(personalizationKey, "foreignObjects");
 		boolean noSeparateGroup = getConfig().isNoSeparateGroup();
 		int index = 0;
-		for (Object obj : objects) {
-			TLObject item = SearchExpression.asTLObjectNonNull(itemsExpr.getSearch(), obj);
+		for (TLObject item : objects) {
+			if (item == null) {
+				throw new TopLogicException(I18NConstants.ERROR_EMPTY_FOREIGN_OBJECT__ITEMS.fill(_items));
+			}
 			String itemID = IdentifierUtil.toExternalForm(item.tIdLocal());
 
 			FormContainer innerGroup = new FormGroup("foreignObjects-" + itemID, ResPrefix.NONE);
-			innerGroup.setStableIdSpecialCaseMarker(obj);
-			innerGroup.setImmutable(displayReadOnly(readOnlyExpr, item, model));
+			innerGroup.setStableIdSpecialCaseMarker(item);
+			innerGroup.setImmutable(displayReadOnly(item, model));
 			contentGroup.addMember(innerGroup);
 
-			HTMLTemplateFragment legend = text(label(labelExpr, item));
+			HTMLTemplateFragment legend = text(groupLabel(item));
 			HTMLTemplateFragment contentTemplate;
 			FormEditorContext innerContext;
 			if (globalLayout != null) {
@@ -188,26 +199,32 @@ public class ForeignObjectsTemplateProvider extends AbstractFormElementProvider<
 		template.setMenu(menu);
 	}
 
-	private boolean displayReadOnly(QueryExecutor readOnlyExpr, TLObject item, TLObject baseModel) {
-		boolean readOnly;
-		if (readOnlyExpr == null) {
-			readOnly = false;
-		} else {
-			readOnly = SearchExpression.asBoolean(readOnlyExpr.execute(item, baseModel));
+	/**
+	 * Whether the given item is displayed read-only.
+	 *
+	 * <p>
+	 * If the read-only condition reads a value the user must not read ({@link ReadDenied}), the
+	 * item is displayed read-only.
+	 * </p>
+	 */
+	private boolean displayReadOnly(TLObject item, TLObject baseModel) {
+		if (_readOnly == null) {
+			return false;
 		}
-		return readOnly;
+		return ReadDenied.orElse(() -> _readOnly.isReadOnly(item, baseModel), true);
 	}
 
-	private static String label(QueryExecutor labelExpr, TLObject item) {
-		return StringServices.nonNull(labelRaw(labelExpr, item));
-	}
-
-	private static String labelRaw(QueryExecutor labelExpr, TLObject item) {
-		if (labelExpr == null) {
-			return MetaLabelProvider.INSTANCE.getLabel(item);
-		} else {
-			return MetaLabelProvider.INSTANCE.getLabel(labelExpr.execute(item));
-		}
+	/**
+	 * The label of the group of the given item.
+	 *
+	 * <p>
+	 * If the label reads a value the user must not read ({@link ReadDenied}), the label is the
+	 * {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
+	private String groupLabel(TLObject item) {
+		return ReadDenied.orElseGet(() -> StringServices.nonNull(_groupLabel.getLabel(item)),
+			MaskedValues::placeholder);
 	}
 
 	@Override

@@ -13,6 +13,7 @@ import java.util.function.Function;
 import com.top_logic.base.config.i18n.Internationalized;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.TupleFactory.Pair;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.generate.CodeUtil;
 import com.top_logic.basic.translation.TranslationService;
 import com.top_logic.basic.util.ResKey;
@@ -60,6 +61,29 @@ public class TLMetaModelUtil {
 		} else {
 			storeInternationalized(i18n, getResKey(part), part.getName(), tx, CodeUtil::englishLabel, autoTranslate);
 		}
+	}
+
+	/**
+	 * The label and description of the given {@link TLNamedPart} as stored in the application
+	 * resources, the counterpart of {@link #saveI18NForPart(TLNamedPart, Internationalized,
+	 * ResourceTransaction)}.
+	 *
+	 * <p>
+	 * Each language holds the translation stored for it, without a fallback to another language or
+	 * to a label derived from the technical name, so that a language without a text of its own is
+	 * empty.
+	 * </p>
+	 *
+	 * @param part
+	 *        The {@link TLNamedPart}.
+	 * @return A new {@link Internationalized} with literal texts.
+	 */
+	public static Internationalized loadI18NForPart(TLNamedPart part) {
+		ResKey key = getResKey(part);
+		Internationalized result = TypedConfiguration.newConfigItem(Internationalized.class);
+		result.setLabel(ResKeyUtil.fromMap(ResKeyUtil.toMap(key)));
+		result.setDescription(new DefaultHtmlResKey(ResKeyUtil.fromMap(ResKeyUtil.toMap(key.tooltip()))));
+		return result;
 	}
 
 	/**
@@ -138,11 +162,15 @@ public class TLMetaModelUtil {
 		return null;
 	}
 
+	/**
+	 * The resource key the label of the given part is stored under, without a fallback to a label
+	 * derived from the name.
+	 */
 	private static ResKey getResKey(TLNamedPart part) {
 		if (part instanceof TLType) {
-			return TLModelNamingConvention.getTypeLabelKey((TLType) part);
+			return TLModelNamingConvention.getCanonicalTypeLabelKey((TLType) part);
 		} else if (part instanceof TLModule) {
-			return TLModelNamingConvention.getModuleLabelKey((TLModule) part);
+			return TLModelNamingConvention.modelPartNameKey(part.getName());
 		} else if (part instanceof TLTypePart) {
 			return TLModelNamingConvention.resourceKey((TLTypePart) part);
 		} else {

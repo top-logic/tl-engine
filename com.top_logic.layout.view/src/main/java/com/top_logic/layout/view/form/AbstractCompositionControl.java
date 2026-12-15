@@ -29,10 +29,17 @@ import com.top_logic.model.annotate.ModeSelector;
  * </p>
  *
  * <p>
- * A control created for a form ({@link #AbstractCompositionControl(ReactContext, FormControl,
- * RowSetBinding, String)}) edits rows of the form object and owns its sessions: it implements
- * {@link FormModelListener} to react to form state changes and starts a session whenever the form
- * enters edit mode, ending it when the form leaves edit mode or the control is disposed. A control
+ * A control created for a form ({@link #AbstractCompositionControl(ReactContext, FormModel,
+ * RowSetBinding, String)}) edits rows of the object of its form model - the form's own object, or
+ * the object a reference of it points to, see {@link ObjectFieldsControl} - and owns its sessions:
+ * it implements {@link FormModelListener} to react to form state changes and starts a session
+ * whenever the form enters edit mode, ending it when the form leaves edit mode or the control is
+ * disposed. Over a
+ * {@link ViewOnlyFormModel}, the control displays the rows of the form object without editing
+ * them. A control
+ * created for a table editing its rows itself ({@link #AbstractCompositionControl(ReactContext,
+ * RowSetOwner, RowSetBinding, String)}) owns its sessions as well, without a form: its session
+ * runs for as long as the control lives. A control
  * created for a running session
  * ({@link #AbstractCompositionControl(ReactContext, RowSetEditSession, String)}) only displays that
  * session, which outlives the control.
@@ -74,7 +81,20 @@ import com.top_logic.model.annotate.ModeSelector;
  */
 public abstract class AbstractCompositionControl extends ReactControl implements FormModelListener {
 
+	/**
+	 * The model of the form whose object holds the rows, {@code null} for a table editing its rows
+	 * itself.
+	 */
+	private final FormModel _formModel;
+
+	/** The form the rows are edited in, {@code null} for a table editing its rows itself. */
 	private final FormControl _formControl;
+
+	/**
+	 * The owner of the sessions of a table editing its rows itself, {@code null} for a control
+	 * created for a form or for a running session.
+	 */
+	private final RowSetOwner _tableOwner;
 
 	private final RowSetBinding _binding;
 
@@ -86,6 +106,18 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 
 	/** The session displayed, {@code null} while no session runs. */
 	private RowSetEditSession _session;
+
+	/**
+	 * The running session while its rows are not displayed, because the user lost the right to read
+	 * the bound attribute; {@code null} otherwise. It goes on with the input the user may still
+	 * write, which the form saves.
+	 */
+	private RowSetEditSession _withheldSession;
+
+	/**
+	 * Whether the presentation of a session this control does not own lets the rows be changed.
+	 */
+	private boolean _builtEditable;
 
 	/**
 	 * The display mode of the bound attribute, {@code null} for a control displaying a session it
@@ -114,6 +146,25 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 			rowChanged(row, parts);
 		}
 
+		@Override
+		public void onValueWritten(RowSetEditSession session, TLObject buffer, TLStructuredTypePart part) {
+			valueWritten(buffer, part);
+		}
+
+		@Override
+		public void onInputRejected(RowSetEditSession session, TLObject row) {
+			inputRejected(row);
+		}
+
+		@Override
+		public void onRightsChecked(RowSetEditSession session) {
+			if (!_ownsSession && session.isEditable() != _builtEditable) {
+				build(session.currentRows(), session.isEditable());
+			} else {
+				rightsChecked();
+			}
+		}
+
 	};
 
 	/**
@@ -122,22 +173,56 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 *
 	 * @param context
 	 *        The React context for ID allocation and SSE registration.
-	 * @param formControl
-	 *        The parent form control managing the editing lifecycle.
+	 * @param formModel
+	 *        The model of the object holding the rows: the {@link FormControl} managing the editing
+	 *        lifecycle, a model nested into a form such as an {@link ObjectFieldsControl}, or a
+	 *        {@link ViewOnlyFormModel} displaying the rows only.
 	 * @param binding
 	 *        The row-set semantics (row objects, create types, remove mode, commit).
 	 * @param reactModule
 	 *        The React module rendering this control.
 	 */
-	public AbstractCompositionControl(ReactContext context, FormControl formControl,
+	public AbstractCompositionControl(ReactContext context, FormModel formModel,
 			RowSetBinding binding, String reactModule) {
 		super(context, null, reactModule);
-		_formControl = formControl;
+		_formModel = formModel;
+		_formControl = formModel.getFormControl();
+		_tableOwner = null;
 		_binding = binding;
 		_ownsSession = true;
-		_modeTracker = new AttributeModeTracker(formControl, this::onModeDependencyChanged);
+		_modeTracker = new AttributeModeTracker(_formControl, this::onModeDependencyChanged);
+		_modeTracker.followCommits(this, _formControl);
 
-		formControl.addFormModelListener(this);
+		formModel.addFormModelListener(this);
+	}
+
+	/**
+	 * Creates a new {@link AbstractCompositionControl} of a table that edits its rows itself,
+	 * without a form.
+	 *
+	 * <p>
+	 * The control owns its session, which starts with {@link #init()} and ends when the control is
+	 * disposed or {@link #restartSession() restarted}.
+	 * </p>
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param owner
+	 *        The owner of the rows, see {@link RowSetOwner#ofTable(Runnable, Runnable)}.
+	 * @param binding
+	 *        The row-set semantics (row objects, create types, remove mode, commit).
+	 * @param reactModule
+	 *        The React module rendering this control.
+	 */
+	public AbstractCompositionControl(ReactContext context, RowSetOwner owner, RowSetBinding binding,
+			String reactModule) {
+		super(context, null, reactModule);
+		_formModel = null;
+		_formControl = null;
+		_tableOwner = owner;
+		_binding = binding;
+		_ownsSession = true;
+		_modeTracker = null;
 	}
 
 	/**
@@ -146,16 +231,17 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 *
 	 * @param context
 	 *        The React context for ID allocation and SSE registration.
-	 * @param formControl
-	 *        The parent form control managing the editing lifecycle.
+	 * @param formModel
+	 *        The model of the form whose object holds the rows, see
+	 *        {@link #AbstractCompositionControl(ReactContext, FormModel, RowSetBinding, String)}.
 	 * @param compositionAttributeName
 	 *        The name of the reference attribute on the parent object holding the rows.
 	 * @param reactModule
 	 *        The React module rendering this control.
 	 */
-	public AbstractCompositionControl(ReactContext context, FormControl formControl,
+	public AbstractCompositionControl(ReactContext context, FormModel formModel,
 			String compositionAttributeName, String reactModule) {
-		this(context, formControl, new AttributeRowSetBinding(compositionAttributeName), reactModule);
+		this(context, formModel, new AttributeRowSetBinding(compositionAttributeName), reactModule);
 	}
 
 	/**
@@ -176,6 +262,8 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	public AbstractCompositionControl(ReactContext context, RowSetEditSession session, String reactModule) {
 		super(context, null, reactModule);
 		_formControl = session.owner().form();
+		_formModel = _formControl;
+		_tableOwner = null;
 		_binding = session.binding();
 		_ownsSession = false;
 		_modeTracker = null;
@@ -203,16 +291,25 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	public void init() {
 		if (!_ownsSession) {
 			_session.addListener(_sessionListener);
-			buildContent(_session.currentRows(), _session.isRunning() && _session.isEditable());
+			build(_session.currentRows(), _session.isRunning() && _session.isEditable());
 			updateCompositionErrorDisplay();
 			return;
 		}
-		TLObject currentObject = _formControl.getCurrentObject();
+		if (_tableOwner != null) {
+			startSession(true);
+			return;
+		}
+		TLObject currentObject = _formModel.getCurrentObject();
 		if (!_binding.resolve(currentObject)) {
 			buildContent(List.of(), false);
 			return;
 		}
-		display(currentObject, _formControl.isEditMode());
+		display(currentObject, _formModel.isEditMode());
+	}
+
+	private void build(List<? extends TLObject> rows, boolean editable) {
+		_builtEditable = editable;
+		buildContent(rows, editable);
 	}
 
 	/**
@@ -235,7 +332,7 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	protected abstract void refreshRows();
 
 	/**
-	 * The parent form control.
+	 * The parent form control, {@code null} for a table editing its rows itself.
 	 */
 	protected final FormControl formControl() {
 		return _formControl;
@@ -246,7 +343,17 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 * displayed session.
 	 */
 	protected final TLObject ownerObject() {
-		return _ownsSession ? _formControl.getCurrentObject() : _session.owner().object();
+		if (!_ownsSession) {
+			return _session.owner().object();
+		}
+		return _formModel == null ? null : _formModel.getCurrentObject();
+	}
+
+	/**
+	 * Whether this control edits the rows of a table without a form, each row on its own.
+	 */
+	protected final boolean isTableEditing() {
+		return _tableOwner != null;
 	}
 
 	/**
@@ -308,10 +415,16 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 
 	@Override
 	public void onFormStateChanged(FormModel source) {
+		if (isDisposed()) {
+			// A form notifies a snapshot of its listeners, so a control disposed by the very change
+			// being announced - e.g. in content swapped for another one - can still be reached.
+			return;
+		}
 		TLObject currentObject = source.getCurrentObject();
 
 		if (!_binding.resolve(currentObject)) {
 			_modeTracker.detach();
+			_modeTracker.forgetRights();
 			endSession();
 			// No rows of the previous object stay displayed.
 			buildContent(List.of(), false);
@@ -326,40 +439,92 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 * of the bound attribute.
 	 */
 	private void display(TLObject currentObject, boolean editMode) {
+		RowSetEditSession session = currentSession(currentObject);
 		TLStructuredTypePart part = compositionPart();
 		if (part == null) {
 			// No attribute whose mode applies, e.g. a query binding.
 			_modeTracker.detach();
-		} else if (!AttributeModeTracker.isDisplayable(currentObject, part)) {
+			_modeTracker.forgetRights();
+		} else if (!_modeTracker.checkDisplayable(currentObject, part)) {
 			// No row of an attribute that must not be shown may reach the client.
-			_modeTracker.detach();
-			endSession();
-			updateHidden(true);
-			buildContent(List.of(), false);
+			if (session != null) {
+				withholdSession();
+			} else {
+				endSession();
+				hideRows();
+			}
 			return;
 		} else {
 			_modeTracker.attach(part);
 		}
 
-		if (editMode) {
-			enterEditMode();
+		if (session != null) {
+			continueSession(applyMode());
+		} else if (editMode) {
+			endSession();
+			startSession(applyMode());
 		} else {
 			exitEditMode(currentObject);
 		}
 	}
 
-	private void enterEditMode() {
-		// End a previous session (e.g. after executeApply resets the form's edit session).
-		endSession();
+	/**
+	 * The session this control owns, displayed or {@link #_withheldSession withheld}, as long as it
+	 * edits the given object in the edit session the form has now; {@code null} otherwise.
+	 *
+	 * <p>
+	 * Such a session goes on with the changes of its rows, also while the {@link FormModel} of this
+	 * control is not in edit mode, because the part of the form it stands for may not be changed.
+	 * </p>
+	 */
+	private RowSetEditSession currentSession(TLObject currentObject) {
+		RowSetEditSession session = _session != null ? _session : _withheldSession;
+		return session != null && session.isEditing(currentObject) ? session : null;
+	}
 
-		boolean editable = applyMode();
-		_session = new RowSetEditSession(RowSetOwner.ofForm(_formControl), _binding);
+	/**
+	 * Displays the rows of the {@link #currentSession(TLObject) current session}, which are kept as
+	 * they are.
+	 */
+	private void continueSession(boolean editable) {
+		boolean resumed = resumeSession();
+		if (resumed || _session.isEditable() != editable) {
+			_session.setEditable(editable);
+			buildContent(_session.currentRows(), editable);
+		}
+	}
+
+	/**
+	 * Starts a session this control owns and builds the presentation of its rows.
+	 *
+	 * @param editable
+	 *        Whether the rows may be changed.
+	 */
+	private void startSession(boolean editable) {
+		RowSetOwner owner = _tableOwner != null ? _tableOwner : RowSetOwner.ofForm(_formModel);
+		_session = new RowSetEditSession(owner, _binding);
 		_session.setEditable(editable);
 		_session.addListener(_sessionListener);
 		_session.start();
 
 		// Rebuild the presentation in edit mode.
 		buildContent(_session.currentRows(), editable);
+	}
+
+	/**
+	 * Ends the session of a table editing its rows itself and starts a new one, which reads the
+	 * rows again: what was saved is shown as it is stored, together with the changes of others.
+	 *
+	 * <p>
+	 * Discards all unsaved changes of the rows.
+	 * </p>
+	 */
+	protected final void restartSession() {
+		if (_tableOwner == null) {
+			throw new IllegalStateException("Only a table editing its rows itself restarts its session.");
+		}
+		endSession();
+		startSession(true);
 	}
 
 	/**
@@ -374,7 +539,7 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 			return true;
 		}
 		AttributeMode mode =
-			_modeTracker.computeMode(_formControl.getCurrentObject(), _formControl.isEditMode(), false);
+			_modeTracker.computeMode(_formModel.getCurrentObject(), _formModel.isEditMode(), false);
 		updateHidden(!mode.visible());
 		return mode.editable();
 	}
@@ -386,25 +551,90 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	}
 
 	/**
-	 * Applies the display mode of the bound attribute after a field changed that its dynamic
-	 * {@link ModeSelector} depends on.
+	 * Applies the display mode of the bound attribute after a value changed that its dynamic
+	 * {@link ModeSelector} depends on, be it entered in the form or stored by someone else, and after
+	 * a commit changed the rights of the user on the bound attribute.
 	 *
 	 * <p>
 	 * A running session keeps its rows; only when it becomes editable or view only, the
-	 * presentation is built again. This happens while the form notifies the change of the field to
+	 * presentation is built again. This may happen while the form notifies the change of a field to
 	 * its listeners. The listeners of the form among the cells are the field models of the cells,
 	 * which the session owns and keeps; building the presentation again disposes the cell controls
 	 * only.
 	 * </p>
+	 *
+	 * <p>
+	 * While the user may not read the rows, the session is {@link #withholdSession() withheld}. The
+	 * session itself drops the inputs the user may not save any longer, see
+	 * {@link RowSetEditSession.Listener#onRightsChecked(RowSetEditSession)}.
+	 * </p>
 	 */
 	private void onModeDependencyChanged() {
-		boolean editable = applyMode();
-		RowSetEditSession session = _session;
-		if (session == null || !session.isRunning() || session.isEditable() == editable) {
+		if (isDisposed()) {
 			return;
 		}
-		session.setEditable(editable);
-		buildContent(session.currentRows(), editable);
+		TLObject object = _formModel.getCurrentObject();
+		TLStructuredTypePart part = compositionPart();
+		if (object == null || part == null) {
+			return;
+		}
+		boolean displayed = _modeTracker.getPart() != null;
+		if (displayed && currentSession(object) == null && _modeTracker.checkDisplayable(object, part)) {
+			// The stored rows stay as they are displayed.
+			applyMode();
+			return;
+		}
+		if (displayed || _modeTracker.checkDisplayable(object, part)) {
+			display(object, _formModel.isEditMode());
+		}
+	}
+
+	/**
+	 * Displays no rows, as the user may not read them any longer. The running session goes on
+	 * without being displayed.
+	 */
+	private void withholdSession() {
+		if (_session == null) {
+			// Withheld already.
+			return;
+		}
+		_session.removeListener(_sessionListener);
+		_withheldSession = _session;
+		_session = null;
+		updateCompositionErrorDisplay();
+		hideRows();
+	}
+
+	private void hideRows() {
+		_modeTracker.detach();
+		updateHidden(true);
+		buildContent(List.of(), false);
+	}
+
+	/**
+	 * Takes the {@link #_withheldSession} as the displayed one again, if there is one.
+	 *
+	 * @return Whether the presentation of the rows has to be built.
+	 */
+	private boolean resumeSession() {
+		if (_withheldSession == null) {
+			return false;
+		}
+		_session = _withheldSession;
+		_withheldSession = null;
+		_session.addListener(_sessionListener);
+		updateCompositionErrorDisplay();
+		return true;
+	}
+
+	/**
+	 * Called after the rights of the user on the rows were checked again, so that a presentation can
+	 * offer what the user may do now.
+	 *
+	 * @see RowSetEditSession.Listener#onRightsChecked(RowSetEditSession)
+	 */
+	protected void rightsChecked() {
+		// Hook for subclasses.
 	}
 
 	/**
@@ -436,6 +666,33 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	}
 
 	/**
+	 * Called after a value was written into a buffer of the session, whoever wrote it: a cell, a
+	 * script, or the commit of a dialog editing the parts of a row.
+	 *
+	 * @param buffer
+	 *        The buffer whose value changed: a row, or an object edited with the rows.
+	 * @param part
+	 *        The attribute whose value changed.
+	 *
+	 * @see RowSetEditSession.Listener#onValueWritten(RowSetEditSession, TLObject, TLStructuredTypePart)
+	 */
+	protected void valueWritten(TLObject buffer, TLStructuredTypePart part) {
+		// Hook for subclasses.
+	}
+
+	/**
+	 * Called after an input in a cell of the given row was rejected.
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 *
+	 * @see RowSetEditSession.Listener#onInputRejected(RowSetEditSession, TLObject)
+	 */
+	protected void inputRejected(TLObject row) {
+		// Hook for subclasses.
+	}
+
+	/**
 	 * Reflects the current validation error of the row-set {@link #fieldModel()} in the
 	 * presentation.
 	 *
@@ -463,6 +720,10 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 * does not own.
 	 */
 	private void endSession() {
+		if (_withheldSession != null) {
+			_withheldSession.end();
+			_withheldSession = null;
+		}
 		RowSetEditSession session = _session;
 		if (session == null) {
 			return;
@@ -594,8 +855,8 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 
 	@Override
 	protected void onCleanup() {
-		if (_ownsSession) {
-			_formControl.removeFormModelListener(this);
+		if (_ownsSession && _formModel != null) {
+			_formModel.removeFormModelListener(this);
 			_modeTracker.detach();
 		}
 		endSession();

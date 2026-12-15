@@ -74,7 +74,7 @@
 								<storage-algorithm>
 									<derived-storage>
 										<expression-evaluation>
-											<method-call method="com.top_logic.demo.model.plain.wrap.A#getCreator()"/>
+											<method-call method="com.top_logic.demo.model.plain.wrap.A#tCreator()"/>
 										</expression-evaluation>
 									</derived-storage>
 								</storage-algorithm>
@@ -88,7 +88,7 @@
 								<storage-algorithm>
 									<derived-storage>
 										<expression-evaluation>
-											<method-call method="com.top_logic.demo.model.plain.wrap.A#getModifier()"/>
+											<method-call method="com.top_logic.demo.model.plain.wrap.A#tLastModifier()"/>
 										</expression-evaluation>
 									</derived-storage>
 								</storage-algorithm>
@@ -102,7 +102,7 @@
 								<storage-algorithm>
 									<derived-storage>
 										<expression-evaluation>
-											<method-call method="com.top_logic.demo.model.plain.wrap.A#getCreated()"/>
+											<method-call method="com.top_logic.demo.model.plain.wrap.A#tCreationDate()"/>
 										</expression-evaluation>
 									</derived-storage>
 								</storage-algorithm>
@@ -116,7 +116,7 @@
 								<storage-algorithm>
 									<derived-storage>
 										<expression-evaluation>
-											<method-call method="com.top_logic.demo.model.plain.wrap.A#getModified()"/>
+											<method-call method="com.top_logic.demo.model.plain.wrap.A#tLastModificationDate()"/>
 										</expression-evaluation>
 									</derived-storage>
 								</storage-algorithm>

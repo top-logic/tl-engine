@@ -24,6 +24,8 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
@@ -37,7 +39,6 @@ import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.CompositionTableElement;
 import com.top_logic.layout.view.element.ResourceDisplayByExpression;
@@ -59,6 +60,8 @@ import com.top_logic.layout.view.table.ScriptedFilter;
 import com.top_logic.model.annotate.ui.AnnotationValueColorProvider;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.search.script.ScriptImplementationType;
+import com.top_logic.model.search.script.TLScriptImplementationProvider;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
@@ -107,22 +110,22 @@ public class TestTableScripts extends BasicTestCase {
 		TableElement.Config table = (TableElement.Config) parse(TABLE,
 			"<table inputs='factor as f' row-as='item' rows='[]' row-class='$item + $f'/>");
 		assertScope(List.of("f", "item"), table, RowClassConfig.ROW_CLASS);
-		assertEquals("rowf", RowFunction.rowClass(table).bind(List.of(_factor)).apply("row"));
+		assertEquals("rowf", RowFunction.rowClass(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, table).bind(List.of(_factor)).apply("row"));
 
 		CompositionTableElement.Config composition = (CompositionTableElement.Config) parse(COMPOSITION_TABLE,
 			"<composition-table attribute='parts' row-class='$row'/>");
 		assertScope(List.of("row"), composition, RowClassConfig.ROW_CLASS);
-		assertEquals("part", RowFunction.rowClass(composition).bind(List.of()).apply("part"));
+		assertEquals("part", RowFunction.rowClass(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, composition).bind(List.of()).apply("part"));
 
 		TreeTableElement.Config treeTable = (TreeTableElement.Config) parse(TREE_TABLE,
 			"<tree-table inputs='factor as f' row-as='item' root='1' children='[]' row-class='[$item, $f]'/>");
 		assertScope(List.of("f", "item"), treeTable, RowClassConfig.ROW_CLASS);
-		assertEquals("row f", RowFunction.rowClass(treeTable).bind(List.of(_factor)).apply("row"));
+		assertEquals("row f", RowFunction.rowClass(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, treeTable).bind(List.of(_factor)).apply("row"));
 
 		TreeTableElement.Config plainTree = (TreeTableElement.Config) parse(TREE_TABLE,
 			"<tree-table root='1' children='[]'/>");
 		assertNull("A tree table without a row class marks no row.",
-			RowFunction.rowClass(plainTree).bind(List.of()));
+			RowFunction.rowClass(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, plainTree).bind(List.of()));
 	}
 
 	/**
@@ -133,24 +136,24 @@ public class TestTableScripts extends BasicTestCase {
 		TableElement.Config table = (TableElement.Config) parse(TABLE,
 			"<table inputs='factor as f' row-as='item' rows='[]' row-role=\"$item == $f ? 'warning' : null\"/>");
 		assertScope(List.of("f", "item"), table, RowRoleConfig.ROW_ROLE);
-		assertEquals(ValueColor.WARNING, RowFunction.rowRole(table).bind(List.of(_factor)).apply("f"));
-		assertNull(RowFunction.rowRole(table).bind(List.of(_factor)).apply("other"));
+		assertEquals(ValueColor.WARNING, RowFunction.rowRole(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, table).bind(List.of(_factor)).apply("f"));
+		assertNull(RowFunction.rowRole(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, table).bind(List.of(_factor)).apply("other"));
 
 		CompositionTableElement.Config composition = (CompositionTableElement.Config) parse(COMPOSITION_TABLE,
 			"<composition-table attribute='parts' row-role='$row'/>");
 		assertScope(List.of("row"), composition, RowRoleConfig.ROW_ROLE);
-		assertEquals(ValueColor.CATEGORY_3, RowFunction.rowRole(composition).bind(List.of()).apply("category-3"));
-		assertNull("An empty text names no role.", RowFunction.rowRole(composition).bind(List.of()).apply(""));
+		assertEquals(ValueColor.CATEGORY_3, RowFunction.rowRole(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, composition).bind(List.of()).apply("category-3"));
+		assertNull("An empty text names no role.", RowFunction.rowRole(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, composition).bind(List.of()).apply(""));
 
 		TreeTableElement.Config treeTable = (TreeTableElement.Config) parse(TREE_TABLE,
 			"<tree-table inputs='factor as f' row-as='item' root='1' children='[]' row-role=\"'error'\"/>");
 		assertScope(List.of("f", "item"), treeTable, RowRoleConfig.ROW_ROLE);
-		assertEquals(ValueColor.ERROR, RowFunction.rowRole(treeTable).bind(List.of(_factor)).apply("row"));
+		assertEquals(ValueColor.ERROR, RowFunction.rowRole(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, treeTable).bind(List.of(_factor)).apply("row"));
 
 		TreeTableElement.Config plainTree = (TreeTableElement.Config) parse(TREE_TABLE,
 			"<tree-table root='1' children='[]'/>");
 		assertNull("A tree table without a row role tints no row.",
-			RowFunction.rowRole(plainTree).bind(List.of()));
+			RowFunction.rowRole(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, plainTree).bind(List.of()));
 	}
 
 	/**
@@ -160,7 +163,7 @@ public class TestTableScripts extends BasicTestCase {
 		TableElement.Config table = (TableElement.Config) parse(TABLE,
 			"<table rows='[]' row-role=\"'warn'\"/>");
 		try {
-			RowFunction.rowRole(table).bind(List.of()).apply("row");
+			RowFunction.rowRole(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, table).bind(List.of()).apply("row");
 			fail("A misspelled role must be rejected.");
 		} catch (TopLogicException ex) {
 			assertUnknownRole("warn", ex);
@@ -346,8 +349,8 @@ public class TestTableScripts extends BasicTestCase {
 		assertScope(List.of("other", "item"), attribute, AbstractColumnDeclaration.Config.CAN_UPDATE);
 
 		ColumnFunctions.Resolved functions =
-			ColumnFunctions.compile(column, ComputedColumn.Config.VALUE, ComputedColumn.Config.UPDATE,
-				ComputedColumn.Config.CAN_UPDATE, ComputedColumn.Config.OPTIONS)
+			ColumnFunctions.ofRow(instantiate(column.getValue()), instantiate(column.getUpdate()),
+				instantiate(column.getCanUpdate()), instantiate(column.getOptions()), column.getInputs())
 				.resolve(new ColumnResolution(List.of(), _context));
 		assertEquals("rowf", functions.value().apply("row"));
 		assertTrue(functions.canUpdate().test("yes"));
@@ -606,7 +609,7 @@ public class TestTableScripts extends BasicTestCase {
 		TableElement.Config table = (TableElement.Config) parse(TABLE,
 			"<table inputs='factor as row' rows='[]' row-class='$row'/>");
 		try {
-			RowFunction.rowClass(table);
+			RowFunction.rowClass(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, table);
 			fail("An input named like the row must be rejected.");
 		} catch (ConfigurationError ex) {
 			String message = ex.getMessage() + " " + ex.getErrorKey();
@@ -657,10 +660,35 @@ public class TestTableScripts extends BasicTestCase {
 	}
 
 	private static void assertScope(List<String> expected, ConfigurationItem config, String property) {
-		assertEquals("Editor scope of '" + property + "'.", expected, ScriptContextVariablesResolver
-			.resolve(new DefaultValueModel(config, config.descriptor().getProperty(property))));
-		assertEquals("Runtime scope of '" + property + "'.", expected,
-			InputScript.variables(config, config.descriptor().getProperty(property)));
+		assertEquals("Scope of '" + property + "'.", expected, editorVariables(config, property));
+	}
+
+	private static List<String> editorVariables(ConfigurationItem config, String property) {
+		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
+		Object value = config.value(descriptor);
+		boolean unset = value == null && PolymorphicConfiguration.class.isAssignableFrom(descriptor.getType());
+		if (unset) {
+			// The editor creates the script implementation, before it edits its script.
+			try {
+				value = TLScriptImplementationProvider.newScriptConfig(descriptor);
+			} catch (ConfigurationException ex) {
+				throw new AssertionError(ex);
+			}
+			config.update(descriptor, value);
+		}
+		try {
+			if (value instanceof PolymorphicConfiguration<?> function) {
+				// A function implemented by a script: the editor edits the script of the implementation.
+				ScriptImplementationType type = ScriptImplementationType.forDescriptor(function.descriptor());
+				return ScriptContextVariablesResolver
+					.resolve(new DefaultValueModel(function, type.getProperty(type.getFunctionalMethod())));
+			}
+			return ScriptContextVariablesResolver.resolve(new DefaultValueModel(config, descriptor));
+		} finally {
+			if (unset) {
+				config.update(descriptor, null);
+			}
+		}
 	}
 
 	private static ConfigurationItem parse(String tag, String xml) throws ConfigurationException {

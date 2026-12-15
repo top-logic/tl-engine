@@ -24,7 +24,7 @@
 	
 	The entries of a group are keyed by their name: designer and inspect in the group page, record
 	in automation, docs in reference. An overlay changes, moves or removes one of them by writing an
-	entry of the same tag and name in its group, e.g. <open-window name="record"
+	entry of the same tag and name in its group, e.g. <generic-command name="record"
 	config:operation="remove"/> inside <group config:ref="automation">.
 -->
 <view>
@@ -68,18 +68,9 @@
 					Pops out the UI-inspector side-window: pick an element of this window and see the
 					control behind it. Shown only where UI inspection is switched on.
 				-->
-				<open-window
-					height="640"
+				<generic-command name="inspect"
 					image="css:bi bi-binoculars"
-					name="inspect"
-					singleton-key="ui-inspector"
-					view="ui-inspector.view.xml"
-					width="720"
 				>
-					<title>
-						<en>UI inspector</en>
-						<de>UI-Inspektor</de>
-					</title>
 					<label>
 						<en>Inspect</en>
 						<de>Untersuchen</de>
@@ -92,7 +83,18 @@
 						<authenticated-only/>
 						<inspect-enabled/>
 					</executability>
-				</open-window>
+					<open-window
+						height="640"
+						singleton-key="ui-inspector"
+						view="ui-inspector.view.xml"
+						width="720"
+					>
+						<title>
+							<en>UI inspector</en>
+							<de>UI-Inspektor</de>
+						</title>
+					</open-window>
+				</generic-command>
 			</group>
 
 			<!-- What lets something other than the user at the keyboard drive the application. -->
@@ -103,18 +105,9 @@
 				</label>
 
 				<!-- Pops out the script-recorder side-window, capturing interactions as a replayable script. -->
-				<open-window
-					height="320"
+				<generic-command name="record"
 					image="css:bi bi-record-circle"
-					name="record"
-					singleton-key="script-recorder"
-					view="script-recorder.view.xml"
-					width="420"
 				>
-					<title>
-						<en>Script Recorder</en>
-						<de>Skript-Rekorder</de>
-					</title>
 					<label>
 						<en>Record</en>
 						<de>Aufzeichnen</de>
@@ -127,7 +120,18 @@
 						<authenticated-only/>
 						<root-only-in-production/>
 					</executability>
-				</open-window>
+					<open-window
+						height="320"
+						singleton-key="script-recorder"
+						view="script-recorder.view.xml"
+						width="420"
+					>
+						<title>
+							<en>Script Recorder</en>
+							<de>Skript-Rekorder</de>
+						</title>
+					</open-window>
+				</generic-command>
 			</group>
 
 			<!-- What explains how the application is built. -->
@@ -141,18 +145,9 @@
 					Pops out the documentation side-window: the developer articles of the modules
 					the application is built from. Shown only where UI inspection is switched on.
 				-->
-				<open-window
-					height="800"
+				<generic-command name="docs"
 					image="css:bi bi-book"
-					name="docs"
-					singleton-key="dev-docs"
-					view="dev-docs.view.xml"
-					width="1200"
 				>
-					<title>
-						<en>Developer documentation</en>
-						<de>Entwicklerdokumentation</de>
-					</title>
 					<label>
 						<en>Documentation</en>
 						<de>Dokumentation</de>
@@ -165,7 +160,18 @@
 						<authenticated-only/>
 						<inspect-enabled/>
 					</executability>
-				</open-window>
+					<open-window
+						height="800"
+						singleton-key="dev-docs"
+						view="dev-docs.view.xml"
+						width="1200"
+					>
+						<title>
+							<en>Developer documentation</en>
+							<de>Entwicklerdokumentation</de>
+						</title>
+					</open-window>
+				</generic-command>
 			</group>
 		</groups>
 	</menu>

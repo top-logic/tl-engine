@@ -31,6 +31,39 @@
   width: calc(var(--tl-size-row) + 2 * var(--tl-space-2xs));
 }
 
+/* Sicherer Bereich (viewport-fit=cover): ist die Sidebar der Inhalt der AppShell, steht die Rail am Rand des
+   Bildschirms. Der Inhalt der AppShell hält den Bereich frei (app-shell.css); die Rail reicht mit ihrer Fläche in ihn
+   hinein und hält ihn mit ihrem Innenabstand frei, ihre Breite wächst um ihn. So reicht ihre Fläche bis an den Rand,
+   ihre Einträge nicht. Ohne sichere Bereiche ist env() 0. */
+.tl-app-shell__content > .tl-sidebar > .tl-sidebar__nav {
+  width: calc(var(--tl-size-sidebar) + env(safe-area-inset-left));
+  margin-left: calc(-1 * env(safe-area-inset-left));
+  padding-left: env(safe-area-inset-left);
+}
+
+.tl-app-shell__content > .tl-sidebar[data-tl-state~="collapsed"] > .tl-sidebar__nav {
+  width: calc(var(--tl-size-row) + 2 * var(--tl-space-2xs) + env(safe-area-inset-left));
+}
+
+/* Rechts-nach-links steht die Rail am rechten Rand. */
+.tl-app-shell__content > .tl-sidebar > .tl-sidebar__nav:dir(rtl) {
+  width: calc(var(--tl-size-sidebar) + env(safe-area-inset-right));
+  margin-right: calc(-1 * env(safe-area-inset-right));
+  margin-left: 0;
+  padding-right: env(safe-area-inset-right);
+  padding-left: 0;
+}
+
+.tl-app-shell__content > .tl-sidebar[data-tl-state~="collapsed"] > .tl-sidebar__nav:dir(rtl) {
+  width: calc(var(--tl-size-row) + 2 * var(--tl-space-2xs) + env(safe-area-inset-right));
+}
+
+/* Ohne Fuß der AppShell hält ihr Inhalt auch den unteren Rand frei; die Rail reicht auch dort bis an den Rand. */
+.tl-app-shell:not(:has(> .tl-app-shell__footer)) > .tl-app-shell__content > .tl-sidebar > .tl-sidebar__nav {
+  margin-bottom: calc(-1 * env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 /* Im modalen Drawer (kompakt) füllt die Nav die Schublade; Breite, Fläche und Schatten trägt tl-drawer. */
 .tl-drawer > .tl-sidebar__nav {
   flex: 1 1 auto;

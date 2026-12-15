@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import com.top_logic.ai.a2a.A2AExchange;
@@ -41,6 +42,8 @@ public final class A2ATask {
 
 	private final String _owner;
 
+	private final Set<String> _toolGroups;
+
 	private TaskState _state = TaskState.SUBMITTED;
 
 	private Map<String, Object> _statusMessage;
@@ -70,10 +73,27 @@ public final class A2ATask {
 	 *        The account name of the client that created it; only that client sees it.
 	 */
 	public A2ATask(String id, String contextId, String agent, String owner) {
+		this(id, contextId, agent, owner, null);
+	}
+
+	/**
+	 * Creates a task in state {@link TaskState#SUBMITTED} for a client whose credential names the
+	 * tool groups it may use.
+	 *
+	 * @param agent
+	 *        The path the serving agent is exposed under.
+	 * @param owner
+	 *        The account name of the client that created it; only that client sees it.
+	 * @param toolGroups
+	 *        The tool groups the credential of the client grants, the limit of the run of the task;
+	 *        <code>null</code> for a credential that names none.
+	 */
+	public A2ATask(String id, String contextId, String agent, String owner, Set<String> toolGroups) {
 		_id = id;
 		_contextId = contextId;
 		_agent = agent;
 		_owner = owner;
+		_toolGroups = toolGroups == null ? null : Set.copyOf(toolGroups);
 	}
 
 	/**
@@ -135,6 +155,14 @@ public final class A2ATask {
 	/** The account name of the client that owns the task. */
 	public String owner() {
 		return _owner;
+	}
+
+	/**
+	 * The tool groups the credential of the client that created the task grants, or
+	 * <code>null</code> if the credential names none.
+	 */
+	public Set<String> toolGroups() {
+		return _toolGroups;
 	}
 
 	/** The current state. */

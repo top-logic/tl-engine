@@ -10,15 +10,15 @@ import java.util.Map;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewLoader;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * {@link LoginStep} showing a dialog view to the account logging in, e.g. to tell it something it
@@ -72,7 +72,7 @@ public class DialogStep extends AbstractConfiguredInstance<DialogStep.Config<?>>
 		String getView();
 
 		/**
-		 * Function taking the account logging in and telling whether the step applies to it, e.g.
+		 * Decision whether the step applies to the account logging in, e.g.
 		 * <code>account -> $account.get(`...`) != null</code>.
 		 *
 		 * <p>
@@ -87,10 +87,28 @@ public class DialogStep extends AbstractConfiguredInstance<DialogStep.Config<?>>
 		 * </p>
 		 */
 		@Name(CONDITION)
-		Expr getCondition();
+		PolymorphicConfiguration<? extends AccountCondition> getCondition();
+
+		/**
+		 * Decision whether a {@link DialogStep} applies to the account logging in.
+		 *
+		 * @see Config#getCondition()
+		 */
+		interface AccountCondition {
+
+			/**
+			 * Whether the step applies to the given account.
+			 *
+			 * @param account
+			 *        The account logging in.
+			 * @return Whether the dialog of the step is shown to the account.
+			 */
+			boolean appliesTo(Person account);
+
+		}
 	}
 
-	private final QueryExecutor _condition;
+	private final Config.AccountCondition _condition;
 
 	/**
 	 * Creates a {@link DialogStep} from configuration.
@@ -98,16 +116,18 @@ public class DialogStep extends AbstractConfiguredInstance<DialogStep.Config<?>>
 	@CalledByReflection
 	public DialogStep(InstantiationContext context, Config<?> config) {
 		super(context, config);
-		_condition = QueryExecutor.compileOptional(config.getCondition());
-		if (_condition != null) {
-			// Trusted configuration deciding before the account has a session, see Config#getCondition().
-			_condition.disableSecurity();
-		}
+		_condition = context.getInstance(config.getCondition());
 	}
 
 	@Override
 	public boolean appliesTo(LoginFlow flow) {
-		return _condition == null || SearchExpression.isTrue(_condition.execute(flow.getAccount()));
+		if (_condition == null) {
+			return true;
+		}
+		// Trusted configuration deciding before the account has a session, see Config#getCondition().
+		Person account = flow.getAccount();
+		return ThreadContext.<Boolean, RuntimeException, RuntimeException> withoutSecurityChecks(
+			() -> Boolean.valueOf(_condition.appliesTo(account))).booleanValue();
 	}
 
 	@Override

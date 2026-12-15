@@ -21,7 +21,7 @@ import com.top_logic.react.flow.svg.TextMetricsImpl;
  * drawing text roughly 40% narrower than its box.
  * </p>
  */
-final class TestingRenderContext implements RenderContext {
+public final class TestingRenderContext implements RenderContext {
 
 	/**
 	 * Advance width of a single character, in CSS pixels.

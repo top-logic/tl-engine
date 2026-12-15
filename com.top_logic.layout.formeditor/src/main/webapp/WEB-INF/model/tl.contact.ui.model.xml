@@ -19,14 +19,14 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[value -> object -> {
+							<constraint>
+								<check><![CDATA[object -> attribute -> {
     existingNames = all(`tl.accounts:Person`).get(`tl.accounts:Person#name`);
-    $existingNames.containsElement($value)
-        ? #("Der Zugang ''{0}'' ist bereits vergeben."@de, "The login ''{0}'' is already used."@en).fill($value)
+    $existingNames.containsElement($object.get($attribute))
+        ? #("Der Zugang ''{0}'' ist bereits vergeben."@de, "The login ''{0}'' is already used."@en).fill($object.get($attribute))
         : null;
 }]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>

@@ -41,6 +41,7 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.UICategory;
+import com.top_logic.basic.util.ResourceCleaner;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.tool.boundsec.CommandHandler.CommandDefaults;
 import com.top_logic.tool.boundsec.CommandHandler.Display;
@@ -56,7 +57,8 @@ import com.top_logic.tool.execution.ExecutabilityRuleManager;
  */
 @ServiceDependencies({
 	ExecutabilityRuleManager.Module.class,
-	CommandGroupRegistry.Module.class })
+	CommandGroupRegistry.Module.class,
+	ResourceCleaner.Module.class })
 @Label("Command handlers")
 @ServiceCategory.Of(UICategory.class)
 public final class CommandHandlerFactory extends ManagedClass {

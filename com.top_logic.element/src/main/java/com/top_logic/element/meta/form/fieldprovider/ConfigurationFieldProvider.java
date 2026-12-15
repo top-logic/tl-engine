@@ -11,11 +11,6 @@ import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.config.annotation.Container;
-import com.top_logic.basic.config.annotation.InstanceFormat;
-import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.Subtypes;
-import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.copy.ConfigCopier;
 import com.top_logic.basic.listener.EventType.Bubble;
 import com.top_logic.basic.util.ResKey;
@@ -38,7 +33,6 @@ import com.top_logic.layout.form.template.model.Templates;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.initializer.InitializerIndex;
 import com.top_logic.layout.form.values.edit.initializer.InitializerProvider;
-import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.internal.ConfigurationStorageMapping;
 
@@ -51,77 +45,6 @@ public class ConfigurationFieldProvider extends AbstractFieldProvider {
 
 	private static final Property<EditContext> EDIT_CONTEXT =
 		TypedAnnotatable.property(EditContext.class, "editContext");
-
-	/**
-	 * Context for editing {@link ConfigurationItem} values in model attributes.
-	 * 
-	 * <p>
-	 * When an editor is built for a {@link ConfigurationItem} stored in a persistent object
-	 * property, it is placed in a surrounding {@link ConfigEditContext} configuration with
-	 * {@link #getBaseModel()} being set to the edited instance. This allows to access this context
-	 * from e.g. option providers declared for properties of the edited configuration. To use this
-	 * feature, the {@link ConfigurationItem} type edited must extend {@link ConfigPart} and declare
-	 * {@link ConfigEditContext} as its {@link Container} property type.
-	 * </p>
-	 * 
-	 * @deprecated Only required for ease of migration, see
-	 *             "com.top_logic.bpe.bpml.display.DisplayDescription".
-	 *
-	 * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
-	 */
-	@Deprecated
-	public interface ConfigEditContext extends ConfigurationItem {
-
-		/**
-		 * @see #getBaseModel()
-		 */
-		String BASE_MODEL = "base-model";
-
-		/**
-		 * @see #getValue()
-		 */
-		String VALUE = "value";
-
-		/**
-		 * The persistent object, in which the {@link ConfigurationItem} value is stored.
-		 * 
-		 * <p>
-		 * Kept for backwards compatibility. Can also be accessed through {@link #getEditContext()}.
-		 * </p>
-		 */
-		@Name(BASE_MODEL)
-		@InstanceFormat
-		TLObject getBaseModel();
-
-		/**
-		 * @see #getBaseModel()
-		 */
-		void setBaseModel(TLObject value);
-
-		/**
-		 * The actual {@link ConfigurationItem} being edited.
-		 */
-		@Name(VALUE)
-		@Subtypes({})
-		ConfigurationItem getValue();
-
-		/**
-		 * @see #getValue()
-		 */
-		void setValue(ConfigurationItem value);
-
-		/**
-		 * The context of the value being edited.
-		 */
-		@InstanceFormat
-		EditContext getEditContext();
-
-		/**
-		 * @see #getEditContext()
-		 */
-		void setEditContext(EditContext value);
-
-	}
 
 	/**
 	 * Retrieves the {@link EditContext}.

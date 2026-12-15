@@ -20,22 +20,20 @@ import junit.framework.Test;
 
 import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.base.dsa.ldap.LDAPAccessService;
 import com.top_logic.base.dsa.ldap.ServiceProviderInfo;
-import com.top_logic.base.security.util.CryptSupport;
-import com.top_logic.base.security.util.CryptSupportSecretSource;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.credential.LiteralSecretSource;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
 
 /**
  * Tests the master credential of a {@link LDAPAccessService} given by a secret source: the
- * attribute forms encoded by {@link CryptSupport} or in plain text, the reference to an
- * environment variable read for each connection, and the written form of the configuration.
+ * reference to a named secret read for each connection, a configured secret source, and the
+ * written form of the configuration.
  *
  * <p>
  * The connections are opened by the {@link RecordingContextFactory}, which records the
@@ -84,34 +82,20 @@ public class TestLDAPMasterCredential extends AbstractTypedConfigurationTestCase
 		super.tearDown();
 	}
 
-	/** A credential encoded by {@link CryptSupport} keeps working. */
-	public void testCryptSupportAttribute() throws Exception {
-		String encoded = CryptSupport.getInstance().encodeString(PASSWORD);
-		assertEquals(List.of(PASSWORD), credentials(attribute(encoded), ""));
-	}
-
-	/** A credential in plain text keeps working. */
-	public void testPlainAttribute() throws Exception {
-		assertEquals(List.of(PASSWORD), credentials(attribute(PASSWORD), ""));
-	}
-
-	/** Without credential, the connection is opened with an empty credential, as before. */
+	/** Without credential, the connection is opened with an empty credential. */
 	public void testNoCredential() throws Exception {
-		assertEquals(List.of(""), credentials("", ""));
+		assertEquals(List.of(""), credentials(""));
 	}
 
-	/** A literal secret source given as element is decoded like an encrypted value. */
-	public void testLiteralElement() throws Exception {
-		String content = "<" + ServiceProviderInfo.Config.MASTER_CREDENTIAL
-			+ " class='" + LiteralSecretSource.class.getName() + "'"
-			+ " " + LiteralSecretSource.Config.VALUE + "='unencrypted:" + PASSWORD + "'/>";
-		assertEquals(List.of(PASSWORD), credentials("", content));
+	/** A secret source given as element with its class delivers the credential. */
+	public void testSourceElement() throws Exception {
+		assertEquals(List.of(PASSWORD), credentials(fixedCredential()));
 	}
 
 	/** The credential from a variable is read for each connection. */
 	public void testEnvironmentRotation() throws Exception {
 		System.setProperty(VARIABLE, PASSWORD);
-		LDAPAccessService service = service(xml("", environmentCredential()));
+		LDAPAccessService service = service(xml(namedCredential()));
 		connect(service);
 		System.setProperty(VARIABLE, ROTATED_PASSWORD);
 		connect(service);
@@ -121,14 +105,14 @@ public class TestLDAPMasterCredential extends AbstractTypedConfigurationTestCase
 
 	/** The connection parameters handed out by the service contain no credential. */
 	public void testNoCredentialInParameters() throws Exception {
-		LDAPAccessService service = service(xml(attribute(PASSWORD), ""));
+		LDAPAccessService service = service(xml(fixedCredential()));
 		assertFalse(service.getCopyOfSPI().containsKey(ServiceProviderInfo.KEY_CREDENTIALS));
 	}
 
 	/** A reference to a named secret is written as element without class holding only the name. */
-	public void testWriteEnvironmentCredential() throws Exception {
+	public void testWriteNamedCredential() throws Exception {
 		System.setProperty(VARIABLE, PASSWORD);
-		LDAPAccessService.Config config = read(xml("", environmentCredential()));
+		LDAPAccessService.Config config = read(xml(namedCredential()));
 
 		String written = toXML(config);
 		assertFalse("Credential written: " + written, written.contains(PASSWORD));
@@ -140,23 +124,8 @@ public class TestLDAPMasterCredential extends AbstractTypedConfigurationTestCase
 		assertEquals(written, toXML(copy));
 	}
 
-	/** A credential encoded by {@link CryptSupport} is written as given. */
-	public void testWriteCryptSupportCredential() throws Exception {
-		String encoded = CryptSupport.getInstance().encodeString(PASSWORD);
-		LDAPAccessService.Config config = read(xml(attribute(encoded), ""));
-		assertTrue(config.getMasterCredential() instanceof CryptSupportSecretSource.Config);
-
-		String written = toXML(config);
-		assertFalse("Credential written in plain text: " + written, written.contains(PASSWORD));
-		assertTrue("Not written as attribute: " + written,
-			written.contains(ServiceProviderInfo.Config.MASTER_CREDENTIAL + "=\"" + encoded + "\""));
-
-		LDAPAccessService.Config copy = (LDAPAccessService.Config) fromXML(written);
-		assertEquals(config, copy);
-	}
-
-	private List<Object> credentials(String attributes, String content) throws Exception {
-		connect(service(xml(attributes, content)));
+	private List<Object> credentials(String content) throws Exception {
+		connect(service(xml(content)));
 		return List.copyOf(CREDENTIALS);
 	}
 
@@ -169,21 +138,22 @@ public class TestLDAPMasterCredential extends AbstractTypedConfigurationTestCase
 		service.releaseContext(service.getContext(), true);
 	}
 
-	private static String attribute(String value) {
-		return ServiceProviderInfo.Config.MASTER_CREDENTIAL + "='" + value + "'";
-	}
-
-	private static String xml(String attributes, String content) {
+	private static String xml(String content) {
 		return "<" + ROOT_TAG
 			+ " context-factory='" + RecordingContextFactory.class.getName() + "'"
 			+ " provider-url='ldap://localhost:389'"
 			+ " base-dn='DC=test'"
-			+ " master-principal='master@test' "
-			+ attributes + ">" + content + "</" + ROOT_TAG + ">";
+			+ " master-principal='master@test'>" + content + "</" + ROOT_TAG + ">";
 	}
 
-	private static String environmentCredential() {
+	private static String namedCredential() {
 		return "<" + ServiceProviderInfo.Config.MASTER_CREDENTIAL + " name='" + VARIABLE + "'/>";
+	}
+
+	private static String fixedCredential() {
+		return "<" + ServiceProviderInfo.Config.MASTER_CREDENTIAL
+			+ " class='" + FixedSecretSource.class.getName() + "'"
+			+ " " + FixedSecretSource.Config.VALUE + "='" + PASSWORD + "'/>";
 	}
 
 	@Override
@@ -194,7 +164,7 @@ public class TestLDAPMasterCredential extends AbstractTypedConfigurationTestCase
 
 	public static Test suite() {
 		return TLTestSetup.createTLTestSetup(
-			ServiceTestSetup.createSetup(TestLDAPMasterCredential.class, CryptSupport.Module.INSTANCE,
+			ServiceTestSetup.createSetup(TestLDAPMasterCredential.class,
 				SecretStoreService.Module.INSTANCE));
 	}
 

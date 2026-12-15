@@ -29,7 +29,7 @@ public class SupplierFilter extends CompanyContactFilter {
         }
         
         CompanyContact theContact = (CompanyContact) anObject;
-        Boolean isSupplierB = (Boolean) theContact.getValue(CompanyContact.ATT_SUPPLIER);
+        Boolean isSupplierB = (Boolean) theContact.tValueByName(CompanyContact.ATT_SUPPLIER);
         boolean isSupplier = (isSupplierB == null) ? false : isSupplierB.booleanValue();
         
         return isSupplier;

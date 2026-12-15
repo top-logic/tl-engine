@@ -23,7 +23,7 @@ import com.top_logic.basic.util.ResKey;
  * <code>env</code> aliases of the configuration: a JNDI value of the application context first,
  * then a system property, then an environment variable. The variable is read like by the
  * {@link EnvironmentSecretStore}: it holds the plain secret, a value with the prefix
- * <code>unencrypted:</code> is accepted with the prefix stripped, a value with the prefix
+ * {@link EnvironmentSecretStore#UNENCRYPTED_PREFIX} is accepted with the prefix stripped, a value with the prefix
  * {@link com.top_logic.basic.ConfigurationEncryption#AUTHENTICATED_PREFIX} is decrypted.
  * </p>
  *
@@ -90,7 +90,7 @@ public class EnvironmentSecretSource extends AbstractConfiguredInstance<Environm
 	}
 
 	@Override
-	public String getSecret() {
+	public String getSecret(SecretPhase phase) {
 		String name = getConfig().getName();
 		String value = EnvironmentSecretStore.variable(name);
 		if (value == null) {
@@ -100,7 +100,7 @@ public class EnvironmentSecretSource extends AbstractConfiguredInstance<Environm
 	}
 
 	@Override
-	public String lookup() {
+	public String lookup(SecretPhase phase) {
 		return EnvironmentSecretStore.variable(getConfig().getName());
 	}
 

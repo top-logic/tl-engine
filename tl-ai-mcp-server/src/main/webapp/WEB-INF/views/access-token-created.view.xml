@@ -2,11 +2,11 @@
 
 <!--
 	Overlay of the dialog of tl-layout-view that shows a new access token once: for a token with the
-	permission agent-endpoints, while the MCP server runs and accepts access tokens, the dialog also
-	shows the address of the MCP endpoint and the command that connects Claude Code with the token,
-	each ready to copy.
+	permission for a tool group of the agent endpoints, while the MCP server runs and accepts access
+	tokens, the dialog also shows the address of the MCP endpoint and the command that connects Claude
+	Code with the token, each ready to copy.
 -->
-<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+<view>
 	<channels>
 		<derived-channel name="mcpEndpoint"
 			expr="mcpEndpointUrl()"

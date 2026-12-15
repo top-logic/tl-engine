@@ -6,20 +6,20 @@
 package com.top_logic.ai.core.tools.interaction;
 
 import java.time.Duration;
-import java.util.concurrent.TimeUnit;
+import java.util.List;
 import java.util.function.Supplier;
-import java.util.concurrent.TimeoutException;
 
 import com.top_logic.ai.tool.api.AnswerMarking;
-import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.P;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
-import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
+import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
@@ -89,6 +89,11 @@ public class AskUserTool {
 			+ "Either decide yourself, using the information you already have and stating the "
 			+ "assumption you made, or stop and write a final answer naming what you would have "
 			+ "needed to ask.";
+
+	/** What the model is told when the run was stopped while its question waited. */
+	static final String CANCELLED = "The user cancelled this request. Do not retry the same question. "
+		+ "Instead, write your final answer acknowledging the cancellation and ask "
+		+ "the user how they would like to proceed (without using the askUser tool).";
 
 	/**
 	 * What the model is told when nobody answered its question in time.
@@ -161,17 +166,14 @@ public class AskUserTool {
 			return "";
 		}
 
-		// Validate choice options count
-		if ("choice".equals(type) && options != null && !options.isEmpty()) {
-			int optionCount = countJsonArrayElements(options);
-			if (optionCount > MAX_CHOICE_OPTIONS) {
-				return "error: Too many options (" + optionCount + "). Maximum is " + MAX_CHOICE_OPTIONS
-					+ ". Reduce the number of options and try again.";
-			}
+		List<InteractionOption> parsedOptions = InteractionOption.parseAll(options);
+		if ("choice".equals(type) && parsedOptions.size() > MAX_CHOICE_OPTIONS) {
+			return "error: Too many options (" + parsedOptions.size() + "). Maximum is " + MAX_CHOICE_OPTIONS
+				+ ". Reduce the number of options and try again.";
 		}
 
 		UserInteractionRequest request = store.createRequest(
-			question, header, type, options, multiSelect != null && multiSelect);
+			question, header, type, parsedOptions, multiSelect != null && multiSelect);
 		Logger.info("User interaction requested (id: " + request.getId() + ", type: " + type
 			+ ", header: " + header + ")", AskUserTool.class);
 
@@ -181,68 +183,49 @@ public class AskUserTool {
 				: AgentExecutionStore.InteractionType.QUESTION,
 			request.getId(), header, question, options);
 
-		// While parked on the future below this thread cannot observe the cooperative
-		// cancellation flag. Register a listener that resolves the request as "cancelled" when
-		// the run (or this subagent) is cancelled, so the wait ends promptly instead of hanging
-		// until the interaction timeout. This is what makes cancelling a subagent that is
-		// waiting on a question actually stop it.
-		CancellationToken cancellation = context.cancellationToken();
-		CancellationToken.Registration cancelHook =
-			cancellation.onCancel(() -> store.resolve(request.getId(), "cancelled"));
-
-		try {
-			String response = request.getFuture().get(
-				_timeout.get().toMillis(), TimeUnit.MILLISECONDS);
-			Logger.info("User responded to interaction " + request.getId() + ": " + response,
-				AskUserTool.class);
-			if ("cancelled".equals(response)) {
+		InteractionAnswer answer;
+		// The wait ends with the stop of the token this tool was handed: the run's, or the
+		// subagent's that asks.
+		try (RunCancellationBinding.Binding cancellation = RunCancellationBinding.bind(context.cancellationToken())) {
+			answer = store.await(request.getId(), _timeout.get());
+		}
+		switch (answer.state()) {
+			case RESOLVED:
+				return resolved(question, type, request.getId(), interactionId, answer);
+			case TIMED_OUT:
+				Logger.warn("User interaction timed out (id: " + request.getId() + ")", AskUserTool.class);
+				InteractionRecorder.resolve(interactionId,
+					AgentExecutionStore.InteractionState.TIMED_OUT, null);
+				return timedOut(_timeout.get());
+			default:
+				Logger.info("User interaction cancelled (id: " + request.getId() + ")", AskUserTool.class);
 				InteractionRecorder.resolve(interactionId,
 					AgentExecutionStore.InteractionState.CANCELLED, null);
-				return "The user cancelled this request. Do not retry the same question. "
-					+ "Instead, write your final answer acknowledging the cancellation and ask "
-					+ "the user how they would like to proceed (without using the askUser tool).";
-			}
-			String ownWords = request.getOwnWords();
-			String answer = answer(response, ownWords);
-			InteractionRecorder.resolve(interactionId,
-				AgentExecutionStore.InteractionState.RESOLVED, answer);
-			// What the user answered is also the only thing that can agree to a memory being kept
-			// in this turn. Recorded here, where the question and the answer are both known, so
-			// that the remember tool asks a record built from what the user said rather than from
-			// what the model reports the user said. See MemoryConsent.
-			MemoryConsentBinding.recordAnswer(question, isBlank(ownWords) ? response
-				: isBlank(response) ? ownWords : response + "\n" + ownWords);
-			// An address the user wrote is given to this run, as one in the user's message is (URL
-			// provenance). The picked options of a choice are not the user's words but the model's.
-			if (!"choice".equals(type)) {
-				ReadingListBinding.givenAddressesIn(response);
-			}
-			ReadingListBinding.givenAddressesIn(ownWords);
-			return answer;
-		} catch (TimeoutException e) {
-			Logger.warn("User interaction timed out (id: " + request.getId() + ")", AskUserTool.class);
-			store.resolve(request.getId(), "timeout");
-			InteractionRecorder.resolve(interactionId,
-				AgentExecutionStore.InteractionState.TIMED_OUT, null);
-			return timedOut(_timeout.get());
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-			Logger.info("User interaction interrupted/cancelled (id: " + request.getId() + ")",
-				AskUserTool.class);
-			InteractionRecorder.resolve(interactionId,
-				AgentExecutionStore.InteractionState.CANCELLED, null);
-			return "The user cancelled this request. Do not retry the same question. "
-				+ "Instead, write your final answer acknowledging the cancellation and ask "
-				+ "the user how they would like to proceed (without using the askUser tool).";
-		} catch (Exception e) {
-			Logger.error("User interaction failed (id: " + request.getId() + "): " + e.getMessage(),
-				e, AskUserTool.class);
-			InteractionRecorder.resolve(interactionId,
-				AgentExecutionStore.InteractionState.CANCELLED, "error: " + e.getMessage());
-			return "error: " + ExceptionUtil.reason(e);
-		} finally {
-			cancelHook.close();
+				return CANCELLED;
 		}
+	}
+
+	private static String resolved(String question, String type, String requestId, String interactionId,
+			InteractionAnswer answer) {
+		String response = answer.response();
+		String ownWords = answer.ownWords();
+		Logger.info("User responded to interaction " + requestId + ": " + response, AskUserTool.class);
+		String result = answer(response, ownWords);
+		InteractionRecorder.resolve(interactionId,
+			AgentExecutionStore.InteractionState.RESOLVED, result);
+		// What the user answered is also the only thing that can agree to a memory being kept
+		// in this turn. Recorded here, where the question and the answer are both known, so
+		// that the remember tool asks a record built from what the user said rather than from
+		// what the model reports the user said. See MemoryConsent.
+		MemoryConsentBinding.recordAnswer(question, isBlank(ownWords) ? response
+			: isBlank(response) ? ownWords : response + "\n" + ownWords);
+		// An address the user wrote is given to this run, as one in the user's message is (URL
+		// provenance). The picked options of a choice are not the user's words but the model's.
+		if (!"choice".equals(type)) {
+			ReadingListBinding.givenAddressesIn(response);
+		}
+		ReadingListBinding.givenAddressesIn(ownWords);
+		return result;
 	}
 
 	/**
@@ -283,34 +266,5 @@ public class AskUserTool {
 	 */
 	private static ExecutionHandle currentHandle(ToolExecutionContext context) {
 		return context instanceof ToolContext toolContext ? toolContext.executionHandle() : null;
-	}
-
-	/**
-	 * Counts top-level elements in a JSON array string by counting commas between objects. Returns 0
-	 * if the string is not a valid JSON array.
-	 */
-	private static int countJsonArrayElements(String jsonArray) {
-		String trimmed = jsonArray.trim();
-		if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
-			return 0;
-		}
-		String inner = trimmed.substring(1, trimmed.length() - 1).trim();
-		if (inner.isEmpty()) {
-			return 0;
-		}
-		int count = 0;
-		int depth = 0;
-		for (int i = 0; i < inner.length(); i++) {
-			char c = inner.charAt(i);
-			if (c == '{' || c == '[') {
-				if (depth == 0 && c == '{') {
-					count++;
-				}
-				depth++;
-			} else if (c == '}' || c == ']') {
-				depth--;
-			}
-		}
-		return count;
 	}
 }

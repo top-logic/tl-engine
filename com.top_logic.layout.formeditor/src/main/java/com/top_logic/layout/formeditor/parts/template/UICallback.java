@@ -11,6 +11,7 @@ import java.util.Map;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
@@ -23,8 +24,6 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.LinkGenerator;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.form.implementation.FormEditorContext;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.boundsec.CommandHandler.ExecutabilityConfig;
 import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.CombinedExecutabilityRule;
@@ -39,7 +38,7 @@ public class UICallback extends AbstractVariableDefinition<UICallback.Config> {
 
 	private final ExecutabilityRule _executability;
 
-	private final QueryExecutor _action;
+	private final Config.CallbackAction _action;
 
 	/**
 	 * Definition of a callback from the UI.
@@ -48,9 +47,9 @@ public class UICallback extends AbstractVariableDefinition<UICallback.Config> {
 	 * The callback can be invoked from a client-side JavaScript snippet. When defining a UI
 	 * callback with name "myhandler", you can invoke the callback from the HTML template by calling
 	 * <code>services.form.callback({myhandler}, arg1, arg2,...)"</code> from within an event
-	 * handler (such as <code>onclick</code>). The defined action script receives the arguments
-	 * passed to the callback as a single argument. The action argument has list type, if there are
-	 * more than one arguments in the callback invocation.
+	 * handler (such as <code>onclick</code>). The defined action receives the rendered object and
+	 * the arguments passed to the callback. The arguments have list type, if there are more than
+	 * one arguments in the callback invocation.
 	 * </p>
 	 * 
 	 * <p>
@@ -76,23 +75,36 @@ public class UICallback extends AbstractVariableDefinition<UICallback.Config> {
 		String ACTION = "action";
 
 		/**
-		 * Script invoked, when a callback from the client-side arrives.
+		 * The action executed, when a callback from the client-side arrives.
 		 * 
 		 * <p>
 		 * To trigger the action, invoke
 		 * <code>services.form.callback({myhandler}, arg1, arg2,...)"</code> from within an event
 		 * handler (such as <code>onclick</code>).
 		 * </p>
-		 * 
-		 * <p>
-		 * The script expects exactly one argument. If more than one argument is transmitted from
-		 * the client, the script receives a list of those arguments. The values transmitted from
-		 * the client may be any JSON compliant type (<code>string</code>, <code>number</code>,
-		 * <code>boolean</code>, <code>list</code>, <code>map</code>).
-		 * </p>
 		 */
 		@Name(ACTION)
-		Expr getAction();
+		PolymorphicConfiguration<? extends CallbackAction> getAction();
+
+		/**
+		 * Action executed for a callback from the client-side.
+		 */
+		interface CallbackAction {
+
+			/**
+			 * Executes the action of a callback in a transaction of its own.
+			 *
+			 * @param model
+			 *        The rendered object for which the callback was created.
+			 * @param arguments
+			 *        The arguments transmitted from the client. If more than one argument is
+			 *        transmitted, a list of those arguments. The values may be any JSON compliant
+			 *        type (<code>string</code>, <code>number</code>, <code>boolean</code>,
+			 *        <code>list</code>, <code>map</code>).
+			 */
+			void execute(Object model, Object arguments);
+
+		}
 
 	}
 
@@ -110,7 +122,7 @@ public class UICallback extends AbstractVariableDefinition<UICallback.Config> {
 
 		_executability =
 			CombinedExecutabilityRule.combine(TypedConfiguration.getInstanceList(context, config.getExecutability()));
-		_action = QueryExecutor.compileOptional(config.getAction());
+		_action = context.getInstance(config.getAction());
 	}
 
 	@Override
@@ -142,9 +154,9 @@ public class UICallback extends AbstractVariableDefinition<UICallback.Config> {
 				public HandlerResult executeCommand(DisplayContext execContext, String commandName,
 						Map<String, Object> arguments) {
 					ExecutableState state = _executability.isExecutable(_component, _model, arguments);
-					if (!state.isExecutable()) {
+					if (_action == null || !state.isExecutable()) {
 						// There is no possibility to disable the command at the UI, just ignore
-						// non-executable callbacks.
+						// callbacks without action and non-executable callbacks.
 						return HandlerResult.DEFAULT_RESULT;
 					}
 

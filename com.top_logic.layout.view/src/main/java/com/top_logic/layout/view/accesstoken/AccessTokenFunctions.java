@@ -18,6 +18,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 import com.top_logic.basic.AliasManager;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.element.accesstoken.AccessToken;
@@ -57,21 +58,89 @@ import com.top_logic.util.error.TopLogicException;
 public class AccessTokenFunctions extends TLScriptFunctions {
 
 	/**
-	 * The permissions the application offers for an access token, to choose from when creating
-	 * one.
+	 * The permissions a token of the account running the script can grant, to choose from when
+	 * creating one.
 	 *
 	 * <p>
-	 * Example: <code>accessTokenPermissions().isEmpty()</code> - whether tokens are of any use in
-	 * this application.
+	 * Example: <code>accessTokenPermissions().isEmpty()</code> - whether tokens are of any use to
+	 * this account.
 	 * </p>
 	 *
-	 * @return The permissions, shown by their labels. A permission is passed to
-	 *         <code>accessTokenCreate()</code> as it is, or by its name.
+	 * @param category
+	 *        Only the permissions under this heading, as returned by
+	 *        <code>accessTokenPermissionCategories()</code>. Empty for all.
+	 * @return The permissions, shown by their labels with their descriptions as tooltip. A
+	 *         permission is passed to <code>accessTokenCreate()</code> as it is, or by its name.
 	 */
 	@Label("Offered access token permissions")
 	@SideEffectFree
-	public static List<PermissionConfig> permissions() {
-		return new ArrayList<>(AccessTokenPermissions.getInstance().getPermissions());
+	public static List<PermissionConfig> permissions(ResKey category) {
+		List<PermissionConfig> result = new ArrayList<>();
+		for (PermissionConfig permission : offered()) {
+			if (category == null || category.equals(category(permission))) {
+				result.add(permission);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The headings under which the permissions of <code>accessTokenPermissions()</code> are offered,
+	 * in the order of their first permission.
+	 *
+	 * <p>
+	 * A permission that names no heading of its own stands under the general heading "Permissions".
+	 * </p>
+	 *
+	 * <p>
+	 * Example: <code>accessTokenPermissionCategories().map(c -&gt; accessTokenPermissions($c))</code>
+	 * </p>
+	 *
+	 * @return The headings, each shown by its text.
+	 */
+	@Label("Access token permission categories")
+	@SideEffectFree
+	public static List<ResKey> permissionCategories() {
+		Set<ResKey> result = new LinkedHashSet<>();
+		for (PermissionConfig permission : offered()) {
+			result.add(category(permission));
+		}
+		return new ArrayList<>(result);
+	}
+
+	/**
+	 * The permissions of <code>accessTokenPermissions()</code> that are chosen in advance when a
+	 * token is created.
+	 *
+	 * <p>
+	 * Example: <code>accessTokenPreselectedPermissions()</code>
+	 * </p>
+	 *
+	 * @return The preselected permissions.
+	 */
+	@Label("Preselected access token permissions")
+	@SideEffectFree
+	public static List<PermissionConfig> preselectedPermissions() {
+		List<PermissionConfig> result = new ArrayList<>();
+		for (PermissionConfig permission : offered()) {
+			if (permission.isPreselected()) {
+				result.add(permission);
+			}
+		}
+		return result;
+	}
+
+	private static List<PermissionConfig> offered() {
+		Person account = TLContext.currentUser();
+		if (account == null) {
+			return List.of();
+		}
+		return AccessTokenPermissions.getInstance().getPermissions(account);
+	}
+
+	private static ResKey category(PermissionConfig permission) {
+		ResKey category = permission.getCategory();
+		return category == null ? I18NConstants.PERMISSION_CATEGORY_GENERAL : category;
 	}
 
 	/**
@@ -88,7 +157,7 @@ public class AccessTokenFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * Example: <code>accessTokenCreate("Claude Code laptop", 90, ["agent-endpoints"])</code>
+	 * Example: <code>accessTokenCreate("Agent", 1, ["ui-act"])</code>
 	 * </p>
 	 *
 	 * @param name

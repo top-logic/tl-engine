@@ -440,13 +440,13 @@ public class SearchChartBuilder implements JFreeChartBuilder<Dataset>,
 
 			@Override
 			public void onChartDataCreated(Dataset dataSet, ChartTree chartTree) {
-				Set<Comparable<?>> keys;
+				Set<Object> keys;
 				if (dataSet instanceof SeriesDataset) {
 					keys = new HashSet<>();
 					SeriesDataset series = (SeriesDataset) dataSet;
 					int count = series.getSeriesCount();
 					for (int n = 0; n < count; n++) {
-						Comparable<?> key = series.getSeriesKey(n);
+						Object key = series.getSeriesKey(n);
 						if (key instanceof UniqueName) {
 							key = ((UniqueName) key).getKey();
 						}
@@ -460,19 +460,19 @@ public class SearchChartBuilder implements JFreeChartBuilder<Dataset>,
 				if (!allRows.containsAll(keys)) {
 					colorFieldProvider.getColorContext().reset();
 
-					List<Comparable<?>> colored = new ArrayList<>(keys);
-					Collections.sort((List) colored, KeyCompare.INSTANCE);
+					List<Object> colored = new ArrayList<>(keys);
+					Collections.sort(colored, KeyCompare.INSTANCE);
 					formTable.setRowObjects(colored);
 				}
 			}
 
-			private Set<Comparable<?>> getKeysInLevel(int colorLevel, ChartTree tree) {
-				Set<Comparable<?>> result = new HashSet<>();
+			private Set<Object> getKeysInLevel(int colorLevel, ChartTree tree) {
+				Set<Object> result = new HashSet<>();
 				collectKeysInLevel(colorLevel, tree.getRoot(), result);
 				return result;
 			}
 
-			private void collectKeysInLevel(int colorLevel, ChartNode node, Set<Comparable<?>> result) {
+			private void collectKeysInLevel(int colorLevel, ChartNode node, Set<Object> result) {
 				if (node.isLeaf()) {
 					result.add(node.getKey());
 				}

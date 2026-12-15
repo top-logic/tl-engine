@@ -12,7 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpResourceContents;
+import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
 import com.top_logic.ai.mcp.server.UriPattern;
 import com.top_logic.ai.mcp.server.util.JsonResponseBuilder;
 import com.top_logic.common.json.gstream.JsonWriter;
@@ -26,10 +28,6 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.ModelService;
-
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.server.McpSyncServerExchange;
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * MCP resource that provides the list of types within a specific TopLogic module.
@@ -82,63 +80,51 @@ public class ModuleTypesResource {
 	private static final String MIME_TYPE = JsonResponseBuilder.JSON_MIME_TYPE;
 
 	/**
-	 * Creates the MCP resource template specification for listing module types.
+	 * The MCP resource template definition for listing module types.
 	 *
 	 * <p>
 	 * This creates a resource template that can handle requests for any module's types
 	 * by extracting the module name from the URI.
 	 * </p>
 	 *
-	 * @return The resource template specification that can be registered with the MCP server.
+	 * @return The definition to publish.
 	 */
-	public static McpServerFeatures.SyncResourceTemplateSpecification createSpecification() {
-		McpSchema.ResourceTemplate template = McpSchema.ResourceTemplate.builder(URI_TEMPLATE, NAME_TEMPLATE)
-			.description(DESCRIPTION)
-			.mimeType(MIME_TYPE)
-			.build();
-
-		return new McpServerFeatures.SyncResourceTemplateSpecification(
-			template,
-			ModuleTypesResource::handleReadRequest
-		);
+	public static McpResourceTemplateDefinition definition() {
+		return new McpResourceTemplateDefinition(URI_TEMPLATE, NAME_TEMPLATE, null, DESCRIPTION, MIME_TYPE, ModuleTypesResource::read);
 	}
 
 	/**
 	 * Handles requests to read a module's types resource.
 	 *
 	 * <p>
-	 * Establishes the calling account's TopLogic context and delegates to {@link #readModuleTypes(McpSchema.ReadResourceRequest)}.
+	 * Establishes the calling account's TopLogic context and delegates to {@link #readModuleTypes(String)}.
 	 * </p>
 	 *
-	 * @param exchange
-	 *        The MCP server exchange for interacting with the client.
-	 * @param request
-	 *        The read resource request containing the URI with the module name.
+	 * @param caller
+	 *        The account the request was authenticated as.
+	 * @param uri
+	 *        The URI of the resource, with the module name.
 	 * @return The resource content with the list of types in the module.
 	 */
-	private static McpSchema.ReadResourceResult handleReadRequest(
-			McpSyncServerExchange exchange,
-			McpSchema.ReadResourceRequest request) {
-
+	private static List<McpResourceContents> read(McpCaller caller, String uri) {
 		// Read as the account this request was authenticated as, so that model access rights
 		// apply. The system interaction this used to open is the engine's super-user bypass.
-		return McpCallerContext.inCallerContext(() -> readModuleTypes(request));
+		return McpCaller.require(caller).inContext(() -> readModuleTypes(uri));
 	}
 
 	/**
 	 * Reads the list of types from a specific TopLogic module.
 	 *
 	 * <p>
-	 * This method must be called within a TopLogic thread context (see {@link #handleReadRequest}).
+	 * This method must be called within a TopLogic thread context (see {@link #read}).
 	 * </p>
 	 *
-	 * @param request
-	 *        The read resource request containing the URI with the module name.
+	 * @param uri
+	 *        The URI of the resource, with the module name.
 	 * @return The resource content with the list of types as JSON.
 	 */
-	private static McpSchema.ReadResourceResult readModuleTypes(McpSchema.ReadResourceRequest request) {
+	private static List<McpResourceContents> readModuleTypes(String uri) {
 		// Extract module name from URI
-		String uri = request.uri();
 		Map<String, String> parameters = URI_PATTERN.extractParameters(uri);
 		String moduleName = parameters.get(PARAM_MODULE_NAME);
 
@@ -219,11 +205,9 @@ public class ModuleTypesResource {
 			throw new RuntimeException("Failed to generate JSON: " + ex.getMessage(), ex);
 		}
 
-		McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(request.uri(), buffer.toString())
-			.mimeType(MIME_TYPE)
-			.build();
+		McpResourceContents contents = McpResourceContents.text(uri, MIME_TYPE, buffer.toString());
 
-		return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
+		return List.of(contents);
 	}
 
 }

@@ -48,7 +48,7 @@ public interface OAuthAuthorizationCodeBase extends com.top_logic.model.TLObject
 	 * Part <code>codeHash</code> of <code>OAuthAuthorizationCode</code>
 	 * 
 	 * <p>
-	 * Declared as <code>tl.core:String</code> in configuration.
+	 * Declared as <code>tl.core:Secret</code> in configuration.
 	 * </p>
 	 */
 	String CODE_HASH_ATTR = "codeHash";
@@ -148,14 +148,14 @@ public interface OAuthAuthorizationCodeBase extends com.top_logic.model.TLObject
 	/**
 	 * Getter for part {@link #CODE_HASH_ATTR}.
 	 */
-	default String getCodeHash() {
-		return (String) tValueByName(CODE_HASH_ATTR);
+	default com.top_logic.base.security.util.Secret getCodeHash() {
+		return (com.top_logic.base.security.util.Secret) tValueByName(CODE_HASH_ATTR);
 	}
 
 	/**
 	 * Setter for part {@link #CODE_HASH_ATTR}.
 	 */
-	default void setCodeHash(String newValue) {
+	default void setCodeHash(com.top_logic.base.security.util.Secret newValue) {
 		tUpdateByName(CODE_HASH_ATTR, newValue);
 	}
 

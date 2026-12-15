@@ -452,13 +452,15 @@ describe('the audio recorder (TLAudioRecorder)', () => {
     expect(uploads).toHaveLength(1);
     expect(fileNames(uploads[0], 'audio')).toEqual(['recording.webm']);
     expect(recordButton().getAttribute('aria-busy')).toBe('true');
-    expect((recordButton() as HTMLButtonElement).disabled).toBe(true);
+    // Busy, not disabled: the button keeps the focus while the recording is uploaded.
+    expect(recordButton().getAttribute('aria-disabled')).toBe('true');
+    expect((recordButton() as HTMLButtonElement).disabled).toBe(false);
     expect(recordButton().getAttribute('aria-pressed')).toBe('false');
 
     pending.release();
     await settle();
     expect(recordButton().hasAttribute('aria-busy')).toBe(false);
-    expect((recordButton() as HTMLButtonElement).disabled).toBe(false);
+    expect(recordButton().hasAttribute('aria-disabled')).toBe(false);
   });
 
   it('stands ready again and announces the denial when the microphone is refused', async () => {

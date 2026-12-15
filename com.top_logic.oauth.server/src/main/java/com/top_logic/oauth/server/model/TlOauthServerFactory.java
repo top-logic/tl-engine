@@ -100,6 +100,41 @@ public class TlOauthServerFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link OAuthGrant#CONNECTION_CREATED_ATTR} of {@link OAuthGrant}.
+	 */
+	public static com.top_logic.model.TLProperty getConnectionCreatedOAuthGrantAttr() {
+		return (com.top_logic.model.TLProperty) getOAuthGrantType().getPart(OAuthGrant.CONNECTION_CREATED_ATTR);
+	}
+
+	/**
+	 * Lookup {@link OAuthGrant#CONNECTION_KIND_ATTR} of {@link OAuthGrant}.
+	 */
+	public static com.top_logic.model.TLProperty getConnectionKindOAuthGrantAttr() {
+		return (com.top_logic.model.TLProperty) getOAuthGrantType().getPart(OAuthGrant.CONNECTION_KIND_ATTR);
+	}
+
+	/**
+	 * Lookup {@link OAuthGrant#CONNECTION_NAME_ATTR} of {@link OAuthGrant}.
+	 */
+	public static com.top_logic.model.TLProperty getConnectionNameOAuthGrantAttr() {
+		return (com.top_logic.model.TLProperty) getOAuthGrantType().getPart(OAuthGrant.CONNECTION_NAME_ATTR);
+	}
+
+	/**
+	 * Lookup {@link OAuthGrant#CONNECTION_OWNER_ATTR} of {@link OAuthGrant}.
+	 */
+	public static com.top_logic.model.TLReference getConnectionOwnerOAuthGrantAttr() {
+		return (com.top_logic.model.TLReference) getOAuthGrantType().getPart(OAuthGrant.CONNECTION_OWNER_ATTR);
+	}
+
+	/**
+	 * Lookup {@link OAuthGrant#CONNECTION_PERMISSIONS_ATTR} of {@link OAuthGrant}.
+	 */
+	public static com.top_logic.model.TLProperty getConnectionPermissionsOAuthGrantAttr() {
+		return (com.top_logic.model.TLProperty) getOAuthGrantType().getPart(OAuthGrant.CONNECTION_PERMISSIONS_ATTR);
+	}
+
+	/**
 	 * Lookup {@link OAuthGrant#CREATED_AT_ATTR} of {@link OAuthGrant}.
 	 */
 	public static com.top_logic.model.TLProperty getCreatedAtOAuthGrantAttr() {

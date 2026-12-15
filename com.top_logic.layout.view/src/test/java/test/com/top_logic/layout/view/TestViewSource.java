@@ -8,6 +8,7 @@ package test.com.top_logic.layout.view;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -63,6 +64,11 @@ public class TestViewSource extends TestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		_sseQueue.shutdown();
+		// The view cache is static and tells files apart only by path and modification time: a test
+		// writing a view of the same name in the same instant would be served the view of this test.
+		for (String view : List.of(PLAIN_VIEW, REFERRING_VIEW)) {
+			ViewLoader.discardCachedConfig(ViewLoader.fullPath(view));
+		}
 		FileManager.setInstance(_fileManagerBefore);
 		FileUtilities.deleteR(_webapp);
 		super.tearDown();

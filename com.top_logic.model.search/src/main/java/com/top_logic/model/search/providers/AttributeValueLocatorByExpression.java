@@ -6,7 +6,6 @@
 package com.top_logic.model.search.providers;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -18,8 +17,14 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * {@link AttributeValueLocator} that can be implemented with a TL-Script expression.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the locator with a TL-Script directly, evaluated without access checks,
+ *             e.g.
+ *             <code>&lt;value without-security="true" locate-attribute-value="object -&gt; ..."/&gt;</code>,
+ *             see {@link com.top_logic.model.search.script.ScriptImplementation} and
+ *             {@link com.top_logic.model.search.script.WithScriptSecurity#isWithoutSecurity()}.
  */
-@InApp
+@Deprecated
 public class AttributeValueLocatorByExpression extends
 		AbstractConfiguredInstance<AttributeValueLocatorByExpression.Config<?>> implements AttributeValueLocator {
 

@@ -87,7 +87,7 @@ public class ElementDatePartition implements PartitionFunction, ConfiguredInstan
 		List<StructuredElement> reports = CollectionUtil.dynamicCastView(StructuredElement.class, objects);
 		Filter<Object> filter = getConfig().getDateFilter();
 		for (StructuredElement element : reports) {
-			Date date = (Date) element.getValue("date");
+			Date date = (Date) element.tValueByName("date");
 			if (date == null || !filter.accept(date)) {
 				continue;
 			}

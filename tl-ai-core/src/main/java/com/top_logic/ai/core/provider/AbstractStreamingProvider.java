@@ -14,13 +14,24 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 
+import com.top_logic.ai.core.message.ContentPartReplacer;
+import com.top_logic.ai.core.message.Message;
+import com.top_logic.ai.core.message.PdfContent;
+import com.top_logic.ai.core.pdf.PdfPages;
+import com.top_logic.ai.core.tools.perception.Modality;
+import com.top_logic.ai.core.tools.perception.ModelPerception;
+import com.top_logic.ai.core.tools.perception.PerceptionSupport;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.HttpClientRegistry;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.RequestAuthentication;
 
 import de.haumacher.msgbuf.io.StringR;
@@ -38,6 +49,12 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	/** Authentication of the requests to the provider API. */
 	private final CredentialProvider _credentials;
 
+	/**
+	 * The client TLS of the connections, <code>null</code> for the default TLS settings of the JVM
+	 * or a client given by the subclass.
+	 */
+	private final ClientTLS _tls;
+
 	/** The base URL of the provider API (without trailing slash). */
 	protected final String _baseUrl;
 
@@ -49,6 +66,19 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 
 	/** Custom headers applied after all other headers, allowing overrides. */
 	private final Map<String, String> _customHeaders;
+
+	/**
+	 * How a PDF in a request reaches the model.
+	 *
+	 * @see LLMProviderConfig#pdfInput()
+	 */
+	private PdfInput _pdfInput = PdfInput.FILE;
+
+	/** The most pages of one PDF that are converted, see {@link PdfInput#CONVERT}. */
+	private int _pdfMaxPages = PdfPages.Options.DEFAULT_MAX_PAGES;
+
+	/** The converter of PDFs, see {@link #convertingWith(PdfPages)}. */
+	private PdfPages _pdfPages = new PdfPages();
 
 	/**
 	 * Creates a new {@link AbstractStreamingProvider} with default timeout (10 minutes) and no
@@ -81,7 +111,36 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	 */
 	protected AbstractStreamingProvider(CredentialProvider credentials, String baseUrl, HttpClient httpClient,
 			Duration requestTimeout, Map<String, String> customHeaders) {
+		this(credentials, null, baseUrl, httpClient, requestTimeout, customHeaders);
+	}
+
+	/**
+	 * Creates a new {@link AbstractStreamingProvider} with a {@link #defaultHttpClient(ClientTLS, int)
+	 * default client}.
+	 *
+	 * @param credentials
+	 *        Authentication of the requests to the provider API.
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
+	 * @param baseUrl
+	 *        The base URL. A trailing slash is stripped.
+	 * @param connectTimeoutSeconds
+	 *        The connect timeout in seconds.
+	 * @param requestTimeout
+	 *        The timeout for individual HTTP requests.
+	 * @param customHeaders
+	 *        Additional headers applied after provider-specific headers, allowing overrides.
+	 */
+	protected AbstractStreamingProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl,
+			int connectTimeoutSeconds, Duration requestTimeout, Map<String, String> customHeaders) {
+		this(credentials, tls, baseUrl, defaultHttpClient(tls, connectTimeoutSeconds), requestTimeout, customHeaders);
+	}
+
+	private AbstractStreamingProvider(CredentialProvider credentials, ClientTLS tls, String baseUrl,
+			HttpClient httpClient, Duration requestTimeout, Map<String, String> customHeaders) {
 		_credentials = Objects.requireNonNull(credentials, "Credentials must not be null.");
+		_tls = tls;
 		_baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
 		_httpClient = Objects.requireNonNull(httpClient, "HTTP client must not be null.");
 		_requestTimeout = Objects.requireNonNull(requestTimeout, "Request timeout must not be null.");
@@ -89,10 +148,11 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	}
 
 	@Override
-	public final void stream(ProviderRequest request, StreamHandler handler) throws ProviderException {
-		Objects.requireNonNull(request, "Request must not be null.");
+	public final void stream(ProviderRequest originalRequest, StreamHandler handler) throws ProviderException {
+		Objects.requireNonNull(originalRequest, "Request must not be null.");
 		Objects.requireNonNull(handler, "Handler must not be null.");
 
+		ProviderRequest request = sentRequest(originalRequest);
 		String body = buildRequestJson(request);
 		validateRequest(body);
 
@@ -158,6 +218,90 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	}
 
 	/**
+	 * The request as it is sent with the {@link #pdfInput() PDF input} of this provider.
+	 *
+	 * <p>
+	 * With {@link PdfInput#CONVERT}, every PDF of a user message and of a tool result is replaced by
+	 * the {@link PdfPages pages} it has, each as text and image; for a model the model catalog knows
+	 * to read no images, as text only. The conversation of the caller is not changed.
+	 * </p>
+	 */
+	private ProviderRequest sentRequest(ProviderRequest request) {
+		if (pdfInput() != PdfInput.CONVERT) {
+			return request;
+		}
+		PdfPages pdfPages = _pdfPages;
+		PdfPages.Options options = new PdfPages.Options(_pdfMaxPages, PdfPages.Options.DEFAULT_TEXT_DPI,
+			PdfPages.Options.DEFAULT_SCAN_DPI, PdfPages.Options.DEFAULT_SCAN_TEXT_THRESHOLD,
+			PdfPages.Options.DEFAULT_MAX_IMAGE_EDGE, readsImages(request.model()));
+		List<Message> messages = ContentPartReplacer.replace(request.messages(), PdfContent.class,
+			pdf -> pdfPages.convert(pdf, options));
+		return messages == request.messages() ? request : request.withMessages(messages);
+	}
+
+	/**
+	 * Whether the given model may read images: unless the model catalog says it reads none.
+	 */
+	private static boolean readsImages(String model) {
+		ModelPerception perception = ModelPerception.forModel(model);
+		return perception == null || perception.support(Modality.IMAGE) != PerceptionSupport.UNSUPPORTED;
+	}
+
+	/**
+	 * How a PDF in a request reaches the model of this provider.
+	 *
+	 * @return The way {@link #withPdfInput(PdfInput, int) set}, {@link PdfInput#FILE} for a
+	 *         provider that is not set up from a configuration.
+	 */
+	public final PdfInput pdfInput() {
+		return _pdfInput;
+	}
+
+	/**
+	 * Sets how a PDF in a request reaches the model.
+	 *
+	 * <p>
+	 * Called before the provider is used.
+	 * </p>
+	 *
+	 * @param pdfInput
+	 *        The way; must not be <code>null</code>.
+	 * @param maxPages
+	 *        The most pages of one PDF that are converted with {@link PdfInput#CONVERT}.
+	 * @return This provider.
+	 *
+	 * @see LLMProviderConfig#pdfInput()
+	 * @see LLMProviderConfig.Config#getPdfMaxPages()
+	 */
+	public AbstractStreamingProvider withPdfInput(PdfInput pdfInput, int maxPages) {
+		if (maxPages < 1) {
+			throw new IllegalArgumentException("The most pages of a PDF must be positive: " + maxPages);
+		}
+		_pdfInput = Objects.requireNonNull(pdfInput, "PDF input must not be null.");
+		_pdfMaxPages = maxPages;
+		return this;
+	}
+
+	/**
+	 * Lets this provider convert PDFs with the given converter.
+	 *
+	 * <p>
+	 * A provider is created per run, while its conversions are needed again in every turn and every
+	 * following run on the same conversation. The given converter outlives the provider and keeps
+	 * them; without it, the provider converts with a converter of its own. Called before the provider
+	 * is used.
+	 * </p>
+	 *
+	 * @param pdfPages
+	 *        The converter shared by the providers of its owner.
+	 * @return This provider.
+	 */
+	public AbstractStreamingProvider convertingWith(PdfPages pdfPages) {
+		_pdfPages = Objects.requireNonNull(pdfPages, "PDF converter must not be null.");
+		return this;
+	}
+
+	/**
 	 * Creates the HTTP request of a stream, authenticated with the current credentials.
 	 */
 	private HttpRequest newHttpRequest(URI uri, String body, Duration timeout) throws ProviderException {
@@ -206,13 +350,14 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	}
 
 	/**
-	 * Whether the credentials of this provider are available now.
+	 * Whether the credentials and the client TLS material of this provider are available now.
 	 *
 	 * @see CredentialProvider#isAvailable()
+	 * @see ClientTLS#isAvailable()
 	 */
 	@Override
 	public boolean isAvailable() {
-		return _credentials.isAvailable();
+		return _credentials.isAvailable() && (_tls == null || _tls.isAvailable());
 	}
 
 	// --- Abstract methods (subclass must implement) ---
@@ -308,36 +453,46 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	// --- Shared utilities ---
 
 	/**
-	 * Creates a new default {@link HttpClient} with a 30-second connect timeout, set up by the
-	 * given credentials.
+	 * Hands the HTTP client of this provider to the owner that ends it when it stops.
 	 *
-	 * @param credentials
-	 *        The credentials of the requests, which may set up the client, e.g. with a client
-	 *        certificate.
+	 * <p>
+	 * A provider is created per run and its client ends by itself after the run released the
+	 * provider. The owner ends the clients of the providers that are still in use when the
+	 * application stops.
+	 * </p>
 	 *
-	 * @see CredentialProvider#configure(HttpClient.Builder)
+	 * @param owner
+	 *        The clients of the owner.
+	 * @return This provider.
 	 */
-	protected static HttpClient defaultHttpClient(CredentialProvider credentials) {
-		return defaultHttpClient(credentials, 30);
+	public AbstractStreamingProvider ownedBy(HttpClientRegistry owner) {
+		owner.register(_httpClient);
+		return this;
 	}
 
 	/**
-	 * Creates a new default {@link HttpClient} with the given connect timeout, set up by the given
-	 * credentials.
+	 * Creates a new default {@link HttpClient} with a 30-second connect timeout and the default TLS
+	 * settings of the JVM.
+	 */
+	protected static HttpClient defaultHttpClient() {
+		return defaultHttpClient(null, 30);
+	}
+
+	/**
+	 * Creates a new default {@link HttpClient} with the given client TLS and connect timeout.
 	 *
-	 * @param credentials
-	 *        The credentials of the requests, which may set up the client, e.g. with a client
-	 *        certificate.
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
 	 * @param connectTimeoutSeconds
 	 *        The connect timeout in seconds.
 	 *
-	 * @see CredentialProvider#configure(HttpClient.Builder)
+	 * @see HttpClients#newBuilder(ClientTLS)
 	 */
-	protected static HttpClient defaultHttpClient(CredentialProvider credentials, int connectTimeoutSeconds) {
-		HttpClient.Builder builder = HttpClient.newBuilder()
-			.connectTimeout(Duration.ofSeconds(connectTimeoutSeconds));
-		credentials.configure(builder);
-		return builder.build();
+	protected static HttpClient defaultHttpClient(ClientTLS tls, int connectTimeoutSeconds) {
+		return HttpClients.newBuilder(tls)
+			.connectTimeout(Duration.ofSeconds(connectTimeoutSeconds))
+			.build();
 	}
 
 	/**

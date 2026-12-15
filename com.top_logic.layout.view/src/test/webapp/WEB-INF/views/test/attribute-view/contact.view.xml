@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The view of Owner#contact: the fields of the referenced object, edited with the owner. -->
+<view>
+	<object-fields attribute="contact">
+		<field attribute="note"/>
+	</object-fields>
+</view>

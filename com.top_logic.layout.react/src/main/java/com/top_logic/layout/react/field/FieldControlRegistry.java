@@ -6,21 +6,26 @@
 package com.top_logic.layout.react.field;
 
 import java.text.Format;
+import java.util.Collection;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.format.configured.Formatter;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.image.gallery.GalleryImage;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactBinaryFieldControl;
 import com.top_logic.layout.react.control.form.ListElementFieldModel;
+import com.top_logic.layout.react.control.form.MappedFieldModel;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
@@ -85,6 +90,40 @@ public class FieldControlRegistry {
 				control.setPreformatted(field.isPreformatted());
 			}
 			return control;
+		}
+
+		@Override
+		public boolean isLarge(FieldSpec field) {
+			return isMultiline(field);
+		}
+	};
+
+	/**
+	 * Displays a value no control is registered for by its label, without offering it for editing.
+	 *
+	 * <p>
+	 * The fallback for a value that is no text, see
+	 * {@link #createControl(ReactContext, FieldSpec, FieldModel)}. A text input would show such a
+	 * value by its technical string representation and would hand a typed text back as the value,
+	 * which is no value of the field's type. The value is therefore shown read-only, by its label
+	 * (see {@link MetaLabelProvider}), the labels of several values separated by
+	 * {@value #PREVIEW_SEPARATOR}. An object the current user may not discover is shown by the
+	 * {@link MaskedValues#placeholder()}.
+	 * </p>
+	 *
+	 * @implNote Declared before {@link #getInstance() the shared registry}, as the other providers
+	 *           are.
+	 */
+	public static final ReactFieldControlProvider LABEL = new ReactFieldControlProvider() {
+		@Override
+		public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
+			return TEXT.createControl(context, field, new LabelFieldModel(field, model));
+		}
+
+		@Override
+		public boolean editsCollections() {
+			// All values are displayed in a single text, there is no element to add or remove.
+			return true;
 		}
 
 		@Override
@@ -202,8 +241,8 @@ public class FieldControlRegistry {
 	 */
 	public static final ReactFieldControlProvider GALLERY = new GalleryFieldControlProvider();
 
-	/** Separates the previews of the values of a multi-valued field. */
-	private static final String PREVIEW_SEPARATOR = ", ";
+	/** Separates the previews of several values in the single line of text standing for all of them. */
+	public static final String PREVIEW_SEPARATOR = ", ";
 
 	private static final FieldControlRegistry INSTANCE = new FieldControlRegistry();
 
@@ -287,15 +326,41 @@ public class FieldControlRegistry {
 	 * Creates the control editing the given value.
 	 *
 	 * <p>
-	 * Falls back to editing the value as {@link #TEXT text} when no provider is registered for its
-	 * type, or the one registered does not {@link ReactFieldControlProvider#appliesTo(FieldSpec)
-	 * apply} to the field, so an unforeseen type is still displayed.
+	 * Falls back to a {@link #fallback(Class) control} that still displays the value when no
+	 * provider is registered for its type, or the one registered does not
+	 * {@link ReactFieldControlProvider#appliesTo(FieldSpec) apply} to the field.
 	 * </p>
 	 */
 	public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
+		return createControl(context, field, model, providerFor(field));
+	}
+
+	/**
+	 * The provider {@link #createControl(ReactContext, FieldSpec, FieldModel)} edits the given
+	 * field with: the one registered for the type of its values, the {@link #fallback(Class)
+	 * fallback} where none is registered or the registered one does not
+	 * {@link ReactFieldControlProvider#appliesTo(FieldSpec) apply} to the field.
+	 */
+	public ReactFieldControlProvider providerFor(FieldSpec field) {
 		ReactFieldControlProvider provider = lookup(field.getValueType());
 		boolean applies = provider != null && provider.appliesTo(field);
-		return createControl(context, field, model, applies ? provider : TEXT);
+		return applies ? provider : fallback(field.getValueType());
+	}
+
+	/**
+	 * The provider displaying a value of the given type that no registered provider edits.
+	 *
+	 * <p>
+	 * A text, or a value of unknown type, is edited as {@link #TEXT text}. Any other value is
+	 * displayed read-only by its {@link #LABEL label}: a text input can neither show it other than
+	 * by its technical string representation nor turn a typed text into a value of its type.
+	 * </p>
+	 */
+	private static ReactFieldControlProvider fallback(Class<?> valueType) {
+		if (valueType == null || wrapperType(valueType).isAssignableFrom(String.class)) {
+			return TEXT;
+		}
+		return LABEL;
 	}
 
 	/**
@@ -395,7 +460,8 @@ public class FieldControlRegistry {
 	 * <p>
 	 * For a field holding {@link FieldSpec#isMultiple() several values} the provider edits one at a
 	 * time, the {@link ReactFieldControlProvider#previewText(FieldSpec, Object) previews} the
-	 * provider gives for each of the values, separated by commas. Otherwise the preview the
+	 * provider gives for each of the values, separated by commas, in the
+	 * {@link FieldSpec#inDisplayOrder(Collection) order} they are displayed in. Otherwise the preview the
 	 * provider gives for the value as a whole.
 	 * </p>
 	 *
@@ -411,7 +477,7 @@ public class FieldControlRegistry {
 		if (field.isMultiple() && !provider.editsCollections()) {
 			FieldSpec elementSpec = field.elementSpec();
 			StringBuilder result = new StringBuilder();
-			for (Object element : ListElementFieldModel.elementsOfValue(value)) {
+			for (Object element : field.inDisplayOrder(ListElementFieldModel.elementsOfValue(value))) {
 				if (result.length() > 0) {
 					result.append(PREVIEW_SEPARATOR);
 				}
@@ -599,5 +665,53 @@ public class FieldControlRegistry {
 			return Character.class;
 		}
 		return type;
+	}
+
+	/**
+	 * Presents the value of another {@link FieldModel} as its label, which cannot be edited, see
+	 * {@link FieldControlRegistry#LABEL}.
+	 */
+	private static final class LabelFieldModel extends MappedFieldModel {
+
+		LabelFieldModel(FieldSpec field, FieldModel delegate) {
+			super(delegate, value -> label(field, value), text -> {
+				throw new UnsupportedOperationException("A value displayed by its label is not edited.");
+			});
+		}
+
+		@Override
+		public boolean isEditable() {
+			return false;
+		}
+
+		@Override
+		public void onEditabilityChanged(FieldModel source, boolean editable) {
+			// Never editable, whatever the underlying model says.
+		}
+
+		private static Object label(FieldSpec field, Object value) {
+			if (value == null) {
+				return null;
+			}
+			LabelProvider labels = MaskedValues.labels(MetaLabelProvider.INSTANCE);
+			if (value instanceof Collection<?> values) {
+				if (values.isEmpty()) {
+					return null;
+				}
+				StringBuilder result = new StringBuilder();
+				for (Object element : field.inDisplayOrder(values)) {
+					String label = element == null ? null : labels.getLabel(element);
+					if (StringServices.isEmpty(label)) {
+						continue;
+					}
+					if (result.length() > 0) {
+						result.append(PREVIEW_SEPARATOR);
+					}
+					result.append(label);
+				}
+				return result.length() == 0 ? null : result.toString();
+			}
+			return labels.getLabel(value);
+		}
 	}
 }

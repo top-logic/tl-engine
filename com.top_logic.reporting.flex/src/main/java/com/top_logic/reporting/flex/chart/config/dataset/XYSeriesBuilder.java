@@ -179,7 +179,7 @@ public class XYSeriesBuilder extends AbstractDatasetBuilder<XYSeriesCollection> 
 	private Comparable<?> getCategory(Object[] keys, int posCat) {
 		Object key = keys[posCat];
 		if (!(key instanceof UniqueName)) {
-			key = new UniqueName((Comparable<?>) key);
+			key = new UniqueName(key);
 			keys[posCat] = key;
 		}
 		return (Comparable<?>) key;

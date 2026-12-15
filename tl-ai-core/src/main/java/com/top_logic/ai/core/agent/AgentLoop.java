@@ -22,6 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
@@ -69,8 +71,6 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.InteractionRecorder;
 import com.top_logic.ai.core.execution.RunFailure;
 import com.top_logic.ai.core.limits.BoundedWorkerPool;
-import com.top_logic.ai.core.limits.CapacityConfig;
-import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.memory.ByteBasedTokenEstimator;
 import com.top_logic.ai.core.memory.CompactionResult;
 import com.top_logic.ai.core.memory.CompactionStrategy;
@@ -90,6 +90,7 @@ import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.observe.RunObservers;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.MessageHistorySanitizer;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
@@ -100,7 +101,6 @@ import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
 import com.top_logic.ai.core.provider.health.ModelHealthMark;
 import com.top_logic.ai.core.provider.health.ModelOptions;
-import com.top_logic.ai.core.provider.health.ModelTarget;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.ConversationLogListenerBinding;
 import com.top_logic.ai.core.tools.ToolCatalog;
@@ -166,7 +166,7 @@ public class AgentLoop {
 	 * installation writes one - means nothing about this run changes.
 	 * </p>
 	 */
-	private volatile List<ModelTarget> _failoverChain = List.of();
+	private volatile List<ModelRef> _failoverChain = List.of();
 
 	/** The entry of {@link #_failoverChain} the run is currently trying. */
 	private volatile int _chainIndex;
@@ -728,7 +728,8 @@ public class AgentLoop {
 	}
 
 	/**
-	 * The context this run executes with: the caller's, bound to this loop's model.
+	 * The context this run executes with: the caller's, bound to this loop's model and to the
+	 * {@link ToolContext#maxResultChars() character budget} this loop truncates tool results with.
 	 *
 	 * <p>
 	 * What the run may do is decided by the context the caller built, which names the acting
@@ -737,7 +738,7 @@ public class AgentLoop {
 	 * </p>
 	 */
 	private ToolContext securedContext(ToolContext context) {
-		return context.withModel(_config.model());
+		return context.withModel(_config.model()).withMaxResultChars(_maxResultChars);
 	}
 
 	/**
@@ -753,7 +754,9 @@ public class AgentLoop {
 		if (!LLMProviderService.Module.INSTANCE.isActive()) {
 			return null;
 		}
-		return LLMProviderService.getInstance().getProviderId(_config.model(), _activeProviderName);
+		LLMProviderService service = LLMProviderService.getInstance();
+		return _activeProviderName == null ? service.getProviderId(_config.model())
+			: service.getProviderId(new ModelRef(_activeProviderName, _config.model()));
 	}
 
 	/**
@@ -1160,7 +1163,7 @@ public class AgentLoop {
 
 			injectBetweenTurns(conversation, context, listener, runId, turn);
 
-			compactIfOverBudget(memory, listener, runId, turn);
+			compactIfOverBudget(memory, context, listener, runId, turn);
 
 			boolean lastTurn = announceFinalTurn(conversation, turn, maxTurns, listener, runId);
 
@@ -1268,7 +1271,7 @@ public class AgentLoop {
 	 * {@link #callProviderWithReactiveCompaction}.
 	 * </p>
 	 */
-	private void compactIfOverBudget(ConversationMemory memory, AgentEventListener listener,
+	private void compactIfOverBudget(ConversationMemory memory, ToolContext context, AgentEventListener listener,
 			String runId, int turn) {
 		if (!memory.shouldCompact()) {
 			return;
@@ -1279,7 +1282,7 @@ public class AgentLoop {
 		// CompactionStarted already reported - memory.compact()'s "auto" default is never read by
 		// anything that persists or displays it.
 		CompactionResult result = memory.compact("proactive");
-		_registry.historyCompacted();
+		historyCompacted(context);
 		emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
 	}
 
@@ -1302,11 +1305,21 @@ public class AgentLoop {
 				int tokensBefore = memory.estimateTokens();
 				emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "reactive"));
 				CompactionResult result = memory.compact("reactive");
-				_registry.historyCompacted();
+				historyCompacted(context);
 				emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
 			}
 		}
 		throw new IllegalStateException("Unreachable");
+	}
+
+	/**
+	 * Tells what handed text into the conversation once that a compaction may have summarized it
+	 * away, so that it is handed again when asked: the instructions of a loaded skill, and the
+	 * reading help of the query language.
+	 */
+	private void historyCompacted(ToolContext context) {
+		_registry.historyCompacted();
+		context.readingHelp().historyCompacted();
 	}
 
 	/**
@@ -1727,12 +1740,9 @@ public class AgentLoop {
 		return null;
 	}
 
-	/** Name of the threads the tool calls of parallel batches run on. */
-	private static final String TOOL_WORKER_THREAD_NAME = "agent-tool-worker";
-
 	/**
-	 * Shared worker pool for concurrent READ-tool batches, over all runs of this node, bounded by
-	 * {@link RunLimitSettings#toolWorkers()}. A call beyond the ceiling waits for a free worker.
+	 * The worker pool for concurrent READ-tool batches, which belongs to the running
+	 * {@link AgentRuntimeService}.
 	 *
 	 * <p>
 	 * A batch started on one of the pool's own workers - a tool of a parallel batch that runs an
@@ -1740,10 +1750,39 @@ public class AgentLoop {
 	 * other ({@link BoundedWorkerPool#submitNested(Callable)}): otherwise every worker of a bounded
 	 * pool could wait for calls that no free worker is left to start.
 	 * </p>
+	 *
+	 * @return The pool, <code>null</code> while the {@link AgentRuntimeService} is not running: a
+	 *         batch then runs on the calling thread, one call after the other in call order.
 	 */
-	private static final BoundedWorkerPool TOOL_WORKERS = new BoundedWorkerPool(AgentLoop.class,
-		"Parallel tool calls", "a call", CapacityConfig.TOOL_WORKERS, n -> TOOL_WORKER_THREAD_NAME,
-		RunLimitSettings::toolWorkers, () -> BoundedWorkerPool.UNBOUNDED_QUEUE);
+	private static BoundedWorkerPool toolWorkers() {
+		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
+		return runtime == null ? null : runtime.toolWorkers();
+	}
+
+	/** The error of a call that arrives while the workers of the batches are shut down. */
+	static final String SHUTTING_DOWN = "Not executed: the application is shutting down.";
+
+	/**
+	 * Starts a call of a concurrent batch.
+	 *
+	 * @param workers
+	 *        The pool to run the call on, <code>null</code> to run it at once on the calling thread.
+	 * @return The result of the call. A call the pool refuses, because its service is shutting
+	 *         down, results in a tool error.
+	 */
+	static Future<ToolResultMessage> startBatchCall(BoundedWorkerPool workers, ToolCall call,
+			Callable<ToolResultMessage> job) {
+		if (workers == null) {
+			FutureTask<ToolResultMessage> inline = new FutureTask<>(job);
+			inline.run();
+			return inline;
+		}
+		try {
+			return workers.submitNested(job);
+		} catch (RejectedExecutionException ex) {
+			return CompletableFuture.completedFuture(errorResult(call, SHUTTING_DOWN));
+		}
+	}
 
 	private void executeConcurrent(List<ToolCall> batch, ToolContext context,
 			Conversation conversation, AgentEventListener listener, String runId, int turn) {
@@ -1754,6 +1793,7 @@ public class AgentLoop {
 		SubSessionContext userSession = ThreadContextManager.getSubSession();
 
 		List<Future<ToolResultMessage>> futures = new ArrayList<>();
+		BoundedWorkerPool workers = toolWorkers();
 
 		for (ToolCall tc : batch) {
 			// Duplicate detection runs on the loop thread, in call order, before dispatch —
@@ -1772,7 +1812,7 @@ public class AgentLoop {
 			// Submitted directly to the pool (not via CompletableFuture.supplyAsync) so the
 			// returned Future is backed by FutureTask: its cancel(false) takes a job that has not
 			// started off the queue, so it never runs.
-			futures.add(TOOL_WORKERS.submitNested(() -> inWorkerContext(userSession, job)));
+			futures.add(startBatchCall(workers, tc, () -> inWorkerContext(userSession, job)));
 		}
 
 		List<ToolResultMessage> results = collectBatchResults(batch, futures, context);
@@ -1950,7 +1990,7 @@ public class AgentLoop {
 				// user interaction happens.
 				emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
 					toolCall.id(), UUID.randomUUID().toString(),
-					ApprovalOutcome.APPROVED_FOR_SESSION));
+					ApprovalOutcome.APPROVED_FOR_SESSION, null, null));
 			} else {
 				PermissionDecision decision = security.checkApproval(tool, toolCall);
 				if (decision instanceof PermissionDecision.Denied denied) {
@@ -1971,6 +2011,7 @@ public class AgentLoop {
 						tool.name(), toolCall.id(),
 						parsedArgs, callMode,
 						needsApproval.displayReason(),
+						ToolCatalog.approvalSummary(tool, toolCall, context.withToolCallId(toolCall.id())),
 						InteractionTimeoutService.approvalTimeout());
 					String interactionId;
 					ApprovalResult approvalResult;
@@ -1979,7 +2020,8 @@ public class AgentLoop {
 					try (ApprovalCallback.ApprovalWait wait = context.approval().open(request)) {
 						emit(listener, new AgentEvent.ApprovalRequired(runId, turn, now(),
 							toolCall.id(), approvalRequestId, toolCall.name(),
-							toolCall.arguments(), request.displayReason(), callMode, request.timeout()));
+							toolCall.arguments(), request.displayReason(), callMode, request.summary(),
+							request.timeout()));
 						// Durable record of the pending approval, carrying the tool call's actual
 						// argument JSON (not the possibly-empty parsed copy shown above).
 						interactionId = InteractionRecorder.begin(
@@ -1988,31 +2030,34 @@ public class AgentLoop {
 							tool.name(), needsApproval.displayReason(), toolCall.arguments());
 						approvalResult = wait.await();
 					}
-					if (approvalResult instanceof ApprovalResult.Approved) {
+					if (approvalResult instanceof ApprovalResult.Approved approved) {
 						InteractionRecorder.resolve(interactionId,
 							AgentExecutionStore.InteractionState.RESOLVED, ApprovalOutcome.APPROVED.name());
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
-							toolCall.id(), approvalRequestId, ApprovalOutcome.APPROVED));
+							toolCall.id(), approvalRequestId, ApprovalOutcome.APPROVED, null,
+							approved.answeredVia()));
 						// proceed to execution
-					} else if (approvalResult instanceof ApprovalResult.ApprovedForSession) {
+					} else if (approvalResult instanceof ApprovalResult.ApprovedForSession approved) {
 						_sessionApprovedTools.add(tool.name());
 						InteractionRecorder.resolve(interactionId,
 							AgentExecutionStore.InteractionState.RESOLVED,
 							ApprovalOutcome.APPROVED_FOR_SESSION.name());
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
-							toolCall.id(), approvalRequestId, ApprovalOutcome.APPROVED_FOR_SESSION));
+							toolCall.id(), approvalRequestId, ApprovalOutcome.APPROVED_FOR_SESSION, null,
+							approved.answeredVia()));
 						// proceed to execution
 					} else if (approvalResult instanceof ApprovalResult.Rejected rejected) {
-						String feedback = rejected.userComment().isBlank()
+						String comment = rejected.userComment().isBlank() ? null : rejected.userComment();
+						String feedback = comment == null
 							? "User denied tool '" + toolCall.name() + "'."
-							: "User denied tool '" + toolCall.name() + "': "
-								+ rejected.userComment();
+							: "User denied tool '" + toolCall.name() + "': " + comment;
 						InteractionRecorder.resolve(interactionId,
 							AgentExecutionStore.InteractionState.RESOLVED,
-							rejected.userComment().isBlank() ? ApprovalOutcome.REJECTED.name()
-								: ApprovalOutcome.REJECTED.name() + ": " + rejected.userComment());
+							comment == null ? ApprovalOutcome.REJECTED.name()
+								: ApprovalOutcome.REJECTED.name() + ": " + comment);
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
-							toolCall.id(), approvalRequestId, ApprovalOutcome.REJECTED));
+							toolCall.id(), approvalRequestId, ApprovalOutcome.REJECTED, comment,
+							rejected.answeredVia()));
 						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));
 						markDenied(toolCall.id());
 						return errorResult(toolCall, feedback);
@@ -2021,7 +2066,17 @@ public class AgentLoop {
 						InteractionRecorder.resolve(interactionId,
 							AgentExecutionStore.InteractionState.TIMED_OUT, null);
 						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
-							toolCall.id(), approvalRequestId, ApprovalOutcome.TIMED_OUT));
+							toolCall.id(), approvalRequestId, ApprovalOutcome.TIMED_OUT, null, null));
+						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));
+						markDenied(toolCall.id());
+						return errorResult(toolCall, feedback);
+					} else if (approvalResult instanceof ApprovalResult.Cancelled) {
+						String feedback = "The run was stopped while tool '" + toolCall.name()
+							+ "' waited for approval.";
+						InteractionRecorder.resolve(interactionId,
+							AgentExecutionStore.InteractionState.CANCELLED, null);
+						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
+							toolCall.id(), approvalRequestId, ApprovalOutcome.CANCELLED, null, null));
 						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));
 						markDenied(toolCall.id());
 						return errorResult(toolCall, feedback);
@@ -2487,14 +2542,15 @@ public class AgentLoop {
 	 * build a provider for anything else.
 	 * </p>
 	 */
-	private List<ModelTarget> resolveFailoverChain() {
+	private List<ModelRef> resolveFailoverChain() {
 		// The instance rather than the module: a service that has started is one that can route and
 		// one whose health state is the installation's, however it was started. Everything else in
 		// this class asks the module, because the answer there is "is this application configured",
 		// not "is there a service".
 		LLMProviderService service = LLMProviderService.getInstance();
-		List<ModelTarget> chain = service == null ? List.of() : service.failoverChain(_config.model(), null);
-		return chain.isEmpty() ? List.of(new ModelTarget(_config.model(), null)) : chain;
+		ModelRef configured = new ModelRef(null, _config.model());
+		List<ModelRef> chain = service == null ? List.of() : service.failoverChain(configured);
+		return chain.isEmpty() ? List.of(configured) : chain;
 	}
 
 	/**
@@ -2534,7 +2590,7 @@ public class AgentLoop {
 	 */
 	private AssistantMessage callRouted(ProviderCall call, ToolContext context,
 			AgentEventListener listener, String runId, int turn) throws ProviderException {
-		List<ModelTarget> chain = _failoverChain;
+		List<ModelRef> chain = _failoverChain;
 		if (chain.size() <= 1) {
 			ResKey unavailable = unavailableReason(chain.get(0));
 			if (unavailable != null) {
@@ -2549,7 +2605,7 @@ public class AgentLoop {
 		ResKey unavailable = null;
 		int unavailableCount = 0;
 		while (_chainIndex < chain.size()) {
-			ModelTarget target = chain.get(_chainIndex);
+			ModelRef target = chain.get(_chainIndex);
 			tried++;
 			// Before the health state is asked: a provider without its credentials is never called,
 			// so it says nothing about the model and leaves no mark against it.
@@ -2624,14 +2680,14 @@ public class AgentLoop {
 	 *
 	 * <p>
 	 * The entry the run is on is asked through its provider, which is the one that would be called.
-	 * Any other entry is asked through {@link LLMProviderService#unavailableReason(String, String)};
+	 * Any other entry is asked through {@link LLMProviderService#unavailableReason(ModelRef)};
 	 * one that does not route is reported by {@link #activate}.
 	 * </p>
 	 */
-	private ResKey unavailableReason(ModelTarget target) {
+	private ResKey unavailableReason(ModelRef target) {
 		LLMProviderService service = LLMProviderService.getInstance();
 		if (_chainIndex != _activeIndex) {
-			return service == null ? null : service.unavailableReason(target.model(), target.provider());
+			return service == null ? null : service.unavailableReason(target);
 		}
 		if (_provider.isAvailable()) {
 			return null;
@@ -2639,15 +2695,15 @@ public class AgentLoop {
 		if (service == null) {
 			return com.top_logic.ai.core.provider.I18NConstants.ERROR_NO_PROVIDER_CONFIGURED;
 		}
-		String providerName = _activeProviderName != null ? _activeProviderName : target.provider();
-		ResKey reason = service.unavailableReason(target.model(), providerName);
+		ResKey reason = service.unavailableReason(
+			_activeProviderName != null ? new ModelRef(_activeProviderName, target.model()) : target);
 		// A model several providers expose, referenced without one, names no single provider.
 		return reason != null ? reason : service.noProviderAvailable();
 	}
 
 	/** Why no model of the chain was left to try. */
-	private String exhausted(List<ModelTarget> chain) {
-		return "No model of the failover chain of '" + chain.get(0).label()
+	private String exhausted(List<ModelRef> chain) {
+		return "No model of the failover chain of '" + chain.get(0)
 			+ "' could serve this run: " + String.join("; ", _skipped) + ".";
 	}
 
@@ -2655,9 +2711,9 @@ public class AgentLoop {
 	 * Notes that the given model was passed over, and moves the run one entry further down its
 	 * chain.
 	 */
-	private void skip(ModelTarget target, String reason, String runId) {
-		_skipped.add(target.label() + " - " + reason);
-		Logger.warn("Run " + runId + " passes over model '" + target.label() + "': " + reason,
+	private void skip(ModelRef target, String reason, String runId) {
+		_skipped.add(target + " - " + reason);
+		Logger.warn("Run " + runId + " passes over model '" + target + "': " + reason,
 			AgentLoop.class);
 		_chainIndex++;
 	}
@@ -2679,19 +2735,19 @@ public class AgentLoop {
 	 *         configuration fault of that chain entry alone; the entry is then skipped like any
 	 *         other unusable one.
 	 */
-	private boolean activate(ModelTarget target, ToolContext context, AgentEventListener listener,
+	private boolean activate(ModelRef target, ToolContext context, AgentEventListener listener,
 			String runId, int turn) {
 		LLMProviderService service = LLMProviderService.getInstance();
 		LLMProvider provider;
 		try {
-			provider = service.buildProvider(target.model(), target.provider());
+			provider = service.buildProvider(target);
 		} catch (RuntimeException ex) {
 			skip(target, "no provider could be built: " + ex.getMessage(), runId);
 			return false;
 		}
-		String from = _failoverChain.get(_activeIndex).label();
-		String providerId = service.getProviderId(target.model(), target.provider());
-		String family = service.getApiFamily(target.model(), target.provider());
+		String from = _failoverChain.get(_activeIndex).toString();
+		String providerId = service.getProviderId(target);
+		String family = service.getApiFamily(target);
 		ModelInfo info = service.getModel(target.model());
 		int maxOutput = _config.maxOutputTokens();
 		int contextWindow = _config.contextWindowTokens();
@@ -2712,9 +2768,9 @@ public class AgentLoop {
 		String reason = announce.isEmpty() ? "the previous model was not available"
 			: String.join("; ", announce);
 		_announcedSkips = _skipped.size();
-		Logger.info("Run " + runId + " continues on model '" + target.label() + "' instead of '"
+		Logger.info("Run " + runId + " continues on model '" + target + "' instead of '"
 			+ from + "': " + reason, AgentLoop.class);
-		emit(listener, new AgentEvent.ModelSwitched(runId, turn, now(), from, target.label(), reason));
+		emit(listener, new AgentEvent.ModelSwitched(runId, turn, now(), from, target.toString(), reason));
 		return true;
 	}
 
@@ -2839,7 +2895,8 @@ public class AgentLoop {
 	}
 
 	/**
-	 * Reports the environment block this run's system prompt carries, for the run record.
+	 * Reports the environment block this run's system prompt carries, with the instructions by
+	 * subject type, for the run record.
 	 *
 	 * <p>
 	 * Nothing is emitted for a run that composed none - every caller that builds an

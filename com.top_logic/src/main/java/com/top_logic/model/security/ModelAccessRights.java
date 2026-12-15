@@ -66,7 +66,9 @@ public interface ModelAccessRights {
 	 *
 	 * <p>
 	 * An access parent {@link AccessParentFunction#includesSelf() including} the object itself lets
-	 * the grants of the type decide beside it, so none of them is ignored.
+	 * the grants of the type decide beside it, so none of them is ignored. A grant the type has
+	 * from the entry of a module only is not reported: a module grants to all of its types, whether
+	 * they delegate the command group or not.
 	 * </p>
 	 *
 	 * @return An empty set when no grant of the command group is ignored, and for an implementation
@@ -160,8 +162,7 @@ public interface ModelAccessRights {
 	 * access parent delegating every operation leaves the type no grants and no roles of its own.
 	 * An access parent {@link AccessParentFunction#getOperations() restricted} to some operations
 	 * leaves the other operations to the grants of the type and the roles held on the object
-	 * itself. A composition part gets its container as access parent by default, unless a rule
-	 * delivers a role on it or the configuration names another parent.
+	 * itself. A type has an access parent only by configuration, a composition part as well.
 	 * </p>
 	 * 
 	 * @param type
@@ -203,9 +204,9 @@ public interface ModelAccessRights {
 	 * Whether a singleton of the given type or of one of its specializations has rights of its own.
 	 *
 	 * <p>
-	 * The rights of such a singleton take precedence over the rights of its type, therefore
-	 * {@link #getAllowedRoles(TLClass, BoundCommandGroup)} does not describe the access to all
-	 * instances of the type.
+	 * The rights of such a singleton replace the rights of its type for the operations they name,
+	 * therefore {@link #getAllowedRoles(TLClass, BoundCommandGroup)} does not describe the access to
+	 * all instances of the type.
 	 * </p>
 	 *
 	 * @param type
@@ -215,6 +216,29 @@ public interface ModelAccessRights {
 	 */
 	default boolean hasSingletonRights(TLClass type) {
 		return false;
+	}
+
+	/**
+	 * The roles holding the given operation on a singleton of the given type that has rights of its
+	 * own.
+	 *
+	 * <p>
+	 * Such a singleton decides the operations its rights name by these rights, every other one by
+	 * the rights of its type, see {@link #hasSingletonRights(TLClass)}. The result contains the
+	 * roles granted an operation implying the given one.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the singletons, not of a specialization.
+	 * @param commandGroup
+	 *        The operation to check.
+	 * @return The roles holding the operation on one of these singletons; empty when the type has
+	 *         no singleton with rights of its own.
+	 * @implSpec An implementation without a notion of singleton rights answers an empty set for
+	 *           every type.
+	 */
+	default Set<BoundedRole> getSingletonRoles(TLClass type, BoundCommandGroup commandGroup) {
+		return Collections.emptySet();
 	}
 
 	/**

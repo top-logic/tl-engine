@@ -20,6 +20,9 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.ai.core.representation.AgentRepresentation;
+import com.top_logic.ai.core.representation.AgentRepresentations;
+import com.top_logic.ai.core.representation.AgentRepresentations.Level;
 import com.top_logic.ai.core.security.ReadFilter;
 
 /**
@@ -48,12 +51,20 @@ import com.top_logic.ai.core.security.ReadFilter;
  * </ul>
  *
  * <p>
+ * A hit whose type has an {@link AgentRepresentation} with a brief description carries this
+ * description as well.
+ * </p>
+ *
+ * <p>
  * The tool is registered in the {@code ToolRegistryService} but is not assigned to any agent by default.
  * </p>
  *
  * @see ReadFilter#attributesOf(com.top_logic.model.TLObject)
  */
 public class VectorIndexSearchTool {
+
+	/** The key of the brief {@link AgentRepresentation} of a hit in the result. */
+	static final String BRIEF = "brief";
 
 	/**
 	 * Configuration for {@link VectorIndexSearchTool}.
@@ -98,8 +109,8 @@ public class VectorIndexSearchTool {
 	 */
 	@ToolMethod(
 		description = "Search the vector index for objects semantically similar to the given query. "
-			+ "Returns ranked results, each with the object's identifier and the attributes you may "
-			+ "read; objects you may not read are not listed. Optionally limit the number of results "
+			+ "Returns ranked results, each with the object's identifier, a brief description where its type "
+			+ "has one, and the attributes you may read; objects you may not read are not listed. Optionally limit the number of results "
 			+ "via maxResults (default: 10).",
 		mode = ToolMode.READ, group = ToolGroups.DATA_READ, marking = AnswerMarking.TOOL)
 	public String searchVectorIndex(
@@ -147,7 +158,7 @@ public class VectorIndexSearchTool {
 	 * </p>
 	 */
 	@SuppressWarnings("unchecked")
-	private static String buildResultJson(String query, VectorReadFilter.Hits hits, ReadFilter readFilter) {
+	static String buildResultJson(String query, VectorReadFilter.Hits hits, ReadFilter readFilter) {
 		JSONObject root = new JSONObject();
 		root.put("success", true);
 		root.put("query", query);
@@ -161,6 +172,10 @@ public class VectorIndexSearchTool {
 			JSONObject entry = new JSONObject();
 			entry.put("score", hit.match().score());
 			entry.put("object", jsonData(readFilter.disclose(hit.source())));
+			String brief = AgentRepresentations.represent(readFilter, hit.source(), Level.BRIEF);
+			if (brief != null) {
+				entry.put(BRIEF, brief);
+			}
 			entry.put("attributes", jsonData(readFilter.attributesOf(hit.source())));
 			results.add(entry);
 		}

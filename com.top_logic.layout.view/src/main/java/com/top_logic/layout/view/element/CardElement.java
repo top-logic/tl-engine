@@ -142,7 +142,7 @@ public class CardElement extends ContainerElement implements TitledElement {
 	 */
 	private List<ReactControl> createHeaderControls(ViewContext context) {
 		return _headerContent.stream()
-			.map(element -> (ReactControl) element.createControl(context))
+			.map(element -> (ReactControl) context.createControl(element))
 			.collect(Collectors.toList());
 	}
 

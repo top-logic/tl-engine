@@ -271,8 +271,8 @@ public class MailServer extends KBBasedManagedClass<MailServer.Config> implement
 			MailFolder folder = getFolder(folderAware, listener);
 
 			if (folder != null) {
-				KnowledgeObject ko = folder.tHandle();
-				KnowledgeObject folderAwareKO = folderAware.tHandle();
+				KnowledgeObject ko = (KnowledgeObject) folder.tHandle();
+				KnowledgeObject folderAwareKO = (KnowledgeObject) folderAware.tHandle();
 				Iterator<KnowledgeAssociation> iterator =
 					folderAwareKO.getOutgoingAssociations(MailFolder.PARENT_LINK, ko);
 
@@ -501,7 +501,7 @@ public class MailServer extends KBBasedManagedClass<MailServer.Config> implement
 	protected MailFolder getMailFolderFromAssociation(MailFolderAware folderAware) {
         try {
 			Iterator<KnowledgeAssociation> iterator =
-				folderAware.tHandle().getOutgoingAssociations(MailFolder.PARENT_LINK);
+				((KnowledgeObject) folderAware.tHandle()).getOutgoingAssociations(MailFolder.PARENT_LINK);
 
 			if (iterator.hasNext()) {
 				KnowledgeAssociation ka = iterator.next();

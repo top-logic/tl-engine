@@ -79,9 +79,6 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		/** @see #getDefaultModel() */
 		String DEFAULT_MODEL = "default-model";
 
-		/** @see #getDefaultProvider() */
-		String DEFAULT_PROVIDER = "default-provider";
-
 		/** @see #getAgentOverrides() */
 		String AGENT_OVERRIDES = "agent-overrides";
 
@@ -102,15 +99,6 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		@Name(DEFAULT_MODEL)
 		@Nullable
 		String getDefaultModel();
-
-		/**
-		 * Now {@link AgentRuntimeService.Config#getDefaultProvider()}.
-		 *
-		 * @see #DEFAULT_PROVIDER
-		 */
-		@Name(DEFAULT_PROVIDER)
-		@Nullable
-		String getDefaultProvider();
 
 		/**
 		 * Now {@link AgentRuntimeService.Config#getAgentOverrides()}.
@@ -372,8 +360,6 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		AgentExecutionConfig execution = old.getAgentExecution();
 		move(moves, execution, AgentExecutionConfig.DEFAULT_MODEL, "<agent-execution default-model>",
 			runtime + " default-model");
-		move(moves, execution, AgentExecutionConfig.DEFAULT_PROVIDER, "<agent-execution default-provider>",
-			runtime + " default-provider");
 		move(moves, execution, AgentExecutionConfig.CHAT_ENTRY_POINT, "<agent-execution chat-entry-point>",
 			runtime + " chat-entry-point");
 		move(moves, execution, AgentExecutionConfig.AGENT_OVERRIDES, "<agent-execution><agent-overrides>",

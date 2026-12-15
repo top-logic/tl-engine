@@ -257,7 +257,8 @@ public class SideRailElement implements UIElement {
 		 * <p>
 		 * Applies outside a split panel; the user drags the inner edge of the column, and the width
 		 * is remembered. In a split panel, the pane of the rail has the size the split panel gives
-		 * it. The drawer of the rail has this width as well.
+		 * it. The drawer of the rail has the width of the column as well where the area beside the
+		 * strip holds it twice; in a smaller area the drawer spans the area beside the strip.
 		 * </p>
 		 */
 		@Name(WIDTH)
@@ -293,6 +294,9 @@ public class SideRailElement implements UIElement {
 
 		/** Configuration name for {@link #getWidth()}. */
 		String WIDTH = "width";
+
+		/** Configuration name for {@link #getMaxHeight()}. */
+		String MAX_HEIGHT = "max-height";
 
 		/** Configuration name for {@link #getReveal()}. */
 		String REVEAL = "reveal";
@@ -350,12 +354,27 @@ public class SideRailElement implements UIElement {
 		 * <p>
 		 * While the section is shown, the column - or the pane of the rail in a split panel - has this
 		 * width instead of the one the user gave it, e.g. for a document that needs room. The width
-		 * the user gave it comes back when the section is no longer shown; it is not changed.
+		 * the user gave it comes back when the section is no longer shown; it is not changed. The
+		 * drawer of the rail has this width as well where the area beside the strip holds it twice.
 		 * </p>
 		 */
 		@Name(WIDTH)
 		@IntDefault(0)
 		int getWidth();
+
+		/**
+		 * Largest height in pixels of the section, header included, {@code 0} for none.
+		 *
+		 * <p>
+		 * With a height, the section takes the height of its content up to this height and the other
+		 * expanded sections share the rest of the column, e.g. for a short list below a section
+		 * showing a document. Content higher than that scrolls within the section. Without a height,
+		 * the expanded sections share the height of the column equally.
+		 * </p>
+		 */
+		@Name(MAX_HEIGHT)
+		@IntDefault(0)
+		int getMaxHeight();
 
 		/**
 		 * Whether the section shows itself whenever an input of its {@link #getVisibility()
@@ -429,7 +448,8 @@ public class SideRailElement implements UIElement {
 			List<UIElement> children = section.getChildren().stream()
 				.map(context::getInstance)
 				.collect(Collectors.toList());
-			_sections.add(new SectionEntry(section, UnitVisibility.create(section.getVisibility()), children));
+			_sections.add(
+				new SectionEntry(section, UnitVisibility.create(context, section.getVisibility()), children));
 		}
 	}
 
@@ -462,7 +482,7 @@ public class SideRailElement implements UIElement {
 			String label = section.getLabel() == null ? null : resources.getString(section.getLabel(), null);
 			sections.add(new Section(name, StringServices.isEmpty(label) ? name : label,
 				StringServices.nonEmpty(section.getIcon()), Math.max(0, section.getWidth()), !section.getHeader(),
-				ContentControls.toControl(entry._children(), sectionContext)));
+				Math.max(0, section.getMaxHeight()), ContentControls.toControl(entry._children(), sectionContext)));
 			Object storedExpansion = storedSections.get(name);
 			if (storedExpansion instanceof Boolean value ? value.booleanValue() : section.getOpen()) {
 				expanded.add(name);

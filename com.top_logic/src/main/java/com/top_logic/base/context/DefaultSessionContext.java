@@ -8,8 +8,10 @@ package com.top_logic.base.context;
 import static com.top_logic.basic.shared.collection.factory.CollectionFactoryShared.*;
 
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionBindingEvent;
@@ -37,6 +39,8 @@ public class DefaultSessionContext extends SimpleSessionContext implements TLSes
 
 	private Person _originalUser;
 
+	private Locale _requestLocale;
+
 	/**
 	 * Creates a new {@link DefaultSessionContext}.
 	 * 
@@ -45,6 +49,18 @@ public class DefaultSessionContext extends SimpleSessionContext implements TLSes
 	 */
 	protected DefaultSessionContext(ContentHandlersRegistry handlersRegistry) {
 		_contentHandler = handlersRegistry;
+	}
+
+	/**
+	 * Creates a new {@link DefaultSessionContext} with a {@link ContentHandlersRegistry} that knows
+	 * its session context.
+	 * 
+	 * @param registryFactory
+	 *        Creates the value of {@link #getHandlersRegistry()} for the new session context.
+	 */
+	protected DefaultSessionContext(
+			Function<? super DefaultSessionContext, ? extends ContentHandlersRegistry> registryFactory) {
+		_contentHandler = registryFactory.apply(this);
 	}
 
 	@Override
@@ -65,6 +81,21 @@ public class DefaultSessionContext extends SimpleSessionContext implements TLSes
 	@Override
 	public TLSubSessionContext setIfAbsent(String id, TLSubSessionContext newContext) {
 		return MapUtil.putIfAbsent(_subSessions, id, newContext);
+	}
+
+	/**
+	 * Whether this session has a {@link TLSubSessionContext} with another ID than the given one.
+	 * 
+	 * @param id
+	 *        The ID of the {@link TLSubSessionContext} not to count.
+	 */
+	public boolean hasOtherSubSessions(String id) {
+		for (String subSessionId : _subSessions.keySet()) {
+			if (!subSessionId.equals(id)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override
@@ -100,18 +131,29 @@ public class DefaultSessionContext extends SimpleSessionContext implements TLSes
 
 	/**
 	 * Creates a new {@link DefaultSessionContext} for the given {@link HttpSession}.
+	 * 
+	 * <p>
+	 * When the last window of the {@link #getHandlersRegistry()} goes away, the {@link HttpSession}
+	 * is invalidated, unless the session context still has another {@link TLSubSessionContext}
+	 * (e.g. of a window of the React UI). Such a session ends by logout or timeout.
+	 * </p>
 	 */
 	public static DefaultSessionContext newDefaultSessionContext(final HttpSession session) {
-		ContentHandlersRegistry registry = new ContentHandlersRegistry() {
+		return new DefaultSessionContext(sessionContext -> new ContentHandlersRegistry() {
 			@Override
-			protected void notifyUnused() {
+			protected void notifyUnused(String windowName) {
+				if (sessionContext.hasOtherSubSessions(windowName)) {
+					Logger.info("Last window of the classic UI closed, session kept for its other subsessions.",
+						ContentHandlersRegistry.class);
+					return;
+				}
+
 				Logger.info("Last subsession terminated, terminating session.", ContentHandlersRegistry.class);
 				session.invalidate();
 
-				super.notifyUnused();
+				super.notifyUnused(windowName);
 			}
-		};
-		return new DefaultSessionContext(registry);
+		});
 	}
 
 	@Override
@@ -125,6 +167,18 @@ public class DefaultSessionContext extends SimpleSessionContext implements TLSes
 	public void setOriginalUser(Person user) {
 		_originalUser = user;
 		setOriginalContextId(TLSessionContext.contextId(user));
+	}
+
+	@Override
+	public Locale getRequestLocale() {
+		return _requestLocale;
+	}
+
+	/**
+	 * @see #getRequestLocale()
+	 */
+	public void setRequestLocale(Locale requestLocale) {
+		_requestLocale = requestLocale;
 	}
 
 }

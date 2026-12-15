@@ -27,6 +27,9 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 	/** @see #getContextWindow() */
 	public static final String CONTEXT_WINDOW__PROP = "contextWindow";
 
+	/** @see #getUserText() */
+	public static final String USER_TEXT__PROP = "userText";
+
 	private String _runId = "";
 
 	private String _model = "";
@@ -34,6 +37,8 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 	private int _usedTokens = 0;
 
 	private int _contextWindow = 0;
+
+	private String _userText = "";
 
 	/**
 	 * Creates a {@link RunStartedEvent} instance.
@@ -124,6 +129,32 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 		_contextWindow = value;
 	}
 
+	/**
+	 * What the user said in the message the run answers; empty for a run no message of the user
+	 * started (a lead woken by its subagents).
+	 *
+	 * <p>
+	 * The window a message was sent from shows it already. Another window showing the conversation
+	 * learns of it only here, and shows it before the answer.
+	 * </p>
+	 */
+	public final String getUserText() {
+		return _userText;
+	}
+
+	/**
+	 * @see #getUserText()
+	 */
+	public com.top_logic.ai.chat.api.messages.RunStartedEvent setUserText(String value) {
+		internalSetUserText(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getUserText()} without chain call utility. */
+	protected final void internalSetUserText(String value) {
+		_userText = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return RUN_STARTED_EVENT__TYPE;
@@ -135,7 +166,8 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			RUN_ID__PROP, 
 			MODEL__PROP, 
 			USED_TOKENS__PROP, 
-			CONTEXT_WINDOW__PROP);
+			CONTEXT_WINDOW__PROP, 
+			USER_TEXT__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -164,6 +196,7 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case MODEL__PROP: return getModel();
 			case USED_TOKENS__PROP: return getUsedTokens();
 			case CONTEXT_WINDOW__PROP: return getContextWindow();
+			case USER_TEXT__PROP: return getUserText();
 			default: return null;
 		}
 	}
@@ -175,6 +208,7 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case MODEL__PROP: internalSetModel((String) value); break;
 			case USED_TOKENS__PROP: internalSetUsedTokens((int) value); break;
 			case CONTEXT_WINDOW__PROP: internalSetContextWindow((int) value); break;
+			case USER_TEXT__PROP: internalSetUserText((String) value); break;
 		}
 	}
 
@@ -201,6 +235,8 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 		out.value(getUsedTokens());
 		out.name(CONTEXT_WINDOW__PROP);
 		out.value(getContextWindow());
+		out.name(USER_TEXT__PROP);
+		out.value(getUserText());
 	}
 
 	@Override
@@ -210,6 +246,7 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case MODEL__PROP: setModel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case USED_TOKENS__PROP: setUsedTokens(in.nextInt()); break;
 			case CONTEXT_WINDOW__PROP: setContextWindow(in.nextInt()); break;
+			case USER_TEXT__PROP: setUserText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

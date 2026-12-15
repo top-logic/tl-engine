@@ -5,11 +5,6 @@
  */
 package test.com.top_logic.knowledge.wrap;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Random;
-
 import junit.framework.Test;
 import junit.framework.TestSuite;
 import junit.textui.TestRunner;
@@ -37,7 +32,7 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.util.TLContextManager;
 
 /**
- * The TestAbstractWrapper tests the compare, equals and hashcode methods.
+ * The TestAbstractWrapper tests the equals and hashcode methods.
  * 
  * @author  Thomas Dickhut
  */
@@ -62,87 +57,6 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
         assertFalse(wrapperWrong.equals(wrapper));
         assertFalse(wrapper.equals(null));
         assertFalse(wrapperWrong.equals(null));
-    }
-    
-    /**
-     * Test {@link Wrapper#compareTo(Wrapper)}.
-     */
-    public void testComparable() throws Exception {
-		Wrapper wrapper1 = new TestWrapper("111", DummyKnowledgeObject.item("id1"));
-		Wrapper wrapper11 = new TestWrapper("111", DummyKnowledgeObject.item("id1"));
-		Wrapper wrappera = new TestWrapper("aaa", DummyKnowledgeObject.item("ida"));
-		Wrapper wrapperA = new TestWrapper("AAA", DummyKnowledgeObject.item("idA"));
-
-		Wrapper wrapperNN1 = new TestWrapper(null, DummyKnowledgeObject.item("idNN1"));
-		Wrapper wrapperNN2 = new TestWrapper(null, DummyKnowledgeObject.item("idNN2"));
-
-		Wrapper wrapperI1 = new TestWrapper("Invalid1", deleted("Invalid1"));
-		Wrapper wrapperI2 = new TestWrapper("Invalid2", deleted("Invalid2"));
-        
-        assertEquals(0, wrapper1  .compareTo(wrapper1));
-        assertEquals(0, wrapper1  .compareTo(wrapper11));
-        assertEquals(0, wrapperNN1.compareTo(wrapperNN1));
-        assertEquals(0, wrapperI1.  compareTo(wrapperI1));
-        assertEquals(0, wrapperI1.  compareTo(wrapperI2));
-        assertEquals(0, wrapperI2.  compareTo(wrapperI1));
-
-        assertTrue(wrapperNN1.compareTo(wrapperNN2) < 0); // as "idNN1" < "idNN2"
-        assertTrue(wrapperNN2.compareTo(wrapperNN1) > 0); // as "idNN2" > "idNN1"
-
-        assertTrue(wrapperNN1.compareTo(wrapperA)   > 0);
-        assertTrue(wrapperI2 .compareTo(wrapperA)   > 0);
-        
-        assertTrue(wrapperA.compareTo(wrapperNN2)   < 0);
-        assertTrue(wrapperA.compareTo(wrapperI1)    < 0);
-
-        assertTrue(wrapperA.compareTo(wrappera) < 0);
-        assertTrue(wrappera.compareTo(wrapperA) > 0);
-    }
-
-	private KnowledgeObject deleted(String id) {
-		DummyKnowledgeObject result = DummyKnowledgeObject.item(id);
-		result.delete();
-		return result;
-	}
-
-	/**
-	 * Test {@link Wrapper#compareTo(Wrapper)} via {@link Collections#sort(List)}
-	 */
-    public void testComparableSort() throws Exception {
-		Wrapper wrapper1 = new TestWrapper("111", DummyKnowledgeObject.item("id1"));
-		Wrapper wrapper2 = new TestWrapper("AAA", DummyKnowledgeObject.item("idA"));
-		Wrapper wrapper3 = new TestWrapper("aaa", DummyKnowledgeObject.item("ida"));
-		Wrapper wrapper4 = new TestWrapper("bbb", DummyKnowledgeObject.item("idb"));
-		Wrapper wrapper5 = new TestWrapper("ccc", DummyKnowledgeObject.item("idc"));
-		Wrapper wrapper6 = new TestWrapper("ddd", DummyKnowledgeObject.item("idd"));
-		Wrapper wrapper7 = new TestWrapper("ÜÜÜ", DummyKnowledgeObject.item("idÜ"));
-		Wrapper wrapper8 = new TestWrapper("ßßß", DummyKnowledgeObject.item("idß"));
-        
-        List<Wrapper> list = new ArrayList<>(8);
-        list.add(wrapper8);
-        list.add(wrapper3);
-        list.add(wrapper2);
-        list.add(wrapper4);
-        list.add(wrapper6);
-        list.add(wrapper1);
-        list.add(wrapper5);
-        list.add(wrapper7);
-        
-        Random rand = new Random(767676767L);
-        for (int j=0; j < 10; j++) {
-            Collections.sort(list);
-            
-            int i = 0;
-            assertEquals(wrapper1, list.get(i++));
-            assertEquals(wrapper2, list.get(i++));
-            assertEquals(wrapper3, list.get(i++));
-            assertEquals(wrapper4, list.get(i++));
-            assertEquals(wrapper5, list.get(i++));
-            assertEquals(wrapper6, list.get(i++));
-            assertEquals(wrapper7, list.get(i++));
-            assertEquals(wrapper8, list.get(i++));
-            Collections.shuffle(list,rand);
-        }
     }
     
 	public void testModifier() throws Exception {
@@ -195,7 +109,7 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 			public void run() throws Exception {
 				TLContextManager.<Void, Exception, RuntimeException> inPersonContext(p2, () -> {
 					Transaction tx = begin();
-					wrapper.get().setValue(KBTestMeta.TEST_B_NAME, "change");
+					wrapper.get().tSetData(KBTestMeta.TEST_B_NAME, "change");
 					tx.commit();
 					changeRev.set(tx.getCommitRevision());
 					return null;
@@ -209,9 +123,9 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 		Wrapper p1InCreate = WrapperHistoryUtils.getWrapper(createRev.get(), p1);
 		Wrapper p2InChange = WrapperHistoryUtils.getWrapper(changeRev.get(), p2);
 
-		assertEquals(p1InCreate, wrapper.get().getCreator());
-		assertNotNull("Ticket #18489: Modifier must not be fetched in create revision.", wrapper.get().getModifier());
-		assertEquals(p2InChange, wrapper.get().getModifier());
+		assertEquals(p1InCreate, wrapper.get().tCreator());
+		assertNotNull("Ticket #18489: Modifier must not be fetched in create revision.", wrapper.get().tLastModifier());
+		assertEquals(p2InChange, wrapper.get().tLastModifier());
 
 		// Delete the test accounts.
 		{
@@ -220,8 +134,8 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 			p2.tDelete();
 			tx.commit();
 		}
-		assertEquals(p1InCreate, wrapper.get().getCreator());
-		assertEquals(p2InChange, wrapper.get().getModifier());
+		assertEquals(p1InCreate, wrapper.get().tCreator());
+		assertEquals(p2InChange, wrapper.get().tLastModifier());
 	}
 
 	public void testLifeCycle() {
@@ -267,10 +181,10 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 		ObjectReference p2Id = WrapperHistoryUtils.getUnversionedIdentity(p2);
 		
 		// Test that creator and modifier are equivalent to p1.
-		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getCreator()));
-		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getModifier()));
-		assertTrue(w1[0].getCreator().isAlive());
-		assertTrue(w1[0].getModifier().isAlive());
+		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tCreator()));
+		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tLastModifier()));
+		assertTrue(w1[0].tCreator().isAlive());
+		assertTrue(w1[0].tLastModifier().isAlive());
 		
 		// Modify object on behalf of p1:
 		inThread(new Execution() {
@@ -280,7 +194,7 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 					// On behalf of p2.
 					Transaction tx = begin();
 					{
-						w1[0].setInteger(KBTestMeta.TEST_B_INT, Integer.valueOf(42));
+						w1[0].tSetData(KBTestMeta.TEST_B_INT, Integer.valueOf(42));
 					}
 					tx.commit();
 					return null;
@@ -290,21 +204,21 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 
 		// Test that modifier has changed to p2 after update.
 		assertEquals("Must not see future changes.", p1Id,
-			WrapperHistoryUtils.getUnversionedIdentity(w1[0].getModifier()));
+			WrapperHistoryUtils.getUnversionedIdentity(w1[0].tLastModifier()));
 		updateSessionRevision();
-		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getCreator()));
-		assertEquals(p2Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getModifier()));
-		assertTrue(w1[0].getCreator().isAlive());
-		assertTrue(w1[0].getModifier().isAlive());
+		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tCreator()));
+		assertEquals(p2Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tLastModifier()));
+		assertTrue(w1[0].tCreator().isAlive());
+		assertTrue(w1[0].tLastModifier().isAlive());
 		
 		// Test that creator and modifier in historic version are still both p1.
 		boolean versioningSupport = kb().getHistoryManager().hasHistory();
 		if (versioningSupport) {
 			Wrapper w1R1 = WrapperHistoryUtils.getWrapper(r1[0], w1[0]);
-			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1R1.getCreator()));
-			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1R1.getModifier()));
-			assertTrue(w1[0].getCreator().isAlive());
-			assertTrue(w1[0].getModifier().isAlive());
+			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1R1.tCreator()));
+			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1R1.tLastModifier()));
+			assertTrue(w1[0].tCreator().isAlive());
+			assertTrue(w1[0].tLastModifier().isAlive());
 		}
 		
 		// Delete the test accounts.
@@ -321,14 +235,14 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 		
 		if (versioningSupport) {
 			// Test that creator and modifier do not change after deleting the accounts.
-			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getCreator()));
-			assertEquals(p2Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getModifier()));
+			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tCreator()));
+			assertEquals(p2Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tLastModifier()));
 			// Test that no non-alive people are reported.
-			assertTrue(w1[0].getCreator().tValid());
-			assertTrue(w1[0].getModifier().tValid());
+			assertTrue(w1[0].tCreator().tValid());
+			assertTrue(w1[0].tLastModifier().tValid());
 		} else {
-			assertEquals(null, w1[0].getCreator());
-			assertEquals(null, w1[0].getModifier());
+			assertEquals(null, w1[0].tCreator());
+			assertEquals(null, w1[0].tLastModifier());
 		}
     }
 

@@ -252,6 +252,7 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 		@Override
 		public void onValidationChanged(FieldModel source) {
 			fireValidityChanged();
+			updateDirty();
 		}
 	};
 
@@ -486,7 +487,8 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	}
 
 	/**
-	 * Starts edit mode, unless the {@link #setEditPermission(Supplier) permission} refuses it.
+	 * Starts edit mode, unless the {@link #setEditPermission(Supplier) permission} refuses it, and
+	 * moves the keyboard focus to the first input field, so that the user types right away.
 	 */
 	private void edit() {
 		ExecutableState permission = _editPermission.get();
@@ -494,6 +496,7 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 			throw CommandErrors.notExecutable(permission);
 		}
 		_model.startEditing();
+		requestFocus();
 	}
 
 	/**
@@ -520,7 +523,8 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 
 	/**
 	 * Whether the form holds unsaved changes: it is in edit mode, and its working copy differs from
-	 * the item it was created for.
+	 * the item it was created for, or a field holds an input that was
+	 * {@link ConfigFieldIndex#hasInputError() rejected} and is therefore missing in the copy.
 	 *
 	 * <p>
 	 * Compared by value, so an edit that is taken back makes the form clean again. Without an edit
@@ -529,7 +533,8 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	 */
 	public boolean isDirty() {
 		return _model.isEditMode()
-			&& !ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(_model.edited(), _model.original());
+			&& (_index.hasInputError()
+				|| !ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(_model.edited(), _model.original()));
 	}
 
 	/**

@@ -6,7 +6,8 @@
  */
 
 import { BACKGROUND_COMMAND, enqueueCommand } from './command-channel';
-import { getContextPath, getWindowName } from './page-context';
+import { isFollowingOwnLink } from './own-link';
+import { getContextPath, getWindowName, WINDOW_PARAM } from './page-context';
 
 /** Registry of windows opened from this page. */
 const openWindows: Map<string, Window> = new Map();
@@ -85,10 +86,20 @@ export interface WindowFocusEventData {
   windowId: string;
 }
 
+/**
+ * The URL a window opened by the server is loaded under: the view application, with the window
+ * name passed as {@link WINDOW_PARAM}, so that the page is rendered for the window the server
+ * prepared.
+ *
+ * @param windowId The name of the window to open.
+ */
+export function windowUrl(windowId: string): string {
+  return `${getContextPath()}/view/?${WINDOW_PARAM}=${encodeURIComponent(windowId)}`;
+}
+
 /** Handle a WindowOpenEvent from SSE. */
 export function handleWindowOpen(event: WindowOpenEventData): void {
-  const contextPath = getContextPath();
-  const url = `${contextPath}/view/${event.windowId}/`;
+  const url = windowUrl(event.windowId);
   const ref = window.open(url, event.windowId, buildFeatureString(event));
 
   if (ref) {
@@ -137,9 +148,14 @@ function notifyWindowBlocked(windowId: string): void {
  * the server then keeps the window's state for a grace period instead of tearing it down, and a
  * reload arriving within that period keeps its control tree. A window that really went away is
  * collected once the grace period has passed.
+ *
+ * An unload announced while the client follows a link of its own ({@link isFollowingOwnLink}) sends
+ * nothing: the address went to another application, and the page stays.
  */
 export function initSelfCloseNotification(): void {
   window.addEventListener('beforeunload', () => {
+    if (isFollowingOwnLink()) return;
+
     const contextPath = getContextPath();
     const myWindowId = getWindowName();
     if (!myWindowId) return;

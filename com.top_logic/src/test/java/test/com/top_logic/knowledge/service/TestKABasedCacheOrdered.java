@@ -173,19 +173,19 @@ public class TestKABasedCacheOrdered extends AbstractDBKnowledgeBaseTest {
 		}
 
 		public void setX(List<RObj> values) {
-			updateOrderedLinkSet(XS, values);
+			updateOrderedLinkSet(this, XS, values);
 		}
 
 		public List<RObj> getX() {
-			return resolveLinks(XS);
+			return resolveLinks(this, XS);
 		}
 
 		public void setY(List<RObj> values) {
-			updateOrderedLinkSet(YS, values);
+			updateOrderedLinkSet(this, YS, values);
 		}
 
 		public List<RObj> getY() {
-			return resolveLinks(YS);
+			return resolveLinks(this, YS);
 		}
 	}
 

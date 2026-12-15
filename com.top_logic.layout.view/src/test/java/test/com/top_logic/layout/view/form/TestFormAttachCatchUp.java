@@ -205,6 +205,11 @@ public class TestFormAttachCatchUp extends AbstractTicketFormTest {
 		}
 
 		@Override
+		public Lock createLock(Object model) {
+			return Lock.createLock(0, List.of());
+		}
+
+		@Override
 		public void releaseLock() {
 			_locked = false;
 		}

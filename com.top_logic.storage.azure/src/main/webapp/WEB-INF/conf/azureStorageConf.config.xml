@@ -2,33 +2,47 @@
 
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
-		<config service-class="com.top_logic.basic.util.ResourcesModule">
-			<instance>
-				<bundles>
-					<bundle name="azureStorageMessages" />
-				</bundles>
-			</instance>
-		</config>
+		<!--
+			The module registers no blob store. An application adds an Azure store to the blob store service in its
+			own configuration, either with a connection string:
 
-        <config service-class="com.top_logic.dsa.DataAccessService">
-            <instance>
-                <adaptors>
-                    <adaptor name="repository">
-                        <config class="com.top_logic.dsa.repos.RepositoryDataSourceAdaptor">
-                            <repository class="com.top_logic.storage.azure.blob.CloudBasedRepository"
-                                attic="%BLOB_ATTIC%"
-                                container-name="%BLOB_CONTAINER%"
-                                directory-name="%BLOB_ROOT%"
-                                path="%BLOB_REPOSITORY%"
-                            >
-                                <connect-string name="blob_connect"/>
-                            </repository>
-                        </config>
-                    </adaptor>
-                </adaptors>
-            </instance>
-        </config>
+			<config service-class="com.top_logic.basic.io.blob.BlobStoreService">
+				<instance>
+					<stores>
+						<store name="azure"
+							class="com.top_logic.storage.azure.AzureBlobStore"
+							container="%AZURE_BLOB_CONTAINER%"
+							prefix="%AZURE_BLOB_PREFIX%"
+						>
+							<connection-string name="tl_azure_blob_connection_string"/>
+						</store>
+					</stores>
+				</instance>
+			</config>
+
+			or with account name and account key:
+
+						<store name="azure"
+							class="com.top_logic.storage.azure.AzureBlobStore"
+							endpoint="%AZURE_BLOB_ENDPOINT%"
+							account-name="%AZURE_BLOB_ACCOUNT_NAME%"
+							container="%AZURE_BLOB_CONTAINER%"
+							prefix="%AZURE_BLOB_PREFIX%"
+						>
+							<account-key name="tl_azure_blob_account_key"/>
+						</store>
+
+			The connection string and the account key are secrets: the store references them by their secret
+			name instead of containing them.
+
+			To make it the store for binary attributes that name no store, the application additionally sets
+			default-store="azure" on the instance.
+
+			An application whose former document repository was stored in Azure Blob Storage reads the documents
+			during the data migration with the reader com.top_logic.storage.azure.AzureRepositoryContentReader,
+			configured as reader of com.top_logic.knowledge.service.migration.processors.DocumentRepositoryConfig.
+		-->
 	</services>
 
-	<configs />			
+	<configs />
 </application>

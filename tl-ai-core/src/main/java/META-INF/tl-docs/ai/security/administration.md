@@ -1,5 +1,5 @@
 ---
-description: Read when the precise semantics of the agent security configuration matter - the reference of AiToolAccessService / ToolAccessPolicy (<tool-groups>, <tool-access>, <baseline>, <background-allowlist>, boot errors and warnings, the three names of a tool), the defaults for a new tool, approval decided from the call (SecurityContextFactory, RunPrincipal, SecurityContextProxy, <security-context> on AgentRuntimeService), the subject of a run and its one read check (RunPrincipal#subject, RunSecurity.contextFor), the shipped read policy for Screenshot and CookiePool (tl-ai-core.binarySecurity.config.xml, AiBinaryOwner), and the shipped access policy for chat sessions and memories under model-based security (tl-ai-core.chatSecurity.config.xml, AiChatOwner), which also decides who reads and stops a run through its handle (aiAgentRunStatus, aiAgentRunCancel), the Read and Write rights the chat asks for, how an application lets further accounts read a conversation about its object (a grant on AgentSession plus a role rule over AgentSession#subject), and the shipped access definition for stored agents and skills (tl-ai-core.agentSecurity.config.xml, recipes for team and personal agents).
+description: Read when the precise semantics of the agent security configuration matter - the reference of AiToolAccessService / ToolAccessPolicy (<tool-groups> with label, description, preselected, tools and servers, <tool-access>, <baseline>, <background-allowlist>, boot errors and warnings, the three names of a tool), the defaults for a new tool, approval decided from the call (SecurityContextFactory, RunPrincipal, SecurityContextProxy, <security-context> on AgentRuntimeService), the subject of a run and its one read check (RunPrincipal#subject, RunSecurity.contextFor), the shipped read policy for Screenshot and CookiePool (tl-ai-core.binarySecurity.config.xml, AiBinaryOwner), and the shipped access policy for chat sessions and memories under model-based security (tl-ai-core.chatSecurity.config.xml, AiChatOwner), which also decides who reads and stops a run through its handle (aiAgentRunStatus, aiAgentRunCancel), the Read and Write rights the chat asks for, how an application lets further accounts read a conversation about its object (a grant on AgentSession plus a role rule over AgentSession#subject), and the shipped access definition for stored agents and skills (tl-ai-core.agentSecurity.config.xml, recipes for team and personal agents).
 order: 70
 ---
 
@@ -17,12 +17,23 @@ This article is the precise reference of the configuration; the [tool access con
 
         <!-- Group membership is declared on the tool (@ToolMethod(group=...)).
              This section only *overrides* it, or assigns a group to tools that
-             cannot be annotated (MCP tools, TL-Script tools authored at runtime). -->
+             cannot be annotated (MCP tools, TL-Script tools authored at runtime),
+             and says how a group is shown to people: label, description, and
+             whether it is checked in advance when a person connects an application. -->
         <tool-groups>
             <group name="egress"
+                preselected="false"
                 tools="mcp__jira__createIssue, mcp__jira__addComment"
-            />
+            >
+                <label>
+                    <en>Send data out</en>
+                    <de>Daten nach außen senden</de>
+                </label>
+            </group>
+            <!-- servers: all tools of the MCP server "docs", also those it
+                 shows only after a person signed in. -->
             <group name="data.read"
+                servers="docs"
                 tools="script-tools.findOverdueInvoices"
             />
         </tool-groups>
@@ -71,7 +82,9 @@ This article is the precise reference of the configuration; the [tool access con
             <grant group="workspace"/>
         </baseline>
 
-        <!-- Ceiling for runs with no human to approve (aiAgentChatAsync, scheduler, MCP, A2A).
+        <!-- Ceiling for the runs the application starts with no human to approve
+             (aiAgentChatAsync, scheduler, detached subagents). An MCP or A2A client is
+             bounded by the tool groups of its credential instead.
              Mandatory as soon as a role is named; all="true" opts out explicitly,
              an empty element forbids unattended runs every tool. -->
         <background-allowlist>
@@ -96,6 +109,7 @@ The `<grants>` / `<denies>` and `<tools>` wrappers come from the typed-configura
 | `<deny>` anywhere among the held roles | Wins over any `<grant>`, from any role, and over the baseline |
 | A tool with no group and no `<grant tools>` naming it | Denied |
 | `<grant tools="a, b">` | Grants exactly the named tools, matched against any of `ToolIdentity.names()`; no pattern syntax |
+| `<tool-groups>` entry with `servers="a, b"` | All tools of these MCP servers belong to the group, also those a server lists only after a person signed in. The server is the one the tool came from (`ToolIdentity.mcpServer`), never a prefix of the tool name. A tool that an entry names in `tools` belongs to that entry's group instead |
 | An entry naming a group and tools at once, or neither | Boot error - it would otherwise look like a grant and be none |
 | A role that does not exist | Boot error, as `SecurityConfigurationService.processRights` does for unknown roles - a typo must not silently widen or narrow access |
 | A group no tool is in | Boot **warning** listing the unknown and the known names - group names are an open space (applications, MCP servers and TL-Script tools contribute their own, and one can appear after boot), but a grant of a misspelled group reaches nothing |
@@ -104,6 +118,9 @@ The `<grants>` / `<denies>` and `<tools>` wrappers come from the typed-configura
 | `<background-allowlist all="true"/>` | Unattended runs are bounded only by the acting user's grants |
 | `<background-allowlist>` and administrators | Applies to them too - its reason is the missing approval prompt, not the principal's authority |
 | `<background-allowlist>` and subagents | Applies to a detached one, not to a synchronous delegation, which completes inside the attended parent turn |
+| `<background-allowlist>` and MCP / A2A | Does not apply: a client's run carries the `CredentialScope` of its credential - the tool groups of its access token or OAuth grant, or none for an API key or external bearer, leaving the roles as the bound ([what a client may do](doc:ai/security/mcp-endpoint#what-a-client-may-do-the-tool-groups-of-its-credential)) |
+| `<tool-groups>` entry with `label`, `description` | How the group is shown in the policy editor and to a person choosing what a connected application may use; without a label, the technical name. `tl-ai-core` ships an entry for every group of `ToolGroups`; an entry of the same name in the application overrides single properties |
+| `preselected="true"` | The group is checked in advance when a person creates an access token or allows an OAuth sign-in (`model.read`, `data.read` as shipped); grants nothing by itself |
 
 Design decisions worth knowing:
 
@@ -119,7 +136,7 @@ At boot the service logs what it read, e.g. `Agent tool access: roles=2 baseline
 1. The tool's author sets `group` on `@ToolMethod`. If they forget, the tool is ungrouped, denied to everyone, and listed as *NO GROUP* in the tool catalog of the agent security view.
 2. No existing grant reaches a group it does not name, so a tool in a new group needs an administrator to add that group deliberately - a privileged one above all.
 3. If the group is an ordinary one, roles already granted that group get the tool. This is the trade-off that makes groups worth having: adding `getInvoiceById` to `data.read` grants it to everyone with `data.read`, and the compensating control is L2 - the tool still cannot return an object the user may not read.
-4. MCP tools arrive at runtime and cannot be annotated. They are ungrouped and denied until granted through `<tool-groups>` - explicitly, tool by tool, ideally into `egress`.
+4. MCP tools arrive at runtime and cannot be annotated. They are ungrouped and denied until granted through `<tool-groups>` - tool by tool, or all tools of a server with `servers`, ideally into `egress`.
 
 Approval stays a property of the tool's `ToolMode` for every role: a tool that changes shared data asks the user to confirm regardless of the roles they hold, and no role is pre-approved.
 
@@ -183,10 +200,10 @@ The subject of a run does not go onto the session of the run. Only the chat give
 | `<role-rules>` of `type="reference"` | derive it, per object, from `Screenshot#owner` / `CookiePool#owner`. A screenshot's owner is the owner of the agent session it is a part of. A path ending at a `Person` resolves to that person's representative group. An empty `owner` produces **no holder**, which is how the null-owner rule is written - as the absence of a holder, not as a denial somebody has to remember |
 | `<security-config>` `Read` grants | make the role count, per type, and only for `Read` |
 
-Nothing here is a second check: enforcement stays `ModelSecurity.canRead` → `ModelAccessRights.isAllowed`. The "plus administrators" half is not granted at all - it is `SecurityConfigurationService.isAllowedBypass`, which answers before any role is looked up. `Write`, `Delete` and `Create` are granted to nobody and stay with the administrators. The same file grants the owner of a research run read access to the run and the pages it references. Two boundaries:
+Nothing here is a second check: enforcement stays `ModelSecurity.canRead` → `ModelAccessRights.isAllowed`. The "plus administrators" half is not granted at all - it is `SecurityConfigurationService.isAllowedBypass`, which answers before any role is looked up. `Write`, `Delete` and `Create` are granted to nobody and stay with the administrators. Two boundaries:
 
 - **A shared cookie pool is still owner-plus-administrator on the read path.** `CookiePoolService` lets every session *select* a shared pool to drive a browser with, and that path never asks model security. Sharing a login is not the same as letting a model read the stored session state.
-- **`/screenshot/{id}` does not ride this policy.** It serves bytes to a browser, not to a run, and asks `ScreenshotService.mayRead`, which states the same rule in Java. An installation that *widens* the model grant does not widen the route, which is the conservative direction of the two.
+- **The chat window does not ride this policy.** It shows a screenshot to a browser, not to a run (data key `screenshot/<id>` of the chat control), and asks `ScreenshotService.mayRead`, which states the same rule in Java. An installation that *widens* the model grant does not widen what the chat window shows, which is the conservative direction of the two. The archived copy of a web page is shown the same way and asks `PageArchive.mayRead`.
 
 An installation that wants a wider rule adds its own role to the grants, or a role rule of its own that puts `AiBinaryOwner` on the objects a reporting role is to reach. Binaries that existed before the rules were deployed are covered as well, because `ElementAccessManager` hashes the configured role rules into `DBProperties` and rebuilds the security storage when that hash changes. `TestPerceivableBinaryReadPolicy` (`tl-ai-core`) and `TestCookiePoolReadPolicy` (`tl-ai-browser`) pin all of it against the shipped configuration.
 
@@ -199,7 +216,9 @@ The chat sessions (`tl.ai.execution:AgentSession`) and the memories (`tl.ai.exec
 | `InitialRolesManager` role `AiChatOwner` | a technical role meaning "this conversation, or this memory, is yours"; nobody holds it globally |
 | two `<role-rules>` of `type="reference"` | derive it, per object, from `AgentSession#owner` / `UserMemory#owner`. A session without an owner - of a background job, a schedule - has no holder |
 | `<security-config>` grants | `Read` and `Write` on a session and on a memory |
-| `<access-parent>` `<target>` | a run (`AgentExecution#session`) and a plan item (`AgentTask#session`) decide through their session, a question (`InteractionRequest#execution`) through its run |
+| `<access-parent>` `<target>` | a run (`AgentExecution#session`) and a plan item (`AgentTask#session`) decide through their session, a question (`InteractionRequest#execution`) and a turn (`Turn#execution`) through its run |
+
+`tl-ai-a2a` delegates its records the same way (`tl-ai-a2a.conf.config.xml`): a served A2A context (`tl.ai.a2a:ServedContext#session`) decides through its session, a served task (`tl.ai.a2a:ServedTask#context`) through its context. The subject a context names grants nothing.
 
 `Create` and `Delete` of a session or a memory are granted to nobody: sessions and memories are created and deleted by the `AgentExecutionStore`, which writes in a system context, after the caller checked `Write`. A memory decides through its own owner and not through its session, since the session reference is optional and a memory outlives its conversation. Administrators and system contexts bypass the check as everywhere. `TestChatSessionAccessPolicy` pins the policy against the shipped configuration.
 
@@ -212,7 +231,7 @@ The chat sessions (`tl.ai.execution:AgentSession`) and the memories (`tl.ai.exec
 
 `Write` on a `tl.ai.execution:UserMemory` is what `aiMemoryDelete` asks for. The shipped policy gives both rights to the owner only, so without further configuration a chat is its owner's. A session somebody may read but not write shows no input line.
 
-The TL-Script functions that take a run handle (`aiAgentRunStatus`, `aiAgentRunResult`, `aiAgentRunError`, `aiAgentRunTranscript` and `aiAgentRunCancel`) obey the same policy. A script that applies the access rights of the acting account reads a value of a run with `Read` on the attribute that holds it (`status`, `response`, `errorMessage`, `transcript`, as `$run.get(...)` does) and stops a run with `Write` on its attribute `cancelRequested`. Without a `<part>` grant on the attribute, the right on the run decides, which a run takes from its session; a queued session without a run is checked as a whole. So the owner of a run and an administrator read and stop it; a restricted account, which may only read, cannot stop even its own run, since a stop needs `Write`. Every other account gets the answer of an unknown handle (`null`, `false`) and no message, since a message would tell which runs exist; the log records each stop and, at `DEBUG`, each denial ([audit](doc:ai/security/output-guard-and-audit#audit)). An administrator is an account with the administrator flag; a role with the operation `Administration` is not one. To let a role stop the runs of other accounts, grant it `Write` on `tl.ai.execution:AgentSession` (this also gives the role the other changes of these sessions that `Write` allows, see the table above, e.g. sending into them, renaming and deleting them, but not reading them), or call the function from a script without access checks (a scheduler task, a privileged function), which reads and stops every run. `TestRunHandleAccessPolicy` pins this.
+The TL-Script functions that take a run handle (`aiAgentRunStatus`, `aiAgentRunResult`, `aiAgentRunError`, `aiAgentRunTranscript` and `aiAgentRunCancel`) obey the same policy. A script that applies the access rights of the acting account reads a value of a run with `Read` on the attribute that holds it (`status`, `response`, `errorMessage`, and for the transcript `transcriptHtml`, which shows the same turns, as `$run.get(...)` does) and stops a run with `Write` on its attribute `cancelRequested`. Without a `<part>` grant on the attribute, the right on the run decides, which a run takes from its session; a queued session without a run is checked as a whole. So the owner of a run and an administrator read and stop it; a restricted account, which may only read, cannot stop even its own run, since a stop needs `Write`. Every other account gets the answer of an unknown handle (`null`, `false`) and no message, since a message would tell which runs exist; the log records each stop and, at `DEBUG`, each denial ([audit](doc:ai/security/output-guard-and-audit#audit)). An administrator is an account with the administrator flag; a role with the operation `Administration` is not one. To let a role stop the runs of other accounts, grant it `Write` on `tl.ai.execution:AgentSession` (this also gives the role the other changes of these sessions that `Write` allows, see the table above, e.g. sending into them, renaming and deleting them, but not reading them), or call the function from a script without access checks (a scheduler task, a privileged function), which reads and stops every run. `TestRunHandleAccessPolicy` pins this.
 
 **Letting further accounts read a conversation.** Which roles read or write a session is the application's decision, made with its usual means: a grant of its own on `tl.ai.execution:AgentSession` for a role of its own, and a role rule that brings that role to the session. A session points at what it is about through `tl.ai.execution:AgentSession#subject`, so the rule typically starts there. Only a chat session has a subject: the session of a script, a scheduled task or an A2A call has none ([the subject of a run](#the-subject-of-a-run)), so such a rule opens no transcript of these runs. Example: the members of a workspace (role `my.module.Member` on a `my.module:Workspace`) read the conversations about it, without writing into them:
 
@@ -256,7 +275,7 @@ The TL-Script functions that take a run handle (`aiAgentRunStatus`, `aiAgentRunR
 </config>
 ```
 
-The grant adds to the owner's grants of the shipped policy, so the owner keeps reading and writing every session, and a session about another object, or about nothing, stays its owner's. Granting `Write` to such a role as well lets its holders write into the conversation; a run they start belongs to them. Whether a conversation that may be written is offered for writing at all - e.g. not for a closed workspace - is no question of rights: the `writable` function of `<chat-conversation>` decides it, together with `Write`.
+The grant adds to the owner's grants of the shipped policy, so the owner keeps reading and writing every session, and a session about another object, or about nothing, stays its owner's. Granting `Write` to such a role as well lets its holders write into the conversation; a run they start belongs to them. Whether a conversation that may be written is offered for writing at all - e.g. not for a closed workspace - is no question of rights: the `writable` function of `<chat-conversation>` decides it, together with `Write`. The same function decides whether an account may begin a new conversation about an object, before its session exists ([the chat UI](doc:ai/chat-ui#who-may-write-a-conversation)).
 
 ## The shipped access definition for stored agents and skills
 
@@ -270,7 +289,7 @@ Stored agents and skills (`tl.ai.core:Agent`, `tl.ai.core:Skill`) are under the 
 
 `Create`, `Write` and `Delete` of the two base types are granted to nobody. Who may create an agent where is a model right that each application writes into its own security configuration. Administrators and code in a system context bypass the check as everywhere.
 
-Nothing is inherited, on purpose. **A specialization starts closed**: without rules of the application, nobody but an administrator reads it. **A specialization in a composition follows its container**: a composition part with no rule of its own takes its container as access parent ([access configuration](doc:access-configuration#access-parent-delegating-the-decision)), so whoever reads the container reads its agents, and whoever writes the container creates, changes and deletes them. An inherited role source would switch that default off. The `<part>` grants apply to the specializations as well; an application gives `Write` on the two attributes to another role with a `<grant>` of its own on the same `<part>`.
+Nothing is inherited, on purpose. **A specialization starts closed**: without rules of the application, nobody but an administrator reads it. **A specialization in a composition follows its container once the application says so**: with `<access-parent><container/></access-parent>` in its `<class>` entry ([access configuration](doc:access-configuration#access-parent-delegating-the-decision)), whoever reads the container reads its agents, and whoever writes the container creates, changes and deletes them. The `<part>` grants apply to the specializations as well; an application gives `Write` on the two attributes to another role with a `<grant>` of its own on the same `<part>`.
 
 The `Read` grant makes the instructions of a stored agent (`systemPrompt`) and the text of a skill (`content`) readable for the group `user`, also with TL-Script and with a data tool of an agent. An application that hides them adds a `<part>` grant; a run of the agent still gets its instructions, since the engine reads them without the rights of the account, and the authoring tools of an agent hand out only the attributes its run may read:
 

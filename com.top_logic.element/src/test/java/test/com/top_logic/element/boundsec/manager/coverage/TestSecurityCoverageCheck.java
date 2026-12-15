@@ -51,10 +51,10 @@ public class TestSecurityCoverageCheck extends BasicTestCase {
 	/** Type without a role source and without a container. */
 	private static final String ORPHAN = MODULE + ":Orphan";
 
-	/** Type contained in exactly one composition. */
+	/** Type contained in exactly one composition, without an access parent. */
 	private static final String SINGLE_CONTAINED = MODULE + ":SingleContained";
 
-	/** Type contained in two compositions. */
+	/** Type contained in two compositions, with its container as access parent. */
 	private static final String DOUBLE_CONTAINED = MODULE + ":DoubleContained";
 
 	/** Type with a read grant to a role that no rule delivers on it. */
@@ -84,9 +84,8 @@ public class TestSecurityCoverageCheck extends BasicTestCase {
 		assertLogged(messages, ORPHAN);
 		assertLogged(messages, DEAD_GRANT);
 
-		assertFalse("A composition part delegates to its container and produces no finding: " + SINGLE_CONTAINED,
-			hasFindingFor(messages, SINGLE_CONTAINED));
-		assertFalse("A composition part delegates to its container and produces no finding: " + DOUBLE_CONTAINED,
+		assertLogged(messages, SINGLE_CONTAINED);
+		assertFalse("A composition part delegating to its container produces no finding: " + DOUBLE_CONTAINED,
 			hasFindingFor(messages, DOUBLE_CONTAINED));
 
 		assertFalse("A covered type produces no finding: " + COVERED, hasFindingFor(messages, COVERED));

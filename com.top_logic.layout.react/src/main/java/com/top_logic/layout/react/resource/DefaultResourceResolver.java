@@ -121,7 +121,8 @@ public class DefaultResourceResolver implements ResourceResolver {
 		return Collections.emptyList();
 	}
 
-	private String resolvePath(String resource) {
+	@Override
+	public String resolvePath(String resource) {
 		if (resource.startsWith(WEBJAR_PREFIX)) {
 			return FileCompiler.resolveResourcePath(LOG, resource);
 		}

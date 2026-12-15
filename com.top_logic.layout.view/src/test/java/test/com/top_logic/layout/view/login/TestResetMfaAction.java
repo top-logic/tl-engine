@@ -16,6 +16,7 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.base.security.util.Password;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -124,8 +125,8 @@ public class TestResetMfaAction extends TestCase {
 		}
 
 		@Override
-		public void tUpdateByName(String partName, Object value) {
-			_log.add("update " + partName + "=" + value);
+		public void setMFASecret(Password secret) {
+			_log.add("update " + Person.MFA_SECRET_ATTR + "=" + secret);
 		}
 
 		@Override

@@ -13,6 +13,11 @@
 .tl-stack--column { flex-direction: column; }
 .tl-stack--row { flex-direction: row; }
 
+/* Über die ganze Zeile eines Formular-Rasters: eine Variante, kein Zustand. */
+.tl-stack--full-line {
+  grid-column: 1 / -1;
+}
+
 .tl-stack--gap-compact, .tl-grid--gap-compact { gap: var(--tl-space-sm); }
 .tl-stack--gap-default, .tl-grid--gap-default { gap: var(--tl-space-md); }
 .tl-stack--gap-loose, .tl-grid--gap-loose { gap: var(--tl-space-lg); }
@@ -106,7 +111,7 @@
 }
 
 /* Ausgewählt heißt auch hier Markenton: die Hülle trägt surface-selected (eine Karte, die selbst die Hülle ist, wie
-   tl-board__card, übermalt ihre Fläche; die Regel ist spezifischer). Eine Karte in der Hülle (tl-card) deckt sie
+   tl-data-grid__card, übermalt ihre Fläche; die Regel ist spezifischer). Eine Karte in der Hülle (tl-card) deckt sie
    ganz, darum erbt die Karte die Fläche der gewählten Hülle, statt hinter ihr zu liegen. */
 .tl-item[aria-selected="true"],
 .tl-columns__column[aria-selected="true"] {
@@ -195,11 +200,13 @@
 }
 .tl-deck[hidden] { display: none; }
 
-/* Begrenzte Region: eine Fläche, die ohnehin begrenzt ist und die Füllkette beendet (Split-Fläche, Reiterinhalt,
-   Inhalt von AppShell und Sidebar, Körper von Fenster und Drawer), gibt ihrem einen Inhalt ihre Höhe. Eine Zelle
-   aus minmax(0, 1fr): ein füllender Inhalt (tl-fill) ist genau so hoch wie die Region und scrollt in sich, ein Inhalt
+/* Begrenzte Region: eine Fläche, die ohnehin begrenzt ist (Split-Fläche, Reiterinhalt, Inhalt von AppShell, Sidebar
+   und AdaptiveDetail, Körper von Fenster und Drawer), gibt ihrem einen Inhalt ihre Höhe. Eine Zelle aus
+   minmax(0, 1fr): ein füllender Inhalt (tl-fill) ist genau so hoch wie die Region und scrollt in sich, ein Inhalt
    eigener Größe wird auf ihre Höhe gestreckt. Ist er höher, scrollt ein Panel seinen Körper und behält Kopf und
-   Knopfleiste im Blick; anderer Inhalt läuft über seine Box hinaus, und die Region scrollt (overflow der Region). */
+   Knopfleiste im Blick; anderer Inhalt läuft über seine Box hinaus, und die Region scrollt (overflow der Region).
+   Jede Region außer dem Inhalt von AdaptiveDetail beendet auch die Füllkette; dort meldet ein füllender Inhalt sein
+   Füllen weiter an den Behälter von <adaptive-detail>. */
 .tl-region {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

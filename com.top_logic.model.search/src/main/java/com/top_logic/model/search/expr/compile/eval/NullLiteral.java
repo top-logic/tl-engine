@@ -46,7 +46,7 @@ public class NullLiteral extends Value {
 	}
 
 	@Override
-	public Value processAccess(Access orig, TLStructuredTypePart part) {
+	public Value processAccess(Access orig, TLStructuredTypePart part, ReadChecks readChecks) {
 		// Access on null always leads to null
 		return this;
 	}

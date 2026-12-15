@@ -258,6 +258,25 @@ public class BPEFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * Why the current user may not complete a task now.
+	 *
+	 * <p>
+	 * A command completing the task is disabled with this reason:
+	 * <code>&lt;disabled-if expr="bpeFinishRefusal($token)"/&gt;</code>. The check is the one
+	 * {@link #finish(Token, Edge, Object)} applies.
+	 * </p>
+	 *
+	 * @param token
+	 *        The task.
+	 * @return The reason, <code>null</code> if the task is open and the current user may complete
+	 *         it.
+	 */
+	@SideEffectFree
+	public static ResKey finishRefusal(@Mandatory Token token) {
+		return ProcessExecutions.finishRefusal(TLContext.currentUser(), token);
+	}
+
+	/**
 	 * Completes a task for the current user.
 	 *
 	 * @param token

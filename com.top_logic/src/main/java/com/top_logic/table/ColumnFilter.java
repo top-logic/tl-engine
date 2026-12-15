@@ -193,8 +193,13 @@ public interface ColumnFilter<V> {
 	 * nothing.
 	 * </p>
 	 *
+	 * <p>
+	 * The value is never {@code null} and never an empty collection: such a value selects nothing,
+	 * on every kind of column, and the caller has already treated it as no criterion.
+	 * </p>
+	 *
 	 * @param value
-	 *        The evaluated criterion value.
+	 *        The evaluated criterion value, neither {@code null} nor an empty collection.
 	 * @return The state selecting the given value, or {@code null} if this filter cannot express
 	 *         it.
 	 */

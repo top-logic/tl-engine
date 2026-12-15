@@ -77,7 +77,7 @@ public class DocumentJournalSupport {
 	private static void internalJournalDocument(Document aDoc, Object aJournallable, String aType, String aVersion) {
 		if (aJournallable instanceof Wrapper) {
 			String theDocName = aDoc.getName();
-			String theMOName = ((Wrapper) aJournallable).tHandle().tTable().getName();
+			String theMOName = ((Wrapper) aJournallable).tTable().getName();
 			if (aJournallable instanceof Journallable && JournalManager.getInstance().isToJournal(theMOName)) {
 				JournalEntry theEntry =
 					new JournalEntryImpl(KBUtils.getWrappedObjectName(((Wrapper) aJournallable)), theMOName, 1);

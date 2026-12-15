@@ -111,7 +111,7 @@ public class TestA2ARequestHandler extends TestCase {
 
 	public void testStreamSendsSnapshotProgressArtifactAndFinalStatus() throws IOException {
 		Recorder recorder = new Recorder();
-		_handler.handle(request("SendStreamingMessage", sendParams(null, null, "stream me")), "1.0", "beta", AGENT,
+		_handler.handle(request("SendStreamingMessage", sendParams(null, null, "stream me")), "1.0", "beta", null, AGENT,
 			recorder);
 		assertNull("A stream answers with events, not a document.", recorder._json);
 		List<String> kinds = new ArrayList<>();
@@ -129,7 +129,7 @@ public class TestA2ARequestHandler extends TestCase {
 
 	public void testProtocolErrors() throws IOException {
 		Recorder recorder = new Recorder();
-		_handler.handle("{not json", null, "beta", AGENT, recorder);
+		_handler.handle("{not json", null, "beta", null, AGENT, recorder);
 		Map<String, Object> response = Json.obj(Json.parse("{\"r\":" + recorder._json + "}"), "r");
 		assertTrue("JSON-RPC answers a request it could not read with id null.", response.containsKey("id"));
 		assertNull(response.get("id"));
@@ -138,10 +138,10 @@ public class TestA2ARequestHandler extends TestCase {
 		assertEquals(A2AError.METHOD_NOT_FOUND, errorCode(call("beta", "DoSomething", Json.map())));
 		assertEquals(A2AError.INVALID_PARAMS, errorCode(call("beta", "SendMessage", Json.map())));
 		Recorder unknownAgent = new Recorder();
-		_handler.handle(request("GetTask", Json.map("id", "x")), null, "beta", "nobody", unknownAgent);
+		_handler.handle(request("GetTask", Json.map("id", "x")), null, "beta", null, "nobody", unknownAgent);
 		assertEquals(A2AError.INVALID_PARAMS, errorCode(unknownAgent._json));
 		Recorder version = new Recorder();
-		_handler.handle(request("GetTask", Json.map("id", "x")), "2.0", "beta", AGENT, version);
+		_handler.handle(request("GetTask", Json.map("id", "x")), "2.0", "beta", null, AGENT, version);
 		assertEquals(A2AError.VERSION_NOT_SUPPORTED, errorCode(version._json));
 	}
 
@@ -149,7 +149,7 @@ public class TestA2ARequestHandler extends TestCase {
 
 	private String call(String caller, String method, Map<String, Object> params) throws IOException {
 		Recorder recorder = new Recorder();
-		_handler.handle(request(method, params), "1.0", caller, AGENT, recorder);
+		_handler.handle(request(method, params), "1.0", caller, null, AGENT, recorder);
 		return recorder._json;
 	}
 

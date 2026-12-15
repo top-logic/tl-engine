@@ -105,7 +105,7 @@ public class SearchXYBarChartBuilder extends AbstractJFreeChartBuilder<IntervalX
 		for (int i = 0; i < dataset.getSeriesCount(); i++) {
 			Comparable<?> key = dataset.getSeriesKey(i);
 			if (key instanceof UniqueName) {
-				Comparable<?> key2 = ((UniqueName) key).getKey();
+				Object key2 = ((UniqueName) key).getKey();
 				if (key2 instanceof Tuple) {
 					for (int j = 0; j < ((Tuple) key2).size(); j++) {
 						Object object = ((Tuple) key2).get(j);

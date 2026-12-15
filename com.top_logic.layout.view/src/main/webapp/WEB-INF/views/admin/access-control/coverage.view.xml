@@ -9,9 +9,12 @@
 	to the selectedInternal and selectedWithoutSecurity channels (the findings column starts hidden).
 	Those channels are written again whenever the rows are, so the detail describes the analysis
 	the table shows. A selected module is written to the selectedModule channel, and the channels of
-	a type are empty then. The findings that belong to no analyzed type - operation uses not
+	a type are empty then. Whatever node is selected is written to the selectedNode channel, which the
+	master-detail follows: the detail stands beside the tree, on a narrow screen in place of it while
+	a node is selected, with a breadcrumb back that clears the selection. The findings that belong to no analyzed type - operation uses not
 	declaring the type they check - follow the modules in a group of their own; a selected one of
-	them is written to the selectedFindings channel alone.
+	them is written to the selectedFindings channel alone. The group itself selected (groupSelected),
+	the findings panel explains what the group collects.
 	
 	The detail side holds two panels, one above the other: the findings of the selected type, and
 	the rules in effect for it. Each is a panel of its own because the rule table is a filling
@@ -50,10 +53,11 @@
 	change that leaves the table unchanged looks like no change at all. Every command whose effect
 	is not obvious from its label carries a tooltip saying what it does and when it takes effect.
 -->
-<view>
+<view help="admin/access-control/coverage">
 	<channels>
 		<channel name="rows"/>
 		<channel name="selection"/>
+		<channel name="selectedNode"/>
 		<channel name="selectedType"/>
 		<channel name="selectedInternal"/>
 		<channel name="selectedWithoutSecurity"/>
@@ -61,569 +65,585 @@
 		<channel name="selectedRules"/>
 		<channel name="selectedRuleEntry"/>
 		<channel name="selectedModule"/>
+		<!-- Whether the group of the findings belonging to no type is selected: a node that is neither a type, a module nor a finding. -->
+		<derived-channel name="groupSelected"
+			expr="$selectedNode != null and $selection == null and $selectedModule == null and $selectedFindings == null"
+			inputs="selectedNode, selection, selectedModule, selectedFindings"
+		/>
 		<channel name="pending"/>
 	</channels>
-	<split-panel id="main"
-		orientation="horizontal"
-		resizable="true"
+	<adaptive-detail id="main"
+		selection="selectedNode"
 	>
-		<panes>
-			<pane id="coverage"
-				min-size="300"
-				size="65"
-				unit="%"
+		<home-label>
+			<en>Coverage</en>
+			<de>Abdeckung</de>
+		</home-label>
+		<selector
+			min-size="300"
+			size="65"
+		>
+			<panel id="coverage-panel"
+				fill="true"
 			>
-				<panel id="coverage-panel"
-					fill="true"
-				>
-					<title>
-						<en>Coverage</en>
-						<de>Abdeckung</de>
-					</title>
-					<commands>
-						<generic-command
-							image="css:bi bi-arrow-clockwise"
-							placement="TOOLBAR"
+				<title>
+					<en>Coverage</en>
+					<de>Abdeckung</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-arrow-clockwise"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Refresh</en>
+							<de>Aktualisieren</de>
+						</label>
+						<tooltip>
+							<en>Analyzes the access definition in effect again and rebuilds the table. Saved changes that are not applied yet are not taken into account.</en>
+							<de>Analysiert die geltende Zugriffsdefinition erneut und baut die Tabelle neu auf. Gespeicherte, noch nicht angewendete Änderungen bleiben dabei unberücksichtigt.</de>
+						</tooltip>
+						<action class="com.top_logic.layout.view.admin.SecurityCoverageAction">
+							<with-result>
+								<write-channel name="rows"/>
+							</with-result>
+						</action>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-arrow-repeat"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Apply configuration</en>
+							<de>Konfiguration anwenden</de>
+						</label>
+						<tooltip>
+							<en>Reads the stored access definition again, restarts the access services and analyzes the definition anew. Only then does the table show the saved changes.</en>
+							<de>Liest die gespeicherte Zugriffsdefinition neu ein, startet die Zugriffsdienste neu und analysiert die Definition erneut. Erst danach zeigt die Tabelle die gespeicherten Änderungen.</de>
+						</tooltip>
+						<confirm expr="#('The configuration files are read again and the access services are restarted. This takes a moment.'@en, 'Die Konfigurationsdateien werden neu gelesen und die Zugriffsdienste neu gestartet. Das dauert einen Moment.'@de)"/>
+						<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+							mode="APPLY"
 						>
-							<label>
-								<en>Refresh</en>
-								<de>Aktualisieren</de>
-							</label>
-							<tooltip>
-								<en>Analyzes the access definition in effect again and rebuilds the table. Saved changes that are not applied yet are not taken into account.</en>
-								<de>Analysiert die geltende Zugriffsdefinition erneut und baut die Tabelle neu auf. Gespeicherte, noch nicht angewendete Änderungen bleiben dabei unberücksichtigt.</de>
-							</tooltip>
-							<action class="com.top_logic.layout.view.admin.SecurityCoverageAction">
-								<with-result>
-									<write-channel name="rows"/>
-								</with-result>
-							</action>
-						</generic-command>
-						<generic-command
-							image="css:bi bi-arrow-repeat"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>Apply configuration</en>
-								<de>Konfiguration anwenden</de>
-							</label>
-							<tooltip>
-								<en>Reads the stored access definition again, restarts the access services and analyzes the definition anew. Only then does the table show the saved changes.</en>
-								<de>Liest die gespeicherte Zugriffsdefinition neu ein, startet die Zugriffsdienste neu und analysiert die Definition erneut. Erst danach zeigt die Tabelle die gespeicherten Änderungen.</de>
-							</tooltip>
-							<confirm expr="#('The configuration files are read again and the access services are restarted. This takes a moment.'@en, 'Die Konfigurationsdateien werden neu gelesen und die Zugriffsdienste neu gestartet. Das dauert einen Moment.'@de)"/>
-							<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-								mode="APPLY"
-							>
-								<with-result>
-									<write-channel name="rows"/>
-								</with-result>
-							</action>
-							<write-channel name="pending"
-								clear="true"
-							/>
-						</generic-command>
-					</commands>
-					<child id="coverage-table"
-						class="com.top_logic.layout.view.admin.SecurityCoverageTable"
-						input="rows"
-						pending="pending"
-						selected-findings="selectedFindings"
-						selected-internal="selectedInternal"
-						selected-module="selectedModule"
-						selected-rules="selectedRules"
-						selected-type="selectedType"
-						selected-without-security="selectedWithoutSecurity"
-						selection="selection"
-					/>
-				</panel>
-			</pane>
-			<pane id="detail"
-				size="35"
-				unit="%"
+							<with-result>
+								<write-channel name="rows"/>
+							</with-result>
+						</action>
+						<write-channel name="pending"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<child id="coverage-table"
+					class="com.top_logic.layout.view.admin.SecurityCoverageTable"
+					input="rows"
+					pending="pending"
+					selected-findings="selectedFindings"
+					selected-internal="selectedInternal"
+					selected-module="selectedModule"
+					selected-node="selectedNode"
+					selected-rules="selectedRules"
+					selected-type="selectedType"
+					selected-without-security="selectedWithoutSecurity"
+					selection="selection"
+				/>
+			</panel>
+		</selector>
+		<detail size="35">
+			<split-panel id="detail-split"
+				orientation="vertical"
+				resizable="true"
 			>
-				<split-panel id="detail-split"
-					orientation="vertical"
-					resizable="true"
-				>
-					<panes>
-						<pane id="findings"
-							size="60"
-							unit="%"
-						>
-							<panel id="findings-panel">
-								<title>
-									<en>Findings</en>
-									<de>Befunde</de>
-								</title>
-								<commands>
-									<generic-command
-										image="css:bi bi-shield-check"
-										inputs="selection"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>Access rights…</en>
-											<de>Zugriffsrechte…</de>
-										</label>
-										<tooltip>
-											<en>Edits the rights the application grants roles on the selected type, its marks and its access parent. The changes are stored in the application configuration and take effect with "Apply configuration".</en>
-											<de>Bearbeitet die Rechte, die die Anwendung Rollen am ausgewählten Typ gewährt, dessen Kennzeichnungen und dessen Zugriffselternobjekt. Die Änderungen werden in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-										</tooltip>
-										<executability>
-											<null-input-disabled/>
-										</executability>
-										<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-											mode="EDIT_ACCESS_RIGHTS"
-										>
-											<with-result>
-												<open-dialog
-													bind-input-to="rights"
-													dialog-view="admin/access-control/coverage-access-rights.view.xml"
-												>
-													<bind
-														channel="pending"
-														to="pending"
-													/>
-												</open-dialog>
-											</with-result>
-										</action>
-									</generic-command>
-									<generic-command
-										image="css:bi bi-shield-shaded"
-										inputs="selectedModule"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>Module access rights…</en>
-											<de>Zugriffsrechte des Moduls…</de>
-										</label>
-										<tooltip>
-											<en>Edits the rights the application grants roles on all types of the selected module, and the marks of the module. The changes are stored in the application configuration and take effect with "Apply configuration".</en>
-											<de>Bearbeitet die Rechte, die die Anwendung Rollen an allen Typen des ausgewählten Moduls gewährt, sowie die Kennzeichnungen des Moduls. Die Änderungen werden in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-										</tooltip>
-										<executability>
-											<visible-if expr="$selectedModule != null"/>
-										</executability>
-										<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-											mode="EDIT_MODULE_ACCESS_RIGHTS"
-										>
-											<with-result>
-												<open-dialog
-													bind-input-to="rights"
-													dialog-view="admin/access-control/coverage-access-rights.view.xml"
-												>
-													<bind
-														channel="pending"
-														to="pending"
-													/>
-												</open-dialog>
-											</with-result>
-										</action>
-									</generic-command>
-									<generic-command
-										clique="more"
-										image="css:bi bi-gear"
-										inputs="selectedInternal"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>Mark internal</en>
-											<de>Als intern kennzeichnen</de>
-										</label>
-										<tooltip>
-											<en>Marks the selected type as used by the application code alone: it is exempt from the check, and no user gets access to its objects. An exclusion from access control is dropped. The mark is stored in the application configuration and takes effect with "Apply configuration".</en>
-											<de>Kennzeichnet den ausgewählten Typ als nur vom Anwendungscode verwendet: Er ist von der Prüfung ausgenommen, und kein Benutzer erhält Zugriff auf seine Objekte. Eine Ausnahme von der Zugriffskontrolle wird aufgehoben. Die Kennzeichnung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-										</tooltip>
-										<executability>
-											<null-input-disabled/>
-											<visible-if expr="$selectedInternal == false"/>
-										</executability>
-										<confirm
-											expr="#('Mark {0} as internal? An internal type is used by the application code alone, so it is exempt from the check and no user gets access to its objects. The mark is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} als intern kennzeichnen? Ein interner Typ wird nur vom Anwendungscode verwendet, ist deshalb von der Prüfung ausgenommen, und kein Benutzer erhält Zugriff auf seine Objekte. Die Kennzeichnung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
-											inputs="selectedType"
-										/>
-										<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-											mode="MARK_INTERNAL"
-											selection="selection"
-										>
-											<with-result>
-												<write-channel name="pending"/>
-											</with-result>
-										</action>
-									</generic-command>
-									<generic-command
-										clique="more"
-										image="css:bi bi-gear"
-										inputs="selectedInternal"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>Unmark internal</en>
-											<de>Kennzeichnung als intern aufheben</de>
-										</label>
-										<tooltip>
-											<en>Drops the internal mark of the selected type, so that it is checked again. The change is stored in the application configuration and takes effect with "Apply configuration".</en>
-											<de>Hebt die Kennzeichnung des ausgewählten Typs als intern auf, sodass er wieder geprüft wird. Die Änderung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-										</tooltip>
-										<executability>
-											<visible-if expr="$selectedInternal == true"/>
-										</executability>
-										<confirm
-											expr="#('Drop the internal mark of {0}? The type is checked again, and its objects need a role source and a read grant. The change is stored and takes effect with &quot;Apply configuration&quot;.'@en, 'Kennzeichnung von {0} als intern aufheben? Der Typ wird wieder geprüft, und seine Objekte brauchen eine Rollenquelle und ein Leserecht. Die Änderung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
-											inputs="selectedType"
-										/>
-										<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-											mode="UNMARK_INTERNAL"
-											selection="selection"
-										>
-											<with-result>
-												<write-channel name="pending"/>
-											</with-result>
-										</action>
-									</generic-command>
-									<generic-command
-										clique="more"
-										image="css:bi bi-unlock"
-										inputs="selectedWithoutSecurity"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>Without access control</en>
-											<de>Ohne Zugriffskontrolle</de>
-										</label>
-										<tooltip>
-											<en>Excludes the selected type from access control: every user may access its objects, no matter which roles the user holds on them, and the type is exempt from the check. An internal mark is dropped. The exclusion is stored in the application configuration and takes effect with "Apply configuration". Use it only as a temporary measure until the access rights of the type are configured.</en>
-											<de>Nimmt den ausgewählten Typ von der Zugriffskontrolle aus: Jeder Benutzer darf auf seine Objekte zugreifen, unabhängig von seinen Rollen darauf, und der Typ ist von der Prüfung ausgenommen. Eine Kennzeichnung als intern wird aufgehoben. Die Ausnahme wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam. Nur als Übergangslösung verwenden, bis die Zugriffsrechte des Typs konfiguriert sind.</de>
-										</tooltip>
-										<executability>
-											<null-input-disabled/>
-											<visible-if expr="$selectedWithoutSecurity == false"/>
-										</executability>
-										<confirm
-											expr="#('Exclude {0} from access control? Every user may then access its objects, no matter which roles the user holds on them. This is meant as a temporary measure only, until the access rights of the type are configured. The exclusion is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} von der Zugriffskontrolle ausnehmen? Jeder Benutzer darf dann auf seine Objekte zugreifen, gleich welche Rollen er auf ihnen hat. Das ist nur als Übergangslösung gedacht, bis die Zugriffsrechte des Typs konfiguriert sind. Die Ausnahme wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
-											inputs="selectedType"
-										/>
-										<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-											mode="MARK_WITHOUT_SECURITY"
-											selection="selection"
-										>
-											<with-result>
-												<write-channel name="pending"/>
-											</with-result>
-										</action>
-									</generic-command>
-									<generic-command
-										clique="more"
-										image="css:bi bi-lock"
-										inputs="selectedWithoutSecurity"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>With access control</en>
-											<de>Mit Zugriffskontrolle</de>
-										</label>
-										<tooltip>
-											<en>Puts the selected type under access control again, so that a user needs a role on its objects and the type is checked. The change is stored in the application configuration and takes effect with "Apply configuration".</en>
-											<de>Unterstellt den ausgewählten Typ wieder der Zugriffskontrolle, sodass ein Benutzer eine Rolle auf seinen Objekten braucht und der Typ geprüft wird. Die Änderung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-										</tooltip>
-										<executability>
-											<visible-if expr="$selectedWithoutSecurity == true"/>
-										</executability>
-										<confirm
-											expr="#('Put {0} under access control again? A user then needs a role on its objects, and the type is checked. The change is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} wieder der Zugriffskontrolle unterstellen? Ein Benutzer braucht dann eine Rolle auf seinen Objekten, und der Typ wird geprüft. Die Änderung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
-											inputs="selectedType"
-										/>
-										<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-											mode="UNMARK_WITHOUT_SECURITY"
-											selection="selection"
-										>
-											<with-result>
-												<write-channel name="pending"/>
-											</with-result>
-										</action>
-									</generic-command>
-								</commands>
-								<visible-if
-									expr="$pending != null"
-									input="pending"
+				<panes>
+					<pane id="findings"
+						size="60"
+						unit="%"
+					>
+						<panel id="findings-panel">
+							<title>
+								<en>Findings</en>
+								<de>Befunde</de>
+							</title>
+							<commands>
+								<generic-command
+									image="css:bi bi-shield-check"
+									inputs="selection"
+									placement="TOOLBAR"
 								>
-									<inset>
-										<text variant="body-strong">
-											<label>
-												<en>There are saved changes that are not applied yet. The table keeps showing the access definition in effect until "Apply configuration" makes them effective.</en>
-												<de>Es gibt gespeicherte, noch nicht angewendete Änderungen. Die Tabelle zeigt weiterhin die geltende Zugriffsdefinition, bis „Konfiguration anwenden“ sie wirksam macht.</de>
-											</label>
-										</text>
-									</inset>
-								</visible-if>
-								<visible-if
-									expr="$selectedFindings != null"
-									input="selectedFindings"
+									<label>
+										<en>Access rights…</en>
+										<de>Zugriffsrechte…</de>
+									</label>
+									<tooltip>
+										<en>Edits the rights the application grants roles on the selected type, its marks and its access parent. The changes are stored in the application configuration and take effect with "Apply configuration".</en>
+										<de>Bearbeitet die Rechte, die die Anwendung Rollen am ausgewählten Typ gewährt, dessen Kennzeichnungen und dessen Zugriffselternobjekt. Die Änderungen werden in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+									</tooltip>
+									<executability>
+										<null-input-disabled/>
+									</executability>
+									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+										mode="EDIT_ACCESS_RIGHTS"
+									>
+										<with-result>
+											<open-dialog
+												bind-input-to="rights"
+												dialog-view="admin/access-control/coverage-access-rights.view.xml"
+											>
+												<bind
+													channel="pending"
+													to="pending"
+												/>
+											</open-dialog>
+										</with-result>
+									</action>
+								</generic-command>
+								<generic-command
+									image="css:bi bi-shield-shaded"
+									inputs="selectedModule"
+									placement="TOOLBAR"
 								>
-									<inset>
-										<html input="selectedFindings"/>
-									</inset>
-								</visible-if>
-							</panel>
-						</pane>
-						<pane id="rules"
-							size="40"
-							unit="%"
-						>
-							<panel id="rules-panel"
-								fill="true"
+									<label>
+										<en>Module access rights…</en>
+										<de>Zugriffsrechte des Moduls…</de>
+									</label>
+									<tooltip>
+										<en>Edits the rights the application grants roles on all types of the selected module, and the marks of the module. The changes are stored in the application configuration and take effect with "Apply configuration".</en>
+										<de>Bearbeitet die Rechte, die die Anwendung Rollen an allen Typen des ausgewählten Moduls gewährt, sowie die Kennzeichnungen des Moduls. Die Änderungen werden in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+									</tooltip>
+									<executability>
+										<visible-if expr="$selectedModule != null"/>
+									</executability>
+									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+										mode="EDIT_MODULE_ACCESS_RIGHTS"
+									>
+										<with-result>
+											<open-dialog
+												bind-input-to="rights"
+												dialog-view="admin/access-control/coverage-access-rights.view.xml"
+											>
+												<bind
+													channel="pending"
+													to="pending"
+												/>
+											</open-dialog>
+										</with-result>
+									</action>
+								</generic-command>
+								<generic-command
+									clique="more"
+									image="css:bi bi-gear"
+									inputs="selectedInternal"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Mark internal</en>
+										<de>Als intern kennzeichnen</de>
+									</label>
+									<tooltip>
+										<en>Marks the selected type as used by the application code alone: it is exempt from the check, and no user gets access to its objects. An exclusion from access control is dropped. The mark is stored in the application configuration and takes effect with "Apply configuration".</en>
+										<de>Kennzeichnet den ausgewählten Typ als nur vom Anwendungscode verwendet: Er ist von der Prüfung ausgenommen, und kein Benutzer erhält Zugriff auf seine Objekte. Eine Ausnahme von der Zugriffskontrolle wird aufgehoben. Die Kennzeichnung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+									</tooltip>
+									<executability>
+										<null-input-disabled/>
+										<visible-if expr="$selectedInternal == false"/>
+									</executability>
+									<confirm
+										expr="#('Mark {0} as internal? An internal type is used by the application code alone, so it is exempt from the check and no user gets access to its objects. The mark is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} als intern kennzeichnen? Ein interner Typ wird nur vom Anwendungscode verwendet, ist deshalb von der Prüfung ausgenommen, und kein Benutzer erhält Zugriff auf seine Objekte. Die Kennzeichnung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
+										inputs="selectedType"
+									/>
+									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+										mode="MARK_INTERNAL"
+										selection="selection"
+									>
+										<with-result>
+											<write-channel name="pending"/>
+										</with-result>
+									</action>
+								</generic-command>
+								<generic-command
+									clique="more"
+									image="css:bi bi-gear"
+									inputs="selectedInternal"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Unmark internal</en>
+										<de>Kennzeichnung als intern aufheben</de>
+									</label>
+									<tooltip>
+										<en>Drops the internal mark of the selected type, so that it is checked again. The change is stored in the application configuration and takes effect with "Apply configuration".</en>
+										<de>Hebt die Kennzeichnung des ausgewählten Typs als intern auf, sodass er wieder geprüft wird. Die Änderung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+									</tooltip>
+									<executability>
+										<visible-if expr="$selectedInternal == true"/>
+									</executability>
+									<confirm
+										expr="#('Drop the internal mark of {0}? The type is checked again, and its objects need a role source and a read grant. The change is stored and takes effect with &quot;Apply configuration&quot;.'@en, 'Kennzeichnung von {0} als intern aufheben? Der Typ wird wieder geprüft, und seine Objekte brauchen eine Rollenquelle und ein Leserecht. Die Änderung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
+										inputs="selectedType"
+									/>
+									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+										mode="UNMARK_INTERNAL"
+										selection="selection"
+									>
+										<with-result>
+											<write-channel name="pending"/>
+										</with-result>
+									</action>
+								</generic-command>
+								<generic-command
+									clique="more"
+									image="css:bi bi-unlock"
+									inputs="selectedWithoutSecurity"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Without access control</en>
+										<de>Ohne Zugriffskontrolle</de>
+									</label>
+									<tooltip>
+										<en>Excludes the selected type from access control: every user may access its objects, no matter which roles the user holds on them, and the type is exempt from the check. An internal mark is dropped. The exclusion is stored in the application configuration and takes effect with "Apply configuration". Use it only as a temporary measure until the access rights of the type are configured.</en>
+										<de>Nimmt den ausgewählten Typ von der Zugriffskontrolle aus: Jeder Benutzer darf auf seine Objekte zugreifen, unabhängig von seinen Rollen darauf, und der Typ ist von der Prüfung ausgenommen. Eine Kennzeichnung als intern wird aufgehoben. Die Ausnahme wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam. Nur als Übergangslösung verwenden, bis die Zugriffsrechte des Typs konfiguriert sind.</de>
+									</tooltip>
+									<executability>
+										<null-input-disabled/>
+										<visible-if expr="$selectedWithoutSecurity == false"/>
+									</executability>
+									<confirm
+										expr="#('Exclude {0} from access control? Every user may then access its objects, no matter which roles the user holds on them. This is meant as a temporary measure only, until the access rights of the type are configured. The exclusion is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} von der Zugriffskontrolle ausnehmen? Jeder Benutzer darf dann auf seine Objekte zugreifen, gleich welche Rollen er auf ihnen hat. Das ist nur als Übergangslösung gedacht, bis die Zugriffsrechte des Typs konfiguriert sind. Die Ausnahme wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
+										inputs="selectedType"
+									/>
+									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+										mode="MARK_WITHOUT_SECURITY"
+										selection="selection"
+									>
+										<with-result>
+											<write-channel name="pending"/>
+										</with-result>
+									</action>
+								</generic-command>
+								<generic-command
+									clique="more"
+									image="css:bi bi-lock"
+									inputs="selectedWithoutSecurity"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>With access control</en>
+										<de>Mit Zugriffskontrolle</de>
+									</label>
+									<tooltip>
+										<en>Puts the selected type under access control again, so that a user needs a role on its objects and the type is checked. The change is stored in the application configuration and takes effect with "Apply configuration".</en>
+										<de>Unterstellt den ausgewählten Typ wieder der Zugriffskontrolle, sodass ein Benutzer eine Rolle auf seinen Objekten braucht und der Typ geprüft wird. Die Änderung wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+									</tooltip>
+									<executability>
+										<visible-if expr="$selectedWithoutSecurity == true"/>
+									</executability>
+									<confirm
+										expr="#('Put {0} under access control again? A user then needs a role on its objects, and the type is checked. The change is stored and takes effect with &quot;Apply configuration&quot;.'@en, '{0} wieder der Zugriffskontrolle unterstellen? Ein Benutzer braucht dann eine Rolle auf seinen Objekten, und der Typ wird geprüft. Die Änderung wird gespeichert und mit „Konfiguration anwenden“ wirksam.'@de).fill(label($selectedType))"
+										inputs="selectedType"
+									/>
+									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+										mode="UNMARK_WITHOUT_SECURITY"
+										selection="selection"
+									>
+										<with-result>
+											<write-channel name="pending"/>
+										</with-result>
+									</action>
+								</generic-command>
+							</commands>
+							<visible-if
+								expr="$pending != null"
+								input="pending"
 							>
-								<title>
-									<en>Rules in effect</en>
-									<de>Geltende Regeln</de>
-								</title>
-								<commands>
-									<generic-command
-										image="css:bi bi-diagram-2"
-										inputs="selection"
-										placement="TOOLBAR"
-									>
+								<inset>
+									<text variant="body-strong">
 										<label>
-											<en>Role parent…</en>
-											<de>Rollenelternobjekt…</de>
+											<en>There are saved changes that are not applied yet. The table keeps showing the access definition in effect until "Apply configuration" makes them effective.</en>
+											<de>Es gibt gespeicherte, noch nicht angewendete Änderungen. Die Tabelle zeigt weiterhin die geltende Zugriffsdefinition, bis „Konfiguration anwenden“ sie wirksam macht.</de>
 										</label>
-										<tooltip>
-											<en>Creates a rule determining the role parent of objects of the selected type, the object whose roles they inherit. The rule is stored in the application configuration and takes effect with "Apply configuration".</en>
-											<de>Legt eine Regel an, die das Rollenelternobjekt von Objekten des ausgewählten Typs bestimmt, also das Objekt, dessen Rollen sie erben. Die Regel wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-										</tooltip>
-										<executability>
-											<null-input-disabled/>
-										</executability>
-										<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-											mode="NEW_ROLE_PARENT_RULE"
-										>
-											<with-result>
-												<open-dialog
-													bind-input-to="rule"
-													dialog-view="admin/access-control/coverage-role-parent-rule.view.xml"
-												>
-													<bind
-														channel="pending"
-														to="pending"
-													/>
-												</open-dialog>
-											</with-result>
-										</action>
-									</generic-command>
-									<generic-command
-										image="css:bi bi-person-badge"
-										inputs="selection"
-										placement="TOOLBAR"
-									>
+									</text>
+								</inset>
+							</visible-if>
+							<visible-if
+								expr="$groupSelected"
+								input="groupSelected"
+							>
+								<inset>
+									<text>
 										<label>
-											<en>Role rule…</en>
-											<de>Rollenregel…</de>
+											<en>This group collects the findings that belong to no analyzed type. Select one of them to see it and how to solve it.</en>
+											<de>Diese Gruppe sammelt die Befunde, die zu keinem analysierten Typ gehören. Wählen Sie einen davon, um ihn und seine Lösungen zu sehen.</de>
 										</label>
-										<tooltip>
-											<en>Creates a rule assigning users a role on objects of the selected type. The rule is stored in the application configuration and takes effect with "Apply configuration".</en>
-											<de>Legt eine Regel an, die Benutzern eine Rolle auf Objekten des ausgewählten Typs zuweist. Die Regel wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
-										</tooltip>
-										<executability>
-											<null-input-disabled/>
-										</executability>
-										<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-											mode="NEW_ROLE_RULE"
-										>
-											<with-result>
-												<open-dialog
-													bind-input-to="rule"
-													dialog-view="admin/access-control/coverage-role-rule.view.xml"
-												>
-													<bind
-														channel="pending"
-														to="pending"
-													/>
-												</open-dialog>
-											</with-result>
-										</action>
-									</generic-command>
-									<generic-command
-										image="css:bi bi-pencil"
-										inputs="selectedRuleEntry"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>Edit rule…</en>
-											<de>Regel bearbeiten…</de>
-										</label>
-										<tooltip>
-											<en>Opens the selected rule for editing. The edited rule is stored in the application configuration, overriding a rule of the layers underneath, and takes effect with "Apply configuration".</en>
-											<de>Öffnet die ausgewählte Regel zum Bearbeiten. Die geänderte Regel wird in der Anwendungskonfiguration gespeichert, überschreibt dort eine Regel der darunterliegenden Schichten und wird mit „Konfiguration anwenden“ wirksam.</de>
-										</tooltip>
-										<executability>
-											<null-input-disabled/>
-										</executability>
-										<switch value="$selectedRuleEntry['kind']">
-											<case match="'roleParent'">
-												<execute-script function="$selectedRuleEntry['id']">
-													<with-result>
-														<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-															mode="EDIT_ROLE_PARENT_RULE"
-														>
-															<with-result>
-																<open-dialog
-																	bind-input-to="rule"
-																	dialog-view="admin/access-control/coverage-role-parent-rule.view.xml"
-																>
-																	<bind
-																		channel="pending"
-																		to="pending"
-																	/>
-																</open-dialog>
-															</with-result>
-														</action>
-													</with-result>
-												</execute-script>
-											</case>
-											<case match="'roleRule'">
-												<execute-script function="$selectedRuleEntry['id']">
-													<with-result>
-														<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-															mode="EDIT_ROLE_RULE"
-														>
-															<with-result>
-																<open-dialog
-																	bind-input-to="rule"
-																	dialog-view="admin/access-control/coverage-role-rule.view.xml"
-																>
-																	<bind
-																		channel="pending"
-																		to="pending"
-																	/>
-																</open-dialog>
-															</with-result>
-														</action>
-													</with-result>
-												</execute-script>
-											</case>
-										</switch>
-									</generic-command>
-									<generic-command
-										image="css:bi bi-trash"
-										inputs="selectedRuleEntry"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>Delete rule</en>
-											<de>Regel löschen</de>
-										</label>
-										<tooltip>
-											<en>Deletes the selected rule. A rule of the layers underneath is removed by an entry in the application configuration. The change takes effect with "Apply configuration".</en>
-											<de>Löscht die ausgewählte Regel. Eine Regel der darunterliegenden Schichten wird durch einen Eintrag in der Anwendungskonfiguration entfernt. Die Änderung wird mit „Konfiguration anwenden“ wirksam.</de>
-										</tooltip>
-										<executability>
-											<visible-if expr="$selectedRuleEntry != null &amp;&amp; $selectedRuleEntry['state'] != 'deleted'"/>
-										</executability>
-										<confirm expr="#('Delete the rule {0}?'@en, 'Die Regel {0} löschen?'@de).fill($selectedRuleEntry['id'])"/>
-										<switch value="$selectedRuleEntry['kind']">
-											<case match="'roleParent'">
-												<execute-script function="$selectedRuleEntry['id']">
-													<with-result>
-														<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-															mode="REMOVE_ROLE_PARENT_RULE"
-														>
-															<with-result>
-																<write-channel name="pending"/>
-															</with-result>
-														</action>
-													</with-result>
-												</execute-script>
-											</case>
-											<case match="'roleRule'">
-												<execute-script function="$selectedRuleEntry['id']">
-													<with-result>
-														<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
-															mode="REMOVE_ROLE_RULE"
-														>
-															<with-result>
-																<write-channel name="pending"/>
-															</with-result>
-														</action>
-													</with-result>
-												</execute-script>
-											</case>
-										</switch>
-									</generic-command>
-								</commands>
-								<table id="rules-table"
-									selection="selectedRuleEntry"
+									</text>
+								</inset>
+							</visible-if>
+							<visible-if
+								expr="$selectedFindings != null"
+								input="selectedFindings"
+							>
+								<inset>
+									<html input="selectedFindings"/>
+								</inset>
+							</visible-if>
+						</panel>
+					</pane>
+					<pane id="rules"
+						size="40"
+						unit="%"
+					>
+						<panel id="rules-panel"
+							fill="true"
+						>
+							<title>
+								<en>Rules in effect</en>
+								<de>Geltende Regeln</de>
+							</title>
+							<commands>
+								<generic-command
+									image="css:bi bi-diagram-2"
+									inputs="selection"
+									placement="TOOLBAR"
 								>
-									<inputs>
-										<input channel="selectedRules"/>
-									</inputs>
-									<columns>
-										<computed-column name="kind"
-											type="tl.core:String"
-											width="230"
-										>
-											<label>
-												<en>Kind</en>
-												<de>Art</de>
-											</label>
-											<value><![CDATA[$row["kindLabel"]]]></value>
-										</computed-column>
-										<computed-column name="id"
-											type="tl.core:String"
-											width="200"
-										>
-											<label>
-												<en>Id</en>
-												<de>Id</de>
-											</label>
-											<value><![CDATA[$row["id"]]]></value>
-										</computed-column>
-										<computed-column name="state"
-											type="tl.core:String"
-											width="140"
-										>
-											<label>
-												<en>Pending change</en>
-												<de>Ausstehende Änderung</de>
-												<tooltip>
-													<en>A change of the rule that is stored but takes effect only with "Apply configuration": the rule is new, changed or deleted. Empty for a rule in effect as it is stored.</en>
-													<de>Eine Änderung der Regel, die gespeichert ist, aber erst mit „Konfiguration anwenden“ wirksam wird: Die Regel ist neu, geändert oder gelöscht. Leer für eine Regel, die so gilt, wie sie gespeichert ist.</de>
-												</tooltip>
-											</label>
-											<value><![CDATA[$row["stateLabel"]]]></value>
-										</computed-column>
-										<computed-column name="description"
-											type="tl.core:String"
-											width="320"
-										>
-											<label>
-												<en>Description</en>
-												<de>Beschreibung</de>
-											</label>
-											<value><![CDATA[$row["description"]]]></value>
-										</computed-column>
-										<computed-column name="stored"
-											type="tl.core:Boolean"
-											width="120"
-										>
-											<label>
-												<en>Stored</en>
-												<de>Gespeichert</de>
-												<tooltip>
-													<en>Whether the rule is stored in the application configuration, because it was created or edited in this view. A rule without the mark is taken unchanged from the configuration of the layers underneath.</en>
-													<de>Ob die Regel in der Anwendungskonfiguration gespeichert ist, weil sie in dieser Ansicht angelegt oder bearbeitet wurde. Eine Regel ohne Haken stammt unverändert aus der Konfiguration der darunterliegenden Schichten.</de>
-												</tooltip>
-											</label>
-											<value><![CDATA[$row["stored"]]]></value>
-										</computed-column>
-									</columns>
-									<rows><![CDATA[$selectedRules]]></rows>
-								</table>
-							</panel>
-						</pane>
-					</panes>
-				</split-panel>
-			</pane>
-		</panes>
-	</split-panel>
+									<label>
+										<en>Role parent…</en>
+										<de>Rollenelternobjekt…</de>
+									</label>
+									<tooltip>
+										<en>Creates a rule determining the role parent of objects of the selected type, the object whose roles they inherit. The rule is stored in the application configuration and takes effect with "Apply configuration".</en>
+										<de>Legt eine Regel an, die das Rollenelternobjekt von Objekten des ausgewählten Typs bestimmt, also das Objekt, dessen Rollen sie erben. Die Regel wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+									</tooltip>
+									<executability>
+										<null-input-disabled/>
+									</executability>
+									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+										mode="NEW_ROLE_PARENT_RULE"
+									>
+										<with-result>
+											<open-dialog
+												bind-input-to="rule"
+												dialog-view="admin/access-control/coverage-role-parent-rule.view.xml"
+											>
+												<bind
+													channel="pending"
+													to="pending"
+												/>
+											</open-dialog>
+										</with-result>
+									</action>
+								</generic-command>
+								<generic-command
+									image="css:bi bi-person-badge"
+									inputs="selection"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Role rule…</en>
+										<de>Rollenregel…</de>
+									</label>
+									<tooltip>
+										<en>Creates a rule assigning users a role on objects of the selected type. The rule is stored in the application configuration and takes effect with "Apply configuration".</en>
+										<de>Legt eine Regel an, die Benutzern eine Rolle auf Objekten des ausgewählten Typs zuweist. Die Regel wird in der Anwendungskonfiguration gespeichert und mit „Konfiguration anwenden“ wirksam.</de>
+									</tooltip>
+									<executability>
+										<null-input-disabled/>
+									</executability>
+									<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+										mode="NEW_ROLE_RULE"
+									>
+										<with-result>
+											<open-dialog
+												bind-input-to="rule"
+												dialog-view="admin/access-control/coverage-role-rule.view.xml"
+											>
+												<bind
+													channel="pending"
+													to="pending"
+												/>
+											</open-dialog>
+										</with-result>
+									</action>
+								</generic-command>
+								<generic-command
+									image="css:bi bi-pencil"
+									inputs="selectedRuleEntry"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Edit rule…</en>
+										<de>Regel bearbeiten…</de>
+									</label>
+									<tooltip>
+										<en>Opens the selected rule for editing. The edited rule is stored in the application configuration, overriding a rule of the layers underneath, and takes effect with "Apply configuration".</en>
+										<de>Öffnet die ausgewählte Regel zum Bearbeiten. Die geänderte Regel wird in der Anwendungskonfiguration gespeichert, überschreibt dort eine Regel der darunterliegenden Schichten und wird mit „Konfiguration anwenden“ wirksam.</de>
+									</tooltip>
+									<executability>
+										<null-input-disabled/>
+									</executability>
+									<switch value="$selectedRuleEntry['kind']">
+										<case match="'roleParent'">
+											<execute-script function="$selectedRuleEntry['id']">
+												<with-result>
+													<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+														mode="EDIT_ROLE_PARENT_RULE"
+													>
+														<with-result>
+															<open-dialog
+																bind-input-to="rule"
+																dialog-view="admin/access-control/coverage-role-parent-rule.view.xml"
+															>
+																<bind
+																	channel="pending"
+																	to="pending"
+																/>
+															</open-dialog>
+														</with-result>
+													</action>
+												</with-result>
+											</execute-script>
+										</case>
+										<case match="'roleRule'">
+											<execute-script function="$selectedRuleEntry['id']">
+												<with-result>
+													<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+														mode="EDIT_ROLE_RULE"
+													>
+														<with-result>
+															<open-dialog
+																bind-input-to="rule"
+																dialog-view="admin/access-control/coverage-role-rule.view.xml"
+															>
+																<bind
+																	channel="pending"
+																	to="pending"
+																/>
+															</open-dialog>
+														</with-result>
+													</action>
+												</with-result>
+											</execute-script>
+										</case>
+									</switch>
+								</generic-command>
+								<generic-command
+									image="css:bi bi-trash"
+									inputs="selectedRuleEntry"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Delete rule</en>
+										<de>Regel löschen</de>
+									</label>
+									<tooltip>
+										<en>Deletes the selected rule. A rule of the layers underneath is removed by an entry in the application configuration. The change takes effect with "Apply configuration".</en>
+										<de>Löscht die ausgewählte Regel. Eine Regel der darunterliegenden Schichten wird durch einen Eintrag in der Anwendungskonfiguration entfernt. Die Änderung wird mit „Konfiguration anwenden“ wirksam.</de>
+									</tooltip>
+									<executability>
+										<visible-if expr="$selectedRuleEntry != null &amp;&amp; $selectedRuleEntry['state'] != 'deleted'"/>
+									</executability>
+									<confirm expr="#('Delete the rule {0}?'@en, 'Die Regel {0} löschen?'@de).fill($selectedRuleEntry['id'])"/>
+									<switch value="$selectedRuleEntry['kind']">
+										<case match="'roleParent'">
+											<execute-script function="$selectedRuleEntry['id']">
+												<with-result>
+													<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+														mode="REMOVE_ROLE_PARENT_RULE"
+													>
+														<with-result>
+															<write-channel name="pending"/>
+														</with-result>
+													</action>
+												</with-result>
+											</execute-script>
+										</case>
+										<case match="'roleRule'">
+											<execute-script function="$selectedRuleEntry['id']">
+												<with-result>
+													<action class="com.top_logic.layout.view.admin.SecurityDefinitionAction"
+														mode="REMOVE_ROLE_RULE"
+													>
+														<with-result>
+															<write-channel name="pending"/>
+														</with-result>
+													</action>
+												</with-result>
+											</execute-script>
+										</case>
+									</switch>
+								</generic-command>
+							</commands>
+							<table id="rules-table"
+								selection="selectedRuleEntry"
+							>
+								<inputs>
+									<input channel="selectedRules"/>
+								</inputs>
+								<columns>
+									<computed-column name="kind"
+										type="tl.core:String"
+										width="230"
+									>
+										<label>
+											<en>Kind</en>
+											<de>Art</de>
+										</label>
+										<value><![CDATA[$row["kindLabel"]]]></value>
+									</computed-column>
+									<computed-column name="id"
+										type="tl.core:String"
+										width="200"
+									>
+										<label>
+											<en>Id</en>
+											<de>Id</de>
+										</label>
+										<value><![CDATA[$row["id"]]]></value>
+									</computed-column>
+									<computed-column name="state"
+										type="tl.core:String"
+										width="140"
+									>
+										<label>
+											<en>Pending change</en>
+											<de>Ausstehende Änderung</de>
+											<tooltip>
+												<en>A change of the rule that is stored but takes effect only with "Apply configuration": the rule is new, changed or deleted. Empty for a rule in effect as it is stored.</en>
+												<de>Eine Änderung der Regel, die gespeichert ist, aber erst mit „Konfiguration anwenden“ wirksam wird: Die Regel ist neu, geändert oder gelöscht. Leer für eine Regel, die so gilt, wie sie gespeichert ist.</de>
+											</tooltip>
+										</label>
+										<value><![CDATA[$row["stateLabel"]]]></value>
+									</computed-column>
+									<computed-column name="description"
+										type="tl.core:String"
+										width="320"
+									>
+										<label>
+											<en>Description</en>
+											<de>Beschreibung</de>
+										</label>
+										<value><![CDATA[$row["description"]]]></value>
+									</computed-column>
+									<computed-column name="stored"
+										type="tl.core:Boolean"
+										width="120"
+									>
+										<label>
+											<en>Stored</en>
+											<de>Gespeichert</de>
+											<tooltip>
+												<en>Whether the rule is stored in the application configuration, because it was created or edited in this view. A rule without the mark is taken unchanged from the configuration of the layers underneath.</en>
+												<de>Ob die Regel in der Anwendungskonfiguration gespeichert ist, weil sie in dieser Ansicht angelegt oder bearbeitet wurde. Eine Regel ohne Haken stammt unverändert aus der Konfiguration der darunterliegenden Schichten.</de>
+											</tooltip>
+										</label>
+										<value><![CDATA[$row["stored"]]]></value>
+									</computed-column>
+								</columns>
+								<rows><![CDATA[$selectedRules]]></rows>
+							</table>
+						</panel>
+					</pane>
+				</panes>
+			</split-panel>
+		</detail>
+	</adaptive-detail>
 </view>

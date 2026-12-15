@@ -147,7 +147,8 @@ public class UnbundledResourceProvider implements ClientResourceProvider {
 		return result.toString();
 	}
 
-	private void writeImportMap(TagWriter out, String contextPath) throws IOException {
+	@Override
+	public Map<String, String> getImports(String contextPath) {
 		Map<String, String> imports = new LinkedHashMap<>();
 		for (ResourceConfig resource : _ordered) {
 			if (resource instanceof ModuleScriptConfig script) {
@@ -160,6 +161,11 @@ public class UnbundledResourceProvider implements ClientResourceProvider {
 				}
 			}
 		}
+		return imports;
+	}
+
+	private void writeImportMap(TagWriter out, String contextPath) throws IOException {
+		Map<String, String> imports = getImports(contextPath);
 		if (imports.isEmpty()) {
 			return;
 		}

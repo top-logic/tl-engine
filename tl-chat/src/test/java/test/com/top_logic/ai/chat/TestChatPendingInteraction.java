@@ -23,6 +23,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.chat.api.AccountRuns;
 import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
 import com.top_logic.ai.chat.api.messages.ChatStatusReply;
@@ -31,6 +32,7 @@ import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
+import com.top_logic.ai.chat.layout.ChatWindowsInteractionListener;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
@@ -45,13 +47,17 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
+import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
+import com.top_logic.ai.core.agent.approval.InteractionListener;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.model.ModelService;
@@ -81,7 +87,8 @@ import com.top_logic.util.model.ModelService;
  * ({@link ChatCommandDriver}). The run is set up the way {@code ChatProcessor} sets one up - a
  * state, a store, and the registration that names the responder - because starting a real agent
  * would need a provider, a model and a tool catalog to ask about something the command decides on
- * its own.
+ * its own. The store tells the windows of the account as {@code ChatProcessor} has it do
+ * ({@link ChatWindowsInteractionListener}).
  * </p>
  */
 public class TestChatPendingInteraction extends BasicTestCase {
@@ -102,7 +109,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	private AIProcessingState _run;
 
 	/** The future the agent thread is parked on. */
-	private CompletableFuture<String> _waiting;
+	private UserInteractionStore _store;
 
 	/** The id of the approval the run is waiting for. */
 	private String _requestId;
@@ -121,16 +128,17 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		_windowA = newWindow(anna);
 
-		UserInteractionStore store = new UserInteractionStore();
+		_store = new UserInteractionStore();
+		_store.addListener(new ChatWindowsInteractionListener(anna));
 		_run = new AIProcessingState();
 		_taskId = UUID.randomUUID().toString();
 		_run.setCurrentTaskId(_taskId);
 		_run.setSessionId(chatId());
-		_run.setUserInteractionStore(store);
+		_run.setUserInteractionStore(_store);
 		_windowA.tracker().addProcessingState(_taskId, _run);
 
 		_requestId = UUID.randomUUID().toString();
-		_waiting = store.registerApproval(new ApprovalRequest(_requestId, "createObject",
+		_store.registerApproval(new ApprovalRequest(_requestId, "createObject",
 			"call-1", Map.of(), ToolMode.DATA_WRITE, "Creates a contract.", Duration.ofMinutes(30)));
 
 		PendingInteractionRegistry.register(_taskId, anna, _windowA.tracker(), _run);
@@ -150,7 +158,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	public void testTheRunsOwnWindowAnswers() throws Exception {
 		assertEquals(ChatControl.STATUS_OK, respond(_windowA, anna, "APPROVED"));
 
-		assertEquals("APPROVED", answer());
+		assertEquals("APPROVED", answer().response());
 	}
 
 	/**
@@ -165,7 +173,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		assertEquals(ChatControl.STATUS_OK, respond(newWindow(anna), anna, "APPROVED"));
 
 		assertEquals("The run must have been unparked by the other window's answer.",
-			"APPROVED", answer());
+			"APPROVED", answer().response());
 	}
 
 	/**
@@ -183,7 +191,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		assertEquals(ChatControl.STATUS_OK, respond(afterReload, anna, "REJECTED"));
 
-		assertEquals("REJECTED", answer());
+		assertEquals("REJECTED", answer().response());
 	}
 
 	/** A rejection comment reaches the run from another window as it does from its own. */
@@ -193,15 +201,16 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		assertEquals(ChatControl.STATUS_OK, status(newWindow(anna).command(anna, ChatControl.CMD_RESPOND, arguments)));
 
-		assertEquals("REJECTED:Falscher Vertrag.", answer());
+		InteractionAnswer answer = answer();
+		assertEquals("REJECTED", answer.response());
+		assertEquals("Falscher Vertrag.", answer.comment());
 	}
 
 	/** Another account may not answer - not from its own window, and not by naming the id. */
 	public void testAnotherAccountMayNotAnswer() throws Exception {
 		assertEquals(ChatControl.STATUS_IGNORED, respond(newWindow(ben), ben, "APPROVED"));
 
-		assertFalse("Ben's answer must not have unparked Anna's run.", _waiting.isDone());
-		assertTrue("Anna's request must still be hers to answer.",
+		assertTrue("Ben's answer must not have unparked Anna's run, the request must still be hers to answer.",
 			_run.getUserInteractionStore().isPending(_requestId));
 	}
 
@@ -223,7 +232,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		assertEquals(ChatControl.STATUS_IGNORED, respond(_windowA, anna, "APPROVED"));
 
-		assertFalse("Nothing is waiting for this any more.", _waiting.isDone());
+		assertTrue("The late answer must not have ended the request.", _store.isPending(_requestId));
 	}
 
 	/**
@@ -242,7 +251,6 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		_run.setChatState(_windowA.tracker().activeChat());
 		Window windowB = newWindow(anna);
 		Map<String, Object> arguments = answering(_requestId, "APPROVED_FOR_SESSION");
-		arguments.put(ChatControl.ARG_TOOL_NAME, "createObject");
 
 		assertEquals(ChatControl.STATUS_OK, status(windowB.command(anna, ChatControl.CMD_RESPOND, arguments)));
 
@@ -252,29 +260,249 @@ public class TestChatPendingInteraction extends BasicTestCase {
 			windowB.tracker().activeChat().approvedTools().contains("createObject"));
 	}
 
+	/** The answer of the chat window reaches the run with the way it came. */
+	public void testTheChatWindowNamesItsWay() throws Exception {
+		assertEquals(ChatControl.STATUS_OK, respond(newWindow(anna), anna, "APPROVED"));
+
+		assertEquals(AccountRuns.ANSWERED_IN_CHAT, answer().answeredVia());
+	}
+
 	/**
-	 * A window that only listed the request is told when somebody else answers it.
+	 * Only the first answer ends the request; every later one, and one of another account before it,
+	 * gets the same <code>false</code>.
+	 */
+	public void testOnlyTheFirstAnswerEndsTheRequest() {
+		assertFalse(AccountRuns.respond(ben, _requestId, "APPROVED", null, null, AccountRuns.ANSWERED_IN_CHAT));
+		assertTrue(_store.isPending(_requestId));
+
+		assertTrue(AccountRuns.respond(anna, _requestId, "REJECTED", "Nein.", null, "messenger"));
+		assertFalse(AccountRuns.respond(anna, _requestId, "APPROVED", null, null, AccountRuns.ANSWERED_IN_CHAT));
+
+		InteractionAnswer answer = answer();
+		assertEquals("REJECTED", answer.response());
+		assertEquals("Nein.", answer.comment());
+		assertEquals("messenger", answer.answeredVia());
+	}
+
+	/** An answer that is no decision on an approval is refused, and the approval stays open. */
+	public void testAnUnfittingDecisionIsRefused() {
+		for (String unfitting : new String[] { "Nordics", "REJECTED:Zu teuer.", "approved", "", null }) {
+			try {
+				AccountRuns.respond(anna, _requestId, unfitting, null, null, AccountRuns.ANSWERED_IN_CHAT);
+				fail("Not a decision on an approval: " + unfitting);
+			} catch (IllegalArgumentException expected) {
+				assertTrue("A refused answer must leave the request open: " + unfitting,
+					_store.isPending(_requestId));
+			}
+		}
+
+		assertTrue(AccountRuns.respond(anna, _requestId, "APPROVED", null, null, AccountRuns.ANSWERED_IN_CHAT));
+	}
+
+	/** An answer that does not say how it came is refused, and the request stays open. */
+	public void testAnAnswerNamesItsWay() {
+		for (String way : new String[] { null, "", " " }) {
+			try {
+				AccountRuns.respond(anna, _requestId, "APPROVED", null, null, way);
+				fail("An answer without a way must be refused: '" + way + "'");
+			} catch (IllegalArgumentException expected) {
+				assertTrue(_store.isPending(_requestId));
+			}
+		}
+	}
+
+	/** A question takes any text, and refuses none at all. */
+	public void testAQuestionTakesAnyTextButNotNone() {
+		UserInteractionRequest question = _store.createRequest("Which region?", "Clarify", "text", List.of(), false);
+		try {
+			AccountRuns.respond(anna, question.getId(), null, null, null, AccountRuns.ANSWERED_IN_CHAT);
+			fail("A question needs an answer.");
+		} catch (IllegalArgumentException expected) {
+			assertTrue(_store.isPending(question.getId()));
+		}
+
+		assertTrue(AccountRuns.respond(anna, question.getId(), "APPROVED", null, null, AccountRuns.ANSWERED_IN_CHAT));
+		assertEquals("APPROVED", _store.await(question.getId(), Duration.ZERO).response());
+	}
+
+	/**
+	 * Of two answers at the same time, the one that loses does not approve its tool for the chat,
+	 * and the request ends once.
 	 *
 	 * <p>
-	 * The window the run belongs to hears the outcome from the run itself
-	 * ({@code approval_resolved}), and is deliberately left out here; a window that listed the
-	 * request from its {@code run_state} frame has no run to hear it from, and would keep
-	 * showing a card nobody is waiting on.
+	 * The second answer comes while the first one ends the request: after the store took the request,
+	 * before it let the run go.
 	 * </p>
 	 */
-	public void testTheOtherWindowsAreToldItWasAnswered() throws Exception {
+	public void testTheLosingAnswerApprovesNothing() throws Exception {
+		Racing race = race("REJECTED", "APPROVED_FOR_SESSION");
+
+		assertFalse("The second answer must not count.", race.secondAnswered());
+		assertEquals("REJECTED", answer().response());
+		assertFalse("The loser's approval for this chat must not take effect.",
+			_windowA.tracker().activeChat().approvedTools().contains("createObject"));
+		assertEquals("The request ended once.", 1, race.ends());
+	}
+
+	/** The winner's approval for this chat takes effect, whatever the loser answered. */
+	public void testTheWinningAnswerApprovesItsTool() throws Exception {
+		Racing race = race("APPROVED_FOR_SESSION", "REJECTED");
+
+		assertFalse(race.secondAnswered());
+		assertEquals("APPROVED_FOR_SESSION", answer().response());
+		assertTrue(_windowA.tracker().activeChat().approvedTools().contains("createObject"));
+		assertEquals(1, race.ends());
+	}
+
+	/**
+	 * Gives the second of two answers at the same time: while the store ends the request with the
+	 * first one.
+	 */
+	private static final class Racing implements InteractionListener {
+
+		private final String _second;
+
+		private int _ends;
+
+		private boolean _secondAnswered;
+
+		Racing(String second) {
+			_second = second;
+		}
+
+		@Override
+		public void ended(String requestId, InteractionAnswer answer) {
+			_ends++;
+			if (_ends == 1) {
+				_secondAnswered =
+					AccountRuns.respond(anna, requestId, _second, null, null, AccountRuns.ANSWERED_IN_CHAT);
+			}
+		}
+
+		/** How often the store ended the request. */
+		int ends() {
+			return _ends;
+		}
+
+		/** Whether the second answer ended the request. */
+		boolean secondAnswered() {
+			return _secondAnswered;
+		}
+	}
+
+	/** Answers the run's approval with the first response, and with the second while the first ends it. */
+	private Racing race(String first, String second) throws Exception {
+		HistoryUtils.updateSessionRevision();
+		assertTrue(_windowA.tracker().setActiveSessionId(chatId(), anna));
+		_run.setChatState(_windowA.tracker().activeChat());
+		Racing racing = new Racing(second);
+		_store.addListener(racing);
+
+		assertTrue(AccountRuns.respond(anna, _requestId, first, null, null, AccountRuns.ANSWERED_IN_CHAT));
+		return racing;
+	}
+
+	/**
+	 * Every window of the account is told that the approval was answered, the run's own window too,
+	 * and a window opened after the approval was asked.
+	 */
+	public void testEveryWindowIsToldOfAnAnswer() throws Exception {
 		Watching watching = watch(new TaskProgressTracker(), anna);
 		Watching runsOwnWindow = watch(_windowA.tracker(), anna);
 		try {
-			assertEquals(ChatControl.STATUS_OK, respond(newWindow(anna), anna, "APPROVED"));
+			assertEquals(ChatControl.STATUS_OK, respond(newWindow(anna), anna, "APPROVED_FOR_SESSION"));
 
-			assertEquals("The window showing the request must be told it is answered.",
-				List.of(_requestId), watching.resolved());
-			assertEquals("The run's own window hears this from the run.",
-				List.of(), runsOwnWindow.resolved());
+			assertEquals(List.of(_requestId + " APPROVED_FOR_SESSION"), watching.resolved());
+			assertEquals(List.of(_requestId + " APPROVED_FOR_SESSION"), runsOwnWindow.resolved());
 		} finally {
 			watching.close();
 			runsOwnWindow.close();
+		}
+	}
+
+	/** Every window of the account is told that nobody answered the approval in time. */
+	public void testEveryWindowIsToldOfATimeout() throws Exception {
+		Watching watching = watch(new TaskProgressTracker(), anna);
+		Watching runsOwnWindow = watch(_windowA.tracker(), anna);
+		try {
+			assertEquals(InteractionState.TIMED_OUT, _store.await(_requestId, Duration.ofMillis(1)).state());
+
+			assertEquals(List.of(_requestId + " TIMED_OUT"), watching.resolved());
+			assertEquals(List.of(_requestId + " TIMED_OUT"), runsOwnWindow.resolved());
+		} finally {
+			watching.close();
+			runsOwnWindow.close();
+		}
+	}
+
+	/** Every window of the account is told that the run was stopped while the approval was open. */
+	public void testEveryWindowIsToldOfAStop() throws Exception {
+		Watching watching = watch(new TaskProgressTracker(), anna);
+		Watching runsOwnWindow = watch(_windowA.tracker(), anna);
+		try {
+			assertEquals(InteractionState.CANCELLED, stopped(_store, _requestId).state());
+
+			assertEquals(List.of(_requestId + " CANCELLED"), watching.resolved());
+			assertEquals(List.of(_requestId + " CANCELLED"), runsOwnWindow.resolved());
+		} finally {
+			watching.close();
+			runsOwnWindow.close();
+		}
+	}
+
+	/** Every window is told how a question ended, but not what the answer was. */
+	public void testEveryWindowIsToldTheEndOfAQuestion() throws Exception {
+		Watching watching = watch(new TaskProgressTracker(), anna);
+		Watching runsOwnWindow = watch(_windowA.tracker(), anna);
+		try {
+			String answered = _store.createRequest("Which region?", "Clarify", "text", List.of(), false).getId();
+			String late = _store.createRequest("Which year?", "Clarify", "text", List.of(), false).getId();
+			String stopped = _store.createRequest("Which team?", "Clarify", "text", List.of(), false).getId();
+
+			assertEquals(ChatControl.STATUS_OK,
+				status(newWindow(anna).command(anna, ChatControl.CMD_RESPOND, answering(answered, "Nordics"))));
+			_store.await(late, Duration.ofMillis(1));
+			stopped(_store, stopped);
+
+			List<String> expected = List.of(answered + " RESOLVED", late + " TIMED_OUT", stopped + " CANCELLED");
+			assertEquals(expected, watching.resolved());
+			assertEquals(expected, runsOwnWindow.resolved());
+		} finally {
+			watching.close();
+			runsOwnWindow.close();
+		}
+	}
+
+	/**
+	 * The windows are told the end of a background subagent's request, once, also when several windows
+	 * of the account listen to its registry.
+	 */
+	public void testEveryWindowIsToldTheEndOfASubagentsRequest() throws Exception {
+		runEnded();
+		SubagentJob job = new SubagentJob("sa-4", "researcher", "find X", new CancellationToken());
+		SubagentJobRegistry.Listener windowA =
+			PendingInteractionRegistry.subagentListener(anna, _windowA.tracker(), chatId());
+		SubagentJobRegistry.Listener windowB =
+			PendingInteractionRegistry.subagentListener(anna, newWindow(anna).tracker(), chatId());
+		windowA.started(job);
+		windowB.started(job);
+		Watching watching = watch(new TaskProgressTracker(), anna);
+		try {
+			UserInteractionRequest question =
+				job.interactionStore().createRequest("Which region?", "Clarify", "text", List.of(), false);
+			ApprovalRequest approval = new ApprovalRequest(UUID.randomUUID().toString(), "createObject",
+				"call-2", Map.of(), ToolMode.DATA_WRITE, "Creates a contract.", Duration.ofMinutes(30));
+			job.interactionStore().registerApproval(approval);
+
+			assertTrue(AccountRuns.respond(anna, question.getId(), "Nordics", null, null, "messenger"));
+			stopped(job.interactionStore(), approval.approvalRequestId());
+
+			assertEquals(List.of(question.getId() + " RESOLVED", approval.approvalRequestId() + " CANCELLED"),
+				watching.resolved());
+		} finally {
+			watching.close();
+			windowA.finished(job);
+			windowB.finished(job);
 		}
 	}
 
@@ -308,7 +536,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		listener.started(job);
 		try {
 			UserInteractionRequest question =
-				job.interactionStore().createRequest("Which region?", "Clarify", "text", null, false);
+				job.interactionStore().createRequest("Which region?", "Clarify", "text", List.of(), false);
 			assertEquals("The question names the subagent that asks.",
 				new InteractionAsker("sa-1", "researcher"), question.getAskedBy());
 			assertEquals("The chat lists the subagent's store for its conversation.",
@@ -318,7 +546,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 				answering(question.getId(), "Nordics"))));
 
 			assertEquals("The subagent must have been unparked by the answer.", "Nordics",
-				question.getFuture().get(5, TimeUnit.SECONDS));
+				job.interactionStore().await(question.getId(), Duration.ZERO).response());
 		} finally {
 			listener.finished(job);
 		}
@@ -332,13 +560,14 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		listener.started(job);
 		try {
 			UserInteractionRequest question =
-				job.interactionStore().createRequest("Which region?", "Clarify", "text", null, false);
+				job.interactionStore().createRequest("Which region?", "Clarify", "text", List.of(), false);
 
 			assertEquals(List.of(), PendingInteractionRegistry.subagentStores(ben, chatId()));
 			assertEquals(ChatControl.STATUS_IGNORED, status(newWindow(ben).command(ben, ChatControl.CMD_RESPOND,
 				answering(question.getId(), "Nordics"))));
 
-			assertFalse("Ben's answer must not have unparked Anna's subagent.", question.getFuture().isDone());
+			assertTrue("Ben's answer must not have unparked Anna's subagent.",
+				job.interactionStore().isPending(question.getId()));
 		} finally {
 			listener.finished(job);
 		}
@@ -352,13 +581,13 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		int before = PendingInteractionRegistry.subagentCount();
 		listener.started(job);
 		UserInteractionRequest question =
-			job.interactionStore().createRequest("Which region?", "Clarify", "text", null, false);
+			job.interactionStore().createRequest("Which region?", "Clarify", "text", List.of(), false);
 		listener.finished(job);
 
 		assertEquals(before, PendingInteractionRegistry.subagentCount());
 		assertEquals(ChatControl.STATUS_IGNORED, status(_windowA.command(anna, ChatControl.CMD_RESPOND,
 			answering(question.getId(), "Nordics"))));
-		assertFalse(question.getFuture().isDone());
+		assertTrue(job.interactionStore().isPending(question.getId()));
 	}
 
 	/**
@@ -405,14 +634,14 @@ public class TestChatPendingInteraction extends BasicTestCase {
 	}
 
 	/** Registers a recording chat UI of the given account for the given window. */
-	private static Watching watch(TaskProgressTracker window, Person account) {
+	static Watching watch(TaskProgressTracker window, Person account) {
 		Watching watching = new Watching(window, account);
 		ChatEventHandlerRegistry.register(watching);
 		return watching;
 	}
 
-	/** A chat UI that records nothing but which requests it was told are answered. */
-	private static final class Watching implements ChatEventHandler, AutoCloseable {
+	/** A chat UI that records nothing but which requests it was told ended, and how. */
+	static final class Watching implements ChatEventHandler, AutoCloseable {
 
 		private final TaskProgressTracker _window;
 
@@ -457,7 +686,7 @@ public class TestChatPendingInteraction extends BasicTestCase {
 
 		@Override
 		public void sendInteractionResolved(InteractionResolvedEvent event) {
-			_resolved.add(event.getRequestId());
+			_resolved.add(event.getRequestId() + " " + event.getOutcome());
 		}
 
 		List<String> resolved() {
@@ -477,10 +706,19 @@ public class TestChatPendingInteraction extends BasicTestCase {
 		_run.setUserInteractionStore(null);
 	}
 
+	/** Waits for the given request the way a run does that is stopped meanwhile. */
+	private static InteractionAnswer stopped(UserInteractionStore store, String requestId) {
+		CancellationToken token = new CancellationToken();
+		token.cancel();
+		try (RunCancellationBinding.Binding binding = RunCancellationBinding.bind(token)) {
+			return store.await(requestId, Duration.ofMinutes(30));
+		}
+	}
+
 	/** The answer the agent thread would have received, or a failure when it received none. */
-	private String answer() throws Exception {
-		assertTrue("The run is still parked; the answer never reached it.", _waiting.isDone());
-		return _waiting.get(5, TimeUnit.SECONDS);
+	private InteractionAnswer answer() {
+		assertFalse("The run is still parked; the answer never reached it.", _store.isPending(_requestId));
+		return _store.await(_requestId, Duration.ZERO);
 	}
 
 	/**

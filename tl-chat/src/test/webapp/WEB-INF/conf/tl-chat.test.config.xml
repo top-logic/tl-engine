@@ -37,7 +37,7 @@
 					>
 						<system-prompt>You are a test agent.</system-prompt>
 						<skills>
-							<skill name="TL_taskManagement"/>
+							<skill name="tl-task-management"/>
 						</skills>
 					</agent>
 					<!--
@@ -48,7 +48,7 @@
 					>
 						<system-prompt>You are a test agent.</system-prompt>
 						<skills>
-							<skill name="TL_taskManagement"/>
+							<skill name="tl-task-management"/>
 						</skills>
 					</agent>
 					<!--
@@ -59,7 +59,46 @@
 					>
 						<system-prompt>You are a test agent.</system-prompt>
 					</agent>
+					<!--
+						Asks for an approval, asks a question and starts a subagent, on the scripted model.
+						For TestHeadlessChatRunListener.
+					-->
+					<agent name="TestHeadlessLead"
+						description="Delegate here to test what a run without a window asks the person."
+					>
+						<system-prompt>You are the headless lead.</system-prompt>
+						<tools>
+							<tool name="headless-note.writeNote"/>
+							<tool name="user-interaction.askUser"/>
+							<tool name="subagent.spawn_subagent"/>
+						</tools>
+					</agent>
+					<!--
+						The subagent of TestHeadlessLead, which asks a question, on the scripted model.
+					-->
+					<agent name="TestHeadlessWorker"
+						description="Delegate here to test what a subagent of a run without a window asks the person."
+					>
+						<system-prompt>You are the headless worker.</system-prompt>
+						<tools>
+							<tool name="user-interaction.askUser"/>
+						</tools>
+					</agent>
 				</agents>
+			</instance>
+		</config>
+		<!--
+			A write that needs an approval and changes nothing. For TestHeadlessChatRunListener.
+		-->
+		<config service-class="com.top_logic.ai.tool.api.registry.ToolRegistryService">
+			<instance>
+				<tool-factories>
+					<factory name="headless-note">
+						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
+							tool-class="com.top_logic.ai.chat.run.NoteTool"
+						/>
+					</factory>
+				</tool-factories>
 			</instance>
 		</config>
 		<!--

@@ -164,9 +164,11 @@
 }
 
 /* Der Inhalt einer Vorlage der Anwendung steht neben dem Knopf des Eintrags, mit dem Abstand zum Rand, den der Knopf
-   seinem Inhalt gibt. */
+   seinem Inhalt gibt. Ein Klick auf ihn wählt den Eintrag wie der Knopf: er zeigt dieselbe Hand. Die Hand sagt auch dem
+   Tooltip-Host, dass ein Tipp hier wählt und keinen Tooltip zeigt. */
 .tl-list__item > .tl-list__trailing {
   margin-inline-end: var(--tl-space-control-x);
+  cursor: pointer;
 }
 
 /* Die Zeilen nehmen den Rest; jede steht auf einer Zeile und endet mit Ellipse. */

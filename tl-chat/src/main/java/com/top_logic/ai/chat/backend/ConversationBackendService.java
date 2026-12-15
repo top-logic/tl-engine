@@ -13,6 +13,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.model.TLObject;
@@ -74,11 +75,35 @@ public class ConversationBackendService extends ConfiguredManagedClass<Conversat
 		@EntryTag(RESOLVER)
 		@Label("Conversation backend resolvers")
 		List<PolymorphicConfiguration<? extends ConversationBackendResolver>> getResolvers();
+
+		/**
+		 * Configuration property name for {@link #getInternalAttachments()}.
+		 */
+		String INTERNAL_ATTACHMENTS = "internal-attachments";
+
+		/**
+		 * Which files a message may carry in a conversation the framework's own agent answers.
+		 *
+		 * <p>
+		 * By default the images the language model reads and PDF. A conversation a
+		 * {@link ConversationBackend} answers takes the files that backend allows instead.
+		 * </p>
+		 *
+		 * @see #INTERNAL_ATTACHMENTS
+		 * @see AttachmentPolicy#MODEL_READABLE
+		 * @see BackendFeatures#attachments()
+		 */
+		@Name(INTERNAL_ATTACHMENTS)
+		@ItemDefault
+		@Label("Attachments of the application's agent")
+		AttachmentPolicy.Config getInternalAttachments();
 	}
 
 	private static volatile ConversationBackendService _instance;
 
 	private final List<ConversationBackendResolver> _resolvers;
+
+	private final AttachmentPolicy _internalAttachments;
 
 	/**
 	 * Creates a {@link ConversationBackendService} from configuration.
@@ -86,6 +111,7 @@ public class ConversationBackendService extends ConfiguredManagedClass<Conversat
 	public ConversationBackendService(InstantiationContext context, Config<?> config) {
 		super(context, config);
 		_resolvers = List.copyOf(TypedConfiguration.getInstanceList(context, config.getResolvers()));
+		_internalAttachments = AttachmentPolicy.of(config.getInternalAttachments());
 	}
 
 	@Override
@@ -124,19 +150,53 @@ public class ConversationBackendService extends ConfiguredManagedClass<Conversat
 	}
 
 	/**
+	 * What the framework's own agent offers in a conversation: {@link BackendFeatures#INTERNAL} with
+	 * the files of the configured {@link Config#getInternalAttachments()}, and
+	 * {@link AttachmentPolicy#MODEL_READABLE} while this service is not started.
+	 */
+	public static BackendFeatures internalFeatures() {
+		ConversationBackendService service = _instance;
+		return service == null ? BackendFeatures.INTERNAL
+			: BackendFeatures.INTERNAL.withAttachments(service._internalAttachments);
+	}
+
+	/**
+	 * Which files a message may carry in a conversation the given backend answers.
+	 *
+	 * @param backend
+	 *        The backend answering the conversation, <code>null</code> for the framework's own agent.
+	 * @see #attachmentPolicy(BackendFeatures)
+	 */
+	public static AttachmentPolicy attachmentPolicy(ConversationBackend backend) {
+		return attachmentPolicy(backend == null ? null : backend.features());
+	}
+
+	/**
+	 * Which files a message may carry in a conversation with the given features.
+	 *
+	 * @param features
+	 *        What the backend answering the conversation offers, <code>null</code> for the
+	 *        framework's own agent.
+	 * @return The backend's {@link BackendFeatures#attachments()}, for the framework's own agent
+	 *         those of {@link #internalFeatures()}.
+	 */
+	public static AttachmentPolicy attachmentPolicy(BackendFeatures features) {
+		return (features == null ? internalFeatures() : features).attachments();
+	}
+
+	/**
 	 * What a conversation about a subject of the given type offers.
 	 *
 	 * @param subjectType
 	 *        The type of the subject; <code>null</code> (a conversation about nothing) is answered
 	 *        by the framework's own agent.
-	 * @return The features the first resolver answering subjects of this type names, or
-	 *         {@link BackendFeatures#INTERNAL} of the framework's own agent when no resolver answers
-	 *         them.
+	 * @return The features the first resolver answering subjects of this type names, or the
+	 *         {@link #internalFeatures()} of the framework's own agent when no resolver answers them.
 	 * @see #backendFeaturesFor(TLStructuredType)
 	 */
 	public static BackendFeatures featuresFor(TLStructuredType subjectType) {
 		BackendFeatures features = backendFeaturesFor(subjectType);
-		return features == null ? BackendFeatures.INTERNAL : features;
+		return features == null ? internalFeatures() : features;
 	}
 
 	/**

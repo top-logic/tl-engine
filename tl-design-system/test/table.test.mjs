@@ -58,7 +58,7 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
   assert.match(zelle, /padding:\s*calc\(var\(--tl-space-2xs\) - var\(--tl-border-width-sm\)\) var\(--tl-space-2xs\) 0/);
   assert.match(zelle, /align-items:\s*flex-start/);
   assert.match(declarationsOf(css, '.tl-table__cell:has(.tl-field) > :not([hidden])') ?? '',
-    /height:\s*calc\(var\(--tl-size-control\) - var\(--tl-space-2xs\)\)/);
+    /height:\s*calc\(var\(--tl-size-row\) - 2 \* var\(--tl-space-2xs\)\)/);
   // Innenabstand an (0,2,0), damit field.css Platz für Endknopf und Icon behält (Plan-Review B1).
   assert.match(declarationsOf(css, '.tl-table__cell .tl-field') ?? '',
     /padding-inline:\s*calc\(var\(--tl-space-control-x\) - var\(--tl-space-2xs\)\)/);
@@ -163,7 +163,8 @@ test('der Kopf scrollt waagerecht ohne eigenen Balken (Hendrik 12.10.)', () => {
 // --- UI-Durchgang 1, Task 4: Tabelle mit Tiefe (Spec §1) ---------------------------------------------------------
 
 test('Tiefe: die Tabelle steht auf einer abgesetzten Fläche mit Rundung und Rand, ohne Schatten', () => {
-  const d = declarationsOf(css, '.tl-table:not(.tl-fill)') ?? '';
+  // Weder die füllende Tabelle noch die im Fließbereich (#30650), die statt zu füllen so hoch wie ihre Zeilen ist.
+  const d = declarationsOf(css, '.tl-table:not(.tl-fill, [data-tl-state~="flowing"])') ?? '';
   assert.match(d, /background:\s*var\(--tl-surface-layer\)/);
   assert.match(d, /border-radius:\s*var\(--tl-radius-md\)/);
   assert.match(d, /border:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
@@ -196,7 +197,10 @@ test('Tiefe: der Trichter ist ein tl-reveal-on-hover (layout.css), nur eine gefi
   // Keine eigene Reveal-Regel in table.css: opacity, :focus-within und @media (hover: none) kommen aus layout.css;
   // table.css regelt nur die Breite des verborgenen Trichters (unten).
   assert.doesNotMatch(alleDeklarationen(css, '.tl-table__filter'), /opacity|transition/);
-  assert.doesNotMatch(ohneKommentar(css), /focus-within|hover: none/);
+  assert.doesNotMatch(ohneKommentar(css), /focus-within/);
+  // Ohne Zeigen regelt table.css nur Treffflächen (#30630), nie das Einblenden.
+  for (const m of ohneKommentar(css).matchAll(/@media [^{]*hover: none[^{]*\{([\s\S]*?)\n\}/g))
+    assert.doesNotMatch(m[1], /opacity|tl-table__filter/);
   const gefiltert = alleDeklarationen(css, '.tl-table__header-cell[data-tl-state~="filtered"] .tl-table__filter');
   assert.match(gefiltert, /opacity:\s*1/);
   assert.match(gefiltert, /color:\s*var\(--tl-text-link\)/); // Markenblau seit #29999
@@ -275,9 +279,6 @@ test('Tiefe: Zahlen rechtsbündig mit tabular-nums, Kopf mit ausgerichtet', () =
     assert.match(d, /justify-content:\s*flex-end/, el);
     assert.match(d, /font-variant-numeric:\s*tabular-nums/, el);
   }
-  // U43: ein Lesewert mit Auswahlliste ist ein Flex-Behälter über die ganze Zelle und erbt text-align nicht.
-  const values = declarationsOf(css, '.tl-table__cell[data-tl-align="end"] > .tl-select__values') ?? '';
-  assert.match(values, /justify-content:\s*flex-end/);
   // Ein Eingabefeld erbt text-align nicht: die Zahl, die man in der Zeile bearbeitet, steht sonst am Anfang.
   const feld = declarationsOf(css, '.tl-table__cell[data-tl-align="end"] .tl-field') ?? '';
   assert.match(feld, /text-align:\s*end/);
@@ -302,6 +303,15 @@ test('Tiefe: die Gruppenzeile ist eine eigene Zeilenform, ihre Anzahl eine Kapse
 
 test('Tiefe: „+ n weitere“ ist ein Element der Filterleiste, das nur sein Layout braucht (Chip liefert die Form)', () => {
   assert.match(declarationsOf(css, '.tl-table__more') ?? '', /flex:\s*none/);
+});
+
+test('#30643: ein benannter Filter ist höchstens size-filter-preset-max breit, das Entfernen schrumpft nicht', () => {
+  assert.match(declarationsOf(css, '.tl-table__preset') ?? '', /max-width:\s*var\(--tl-size-filter-preset-max\)/);
+  assert.match(declarationsOf(css, '.tl-table__preset > .tl-menu__item') ?? '', /min-width:\s*0/);
+  assert.match(declarationsOf(css, '.tl-table__preset > .tl-button') ?? '', /flex-shrink:\s*0/);
+  assert.deepEqual(missingInContract(readComponent('table', 'table.contract.md'),
+    ['tl-table__preset', '--tl-size-filter-preset-max']), []);
+  assert.ok(readComponent('table', 'table.spec.html').includes('tl-table__preset'), 'Specimen zeigt tl-table__preset');
 });
 
 test('Tiefe: Vertrag und Specimen nennen die neuen Attribute und Klassen', () => {

@@ -9,9 +9,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import com.top_logic.basic.listener.Registration;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
@@ -58,14 +58,19 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  *
  * <p>
  * A presentation builds its selector and its detail once and keeps them across selection changes:
- * both are bound to the selection channel and follow it themselves. Only the compact presentation,
- * which exchanges one for the other, rebuilds.
+ * both are bound to the selection channel and follow it themselves. The compact presentation, which
+ * exchanges one for the other, keeps its selector as well: while the detail is displayed, the
+ * selector stays a (hidden) child of this control, and dropping the selection displays the very same
+ * selector again, with its expanded nodes, filters, sorting, search and scroll position. Only the
+ * detail is built anew for each selection. A change of the display class builds the other
+ * presentation and retires the controls of the former one.
  * </p>
  *
  * <p>
- * In compact mode the <em>outermost</em> (coordinator) control renders a single breadcrumb spanning
- * all nested levels (home + one crumb per selected object down the chain); tapping a crumb clears
- * the selections from that level down. Nested controls render no breadcrumb of their own.
+ * In compact mode the <em>outermost</em> (coordinator) control sends the levels of all nested
+ * elements (home + one level per selected object down the chain). The client shows a link back to
+ * the previous level; tapping it clears the selections from that level down. Nested controls send
+ * no levels of their own.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -77,6 +82,12 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	private static final String CONTENT = "content";
 
 	private static final String OVERLAY = "overlay";
+
+	/**
+	 * State: the selector kept while the detail replaces it in the compact presentation, displayed
+	 * hidden by the client so that it keeps its whole state, its scroll positions included.
+	 */
+	private static final String PARKED = "parked";
 
 	private static final String BREADCRUMB = "breadcrumb";
 
@@ -102,11 +113,14 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 
 	private final DisplayClassListener _displayListener;
 
-	/** Whether this is the outermost element (renders the unified breadcrumb). */
+	/** Whether this is the outermost element (sends the levels for the link back in compact mode). */
 	private final boolean _coordinator;
 
-	/** The chain of selection channels (this level first, then nested), only set for a coordinator. */
-	private final List<ViewChannel> _chain;
+	/** The chain of selection levels (this level first, then nested), only set for a coordinator. */
+	private final List<Level> _chain;
+
+	/** The text naming the object selected at this level. */
+	private final Function<Object, String> _label;
 
 	private final String _homeLabel;
 
@@ -119,6 +133,12 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	private final ChildConstraint _detailConstraint;
 
 	private ReactControl _currentChild;
+
+	/** The selector kept hidden while the compact presentation displays the detail. */
+	private ReactControl _parked;
+
+	/** The selector of the compact presentation, while it is displayed; {@code null} otherwise. */
+	private ReactControl _compactSelector;
 
 	/** The drawer holding the detail, while the drawer presentation is displayed. */
 	private ReactDrawerControl _drawer;
@@ -143,12 +163,13 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	 *        Channels whose change resets {@code selectionChannel} to {@code null} (an upstream
 	 *        master selection this selection depends on); may be empty.
 	 * @param coordinator
-	 *        Whether this is the outermost element that renders the unified breadcrumb.
+	 *        Whether this is the outermost element that sends the levels of all nested elements,
+	 *        from which the client draws the link back to the previous level.
 	 * @param chain
-	 *        The ordered chain of selection channels (this level first, then nested); only relevant
+	 *        The ordered chain of selection levels (this level first, then nested); only relevant
 	 *        for a coordinator, otherwise {@code null}.
 	 * @param homeLabel
-	 *        Label of the breadcrumb's home crumb, or {@code null} for a default.
+	 *        Label of the first level, or {@code null} for a default.
 	 * @param detailDisplay
 	 *        How the detail is presented beside the selector on a wide viewport.
 	 * @param drawerSize
@@ -160,7 +181,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	 */
 	public ReactAdaptiveDetailControl(ViewContext context, AdaptiveDetailElement element,
 			List<UIElement> selector, List<UIElement> detail,
-			ViewChannel selectionChannel, List<ViewChannel> resetOn, boolean coordinator, List<ViewChannel> chain,
+			ViewChannel selectionChannel, List<ViewChannel> resetOn, boolean coordinator, List<Level> chain,
 			String homeLabel, DetailDisplay detailDisplay, int drawerSize,
 			ChildConstraint selectorConstraint, ChildConstraint detailConstraint) {
 		super(context, null, REACT_MODULE);
@@ -177,12 +198,13 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		_selectionChannel = selectionChannel;
 		_coordinator = coordinator;
 		_chain = chain;
+		_label = element::label;
 		_homeLabel = homeLabel;
 		_detailDisplay = detailDisplay;
 		_drawerSize = drawerSize;
 		_selectorConstraint = selectorConstraint;
 		_detailConstraint = detailConstraint;
-		_displayModel = DisplayClassModel.forCurrentSubSession();
+		_displayModel = context.getDisplayClassModel();
 
 		_displayListener = (sender, oldValue, newValue) -> renderPresentation();
 		_displayModel.addListener(DisplayClassModel.DISPLAY_CLASS, _displayListener);
@@ -211,7 +233,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		if (coordinator && chain != null) {
 			ChannelListener breadcrumbListener = (sender, oldValue, newValue) -> updateBreadcrumb();
 			for (int i = 1; i < chain.size(); i++) {
-				ViewChannel deeper = chain.get(i);
+				ViewChannel deeper = chain.get(i).selection();
 				Registration breadcrumbRegistration = deeper.addListener(breadcrumbListener);
 				addCleanupAction(breadcrumbRegistration::dispose);
 			}
@@ -230,8 +252,8 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	 *
 	 * <p>
 	 * On a wide viewport the selector is displayed anyway, beside the detail or underneath its
-	 * drawer. On a narrow one the selector returns by dropping the selection, exactly as the
-	 * breadcrumb's home crumb does. The detail, in every presentation, appears as soon as the
+	 * drawer. On a narrow one the selector returns by dropping the selection, exactly as the link
+	 * back to the first level does. The detail, in every presentation, appears as soon as the
 	 * selection channel holds the object it displays.
 	 * </p>
 	 */
@@ -274,7 +296,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		if (selection == null) {
 			drawer.close();
 		} else {
-			drawer.setTitle(MetaLabelProvider.INSTANCE.getLabel(selection));
+			drawer.setTitle(_label.apply(selection));
 			drawer.open();
 		}
 	}
@@ -289,12 +311,18 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		boolean hasSelection = _selectionChannel.get() != null;
 
 		ReactControl built;
+		ReactControl parked = null;
+		ReactControl compactSelector = null;
 		ReactDrawerControl drawer;
-		if (compact && hasSelection) {
-			built = buildDetail();
-			drawer = null;
-		} else if (compact) {
-			built = buildSelector();
+		if (compact) {
+			// The selector of a compact presentation already displayed is kept, see the class comment.
+			compactSelector = _compactSelector != null ? _compactSelector : buildSelector();
+			if (hasSelection) {
+				built = buildDetail();
+				parked = compactSelector;
+			} else {
+				built = compactSelector;
+			}
 			drawer = null;
 		} else if (_detailDisplay == DetailDisplay.DRAWER) {
 			built = buildSelector();
@@ -305,20 +333,46 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		}
 
 		ReactControl oldContent = _currentChild;
+		ReactControl oldParked = _parked;
 		ReactDrawerControl oldDrawer = _drawer;
 		_currentChild = built;
+		_parked = parked;
+		_compactSelector = compactSelector;
 		_drawer = drawer;
 		Object token = beginUpdate();
 		putState(CONTENT, built);
+		putState(PARKED, parked);
 		putState(OVERLAY, drawer);
 		putState(BREADCRUMB, buildBreadcrumb());
 		commitUpdate(token);
-		if (oldContent != null && oldContent != built) {
-			ContentControls.retire(oldContent);
-		}
+		retireUnless(oldContent, built, parked);
+		retireUnless(oldParked, built, parked);
 		if (oldDrawer != null && oldDrawer != drawer) {
 			// The drawer owns the detail it holds, so retiring it retires the detail with it.
 			ContentControls.retire(oldDrawer);
+		}
+	}
+
+	/**
+	 * The {@link #PARKED} selector is rendered but covered by the detail: what it contains neither
+	 * names anything in the URL nor takes up a route.
+	 */
+	@Override
+	public List<ReactControl> visibleChildren() {
+		if (_parked == null) {
+			return super.visibleChildren();
+		}
+		List<ReactControl> result = new ArrayList<>(super.visibleChildren());
+		result.remove(_parked);
+		return result;
+	}
+
+	/**
+	 * Retires the given former child, unless it stays displayed as one of the given children.
+	 */
+	private static void retireUnless(ReactControl former, ReactControl content, ReactControl parked) {
+		if (former != null && former != content && former != parked) {
+			ContentControls.retire(former);
 		}
 	}
 
@@ -327,9 +381,10 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	}
 
 	/**
-	 * Builds the breadcrumb items for the coordinator in compact mode: a home crumb plus one crumb
-	 * per selected object down the chain. Returns {@code null} when no breadcrumb should be shown
-	 * (not a coordinator, not compact, or nothing selected yet).
+	 * Builds the levels for the coordinator in compact mode: a home crumb plus one crumb per
+	 * selected object down the chain. The client draws the link back to the previous level from
+	 * them. Returns {@code null} when no bar should be shown (not a coordinator, not compact, or
+	 * nothing selected yet).
 	 */
 	private List<Map<String, Object>> buildBreadcrumb() {
 		if (!_coordinator || _chain == null || _displayModel.getDisplayClass() != DisplayClass.COMPACT) {
@@ -337,11 +392,12 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		}
 		List<Map<String, Object>> items = new ArrayList<>();
 		for (int i = 0; i < _chain.size(); i++) {
-			Object value = _chain.get(i).get();
+			Level level = _chain.get(i);
+			Object value = level.selection().get();
 			if (value == null) {
 				break;
 			}
-			items.add(crumb(i + 1, MetaLabelProvider.INSTANCE.getLabel(value)));
+			items.add(crumb(i + 1, level.label().apply(value)));
 		}
 		if (items.isEmpty()) {
 			// Nothing selected: showing the selector full-bleed, no breadcrumb needed.
@@ -395,8 +451,8 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	}
 
 	/**
-	 * Navigates to a breadcrumb crumb: clears the chain selections from the crumb's depth down,
-	 * returning the drill-in to that level.
+	 * Navigates back to a level: clears the chain selections from the level's depth down,
+	 * returning the drill-in to that level (the link back to the previous level).
 	 *
 	 * @param arguments
 	 *        Command arguments; {@code "depth"} is the target chain depth to clear from.
@@ -415,7 +471,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			return;
 		}
 		for (int j = depth; j < _chain.size(); j++) {
-			_chain.get(j).set(null);
+			_chain.get(j).selection().set(null);
 		}
 	}
 
@@ -423,6 +479,20 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	protected void onCleanup() {
 		_disposed = true;
 		super.onCleanup();
+	}
+
+
+	/**
+	 * One level of a chain of nested {@link AdaptiveDetailElement}s.
+	 *
+	 * @param selection
+	 *        The selection channel of the level.
+	 * @param label
+	 *        The text naming an object selected at the level, see
+	 *        {@link AdaptiveDetailElement#label(Object)}.
+	 */
+	public record Level(ViewChannel selection, Function<Object, String> label) {
+		// The components are the whole state.
 	}
 
 }

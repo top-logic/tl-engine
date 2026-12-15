@@ -24,10 +24,12 @@ import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.Predicate;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.LazyTypedAnnotatable;
 import com.top_logic.basic.config.XmlDateTimeFormat;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.basic.thread.StackTrace;
 import com.top_logic.basic.thread.ThreadContext;
@@ -37,8 +39,8 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.Flavor;
+import com.top_logic.layout.ScriptValues;
 import com.top_logic.layout.basic.ThemeImage;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -52,7 +54,6 @@ import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.model.search.expr.visit.Visitor;
 import com.top_logic.model.security.DiscoverRight;
-import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
@@ -121,6 +122,9 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 		try {
 			return internalCheckValue(internalEval(context, args));
 		} catch (ScriptAbort ex) {
+			throw ex;
+		} catch (ReadDenied ex) {
+			// A signal for the catch points of the script, not an evaluation failure.
 			throw ex;
 		} catch (I18NRuntimeException ex) {
 			throw ex;
@@ -251,12 +255,11 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 
 	/**
 	 * Creates a {@link Predicate} that accepts only {@link TLObject} that the current user is
-	 * allowed to discover, see {@link ModelAccessRights#isDiscoverAllowed(Person, TLObject)}.
+	 * allowed to discover, see {@link DiscoverRight#isDiscoverable(Person, Object)}.
 	 */
 	public static Predicate<TLObject> securityFilter() {
-		ModelAccessRights accessRights = ModelAccessRights.getInstance();
 		Person user = TLContext.currentUser();
-		return input -> accessRights.isDiscoverAllowed(user, input);
+		return input -> DiscoverRight.isDiscoverable(user, input);
 	}
 
 	/**
@@ -934,33 +937,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * <code>null</code>.
 	 */
 	public static String asString(Object value, String defaultValue) {
-		if (value instanceof Collection<?> collectionValue) {
-			switch (collectionValue.size()) {
-				case 0:
-					return defaultValue;
-				case 1:
-					value = firstElement(collectionValue);
-					break;
-			}
-		}
-		if (value == null) {
-			return defaultValue;
-		}
-		if (value instanceof Number number) {
-			/* Do not use MetaLabelProvider for numbers, because the result depends on the locale of
-			 * the user. */
-			double x = number.doubleValue();
-			if (Math.floor(x) == x) {
-				// Do not insist in marking numbers as floating point values. In TL-Script, all
-				// numbers are treated as Double internally.
-				return Long.toString((long) x);
-			}
-			return value.toString();
-		}
-		if (value instanceof Boolean || value instanceof CharSequence) {
-			return value.toString();
-		}
-		return MetaLabelProvider.INSTANCE.getLabel(value);
+		return ScriptValues.asString(value, defaultValue);
 	}
 	
 	/**
@@ -982,7 +959,8 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 				return (Date) XmlDateTimeFormat.INSTANCE.parseObject(self.toString());
 			} catch (ParseException ex) {
 				throw new TopLogicException(
-					I18NConstants.ERROR_INVALID_DATE_FORMAT__VAL_EXPR_MSG.fill(self, this, ex.getMessage()));
+					I18NConstants.ERROR_INVALID_DATE_FORMAT__VAL_EXPR_MSG
+						.fill(self, this, ExceptionUtil.reasonKey(ex)));
 			}
 		} else {
 			throw new TopLogicException(I18NConstants.ERROR_NOT_A_DATE__VAL_EXPR.fill(self, this));
@@ -1089,10 +1067,11 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * 
 	 * @param value
 	 *        The value to convert to {@link ThemeImage} instance; either a {@link ThemeImage},
-	 *        <code>null</code>, or a {@link String}.
+	 *        <code>null</code>, a {@link String} with the encoded form of an image, or an object
+	 *        whose icon is used.
 	 * @return A {@link ThemeImage} for the given value.
 	 */
-	public ThemeImage asImage(Object value) {
+	public static ThemeImage asImage(Object value) {
 		if (value == null) {
 			return ThemeImage.none();
 		}
@@ -1104,10 +1083,11 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * 
 	 * @param value
 	 *        The value to convert to {@link ThemeImage} instance; either a {@link ThemeImage},
-	 *        <code>null</code>, or a {@link String}.
+	 *        <code>null</code>, a {@link String} with the encoded form of an image, image data
+	 *        (see {@link ThemeImage#data(BinaryDataSource)}), or an object whose icon is used.
 	 * @return A {@link ThemeImage} for the given value, <code>null</code> for <code>null</code>.
 	 */
-	public ThemeImage asImageOptional(Object value) {
+	public static ThemeImage asImageOptional(Object value) {
 		if (value == null) {
 			return null;
 		}
@@ -1116,6 +1096,9 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 		}
 		if (value instanceof String) {
 			return ThemeImage.internalDecode((String) value);
+		}
+		if (value instanceof BinaryDataSource data) {
+			return ThemeImage.data(data);
 		}
 		return MetaResourceProvider.INSTANCE.getImage(value, Flavor.DEFAULT);
 	}

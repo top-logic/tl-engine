@@ -18,19 +18,14 @@ import com.top_logic.util.error.TopLogicException;
  * The code dialog ({@link CheckVerificationCodeAction#CODE_VIEW}) and the account dialog
  * ({@link CheckVerificationCodeAction#CREATE_ACCOUNT_VIEW}) are shared by all ways to an account:
  * they carry the request on their channel {@link #REQUEST_CHANNEL}, which stays on the server, and
- * leave to it what differs - sending a new code, creating the account and what follows.
+ * leave to it what differs - sending a new code, creating the account and what follows. A confirmed
+ * code leads to the account dialog, while the account can still be created.
  * </p>
  *
  * @see InvitationRequest
  * @see RegistrationRequest
  */
-public interface AccountRequest {
-
-	/** Dialog channel carrying the {@link AccountRequest}. */
-	String REQUEST_CHANNEL = "request";
-
-	/** Dialog channel carrying the {@link VerificationCode} that was mailed. */
-	String VERIFICATION_CHANNEL = "verification";
+public interface AccountRequest extends MailCodeRequest {
 
 	/**
 	 * The e-mail address the account is created for, its user name.
@@ -46,12 +41,14 @@ public interface AccountRequest {
 	void checkOpen();
 
 	/**
-	 * Sends a new verification code, or leads the person to where a new code is requested.
-	 *
-	 * @param context
-	 *        The context of the dialog asking for the new code.
+	 * Replaces the code dialog with the account dialog, after {@link #checkOpen() checking} that the
+	 * account can still be created.
 	 */
-	void sendNewCode(ReactContext context);
+	@Override
+	default void codeConfirmed(ReactContext context) {
+		checkOpen();
+		CheckVerificationCodeAction.openAccountDialog(context, this);
+	}
 
 	/**
 	 * Creates the account.

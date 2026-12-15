@@ -8,7 +8,6 @@ package com.top_logic.knowledge.wrap;
 import java.io.IOError;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.Reader;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -21,16 +20,11 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.convert.FormatConverterFactory;
-import com.top_logic.convert.converters.FormatConverter;
 import com.top_logic.dob.attr.NextCommitNumberFuture;
 import com.top_logic.dob.ex.NoSuchAttributeException;
-import com.top_logic.dob.util.MetaObjectUtils;
-import com.top_logic.dsa.DataAccessProxy;
-import com.top_logic.dsa.DatabaseAccessException;
-import com.top_logic.dsa.ex.UnknownDBException;
 import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.knowledge.analyze.AnalyzeException;
 import com.top_logic.knowledge.analyze.AnalyzeService;
@@ -39,10 +33,7 @@ import com.top_logic.knowledge.indexing.DefaultIndexingService;
 import com.top_logic.knowledge.indexing.IndexException;
 import com.top_logic.knowledge.indexing.IndexingService;
 import com.top_logic.knowledge.objects.DCMetaData;
-import com.top_logic.knowledge.objects.KOAttributes;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.objects.LifecycleAttributes;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
@@ -50,8 +41,6 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.tool.boundsec.BoundHelper;
-import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.wrap.AbstractBoundWrapper;
 import com.top_logic.util.error.TopLogicException;
 
@@ -59,11 +48,13 @@ import com.top_logic.util.error.TopLogicException;
  * Wrapper for {@link com.top_logic.knowledge.objects.KnowledgeObject}s
  * of type Document.
  * 
- * TODO MGA/KHA support deleteKnowledgeObject().
+ * <p>
+ * The content of a document is stored in its binary attribute {@link #CONTENT_ATTR}. Each
+ * {@link #update(BinaryData) update} stores the new content, increments the
+ * {@link #getVersionNumber() version number} and creates a {@link DocumentVersion}. Since documents
+ * are versioned, a historic revision of a document reads the content it had in that revision.
+ * </p>
  * 
- * Hereby, I declare the attribute "type" as free for use for 
- * whatever you need ... until somebody tells me that it is reserved. (dkh)
- *
  * @author    <a href="mailto:mga@top-logic.com">Michael G&auml;nsler</a>
  */
 public class Document extends AbstractBoundWrapper implements BinaryData {
@@ -71,7 +62,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	/**
 	 * KOAttribute which stores the version number of the content.
 	 */
-	private static final String VERSION_NUMBER = "versionNumber";
+	public static final String VERSION_NUMBER = "versionNumber";
 
 	/**
 	 * Size of the document
@@ -82,7 +73,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 * The number of the revision in which the content of this document was updated.
 	 * 
 	 * The value is stored explicit to ensure that the derived values are correct, also if someone
-	 * just triggers a noop update (e.g. by locking the document).
+	 * modifies other attributes of the document without updating its content.
 	 */
 	private static final String UPDATE_REVISION_NUMBER = "updateRevisionNumber";
 
@@ -91,6 +82,20 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 
 	/** Full qualified name of the {@link TLType} of a {@link Document}. */
 	public static final String DOCUMENT_TYPE = "tl.folder:Document";
+
+	/**
+	 * Name of the attribute holding the content of the document.
+	 *
+	 * <p>
+	 * The table {@link #OBJECT_NAME} stores the content in a binary attribute of this name. The
+	 * property of this name of {@link #DOCUMENT_TYPE} is derived from it and therefore read-only: the
+	 * content is only changed by {@link #update(BinaryData)}, which also creates the new version.
+	 * </p>
+	 *
+	 * @see #getStoredContent()
+	 * @see #getData()
+	 */
+	public static final String CONTENT_ATTR = "content";
 
 	/**
 	 * Resolves {@link #DOCUMENT_TYPE}.
@@ -125,82 +130,60 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 		return super.getName();
 	}
 
-    /**
-     * Returns a string representation of this document.
-     *
-     * @return    A representation for debugging.
-     */
-    @Override
-	protected String toStringValues() {
-		String result = super.toStringValues();
-		result = result + ", DSN: " + getDSN();
-
-		return result;
-    }
-
 	/**
 	 * Method returns the content of the represented document.
 	 * 
 	 * @return The content of the document. Must be {@link InputStream#close() closed} after
-	 *         reading. May be <code>null</code> if the underlying {@link #getDAP()} is invalid.
+	 *         reading. May be <code>null</code> if the document has no content.
 	 */
-	public InputStream getContent() throws DatabaseAccessException {
-		DataAccessProxy theDap = getDAP();
-		if (theDap != null && theDap.exists() && theDap.isEntry()) {
-			return dap.getEntry(String.valueOf(getVersionNumber()));
-		} else {
-			return null;
+	public InputStream getContent() throws IOException {
+		BinaryData content = getStoredContent();
+		if (content != null) {
+			return content.getStream();
 		}
+		return null;
 	}
 
-	@Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		super.generateFullText(buffer);
-        addDocumentContent(buffer);
-    }
-
 	/**
-	 * Converts the content of this document to character like content and adds it to the given
-	 * {@link FullTextBuBuffer}.
+	 * The content stored in the attribute {@link #CONTENT_ATTR}, <code>null</code> if the document has
+	 * no stored content.
 	 */
-	protected void addDocumentContent(FullTextBuBuffer buffer) {
-		try {
-            if (exists()) {
-				String mimeType = getContentType();
-                FormatConverterFactory factory = FormatConverterFactory.getInstance();
-                FormatConverter converter = factory.getFormatConverter(mimeType);
-                if(converter != null) {
-					try (InputStream content = getStream()) {
-						try (Reader reader = converter.convert(content, mimeType)) {
-							buffer.add(reader);
-						}
-					}
-                }else {
-					Logger.info("Unable to find a matching format converter for the document ('" + getName() + "').",
-						Document.class);
-                }
-            }
-            else {
-				Logger.info("Document does not exist yet: " + this + " | DAP: " + getDAP(), Document.class);
-            }
-        }
-        catch (Exception ex) {
-			Logger.error("Failed to resolve full text: " + this, ex, Document.class);
-        }
+	public BinaryData getStoredContent() {
+		return (BinaryData) tGetData(CONTENT_ATTR);
 	}
 
 	/**
-	 * Updates this document.
+	 * The content of the current version of this document as {@link BinaryData} with the name and
+	 * content type of this document.
+	 *
+	 * <p>
+	 * Value of the property {@link #CONTENT_ATTR} of {@link #DOCUMENT_TYPE}. In contrast to the
+	 * {@link #getStoredContent() stored content}, it follows a later change of the name of this
+	 * document.
+	 * </p>
+	 *
+	 * @return This document, or <code>null</code>, if it has no content.
+	 *
+	 * @see #exists()
+	 */
+	public BinaryData getData() {
+		return exists() ? this : null;
+	}
+
+	/**
+	 * Updates the content of this document.
 	 * 
-	 * This method takes care of the physical existence of the document. If it's not present in the
-	 * data source, it'll be created with the given data, if it exists, the entry will be updated
-	 * using the {@link DataAccessProxy#putEntry(InputStream)} method.
+	 * <p>
+	 * The given content is stored in the attribute {@link #CONTENT_ATTR} with the name and content type
+	 * of this document. The {@link #getVersionNumber() version number} is incremented and a new
+	 * {@link DocumentVersion} is created. Must be called within a transaction.
+	 * </p>
 	 * 
 	 * @param data
-	 *        The provider for the {@link InputStream} to be used for updating the document.
+	 *        The new content of the document.
 	 * 
 	 * @return <code>true</code>, if updating succeeds, <code>false</code> if given parameter is
-	 *         <code>null</code> or an error occurred in updating.
+	 *         <code>null</code>.
 	 */
 	public boolean update(BinaryData data) {
 		if (data == null) {
@@ -211,60 +194,12 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 			throw new IllegalStateException("Unable to update historic element");
 		}
 
-		final DataAccessProxy theEntry = this.getDAP();
+		tSetData(CONTENT_ATTR, new DocumentContent(data, getName(), getContentType()));
+		updateKOValues(getStoredContent().getSize());
+		tSetData(VERSION_NUMBER, Integer.valueOf(getVersionNumber() + 1));
 
-		if (theEntry == null) {
-			String theMessage = "Unable to get DAP for Document '" + this.tHandle() + "'!";
-
-			Logger.error(theMessage, Document.class);
-			return false;
-		}
-
-		try {
-			boolean isRepos;
-			if (theEntry.exists()) {
-				isRepos = theEntry.isRepository();
-				if (isRepos) {
-					theEntry.lock();
-				}
-				final InputStream stream = data.getStream();
-				try {
-					theEntry.putEntry(stream);
-				} finally {
-					stream.close();
-				}
-			} else {
-				DataAccessProxy theParent = theEntry.getParentProxy();
-				isRepos = theParent.isRepository();
-				String theName = theEntry.getName();
-
-				final InputStream stream = data.getStream();
-				try {
-					theParent.createEntry(theName, stream);
-				} finally {
-					stream.close();
-				}
-			}
-
-			updateKOValues(data.getSize());
-
-			if (isRepos) { // Unlock and care for DocumentVersion
-				theEntry.unlock();
-
-				/* Read the new number of versions and store it. Must first unlock the entry to get
-				 * correct number of versions */
-				final String[] repositoryVersions = theEntry.getVersions();
-				tSetData(VERSION_NUMBER, repositoryVersions == null ? 0 : repositoryVersions.length);
-
-				DocumentVersion.createDocumentVersion(this);
-			}
-			return true;
-		} catch (IOException ex) {
-			String theMessage = "Unable to access stream for update!";
-			Logger.error(theMessage, ex, Document.class);
-			return false;
-		}
-
+		DocumentVersion.createDocumentVersion(this);
+		return true;
 	}
 
 	/**
@@ -298,7 +233,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	public Person getUpdater() {
 		final Revision updateRevision = getUpdateRevision();
-		return WrapperHistoryUtils.getWrapper(updateRevision, this).getModifier();
+		return WrapperHistoryUtils.getWrapper(updateRevision, this).tLastModifier();
 	}
 
 	/**
@@ -314,15 +249,11 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	private Revision getUpdateRevision() {
 		final Long updateRevisionNumber = getUpdateRevisionNumber();
-		return getKnowledgeBase().getHistoryManager().getRevision(updateRevisionNumber);
+		return tKnowledgeBase().getHistoryManager().getRevision(updateRevisionNumber);
 	}
 
 	/**
-	 * Updates this document.
-	 * 
-	 * This method takes care of the physical existence of the document. If it's not present in the
-	 * data source, it'll be created with the given input stream, if it exists, the entry will be
-	 * updated using the {@link DataAccessProxy#putEntry(InputStream)} method.
+	 * Updates the content of this document.
 	 * 
 	 * @param aStream
 	 *        The stream to be used for updating the document.
@@ -365,22 +296,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 		return DocumentVersion.getAllDocumentVersions(this);
     }
     
-    /**
-	 * Checking method, if the underlying DSA supports versioning of files.
-     * 
-     * @return    true, if versioning is supported by this document.
-     */
-	public boolean supportsVersions() {
-        try {
-            return (new DataAccessProxy(this.getDSN()).isRepository());
-        }
-        catch (UnknownDBException ex) {
-            Logger.info("Unable to check, if versions supported!", ex, this);
-
-            return (false);
-        }
-    }
-
 	/**
 	 * Returns the latest version number of this document.
 	 * 
@@ -397,70 +312,41 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	/**
 	 * Rename this document.
 	 * 
-	 * If the renaming fails, the reason can be seen in the logging files.
+	 * <p>
+	 * The stored content keeps the name it was stored with, until the next
+	 * {@link #update(BinaryData) update}. The {@link #getName() name} of the document is the name
+	 * of its content.
+	 * </p>
 	 * 
 	 * @param aName
 	 *        The new name of this document.
-	 * @return true, if renaming succeeds.
+	 * @return Always <code>true</code>.
 	 */
 	public boolean rename(String aName) {
-		if (!this.supportsVersions()) {
-			this.tHandle().setAttributeValue(NAME_ATTRIBUTE, aName);
-			return true;
-		} else {
-			return false;
-		}
+		this.tHandle().setAttributeValue(NAME_ATTRIBUTE, aName);
+		return true;
 	}
 
 	/**
-	 * Removes this document including its data source.
+	 * Removes this document.
 	 * 
-	 * @param force
-	 *        Whether to break locks before deletion.
+	 * <p>
+	 * Since documents are versioned, the content of historic revisions stays accessible.
+	 * </p>
 	 * 
 	 * @return true, if removing succeeds.
 	 */
-	public boolean delete(boolean force) {
-		removeDataSource(force);
-		removeKO();
-        return true;
-    }
-
-	private void removeDataSource(boolean force) {
-		// Note: In a versioned type, physical contents must not be deleted, because it is still
-		// possible to access historic versions.
-		if (!MetaObjectUtils.isVersioned(tHandle().tTable())) {
-			DataAccessProxy physicalResource = this.getDAP();
-			if (physicalResource.exists()) {
-				physicalResource.delete(force);
-			}
-		}
+	public boolean delete() {
+		tHandle().delete();
+		return true;
 	}
 
 	/**
-	 * Removes this {@link Document} object, leaving its data source untouched.
-	 */
-	public void removeLocal() {
-		removeKO();
-	}
-
-	private void removeKO() {
-		tHandle().delete();
-	}
-
-    /**
-	 * Whether this document has a physical representation.
-	 * 
-	 * @see DataAccessProxy#exists()
+	 * Whether this document has content.
 	 */
 	public boolean exists() {
-        DataAccessProxy theDAP = getDAP();
-		if (dap == null) {
-			return false;
-		}
-
-		return theDAP.exists();
-    }
+		return getStoredContent() != null;
+	}
 
     /**
      * Search for similar contents (information) within the system.
@@ -572,102 +458,51 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
         return false;
     }
     
-    /**
-     * @see com.top_logic.knowledge.wrap.Wrapper#getValue(java.lang.String)
-     */
-    @Override
-	public Object getValue(String aKey) {
-        if ("changed".equals(aKey)) {
-            try {
-				return tGetDataLong(LifecycleAttributes.MODIFIED);
-            }
-            catch (Exception ex) {
-                Logger.error("Unable to get value for key '" + aKey + "'!", ex, this);
-
-                return (null);
-            }
-        }
-        else if ("size".equals(aKey)) {
-            try {
-				return (this.getSize());
-            }
-            catch (Exception ex) {
-                Logger.error("Unable to get value for key '" + aKey + "'!", ex, this);
-
-                return (null);
-            }
-        }
-        else {
-            return (super.getValue(aKey));
-        }
-    }
-
-    /**
-	 * Create a new Document with the specified name, physical resource, and size 0.
-	 * 
-	 * @see #createDocument(String, String, KnowledgeBase, long)
-	 */
-	public static Document createDocument(String name, String physicalResource, KnowledgeBase kb) {
-		return createDocument(name, physicalResource, kb, 0);
-	}
-
 	/**
-	 * Create a new Document with the specified name, physical resource, and size.
+	 * Create a new Document with the specified name and no content.
 	 * 
 	 * <p>
 	 * The content type of the document is computed from the name of the document. If no useful
 	 * content type can be determined (i.e. only {@link BinaryData#CONTENT_TYPE_OCTET_STREAM
-	 * application/octet-stream}), nothing is stored.
+	 * application/octet-stream}), nothing is stored. The content is set by
+	 * {@link #update(BinaryData)}.
 	 * </p>
 	 * 
-	 * @see #createDocument(String, String, KnowledgeBase, long, String)
+	 * @see #createDocument(String, KnowledgeBase, String)
 	 */
-	public static Document createDocument(String name, String physicalResource, KnowledgeBase kb, long contentSize) {
+	public static Document createDocument(String name, KnowledgeBase kb) {
 		String contentType = MimeTypes.getInstance().getMimeType(name);
 		if (BinaryData.CONTENT_TYPE_OCTET_STREAM.equals(contentType)) {
 			contentType = null;
 		}
-		return createDocument(name, physicalResource, kb, contentSize, contentType);
+		return createDocument(name, kb, contentType);
 	}
 
 	/**
-	 * Create a new Document with the specified name and physical resource.
+	 * Create a new Document with the specified name and content type, and no content.
 	 * 
 	 * <p>
-	 * This method only creates a {@link KnowledgeObject}. It is assumed that any entity represented
-	 * by the physical resource is already available.
+	 * The content is set by {@link #update(BinaryData)}.
 	 * </p>
 	 * 
 	 * @param name
-	 *        the name to use for the email; must not be null
-	 * @param physicalResource
-	 *        the physical resource; must not be null
+	 *        The name of the document; must not be null.
 	 * @param kb
-	 *        the {@link KnowledgeBase} in which to create the Email; must not be null
-	 * @param contentSize
-	 *        size of the content beyond a physical resource
+	 *        The {@link KnowledgeBase} in which to create the document; must not be null.
 	 * @param contentType
 	 *        Content type of the document. May be <code>null</code>.
-	 * @return the new Document wrapper; never null
-	 * 
+	 * @return The new Document wrapper; never null.
 	 */
-	public static Document createDocument(String name, String physicalResource, KnowledgeBase kb, long contentSize,
-			String contentType) {
-		Document theDocument = null;
+	public static Document createDocument(String name, KnowledgeBase kb, String contentType) {
+		KnowledgeObject theKO = kb.createKnowledgeObject(OBJECT_NAME);
 
-		{
-			KnowledgeObject theKO = kb.createKnowledgeObject(OBJECT_NAME);
-
-			theKO.setAttributeValue(NAME_ATTRIBUTE, name);
-			theKO.setAttributeValue(KOAttributes.PHYSICAL_RESOURCE, physicalResource);
-			if (contentType != null) {
-				theKO.setAttributeValue(DCMetaData.FORMAT, contentType);
-			}
-
-			theDocument = getInstance(theKO);
-			theDocument.updateKOValues(contentSize);
+		theKO.setAttributeValue(NAME_ATTRIBUTE, name);
+		if (contentType != null) {
+			theKO.setAttributeValue(DCMetaData.FORMAT, contentType);
 		}
 
+		Document theDocument = getInstance(theKO);
+		theDocument.updateKOValues(0);
 		return theDocument;
 	}
 
@@ -693,28 +528,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
     }
 
     /**
-     * Creates a wrapper for a Document with the given {@link DataAccessProxy}.
-     *
-     * @param    aProxy    The {@link DataAccessProxy} of the Document.
-     * @throws   IllegalArgumentException    If the object is no Document.
-     */
-	public static Document getInstance(DataAccessProxy aProxy) {
-		return getInstance(getDefaultKnowledgeBase(), aProxy);
-    }
-
-    /**
-     * Creates a wrapper for a Document with the given URL.
-     *
-     * @param    aProxy    The {@link DataAccessProxy} of the Document.
-     * @throws   IllegalArgumentException    If the object is no Document.
-     */
-	public static Document getInstance(KnowledgeBase aBase, DataAccessProxy aProxy) {
-		KnowledgeObject ko =
-			(KnowledgeObject) aBase.getObjectByAttribute(OBJECT_NAME, KOAttributes.PHYSICAL_RESOURCE, aProxy.getPath());
-		return getInstance(ko);
-    }
-
-    /**
      * Returns the instance of the wrapper for the given {@link KnowledgeObject}.
      *
      * @param    anObject    The object to be wrapped.
@@ -732,17 +545,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	public long getSize() {
 		return tGetDataLongValue(SIZE);
 	}
-
-    /**
-	 * The {@link WebFolder} which contains the document is a security parent in addition to the
-	 * configured ones.
-	 * 
-	 * @see com.top_logic.tool.boundsec.wrap.BoundWrapper#getSecurityParents()
-	 */
-    @Override
-	public Collection<? extends BoundObject> getSecurityParents() {
-		return BoundHelper.withSecurityParent(super.getSecurityParents(), WebFolder.getWebFolder(this));
-    }
 
 	/**
 	 * Returns the {@link DocumentVersion} corresponding to the content of this document.
@@ -814,7 +616,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 
 	@Override
 	public String getContentType() {
-
 		try {
 			KnowledgeObject theObject = this.tHandle();
 
@@ -826,19 +627,23 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 			Logger.warn("Missing Dublin Core attribute in " + this, ex, Document.class);
 		}
 
-		String theType = null;
-		{
-			DataAccessProxy theDAP = this.getDAP();
+		return MimeTypes.getInstance().getMimeType(this.getName());
+	}
 
-			theType = MimeTypes.getInstance().getMimeType(theDAP);
+	/**
+	 * Returns the content of the {@link DocumentVersion} with the given version number.
+	 * 
+	 * @param versionNumber
+	 *        The {@link #getVersionNumber() version number} of the requested content.
+	 * @return The content of this document in the requested version, <code>null</code> if there
+	 *         is no such version.
+	 */
+	public BinaryData getVersionContent(int versionNumber) {
+		DocumentVersion version = DocumentVersion.getDocumentVersion(this, Integer.valueOf(versionNumber));
+		if (version == null) {
+			return null;
 		}
-
-		// Cannot find correct mime type via DAP, try it via name.
-		if (BinaryData.CONTENT_TYPE_OCTET_STREAM.equals(theType)) {
-			theType = MimeTypes.getInstance().getMimeType(this.getName());
-		}
-
-		return theType;
+		return version.getDocument();
 	}
 
 	private TopLogicException noData(Throwable cause) {
@@ -849,6 +654,45 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 			return new TopLogicException(Document.class, "dataUnavailable(name)",
 				new Object[] { getName() }, cause);
 		}
+	}
+
+	/**
+	 * Content of a {@link Document} stored with the name and content type of the document.
+	 */
+	private static final class DocumentContent extends AbstractBinaryData {
+
+		private final BinaryData _data;
+
+		private final String _name;
+
+		private final String _contentType;
+
+		DocumentContent(BinaryData data, String name, String contentType) {
+			_data = data;
+			_name = name;
+			_contentType = contentType;
+		}
+
+		@Override
+		public String getName() {
+			return _name;
+		}
+
+		@Override
+		public String getContentType() {
+			return _contentType;
+		}
+
+		@Override
+		public long getSize() {
+			return _data.getSize();
+		}
+
+		@Override
+		public InputStream getStream() throws IOException {
+			return _data.getStream();
+		}
+
 	}
 
 }

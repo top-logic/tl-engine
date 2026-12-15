@@ -5,7 +5,9 @@
 	application (SqlFunctions). The statement and the maximum number of rows to read are values of
 	the view (value-input on the channels statement and maxRows); no model object is involved.
 	The view is split into the input (the statement, beside the history) above and the result
-	below, which gets the remaining height of the view.
+	below, which gets the remaining height of the view. The explanation that a statement bypasses
+	the access control and the knowledge base is the tooltip of the statement input, so that the
+	input keeps the height of its pane, also where the history stands below it on a narrow screen.
 	- Execute query runs sqlQuery and writes the result to the result channel; the table of the
 	result panel shows its rows, a column per column of the query. The columns of a table are computed when
 	it is built, so the switch rebuilds the table for every new result. The message above it says
@@ -29,7 +31,7 @@
 	Titled <panel>s are used (not the chrome-less <full-page>) because the input and the history
 	carry toolbar commands.
 -->
-<view>
+<view help="admin/system/sql-console">
 	<channels>
 		<channel name="statement"/>
 		<channel name="maxRows"
@@ -70,9 +72,8 @@
 									<de>SQL-Konsole</de>
 								</title>
 								<commands>
-									<generic-command
+									<generic-command key="Ctrl+Enter"
 										image="css:bi bi-play"
-										key="Ctrl+Enter"
 										placement="TOOLBAR"
 									>
 										<label>
@@ -91,9 +92,8 @@
 												<write-channel name="history"/>
 											</with-result>
 										</execute-script>
-										<write-channel
+										<write-channel name="result"
 											clear="true"
-											name="result"
 										/>
 										<execute-script
 											function="sqlQuery($statement, $maxRows)"
@@ -125,9 +125,8 @@
 												<write-channel name="history"/>
 											</with-result>
 										</execute-script>
-										<write-channel
+										<write-channel name="result"
 											clear="true"
-											name="result"
 										/>
 										<execute-script
 											function="sqlUpdate($statement)"
@@ -158,9 +157,8 @@
 												<write-channel name="history"/>
 											</with-result>
 										</execute-script>
-										<write-channel
+										<write-channel name="result"
 											clear="true"
-											name="result"
 										/>
 										<execute-script
 											function="sqlSimulate($statement)"
@@ -177,12 +175,6 @@
 									max-columns="1"
 									with-inset="true"
 								>
-									<text>
-										<label>
-											<en>Runs SQL statements directly against the database of the application, bypassing the access control and the knowledge base. Every statement is written to the application log.</en>
-											<de>Führt SQL-Anweisungen direkt auf der Datenbank der Anwendung aus, an der Zugriffskontrolle und der Wissensbasis vorbei. Jede Anweisung wird in das Protokoll der Anwendung geschrieben.</de>
-										</label>
-									</text>
 									<value-input
 										type="tl.core:String"
 										value="statement"
@@ -196,6 +188,10 @@
 										<label>
 											<en>Statement</en>
 											<de>Anweisung</de>
+											<tooltip>
+												<en>Runs SQL statements directly against the database of the application, bypassing the access control and the knowledge base. Every statement is written to the application log.</en>
+												<de>Führt SQL-Anweisungen direkt auf der Datenbank der Anwendung aus, an der Zugriffskontrolle und der Wissensbasis vorbei. Jede Anweisung wird in das Protokoll der Anwendung geschrieben.</de>
+											</tooltip>
 										</label>
 									</value-input>
 									<value-input
@@ -232,9 +228,8 @@
 											<en>Clear history</en>
 											<de>Verlauf leeren</de>
 										</label>
-										<write-channel
+										<write-channel name="history"
 											clear="true"
-											name="history"
 										/>
 									</generic-command>
 								</commands>

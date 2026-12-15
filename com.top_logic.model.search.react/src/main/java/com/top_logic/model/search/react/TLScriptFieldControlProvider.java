@@ -13,9 +13,7 @@ import com.top_logic.basic.config.ConfigurationValueProvider;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
-import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.field.FieldSpec;
@@ -65,32 +63,13 @@ public class TLScriptFieldControlProvider implements ReactFieldControlProvider {
 	public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
 		ConfigurationValueProvider<Object> format = format(field);
 		TLScriptEditorReactControl control =
-			new TLScriptEditorReactControl(context, source(format, model.getValue()),
-				!isEditable(field, model.isEditable()), List.of());
+			new TLScriptEditorReactControl(context, ScriptFieldListener.text(model, value -> source(format, value)),
+				!(field.isEditable() && model.isEditable()), List.of());
 
 		// The editor itself drops edits while it is read-only.
 		control.setValueCallback(text -> store(format, model, text));
 
-		FieldModelListener listener = new FieldModelListener() {
-			@Override
-			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-				// The editor now shows the new value, so no input of the user is pending any more.
-				setInputError(source, null);
-				control.setValue(source(format, newValue));
-			}
-
-			@Override
-			public void onEditabilityChanged(FieldModel source, boolean editable) {
-				control.setReadOnly(!isEditable(field, editable));
-			}
-
-			@Override
-			public void onValidationChanged(FieldModel source) {
-				// The editor reports its own parse failures.
-			}
-		};
-		model.addListener(listener);
-		control.addCleanupAction(() -> model.removeListener(listener));
+		ScriptFieldListener.follow(model, value -> source(format, value), field.isEditable(), control);
 
 		return control;
 	}
@@ -103,13 +82,6 @@ public class TLScriptFieldControlProvider implements ReactFieldControlProvider {
 	@Override
 	public String previewText(FieldSpec field, Object value) {
 		return ReactFieldControlProvider.firstNonBlankLine(source(format(field), value));
-	}
-
-	/**
-	 * Whether the editor of the given field accepts input while its model has the given editability.
-	 */
-	private static boolean isEditable(FieldSpec field, boolean modelEditable) {
-		return field.isEditable() && modelEditable;
 	}
 
 	/**
@@ -142,10 +114,17 @@ public class TLScriptFieldControlProvider implements ReactFieldControlProvider {
 
 	/**
 	 * Reads the entered text and stores the value it describes.
+	 *
+	 * <p>
+	 * A text that cannot be read is {@link FieldModel#rejectInput(ResKey, Object) rejected}, like a
+	 * text that is no number in a number field: the field is in error as long as the text is not
+	 * corrected, so that neither a form nor a dialog confirms the value the field still holds as if it
+	 * were the entered one.
+	 * </p>
 	 */
 	private static void store(ConfigurationValueProvider<Object> format, FieldModel model, String text) {
 		if (text == null || text.isBlank()) {
-			setInputError(model, null);
+			model.discardRejectedInput();
 			model.setValue(null);
 			return;
 		}
@@ -153,35 +132,15 @@ public class TLScriptFieldControlProvider implements ReactFieldControlProvider {
 		try {
 			value = format.getValue(TLScriptFieldControlProvider.class.getName(), text);
 		} catch (ConfigurationException ex) {
-			setInputError(model, ex.getErrorKey());
+			model.rejectInput(ex.getErrorKey(), text);
 			return;
 		} catch (I18NRuntimeException ex) {
 			// A script that parses may still refer to something the model does not have.
-			setInputError(model, ex.getErrorKey());
+			model.rejectInput(ex.getErrorKey(), text);
 			return;
 		}
-		setInputError(model, null);
+		model.discardRejectedInput();
 		model.setValue(value);
-	}
-
-	/**
-	 * Reports that the text in the editor cannot be read, or that it can again.
-	 *
-	 * <p>
-	 * An input error, as a text field reports a number it cannot read: the field is in error as
-	 * long as the text is not corrected, so that neither a form nor a dialog confirms the value the
-	 * field still holds as if it were the entered one.
-	 * </p>
-	 *
-	 * @param error
-	 *        The error, or {@code null} to clear it.
-	 */
-	private static void setInputError(FieldModel model, ResKey error) {
-		if (model instanceof AbstractFieldModel abstractModel) {
-			abstractModel.setError(error);
-		} else {
-			model.setModelValidationError(error);
-		}
 	}
 
 }

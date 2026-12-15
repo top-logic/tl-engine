@@ -6,11 +6,16 @@
 package test.com.top_logic.bpe.execution.engine;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import javax.xml.stream.XMLStreamException;
+import javax.xml.transform.stream.StreamSource;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -19,11 +24,14 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.i18n.log.BufferingI18NLog;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.bpe.BPEUtil;
+import com.top_logic.bpe.bpml.importer.BPMLImporter;
 import com.top_logic.bpe.bpml.model.Collaboration;
 import com.top_logic.bpe.bpml.model.Node;
 import com.top_logic.bpe.bpml.model.TlBpeBpmlFactory;
@@ -31,8 +39,16 @@ import com.top_logic.bpe.execution.engine.ExecutionEngine;
 import com.top_logic.bpe.execution.engine.InitialProcessSetup;
 import com.top_logic.bpe.execution.engine.InitialProcessSetup.Resource;
 import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.model.resources.TLTypePartResourceProvider;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.util.Resources;
+import com.top_logic.util.model.ModelService;
+import com.top_logic.xio.importer.binding.ApplicationModelBinding;
+import com.top_logic.xio.importer.binding.ModelBinding;
 
 /**
  * Test for {@link InitialProcessSetup#importWorkflows(List)}: a workflow file that cannot be
@@ -100,6 +116,34 @@ public class TestInitialProcessSetup extends BasicTestCase {
 		assertTrue(nodeNames(broken).contains(REVIEW));
 		assertEquals(brokenState, InitialProcessSetup.importState(resource(broken, broken())));
 		assertEquals("No workflow is left from the failed update.", before, allWorkflows().size());
+	}
+
+	/**
+	 * The errors of an import name an attribute with its label in the language the error is displayed
+	 * in, not in the one of the user: the log has a language of its own.
+	 */
+	public void testErrorsNameAttributeInLanguageOfMessage() throws IOException, XMLStreamException {
+		BufferingI18NLog log = new BufferingI18NLog();
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		try (Transaction tx = kb.beginTransaction()) {
+			ModelBinding binding = new ApplicationModelBinding(kb, ModelService.getApplicationModel(), false);
+			new BPMLImporter(log).importBPML(binding, new StreamSource(new StringReader(broken())));
+			tx.rollback();
+		}
+
+		ResKey label = TLTypePartResourceProvider.labelKey(TlBpeBpmlFactory.getModelTypeParticipantAttr());
+		String english = Resources.getInstance(Locale.ENGLISH).getString(label);
+		String german = Resources.getInstance(Locale.GERMAN).getString(label);
+		assertFalse("The test needs an attribute with a translated label.", english.equals(german));
+
+		assertTrue(messages(log, Locale.ENGLISH), messages(log, Locale.ENGLISH).contains(english));
+		assertTrue(messages(log, Locale.GERMAN), messages(log, Locale.GERMAN).contains(german));
+	}
+
+	private static String messages(BufferingI18NLog log, Locale locale) {
+		return log.getEntries().stream()
+			.map(entry -> Resources.getInstance(locale).getString(entry.getMessage()))
+			.collect(Collectors.joining("\n"));
 	}
 
 	private static String newName(String prefix) {

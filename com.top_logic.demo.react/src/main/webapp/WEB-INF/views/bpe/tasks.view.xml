@@ -7,12 +7,22 @@
 	The channel leaveRequestStart holds that start event (bpeStartEvent), null while the workflow is
 	not released or the user may not start it, which disables the command; it follows every change
 	of a workflow (observed-types).
+	
+	"Delete leave request" deletes the leave request of the selected task (the channel
+	selectedLeaveRequest, null for a task of another workflow), together with its tokens, and clears
+	the selection. <delete-object> offers it only to a user who may delete the request: the requester
+	of a rejected request while the task "Ablehnung ansehen" is active (the grants of
+	demo.process:LeaveRequest in demoReactConf.config.xml).
 -->
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<channels>
 		<derived-channel name="leaveRequestStart"
 			expr="bpeStartEvent('Urlaubsantrag')"
 			observed-types="tl.bpe.bpml:Collaboration"
+		/>
+		<derived-channel name="selectedLeaveRequest"
+			expr="{ process = $selectedTask.get(`tl.bpe.execution:Token#processExecution`); if($process.instanceOf(`demo.process:LeaveRequest`), $process, null); }"
+			inputs="selectedTask"
 		/>
 	</channels>
 	<panel config:ref="list-panel">
@@ -39,6 +49,25 @@
 						to="selectedTask"
 					/>
 				</open-dialog>
+			</generic-command>
+			<generic-command
+				clique="delete"
+				image="css:bi bi-trash"
+				inputs="selectedLeaveRequest"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Delete leave request</en>
+					<de>Urlaubsantrag löschen</de>
+				</label>
+				<executability>
+					<null-input-hidden/>
+				</executability>
+				<confirm expr="#('Delete leave request {0}?'@en, 'Urlaubsantrag {0} löschen?'@de).fill($selectedLeaveRequest)"/>
+				<delete-object/>
+				<write-channel name="selectedTask"
+					clear="true"
+				/>
 			</generic-command>
 		</commands>
 	</panel>

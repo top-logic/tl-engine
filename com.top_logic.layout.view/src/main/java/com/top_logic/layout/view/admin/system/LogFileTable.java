@@ -31,9 +31,9 @@ import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.admin.monitor.MonitorTables;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
-import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
@@ -120,13 +120,7 @@ public class LogFileTable implements UIElement {
 		DefaultTableView<File> view = DefaultTableView.create(columns, source);
 		TableViewControl<File> control = new TableViewControl<>(context, view, false);
 
-		ViewChannel selection = _selectionRef != null ? context.resolveChannel(_selectionRef) : null;
-		if (selection != null) {
-			control.addSelectionListener(keys -> {
-				File file = keys.size() == 1 ? (File) keys.iterator().next() : null;
-				selection.set(file);
-			});
-		}
+		MonitorTables.bindSelection(context, control, _selectionRef);
 
 		control.setCssClass(_cssClass);
 		return control;

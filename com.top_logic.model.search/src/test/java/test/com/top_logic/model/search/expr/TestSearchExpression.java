@@ -187,7 +187,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 				assertNotNull(a2);
 				SearchExpression search = search(
 					"x -> all(`TestSearchExpression:A`).filter(x -> $x.get(`TestSearchExpression:A#name`) == 'A0').singleElement() == $x");
-				assertTrue((Boolean) executeCompiled(search, a0));
+				assertTrue((Boolean) execute(search, a0));
 
 				QueryExecutor search1 = QueryExecutor.compile(search(
 					"name -> all(`TestSearchExpression:A`).filter(x -> $x.get(`TestSearchExpression:A#name`) == $name)"));
@@ -223,6 +223,18 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 					"all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#other`) == null)");
 				assertEquals(set(a2), executeAsSet(searchNullAsLiteral));
 
+				// Filter on an attribute of the referenced object, compared with a parameter.
+				assertEquals(set(a0, a1), asSet(eval(
+					"name -> all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#other`).get(`TestSearchExpression:WithDatabaseColumns#name`) == $name)",
+					"A2")));
+
+				// Same filter, but evaluated in memory, because the transient object cannot be passed
+				// to the database.
+				TLObject transientObject = (TLObject) execute(
+					search("new(`TestSearchExpression:WithDatabaseColumns`, transient: true)"));
+				assertEquals(set(a0, a1), asSet(eval(
+					"name -> t -> all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> $x.get(`TestSearchExpression:WithDatabaseColumns#other`).get(`TestSearchExpression:WithDatabaseColumns#name`) == $name or $x.get(`TestSearchExpression:WithDatabaseColumns#other`) == $t)",
+					"A2", transientObject)));
 			});
 	}
 
@@ -532,8 +544,8 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 				SearchExpression search2 = search(
 					"context -> all(`TestSearchExpression:A`).filter(x -> $context.isEqual($x.get(`TestSearchExpression:A#context`)) and $x.get(`TestSearchExpression:A#str`).isEqual('foo'))");
 
+				assertEquals(set(a1), executeInterpretedAsSet(search2, context));
 				assertEquals(set(a1), executeAsSet(search2, context));
-				assertEquals(set(a1), executeCompiledAsSet(search2, context));
 
 				SearchExpression search3 = search(
 					"context -> val -> all(`TestSearchExpression:A`).filter(x -> $context.isEqual($x.get(`TestSearchExpression:A#context`)) and $x.get(`TestSearchExpression:A#str`).isEqual($val))");
@@ -543,12 +555,12 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 				SearchExpression search4 = search(
 					"context -> all(`TestSearchExpression:A`).filter(x -> $context.isEqual($x.get(`TestSearchExpression:A#context`)) and $x.get(`TestSearchExpression:A#name`).isEqual('A1'))");
 
+				assertEquals(set(a1), executeInterpretedAsSet(search4, context));
 				assertEquals(set(a1), executeAsSet(search4, context));
-				assertEquals(set(a1), executeCompiledAsSet(search4, context));
 
 				SearchExpression search5 = search(
 					"all(`TestSearchExpression:A`).filter(x -> $x.get(`TestSearchExpression:A#name`) == 'A1').foreach(x -> {$x.set(`TestSearchExpression:A#str`, 'Hello world!'); $x.set(`TestSearchExpression:A#int`, 42);})");
-				executeCompiledAsSet(search5, context);
+				executeAsSet(search5, context);
 
 				assertEquals("Hello world!", value(a1, "str"));
 				assertEquals("bar", value(a2, "str"));
@@ -556,8 +568,8 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 				assertEquals(0, value(a2, "int"));
 
 				SearchExpression test = search("x -> if($x.get(`TestSearchExpression:A#str`)=='Hello world!', 1, -1)");
-				assertEquals(1.0, executeCompiled(test, a1));
-				assertEquals(-1.0, executeCompiled(test, a2));
+				assertEquals(1.0, execute(test, a1));
+				assertEquals(-1.0, execute(test, a2));
 
 				SearchExpression search6 =
 					search(
@@ -1474,6 +1486,54 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals(list("A", "B", "C"), execute(search("list('A','B','C').sort(desc(desc(comparator(x -> $x))))")));
 	}
 
+	/**
+	 * Persistent objects are sorted and compared by label.
+	 */
+	public void testSortPersistentObjects() throws ParseException {
+		TLObject b = newObject("TestSearchExpression:A", "b");
+		TLObject c = newObject("TestSearchExpression:A", "c");
+		TLObject a = newObject("TestSearchExpression:A", "a");
+
+		assertEquals(list(a, b, c), execute(search("x -> sort($x)"), list(b, c, a)));
+		assertEquals(list(c, b, a), execute(search("x -> $x.sort(desc(comparator(y -> $y)))"), list(b, a, c)));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x < $y"), a, b));
+		assertEquals(Boolean.FALSE, execute(search("x -> y -> $x > $y"), a, b));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x <= $y"), a, a));
+	}
+
+	/**
+	 * Transient objects are sorted and compared by label, objects with equal labels keep their
+	 * order.
+	 */
+	public void testSortTransientObjects() throws ParseException {
+		SearchExpression create = search(
+			"n -> {o = new(`TestSearchExpression:A`, transient: true); $o.set(`TestSearchExpression:A#name`, $n); $o;}");
+		TLObject b = (TLObject) execute(create, "b");
+		TLObject c = (TLObject) execute(create, "c");
+		TLObject a = (TLObject) execute(create, "a");
+		assertTrue(a.tTransient());
+
+		assertEquals(list(a, b, c), execute(search("x -> sort($x)"), list(c, a, b)));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x < $y"), a, c));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x > $y"), c, b));
+
+		TLObject persistentB = newObject("TestSearchExpression:A", "b");
+		assertEquals(list(a, b, persistentB, c), execute(search("x -> sort($x)"), list(b, c, persistentB, a)));
+		assertEquals(list(a, persistentB, b, c), execute(search("x -> sort($x)"), list(persistentB, c, b, a)));
+	}
+
+	/**
+	 * Classifiers are sorted and compared within their enumeration.
+	 */
+	public void testSortClassifiers() throws ParseException {
+		Object a = execute(search("`TestSearchExpression:MyEnum#A`"));
+		Object b = execute(search("`TestSearchExpression:MyEnum#B`"));
+		Object c = execute(search("`TestSearchExpression:MyEnum#C`"));
+
+		assertEquals(list(a, b, c), execute(search("x -> sort($x)"), list(c, a, b)));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x < $y"), a, b));
+	}
+
 	public void testRecursion() {
 		with("TestSearchExpression-testRecursion.scenario.xml",
 			scenario -> {
@@ -2089,12 +2149,12 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	public void testAdd() throws ParseException {
-		TLObject a = (TLObject) executeCompiled(search(
+		TLObject a = (TLObject) execute(search(
 			"new(`TestSearchExpression:A`)..set(`TestSearchExpression:A#list`, list(new(`TestSearchExpression:A`), new(`TestSearchExpression:A`)))"));
 		List<?> list = (List<?>) value(a, "list");
 		assertEquals(2, list.size());
 
-		executeCompiled(search(
+		execute(search(
 			"a -> $a.add(`TestSearchExpression:A#list`, new(`TestSearchExpression:A`)..set(`TestSearchExpression:A#name`, 'A3'))"),
 			a);
 		List<?> list1 = (List<?>) value(a, "list");
@@ -2102,7 +2162,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		TLObject a3 = (TLObject) list1.get(2);
 		assertEquals("A3", value(a3, "name"));
 
-		executeCompiled(search(
+		execute(search(
 			"a -> $a.add(`TestSearchExpression:A#list`, 1, list("
 				+ "new(`TestSearchExpression:A`)..set(`TestSearchExpression:A#name`, 'A4'), "
 				+ "new(`TestSearchExpression:A`)..set(`TestSearchExpression:A#name`, 'A5')))"),
@@ -2121,15 +2181,15 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	 * Test for Ticket #29766: Adding to an empty multi-reference of a transient object.
 	 */
 	public void testAddToEmptyTransient() throws ParseException {
-		TLObject a = (TLObject) executeCompiled(search("new(`TestSearchExpression:A`, transient: true)"));
+		TLObject a = (TLObject) execute(search("new(`TestSearchExpression:A`, transient: true)"));
 		assertTrue(a.tTransient());
 
-		executeCompiled(search(
+		execute(search(
 			"a -> $a.add(`TestSearchExpression:A#others`, new(`TestSearchExpression:A`, transient: true))"),
 			a);
 		assertEquals(1, ((Collection<?>) value(a, "others")).size());
 
-		executeCompiled(search(
+		execute(search(
 			"a -> $a.add(`TestSearchExpression:A#list`, new(`TestSearchExpression:A`, transient: true))"),
 			a);
 		assertEquals(1, ((Collection<?>) value(a, "list")).size());

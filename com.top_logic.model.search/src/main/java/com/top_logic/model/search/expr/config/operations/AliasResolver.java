@@ -14,6 +14,7 @@ import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelUtil;
@@ -27,20 +28,29 @@ import com.top_logic.model.util.TLModelUtil;
  * function <code>configVariable(name)</code> ({@link ConfigFunctions#variable(String)}).
  * </p>
  *
+ * <p>
+ * When the function is evaluated {@link #usesSecurity() with security checks}, the current user
+ * must hold the operation {@link FunctionOperations#ADMINISTRATION} on the security root.
+ * </p>
+ *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public class AliasResolver extends GenericMethod {
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
+public class AliasResolver extends GenericMethodWithSecurity {
 
 	/**
 	 * Creates a new {@link AliasResolver}.
+	 *
+	 * @param usesSecurity
+	 *        See {@link #usesSecurity()}.
 	 */
-	protected AliasResolver(String name, SearchExpression[] arguments) {
-		super(name, arguments);
+	protected AliasResolver(String name, SearchExpression[] arguments, boolean usesSecurity) {
+		super(name, arguments, usesSecurity);
 	}
 
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
-		return new AliasResolver(getName(), arguments);
+		return new AliasResolver(getName(), arguments, usesSecurity());
 	}
 
 	@Override
@@ -73,7 +83,7 @@ public class AliasResolver extends GenericMethod {
 		public AliasResolver build(Expr expr, SearchExpression[] args)
 				throws ConfigurationException {
 			checkSingleArg(expr, args);
-			return new AliasResolver(getConfig().getName(), args);
+			return new AliasResolver(getConfig().getName(), args, true);
 		}
 
 	}

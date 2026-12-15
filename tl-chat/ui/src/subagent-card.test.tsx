@@ -11,6 +11,7 @@ import { cardsForTurn, cardSummary, SubagentCard, SubagentCards, type SubagentCa
 import { SubagentActivityPanel, subagentCosts } from './subagents'
 import { showSubagentCard } from './thread'
 import type { ChatMessage, SubagentActivity, SubagentRef } from './types'
+import { buttonMatching, buttonNamed } from '../test/buttons'
 import { eventually } from '../test/eventually'
 
 /**
@@ -175,8 +176,8 @@ describe('a line pointing at a card', () => {
   it('finds the card by its id and starting call, scrolls to it and marks it', () => {
     document.body.innerHTML = `
       <div class="thread">
-        <section data-subagent-id="sa-1" data-parent-call="call-old"><button class="subagent-card-head">old</button></section>
-        <section data-subagent-id="sa-1" data-parent-call="call-1"><button class="subagent-card-head">new</button></section>
+        <section data-subagent-id="sa-1" data-parent-call="call-old"><div class="subagent-card-top"><button aria-expanded="false">old</button></div></section>
+        <section data-subagent-id="sa-1" data-parent-call="call-1"><div class="subagent-card-top"><button aria-expanded="false">new</button></div></section>
         <p id="line"></p>
       </div>
       <div class="thread"><section data-subagent-id="sa-9" data-parent-call="call-9"></section></div>`
@@ -232,14 +233,14 @@ describe('writing to a subagent from its card', () => {
             return answer
           }
     commit(() => root.render(React.createElement(SubagentCard, { card: model, labels, onLoadTranscript: async () => [], onSendMessage })))
-    commit(() => (container.querySelector('.subagent-card-head') as HTMLElement).click())
+    commit(() => buttonNamed(container, labels.expand(model.agentName))!.click())
     return { container, sent }
   }
 
   /** Writes `text` into the card's field and sends it once `answered` holds for the card's answer. */
   async function write(container: HTMLElement, text: string, answered: (input: HTMLInputElement) => void) {
     const input = container.querySelector('.subagent-card-input') as HTMLInputElement
-    const submit = () => container.querySelector('.subagent-card-compose button[type=submit]') as HTMLButtonElement
+    const submit = () => buttonNamed(container.querySelector('.subagent-card-compose')!, labels.send)!
     const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
     setValue.call(input, text)
     input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -417,9 +418,8 @@ describe('the card head', () => {
     const container = await mount(model(), async (id) => {
       stopped.push(id)
     })
-    const stop = container.querySelector('.subagent-card-stop') as HTMLButtonElement
+    const stop = buttonNamed(container, 'Stop sa-1 (researcher)')!
     expect(stop.textContent).toBe(labels.stop)
-    expect(stop.getAttribute('aria-label')).toBe('Stop sa-1 (researcher)')
     stop.click()
     await vi.waitFor(() => expect(stopped).toEqual(['sa-1']))
   })
@@ -428,7 +428,7 @@ describe('the card head', () => {
     const container = await mount(model(), async () => {
       throw new Error('500')
     })
-    ;(container.querySelector('.subagent-card-stop') as HTMLButtonElement).click()
+    ;buttonNamed(container, 'Stop sa-1 (researcher)')!.click()
     await vi.waitFor(() =>
       expect(container.querySelector('[role=alert]')?.textContent).toBe(labels.subagentStopFailed))
   })
@@ -438,10 +438,11 @@ describe('the card head', () => {
     const html = (card: SubagentCardModel, onCancel?: (id: string) => Promise<void>) =>
       renderToStaticMarkup(React.createElement(SubagentCard, { card, labels, onLoadTranscript: async () => [], onCancel }))
     const cancel = async () => undefined
-    expect(html(model({ status: 'DONE' }), cancel)).not.toContain('subagent-card-stop')
-    expect(html(model({ kind: 'delegation', subagentId: '' }), cancel)).not.toContain('subagent-card-stop')
-    expect(html(model())).not.toContain('subagent-card-stop')
-    expect(html(model({ status: 'QUEUED' }), cancel)).toContain('subagent-card-stop')
+    const stopButton = /<button[^>]*aria-label="Stop /
+    expect(html(model({ status: 'DONE' }), cancel)).not.toMatch(stopButton)
+    expect(html(model({ kind: 'delegation', subagentId: '' }), cancel)).not.toMatch(stopButton)
+    expect(html(model())).not.toMatch(stopButton)
+    expect(html(model({ status: 'QUEUED' }), cancel)).toMatch(stopButton)
   })
 
   /* The task has a line of its own, and an ended card's report is prose without Markdown markers. */
@@ -592,8 +593,8 @@ describe('many cards on one turn', () => {
       subagents: jobs, labels, waiting: new Set(['sa-4']),
       onCancel: async () => undefined, onStopAll: async () => undefined, onLoadTranscript: async () => [],
     })))
-    commit(() => (container.querySelector('.working-chip') as HTMLButtonElement).click())
-    const rows = Array.from(container.querySelectorAll('.activity-item strong')).map((el) => el.textContent)
+    commit(() => buttonMatching(container, /· \d+$/)!.click())
+    const rows = Array.from(document.querySelectorAll('#subagent-activity-panel .activity-item strong')).map((el) => el.textContent)
     expect(rows).toEqual(['four', 'three', 'two', 'one'])
   })
 })
@@ -628,8 +629,8 @@ describe('what the subagents spent', () => {
         subagents: [job({ status: 'DONE', detail: '**Evidenz** - `listInstances`' })], labels,
         onCancel: async () => undefined, onStopAll: async () => undefined, onLoadTranscript: async () => [],
       })))
-      commit(() => (container.querySelector('.working-chip') as HTMLButtonElement).click())
-      const row = container.querySelector('.activity-item strong')
+      commit(() => buttonMatching(container, /· \d+$/)!.click())
+      const row = document.querySelector('#subagent-activity-panel .activity-item strong')
       expect(row?.textContent).toBe('Evidenz - listInstances')
     } finally {
       root.unmount()
@@ -668,6 +669,6 @@ describe('a subagent stopped at a limit', () => {
     expect(cards[0].status).toBe('LIMIT')
     const html = renderToStaticMarkup(React.createElement(SubagentCard, { card: cards[0], labels: bundle('de'), onLoadTranscript: async () => [] }))
     expect(html).toContain('Limit erreicht')
-    expect(html).not.toContain('subagent-card-stop')
+    expect(html).not.toContain(`>${bundle('de').stop}</button>`)
   })
 })

@@ -10,7 +10,7 @@ import com.top_logic.knowledge.wrap.Wrapper;
 
 /**
  * Future object for a call to the accessor method
- * {@link Wrapper#getValue(String)} of a {@link Wrapper} property.
+ * {@link com.top_logic.model.TLObject#tValueByName(String)} of a {@link Wrapper} property.
  * 
  * @see "http://de.wikipedia.org/wiki/Future (Programmierung)" 
  * 
@@ -53,14 +53,14 @@ public class WrapperProperty<T> implements DeferredReference<T> {
 	
 	/**
 	 * Returns the result of the actual access to
-	 * {@link Wrapper#getValue(String)}.
+	 * {@link com.top_logic.model.TLObject#tValueByName(String)}.
 	 * 
 	 * @see "java.util.concurrent.Future#get()"
 	 */
 	@Override
 	@SuppressWarnings("unchecked")
     public T get() {
-		return (T) wrapper.getValue(property);
+		return (T) wrapper.tValueByName(property);
 	}
 	
 }

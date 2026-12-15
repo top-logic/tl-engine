@@ -31,8 +31,8 @@ import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.identity.ObjectIdTranslation;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl;
-import com.top_logic.layout.react.control.kanban.SelectCardArguments;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
+import com.top_logic.layout.react.control.datagrid.SelectCardArguments;
 import com.top_logic.layout.react.control.layout.ReactGridControl;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl.StackGap;
@@ -49,7 +49,7 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests the client keys of the items of a selectable {@link ReactLayoutControl} and the cards of a
- * {@link ReactKanbanBoardControl} as object ids, see {@link ItemSelection#identities()}: a recorded
+ * {@link ReactDataGridControl} as object ids, see {@link ItemSelection#identities()}: a recorded
  * selection carries the key of the selected object, replays in a fresh session by the client key
  * the object has there, and fails for an object that is not displayed; the agent projection lists
  * the items and cards by their client keys.
@@ -135,37 +135,37 @@ public class TestItemSelectionObjectIds extends TestCase {
 	 * the same card in a fresh session, whose card keys differ.
 	 */
 	public void testCardRecordAndReplayInFreshSession() {
-		Board recording = new Board(context(0), OBJECTS);
+		DataGrid recording = new DataGrid(context(0), OBJECTS);
 		String cardKey = recording.cardKey("scale");
-		ReactCommand step = record(recording, ReactKanbanBoardControl.CMD_SELECT_CARD, Map.of(
+		ReactCommand step = record(recording, ReactDataGridControl.CMD_SELECT_CARD, Map.of(
 			SelectCardArguments.CARD, cardKey,
 			SelectionModifiers.TOGGLE, Boolean.FALSE,
 			SelectionModifiers.RANGE, Boolean.FALSE));
 
-		assertEquals(ReactKanbanBoardControl.CMD_SELECT_CARD, step.getName());
+		assertEquals(ReactDataGridControl.CMD_SELECT_CARD, step.getName());
 		String recorded = ((SelectCardArguments) step).getCard();
 		assertNotNull("A key in place of the card key: " + recorded, ObjectIdTranslation.parseKey(recorded));
 		assertEquals(Set.of("scale"), recording.getSelection());
 
-		Board replay = new Board(context(1000), OBJECTS);
+		DataGrid replay = new DataGrid(context(1000), OBJECTS);
 		assertFalse("The card keys differ between the sessions.", cardKey.equals(replay.cardKey("scale")));
 		ScriptingSession.forRoot(replay).replay(step);
 		assertEquals(Set.of("scale"), replay.getSelection());
 		assertEquals("Both sessions assert the same selection.",
-			ScriptingTreeProjector.nodeState(recording).get(ReactKanbanBoardControl.SELECTED),
-			ScriptingTreeProjector.nodeState(replay).get(ReactKanbanBoardControl.SELECTED));
+			ScriptingTreeProjector.nodeState(recording).get(ReactDataGridControl.SELECTED),
+			ScriptingTreeProjector.nodeState(replay).get(ReactDataGridControl.SELECTED));
 	}
 
 	/**
-	 * Replaying a recorded key of an object the board displays no card for fails, and the selection
+	 * Replaying a recorded key of an object the grid displays no card for fails, and the selection
 	 * stays as it is.
 	 */
 	public void testCardReplayOfObjectNotDisplayedFails() {
-		Board recording = new Board(context(0), OBJECTS);
-		ReactCommand step = record(recording, ReactKanbanBoardControl.CMD_SELECT_CARD, Map.of(
+		DataGrid recording = new DataGrid(context(0), OBJECTS);
+		ReactCommand step = record(recording, ReactDataGridControl.CMD_SELECT_CARD, Map.of(
 			SelectCardArguments.CARD, recording.cardKey("angle")));
 
-		Board replay = new Board(context(1000), List.of("percent", "scale"));
+		DataGrid replay = new DataGrid(context(1000), List.of("percent", "scale"));
 		TopLogicException failure = CommandFailures.failure("A key of an object without a card must fail.",
 			() -> ScriptingSession.forRoot(replay).replay(step));
 		assertEquals(I18NConstants.ERROR_OBJECT_NOT_DISPLAYED__KEY.getKey(), failure.getErrorKey().plain().getKey());
@@ -178,28 +178,28 @@ public class TestItemSelectionObjectIds extends TestCase {
 	 */
 	@SuppressWarnings("unchecked")
 	public void testCardAgentProjectionListsCards() {
-		Board board = new Board(context(0), OBJECTS);
+		DataGrid grid = new DataGrid(context(0), OBJECTS);
 
-		Map<String, Object> state = ScriptingTreeProjector.nodeState(board, ProjectionMode.AGENT);
-		List<Map<String, Object>> columns = (List<Map<String, Object>>) state.get(ReactKanbanBoardControl.COLUMNS);
+		Map<String, Object> state = ScriptingTreeProjector.nodeState(grid, ProjectionMode.AGENT);
+		List<Map<String, Object>> columns = (List<Map<String, Object>>) state.get(ReactDataGridControl.COLUMNS);
 		assertEquals(1, columns.size());
 		Map<String, Object> column = columns.get(0);
-		assertEquals("To do", column.get(ReactKanbanBoardControl.COLUMN_LABEL));
-		assertEquals(Integer.valueOf(3), column.get(ReactKanbanBoardControl.COLUMN_COUNT));
-		List<Map<String, Object>> cards = (List<Map<String, Object>>) column.get(ReactKanbanBoardControl.COLUMN_CARDS);
+		assertEquals("To do", column.get(ReactDataGridControl.COLUMN_LABEL));
+		assertEquals(Integer.valueOf(3), column.get(ReactDataGridControl.COLUMN_COUNT));
+		List<Map<String, Object>> cards = (List<Map<String, Object>>) column.get(ReactDataGridControl.COLUMN_CARDS);
 		assertEquals(3, cards.size());
 		Map<String, Object> angle = cards.get(2);
-		assertEquals(board.cardKey("angle"), angle.get(ScriptingModelKey.ID));
+		assertEquals(grid.cardKey("angle"), angle.get(ScriptingModelKey.ID));
 		assertEquals("angle", angle.get(ScriptingModelKey.LABEL));
 		assertFalse("No card control in the projection: " + angle,
-			angle.containsKey(ReactKanbanBoardControl.CARD_CONTENT));
+			angle.containsKey(ReactDataGridControl.CARD_CONTENT));
 
-		new InteractionWithoutSession().runWithContext(() -> board.executeCommand(
-			ReactKanbanBoardControl.CMD_SELECT_CARD,
+		new InteractionWithoutSession().runWithContext(() -> grid.executeCommand(
+			ReactDataGridControl.CMD_SELECT_CARD,
 			Map.of(SelectCardArguments.CARD, angle.get(ScriptingModelKey.ID))));
-		assertEquals(Set.of("angle"), board.getSelection());
-		assertEquals(List.of(board.cardKey("angle")),
-			ScriptingTreeProjector.nodeState(board, ProjectionMode.AGENT).get(ReactKanbanBoardControl.SELECTED));
+		assertEquals(Set.of("angle"), grid.getSelection());
+		assertEquals(List.of(grid.cardKey("angle")),
+			ScriptingTreeProjector.nodeState(grid, ProjectionMode.AGENT).get(ReactDataGridControl.SELECTED));
 	}
 
 	/**
@@ -207,11 +207,11 @@ public class TestItemSelectionObjectIds extends TestCase {
 	 */
 	@SuppressWarnings("unchecked")
 	public void testCardKeyProjection() {
-		Board board = new Board(context(0), OBJECTS);
+		DataGrid grid = new DataGrid(context(0), OBJECTS);
 
-		Map<String, Object> column = ((List<Map<String, Object>>) ScriptingTreeProjector.nodeState(board)
-			.get(ReactKanbanBoardControl.COLUMNS)).get(0);
-		Map<String, Object> card = ((List<Map<String, Object>>) column.get(ReactKanbanBoardControl.COLUMN_CARDS)).get(0);
+		Map<String, Object> column = ((List<Map<String, Object>>) ScriptingTreeProjector.nodeState(grid)
+			.get(ReactDataGridControl.COLUMNS)).get(0);
+		Map<String, Object> card = ((List<Map<String, Object>>) column.get(ReactDataGridControl.COLUMN_CARDS)).get(0);
 		assertEquals(ScriptingModelKey.toKey(null, "percent"), card.get(ScriptingModelKey.KEY));
 		assertFalse(card.containsKey(ScriptingModelKey.LABEL));
 	}
@@ -266,13 +266,13 @@ public class TestItemSelectionObjectIds extends TestCase {
 	}
 
 	/**
-	 * A board with one column of cards of string objects, exposing the keys of its cards.
+	 * A data grid with one column of cards of string objects, exposing the keys of its cards.
 	 */
-	private static final class Board extends ReactKanbanBoardControl {
+	private static final class DataGrid extends ReactDataGridControl {
 
 		private final ReactContext _context;
 
-		Board(ReactContext context, List<String> objects) {
+		DataGrid(ReactContext context, List<String> objects) {
 			super(context);
 			_context = context;
 			List<Card> cards = new ArrayList<>();

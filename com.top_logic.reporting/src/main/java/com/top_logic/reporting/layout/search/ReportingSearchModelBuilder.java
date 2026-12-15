@@ -8,12 +8,11 @@ package com.top_logic.reporting.layout.search;
 import com.top_logic.element.core.TraversalFactory;
 import com.top_logic.element.core.util.AllElementVisitor;
 import com.top_logic.element.layout.meta.search.SearchModelBuilder;
-import com.top_logic.element.meta.MetaElementHolder;
+import com.top_logic.element.meta.MetaElementFactory;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.element.structured.StructuredElementFactory;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLClass;
-import com.top_logic.util.error.TopLogicException;
 
 /**
  * {@link SearchModelBuilder} that searches all elements of the project structure.
@@ -40,14 +39,8 @@ public class ReportingSearchModelBuilder implements SearchModelBuilder {
 	 */
 	@Override
 	public TLClass getMetaElement(String aMetaElement) throws IllegalArgumentException {
-		StructuredElement theRoot = this.getStructureRoot();
-
-		if (theRoot instanceof MetaElementHolder) {
-			return ((MetaElementHolder) theRoot).getMetaElement(aMetaElement);
-		}
-		else {
-			throw new TopLogicException(this.getClass(), "me.get.holder", new String[] {aMetaElement});
-		}
+		return MetaElementFactory.getInstance().getGlobalMetaElement(getStructureRoot().getStructureName(),
+			aMetaElement);
 	}
 
 	/**

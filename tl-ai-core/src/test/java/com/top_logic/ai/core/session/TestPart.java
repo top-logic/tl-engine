@@ -66,7 +66,7 @@ public class TestPart extends TestCase {
 		assertNull(pending.resolvedAt());
 
 		Part.ApprovalPart resolved = pending.resolve(
-			Part.ApprovalDecision.DENIED, "too dangerous", Instant.now());
+			Part.ApprovalDecision.DENIED, "too dangerous", null, Instant.now());
 		assertEquals(Part.ApprovalDecision.DENIED, resolved.decision());
 		assertEquals("too dangerous", resolved.userComment());
 		assertNotNull(resolved.resolvedAt());

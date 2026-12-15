@@ -36,6 +36,7 @@ import com.top_logic.basic.db.schema.setup.config.ApplicationTypes;
 import com.top_logic.basic.sql.CommitContext;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.ex.NoSuchAttributeException;
@@ -96,7 +97,6 @@ public class KBUtils {
         Set<String> set = new HashSet<>();
         set.addAll(LifecycleAttributes.LSANAMES);
         set.add(KOAttributes.IDENTIFIER);
-        set.add(KOAttributes.PHYSICAL_RESOURCE);
 		set.add(BasicTypes.BRANCH_ATTRIBUTE_NAME);
 		set.add(BasicTypes.IDENTIFIER_ATTRIBUTE_NAME);
 		set.add(BasicTypes.REV_CREATE_ATTRIBUTE_NAME);
@@ -138,6 +138,31 @@ public class KBUtils {
     	} else {
     		return KBUtils.getCurrentContext(kb);
     	}
+	}
+
+	/**
+	 * Runs the given job in the committed state of the given {@link KnowledgeBase}.
+	 *
+	 * <p>
+	 * While the current thread has {@link DBKnowledgeBase#hasUncommittedChanges() uncommitted
+	 * changes}, the job runs {@link KnowledgeBase#withoutModifications(ComputationEx2) without
+	 * them}: it reads every object as it was committed, an object created in the running
+	 * transaction does not exist for it, and it must not modify anything. Without uncommitted
+	 * changes, the job runs as it is.
+	 * </p>
+	 *
+	 * @param kb
+	 *        The {@link KnowledgeBase} whose committed state the job reads.
+	 * @param job
+	 *        The job to run.
+	 * @return The result of the job.
+	 */
+	public static <T, E1 extends Throwable, E2 extends Throwable> T inCommittedState(KnowledgeBase kb,
+			ComputationEx2<T, E1, E2> job) throws E1, E2 {
+		if (kb instanceof DBKnowledgeBase dbKB && dbKB.hasUncommittedChanges()) {
+			return kb.withoutModifications(job);
+		}
+		return job.run();
 	}
 
 	/**
@@ -418,6 +443,12 @@ public class KBUtils {
 	 * be applied to the {@code startBranch} at {@link Revision#CURRENT_REV} (e.g. if {@code
 	 * startRevision} is {@link Revision#CURRENT}).
 	 * 
+	 * <p>
+	 * The recorded changes are applied in a {@link KnowledgeBase#beginReplay() replay section}:
+	 * Objects whose deletion is reverted get their state from the recorded changes, the
+	 * initializers of newly created objects do not run for them.
+	 * </p>
+	 * 
 	 * @see KnowledgeBase#getDiffReader(Revision, Branch, Revision, Branch, boolean)
 	 */
 	public static void revert(KnowledgeBase kb, Revision startRevision, Branch startBranch, Revision stopRevision,
@@ -426,7 +457,7 @@ public class KBUtils {
 		long targetBranchId = startBranch.getBranchId();
 		TargetBranchConverter converter = new TargetBranchConverter(targetBranchId);
 		try (ChangeSetReader reader = kb.getDiffReader(startRevision, startBranch, stopRevision, stopBranch, false);
-				EventWriter writer = new DefaultEventWriter(kb)) {
+				EventWriter writer = new DefaultEventWriter(kb, true)) {
 			while (true) {
 				ChangeSet currentCS = reader.read();
 				if (currentCS == null) {

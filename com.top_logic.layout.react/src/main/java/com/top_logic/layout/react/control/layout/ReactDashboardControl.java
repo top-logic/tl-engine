@@ -300,13 +300,13 @@ public class ReactDashboardControl extends ReactControl {
 			d.put(TILE_WIDTH, t._width.getExternalName());
 			d.put(TILE_ROW_SPAN, Integer.valueOf(t._rowSpan));
 			d.put(TILE_LABEL, t._label);
-			if (!t._withheld) {
-				// A withheld tile is not drawn, so its content is not part of the displayed tree.
-				d.put(TILE_CONTROL, content.control());
-			}
-			d.put(TILE_ACTION, t._activation != null ? itemActionDescriptor(t) : actionDescriptor(content.action()));
 			if (t._withheld) {
+				// A withheld tile is not drawn, so neither its content nor its action is sent.
 				d.put(TILE_HIDDEN, Boolean.TRUE);
+			} else {
+				d.put(TILE_CONTROL, content.control());
+				d.put(TILE_ACTION,
+					t._activation != null ? itemActionDescriptor(t) : actionDescriptor(content.action()));
 			}
 			list.add(d);
 		}

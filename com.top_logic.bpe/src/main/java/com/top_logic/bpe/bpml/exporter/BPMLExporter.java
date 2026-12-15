@@ -616,9 +616,16 @@ public class BPMLExporter
 		}
 	}
 
+	/**
+	 * Writes the diagram of the given collaboration, nothing if it has none.
+	 */
 	private void writeDiagram(Collaboration model) throws XMLStreamException {
+		String diagram = model.getDiagram();
+		if (StringServices.isEmpty(diagram)) {
+			return;
+		}
 		XMLStreamReader in =
-			XMLStreamUtil.getDefaultInputFactory().createXMLStreamReader(new StringReader(model.getDiagram()));
+			XMLStreamUtil.getDefaultInputFactory().createXMLStreamReader(new StringReader(diagram));
 		while (in.hasNext()) {
 			switch (in.next()) {
 				case XMLStreamConstants.START_DOCUMENT:

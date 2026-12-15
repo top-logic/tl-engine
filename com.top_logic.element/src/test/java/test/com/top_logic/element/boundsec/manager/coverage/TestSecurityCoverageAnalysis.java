@@ -24,6 +24,7 @@ import com.top_logic.element.boundsec.manager.coverage.FindingKind;
 import com.top_logic.element.boundsec.manager.coverage.I18NConstants;
 import com.top_logic.element.boundsec.manager.coverage.SecurityCoverageAnalysis;
 import com.top_logic.element.boundsec.manager.coverage.TypeCoverage;
+import com.top_logic.element.boundsec.manager.rule.NavigationRule;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.security.AccessParentFunction;
@@ -55,6 +56,12 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 
 	/** Name of the module that is kept out of the analysis. */
 	private static final String EXCLUDED_MODULE = "TestSecurityCoverageExcluded";
+
+	/** Part delegating to its container, with a grant of its module only. */
+	private static final String MODULE_PART = "TestSecurityCoverageModuleGrant:ModulePart";
+
+	/** Part delegating to its container, with a grant of its own besides the grant of its module. */
+	private static final String OWN_GRANT_PART = "TestSecurityCoverageModuleGrant:OwnGrantPart";
 
 	/** Type with a role rule and a read grant. */
 	private static final String COVERED = MODULE + ":Covered";
@@ -292,6 +299,25 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 				BoundedRole.getRoleByName(ROLE_GHOST)));
 	}
 
+	/**
+	 * A document inherits the roles of the folder owning it through the role parent rule of
+	 * {@code tl.folder}.
+	 */
+	public void testDocumentInheritsRolesOfOwningFolder() {
+		TypeCoverage coverage = coverage("tl.folder:Document");
+		assertFalse(coverage.toString(), coverage.hasFinding(FindingKind.NO_ROLE_SOURCE));
+		assertEquals(List.of("FolderForDocument"),
+			coverage.roleParentRules().stream().map(NavigationRule::getId).toList());
+
+		SecurityCoverageAnalysis analysis = SecurityCoverageAnalysis.newInstance(Set.of(EXCLUDED_MODULE));
+		assertTrue("A role the owning folder holds is held on its documents.",
+			analysis.isLiveGrant(coverage.type(), SimpleBoundCommandGroup.READ,
+				BoundedRole.getRoleByName(ROLE_ROOT_CREATOR)));
+		assertFalse("A role delivered nowhere stays undeliverable.",
+			analysis.isLiveGrant(coverage.type(), SimpleBoundCommandGroup.READ,
+				BoundedRole.getRoleByName(ROLE_GHOST)));
+	}
+
 	public void testPartGrantCoversType() {
 		TypeCoverage coverage = coverage(PART_ONLY);
 		assertEquals("An attribute grant implies Discover on the type.", Set.of(), findingKinds(coverage));
@@ -307,21 +333,23 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 		assertNotNull(finding.getMessage());
 	}
 
-	public void testCompositionPartDelegatesToContainerByDefault() {
+	public void testCompositionPartWithoutAccessParent() {
 		TypeCoverage coverage = coverage(SINGLE_CONTAINED);
-		assertEquals(coverage.toString(), CoverageStatus.DELEGATED, coverage.status());
-		assertTrue(coverage.toString(), coverage.findings().isEmpty());
-		AccessParentFunction parent = coverage.accessParent();
-		assertSame("A composition part without a role source has its container as access parent by default.",
-			ContainerRelation.DEFAULT, parent);
+		assertNull("A composition part has an access parent only by configuration.", coverage.accessParent());
+		assertEquals(coverage.toString(), CoverageStatus.INCOMPLETE, coverage.status());
+		assertEquals(Set.of(FindingKind.NO_ROLE_SOURCE, FindingKind.NO_READ_GRANT), findingKinds(coverage));
 		assertEquals(List.of(SINGLES_REFERENCE), qualifiedNames(coverage.containerReferences()));
+
+		CoverageFinding finding = singleFinding(coverage, FindingKind.NO_ROLE_SOURCE);
+		assertEquals("The finding names the compositions holding the type.",
+			I18NConstants.NO_ROLE_SOURCE_PART__TYPE_CONTAINERS.getKey(), finding.getMessage().plain().getKey());
 	}
 
 	public void testPartOfSeveralCompositionsDelegatesToContainer() {
 		TypeCoverage coverage = coverage(DOUBLE_CONTAINED);
 		assertEquals(coverage.toString(), CoverageStatus.DELEGATED, coverage.status());
 		assertSame("Several compositions are no ambiguity: the container holding the object decides.",
-			ContainerRelation.DEFAULT, coverage.accessParent());
+			ContainerRelation.ANY, coverage.accessParent());
 		assertEquals(List.of(DOUBLES_A_REFERENCE, DOUBLES_B_REFERENCE),
 			qualifiedNames(coverage.containerReferences()));
 	}
@@ -331,10 +359,21 @@ public class TestSecurityCoverageAnalysis extends BasicTestCase {
 		assertEquals(CoverageStatus.DELEGATED, coverage(SUB_PART).status());
 	}
 
+	public void testModuleGrantIsNotIgnored() {
+		TypeCoverage modulePart = coverage(MODULE_PART);
+		assertEquals("A grant of the module entry only is no ignored grant of the type: " + modulePart,
+			Set.of(), findingKinds(modulePart));
+		assertEquals(CoverageStatus.DELEGATED, modulePart.status());
+
+		TypeCoverage ownGrantPart = coverage(OWN_GRANT_PART);
+		CoverageFinding finding = singleFinding(ownGrantPart, FindingKind.IGNORED_GRANT);
+		assertEquals("Only the grant of the type itself is reported: " + finding,
+			SimpleBoundCommandGroup.WRITE, finding.getOperation());
+	}
+
 	public void testConfiguredAccessParentBackwards() {
 		TypeCoverage coverage = coverage(EXPLICIT_PART);
 		ContainerRelation parent = (ContainerRelation) coverage.accessParent();
-		assertTrue(parent.configured());
 		assertEquals("A composition is navigated backwards to the container.", EXPLICIT_PARTS_REFERENCE,
 			TLModelUtil.qualifiedName(parent.composition()));
 

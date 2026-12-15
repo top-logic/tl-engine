@@ -146,10 +146,6 @@ public class TabBarElement implements UIElement {
 		Map<String, BadgeBinding> badges = new LinkedHashMap<>();
 		for (TabEntry entry : _tabs) {
 			ContentSection section = entry._section();
-			if (!section.isAccessible()) {
-				// Access denied for the current user: omit the tab entirely.
-				continue;
-			}
 			// The tab lies within the scope enclosing the tab bar (a sidebar item, say), so what a
 			// form of the tab holds unsaved is held unsaved there as well.
 			DirtyChannel dirtyChannel = new DirtyChannel(context.getDirtyChannel());

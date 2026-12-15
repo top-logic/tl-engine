@@ -120,6 +120,9 @@ public class FormElement extends ContainerElement {
 		/** Configuration name for {@link #getEditOperation()}. */
 		String EDIT_OPERATION = "edit-operation";
 
+		/** Configuration name for {@link #getEditActions()}. */
+		String EDIT_ACTIONS = "edit-action";
+
 		/** Configuration name for {@link #getSaveActions()}. */
 		String SAVE_ACTIONS = "save-action";
 
@@ -273,6 +276,36 @@ public class FormElement extends ContainerElement {
 		List<PolymorphicConfiguration<? extends ViewExecutabilityRule>> getEditExecutability();
 
 		/**
+		 * Optional action chain to execute on edit instead of the default behavior.
+		 *
+		 * <p>
+		 * When configured, the edit button executes this {@link ViewAction} chain instead of the
+		 * default edit behavior, which starts the edit session and moves the keyboard focus to the
+		 * first input field of the form. A chain that starts the edit session with
+		 * {@link com.top_logic.layout.view.command.EnterEditModeAction} and names another element
+		 * in a {@link com.top_logic.layout.view.command.FocusAction} puts the cursor there:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;edit-action&gt;
+		 * 	&lt;enter-edit-mode/&gt;
+		 * 	&lt;focus element="description"/&gt;
+		 * &lt;/edit-action&gt;
+		 * </pre>
+		 *
+		 * <p>
+		 * The button stays bound to the {@link #getEditOperation() edit operation} and the
+		 * {@link #getEditExecutability() edit rules}, whatever the chain does.
+		 * </p>
+		 *
+		 * @implNote The default behavior calls {@link FormControl#executeEdit()}.
+		 */
+		@Name(EDIT_ACTIONS)
+		@TreeProperty
+		@Options(fun = AllInAppImplementations.class)
+		List<PolymorphicConfiguration<? extends ViewAction>> getEditActions();
+
+		/**
 		 * Optional action chain to execute on save instead of the default behavior.
 		 *
 		 * <p>
@@ -304,13 +337,15 @@ public class FormElement extends ContainerElement {
 		List<PolymorphicConfiguration<? extends ViewAction>> getCancelActions();
 
 		/**
-		 * The {@link #getSaveActions() save} and {@link #getCancelActions() cancel} actions run
-		 * without arguments, the {@link #getEditExecutability() edit rules} decide over the
+		 * The {@link #getEditActions() edit}, {@link #getSaveActions() save} and
+		 * {@link #getCancelActions() cancel} actions run without arguments, the
+		 * {@link #getEditExecutability() edit rules} decide over the
 		 * displayed object, see {@link FormElement#editScope(Config)}.
 		 */
 		@Override
 		default ActionScope actionScope(ConfigurationItem part, ActionScope outer) {
-			if (ActionScopes.contains(getSaveActions(), part) || ActionScopes.contains(getCancelActions(), part)) {
+			if (ActionScopes.contains(getEditActions(), part) || ActionScopes.contains(getSaveActions(), part)
+				|| ActionScopes.contains(getCancelActions(), part)) {
 				return ActionScope.NONE;
 			}
 			if (ActionScopes.contains(getEditExecutability(), part)) {
@@ -338,6 +373,8 @@ public class FormElement extends ContainerElement {
 	private final List<ViewCommand> _formCommands;
 
 	private final List<ViewCommand.Config> _formCommandConfigs;
+
+	private final List<ViewAction> _editActions;
 
 	private final List<ViewAction> _saveActions;
 
@@ -371,6 +408,7 @@ public class FormElement extends ContainerElement {
 				+ "' of a form is no registered command group.");
 		}
 
+		_editActions = ViewActions.instantiate(context, config.getEditActions(), ActionScope.NONE);
 		_saveActions = ViewActions.instantiate(context, config.getSaveActions(), ActionScope.NONE);
 		_cancelActions = ViewActions.instantiate(context, config.getCancelActions(), ActionScope.NONE);
 	}
@@ -408,6 +446,7 @@ public class FormElement extends ContainerElement {
 			new FormControl(context, initialObject, noModelMessage, LockHandlerOptions.createLockHandler(_config));
 		formControl.setCssClass(_config.getCssClass());
 		formControl.setLayout(_maxColumns, _labelPosition);
+		formControl.setTitle(TitleScope.titleOf(context));
 
 		// 5. Wire channels and the edit guard.
 		formControl.setInputChannel(inputChannel);
@@ -567,7 +606,12 @@ public class FormElement extends ContainerElement {
 		}
 
 		List<FormCommandModel> models = new ArrayList<>();
-		models.add(FormCommandModel.editCommand(formControl));
+		if (!_editActions.isEmpty()) {
+			Consumer<ReactContext> editAction = createActionChain(formContext, _editActions);
+			models.add(FormCommandModel.editCommand(formControl, editAction));
+		} else {
+			models.add(FormCommandModel.editCommand(formControl));
+		}
 
 		if (!_saveActions.isEmpty()) {
 			Consumer<ReactContext> saveAction = createActionChain(formContext, _saveActions);

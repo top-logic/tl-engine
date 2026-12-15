@@ -97,6 +97,11 @@ public class SharedLockHandler extends AbstractConfiguredInstance<SharedLockHand
 	}
 
 	@Override
+	public Lock createLock(Object model) {
+		return proxy().hasLock() ? proxy().getLock() : defaultHandler().createLock(model);
+	}
+
+	@Override
 	public void releaseLock() {
 		if (!proxy().hasLock()) {
 			defaultHandler().releaseLock();

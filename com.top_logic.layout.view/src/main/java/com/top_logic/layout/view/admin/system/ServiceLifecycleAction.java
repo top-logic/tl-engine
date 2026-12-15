@@ -15,9 +15,8 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ModuleException;
 import com.top_logic.basic.module.ModuleUtil;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.WithResultActions;
@@ -135,9 +134,9 @@ public class ServiceLifecycleAction implements ViewAction {
 					break;
 			}
 		} catch (ModuleException | RuntimeException ex) {
-			ViewMessages.error(context,
-				I18NConstants.ERROR_SERVICE_LIFECYCLE__NAME.fill(ModuleUtil.INSTANCE.getModuleName(module)),
-				ResKey.text(ex.getMessage()));
+			String name = ModuleUtil.INSTANCE.getModuleName(module);
+			CommandErrors.report(context.getErrorSink(), I18NConstants.ERROR_SERVICE_LIFECYCLE__NAME.fill(name), ex,
+				"Operation '" + _mode + "' on service '" + name + "'", ServiceLifecycleAction.class);
 		}
 	}
 

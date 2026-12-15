@@ -37,8 +37,8 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * Besides starting and restarting services, this class provides the operations for inspecting and
  * changing the configuration a service is started with. A configuration stored in the application
- * is kept in the autoconf folder of the top level module (see {@link InAppServiceConfigStore}) and
- * becomes effective when the service is started the next time. Before the first change since the
+ * is kept in the autoconf folder of the top level module (see {@link InAppServiceConfigStore}) as
+ * overlay onto the configuration of the underlying configuration layers and becomes effective when the service is started the next time. Before the first change since the
  * start of a service, the state of its stored configuration is recorded as
  * {@link BasicRuntimeModule#getConfigurationBaseline() baseline}. As long as the stored
  * configuration differs from this baseline, the module
@@ -49,13 +49,6 @@ import com.top_logic.util.error.TopLogicException;
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */
 public class TLServiceUtils {
-
-	/**
-	 * A configuration stored in the application replaces the service configuration of the
-	 * underlying configuration layers, so that a value removed in an editor does not reappear from
-	 * the base configuration.
-	 */
-	private static final boolean OVERRIDE_BASE_CONFIG = true;
 
 	/**
 	 * Reload the {@link ApplicationConfig}.
@@ -195,8 +188,11 @@ public class TLServiceUtils {
 	 * Stores the given configuration of the service of the given module in the application.
 	 *
 	 * <p>
-	 * The stored configuration replaces the configuration of the underlying configuration layers.
-	 * After storing, the application configuration is reloaded. The configuration becomes
+	 * Only the changes of the given configuration compared to the configuration of the underlying
+	 * configuration layers are stored, see
+	 * {@link InAppServiceConfigStore#store(BasicRuntimeModule, ServiceConfiguration)}: settings
+	 * the given configuration does not change keep following the underlying layers, also when they
+	 * change later on. A value removed from a keyed list stays removed. After storing, the application configuration is reloaded. The configuration becomes
 	 * effective with the next start of the service, until then the module
 	 * {@link BasicRuntimeModule#isConfigurationChanged() reports a changed configuration}.
 	 * </p>
@@ -215,7 +211,7 @@ public class TLServiceUtils {
 			File file;
 			try {
 				recordBaseline(module);
-				file = InAppServiceConfigStore.store(module, config, OVERRIDE_BASE_CONFIG);
+				file = InAppServiceConfigStore.store(module, config);
 			} catch (Exception exception) {
 				throw new TopLogicException(I18NConstants.SERVICE_CONFIG_SAVE_ERROR, exception);
 			}

@@ -61,10 +61,8 @@ public abstract class AbstractConfiguredLockHandler<C extends PolymorphicConfigu
 		_lock.lock();
 	}
 
-	/** 
-	 * Builds a {@link Lock} for the given model.
-	 */
-	protected abstract Lock createLock(Object model);
+	@Override
+	public abstract Lock createLock(Object model);
 
 	@Override
 	public void releaseLock() {

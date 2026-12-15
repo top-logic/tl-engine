@@ -539,6 +539,14 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.breadcrumb.label")
 	public static ResKey JS_BREADCRUMB_LABEL;
 
+	// -- Adaptive detail client-side i18n keys --
+
+	/**
+	 * @en Back to {0}
+	 */
+	@CustomKey("js.adaptiveDetail.back")
+	public static ResKey JS_ADAPTIVE_DETAIL_BACK;
+
 	// -- Data list client-side i18n keys --
 
 	/**
@@ -607,13 +615,13 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.dashboard.tile")
 	public static ResKey JS_DASHBOARD_TILE;
 
-	// -- Kanban board client-side i18n keys --
+	// -- Data grid client-side i18n keys --
 
 	/**
 	 * @en Moved to {0}, position {1} of {2}.
 	 */
-	@CustomKey("js.kanbanBoard.moved")
-	public static ResKey JS_KANBAN_BOARD_MOVED;
+	@CustomKey("js.dataGrid.moved")
+	public static ResKey JS_DATA_GRID_MOVED;
 
 	/**
 	 * @en Microphone requires a secure connection (HTTPS).
@@ -1167,10 +1175,10 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey FILTER_KIND_NOT_AVAILABLE_NOTICE;
 
 	/**
-	 * @en Show all rows again
+	 * @en {0} – show all rows again
 	 */
-	@CustomKey("js.table.clearFilter")
-	public static ResKey JS_TABLE_CLEAR_FILTER;
+	@CustomKey("js.table.clearPreset")
+	public static ResKey JS_TABLE_CLEAR_PRESET;
 
 	/**
 	 * @en Save this filter
@@ -1201,6 +1209,18 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.table.cancelSave")
 	public static ResKey JS_TABLE_CANCEL_SAVE;
+
+	/**
+	 * @en Transfer the value to the selected rows ({0})
+	 */
+	@CustomKey("js.table.transferValue")
+	public static ResKey JS_TABLE_TRANSFER_VALUE;
+
+	/**
+	 * @en Select the rows to transfer the value to
+	 */
+	@CustomKey("js.table.transferNoTargets")
+	public static ResKey JS_TABLE_TRANSFER_NO_TARGETS;
 
 	/**
 	 * @en {0,choice,0#No rows|1#1 row|2#{0} rows}
@@ -1508,6 +1528,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.snackbar.dismiss")
 	public static ResKey JS_SNACKBAR_DISMISS;
+
+	/**
+	 * @en Message
+	 */
+	@CustomKey("js.snackbar.message")
+	public static ResKey JS_SNACKBAR_MESSAGE;
 
 	// -- Wizard client-side i18n keys --
 

@@ -40,7 +40,9 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.basic.Command;
+import com.top_logic.layout.basic.CommandHandlerCommand;
 import com.top_logic.layout.basic.CommandModel;
+import com.top_logic.layout.basic.CommandModelAdapter;
 import com.top_logic.layout.basic.ComponentCommand;
 import com.top_logic.layout.basic.ComponentCommandModel;
 import com.top_logic.layout.basic.DebuggingConfig;
@@ -174,6 +176,37 @@ public class DefaultScriptingRecorder extends ScriptingRecorder {
 	private static final Property<Boolean> PROPERTY_INTERACTION_RECORDED =
 		TypedAnnotatable.property(Boolean.class, DefaultScriptingRecorder.class.getName() + ".InteractionRecorded", false);
 
+	/**
+	 * The button pressed in the current interaction.
+	 */
+	private static final Property<ButtonClick> PROPERTY_BUTTON_CLICK =
+		TypedAnnotatable.property(ButtonClick.class, DefaultScriptingRecorder.class.getName() + ".ButtonClick");
+
+	/**
+	 * Description of a pressed button.
+	 * 
+	 * @param action
+	 *        The action to record as soon as the command is dispatched. <code>null</code>, if the
+	 *        click is already recorded.
+	 * @param command
+	 *        The command the button dispatches.
+	 * @param component
+	 *        The component the command is dispatched on.
+	 */
+	private record ButtonClick(ApplicationAction action, CommandHandler command, LayoutComponent component) {
+
+		/** Marker for a click that is already recorded. */
+		static final ButtonClick RECORDED = new ButtonClick(null, null, null);
+
+		boolean isRecorded() {
+			return action == null;
+		}
+
+		boolean dispatches(CommandHandler otherCommand, LayoutComponent otherComponent) {
+			return !isRecorded() && command == otherCommand && component == otherComponent;
+		}
+	}
+
 	private ThreadLocal<Boolean> paused = new ThreadLocal<>();
 
 	private ThreadLocal<Boolean> resourceInspecting = new ThreadLocal<>();
@@ -293,6 +326,10 @@ public class DefaultScriptingRecorder extends ScriptingRecorder {
 			}
 			return null;
 		}
+		ButtonClick click = getInteractionContext().get(PROPERTY_BUTTON_CLICK);
+		if (click != null && click.dispatches(command, component)) {
+			return recordButtonClick(click.action());
+		}
 		checkCommandFromComponentConsistency(command, component);
 		ApplicationAction commandAction = commandAction(component, command, arguments);
 
@@ -382,12 +419,27 @@ public class DefaultScriptingRecorder extends ScriptingRecorder {
 	}
 
 	@Override
-	protected void recordButtonCommandImpl(LayoutComponent component, ButtonControl buttonControl) {
+	protected Event recordButtonCommandImpl(LayoutComponent component, ButtonControl buttonControl) {
 		CommandModel model = buttonControl.getModel();
+		if (isIgnoredButton(model)) {
+			if (Logger.isDebugEnabled(DefaultScriptingRecorder.class)) {
+				Logger.debug("Ignoring to record ButtonControl, because its command must not be recorded. ButtonControl: "
+					+ StringServices.getObjectDescription(buttonControl), DefaultScriptingRecorder.class);
+			}
+			return null;
+		}
 		Maybe<? extends ModelName> modelName = ModelResolver.buildModelNameIfAvailable(model);
 		if (modelName.hasValue()) {
-			recordActionImpl(commandExecution(modelName.get()));
-			return;
+			ApplicationAction action = commandExecution(modelName.get());
+			ComponentCommandModel dispatching = dispatchingModel(model);
+			if (dispatching != null) {
+				// Recorded when the command is dispatched. Until then, the user may be asked for
+				// confirmation. If he refuses, nothing has happened that could be recorded.
+				getInteractionContext().set(PROPERTY_BUTTON_CLICK,
+					new ButtonClick(action, dispatching.getCommandHandler(), dispatching.getComponent()));
+				return null;
+			}
+			return recordButtonClick(action);
 		}
 		if (isRecordedAsCommand(model)) {
 			if (Logger.isDebugEnabled(DefaultScriptingRecorder.class)) {
@@ -396,15 +448,68 @@ public class DefaultScriptingRecorder extends ScriptingRecorder {
 						+ StringServices.getObjectDescription(buttonControl);
 				Logger.debug(logMessage, DefaultScriptingRecorder.class);
 			}
-			return;
+			return null;
 		}
 
 		String label = buttonControl.getLabel();
 		if (isEmpty(label)) {
-			return;
+			return null;
 		}
 		ComponentName componentName = component.getName();
-		recordActionImpl(buttonAction(componentName, model.get(LabeledButtonNaming.BUSINESS_OBJECT), label));
+		recordButtonClick(buttonAction(componentName, model.get(LabeledButtonNaming.BUSINESS_OBJECT), label));
+		// The action does not check the result of the command, it cannot be expected to fail.
+		return null;
+	}
+
+	private Event recordButtonClick(ApplicationAction action) {
+		Event event = recordActionImpl(action);
+		getInteractionContext().set(PROPERTY_BUTTON_CLICK, ButtonClick.RECORDED);
+		return event;
+	}
+
+	@Override
+	protected Command recordConfirmedImpl(Command continuation) {
+		ButtonClick click = hasInteractionContext() ? getInteractionContext().get(PROPERTY_BUTTON_CLICK) : null;
+		if (click == null) {
+			return continuation;
+		}
+		return context -> {
+			// The confirmation happens in another interaction than the click.
+			getInteractionContext().set(PROPERTY_BUTTON_CLICK, click);
+			if (click.isRecorded()) {
+				setInteractionRecorded();
+			}
+			return continuation.executeCommand(context);
+		};
+	}
+
+	/**
+	 * The {@link ComponentCommandModel}, if executing the given button does nothing but dispatching a
+	 * command through the {@link CommandDispatcher}, <code>null</code> otherwise.
+	 */
+	private static ComponentCommandModel dispatchingModel(CommandModel button) {
+		CommandModel model = button;
+		while (model instanceof CommandModelAdapter adapter) {
+			model = adapter.unwrap();
+		}
+		return model instanceof ComponentCommandModel result ? result : null;
+	}
+
+	private boolean isIgnoredButton(CommandModel model) {
+		Command command = model;
+		while (command instanceof WrappedCommandModel wrapper) {
+			command = wrapper.unwrap();
+		}
+		DisplayContext context = DefaultDisplayContext.getDisplayContext();
+		if (command instanceof ComponentCommand dispatched) {
+			return isIgnoredCommand(context, dispatched.getCommand(), dispatched.getComponent(),
+				dispatched.createExecutionArguments());
+		}
+		if (command instanceof CommandHandlerCommand dispatched) {
+			return isIgnoredCommand(context, dispatched.getCommand(), dispatched.getComponent(),
+				dispatched.getArguments());
+		}
+		return false;
 	}
 
 	@Override

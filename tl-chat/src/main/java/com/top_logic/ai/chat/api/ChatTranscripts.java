@@ -7,12 +7,14 @@ package com.top_logic.ai.chat.api;
 
 import java.io.IOException;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
 
+import com.top_logic.ai.chat.api.messages.AttachmentPolicyDto;
 import com.top_logic.ai.chat.api.messages.ChatSessionDetailResponse;
 import com.top_logic.ai.chat.api.messages.ChatSessionDto;
 import com.top_logic.ai.chat.api.messages.ContextCompositionEvent;
@@ -21,6 +23,7 @@ import com.top_logic.ai.chat.api.messages.InFlightRunDto;
 import com.top_logic.ai.chat.api.messages.MessageFeedbackDto;
 import com.top_logic.ai.chat.api.messages.RecordedRunDto;
 import com.top_logic.ai.chat.api.messages.TokenUsageDto;
+import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
@@ -28,6 +31,7 @@ import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.Logger;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -44,6 +48,7 @@ import com.top_logic.ai.core.scripting.Converters;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.InterruptedTranscript;
 import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
 import com.top_logic.ai.core.session.persist.messages.PersistedPart;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
@@ -101,13 +106,24 @@ public final class ChatTranscripts {
 	 * checkpoint: the run's start and every wait for a person (#598). A second tab, a reloaded page and
 	 * a new login all load the conversation from what is persisted, and were then shown a transcript
 	 * that ended before what they were looking at (issue #512). The live log of the window's own
-	 * conversation comes second, the recorded runs last.
+	 * conversation comes second - brought up to date first when a run of another window changed the
+	 * chat meanwhile
+	 * ({@link com.top_logic.ai.chat.layout.ChatSessionManager#markChangedElsewhere(String)}) - the
+	 * recorded runs
+	 * last.
 	 * </p>
 	 *
 	 * <p>
-	 * The ratings, the effort and the approval mode come from the chat's metadata bag as the window
-	 * holds it, and are therefore given only for the chat the window has open: the chat is opened
-	 * first (a command of the chat controls), and read afterwards.
+	 * While no run of the chat is running, an approval the transcript shows as waiting waits for
+	 * nobody - a run that ended without its answer, a copy that was not brought up to date. It is
+	 * answered as {@link com.top_logic.ai.core.session.Part.ApprovalDecision#INTERRUPTED}, so that no
+	 * window offers a card whose answer reaches no run.
+	 * </p>
+	 *
+	 * <p>
+	 * The ratings are read from the chat's recorded turns. The effort and the approval mode come
+	 * from the chat as the window holds it, and are therefore given only for the chat the window has
+	 * open: the chat is opened first (a command of the chat controls), and read afterwards.
 	 * </p>
 	 *
 	 * @param tracker
@@ -131,6 +147,14 @@ public final class ChatTranscripts {
 			.setTitle(ChatHistoryService.getTitle(session))
 			.setFeatures(featuresDto(backend));
 		boolean open = tracker != null && sessionId.equals(tracker.getActiveSessionId());
+		boolean ownRun = open && tracker.hasActiveProcessingStateFor(sessionId);
+		if (open && !ownRun) {
+			// A run of another window may have ended since the window opened the chat; its copy is
+			// then read afresh, or the window would show the chat without that run's turn. Not while
+			// this window's own run works: reading afresh would replace the copy that run writes
+			// into. The mark stays, and the next read after the run takes it.
+			tracker.adoptActiveSessionId(sessionId, person);
+		}
 
 		ChatProcessor.AIProcessingState running = RunStateFrame.runInFlight(sessionId);
 		String messagesJson = null;
@@ -154,6 +178,9 @@ public final class ChatTranscripts {
 		if (messagesJson != null && !messagesJson.isEmpty()) {
 			PersistedConversationV2 conv = PersistedConversationV2.readPersistedConversationV2(
 				new JsonReader(new StringR(messagesJson)));
+			if (running == null && !ownRun) {
+				InterruptedTranscript.endOpenApprovals(conv.getTurns(), Instant.now());
+			}
 			appendStreamedText(conv, running, response);
 			for (PersistedTurn turn : conv.getTurns()) {
 				computeContentHtml(turn);
@@ -168,10 +195,10 @@ public final class ChatTranscripts {
 			response.setContextWindow(backend.contextWindow());
 		}
 
+		for (MessageFeedbackDto entry : ChatHistoryService.feedback(session)) {
+			response.addFeedback(entry);
+		}
 		if (open) {
-			for (MessageFeedbackDto entry : tracker.getFeedback()) {
-				response.addFeedback(entry);
-			}
 			String effort = tracker.getEffort();
 			if (effort != null) {
 				response.setLastEffort(effort);
@@ -216,28 +243,26 @@ public final class ChatTranscripts {
 			return null;
 		}
 
-		String transcript;
+		List<PersistedTurn> turns;
 		ConversationLog liveLog = job == null ? null : job.liveLog();
 		if (job != null && !job.status().isTerminal() && liveLog != null) {
-			// While the child works its execution holds no transcript yet; what it has done so far
-			// is in its live log. The job came from this window's own registry, so it is the user's.
-			transcript = ConversationLogSerializer.toJson(liveLog.turns());
+			// While the child works its recorded turns lag behind; what it has done so far is in its
+			// live log. The job came from this window's own registry, so it is the user's.
+			turns = ConversationLogSerializer.toDtos(liveLog.turns());
 		} else {
 			AgentExecution execution = AgentExecutionStore.getInstance().findExecutionByRunId(childRun);
 			AgentSession session = execution == null ? null : execution.getSession();
 			if (execution == null || session == null || !ChatHistoryService.isAllowed(person, session, SimpleBoundCommandGroup.READ)) {
 				return null;
 			}
-			transcript = execution.getTranscript();
+			turns = AgentExecutionStore.getInstance().readTurns(execution);
 		}
 		ChatSessionDetailResponse response = ChatSessionDetailResponse.create().setId(subagentId);
-		if (transcript != null && !transcript.isEmpty()) {
-			PersistedConversationV2 conv = PersistedConversationV2.readPersistedConversationV2(
-				new JsonReader(new StringR(transcript)));
-			for (PersistedTurn turn : conv.getTurns()) {
+		if (!turns.isEmpty()) {
+			for (PersistedTurn turn : turns) {
 				computeContentHtml(turn);
 			}
-			response.setTurnsJson(serializeTurns(conv.getTurns()));
+			response.setTurnsJson(serializeTurns(turns));
 		}
 		return response;
 	}
@@ -331,8 +356,8 @@ public final class ChatTranscripts {
 
 	/**
 	 * Adds the recorded runs of the conversation, by the turn each of them ended with: when they
-	 * started and ended, and what they cost in the currency the chat shows costs in
-	 * ({@link CostConversion}).
+	 * started and ended, what they cost in the currency the chat shows costs in
+	 * ({@link CostConversion}), and the tokens they consumed.
 	 */
 	private static void describeRuns(ChatSessionDetailResponse response, TLObject session,
 			List<PersistedTurn> turns) {
@@ -353,6 +378,7 @@ public final class ChatTranscripts {
 				Money shown = CostConversion.shown(run.cost(), null);
 				dto.setCost(shown.amount()).setCurrency(shown.currency());
 			}
+			dto.setUsage(DtoMapper.mapTokenUsage(run.usage()));
 			response.addRun(dto);
 		}
 	}
@@ -455,7 +481,7 @@ public final class ChatTranscripts {
 	 * own agent for <code>null</code>.
 	 */
 	public static ConversationFeaturesDto featuresDto(ConversationBackend backend) {
-		return featuresDto(backend == null ? BackendFeatures.INTERNAL : backend.features());
+		return featuresDto(backend == null ? ConversationBackendService.internalFeatures() : backend.features());
 	}
 
 	/** What the chat offers in a conversation with the given features. */
@@ -467,8 +493,22 @@ public final class ChatTranscripts {
 			.setModelPicker(features.modelPicker())
 			.setEffortPicker(features.effortPicker())
 			.setMcpPicker(features.mcpPicker())
-			.setAttachments(features.attachments())
+			.setAttachments(attachmentPolicyDto(features.attachments()))
 			.setApprovals(features.approvals());
+	}
+
+	/**
+	 * What the browser learns of an {@link AttachmentPolicy}: the files it offers in the file picker
+	 * and accepts before an upload.
+	 */
+	public static AttachmentPolicyDto attachmentPolicyDto(AttachmentPolicy policy) {
+		String accept = UploadSupport.acceptAttribute(policy.acceptedTypes());
+		return AttachmentPolicyDto.create()
+			.setAccept(accept == null ? "" : accept)
+			.setTypes(policy.types())
+			.setMaxFiles(policy.maxFiles())
+			.setMaxFileSize(policy.maxFileSize())
+			.setMaxMessageSize(policy.maxMessageSize());
 	}
 
 }

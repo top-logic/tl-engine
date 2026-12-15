@@ -6,8 +6,10 @@
 package com.top_logic.ai.core.provider;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
@@ -23,6 +25,12 @@ import com.top_logic.ai.core.message.ToolCall;
  * stream is complete, {@link #buildContentParts} converts all accumulated blocks to the
  * appropriate {@link ContentPart} subtypes.</p>
  *
+ * <p>A provider whose protocol numbers the blocks itself and sends blocks the response does not
+ * keep (e.g. redacted reasoning) opens each kept block with {@link #openBlock} under the index of
+ * the protocol instead. The accumulator then assigns the content index - consecutive over the
+ * kept blocks, as {@link StreamEvent}s require - and {@link #contentIndex(int)} translates the
+ * protocol's index of a later delta; a skipped block has none.</p>
+ *
  * <p>Supports the following block types across providers:</p>
  * <ul>
  *   <li>{@code text} / {@code message} — {@link TextContent} (omitted if empty)</li>
@@ -36,6 +44,42 @@ import com.top_logic.ai.core.message.ToolCall;
 public class ContentBlockAccumulator {
 
 	private final LinkedHashMap<Integer, Block> _blocks = new LinkedHashMap<>();
+
+	/** The content index of each block opened by {@link #openBlock}, by its index in the protocol. */
+	private final Map<Integer, Integer> _contentIndices = new HashMap<>();
+
+	/**
+	 * Registers a block the protocol announced under the given index, at the next content index.
+	 *
+	 * @param wireIndex
+	 *        The index of the block in the streaming protocol.
+	 * @param type
+	 *        The block type, see {@link #addBlock(int, String, String, String)}.
+	 * @param id
+	 *        The tool call id; may be {@code null} for non-tool blocks.
+	 * @param name
+	 *        The tool name; may be {@code null} for non-tool blocks.
+	 * @return The content index of the block, to be used for its {@link StreamEvent}s and for the
+	 *         other methods of this accumulator.
+	 */
+	public int openBlock(int wireIndex, String type, String id, String name) {
+		int index = _contentIndices.size();
+		_contentIndices.put(Integer.valueOf(wireIndex), Integer.valueOf(index));
+		addBlock(index, type, id, name);
+		return index;
+	}
+
+	/**
+	 * The content index of the block the protocol announced under the given index.
+	 *
+	 * @param wireIndex
+	 *        The index of the block in the streaming protocol.
+	 * @return The index {@link #openBlock} assigned, <code>null</code> if no block was opened
+	 *         under that index (a block the response does not keep).
+	 */
+	public Integer contentIndex(int wireIndex) {
+		return _contentIndices.get(Integer.valueOf(wireIndex));
+	}
 
 	/**
 	 * Registers a new block at the given index.

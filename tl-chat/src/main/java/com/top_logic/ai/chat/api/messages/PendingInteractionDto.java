@@ -1,8 +1,8 @@
 package com.top_logic.ai.chat.api.messages;
 
 /**
- * A pending human-in-the-loop request (approval/question/choice) awaiting the current user, with
- * the chat session it belongs to, as a {@link RunStateEvent} lists it.
+ * A pending human-in-the-loop request (approval/question/choice/sign-in) awaiting the current
+ * user, with the chat session it belongs to, as a {@link RunStateEvent} lists it.
  */
 public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractDataObject implements de.haumacher.msgbuf.data.ReflectiveDataObject {
 
@@ -46,6 +46,9 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	/** @see #getToolMode() */
 	public static final String TOOL_MODE__PROP = "toolMode";
 
+	/** @see #getSummary() */
+	public static final String SUMMARY__PROP = "summary";
+
 	/** @see #isMultiSelect() */
 	public static final String MULTI_SELECT__PROP = "multiSelect";
 
@@ -57,6 +60,9 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 
 	/** @see #getAskedByAgent() */
 	public static final String ASKED_BY_AGENT__PROP = "askedByAgent";
+
+	/** @see #getSignIn() */
+	public static final String SIGN_IN__PROP = "signIn";
 
 	private String _requestId = "";
 
@@ -78,6 +84,8 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 
 	private String _toolMode = "";
 
+	private String _summary = "";
+
 	private boolean _multiSelect = false;
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.InteractionOptionDto> _options = new java.util.ArrayList<>();
@@ -85,6 +93,8 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	private String _askedBySubagentId = "";
 
 	private String _askedByAgent = "";
+
+	private com.top_logic.ai.chat.api.messages.SignInDto _signIn = null;
 
 	/**
 	 * Creates a {@link PendingInteractionDto} instance.
@@ -116,7 +126,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	}
 
 	/**
-	 * Request kind: "approval", "question", or "choice".
+	 * Request kind: "approval", "question", "choice", or "sign_in".
 	 */
 	public final String getType() {
 		return _type;
@@ -302,6 +312,28 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	}
 
 	/**
+	 * For an approval, what the call changes, in the language of the user who was asked and naming
+	 * objects by their labels. Empty when the tool's commit message is the same for every call, when the
+	 * run that asked is no longer waiting, or for a question.
+	 */
+	public final String getSummary() {
+		return _summary;
+	}
+
+	/**
+	 * @see #getSummary()
+	 */
+	public com.top_logic.ai.chat.api.messages.PendingInteractionDto setSummary(String value) {
+		internalSetSummary(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getSummary()} without chain call utility. */
+	protected final void internalSetSummary(String value) {
+		_summary = value;
+	}
+
+	/**
 	 * For a question of type "choice", whether it takes more than one answer, so a rebuilt card
 	 * offers the checkboxes the live one offered rather than silently asking a different question.
 	 * Read off the run that is still waiting; never <code>true</code> for an approval.
@@ -412,6 +444,34 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 		_askedByAgent = value;
 	}
 
+	/**
+	 * For a request of type "sign_in", the server and the texts of the card, read off the run that
+	 * is still waiting; absent for every other request.
+	 */
+	public final com.top_logic.ai.chat.api.messages.SignInDto getSignIn() {
+		return _signIn;
+	}
+
+	/**
+	 * @see #getSignIn()
+	 */
+	public com.top_logic.ai.chat.api.messages.PendingInteractionDto setSignIn(com.top_logic.ai.chat.api.messages.SignInDto value) {
+		internalSetSignIn(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getSignIn()} without chain call utility. */
+	protected final void internalSetSignIn(com.top_logic.ai.chat.api.messages.SignInDto value) {
+		_signIn = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getSignIn()} has a value.
+	 */
+	public final boolean hasSignIn() {
+		return _signIn != null;
+	}
+
 	@Override
 	public String jsonType() {
 		return PENDING_INTERACTION_DTO__TYPE;
@@ -430,10 +490,12 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			CREATED_AT__PROP, 
 			REMAINING_MS__PROP, 
 			TOOL_MODE__PROP, 
+			SUMMARY__PROP, 
 			MULTI_SELECT__PROP, 
 			OPTIONS__PROP, 
 			ASKED_BY_SUBAGENT_ID__PROP, 
-			ASKED_BY_AGENT__PROP);
+			ASKED_BY_AGENT__PROP, 
+			SIGN_IN__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -468,10 +530,12 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			case CREATED_AT__PROP: return getCreatedAt();
 			case REMAINING_MS__PROP: return getRemainingMs();
 			case TOOL_MODE__PROP: return getToolMode();
+			case SUMMARY__PROP: return getSummary();
 			case MULTI_SELECT__PROP: return isMultiSelect();
 			case OPTIONS__PROP: return getOptions();
 			case ASKED_BY_SUBAGENT_ID__PROP: return getAskedBySubagentId();
 			case ASKED_BY_AGENT__PROP: return getAskedByAgent();
+			case SIGN_IN__PROP: return getSignIn();
 			default: return null;
 		}
 	}
@@ -489,10 +553,12 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			case CREATED_AT__PROP: internalSetCreatedAt((String) value); break;
 			case REMAINING_MS__PROP: internalSetRemainingMs((long) value); break;
 			case TOOL_MODE__PROP: internalSetToolMode((String) value); break;
+			case SUMMARY__PROP: internalSetSummary((String) value); break;
 			case MULTI_SELECT__PROP: internalSetMultiSelect((boolean) value); break;
 			case OPTIONS__PROP: internalSetOptions(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.InteractionOptionDto.class, value)); break;
 			case ASKED_BY_SUBAGENT_ID__PROP: internalSetAskedBySubagentId((String) value); break;
 			case ASKED_BY_AGENT__PROP: internalSetAskedByAgent((String) value); break;
+			case SIGN_IN__PROP: internalSetSignIn((com.top_logic.ai.chat.api.messages.SignInDto) value); break;
 		}
 	}
 
@@ -531,6 +597,8 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 		out.value(getRemainingMs());
 		out.name(TOOL_MODE__PROP);
 		out.value(getToolMode());
+		out.name(SUMMARY__PROP);
+		out.value(getSummary());
 		out.name(MULTI_SELECT__PROP);
 		out.value(isMultiSelect());
 		out.name(OPTIONS__PROP);
@@ -543,6 +611,10 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 		out.value(getAskedBySubagentId());
 		out.name(ASKED_BY_AGENT__PROP);
 		out.value(getAskedByAgent());
+		if (hasSignIn()) {
+			out.name(SIGN_IN__PROP);
+			getSignIn().writeTo(out);
+		}
 	}
 
 	@Override
@@ -558,6 +630,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			case CREATED_AT__PROP: setCreatedAt(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case REMAINING_MS__PROP: setRemainingMs(in.nextLong()); break;
 			case TOOL_MODE__PROP: setToolMode(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case SUMMARY__PROP: setSummary(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case MULTI_SELECT__PROP: setMultiSelect(in.nextBoolean()); break;
 			case OPTIONS__PROP: {
 				java.util.List<com.top_logic.ai.chat.api.messages.InteractionOptionDto> newValue = new java.util.ArrayList<>();
@@ -571,6 +644,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			break;
 			case ASKED_BY_SUBAGENT_ID__PROP: setAskedBySubagentId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case ASKED_BY_AGENT__PROP: setAskedByAgent(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case SIGN_IN__PROP: setSignIn(com.top_logic.ai.chat.api.messages.SignInDto.readSignInDto(in)); break;
 			default: super.readField(in, field);
 		}
 	}

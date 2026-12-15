@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.view;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
@@ -42,7 +43,9 @@ import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.IReactControl;
@@ -57,6 +60,7 @@ import com.top_logic.layout.view.security.AccessControl;
 import com.top_logic.layout.view.security.DeniedUnitDisplay;
 import com.top_logic.layout.view.security.UnitAccess;
 import com.top_logic.layout.view.security.WithAccessControl;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.ai.core.agent.AgentRuntimeService.AllAgentNameOptions;
@@ -488,12 +492,13 @@ public class ChatConversationElement implements UIElement {
 		ChannelRef getSubject();
 
 		/**
-		 * Optional TL-Script function creating the subject of a conversation with its first message.
+		 * Optional function creating the subject of a conversation with its first message, see
+		 * {@link SubjectFactory}.
 		 *
 		 * <p>
 		 * For an application in which every conversation has an object of its own that comes into
 		 * being with the conversation. The function takes the text of the first message and the list
-		 * of its attached files (as binary data) and returns the subject:
+		 * of its attached files (as binary data) and returns the subject. As TL-Script:
 		 * </p>
 		 *
 		 * <pre>
@@ -520,7 +525,32 @@ public class ChatConversationElement implements UIElement {
 		@Name(SUBJECT_FACTORY)
 		@Label("Subject factory")
 		@Nullable
-		Expr getSubjectFactory();
+		PolymorphicConfiguration<? extends SubjectFactory> getSubjectFactory();
+
+		/**
+		 * Creation of the subject of a conversation with its first message.
+		 *
+		 * @see Config#getSubjectFactory()
+		 */
+		interface SubjectFactory {
+
+			/**
+			 * Creates the subject of a conversation.
+			 *
+			 * <p>
+			 * Runs in a transaction of its own, as the signed-in account.
+			 * </p>
+			 *
+			 * @param text
+			 *        The text of the first message.
+			 * @param attachments
+			 *        The files attached to the first message.
+			 * @return The created subject, an object of the {@link Config#getSubjectType() subject
+			 *         type}.
+			 */
+			Object create(String text, List<BinaryData> attachments);
+
+		}
 
 		/**
 		 * The type of the objects the {@link #getSubjectFactory() subject factory} creates.
@@ -538,32 +568,70 @@ public class ChatConversationElement implements UIElement {
 		TLModelPartRef getSubjectType();
 
 		/**
-		 * Optional TL-Script function of the open {@code tl.ai.execution:AgentSession} deciding
-		 * whether it may be written in this element at all.
+		 * Optional function of a conversation and its subject deciding whether the conversation may
+		 * be written in this element at all, see {@link Writable}.
 		 *
 		 * <p>
-		 * Who may read or write a conversation is decided by the model-based security: Read on the
-		 * session shows it, Write lets the account send into it and change it. This function narrows
-		 * Write for reasons that are no question of rights, e.g. a conversation about an object that
-		 * has been archived:
+		 * Who may read or write an existing conversation is decided by the model-based security: Read
+		 * on the session shows it, Write lets the account send into it and change it. This function
+		 * narrows Write for reasons that are no question of rights, e.g. a conversation about an
+		 * object that has been archived. For a new conversation, which has no session yet, it decides
+		 * whether the account may begin one about the object in the {@link #getSubject() subject}
+		 * channel. Here, a conversation about a closed project is read-only, and only the owner of a
+		 * project begins one about it:
 		 * </p>
 		 *
 		 * <pre>
 		 * &lt;chat-conversation input="chatSession" subject="project"
-		 *     writable="s -&gt; $s.get(`tl.ai.execution:AgentSession#subject`).get(`my.module:Project#closed`) != true"/&gt;
+		 *     writable="session -&gt; subject -&gt; $subject.get(`my.module:Project#closed`) != true
+		 *         and ($session != null or $subject.get(`my.module:Project#owner`) == currentUser())"/&gt;
 		 * </pre>
 		 *
 		 * <p>
-		 * The session may be written where the account has Write on it and the function answers
-		 * {@code true}. Otherwise the conversation shows it read-only: without the input line and
-		 * without the actions that change it, and the server refuses such commands. A new
-		 * conversation, which has no session yet, is always writable. Empty: Write alone decides.
+		 * The function gets the session, empty for a new conversation, and the subject: the
+		 * {@code tl.ai.execution:AgentSession#subject} of an existing session, the object a new
+		 * conversation would be about - empty when there is none, also while a
+		 * {@link #getSubjectFactory() subject factory} would create it with the first message.
+		 * </p>
+		 *
+		 * <p>
+		 * An existing session may be written where the account has Write on it and the function
+		 * answers {@code true}; a new conversation may be begun where the function answers
+		 * {@code true}. Otherwise the conversation is shown read-only: without the input line and
+		 * without the actions that change it, and the server refuses such commands - the first
+		 * message of a new conversation with a reason, before its session is created. Empty: Write
+		 * alone decides for an existing session, and everybody the page shows the chat may begin a
+		 * new one.
 		 * </p>
 		 */
 		@Name(WRITABLE)
 		@Label("Writable")
 		@Nullable
-		Expr getWritable();
+		PolymorphicConfiguration<? extends Writable> getWritable();
+
+		/**
+		 * Decision whether a conversation may be written in a {@code <chat-conversation>}.
+		 *
+		 * @see Config#getWritable()
+		 */
+		interface Writable {
+
+			/**
+			 * Whether the given conversation may be written here.
+			 *
+			 * @param session
+			 *        The open {@code tl.ai.execution:AgentSession}, <code>null</code> for a new
+			 *        conversation.
+			 * @param subject
+			 *        The object the conversation is about: the subject of the session, for a new
+			 *        conversation the object it would be created about; <code>null</code> for none.
+			 * @return Whether the account may send into the conversation and change it - for an
+			 *         existing session provided it has Write on it -, for a new conversation whether
+			 *         it may begin it.
+			 */
+			boolean writable(TLObject session, TLObject subject);
+
+		}
 
 		/**
 		 * Optional output channel written {@code true} while the agent is working.
@@ -1778,7 +1846,8 @@ public class ChatConversationElement implements UIElement {
 		String getName();
 
 		/**
-		 * TL-Script computing what to call one selected object, taking that object as its argument.
+		 * Computation of what to call one selected object, taking that object as its argument, e.g.
+		 * the TL-Script {@code e -> $e.get(`my.module:Named#name`)}.
 		 *
 		 * <p>
 		 * Left empty the application's own label is used - which is what the user sees on the
@@ -1789,7 +1858,7 @@ public class ChatConversationElement implements UIElement {
 		@Name(LABEL)
 		@Label("Label")
 		@Nullable
-		Expr getLabel();
+		PolymorphicConfiguration<? extends LabelProvider> getLabel();
 	}
 
 	/**
@@ -1843,31 +1912,48 @@ public class ChatConversationElement implements UIElement {
 		String LIMIT = "limit";
 
 		/**
-		 * TL-Script function computing the objects {@code @} may mention (a {@link java.util.Collection}),
-		 * the same way {@code <data-list>} and {@code <table>} bind {@code rows}.
+		 * Computation of the objects {@code @} may mention, the way {@code <data-list>} and
+		 * {@code <table>} bind {@code rows}; as TL-Script an expression without arguments, see
+		 * {@link Rows}.
 		 */
 		@Name(ROWS)
 		@Mandatory
 		@NonNullable
-		Expr getRows();
+		PolymorphicConfiguration<? extends Rows> getRows();
 
 		/**
-		 * Optional TL-Script of one object computing its shown label and the mention's label. Empty
-		 * uses the object's own label.
+		 * The objects {@code @} may mention.
+		 *
+		 * @see Mention#getRows()
+		 */
+		interface Rows {
+
+			/**
+			 * Computes the objects {@code @} may offer.
+			 *
+			 * @return The candidates; values that are no objects are skipped.
+			 */
+			Collection<?> rows();
+
+		}
+
+		/**
+		 * Optional computation of the shown label of one object and the mention's label, e.g. the
+		 * TL-Script {@code o -> $o.label()}. Empty uses the object's own label.
 		 */
 		@Name(LABEL)
 		@Label("Label")
 		@Nullable
-		Expr getLabel();
+		PolymorphicConfiguration<? extends LabelProvider> getLabel();
 
 		/**
-		 * Optional TL-Script of one object computing the quoted text the mention puts into the message -
+		 * Optional computation of the quoted text the mention of one object puts into the message -
 		 * what the agent reads. Empty uses the label.
 		 */
 		@Name(TEXT)
 		@Label("Text")
 		@Nullable
-		Expr getText();
+		PolymorphicConfiguration<? extends LabelProvider> getText();
 
 		/**
 		 * Types whose object changes (create / update / delete) re-run {@link #getRows()}, so the
@@ -1887,6 +1973,43 @@ public class ChatConversationElement implements UIElement {
 		int getLimit();
 	}
 
+	/**
+	 * The functions of a {@link Config}, instantiated once for every control of the element.
+	 *
+	 * @param writable
+	 *        {@link Config#getWritable()}, <code>null</code> for none.
+	 * @param subjectFactory
+	 *        {@link Config#getSubjectFactory()}, <code>null</code> for none.
+	 * @param selectionLabel
+	 *        {@link Selection#getLabel()}, <code>null</code> for none.
+	 * @param mentionRows
+	 *        {@link Mention#getRows()}, <code>null</code> without a {@link Config#getMention()
+	 *        mention}.
+	 * @param mentionLabel
+	 *        {@link Mention#getLabel()}, <code>null</code> for none.
+	 * @param mentionText
+	 *        {@link Mention#getText()}, <code>null</code> for none.
+	 */
+	public record Functions(Config.Writable writable, Config.SubjectFactory subjectFactory,
+			LabelProvider selectionLabel, Mention.Rows mentionRows, LabelProvider mentionLabel,
+			LabelProvider mentionText) {
+
+		/**
+		 * Instantiates the functions of the given configuration.
+		 */
+		public static Functions instantiate(InstantiationContext context, Config config) {
+			Selection selection = config.getSelection();
+			Mention mention = config.getMention();
+			return new Functions(
+				context.getInstance(config.getWritable()),
+				context.getInstance(config.getSubjectFactory()),
+				selection == null ? null : context.getInstance(selection.getLabel()),
+				mention == null ? null : context.getInstance(mention.getRows()),
+				mention == null ? null : context.getInstance(mention.getLabel()),
+				mention == null ? null : context.getInstance(mention.getText()));
+		}
+	}
+
 	private final Config _config;
 
 	private final List<ViewCommand> _agentCommands;
@@ -1895,6 +2018,8 @@ public class ChatConversationElement implements UIElement {
 
 	private final List<UnitAccess> _promptAccess;
 
+	private final Functions _functions;
+
 	/** Creates a {@link ChatConversationElement}. */
 	@CalledByReflection
 	public ChatConversationElement(InstantiationContext context, Config config) {
@@ -1902,6 +2027,7 @@ public class ChatConversationElement implements UIElement {
 		_agentCommands = instantiateAgentCommands(context, config);
 		_commands = HeaderCommands.instantiate(context, config);
 		_promptAccess = promptAccess(context, config);
+		_functions = Functions.instantiate(context, config);
 		String missingType = missingSubjectType(config);
 		if (missingType != null) {
 			context.error(missingType);
@@ -1922,7 +2048,8 @@ public class ChatConversationElement implements UIElement {
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		return new ChatConversationControl(context, _config, _agentCommands, _commands, _promptAccess);
+		return new ChatConversationControl(context, _config, _agentCommands, _commands, _promptAccess,
+			_functions);
 	}
 
 	/**

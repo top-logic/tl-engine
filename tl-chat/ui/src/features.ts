@@ -1,6 +1,26 @@
 import type { ComposerControls, ThreadConfig } from './chat-conversation'
 
 /**
+ * Which files a message may carry - the server's `AttachmentPolicyDto`, the `AttachmentPolicy` of the
+ * answerer of the conversation.
+ */
+export interface AttachmentPolicy {
+  /** The `accept` attribute of the file input; empty when every type is allowed. */
+  accept: string
+  /**
+   * The allowed types: MIME types (`text/csv`), MIME patterns (`text/*`) and file patterns
+   * (`*.zip`). Empty, or holding `*\/*` or `*.*`, when every type is allowed.
+   */
+  types: string[]
+  /** How many files one message may carry; 0 when it may carry none. */
+  maxFiles: number
+  /** The largest file in bytes; 0 for no limit. */
+  maxFileSize: number
+  /** The largest sum of the sizes of the files of one message in bytes; 0 for no limit. */
+  maxMessageSize: number
+}
+
+/**
  * Which functions beyond sending a message the answerer of the open conversation supports - the
  * server's `ConversationFeaturesDto`, delivered with the conversation and with every send.
  *
@@ -20,8 +40,11 @@ export interface ConversationFeatures {
   effortPicker: boolean
   /** The user can choose the MCP servers attached to the run. */
   mcpPicker: boolean
-  /** A message may carry files. */
-  attachments: boolean
+  /**
+   * Which files a message may carry; `null` where the server stated no features at all, which leaves
+   * the check to the server alone.
+   */
+  attachments: AttachmentPolicy | null
   /** The run asks for approvals in the chat, which the auto-approve switch answers. */
   approvals: boolean
 }
@@ -46,7 +69,7 @@ export const ALL_FEATURES: ConversationFeatures = Object.freeze({
   modelPicker: true,
   effortPicker: true,
   mcpPicker: true,
-  attachments: true,
+  attachments: null,
   approvals: true,
 })
 
@@ -64,14 +87,38 @@ export function readFeatures(raw: unknown): ConversationFeatures {
     modelPicker: value.modelPicker !== false,
     effortPicker: value.effortPicker !== false,
     mcpPicker: value.mcpPicker !== false,
-    attachments: value.attachments !== false,
+    attachments: readAttachmentPolicy(value.attachments),
     approvals: value.approvals !== false,
   }
 }
 
+/** Reads an `AttachmentPolicyDto`; `null` for an absent or unreadable one. */
+export function readAttachmentPolicy(raw: unknown): AttachmentPolicy | null {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as Record<string, unknown>
+  return {
+    accept: typeof value.accept === 'string' ? value.accept : '',
+    types: Array.isArray(value.types) ? value.types.map((type) => String(type)) : [],
+    maxFiles: count(value.maxFiles),
+    maxFileSize: count(value.maxFileSize),
+    maxMessageSize: count(value.maxMessageSize),
+  }
+}
+
+function count(raw: unknown): number {
+  return typeof raw === 'number' && raw > 0 ? raw : 0
+}
+
 /** Whether two feature sets say the same, so that an unchanged answer writes no state. */
 export function sameFeatures(a: ConversationFeatures, b: ConversationFeatures): boolean {
-  return (Object.keys(ALL_FEATURES) as (keyof ConversationFeatures)[]).every((key) => a[key] === b[key])
+  return (Object.keys(ALL_FEATURES) as (keyof ConversationFeatures)[]).every((key) =>
+    key === 'attachments' ? samePolicy(a.attachments, b.attachments) : a[key] === b[key],
+  )
+}
+
+/** Whether two policies say the same. */
+export function samePolicy(a: AttachmentPolicy | null, b: AttachmentPolicy | null): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
 }
 
 /** What the transcript offers: what the element configured, as far as the conversation supports it. */
@@ -79,18 +126,19 @@ export function gateThreadConfig(config: ThreadConfig, features: ConversationFea
   return { ...config, regenerate: config.regenerate && features.regenerate }
 }
 
-/** What the composer offers: what the element configured, as far as the conversation supports it. */
-export function gateComposerControls(
-  controls: ComposerControls,
-  features: ConversationFeatures,
-): ComposerControls {
+/**
+ * What the composer offers: what the element configured, as far as the conversation supports it. A
+ * policy allowing no file takes the attachment button away, an unknown one (`null`) leaves it.
+ */
+export function gateComposerControls(controls: ComposerControls, features: ConversationFeatures): ComposerControls {
+  const policy = features.attachments
   return {
     ...controls,
     agentPicker: controls.agentPicker && features.agentPicker,
     modelPicker: controls.modelPicker && features.modelPicker,
     thinking: controls.thinking && features.effortPicker,
     mcp: controls.mcp && features.mcpPicker,
-    attachmentsEnabled: controls.attachmentsEnabled && features.attachments,
+    attachmentsEnabled: controls.attachmentsEnabled && (policy === null || policy.maxFiles > 0),
     autoApproveSwitch: controls.autoApproveSwitch && features.approvals,
   }
 }

@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Set;
 
 import com.top_logic.basic.TLID;
-import com.top_logic.basic.col.Mappings;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.structured.StructuredElement;
@@ -149,7 +148,7 @@ public class ElementExpressionFactory {
 	}
 
 	private static List<KnowledgeObject> toKO(Collection<? extends Wrapper> targets) {
-		return Mappings.map(Wrapper.KO_MAPPING, targets);
+		return targets.stream().map(target -> (KnowledgeObject) target.tHandle()).toList();
 	}
 
 	/**

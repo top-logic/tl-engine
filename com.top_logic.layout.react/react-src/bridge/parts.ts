@@ -4,6 +4,7 @@ import type { ButtonAppearance } from './button-defaults';
 import { menuItemProps } from './button-defaults';
 import type { BadgeJson, ButtonStateJson } from '../state/control-state';
 import type { ReorderItemProps } from './list-reorder';
+import type { PopoverPlacement } from './popover';
 import { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED } from './tooltip-host';
 
 // The parts (atoms) of the React UI: the presentational elements the controls draw themselves with
@@ -127,6 +128,13 @@ export interface ButtonPartProps extends PartAttributes {
 
   /** Whether the button cannot be pressed. */
   disabled?: boolean;
+
+  /**
+   * Whether the button is busy with what it started, e.g. an upload: it cannot be pressed meanwhile,
+   * but keeps the focus, which a disabled button would lose to the page. Read as `aria-disabled` and
+   * `aria-busy`; a press is not passed to {@link onClick}.
+   */
+  busy?: boolean;
 
   /**
    * The tab index of the button; `-1` keeps it out of the tab order, e.g. the remove button of a
@@ -349,6 +357,14 @@ export interface CheckboxPartProps extends PartAttributes {
    * for a switch.
    */
   indeterminate?: boolean;
+
+  /**
+   * Whether a ticked or {@link indeterminate} box is drawn outlined: its mark (tick or dash) and its
+   * border in the colour of a ticked box, without the fill. A box so carries two facts at once, one
+   * by its mark and one by its fill, e.g. whether a row of a tree is selected itself and whether
+   * every row below it is. A clear box looks the same either way. Ignored for a switch.
+   */
+  outlined?: boolean;
 
   /** The shape; absent: `checkbox`. */
   display?: CheckboxDisplay;
@@ -1091,6 +1107,18 @@ export interface ListboxEntry {
 
   /** The text the entry shows. */
   label: string;
+
+  /**
+   * The icon before the label, e.g. the kind of an object offered; drawn hidden from assistive technology. Absent:
+   * none, and no space is kept for one.
+   */
+  icon?: React.ReactNode;
+
+  /**
+   * A second, quiet line below the label, e.g. where an object offered lives. It is the accessible description of the
+   * entry (`aria-describedby`), not part of its name. Absent: the label stands alone.
+   */
+  description?: string;
 }
 
 /**
@@ -1111,7 +1139,9 @@ export interface ListboxEntry {
  * {@link className} and the passed-through attributes (e.g. `aria-labelledby` naming the label of
  * the field), and each entry as an element of the role `option` with the {@link ListboxEntry.id}
  * of the entry, `aria-selected="true"` on the active entry and `aria-selected="false"` on every
- * other. The active entry is highlighted and scrolled into view.</p>
+ * other. The active entry is highlighted and scrolled into view. An entry with a
+ * {@link ListboxEntry.description} names it by `aria-describedby`; its {@link ListboxEntry.icon} is
+ * hidden from assistive technology.</p>
  */
 export interface ListboxPartProps extends PartAttributes {
   /** The ID of the list, which `aria-controls` of the controlling element names. */
@@ -1119,6 +1149,13 @@ export interface ListboxPartProps extends PartAttributes {
 
   /** The element the list stands at, e.g. the text box it offers suggestions for. */
   anchor: Element | null;
+
+  /**
+   * The side of the {@link anchor} the list prefers; it moves to the other side where it does not fit. Default
+   * `bottom-start`: below the anchor, e.g. under a text field. An input at the foot of its area, with its own
+   * controls below it, opens the list above it (`top-start`).
+   */
+  placement?: PopoverPlacement;
 
   /** The entries, in the order shown. */
   entries: readonly ListboxEntry[];
@@ -1322,11 +1359,12 @@ export function buttonLinkAttributes(props: ButtonPartProps): {
  * <li>inside a menu the role and roving tabindex of an entry ({@link menuItemProps}),
  *     `aria-current` for the active entry and `aria-checked` for a toggle (a checkbox entry, or a radio entry, {@link ButtonPartProps.radio});</li>
  * <li>the tooltip: the explicit one, else the label - always for a button showing its icon alone,
- *     otherwise only while the label is clipped.</li>
+ *     otherwise only while the label is clipped;</li>
+ * <li>`aria-disabled` and `aria-busy` for a {@link ButtonPartProps.busy busy} button.</li>
  * </ul>
  */
 export function buttonPartAttributes(props: ButtonPartProps): Record<string, string | number | boolean | undefined> {
-  const { label, image, display, appearance, active, checked, radio, tooltip, badge } = props;
+  const { label, image, display, appearance, active, checked, radio, tooltip, badge, busy } = props;
   const asMenuItem = appearance === 'menu-item';
   const iconOnly = display === 'icon-only';
   const result: Record<string, string | number | boolean | undefined> = {
@@ -1336,6 +1374,8 @@ export function buttonPartAttributes(props: ButtonPartProps): Record<string, str
     'aria-current': asMenuItem && active ? 'true' : undefined,
     'aria-checked': asMenuItem && checked !== undefined ? checked : undefined,
     'aria-label': image || iconOnly ? labelWithBadge(label, badge) : undefined,
+    // Only when busy: an absent key keeps the aria-disabled of a disabled link (buttonLinkAttributes).
+    ...(busy ? { 'aria-disabled': true, 'aria-busy': true } : {}),
   };
   const tooltipText = tooltip ?? label;
   if (tooltipText) {

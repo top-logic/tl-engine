@@ -603,7 +603,7 @@ public class TestItemEventReader extends AbstractDBKnowledgeBaseClusterTest {
 		final long r1;
 		{
 			Transaction tx = begin();
-			b1_branch.setValue(B1_NAME, "b1_branch.b1_new");
+			b1_branch.tSetData(B1_NAME, "b1_branch.b1_new");
 			b2.tDelete();
 			commit(tx);
 			r1 = tx.getCommitRevision().getCommitNumber();
@@ -612,7 +612,7 @@ public class TestItemEventReader extends AbstractDBKnowledgeBaseClusterTest {
 		final long stopRev;
 		{
 			Transaction tx = begin();
-			b2_branch.setValue(B2_NAME, "b2_branch.b2");
+			b2_branch.tSetData(B2_NAME, "b2_branch.b2");
 			commit(tx);
 			stopRev = tx.getCommitRevision().getCommitNumber();
 		}

@@ -21,6 +21,7 @@ import org.apache.commons.collections4.map.ListOrderedMap;
 import com.google.common.collect.ImmutableSet;
 
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.knowledge.searching.FullTextExtractor;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.TooltipProvider;
@@ -618,6 +619,15 @@ public class TLModelOperations {
 	 */
 	public List<TLObjectInitializer> getInitializers(TLStructuredType type) {
 		return TLAnnotations.getInitializers(type);
+	}
+
+	/**
+	 * The {@link FullTextExtractor} for the values of the given attribute.
+	 * 
+	 * @see TLAnnotations#getFullTextExtractor(TLStructuredTypePart)
+	 */
+	public FullTextExtractor getFullTextExtractor(TLStructuredTypePart part) {
+		return TLAnnotations.getFullTextExtractor(part);
 	}
 
 	/**

@@ -16,6 +16,7 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.ScriptingCategory;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseFactory;
@@ -109,24 +110,24 @@ public class DefaultAnalyzeService<C extends DefaultAnalyzeService.Config<?>> ex
     }
     
     /**
-     * @see com.top_logic.knowledge.analyze.AnalyzeService#findSimilarRanked(KnowledgeObject)
+     * @see com.top_logic.knowledge.analyze.AnalyzeService#findSimilarRanked(KnowledgeItem)
      * 
      * @return always an empty Collection.
      */
     @Override
-	public Collection<? extends KnowledgeObjectResult> findSimilarRanked (KnowledgeObject aDoc)
+	public Collection<? extends KnowledgeObjectResult> findSimilarRanked (KnowledgeItem aDoc)
         throws AnalyzeException, UnsupportedOperationException {
             
 		return Collections.emptyList();
     }
     
     /**
-     * @see com.top_logic.knowledge.analyze.AnalyzeService#extractKeywords(KnowledgeObject)
+     * @see com.top_logic.knowledge.analyze.AnalyzeService#extractKeywords(KnowledgeItem)
      * 
      * @return always an empty Collection.
      */
     @Override
-	public Collection<String> extractKeywords (KnowledgeObject document)
+	public Collection<String> extractKeywords (KnowledgeItem document)
         throws AnalyzeException, UnsupportedOperationException {
 
 		return Collections.emptyList();

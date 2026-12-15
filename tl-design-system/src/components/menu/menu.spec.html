@@ -62,14 +62,27 @@
       </div>
     </div>
     <div class="specimen__row specimen__row--top">
-      <span class="tl-type-label">Benutzermenü, erste Ebene (Einträge mit Icon; die Wahlzeilen mit Wert tragen ihr Icon wie jeder Eintrag; rechts eine lange Beschriftung in schmaler Hülle)</span>
+      <span class="tl-type-label">Benutzermenü, erste Ebene (Kopf mit Identität, Wahlzeilen mit Wert, Schalter, Einträge mit Icon, Abmelden zuletzt; rechts eine lange Beschriftung in schmaler Hülle)</span>
       <div class="tl-popover tl-menu" role="menu">
-        <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="0"><i class="tl-menu__icon tl-icon-sm bi bi-gear" aria-hidden="true"></i><span class="tl-menu__label">Einstellungen</span></button>
-        <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-box-arrow-right" aria-hidden="true"></i><span class="tl-menu__label">Abmelden</span></button>
-        <hr class="tl-divider">
-        <button type="button" class="tl-menu__item tl-menu__item--nav tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-translate" aria-hidden="true"></i><span class="tl-menu__label">Sprache</span> <span class="tl-menu__value tl-type-body">Deutsch</span><i class="tl-menu__chevron tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
+        <div class="tl-menu__identity" role="presentation">
+          <span class="tl-avatar tl-type-body-strong" data-tl-role="3" aria-hidden="true">GF</span>
+          <span class="tl-menu__text">
+            <span class="tl-menu__name tl-type-body-strong">Giulia Ferrante</span>
+            <span class="tl-menu__description tl-type-label">gferrante</span>
+          </span>
+        </div>
+        <div class="tl-menu__separator" role="none"><hr class="tl-divider"></div>
+        <button type="button" class="tl-menu__item tl-menu__item--nav tl-type-body" role="menuitem" tabindex="0"><i class="tl-menu__icon tl-icon-sm bi bi-translate" aria-hidden="true"></i><span class="tl-menu__label">Sprache</span> <span class="tl-menu__value tl-type-body">Deutsch</span><i class="tl-menu__chevron tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
         <button type="button" class="tl-menu__item tl-menu__item--nav tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-palette" aria-hidden="true"></i><span class="tl-menu__label">Theme</span> <span class="tl-menu__value tl-type-body">System</span><i class="tl-menu__chevron tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
         <button type="button" class="tl-menu__item tl-menu__item--nav tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-display" aria-hidden="true"></i><span class="tl-menu__label">Darstellung</span><i class="tl-menu__chevron tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
+        <div class="tl-menu__separator" role="none"><hr class="tl-divider"></div>
+        <button type="button" class="tl-menu__item tl-menu__item--check tl-type-body" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-pin-angle" aria-hidden="true"></i><span class="tl-menu__label">Auf dieser Seite beginnen</span><span class="tl-checkbox tl-checkbox--switch" aria-hidden="true"></span></button>
+        <div class="tl-menu__separator" role="none"><hr class="tl-divider"></div>
+        <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-sliders" aria-hidden="true"></i><span class="tl-menu__label">Einstellungen</span></button>
+        <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-clock-history" aria-hidden="true"></i><span class="tl-menu__label">Meine letzten Änderungen</span></button>
+        <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-journal-text" aria-hidden="true"></i><span class="tl-menu__label">Sitzungsprotokoll</span></button>
+        <div class="tl-menu__separator" role="none"><hr class="tl-divider"></div>
+        <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-box-arrow-right" aria-hidden="true"></i><span class="tl-menu__label">Abmelden</span></button>
       </div>
       <div class="tl-popover tl-menu specimen__narrow" role="menu">
         <button type="button" class="tl-menu__item tl-menu__item--nav tl-type-body" role="menuitem" tabindex="0"><span class="tl-menu__label">Eine Wahlzeile mit einer sehr langen Beschriftung, die mit Ellipse abschneidet</span> <span class="tl-menu__value tl-type-body">Normal</span><i class="tl-menu__chevron tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></button>
@@ -88,6 +101,20 @@
           <div class="tl-menu__header tl-type-label" role="presentation">Tabellen</div>
           <button type="button" class="tl-menu__item tl-menu__item--check tl-type-body" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="tl-menu__label">Zebrastreifen</span><span class="tl-checkbox tl-checkbox--switch" aria-hidden="true"></span></button>
           <button type="button" class="tl-menu__item tl-menu__item--check tl-type-body" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="tl-menu__label">Spaltenlinien</span><span class="tl-checkbox tl-checkbox--switch" aria-hidden="true"></span></button>
+        </div>
+      </div>
+    </div>
+    <div class="specimen__row specimen__row--top">
+      <span class="tl-type-label">Benutzermenü, Seite „Theme“ (System abgehoben durch Trenner, mit Beschreibung; die Beschreibung ist Sekundärtext unter dem Label, auch bei einem Namen, der kürzer ist als sie)</span>
+      <div class="tl-popover tl-menu" role="menu">
+        <div class="tl-menu__page">
+          <button type="button" class="tl-menu__item tl-menu__item--back tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__chevron tl-icon-sm bi bi-chevron-left" aria-hidden="true"></i><span class="tl-menu__label tl-type-body-strong">Theme</span></button>
+          <div class="tl-menu__separator" role="none"><hr class="tl-divider"></div>
+          <button type="button" class="tl-menu__item tl-type-body-strong" role="menuitem" tabindex="0" aria-current="true"><i class="tl-menu__icon tl-icon-sm bi bi-circle-half" aria-hidden="true"></i><span class="tl-menu__text"><span class="tl-menu__label">System</span><span class="tl-menu__description tl-type-label" aria-hidden="true">Folgt dem Betriebssystem · Dunkel</span></span></button>
+          <div class="tl-menu__separator" role="none"><hr class="tl-divider"></div>
+          <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-sun" aria-hidden="true"></i><span class="tl-menu__label">Hell</span></button>
+          <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="-1"><i class="tl-menu__icon tl-icon-sm bi bi-moon" aria-hidden="true"></i><span class="tl-menu__label">Dunkel</span></button>
+          <button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="-1" disabled><i class="tl-menu__icon tl-icon-sm bi bi-square" aria-hidden="true"></i><span class="tl-menu__text"><span class="tl-menu__label">Flach (deaktiviert)</span><span class="tl-menu__description tl-type-label" aria-hidden="true">Beschreibung eines deaktivierten Eintrags</span></span></button>
         </div>
       </div>
     </div>

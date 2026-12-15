@@ -360,15 +360,15 @@ public class TestKnowledgeEvent extends AbstractDBKnowledgeBaseMigrationTest imp
 			Transaction tx = begin();
 			b_branch1.setA2("a2");
 			c_branch2.setA2("a2"); // no reported
-			c_branch11.setValue(flexAttributeName, "f3");
-			b_branch12.setValue(flexAttributeName, "f3"); // no reported
+			c_branch11.tSetData(flexAttributeName, "f3");
+			b_branch12.tSetData(flexAttributeName, "f3"); // no reported
 			commit(tx);
 		}
 
 		{
 			Transaction tx = begin();
-			b_branch1.setValue(flexAttributeName, "f3_2");
-			c_branch2.setValue(flexAttributeName, "f3_2"); // no reported
+			b_branch1.tSetData(flexAttributeName, "f3_2");
+			c_branch2.tSetData(flexAttributeName, "f3_2"); // no reported
 			c_branch11.setA2("a2_2");
 			b_branch12.setA2("a2_2"); // no reported
 			commit(tx);
@@ -985,7 +985,7 @@ public class TestKnowledgeEvent extends AbstractDBKnowledgeBaseMigrationTest imp
 			Transaction tx = begin();
 			c1 = newC("c1");
 			c1Id = getObjectID(c1);
-			b1_branch.setValue(B1_NAME, "5");
+			b1_branch.tSetData(B1_NAME, "5");
 			commit(tx);
 			r1 = tx.getCommitRevision();
 		}
@@ -993,8 +993,8 @@ public class TestKnowledgeEvent extends AbstractDBKnowledgeBaseMigrationTest imp
 		final Revision r2;
 		{
 			Transaction tx = begin();
-			b1_branch.setValue(B1_NAME, "42");
-			b1.setValue(B1_NAME, "42_b");
+			b1_branch.tSetData(B1_NAME, "42");
+			b1.tSetData(B1_NAME, "42_b");
 			commit(tx);
 			r2 = tx.getCommitRevision();
 		}
@@ -1122,7 +1122,7 @@ public class TestKnowledgeEvent extends AbstractDBKnowledgeBaseMigrationTest imp
 		final long r4;
 		{
 			Transaction tx = begin();
-			b1_branch_1.setValue(AObj.F2_NAME, "b1_branch1.f2");
+			b1_branch_1.tSetData(AObj.F2_NAME, "b1_branch1.f2");
 			c1_branch_1.tDelete();
 			commit(tx);
 			r4 = tx.getCommitRevision().getCommitNumber();
@@ -1151,8 +1151,8 @@ public class TestKnowledgeEvent extends AbstractDBKnowledgeBaseMigrationTest imp
 		
 		{
 			Transaction tx = begin();
-			c1_branch_2.setValue(AObj.F2_NAME, "c1_branch2.f2");
-			b2_branch_2.setValue(B1_NAME, null);
+			c1_branch_2.tSetData(AObj.F2_NAME, "c1_branch2.f2");
+			b2_branch_2.tSetData(B1_NAME, null);
 			commit(tx);
 		}
 		
@@ -1169,7 +1169,7 @@ public class TestKnowledgeEvent extends AbstractDBKnowledgeBaseMigrationTest imp
 		final long stopRev;
 		{
 			Transaction tx = begin();
-			c1_branch_2.setValue(AObj.F2_NAME, "c1_branch2.f2_new");
+			c1_branch_2.tSetData(AObj.F2_NAME, "c1_branch2.f2_new");
 			commit(tx);
 			stopRev = tx.getCommitRevision().getCommitNumber();
 		}
@@ -1187,7 +1187,7 @@ public class TestKnowledgeEvent extends AbstractDBKnowledgeBaseMigrationTest imp
 		final long startRev;
 		{
 			Transaction tx = begin();
-			b2_branch_1_1.setValue(B2_NAME, "b2_branch3.b2");
+			b2_branch_1_1.tSetData(B2_NAME, "b2_branch3.b2");
 			commit(tx);
 			startRev = tx.getCommitRevision().getCommitNumber();
 		}

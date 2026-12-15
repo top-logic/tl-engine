@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<app-shell>
+		<content>
+			<stack>
+				<panel>
+					<text label="Plain"/>
+				</panel>
+				<panel maximizable="true">
+					<text label="Maximizable"/>
+				</panel>
+				<panel minimizable="true">
+					<text label="Minimizable"/>
+				</panel>
+			</stack>
+		</content>
+	</app-shell>
+</view>

@@ -5,7 +5,12 @@
  */
 package com.top_logic.service.openapi.server.script;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -18,6 +23,7 @@ import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Creates an HTTP response object to deliver to an {@link HttpServletResponse}.
@@ -34,6 +40,11 @@ import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
  * type takes precedence; raw {@code byte[]} and {@link java.io.InputStream} default to
  * {@code application/octet-stream}; collections and maps default to {@code application/json};
  * everything else defaults to {@code text/plain}.
+ * </p>
+ *
+ * <p>
+ * The optional {@code headers} argument maps names of response headers to a text or a list of
+ * texts. A list results in a header line for each of its values.
  * </p>
  *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
@@ -62,7 +73,41 @@ public class HTTPResponse extends GenericMethod {
 		int sc = asInt(arguments[0]);
 		Object result = arguments[1];
 		String contentType = asString(arguments[2]);
-		return new Response(sc, result, contentType);
+		Map<String, List<String>> headers = headers(arguments[3]);
+		return new Response(sc, result, contentType, headers);
+	}
+
+	private Map<String, List<String>> headers(Object value) {
+		if (value == null) {
+			return Collections.emptyMap();
+		}
+		Map<String, List<String>> result = new LinkedHashMap<>();
+		for (Map.Entry<?, ?> entry : asMap(value).entrySet()) {
+			String name = asString(entry.getKey());
+			result.put(name, headerValues(name, entry.getValue()));
+		}
+		return result;
+	}
+
+	private static List<String> headerValues(String name, Object value) {
+		if (value instanceof String text) {
+			return List.of(text);
+		}
+		if (value instanceof Collection<?> collection) {
+			List<String> result = new ArrayList<>(collection.size());
+			for (Object element : collection) {
+				if (!(element instanceof String text)) {
+					throw invalidHeaderValue(name, value);
+				}
+				result.add(text);
+			}
+			return Collections.unmodifiableList(result);
+		}
+		throw invalidHeaderValue(name, value);
+	}
+
+	private static TopLogicException invalidHeaderValue(String name, Object value) {
+		return new TopLogicException(I18NConstants.ERROR_INVALID_HEADER_VALUE__NAME_VALUE.fill(name, value));
 	}
 
 	/**
@@ -70,11 +115,26 @@ public class HTTPResponse extends GenericMethod {
 	 */
 	public static final class Builder extends AbstractSimpleMethodBuilder<HTTPResponse> {
 
+		/** Name of the argument with the status code of the response. */
+		public static final String STATUS_CODE = "statusCode";
+
+		/** Name of the argument with the body of the response. */
+		public static final String CONTENT = "content";
+
+		/** Name of the argument with the content type of the response. */
+		public static final String CONTENT_TYPE = "contentType";
+
+		/**
+		 * Name of the argument mapping names of response headers to a text or a list of texts.
+		 */
+		public static final String HEADERS = "headers";
+
 		/** Description of parameters for a {@link HTTPResponse}. */
 		public static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
-			.mandatory("statusCode")
-			.optional("content")
-			.optional("contentType")
+			.mandatory(STATUS_CODE)
+			.optional(CONTENT)
+			.optional(CONTENT_TYPE)
+			.optional(HEADERS)
 			.build();
 
 		/**

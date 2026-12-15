@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="navPath"/>
+		<channel name="document"/>
+	</channels>
+	<tile-stack
+		initial="dirty-frames-initial.view.xml"
+		path="navPath"
+	>
+		<frame id="document"
+			follow="document"
+			view="dirty-frames-initial.view.xml"
+		>
+			<param name="document"/>
+			<frame id="form"
+				view="dirty-frames-form.view.xml"
+			>
+				<param name="edited"/>
+			</frame>
+		</frame>
+	</tile-stack>
+</view>

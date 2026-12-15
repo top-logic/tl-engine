@@ -34,7 +34,6 @@ import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.AbstractAssociationQuery;
-import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 
 /**
@@ -70,7 +69,7 @@ public class TestKABasedCacheCluster extends AbstractDBKnowledgeBaseClusterTest 
 		assertNotNull(b_node2);
 		assertNotSame(b, b_node2);
 
-		assertEquals(Wrapper.IDENTIFIER_MAPPING, b.getAB(), b_node2.getAB());
+		assertEquals(KBUtils::getWrappedObjectName, b.getAB(), b_node2.getAB());
 		assertNotEquals(b.getAB(), b_node2.getAB());
 	}
 
@@ -135,7 +134,7 @@ public class TestKABasedCacheCluster extends AbstractDBKnowledgeBaseClusterTest 
 				kbNode2().getAllKnowledgeObjects(B_NAME));
 
 		StopWatch timeCached = new StopWatch().start();
-		kbNode2().fillCaches(new MappedIterable<>(Wrapper.KO_MAPPING, bs_node2),
+		kbNode2().fillCaches(new MappedIterable<BObj, KnowledgeObject>(bObj -> (KnowledgeObject) bObj.tHandle(), bs_node2),
 			AssociationQuery.createOutgoingQuery("B.ab", AB_NAME));
 
 		checkCaches(targetNamesBySrcName, bs_node2);

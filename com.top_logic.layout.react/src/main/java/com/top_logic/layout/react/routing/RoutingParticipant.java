@@ -147,9 +147,11 @@ public interface RoutingParticipant {
 	 * nor brought into the display by one of its activations: it shows a state the URL does not
 	 * describe, and a back navigation to a shorter URL would otherwise leave that state standing. A
 	 * participant an activation of the URL brought into the display is never reset - its segment is
-	 * what the URL left unspecified, a default selection for instance. Merely registering while a URL
-	 * is adopted is not that: a page loaded into the control tree its window still holds attaches
-	 * that tree, and what it re-registers displays what the previous page left.
+	 * what the URL left unspecified, a default selection for instance -, and neither is one of a
+	 * display built for the URL, which registers for the first time while the URL is adopted.
+	 * Registering again while a URL is adopted is not that: a page loaded into the control tree its
+	 * window still holds attaches that tree, and what it re-registers displays what the previous page
+	 * left.
 	 * </p>
 	 *
 	 * <p>

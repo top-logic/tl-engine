@@ -12,7 +12,6 @@ import java.util.Set;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.element.changelog.ChangeLogBuilder;
 import com.top_logic.element.changelog.SubtreeFilter;
 import com.top_logic.element.changelog.model.TlChangelogFactory;
@@ -32,6 +31,8 @@ import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -80,13 +81,15 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * The change log is not filtered by access rights. When the function is evaluated
- * {@link #usesSecurity() with security checks}, it is therefore reserved to administrators,
- * whatever the arguments are; other users get an error. To show changes to a user, a script
+ * {@link #usesSecurity() with security checks}, the current user must therefore hold the operation
+ * {@link FunctionOperations#ADMINISTRATION} on the security root, whatever the arguments are; other
+ * users get an error. To show changes to a user, a script
  * without security checks restricts each change set with
  * {@link ChangeSetFunctions#restrict(com.top_logic.element.changelog.model.ChangeSet, Person)
  * changeSetRestrict}.
  * </p>
  */
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class ChangeLog extends GenericMethodWithSecurity {
 
 	/**
@@ -118,10 +121,6 @@ public class ChangeLog extends GenericMethodWithSecurity {
 
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		if (usesSecurity() && !ThreadContext.isAdmin()) {
-			throw new TopLogicException(I18NConstants.ERROR_ADMIN_ONLY__NAME.fill(getName()));
-		}
-
 		TLObject obj = arguments[0] == null ? null : asTLObject(arguments[0]);
 
 		int maxEntries = arguments[1] != null ? asInt(arguments[1]) : 0;

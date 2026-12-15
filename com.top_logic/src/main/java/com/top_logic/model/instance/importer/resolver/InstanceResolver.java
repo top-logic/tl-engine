@@ -5,6 +5,8 @@
  */
 package com.top_logic.model.instance.importer.resolver;
 
+import com.top_logic.basic.config.script.ScriptConversion;
+import com.top_logic.basic.config.script.ScriptHidden;
 import com.top_logic.basic.i18n.log.I18NLog;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -35,8 +37,11 @@ public interface InstanceResolver {
 	 * @param id
 	 *        The textual identifier of the object, see {@link GlobalRefConf#getId()}
 	 * @return The resolved object, or <code>null</code>, if no such object was found.
+	 *
+	 * @implNote A script implementing this method receives the context, the kind and the
+	 *           identifier, the log is not passed.
 	 */
-	TLObject resolve(I18NLog log, Object context, String kind, String id);
+	TLObject resolve(@ScriptHidden I18NLog log, Object context, String kind, String id);
 
 	/**
 	 * Creates a textual identifier for the given object.
@@ -45,7 +50,11 @@ public interface InstanceResolver {
 	 *        The object to identify.
 	 * @return A textual identifier for the given object resolvable by
 	 *         {@link #resolve(I18NLog, Object, String, String)}. See {@link GlobalRefConf#getId()}.
+	 *
+	 * @implNote The result of a script implementing this method is converted by
+	 *           {@link ToGlobalId}.
 	 */
+	@ScriptConversion(ToGlobalId.class)
 	String buildId(TLObject obj);
 
 	/**
@@ -54,6 +63,7 @@ public interface InstanceResolver {
 	 * @param type
 	 *        The type this resolver was declared on.
 	 */
+	@ScriptHidden
 	default void initType(TLStructuredType type) {
 		// Hook for implementations.
 	}

@@ -39,25 +39,9 @@
 				/>
 			</attributes>
 		</class>
-		<interface name="WithResource">
-			<generalizations>
-				<generalization type="tl.model:TLObject"/>
-			</generalizations>
-			<attributes>
-				<property name="physicalResource"
-					type="tl.core:String"
-				>
-					<annotations>
-						<delete-protected/>
-						<visibility value="hidden"/>
-						<fulltext-relevant value="false"/>
-					</annotations>
-				</property>
-			</attributes>
-		</interface>
 		<class name="Document">
 			<generalizations>
-				<generalization type="WithResource"/>
+				<generalization type="tl.model:TLObject"/>
 			</generalizations>
 			<annotations>
 				<table name="Document"/>
@@ -101,11 +85,38 @@
 					type="DocumentVersion"
 				>
 				</reference>
+				<property name="content"
+					type="tl.core:Binary"
+				>
+					<annotations>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.knowledge.wrap.Document#getData()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+						<fulltext-relevant value="true"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.BinaryContentFullText"/>
+						</full-text>
+					</annotations>
+				</property>
+				<reference name="folder"
+					inverse-reference="ownedContent"
+					kind="backwards"
+					navigate="true"
+					type="WebFolder"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</reference>
 			</attributes>
 		</class>
 		<class name="WebFolder">
 			<generalizations>
-				<generalization type="WithResource"/>
+				<generalization type="tl.model:TLObject"/>
 			</generalizations>
 			<annotations>
 				<table name="WebFolder"/>
@@ -157,6 +168,27 @@
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="ownedContent"
+					inverse-reference="folder"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="tl.model:TLObject"
+				>
+					<annotations>
+						<storage-algorithm>
+							<set-storage
+								monomorphic-table="true"
+								table="hasFolderContent"
+							>
+								<filter>
+									<column name="linkType"/>
+								</filter>
+							</set-storage>
+						</storage-algorithm>
+						<visibility value="read-only"/>
 					</annotations>
 				</reference>
 			</attributes>

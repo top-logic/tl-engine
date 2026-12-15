@@ -169,7 +169,7 @@ public class ColumnsElement implements UIElement {
 				context.childContext(_columnSegments.get(n)).withChildSlotPath(Integer.toString(n));
 
 			weights.add(Integer.valueOf(column.getWeight()));
-			columnControls.add((ReactControl) column.createControl(columnContext));
+			columnControls.add((ReactControl) columnContext.createControl(column));
 		}
 
 		return new ReactColumnsControl(context, _breakpoint, _gap, weights, columnControls);

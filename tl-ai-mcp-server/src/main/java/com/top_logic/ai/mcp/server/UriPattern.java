@@ -34,6 +34,11 @@ import java.util.regex.Pattern;
  */
 public class UriPattern {
 
+	/**
+	 * The character that starts the query of a URI.
+	 */
+	public static final char QUERY_START = '?';
+
 	private final Pattern _pattern;
 
 	private final List<String> _parameterNames;
@@ -128,6 +133,23 @@ public class UriPattern {
 		}
 
 		return parameters;
+	}
+
+	/**
+	 * Whether the given resource URI is one of this template's resources.
+	 *
+	 * <p>
+	 * The query of the URI is not part of the match: a resource may take options as query
+	 * parameters that its template does not name, such as the {@code limit} and {@code cursor} of a
+	 * paged listing.
+	 * </p>
+	 *
+	 * @param uri
+	 *        The URI of a resource, possibly with a query.
+	 */
+	public boolean matchesResource(String uri) {
+		int query = uri.indexOf(QUERY_START);
+		return _pattern.matcher(query < 0 ? uri : uri.substring(0, query)).matches();
 	}
 
 	/**

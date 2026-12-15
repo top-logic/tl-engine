@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import junit.framework.Test;
@@ -27,7 +28,9 @@ import com.top_logic.layout.view.form.RowSetBinding;
 import com.top_logic.layout.view.form.RowSetBinding.RemoveMode;
 import com.top_logic.layout.view.form.RowSetEditSession;
 import com.top_logic.layout.view.form.RowSetOwner;
+import com.top_logic.layout.view.form.CompositionFieldModel;
 import com.top_logic.layout.view.form.TLObjectOverlay;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 
 /**
@@ -40,6 +43,11 @@ public class TestRowSetEditSession extends AbstractModelAccessTest {
 	private static final String NEW_STEP = "new step";
 
 	private static final String NEW_SUBSTEP = "new substep";
+
+	private static final String ATTACHMENT = "Attachment";
+
+	/** The unordered composition of a {@link #CATEGORY}. */
+	private static final String ATTACHMENTS = "attachments";
 
 	private static final String OLD_SUBSTEP = "old substep";
 
@@ -118,6 +126,70 @@ public class TestRowSetEditSession extends AbstractModelAccessTest {
 		TLObject created = (TLObject) savedSubsteps.get(1);
 		assertFalse(created.tTransient());
 		assertEquals(NEW_SUBSTEP, created.tValueByName(NAME));
+	}
+
+	/**
+	 * The rows of an unordered composition in another order are no change, an added or a removed row
+	 * is.
+	 */
+	public void testRowOrderOfAnUnorderedComposition() {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			TLClass attachment = type(ATTACHMENT);
+			_category.tUpdateByName(ATTACHMENTS, List.of(
+				DynamicModelService.getFactoryFor(MODULE).createObject(attachment),
+				DynamicModelService.getFactoryFor(MODULE).createObject(attachment)));
+			tx.commit();
+		}
+		becomeUser(_root);
+		FormControl form = new FormControl(reactContext(), _category, "no model", NoTokenHandling.INSTANCE);
+		CompositionControl attachments = new CompositionControl(form, ATTACHMENTS);
+		attachments.init();
+		assertTrue(form.enterEditMode());
+		CompositionFieldModel rows = attachments.session().fieldModel();
+		List<TLObject> original = List.copyOf(rows.getCurrentList());
+		assertEquals(2, original.size());
+
+		rows.setValue(List.of(original.get(1), original.get(0)));
+		assertFalse(rows.isDirty());
+		assertFalse(form.isDirty());
+
+		rows.setValue(List.of(original.get(1)));
+		assertTrue(rows.isDirty());
+		assertTrue(form.isDirty());
+
+		rows.setValue(original);
+		assertFalse(form.isDirty());
+		assertNotNull(attachments.addRow(row -> {
+			// Nothing to initialize.
+		}));
+		assertTrue(rows.isDirty());
+		assertTrue(form.isDirty());
+	}
+
+	/** The rows of an ordered composition in another order are a change. */
+	public void testRowOrderOfAnOrderedComposition() {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			List<TLObject> stored = new ArrayList<>();
+			for (String name : List.of(NEW_STEP, OLD_SUBSTEP)) {
+				TLObject step = DynamicModelService.getFactoryFor(MODULE).createObject(type(STEP));
+				step.tUpdateByName(NAME, name);
+				stored.add(step);
+			}
+			_project.tUpdateByName(STEPS, stored);
+			tx.commit();
+		}
+		becomeUser(_responsible);
+		FormControl form = newForm();
+		CompositionControl steps = new CompositionControl(form, STEPS);
+		steps.init();
+		assertTrue(form.enterEditMode());
+		CompositionFieldModel rows = steps.session().fieldModel();
+		List<TLObject> original = List.copyOf(rows.getCurrentList());
+		assertEquals(2, original.size());
+
+		rows.setValue(List.of(original.get(1), original.get(0)));
+		assertTrue(rows.isDirty());
+		assertTrue(form.isDirty());
 	}
 
 	/**
@@ -437,7 +509,7 @@ public class TestRowSetEditSession extends AbstractModelAccessTest {
 		AttributeRowSetBinding binding = new AttributeRowSetBinding(SUBSTEPS);
 		assertTrue(binding.resolve(step));
 		RowSetEditSession session =
-			new RowSetEditSession(RowSetOwner.ofRow(form, step), binding, steps.session().level());
+			new RowSetEditSession(RowSetOwner.ofRow(RowSetOwner.ofForm(form), step), binding, steps.session().level());
 		session.start();
 		assertTrue(session.isNested());
 		assertTrue(session.isRunning());

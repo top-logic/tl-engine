@@ -14,15 +14,15 @@ import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.time.CalendarUtil;
-import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
 
 /**
  * Specifies that an attribute is valid for some time only.
  * 
  * <p>
  * The informations is purely descriptive no actions are enforced. Whenever
- * {@link Wrapper#setValue(String, Object)} for the Attribute is called the validity will be
+ * {@link TLObject#tUpdate(TLStructuredTypePart, Object)} for the Attribute is called the validity will be
  * prolonged. One may call {@link TLObject#tTouch()} which will extend the validity without changing
  * the Attribute. In wired cases you may call {@link TLObject#tTouch()} which will set the base-date
  * for the validity to the given date.

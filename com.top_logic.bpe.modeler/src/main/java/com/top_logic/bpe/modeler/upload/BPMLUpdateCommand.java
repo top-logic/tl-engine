@@ -8,9 +8,9 @@ package com.top_logic.bpe.modeler.upload;
 import java.util.Map;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.bpe.bpml.BPMLDefinitions;
 import com.top_logic.bpe.bpml.model.Collaboration;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -86,8 +86,8 @@ public class BPMLUpdateCommand extends PreconditionCommandHandler {
 				} catch (KnowledgeBaseException ex) {
 					throw new TopLogicException(
 						com.top_logic.bpe.execution.engine.I18NConstants.ERROR_IMPORT_FAILED__DETAILS
-							.fill(ex.getMessage()),
-						ex).initDetails(ResKey.text(ex.getMessage()));
+							.fill(ExceptionUtil.reasonKey(ex)),
+						ex).initDetails(ExceptionUtil.reasonKey(ex));
 				}
 
 				component.closeDialog();

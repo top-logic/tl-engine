@@ -25,6 +25,8 @@ import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.security.OperationUseIndex;
 import com.top_logic.model.search.configured.ConfiguredScript;
 import com.top_logic.model.search.configured.PrivilegedScript;
+import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 
@@ -34,6 +36,12 @@ import com.top_logic.tool.boundsec.CommandGroupReference;
  */
 @SuppressWarnings("javadoc")
 public class TestOperationUseIndex extends AbstractModelAccessTest {
+
+	/** A function requiring {@link FunctionOperations#ADMINISTRATION}. */
+	private static final String ADMINISTRATION_FUNCTION = "resolveAlias";
+
+	/** A function requiring no operation. */
+	private static final String OPEN_FUNCTION = "toString";
 
 	private static final String FIXTURE = "operation-uses.view.xml";
 
@@ -98,6 +106,37 @@ public class TestOperationUseIndex extends AbstractModelAccessTest {
 		assertTrue(use.user(), use.user().contains("approve"));
 	}
 
+	/**
+	 * A TL-Script function requiring an operation of its caller is a use of that operation on the
+	 * security root, named by the function.
+	 */
+	public void testFunctionUses() {
+		List<OperationUse> uses =
+			OperationUseIndex.functionUses(SearchBuilder.getInstance().getRequiredOperations());
+
+		OperationUse use = uses.stream()
+			.filter(candidate -> candidate.user().contains(ADMINISTRATION_FUNCTION + "("))
+			.findFirst().orElseThrow();
+		assertEquals(OperationUse.Kind.SCRIPT, use.kind());
+		assertEquals(FunctionOperations.ADMINISTRATION, use.operation());
+		assertEquals(OperationUse.Target.ROOT, use.target());
+		assertTrue("A function without operation is no use.",
+			uses.stream().noneMatch(candidate -> candidate.user().contains(OPEN_FUNCTION + "(")));
+	}
+
+	/**
+	 * The index reports the functions requiring an operation among its uses.
+	 */
+	public void testIndexContainsFunctionUses() {
+		OperationUseIndex index = new DefaultInstantiationContext(TestOperationUseIndex.class)
+			.getInstance(TypedConfiguration.newConfigItem(OperationUseIndex.Config.class));
+
+		List<OperationUse> expected =
+			OperationUseIndex.functionUses(SearchBuilder.getInstance().getRequiredOperations());
+		assertFalse(expected.isEmpty());
+		assertTrue(index.getOperationUses().containsAll(expected));
+	}
+
 	private static String describe(OperationUse use) {
 		String checked = switch (use.target()) {
 			case TYPE -> TLModelUtil.qualifiedName(use.type());
@@ -120,7 +159,8 @@ public class TestOperationUseIndex extends AbstractModelAccessTest {
 
 	/** Return the suite of tests to perform. */
 	public static Test suite() {
-		return suiteWith(TestOperationUseIndex.class, TypeIndex.Module.INSTANCE, CommandCliqueService.Module.INSTANCE);
+		return suiteWith(TestOperationUseIndex.class, TypeIndex.Module.INSTANCE, CommandCliqueService.Module.INSTANCE,
+			SearchBuilder.Module.INSTANCE);
 	}
 
 }

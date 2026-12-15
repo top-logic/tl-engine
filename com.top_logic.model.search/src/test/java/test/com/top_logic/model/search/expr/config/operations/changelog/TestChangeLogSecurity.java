@@ -50,11 +50,14 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -83,6 +86,9 @@ public class TestChangeLogSecurity extends AbstractSearchExpressionTest {
 	private static final String RELATED = "related";
 
 	private static final String WRITER = "writer";
+
+	/** Role granted {@link FunctionOperations#ADMINISTRATION} on the security root. */
+	private static final String ADMINISTRATOR_ROLE = "TestTLScriptSecurity.FunctionAdministrator";
 
 	private static final String RESTRICT = "cs -> changeSetRestrict($cs)";
 
@@ -119,6 +125,9 @@ public class TestChangeLogSecurity extends AbstractSearchExpressionTest {
 	/** Reads and writes {@link #_barA}. */
 	private Person _writer;
 
+	/** Holds the operation {@link FunctionOperations#ADMINISTRATION} on the security root. */
+	private Person _administrator;
+
 	private TLObject _barA;
 
 	private TLObject _barB;
@@ -142,6 +151,13 @@ public class TestChangeLogSecurity extends AbstractSearchExpressionTest {
 			_barB = newNamed("Bar", "barB", _other);
 			_fooA = newNamed("Foo", "fooA", _reader);
 			_related = newNamed("DiscoverNamed", "related", _reader);
+			_administrator = TestPerson.createPerson("changeLogSecAdministrator");
+			tx.commit();
+		}
+		// The roles of an account are computed for a committed account only.
+		try (Transaction tx = beginTx()) {
+			BoundedRole.assignRole((TLObject) BoundHelper.getInstance().getDefaultObject(), _administrator,
+				BoundedRole.getRoleByName(ADMINISTRATOR_ROLE));
 			tx.commit();
 		}
 	}
@@ -305,11 +321,11 @@ public class TestChangeLogSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A user who is not an administrator must not call {@code changeLog()} with security checks,
-	 * neither for the whole application nor for a single object, even in a script that is not
-	 * entered interactively (e.g. the script of an API endpoint).
+	 * A user who does not hold the operation {@link FunctionOperations#ADMINISTRATION} on the
+	 * security root must not call {@code changeLog()} with security checks, neither for the whole
+	 * application nor for a single object.
 	 */
-	public void testChangeLogDeniedForNonAdmin() throws Exception {
+	public void testChangeLogDeniedWithoutOperation() throws Exception {
 		commit(ResKey.text("visible"), () -> _barA.tUpdateByName(NAME, "barA2"));
 
 		becomeUser(_reader);
@@ -328,6 +344,21 @@ public class TestChangeLogSecurity extends AbstractSearchExpressionTest {
 		});
 
 		becomeUser(PersonManager.getManager().getRoot());
+		assertLatestCommit(commit, Set.of(_barA, _barB), execute(search(CHANGE_LOG)));
+		assertLatestCommit(commit, Set.of(_barB), execute(search(CHANGE_LOG_OF_OBJECT), _barB));
+	}
+
+	/**
+	 * A user holding the operation {@link FunctionOperations#ADMINISTRATION} on the security root
+	 * calls {@code changeLog()} with security checks and gets the complete change log.
+	 */
+	public void testChangeLogWithOperation() throws Exception {
+		ChangeSet commit = commit(ResKey.text("mixed"), () -> {
+			_barA.tUpdateByName(NAME, "barA2");
+			_barB.tUpdateByName(NAME, "barB2");
+		});
+
+		becomeUser(_administrator);
 		assertLatestCommit(commit, Set.of(_barA, _barB), execute(search(CHANGE_LOG)));
 		assertLatestCommit(commit, Set.of(_barB), execute(search(CHANGE_LOG_OF_OBJECT), _barB));
 	}
@@ -546,9 +577,11 @@ public class TestChangeLogSecurity extends AbstractSearchExpressionTest {
 	private static void assertChangeLogDenied(String script, Object... args) throws Exception {
 		try {
 			execute(search(script), args);
-			fail("A user who is not an administrator must not read the change log: " + script);
+			fail("A user without the operation '" + FunctionOperations.ADMINISTRATION
+				+ "' must not read the change log: " + script);
 		} catch (TopLogicException ex) {
-			assertEquals(com.top_logic.model.search.expr.I18NConstants.ERROR_ADMIN_ONLY__NAME,
+			assertEquals(
+				com.top_logic.model.search.expr.config.operations.I18NConstants.ERROR_OPERATION_REQUIRED__FUNCTION_OPERATION,
 				ex.getErrorKey().plain());
 		}
 	}
@@ -649,6 +682,7 @@ public class TestChangeLogSecurity extends AbstractSearchExpressionTest {
 			InitialRolesManager.Module.INSTANCE,
 			CommandGroupRegistry.Module.INSTANCE,
 			SecurityConfigurationService.Module.INSTANCE,
+			BoundHelper.Module.INSTANCE,
 			ConfiguredTLScriptFunctions.Module.INSTANCE);
 	}
 

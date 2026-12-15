@@ -91,7 +91,9 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint class="com.top_logic.ai.core.agent.ReservedPrefixConstraint"/>
+							<constraint class="com.top_logic.ai.core.agent.ReservedPrefixConstraint"
+								prefix="TL_"
+							/>
 							<constraint class="com.top_logic.ai.core.agent.UniqueNameConstraint"/>
 						</constraints>
 					</annotations>
@@ -231,7 +233,9 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint class="com.top_logic.ai.core.agent.ReservedPrefixConstraint"/>
+							<constraint class="com.top_logic.ai.core.agent.ReservedPrefixConstraint"
+								prefix="tl-"
+							/>
 							<constraint class="com.top_logic.ai.core.agent.UniqueNameConstraint"/>
 						</constraints>
 					</annotations>

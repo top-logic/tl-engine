@@ -5,6 +5,10 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.List;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
@@ -15,20 +19,17 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.listener.Registration;
-import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.common.ScrollLinkControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.SingleInput;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.expr.ReadDenied;
 
 /**
  * Declarative {@link UIElement} rendering a link that scrolls the view to the
@@ -89,13 +90,15 @@ public class ScrollLinkElement implements UIElement {
 		 * </p>
 		 */
 		@Name(LABEL)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getLabel();
+		PolymorphicConfiguration<? extends InputFunction> getLabel();
 	}
 
 	private final Config _config;
 
-	private final QueryExecutor _labelExecutor;
+	private final InputFunction _labelExecutor;
+
+	/** The name of the input, as the {@link Config#getLabel() label function} sees it. */
+	private final List<String> _inputNames;
 
 	/**
 	 * Creates a new {@link ScrollLinkElement} from configuration.
@@ -103,7 +106,8 @@ public class ScrollLinkElement implements UIElement {
 	@CalledByReflection
 	public ScrollLinkElement(InstantiationContext context, Config config) {
 		_config = config;
-		_labelExecutor = InputScript.compile(config, Config.LABEL);
+		_labelExecutor = context.getInstance(config.getLabel());
+		_inputNames = List.of(config.getInput().getName());
 	}
 
 	@Override
@@ -120,15 +124,24 @@ public class ScrollLinkElement implements UIElement {
 		return control;
 	}
 
+	/**
+	 * The label of the link to the given target.
+	 *
+	 * <p>
+	 * If the label script reads a value the user must not read ({@link ReadDenied}), the label is
+	 * the {@link MaskedValues#placeholder()}.
+	 * </p>
+	 */
 	private String label(Object target) {
 		if (target == null) {
 			return "";
 		}
 		if (_labelExecutor != null) {
-			Object result = _labelExecutor.execute(target);
+			Object result = ReadDenied.orElseGet(() -> _labelExecutor.compute(InputValues.of(_inputNames, target)),
+				MaskedValues::placeholder);
 			return result == null ? "" : result.toString();
 		}
-		return MetaLabelProvider.INSTANCE.getLabel(target);
+		return ValueLabel.label(target);
 	}
 
 }

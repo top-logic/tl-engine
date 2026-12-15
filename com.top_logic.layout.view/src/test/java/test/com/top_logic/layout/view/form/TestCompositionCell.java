@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.form;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,8 @@ import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
@@ -36,11 +39,12 @@ import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.BoundFieldModel;
-import com.top_logic.layout.view.form.CompositionCellModel;
+import com.top_logic.layout.view.form.DialogCellModel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowSetEditSession;
@@ -77,6 +81,21 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 
 	private static final String NEW_SUBSTEP = "new substep";
 
+	/** Name of a type deciding for itself whose objects no role deletes. */
+	private static final String REPORT = "Report";
+
+	/** Name of the {@link #TASK} composition of {@link #REPORT}s. */
+	private static final String REPORTS = "reports";
+
+	/** Name of the {@link #TASK} composition of {@link #TASK}s. */
+	private static final String SUBTASKS = "subtasks";
+
+	/** Name of the {@link #STEP} attribute naming the mode of {@link #REMARK_ATTR}. */
+	private static final String STATE = "state";
+
+	/** Name of the {@link #STEP} attribute whose dynamic visibility is its {@link #STATE}. */
+	private static final String REMARK_ATTR = "remark";
+
 	private RecordingDialogManager _dialogs;
 
 	private ReactContext _context;
@@ -89,9 +108,12 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 
 	private FormControl _form;
 
-	private StepsControl _steps;
+	private PartsControl _steps;
 
 	private TLObject _stepRow;
+
+	/** The cell of {@link #REMARK_ATTR} of the {@link #_stepRow}, see {@link #editSteps()}. */
+	private BoundFieldModel _remark;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -114,7 +136,7 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 
 		TLContextManager.inPersonContext(_responsible, () -> {
 			_form = new FormControl(_context, _project, "no model", NoTokenHandling.INSTANCE);
-			_steps = new StepsControl(_form);
+			_steps = new PartsControl(_form, STEPS);
 			_steps.init();
 			assertTrue(_form.enterEditMode());
 			_stepRow = single(_steps.session().currentRows());
@@ -139,7 +161,7 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 	public void testEditableCompositionCell() {
 		ReactCompactFieldControl cell = cell(ITEMS);
 
-		assertTrue(cell.getFieldModel() instanceof CompositionCellModel);
+		assertTrue(cell.getFieldModel() instanceof DialogCellModel);
 		assertTrue(cell.getFieldModel().isEditable());
 		assertEquals(OLD_ITEM, cell.getPreviewText());
 
@@ -197,6 +219,115 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 		TLObject created = (TLObject) saved.get(1);
 		assertFalse(created.tTransient());
 		assertEquals(NEW_ITEM, created.tValueByName(NAME));
+	}
+
+	/**
+	 * The confirmed dialog of a cell is an edit of this cell, the cancelled one is not. Another
+	 * cell of the row, which takes over a value stored in the meantime when the dialog is
+	 * confirmed, is not touched by it.
+	 */
+	public void testOkRevealsEditedCellOnly() {
+		ReactCompactFieldControl cell = cell(ITEMS);
+		BoundFieldModel items = (BoundFieldModel) cell.getFieldModel();
+		BoundFieldModel name = cellModel(_steps.session(), _stepRow, STEP, NAME);
+
+		open(cell);
+		press(dialogActions().get(0));
+		assertFalse(items.isRevealed());
+
+		open(cell);
+		assertNotNull(rowsOfTopDialog().addRow(row -> row.tUpdateByName(NAME, NEW_ITEM)));
+		List<Object> shown = recordChanges(name);
+		store(_step, NAME, RENAMED);
+		press(dialogActions().get(1));
+
+		assertTrue("The confirmed value is an edit.", items.isRevealed());
+		assertEquals("The other cell shows the stored value.", List.of(RENAMED), shown);
+		assertFalse("...which the user did not enter.", name.isRevealed());
+	}
+
+	/**
+	 * A mandatory cell takes over an empty stored value without reporting it. The attempt to save
+	 * reports it.
+	 */
+	public void testStoredEmptyValueIsNotReportedBeforeSave() {
+		FormControl form = editSteps();
+		BoundFieldModel remark = _remark;
+		List<Object> shown = recordChanges(remark);
+
+		store(_step, REMARK_ATTR, null);
+		// As after closing a dialog over the row.
+		_steps.session().findRowModel(_stepRow).refreshColumnModels();
+
+		assertEquals("The cell shows the stored value.", Collections.singletonList(null), shown);
+		assertNull(remark.getValue());
+		assertFalse("The user did not touch the cell.", remark.isRevealed());
+		assertFalse(remark.hasError());
+
+		cellModel(_steps.session(), _stepRow, STEP, NAME).setValue(RENAMED);
+		assertFalse("Editing another cell does not touch this one.", remark.hasError());
+		try {
+			form.executeSave();
+			fail("A missing mandatory value refuses the save.");
+		} catch (TopLogicException ex) {
+			// Expected.
+		}
+		assertTrue("The attempt to save reports the missing value.", remark.hasError());
+	}
+
+	/** A mandatory cell the user empties reports the missing value at once. */
+	public void testCellEmptiedByUserIsReported() {
+		editSteps();
+
+		_remark.setValue(null);
+
+		assertTrue(_remark.hasError());
+	}
+
+	/**
+	 * Edits the steps in a new form, the {@link #_remark} of the step holding a value and being
+	 * mandatory by its mode: the form requires it, while a transaction may store an empty one.
+	 */
+	private FormControl editSteps() {
+		store(_step, STATE, "mandatory");
+		store(_step, REMARK_ATTR, "noted");
+		FormControl form = new FormControl(_context, _project, "no model", NoTokenHandling.INSTANCE);
+		_steps = new PartsControl(form, STEPS);
+		_steps.init();
+		assertTrue(form.enterEditMode());
+		_stepRow = single(_steps.session().currentRows());
+		_remark = cellModel(_steps.session(), _stepRow, STEP, REMARK_ATTR);
+		return form;
+	}
+
+	/** Stores a value in a transaction of its own. */
+	private void store(TLObject object, String attribute, Object value) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			object.tUpdateByName(attribute, value);
+			tx.commit();
+		}
+	}
+
+	/** The values the given field reports from now on. */
+	private static List<Object> recordChanges(BoundFieldModel field) {
+		List<Object> result = new ArrayList<>();
+		field.addListener(new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				result.add(newValue);
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// Not recorded.
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				// Not recorded.
+			}
+		});
+		return result;
 	}
 
 	/**
@@ -365,6 +496,59 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A part removed in a dialog and confirmed is deleted by the save, which therefore needs the
+	 * right to delete the part.
+	 */
+	public void testRemoveInDialogNeedsDeleteRight() {
+		TLObject report = newPart(_task, REPORTS, REPORT);
+		RowSetEditSession tasks = tasks();
+
+		open(cell(tasks, single(tasks.currentRows()), TASK, REPORTS));
+		RowSetEditSession reports = rowsOfTopDialog();
+		reports.removeRow(single(reports.currentRows()));
+		press(dialogActions().get(1));
+
+		assertRefused(com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT,
+			_form::executeSave);
+		assertTrue(report.tValid());
+		assertEquals(List.of(report), _task.tValueByName(REPORTS));
+	}
+
+	/**
+	 * A part removed in a nested dialog and confirmed in both dialogs is deleted by the save, which
+	 * therefore needs the right to delete the part: the buffer of the part's container, which the
+	 * outer dialog leaves to the form, is checked although it is no row.
+	 */
+	public void testRemoveInNestedDialogNeedsDeleteRight() {
+		TLObject subtask = newPart(_task, SUBTASKS, TASK);
+		TLObject report = newPart(subtask, REPORTS, REPORT);
+		RowSetEditSession tasks = tasks();
+
+		open(cell(tasks, single(tasks.currentRows()), TASK, SUBTASKS));
+		RowSetEditSession subtasks = rowsOfTopDialog();
+		open(cell(subtasks, single(subtasks.currentRows()), TASK, REPORTS));
+		RowSetEditSession reports = rowsOfTopDialog();
+		reports.removeRow(single(reports.currentRows()));
+		press(dialogActions().get(1));
+		press(dialogActions().get(1));
+		assertTrue(_dialogs._open.isEmpty());
+
+		assertRefused(com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT,
+			_form::executeSave);
+		assertTrue(report.tValid());
+		assertEquals(List.of(report), subtask.tValueByName(REPORTS));
+	}
+
+	/**
+	 * The session of the tasks of the project, edited in the form.
+	 */
+	private RowSetEditSession tasks() {
+		PartsControl tasks = new PartsControl(_form, TASKS);
+		tasks.init();
+		return tasks.session();
+	}
+
+	/**
 	 * A composition displayed in a table in view mode shows the labels of its parts with a button
 	 * opening a read-only table of the parts, whose composition cells open nested read-only
 	 * dialogs; an empty composition offers no button.
@@ -434,16 +618,41 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 	}
 
 	private ReactCompactFieldControl cell(RowSetEditSession session, TLObject row, String composition) {
-		// Whether the column is offered at all is decided for the type, which is not under test.
-		becomeUser(_root);
-		ColumnSetup column = single(AttributeColumn.derived(type(STEP).getPartOrFail(composition))
-			.resolve(new ColumnResolution(type(STEP), null)));
-		becomeUser(_responsible);
+		return cell(session, row, STEP, composition);
+	}
+
+	/**
+	 * Creates the cell of the given composition of the given row of the given type, as the table of
+	 * the rows creates it.
+	 */
+	private ReactCompactFieldControl cell(RowSetEditSession session, TLObject row, String rowType,
+			String composition) {
+		ColumnSetup column = column(rowType, composition);
 		BoundFieldModel model = session.cellModel(row, column);
 		assertNotNull(model);
 		ReactControl control = column.editing().createControl(_context, row, model);
 		assertTrue(control instanceof ReactCompactFieldControl);
 		return (ReactCompactFieldControl) control;
+	}
+
+	/**
+	 * The field of the cell of the given attribute of the given row.
+	 */
+	private BoundFieldModel cellModel(RowSetEditSession session, TLObject row, String rowType, String attribute) {
+		BoundFieldModel result = session.cellModel(row, column(rowType, attribute));
+		assertNotNull(result);
+		return result;
+	}
+
+	private ColumnSetup column(String rowType, String attribute) {
+		// Whether the column is offered at all is decided for the type, which is not under test.
+		becomeUser(_root);
+		try {
+			return single(AttributeColumn.derived(type(rowType).getPartOrFail(attribute))
+				.resolve(new ColumnResolution(type(rowType), null)));
+		} finally {
+			becomeUser(_responsible);
+		}
 	}
 
 	/**
@@ -511,12 +720,13 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link AbstractCompositionControl} over the steps of the form object, without a presentation.
+	 * {@link AbstractCompositionControl} over a composition of the form object, without a
+	 * presentation.
 	 */
-	private static class StepsControl extends AbstractCompositionControl {
+	private static class PartsControl extends AbstractCompositionControl {
 
-		StepsControl(FormControl form) {
-			super(form.getReactContext(), form, STEPS, "TLPanel");
+		PartsControl(FormControl form, String composition) {
+			super(form.getReactContext(), form, composition, "TLPanel");
 		}
 
 		@Override
@@ -552,6 +762,16 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 		@Override
 		public void closeDialogsAbove(DialogHandle dialog) {
 			// Not used.
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return List.of();
+		}
+
+		@Override
+		public void closeAllDialogs(DialogResult<Void> result) {
+			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
 		}
 	}
 

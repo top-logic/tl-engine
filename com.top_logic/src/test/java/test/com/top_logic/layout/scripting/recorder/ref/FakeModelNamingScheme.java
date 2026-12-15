@@ -31,6 +31,8 @@ public class FakeModelNamingScheme extends AbstractGlobalModelNamingScheme<Objec
 
 	private static Object _model;
 
+	private static Runnable _initName;
+
 	@Override
 	public Class<FakeModelName> getNameClass() {
 		return FakeModelName.class;
@@ -48,7 +50,7 @@ public class FakeModelNamingScheme extends AbstractGlobalModelNamingScheme<Objec
 
 	@Override
 	protected void initName(FakeModelName name, Object model) {
-		// Nothing to do
+		_initName.run();
 	}
 
 	@Override
@@ -58,7 +60,20 @@ public class FakeModelNamingScheme extends AbstractGlobalModelNamingScheme<Objec
 
 	/** Set the model that should be identified by the {@link FakeModelNamingScheme} */
 	public static void setNamedModel(Object model) {
+		setNamedModel(model, () -> {
+			// Nothing to do
+		});
+	}
+
+	/**
+	 * Set the model that should be identified by the {@link FakeModelNamingScheme}
+	 * 
+	 * @param initName
+	 *        Is executed when the name is built.
+	 */
+	public static void setNamedModel(Object model, Runnable initName) {
 		_model = model;
+		_initName = initName;
 	}
 
 }

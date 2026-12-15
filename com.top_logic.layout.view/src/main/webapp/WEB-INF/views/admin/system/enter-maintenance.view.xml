@@ -9,7 +9,7 @@
 	input and drives the MaintenanceWindowManager), writes the resulting state token back to the state
 	channel bound to the parent view, and closes the dialog.
 -->
-<view>
+<view help="admin/system/maintenance">
 	<channels>
 		<channel name="model"/>
 		<channel name="state"/>

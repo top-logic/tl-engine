@@ -174,4 +174,27 @@ public class TestTabBarRouteVeto extends TestCase {
 		assertEquals(ResKey.text("Details"), _tabBar.activeRouteLabel());
 	}
 
+	/**
+	 * A hidden tab is not activated by a URL naming it, nor by a request to reveal it: the tab bar
+	 * shows the nearest visible tab, and the address names that tab.
+	 */
+	public void testHiddenTabIsNotActivated() {
+		_tabBar.setTabHidden(DETAILS, true);
+
+		_tabBar.revealChild(DETAILS);
+		assertEquals(OVERVIEW, _tabBar.getActiveTabId());
+
+		RouteManager routeManager = _context.getRouteManager();
+		routeManager.navigateToRoute(DETAILS);
+		routeManager.finishAdoption();
+		assertEquals("The URL of a hidden tab leads to the nearest visible tab.", OVERVIEW,
+			_tabBar.getActiveTabId());
+		assertEquals(OVERVIEW, routeManager.currentUrl());
+
+		_tabBar.setTabHidden(DETAILS, false);
+		routeManager.navigateToRoute(DETAILS);
+		routeManager.finishAdoption();
+		assertEquals(DETAILS, _tabBar.getActiveTabId());
+	}
+
 }

@@ -106,7 +106,7 @@ public class MultiValuePartition extends AbstractAttributeBasedPartition {
 	}
 
 	@Override
-	protected Comparable<?> getKey(Object val) {
+	protected Object getKey(Object val) {
 		if (val instanceof Collection) {
 			List list = new ArrayList((Collection) val);
 			Collections.sort(list, ComparableComparator.INSTANCE);

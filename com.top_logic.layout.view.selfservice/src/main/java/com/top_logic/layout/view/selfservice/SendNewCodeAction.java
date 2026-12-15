@@ -17,16 +17,16 @@ import com.top_logic.security.selfservice.invitation.VerificationCode;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * {@link ViewAction} of the code dialog of an {@link AccountRequest} asking for a new
+ * {@link ViewAction} of the code dialog of a {@link MailCodeRequest} asking for a new
  * {@link VerificationCode}.
  *
  * <p>
- * The request on the {@link AccountRequest#REQUEST_CHANNEL} channel decides what happens: an
- * invitation mails a new code to its address, a registration leads back to the dialog requesting
- * the code, since a new code needs a new captcha.
+ * The request on the {@link MailCodeRequest#REQUEST_CHANNEL} channel decides what happens: an
+ * invitation or a password reset mails a new code, a registration leads back to the dialog
+ * requesting the code, since a new code needs a new captcha.
  * </p>
  *
- * @implNote Calls {@link AccountRequest#sendNewCode(ReactContext)}.
+ * @implNote Calls {@link MailCodeRequest#sendNewCode(ReactContext)}.
  */
 @InApp
 public class SendNewCodeAction implements ViewAction {
@@ -52,12 +52,12 @@ public class SendNewCodeAction implements ViewAction {
 
 	@Override
 	public Object execute(ReactContext context, Object input) {
-		Object requestValue = SelfServiceSupport.channel(context, AccountRequest.REQUEST_CHANNEL);
-		if (!(requestValue instanceof AccountRequest)) {
+		Object requestValue = SelfServiceSupport.channel(context, MailCodeRequest.REQUEST_CHANNEL);
+		if (!(requestValue instanceof MailCodeRequest)) {
 			throw new TopLogicException(
 				com.top_logic.security.selfservice.I18NConstants.ERROR_VERIFICATION_CODE_EXPIRED);
 		}
-		((AccountRequest) requestValue).sendNewCode(context);
+		((MailCodeRequest) requestValue).sendNewCode(context);
 		return input;
 	}
 

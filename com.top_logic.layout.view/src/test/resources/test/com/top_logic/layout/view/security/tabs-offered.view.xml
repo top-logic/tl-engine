@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<tab-bar active-tab="guarded">
+		<tabs>
+			<tab id="guarded">
+				<access-control
+					denied="placeholder"
+					inputs="object"
+					object="$object"
+					operation="Finish"
+					type="TestViewModelAccess:Project"
+				/>
+				<panel/>
+			</tab>
+			<tab id="open">
+				<panel/>
+			</tab>
+		</tabs>
+	</tab-bar>
+</view>

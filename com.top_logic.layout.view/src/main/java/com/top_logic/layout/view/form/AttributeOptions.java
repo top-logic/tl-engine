@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -25,8 +26,10 @@ import com.top_logic.layout.form.model.utility.ListOptionModel;
 import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.react.control.select.OptionOrder;
+import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.view.channel.DeletedObjects;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLObject;
@@ -37,7 +40,6 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.expr.trace.ScriptTracer;
 import com.top_logic.model.search.providers.OptionsByExpression;
 import com.top_logic.model.util.Pointer;
@@ -166,7 +168,8 @@ public class AttributeOptions {
 			Expr function = ((OptionsByExpression) generator).getConfig().getFunction();
 			ScriptTracer tracer = TRACERS.computeIfAbsent(part, x -> ScriptTracer.compile(function));
 			OverlayLookup lookup = overlays != null ? overlays : NO_OVERLAYS;
-			return SearchExpression.asList(tracer.execute(dependencies, lookup, self));
+			// A denied read offers no options, see InputScript.valueOrNone(...).
+			return SearchExpression.asList(InputScript.valueOrNone(() -> tracer.execute(dependencies, lookup, self)));
 		}
 		if (generator != null) {
 			// A non-expression generator (e.g. supported locales) - no form-state dependency.
@@ -208,34 +211,29 @@ public class AttributeOptions {
 	}
 
 	/**
-	 * The options a value of the given type is chosen from, computed by the given expression or,
+	 * The options a value of the given type is chosen from, computed by the given function or,
 	 * where there is none, offered by the type itself.
 	 *
 	 * <p>
-	 * The expression is applied to the given arguments, an object deleted in them passed on as
-	 * nothing. The options it computes are offered in its order, without the objects deleted in
-	 * the meantime. Without an expression, the options are those of {@link #optionsFor(TLType)}.
+	 * The options the function computes are offered in its order, without the objects deleted in
+	 * the meantime; a function reading a value the user must not read offers no options. Without
+	 * a function, the options are those of {@link #optionsFor(TLType)}.
 	 * </p>
 	 *
 	 * @param type
 	 *        The model type of the value.
 	 * @param options
-	 *        The expression computing the options, {@code null} for the options of the type.
-	 * @param args
-	 *        The arguments the expression is applied to.
+	 *        The function computing the options, {@code null} for the options of the type.
 	 * @return The options, or {@code null} where a value of the type is entered rather than
 	 *         chosen.
 	 */
-	public static List<?> optionsFor(TLType type, QueryExecutor options, Object... args) {
+	public static List<?> optionsFor(TLType type, Supplier<Object> options) {
 		if (options == null) {
 			return optionsFor(type);
 		}
-		Object[] values = new Object[args.length];
-		for (int n = 0, cnt = values.length; n < cnt; n++) {
-			values[n] = DeletedObjects.withoutDeleted(args[n]);
-		}
+		// A denied read offers no options, see InputScript.valueOrNone(...).
 		return SearchExpression.asList(
-			DeletedObjects.withoutDeleted(SearchExpression.asList(options.execute(values))));
+			DeletedObjects.withoutDeleted(SearchExpression.asList(InputScript.valueOrNone(options))));
 	}
 
 	/**
@@ -312,6 +310,62 @@ public class AttributeOptions {
 			return byLabel();
 		}
 		return null;
+	}
+
+	/**
+	 * The order the values of the given attribute are displayed in where the attribute holds several
+	 * and is not {@link TLStructuredTypePart#isOrdered() ordered}, or {@code null} to display them as
+	 * they are stored.
+	 *
+	 * <p>
+	 * An order the options annotation explicitly states, see {@link Generator#getStatedOrder()}, also
+	 * applies to the values. Otherwise the values themselves decide, see {@link #valueOrderFor(TLType)},
+	 * whatever order the options are offered in. Nothing is computed for the order, in particular not
+	 * the options.
+	 * </p>
+	 *
+	 * @param part
+	 *        The attribute whose values are displayed.
+	 *
+	 * @see #orderFor(TLStructuredTypePart)
+	 */
+	public static Comparator<?> valueOrderFor(TLStructuredTypePart part) {
+		Generator generator = AttributeOperations.getOptions(part);
+		if (generator != null) {
+			Comparator<?> statedOrder = generator.getStatedOrder();
+			if (statedOrder != null) {
+				return statedOrder;
+			}
+		}
+		if (isObjectType(part.getType())) {
+			return new ValueOrder(labelsFor(part));
+		}
+		// Values of a primitive type are sorted only as the options they are chosen from.
+		return generator == null ? null : orderFor(part);
+	}
+
+	/**
+	 * The order several values of the given type are displayed in where their order has no meaning,
+	 * or {@code null} to display them as given.
+	 *
+	 * <p>
+	 * Classifiers and objects are displayed in their {@link ValueOrder}: the classifiers in the
+	 * order of their enumeration, the objects sorted by their labels. A value of a primitive type has
+	 * no such order.
+	 * </p>
+	 *
+	 * @param type
+	 *        The model type of the values.
+	 */
+	public static Comparator<?> valueOrderFor(TLType type) {
+		return isObjectType(type) ? new ValueOrder() : null;
+	}
+
+	/**
+	 * Whether the values of the given type are objects: classifiers or instances of a class.
+	 */
+	private static boolean isObjectType(TLType type) {
+		return type instanceof TLEnumeration || type instanceof TLClass;
 	}
 
 	/**

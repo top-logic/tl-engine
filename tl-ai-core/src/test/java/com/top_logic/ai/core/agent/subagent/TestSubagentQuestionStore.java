@@ -21,6 +21,7 @@ import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
@@ -77,7 +78,7 @@ public class TestSubagentQuestionStore extends BasicTestCase {
 		assertFalse("Nothing may wait in the store of the turn that started the child.",
 			leadStore.hasPending());
 
-		job.interactionStore().resolve(question.getId(), "Nordics");
+		job.interactionStore().end(question.getId(), InteractionAnswer.resolved("Nordics", null, null, "test"), null);
 
 		awaitTerminal(job);
 		assertEquals(SubagentJobStatus.DONE, job.status());

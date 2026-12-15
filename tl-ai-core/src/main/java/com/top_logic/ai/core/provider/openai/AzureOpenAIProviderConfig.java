@@ -22,6 +22,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -29,6 +30,7 @@ import com.top_logic.ai.core.provider.AuthScheme;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
+import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 import com.top_logic.ai.core.provider.chatcompletions.TokenLimitParam;
 
@@ -72,6 +74,8 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 		LLMProviderConfig.Config.MODELS,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.PDF_INPUT,
+		LLMProviderConfig.Config.PDF_MAX_PAGES,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -142,11 +146,14 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 
 	private final CredentialProvider _credentials;
 
+	private final ClientTLS _tls;
+
 	/** */
 	@CalledByReflection
 	public AzureOpenAIProviderConfig(InstantiationContext context, Config config) {
 		_config = config;
 		_credentials = LLMProviderConfig.createCredentials(context, config, config.getApiKey(), config.getAuthScheme().getHeader(), config.getAuthScheme().getScheme());
+		_tls = context.getInstance(config.getTls());
 	}
 
 	@Override
@@ -155,7 +162,26 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 	}
 
 	@Override
-	public LLMProvider createProvider() {
+	public ClientTLS getClientTLS() {
+		return _tls;
+	}
+
+	@Override
+	public Config getConfig() {
+		return _config;
+	}
+
+	/**
+	 * {@link ChatCompletionsProvider#DEFAULT_PDF_INPUT}: this provider speaks the Chat Completions
+	 * API.
+	 */
+	@Override
+	public PdfInput defaultPdfInput() {
+		return ChatCompletionsProvider.DEFAULT_PDF_INPUT;
+	}
+
+	@Override
+	public LLMProvider newProvider() {
 		String baseUrl = ModelDiscoveryHelper.normalizeBaseUrl(_config.getBaseUrl());
 		int connectTimeout = _config.getConnectTimeout();
 		int requestTimeout = _config.getRequestTimeout();
@@ -163,7 +189,7 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 		String apiVersion = _config.getApiVersion();
 
 		return new ChatCompletionsProvider(
-			_credentials, baseUrl, connectTimeout, requestTimeout, customHeaders,
+			_credentials, _tls, baseUrl, connectTimeout, requestTimeout, customHeaders,
 			"/openai/deployments/{model}/chat/completions",
 			Map.of("api-version", apiVersion),
 			TokenLimitParam.MAX_COMPLETION_TOKENS);

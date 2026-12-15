@@ -283,7 +283,7 @@ final class ApplicationContextSource {
 			+ "\n"
 			+ "<!--\n"
 			+ "\tThe application context: what every agent of this application is told about it in its system\n"
-			+ "\tprompt. Written with Albert's TL_init skill; revise it there or here. A change takes effect\n"
+			+ "\tprompt. Written with Albert's tl-init skill; revise it there or here. A change takes effect\n"
 			+ "\twhen the agent application service is restarted.\n"
 			+ "\n"
 			+ "\tNo config:override: this file adds one entry to the prompt contributors of\n"

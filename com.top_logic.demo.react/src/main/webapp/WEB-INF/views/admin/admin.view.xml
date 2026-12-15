@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Overlay of the administration defined by tl-layout-view (WEB-INF/views/admin/admin.view.xml):
+	the view "Invitations" of the section "Access control" is opened by the operation
+	"ManageInvitations" of this application instead of "Administration". The operation replaces
+	"Administration" at the tab of the view and at the tab of its section, as it does at the
+	navigation item "administration" (app.view.xml). Every other tab keeps "Administration", so a
+	member of the group "demoInviters" sees the section "Access control" with the view
+	"Invitations" only. "Administration" implies "ManageInvitations", so an administrator sees the
+	administration as a whole.
+-->
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<tab-bar config:ref="sections">
+		<tabs>
+			<tab id="access-control"
+				config:operation="update"
+			>
+				<access-control operation="ManageInvitations"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+	<tab-bar config:ref="access-control-views">
+		<tabs>
+			<tab id="invitations"
+				config:operation="update"
+			>
+				<access-control operation="ManageInvitations"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+</view>

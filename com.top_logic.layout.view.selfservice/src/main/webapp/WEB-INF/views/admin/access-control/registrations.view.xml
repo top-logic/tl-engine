@@ -10,7 +10,7 @@
 
 	Ids for overlays: the panel "list-panel" and the table "table".
 -->
-<view>
+<view help="admin/access-control/registrations">
 	<channels>
 		<channel name="selectedRegistration"/>
 	</channels>

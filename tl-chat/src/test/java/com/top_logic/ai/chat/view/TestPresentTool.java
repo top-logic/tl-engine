@@ -564,7 +564,7 @@ public class TestPresentTool extends BasicTestCase {
 		String window = "paneControlWindow";
 		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
 		ViewChannel input = new DefaultViewChannel("paneInput");
-		PresentationPaneControl control = new PresentationPaneControl(new DefaultViewContext(react), input);
+		PresentationPaneControl control = new PresentationPaneControl(new DefaultViewContext(react), input, null);
 		try {
 			assertFalse(control.isOpen());
 			present("{\"Open\": 3, \"Closed\": 5}");
@@ -599,7 +599,7 @@ public class TestPresentTool extends BasicTestCase {
 		String window = "transientWindow";
 		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
 		ViewChannel input = new DefaultViewChannel("paneInput");
-		PresentationPaneControl control = new PresentationPaneControl(new DefaultViewContext(react), input);
+		PresentationPaneControl control = new PresentationPaneControl(new DefaultViewContext(react), input, null);
 		String type = "`" + TLModelUtil.qualifiedName(first.tType()) + "`";
 		try {
 			String table = present("list(1, 2).map(n -> new(" + type + ", transient: true))");

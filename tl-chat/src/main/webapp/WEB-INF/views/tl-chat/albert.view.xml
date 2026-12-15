@@ -83,7 +83,9 @@
 	    "sources", "memories". A <section> with a new name is added; config:position="after"
 	    config:reference="sources" places it after "sources". A <section> with a shipped name changes
 	    that section, config:operation="remove" removes it. A section of its own that is to give way
-	    to what is presented carries the same visibility as the shipped ones.
+	    to what is presented carries the same visibility as the shipped ones,
+	    isEmpty($paneObject) || $paneDetached == true: the pane can be opened in a browser window of
+	    its own ("paneDetached"), and the rail shows its other sections meanwhile.
 
 	The developer article ai/adding-albert describes the steps around this page.
 -->
@@ -96,6 +98,11 @@
 			pane's close button empties it again.
 		-->
 		<channel name="paneObject"/>
+		<!--
+			Whether the pane in the rail shows what it presents in a browser window of its own: the rail
+			shows its other sections meanwhile. Written by the pane.
+		-->
+		<channel name="paneDetached"/>
 		<!--
 			The one object open in the pane, and nothing while it shows a table or a chart: the object a
 			new chat is about, and the one the chat list is scoped to.
@@ -446,10 +453,14 @@
 								<de>Angezeigt</de>
 							</label>
 							<visibility
-								expr="!isEmpty($paneObject)"
-								inputs="paneObject"
+								expr="!isEmpty($paneObject) &amp;&amp; $paneDetached != true"
+								inputs="paneObject, paneDetached"
 							/>
-							<presentation-pane input="paneObject"/>
+							<presentation-pane
+								detachable="true"
+								detached="paneDetached"
+								input="paneObject"
+							/>
 						</section>
 						<section name="progress"
 							badge="progressBadge"
@@ -460,8 +471,8 @@
 								<de>Fortschritt</de>
 							</label>
 							<visibility
-								expr="isEmpty($paneObject)"
-								inputs="paneObject"
+								expr="isEmpty($paneObject) || $paneDetached == true"
+								inputs="paneObject, paneDetached"
 							/>
 							<!-- The agent's plan: the AgentTask objects the run of the open chat writes. -->
 							<data-list
@@ -507,8 +518,8 @@
 								<de>Quellen</de>
 							</label>
 							<visibility
-								expr="isEmpty($paneObject)"
-								inputs="paneObject"
+								expr="isEmpty($paneObject) || $paneDetached == true"
+								inputs="paneObject, paneDetached"
 							/>
 							<chat-sources badge="sourcesBadge"/>
 						</section>
@@ -526,8 +537,8 @@
 								<de>Gedächtnis</de>
 							</label>
 							<visibility
-								expr="isEmpty($paneObject)"
-								inputs="paneObject"
+								expr="isEmpty($paneObject) || $paneDetached == true"
+								inputs="paneObject, paneDetached"
 							/>
 							<data-list
 								count="memoriesBadge"

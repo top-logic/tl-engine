@@ -10,6 +10,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
@@ -17,6 +18,8 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.element.ViewDetachment;
 
 /**
  * Declarative {@code <presentation-pane input="…">} element: shows whatever stands on a channel, for
@@ -57,6 +60,20 @@ public class PresentationPaneElement implements UIElement {
 		 */
 		String INPUT = "input";
 
+		/**
+		 * Configuration property name for {@link #getDetachable()}.
+		 *
+		 * @see #getDetachable()
+		 */
+		String DETACHABLE = "detachable";
+
+		/**
+		 * Configuration property name for {@link #getDetached()}.
+		 *
+		 * @see #getDetached()
+		 */
+		String DETACHED = "detached";
+
 		@Override
 		@ClassDefault(PresentationPaneElement.class)
 		Class<? extends UIElement> getImplementationClass();
@@ -74,6 +91,40 @@ public class PresentationPaneElement implements UIElement {
 		@Mandatory
 		@Format(ChannelRefFormat.class)
 		ChannelRef getInput();
+
+		/**
+		 * Whether the pane offers to open in a browser window of its own.
+		 *
+		 * <p>
+		 * Detached, the pane shows what stands on its channel in a window of its own, e.g. a large
+		 * table on a second screen, and leaves its place in the main window: it shows nothing there,
+		 * and the {@link #getDetached() detached} channel tells the elements around it. What is
+		 * presented next shows in the window. The window brings the pane back with a button of its
+		 * own, and so does closing it; the close button of the pane in the window empties the
+		 * channel and closes the window.
+		 * </p>
+		 *
+		 * <p>
+		 * Only a pane within an {@code <app-shell>} or in a tab of the classic layout offers it, and
+		 * not on a small screen. A detached pane is never stored.
+		 * </p>
+		 */
+		@Name(DETACHABLE)
+		boolean getDetachable();
+
+		/**
+		 * Channel to which the pane writes whether it is shown in a browser window of its own.
+		 *
+		 * <p>
+		 * {@code true} while the pane is {@link #getDetachable() detached}, {@code false} once it is
+		 * back. A section of a {@code <side-rail>} showing the pane is visible only while the pane
+		 * is not detached, so that the rail shows its other sections meanwhile.
+		 * </p>
+		 */
+		@Name(DETACHED)
+		@Nullable
+		@Format(ChannelRefFormat.class)
+		ChannelRef getDetached();
 	}
 
 	private final Config _config;
@@ -86,9 +137,23 @@ public class PresentationPaneElement implements UIElement {
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
+		ViewContext paneContext = _config.getDetachable() ? ViewDetachment.context(this, context) : context;
+		ViewDetachment shownIn = _config.getDetachable() ? ViewDetachment.shownIn(this, paneContext) : null;
+		// The pane in a window of its own does not tell whether it is detached: the pane in the main
+		// window does.
+		ChannelRef detachedRef = _config.getDetached();
+		ViewChannel detached = detachedRef == null || shownIn != null ? null : paneContext.resolveChannel(detachedRef);
 		PresentationPaneControl control =
-			new PresentationPaneControl(context, context.resolveChannel(_config.getInput()));
+			new PresentationPaneControl(paneContext, paneContext.resolveChannel(_config.getInput()), detached);
 		control.setCssClass(_config.getCssClass());
+		if (shownIn != null) {
+			control.setDockHandler(shownIn::dock);
+		} else if (_config.getDetachable()) {
+			ViewDetachment detachment = ViewDetachment.inPlace(this, paneContext, control::getTitle, control);
+			if (detachment != null) {
+				control.setDetachment(detachment);
+			}
+		}
 		return control;
 	}
 }

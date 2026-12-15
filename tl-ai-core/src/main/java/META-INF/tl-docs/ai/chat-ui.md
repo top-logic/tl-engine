@@ -250,6 +250,16 @@ One front end consumes that API: the React chat in `tl-chat/ui/` (TypeScript, Vi
 - **React pages** (`/view/`), where the view elements stand in a `.view.xml`.
 - **Classic LayoutServlet pages**, through `tl-chat-classic`: `ReactViewComponent` writes a React view into a classic tab, with the classic window as the React window. A host gets the chat tab by depending on `tl-chat-classic` and chooses the view it shows. The bridge works around gaps of the classic layout, each marked in the code; `tl-chat-classic/CLAUDE.md` lists them.
 
+#### What is presented, in a window of its own
+
+`<presentation-pane detachable="true" detached="paneDetached">` offers "Open in a window of its own" in the header of the pane, beside the export and the close button: a large table the agent presented can then stand on a second screen next to the chat. It is the mechanism of a detachable `<panel>` ([a panel in a browser window of its own](doc:view-layer/layout)), on both kinds of page; a classic tab has no app bar listing the window, so the window is the way back there.
+
+- Detached, the pane in the main window shows nothing and writes `true` to its `detached` channel. The sections of the `<side-rail>` read it: the section showing the pane is visible while `!isEmpty($paneObject) && $paneDetached != true`, the others while `isEmpty($paneObject) || $paneDetached == true`. The rail therefore shows its other sections meanwhile; a section an application adds to the rail with an overlay carries the same visibility.
+- The pane in the window reads and writes the channel of the main window: what the agent presents next shows in the window, a row opens its form there, and "Back" returns to the table. Its history starts with what the channel held when it moved.
+- The window brings the pane back with "Bring back to the main window"; closing the window does the same, and so do the close button and "Back" from the first step, which empty the channel as before. Back, the pane writes `false` and shows what stands on the channel.
+
+The shipped pages `tl-chat/albert.view.xml` and `tl-chat-classic/chat.view.xml` declare the channel `paneDetached` and set both attributes.
+
 The answer text is model output and is rendered through an allow-list on both sides - [rendering the answer](doc:ai/security/output-guard-and-audit#rendering-the-answer) is a security boundary.
 
 ## Served content

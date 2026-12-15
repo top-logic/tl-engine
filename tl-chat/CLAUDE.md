@@ -384,7 +384,7 @@ rename through `tl-chat/rename-chat.view.xml`), the conversation with `present="
 `<side-rail id="rail">` with Progress, Sources and Memory, open on the first visit. While `paneObject`
 holds something, the rail's section `presented` (visibility `!isEmpty($paneObject)`, `reveal="true"`,
 `header="false"`: the pane's own title bar is its header) shows it in a `<presentation-pane>`, and the other sections, which carry `isEmpty($paneObject)`, give
-way to it. The button at the head of the transcript is a command of `<chat-conversation><commands>`
+way to it. The pane is `detachable` (#30870): opened in a browser window of its own, it writes `true` to `paneDetached`, which every section's visibility reads as well (`$paneDetached != true` beside `!isEmpty($paneObject)`, `|| $paneDetached == true` beside `isEmpty($paneObject)`), so that the rail shows its other sections meanwhile. The button at the head of the transcript is a command of `<chat-conversation><commands>`
 that toggles the rail's `open-channel` `railOpen` and is pressed while it is open
 (`active-expr="$railOpen"`); its badge is the rail's `badge-channel` `railBadge`. The derived channel `paneItem` (the
 one object in the pane, empty for a table or a chart) is the conversation's `subject`, and the chat
@@ -1532,12 +1532,12 @@ application configured there.
 <side-rail open-channel="railOpen" badge-channel="railBadge" shown="chatShown" drawer-below="70" side="right">
     <section name="presented" header="false" icon="css:bi bi-easel" reveal="true" width="420">
         <label><en>Presented</en><de>Angezeigt</de></label>
-        <visibility inputs="paneObject" expr="!isEmpty($paneObject)"/>
-        <presentation-pane input="paneObject"/>
+        <visibility inputs="paneObject, paneDetached" expr="!isEmpty($paneObject) &amp;&amp; $paneDetached != true"/>
+        <presentation-pane input="paneObject" detachable="true" detached="paneDetached"/>
     </section>
     <section name="progress" icon="css:bi bi-list-check" badge="progressBadge">
         <label><en>Progress</en><de>Fortschritt</de></label>
-        <visibility inputs="paneObject" expr="isEmpty($paneObject)"/>
+        <visibility inputs="paneObject, paneDetached" expr="isEmpty($paneObject) || $paneDetached == true"/>
         <data-list count="progressBadge" observed-types="tl.ai.execution:AgentTask" …/>
     </section>
 </side-rail>

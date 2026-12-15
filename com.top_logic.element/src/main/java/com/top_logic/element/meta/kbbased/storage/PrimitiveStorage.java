@@ -14,28 +14,40 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.shared.io.StringR;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.common.json.gstream.JsonReader;
 import com.top_logic.common.json.gstream.JsonWriter;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.ex.UnknownTypeException;
+import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.meta.MOStructure;
+import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.kbbased.AttributeUtil;
+import com.top_logic.element.meta.kbbased.StorageImplementationFactory;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.FlexAttributeFetch;
+import com.top_logic.knowledge.service.db2.PersistentObject;
+import com.top_logic.model.TLModel;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
+import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.access.WithStorageAttribute;
 import com.top_logic.model.annotate.util.TLAnnotations;
@@ -110,6 +122,146 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	public PrimitiveStorage(InstantiationContext context, C config) {
 		super(context, config);
 		_storageMapping = context.getInstance(config.getStorageMapping());
+	}
+
+	/**
+	 * The error for a new property that would store its values in a system column. The new property
+	 * overrides no part: for an override, see {@link #systemColumnError(TLStructuredTypePart)}.
+	 *
+	 * <p>
+	 * A property uses the storage of its {@link TLStorage} annotation. Without such an annotation,
+	 * it uses the storage of its value type, see
+	 * {@link StorageImplementationFactory#defaultPropertyStorage(TLType, boolean, java.util.function.BooleanSupplier)}.
+	 * If this is a {@link PrimitiveStorage} without an explicit {@link Config#getStorageAttribute()
+	 * storage attribute}, the property uses the column of its own name, if the table of its owner
+	 * has one (see {@link #init(TLStructuredTypePart)}). A system column is a column of the table of
+	 * the owner that the base table {@value PersistentObject#OBJECT_TYPE} of each object also has,
+	 * its inherited columns included. A value that a property writes into such a column fails at
+	 * run time or changes data of the engine. An application table can declare more columns: a
+	 * property may use them by name. A link table has only a part of the columns of
+	 * {@value PersistentObject#OBJECT_TYPE}: only these are system columns for a property of a link
+	 * type.
+	 * </p>
+	 *
+	 * <p>
+	 * This check serves the model editors and the model tools of the engine. An application must
+	 * not use it.
+	 * </p>
+	 *
+	 * @param owner
+	 *        The type that gets the new property.
+	 * @param propertyName
+	 *        The name of the new property.
+	 * @param valueType
+	 *        The value type of the new property.
+	 * @param multiple
+	 *        Whether the new property holds several values.
+	 * @param storage
+	 *        The {@link TLStorage} annotation of the new property, or <code>null</code> if it has
+	 *        none.
+	 * @return The error that names the column, or <code>null</code> if the property does not store
+	 *         its values in a system column.
+	 */
+	@FrameworkInternal
+	public static ResKey systemColumnError(TLStructuredType owner, String propertyName, TLType valueType,
+			boolean multiple, TLStorage storage) {
+		return systemColumnError(owner, propertyName, storage != null ? storage.getImplementation()
+			: StorageImplementationFactory.defaultPropertyStorage(valueType, multiple, () -> false));
+	}
+
+	private static ResKey systemColumnError(TLStructuredType owner, String propertyName,
+			PolymorphicConfiguration<?> storageConfig) {
+		if (!(storageConfig instanceof Config<?> primitiveStorage) || primitiveStorage.getStorageAttribute() != null) {
+			return null;
+		}
+		MORepository repository = PersistencyLayer.getKnowledgeBase().getMORepository();
+		if (!hasColumn(repository, TLAnnotations.getTable(owner), propertyName)
+			|| !hasColumn(repository, PersistentObject.OBJECT_TYPE, propertyName)) {
+			return null;
+		}
+		return I18NConstants.ERROR_SYSTEM_COLUMN_NAME__COLUMN.fill(propertyName);
+	}
+
+	private static boolean hasColumn(MORepository repository, String tableName, String columnName) {
+		return repository.getTypeOrNull(tableName) instanceof MOStructure table
+			&& table.getAttributeOrNull(columnName) != null;
+	}
+
+	/**
+	 * The error for an existing property that stores its values in a system column, see
+	 * {@link #systemColumnError(TLStructuredType, String, TLType, boolean, TLStorage)}.
+	 *
+	 * <p>
+	 * The check reads the storage configuration and does not create the storage: during a model
+	 * upgrade, the storage of a property can refer to parts that the upgrade creates later. The
+	 * check follows the storage selection of
+	 * {@link StorageImplementationFactory#createStorageImplementation(TLStructuredTypePart)} in the
+	 * same order: an abstract property has no storage. Else the {@link TLStorage} annotation of the
+	 * property decides. An override without such an annotation uses the storage of the part that it
+	 * overrides, see {@link StorageImplementationFactory#storageTemplate(TLStructuredTypePart)}. An
+	 * override that overrides only abstract parts has no such part: it uses the storage of its value
+	 * type, as a property that is no override.
+	 * </p>
+	 *
+	 * <p>
+	 * This check serves the model upgrade, the model load and the model editors of the engine. An
+	 * application must not use it.
+	 * </p>
+	 *
+	 * @return The error that names the column, or <code>null</code> if the given part does not
+	 *         store its values in a system column.
+	 */
+	@FrameworkInternal
+	public static ResKey systemColumnError(TLStructuredTypePart part) {
+		if (!(part instanceof TLProperty) || part.isAbstract()) {
+			return null;
+		}
+		return systemColumnError(part.getOwner(), part.getName(), storageConfig(part));
+	}
+
+	/**
+	 * The configuration of the storage that
+	 * {@link StorageImplementationFactory#createStorageImplementation(TLStructuredTypePart)} creates
+	 * for the given property that is not abstract.
+	 */
+	private static PolymorphicConfiguration<?> storageConfig(TLStructuredTypePart property) {
+		TLStorage storage = property.getAnnotation(TLStorage.class);
+		if (storage != null) {
+			return storage.getImplementation();
+		}
+		TLStructuredTypePart template = StorageImplementationFactory.storageTemplate(property);
+		if (template != null) {
+			return storageConfig(template);
+		}
+		return StorageImplementationFactory.defaultPropertyStorage(property.getType(), property.isMultiple(),
+			() -> false);
+	}
+
+	/**
+	 * All properties of the given model that store their values in a system column, see
+	 * {@link #systemColumnError(TLStructuredTypePart)}.
+	 *
+	 * <p>
+	 * This check serves the model upgrade and the model load of the engine. An application must not
+	 * use it.
+	 * </p>
+	 */
+	@FrameworkInternal
+	public static Set<TLStructuredTypePart> systemColumnProperties(TLModel model) {
+		Set<TLStructuredTypePart> result = new LinkedHashSet<>();
+		for (TLModule module : model.getModules()) {
+			for (TLType type : module.getTypes()) {
+				if (!(type instanceof TLStructuredType structuredType)) {
+					continue;
+				}
+				for (TLStructuredTypePart part : structuredType.getLocalParts()) {
+					if (systemColumnError(part) != null) {
+						result.add(part);
+					}
+				}
+			}
+		}
+		return result;
 	}
 
 	@Override

@@ -64,10 +64,11 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Test of {@link ModelEditAction} creating references of a given kind with an opposite reference,
- * adding and removing generalizations of a class (also by deleting a generalization link),
- * deleting model parts, storing the label of a created model part, reading and storing the label
- * and description of an existing model part, and of the visibility of the
- * reference kind and opposite fields and the label following the name in the dialogs.
+ * refusing an attribute with the name of a system column, adding and removing generalizations
+ * of a class (also by deleting a generalization link), deleting model parts, storing the label
+ * of a created model part, reading and storing the label and description of an existing model
+ * part, and of the visibility of the reference kind and opposite fields and the label following
+ * the name in the dialogs.
  */
 @SuppressWarnings("javadoc")
 public class TestModelEditAction extends TestCase {
@@ -218,6 +219,19 @@ public class TestModelEditAction extends TestCase {
 			createReference(owner, target, KIND_NORMAL, null);
 			assertRefused(I18NConstants.ERROR_PART_EXISTS__TYPE_NAME,
 				() -> createReference(owner, target, KIND_NORMAL, null));
+		});
+	}
+
+	public void testSystemColumnNameRefused() {
+		inTestModule((owner, target, enumeration) -> {
+			TLObject input =
+				TransientObjectFactory.INSTANCE.createObject((TLClass) TLModelUtil.findType(NEW_ATTRIBUTE));
+			input.tUpdateByName(NAME, "created");
+			input.tUpdateByName(TYPE, TLModelUtil.findType("tl.core:String"));
+			assertRefused(
+				com.top_logic.element.meta.kbbased.storage.I18NConstants.ERROR_SYSTEM_COLUMN_NAME__COLUMN,
+				() -> execute(Mode.CREATE_ATTRIBUTE, owner, input));
+			assertNull(owner.getPart("created"));
 		});
 	}
 

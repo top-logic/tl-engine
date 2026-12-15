@@ -33,6 +33,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_REINSTALL_LAYOUT;
 
 	/**
+	 * @en The layouts cannot be exported, because the layout storage was stopped before the layouts
+	 *     of all themes were loaded. Please try again later.
+	 */
+	public static ResKey ERROR_LAYOUT_EXPORT_LOADING_ABORTED;
+
+	/**
 	 * @see ExportLayoutCommandHandler#getConfirmMessage(com.top_logic.layout.DisplayContext,
 	 *      com.top_logic.mig.html.layout.LayoutComponent, Object, java.util.Map)
 	 */

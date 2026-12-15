@@ -156,6 +156,71 @@ public class TestSecurityStorage extends BasicTestCase {
 			REASON_1, objects);
 	}
 
+	/**
+	 * During a transaction, the reads see its changes in the thread that began it. Other threads see the
+	 * committed state.
+	 */
+	public void testReadsInTransaction() throws Exception {
+		assertVisible(true);
+		inParallel(() -> assertVisible(false)).check();
+
+		assertTrue(_transaction.commit());
+		assertVisible(true);
+		inParallel(() -> assertVisible(true)).check();
+		_transaction.close();
+		// The connection of the transaction is no longer available.
+		assertVisible(true);
+
+		beginTransaction();
+		_storage.remove(new Object[] { GROUP_2, OBJECT_1, ROLE, REASON_1 });
+		assertVisible(false, GROUP_2);
+		inParallel(() -> assertVisible(true, GROUP_2)).check();
+	}
+
+	/**
+	 * After a rollback, the thread sees the committed state.
+	 */
+	public void testReadsAfterRollback() throws Exception {
+		assertVisible(true);
+		_transaction.rollback();
+		assertVisible(false);
+		_transaction.close();
+		assertVisible(false);
+
+		beginTransaction();
+	}
+
+	/**
+	 * A transaction that is closed without commit, e.g. after an exception, is finished for the thread.
+	 */
+	public void testReadsAfterCloseWithoutCommit() throws Exception {
+		_transaction.close();
+		assertVisible(false);
+
+		beginTransaction();
+		insert(GROUP_1, OBJECT_1, REASON_1);
+		assertVisible(true);
+	}
+
+	/**
+	 * Checks that all reads agree on whether the entry of the group {@link #GROUP_1} on
+	 * {@link #OBJECT_1} exists.
+	 */
+	private void assertVisible(boolean expected) throws StorageException {
+		assertVisible(expected, GROUP_1);
+		assertEquals(!expected, _storage.isEmpty());
+	}
+
+	private void assertVisible(boolean expected, TLID group) throws StorageException {
+		StorageEntry entry = entry(group, OBJECT_1, REASON_1);
+		assertEquals(expected, _storage.getEntries(List.of(group), null, null).contains(entry));
+		assertEquals(expected, _storage.getEntriesOfReason(REASON_1, List.of(OBJECT_1)).contains(entry));
+		assertEquals(expected, _storage.hasRole(List.of(group), List.of(OBJECT_1), List.of(ROLE)));
+		assertEquals(expected, _storage.hasRole(new Object[] { group, OBJECT_1, ROLE, null }));
+		assertEquals(expected,
+			_storage.getReasons(new Object[] { group, OBJECT_1, ROLE, null }).contains(REASON_1));
+	}
+
 	private void beginTransaction() {
 		_transaction = new SimpleCommitHandler(_pool);
 		_transaction.begin();

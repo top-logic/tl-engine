@@ -8,6 +8,7 @@ package com.top_logic.element.boundsec.manager;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.element.boundsec.manager.rule.RoleProvider;
 import com.top_logic.model.cs.TLObjectChangeSet;
 
 /**
@@ -29,6 +30,24 @@ public interface LogHandler {
 	 */
 	void logSecurityUpdate(TLObjectChangeSet changes, Map aRulesToObjectsMap,
             Set aInvalidObjects);
+
+	/**
+	 * Logs the role rules that are computed for all objects they apply to, because the affected
+	 * objects could not be determined.
+	 *
+	 * <p>
+	 * Called after {@link #logSecurityUpdate(TLObjectChangeSet, Map, Set)} once for each round of the
+	 * update that computes such rules.
+	 * </p>
+	 *
+	 * @param round
+	 *        The number of the round, starting with 1.
+	 * @param rules
+	 *        The completely computed rules.
+	 */
+	default void logCompleteRules(int round, Set<RoleProvider> rules) {
+		// Nothing logged by default.
+	}
 
 }
 

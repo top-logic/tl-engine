@@ -45,5 +45,13 @@ public class DefaultLogHandler implements LogHandler {
         theLog.appendIntoLogFile(SECURITY_UPDATE, "=== time: "+ (end-start)  + "ms\n");
     }
 
-}
+	@Override
+	public void logCompleteRules(int round, Set<RoleProvider> rules) {
+		BasicFileLog log = BasicFileLog.getInstance();
+		log.appendIntoLogFile(SECURITY_UPDATE, "- completely computed rules in round " + round + ": " + rules.size() + "\n");
+		for (RoleProvider rule : rules) {
+			log.appendIntoLogFile(SECURITY_UPDATE, "-- rule: " + rule.getId() + "\n");
+		}
+	}
 
+}

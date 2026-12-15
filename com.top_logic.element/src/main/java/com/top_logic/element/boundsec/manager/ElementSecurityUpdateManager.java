@@ -25,8 +25,6 @@ import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.DebugHelper;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.TLID;
-import com.top_logic.basic.col.Mapping;
-import com.top_logic.basic.col.Mappings;
 import com.top_logic.basic.config.ConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -35,6 +33,8 @@ import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.InstanceDefault;
 import com.top_logic.basic.util.Computation;
+import com.top_logic.element.boundsec.ElementSecurityStorage;
+import com.top_logic.element.boundsec.ElementSecurityStorage.RuleChanges;
 import com.top_logic.element.boundsec.manager.rule.BaseObjects;
 import com.top_logic.element.boundsec.manager.rule.RoleProvider;
 import com.top_logic.element.boundsec.manager.rule.RoleProvider.Type;
@@ -95,6 +95,42 @@ public class ElementSecurityUpdateManager implements ConfiguredInstance<ElementS
 
     /** Saves the element access manager instance. */
 	protected ElementAccessManager accessManager;
+
+	/**
+	 * Maximum number of objects whose changed role is passed on to the dependent inheritance rules
+	 * object by object, when a rule was computed for all objects.
+	 *
+	 * <p>
+	 * If the role changed on more objects, the dependent rules are computed for all objects, too. This
+	 * limits the memory required for the changed objects and the time to determine the dependent
+	 * objects of each of them.
+	 * </p>
+	 *
+	 * @see #MAX_CHANGED_SHARE
+	 */
+	public static final int MAX_CHANGED_OBJECTS = 10000;
+
+	/**
+	 * Maximum share of changed objects among all objects a rule was computed for, up to which the
+	 * changed role is passed on to the dependent inheritance rules object by object.
+	 *
+	 * @see #MAX_CHANGED_OBJECTS
+	 */
+	public static final double MAX_CHANGED_SHARE = 0.1;
+
+	/**
+	 * Maximum number of rounds of an update, and maximum length of a chain of objects passing on a
+	 * role, for which the dependent objects are determined one by one.
+	 *
+	 * <p>
+	 * Beyond that limit, the remaining dependent rules are computed for all objects.
+	 * </p>
+	 */
+	private static final int MAX_DEPTH = 50;
+
+	private int _maxChangedObjects = MAX_CHANGED_OBJECTS;
+
+	private double _maxChangedShare = MAX_CHANGED_SHARE;
 
 	private final LogHandler _logHandler;
 
@@ -166,6 +202,15 @@ public class ElementSecurityUpdateManager implements ConfiguredInstance<ElementS
 	 */
 	public LogHandler getLogHandler() {
 		return _logHandler;
+	}
+
+	/**
+	 * Replaces {@link #MAX_CHANGED_OBJECTS} and {@link #MAX_CHANGED_SHARE}, so that a test can reach the
+	 * limits with few objects.
+	 */
+	public synchronized void setChangeLimits(int maxObjects, double maxShare) {
+		_maxChangedObjects = maxObjects;
+		_maxChangedShare = maxShare;
 	}
 
 	/**
@@ -331,8 +376,7 @@ public class ElementSecurityUpdateManager implements ConfiguredInstance<ElementS
 
 		getLogHandler().logSecurityUpdate(change, rulesToObjectsMap, invalidObjects);
 
-		Map<BoundRole, Set<BoundObject>> invalidObjectsByRole = mergeValuesByRole(rulesToObjectsMap);
-		updateSecurityStorage(someRemoved, invalidObjects, invalidObjectsByRole, rulesToObjectsMap, invalidRules);
+		updateSecurityStorage(someRemoved, invalidObjects, rulesToObjectsMap, invalidRules);
 	}
 
 	/**
@@ -403,31 +447,20 @@ public class ElementSecurityUpdateManager implements ConfiguredInstance<ElementS
 		}
 	}
 
-	private void updateSecurityStorage(Map<TLID, KnowledgeItem> someRemoved,
-			Collection<BoundObject> invalidObjects, Map<BoundRole, Set<BoundObject>> invalidObjectsByRole,
+	private void updateSecurityStorage(Map<TLID, KnowledgeItem> someRemoved, Set<BoundObject> invalidObjects,
 			Map<RoleProvider, Set<BoundObject>> rulesToObjectsMap, Set<RoleProvider> invalidRules) {
 		long start = System.currentTimeMillis();
 		try {
-			// Set invalid objects
-			if (accessManager instanceof StorageAccessManager sam) {
-				sam.setInvalidObjects(invalidObjects, invalidObjectsByRole, invalidRules);
+			try { // remove security entries of removed objects
+				securityStorage.removeObjects(someRemoved);
+			} catch (StorageException ex) {
+				Logger.error("Failed to remove security entries of removed objects.", ex, this);
 			}
-			try {
-				try { // remove security entries of removed objects
-					securityStorage.removeObjects(someRemoved);
-				} catch (StorageException ex) {
-					Logger.error("Failed to remove security entries of removed objects.", ex, this);
-				}
 
-				try { // update security entries of changed objects
-					securityStorage.updateSecurity(rulesToObjectsMap, invalidRules);
-				} catch (StorageException ex) {
-					Logger.error("Failed to update security entries of changed objects.", ex, this);
-				}
-			} finally {
-				if (accessManager instanceof StorageAccessManager sam) {
-					sam.removeInvalidObjects();
-				}
+			try { // update security entries of changed objects
+				updateInRounds(invalidObjects, rulesToObjectsMap, invalidRules);
+			} catch (StorageException ex) {
+				Logger.error("Failed to update security entries of changed objects.", ex, this);
 			}
 		} finally {
 			long delta = System.currentTimeMillis() - start;
@@ -436,6 +469,126 @@ public class ElementSecurityUpdateManager implements ConfiguredInstance<ElementS
 					ElementSecurityUpdateManager.class);
 			}
 		}
+	}
+
+	/**
+	 * Updates the entries of the affected objects and rules.
+	 *
+	 * <p>
+	 * For a rule that must be computed for all objects, the objects on which its role changes are only
+	 * known afterwards. The update therefore consists of rounds: Each round writes the entries of the
+	 * affected objects and of the rules to compute completely. The objects on which the role of such a
+	 * rule has changed determine the affected objects of the next round.
+	 * </p>
+	 *
+	 * <p>
+	 * While the entries of a round are computed, each stored role that may be outdated is marked as
+	 * invalid and therefore computed instead of being read: the roles written in this round, and the
+	 * roles of all rules that may depend on a rule computed completely in this round, since these are
+	 * updated in a later round. Each round thus writes final entries, which depend neither on the order
+	 * of the computation nor on entries written later. A rule is computed completely at most once.
+	 * </p>
+	 *
+	 * @param changedAssignments
+	 *        The objects on which a direct role assignment changed.
+	 * @param affected
+	 *        The objects affected by the change for each rule, including the objects affected through
+	 *        inheritance rules. Is modified.
+	 * @param invalidRules
+	 *        The rules for which the affected objects are not known.
+	 */
+	private void updateInRounds(Set<BoundObject> changedAssignments, Map<RoleProvider, Set<BoundObject>> affected,
+			Set<RoleProvider> invalidRules) throws StorageException {
+		Set<RoleProvider> rebuilt = new HashSet<>();
+		Set<RoleProvider> toRebuild = new HashSet<>(invalidRules);
+		for (int round = 1; !affected.isEmpty() || !toRebuild.isEmpty(); round++) {
+			Set<RoleProvider> possiblyOutdated = withDependentRules(toRebuild, rebuilt);
+			if (round >= MAX_DEPTH && !toRebuild.isEmpty()) {
+				Logger.warn("Security update needs more than " + MAX_DEPTH
+					+ " rounds, all remaining dependent rules are computed completely: " + ids(possiblyOutdated),
+					ElementSecurityUpdateManager.class);
+				toRebuild = possiblyOutdated;
+			}
+			affected.keySet().removeAll(toRebuild);
+
+			Map<RoleProvider, RuleChanges> changes =
+				updateEntries(changedAssignments, affected, toRebuild, possiblyOutdated);
+			if (toRebuild.isEmpty()) {
+				break;
+			}
+			getLogHandler().logCompleteRules(round, toRebuild);
+			rebuilt.addAll(toRebuild);
+
+			// Rules already computed completely have their final entries.
+			Set<RoleProvider> excluded = new HashSet<>(rebuilt);
+			for (Entry<RoleProvider, RuleChanges> entry : changes.entrySet()) {
+				if (isAboveLimit(entry.getValue())) {
+					excluded.addAll(withDependentRules(Collections.singleton(entry.getKey()), rebuilt));
+				}
+			}
+			affected = new HashMap<>();
+			for (Entry<RoleProvider, RuleChanges> entry : changes.entrySet()) {
+				if (!isAboveLimit(entry.getValue())) {
+					addInheritedRules(affected, entry.getKey().getRole(), entry.getValue().objects(),
+						Collections.emptySet(), excluded);
+				}
+			}
+			addDependentObjects(affected, excluded);
+
+			excluded.removeAll(rebuilt);
+			toRebuild = excluded;
+			changedAssignments = Collections.emptySet();
+		}
+	}
+
+	private Map<RoleProvider, RuleChanges> updateEntries(Set<BoundObject> changedAssignments,
+			Map<RoleProvider, Set<BoundObject>> affected, Set<RoleProvider> toRebuild,
+			Set<RoleProvider> possiblyOutdated) throws StorageException {
+		StorageAccessManager marks = accessManager instanceof StorageAccessManager sam ? sam : null;
+		if (marks != null) {
+			marks.setInvalidObjects(changedAssignments, mergeValuesByRole(affected), possiblyOutdated);
+		}
+		try {
+			securityStorage.updateSecurity(affected);
+			if (toRebuild.isEmpty() || !(securityStorage instanceof ElementSecurityStorage storage)
+				|| !storage.isAutoUpdate()) {
+				return Collections.emptyMap();
+			}
+			return storage.rebuildRules(toRebuild, _maxChangedObjects);
+		} finally {
+			if (marks != null) {
+				marks.removeInvalidObjects();
+			}
+		}
+	}
+
+	private boolean isAboveLimit(RuleChanges changes) {
+		return changes.changed() > _maxChangedObjects || changes.changed() > changes.instances() * _maxChangedShare;
+	}
+
+	/**
+	 * The given rules and all inheritance rules that may pass on a role granted by one of them,
+	 * directly or through other rules.
+	 *
+	 * @param excluded
+	 *        Rules not to consider as dependent rules.
+	 */
+	private Set<RoleProvider> withDependentRules(Set<RoleProvider> rules, Set<RoleProvider> excluded) {
+		Set<RoleProvider> result = new HashSet<>(rules);
+		Deque<RoleProvider> todo = new ArrayDeque<>(rules);
+		while (!todo.isEmpty()) {
+			RoleProvider rule = todo.removeFirst();
+			for (RoleProvider dependent : accessManager.getRulesWithSourceRole(rule.getRole(), Type.inheritance)) {
+				if (!excluded.contains(dependent) && result.add(dependent)) {
+					todo.addLast(dependent);
+				}
+			}
+		}
+		return result;
+	}
+
+	private static List<String> ids(Collection<RoleProvider> rules) {
+		return rules.stream().map(RoleProvider::getId).sorted().toList();
 	}
 
 	private void handleReference(TLObject baseObject, TLStructuredTypePart part,
@@ -527,67 +680,50 @@ public class ElementSecurityUpdateManager implements ConfiguredInstance<ElementS
 			}
 		});
 
-		Map<RoleProvider, Set<BoundObject>> theRulesToObjectsToBeConsidered = rulesToObjectsMap;
-
-        int i = 0;
-        // repeat until no more rules are to be considered
-        while ( (! theRulesToObjectsToBeConsidered.isEmpty()) && (i < 50) ) {
-
-            i++;
-
-            // initially there are no more rules to be considered
-			Map<RoleProvider, Set<BoundObject>> someMoreRulesToObjects = new HashMap<>();
-
-			for (Entry<RoleProvider, Set<BoundObject>> entry : theRulesToObjectsToBeConsidered.entrySet()) {
-				addInheritedRules(someMoreRulesToObjects, entry.getKey().getRole(), entry.getValue(),
-					Collections.emptySet(), invalidRules);
-			}
-            // finally we add all the new entries to the original "rules to be considered" map
-            // in order to return the enriched map to the calling method
-			mergeMaps(someMoreRulesToObjects, rulesToObjectsMap);
-            theRulesToObjectsToBeConsidered = someMoreRulesToObjects;
-        }
-        if (i > 40) {
-            Logger.warn("Inheritance rules to deep: " + i + " RoleProviders: " + Mappings.map(new Mapping<RoleProvider, String>() {
-                   @Override
-				public String map(RoleProvider input) {
-                       return input.getId();
-                   }
-            }, theRulesToObjectsToBeConsidered.keySet()), this);
-        }
+		addDependentObjects(rulesToObjectsMap, invalidRules);
 
 		// Enhance output map with deleted objects.
 		mergeMaps(rulesToDeletedObjectsMap, rulesToObjectsMap);
 
-		addDependentInvalidRules(invalidRules);
 		rulesToObjectsMap.keySet().removeAll(invalidRules);
     }
 
 	/**
-	 * Closes the given set of rules to rebuild completely over the inheritance rules depending on
-	 * them.
+	 * Adds the objects that inherit a role, directly or through other objects, from one of the affected
+	 * objects.
 	 *
-	 * <p>
-	 * For a rule in <code>invalidRules</code>, no base objects are known whose role changed. An
-	 * inheritance rule using the role of such a rule as source role can therefore not determine
-	 * the objects on which it must be re-evaluated, and must be rebuilt completely, too. This
-	 * applies transitively.
-	 * </p>
-	 *
-	 * @param invalidRules
-	 *        The rules to rebuild completely. The inheritance rules depending on these rules are
+	 * @param affected
+	 *        The affected objects for each rule, whose role may have changed. The dependent objects are
 	 *        added.
+	 * @param invalidRules
+	 *        The rules to compute for all objects. Rules for which the dependent objects can not be
+	 *        determined are added. These rules are not contained in <code>affected</code> afterwards.
 	 */
-	private void addDependentInvalidRules(Set<RoleProvider> invalidRules) {
-		Deque<RoleProvider> todo = new ArrayDeque<>(invalidRules);
-		while (!todo.isEmpty()) {
-			RoleProvider rule = todo.removeFirst();
-			for (RoleProvider dependent : accessManager.getRulesWithSourceRole(rule.getRole(), Type.inheritance)) {
-				if (invalidRules.add(dependent)) {
-					todo.addLast(dependent);
-				}
+	private void addDependentObjects(Map<RoleProvider, Set<BoundObject>> affected, Set<RoleProvider> invalidRules) {
+		Map<RoleProvider, Set<BoundObject>> added = new HashMap<>();
+		mergeMaps(affected, added);
+		for (int depth = 0; !added.isEmpty(); depth++) {
+			if (depth >= MAX_DEPTH) {
+				Logger.warn("Inheritance of roles is deeper than " + MAX_DEPTH
+					+ " objects, the remaining rules are computed completely: " + ids(added.keySet()),
+					ElementSecurityUpdateManager.class);
+				invalidRules.addAll(added.keySet());
+				break;
 			}
+			Map<RoleProvider, Set<BoundObject>> dependent = new HashMap<>();
+			for (Entry<RoleProvider, Set<BoundObject>> entry : added.entrySet()) {
+				addInheritedRules(dependent, entry.getKey().getRole(), entry.getValue(), Collections.emptySet(),
+					invalidRules);
+			}
+			// Objects that are already known have been considered before.
+			for (Entry<RoleProvider, Set<BoundObject>> entry : dependent.entrySet()) {
+				entry.getValue().removeAll(affected.getOrDefault(entry.getKey(), Collections.emptySet()));
+			}
+			dependent.values().removeIf(Set::isEmpty);
+			mergeMaps(dependent, affected);
+			added = dependent;
 		}
+		affected.keySet().removeAll(invalidRules);
 	}
 
 	/**

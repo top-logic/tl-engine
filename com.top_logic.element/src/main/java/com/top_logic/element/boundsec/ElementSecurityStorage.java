@@ -31,6 +31,7 @@ import com.top_logic.element.boundsec.manager.ElementAccessManager;
 import com.top_logic.element.boundsec.manager.rule.RoleProvider;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.knowledge.security.SecurityStorage;
+import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.StorageException;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.model.TLClass;
@@ -45,6 +46,9 @@ import com.top_logic.tool.boundsec.wrap.Group;
  * @author <a href="mailto:CBR@top-logic.com">CBR</a>
  */
 public class ElementSecurityStorage extends SecurityStorage {
+
+	/** Number of objects whose entries are compared at once, when a rule is computed for all objects. */
+	private static final int REBUILD_BLOCK_SIZE = 1000;
 
 	/**
 	 * Called by the {@link TypedConfiguration} for creating a {@link ElementSecurityStorage}.
@@ -88,19 +92,14 @@ public class ElementSecurityStorage extends SecurityStorage {
 	 * @param aChangesInformation
 	 *        A {@link Map} of {@link RoleProvider} -> {@link Collection} of {@link Wrapper}
 	 *        containing all rules and business objects affected by a change
-	 * @param invalidRules
-	 *        A {@link Set} of {@link RoleProvider} containing invalid rules.
 	 * @throws StorageException
 	 *         if some error occurs while requesting the database
 	 */
     @Override
-	public void internalUpdateSecurity(Object aChangesInformation, Object invalidRules) throws StorageException {
+	public void internalUpdateSecurity(Object aChangesInformation) throws StorageException {
         if (!(aChangesInformation instanceof Map)) {
             throw new IllegalArgumentException("aChangesInformation must be instanceof Map.");
         }
-		if (!(invalidRules instanceof Set)) {
-			throw new IllegalArgumentException("invalidRules must be instanceof Set.");
-		}
         Map<RoleProvider,Collection<BoundObject>> theChangedMap = (Map<RoleProvider,Collection<BoundObject>>) aChangesInformation;
 		ElementAccessManager theAM = getAccessManager();
         // vector for insert parameters - group, object, role, rule
@@ -219,8 +218,6 @@ public class ElementSecurityStorage extends SecurityStorage {
             multiDeleteAndInsert(batchRemoves, batchInserts);
 			sharedIds = null; // release memory
 
-			fullRebuildRules(theAM, (Set<RoleProvider>) invalidRules);
-
 			int numberBatches = iCount;
 			Logger
 				.debug(
@@ -234,20 +231,151 @@ public class ElementSecurityStorage extends SecurityStorage {
 	}
 
 	/**
-	 * Rebuilds the security storage for the given {@link RoleProvider rules}.
+	 * Computes the given rules for all objects they apply to, and writes the differences to the
+	 * stored entries.
+	 *
+	 * <p>
+	 * The objects are processed in blocks. The changes are made in the transaction passed to
+	 * {@link #begin(com.top_logic.knowledge.service.CommitHandler)} before.
+	 * </p>
+	 *
+	 * @param rules
+	 *        The rules to compute.
+	 * @param maxObjects
+	 *        The maximum number of objects to report for a rule, see {@link RuleChanges#objects()}.
+	 * @return The changes of the entries for each of the given rules.
+	 * @throws StorageException
+	 *         If accessing the database fails.
 	 */
-	protected void fullRebuildRules(ElementAccessManager accessManager, Set<RoleProvider> invalidRules)
+	public Map<RoleProvider, RuleChanges> rebuildRules(Collection<? extends RoleProvider> rules, int maxObjects)
 			throws StorageException {
-		if (invalidRules.isEmpty()) {
-			return;
+		ElementAccessManager accessManager = getAccessManager();
+		Map<RoleProvider, ChangeCollector> changes = new HashMap<>();
+		for (RoleProvider rule : rules) {
+			changes.put(rule, new ChangeCollector(maxObjects));
 		}
+
+		accessManager.beginCacheMode();
 		try {
-			int removedEntries = executor.removeReasons(invalidRules.stream().map(accessManager::getPersitancyId).iterator());
-			Logger.debug(() -> "Removed " + removedEntries + " for invalid rules.", ElementSecurityStorage.class);
-		} catch (SQLException e) {
-			throw new StorageException("Error while requesting the database.", e);
+			for (Entry<TLClass, Collection<RoleProvider>> entry : rulesByType(rules).entrySet()) {
+				List<RoleProvider> storedRules =
+					entry.getValue().stream().filter(accessManager.getRuleAnalysis()::isStored).toList();
+				if (storedRules.isEmpty()) {
+					// The rules are evaluated whenever access is checked.
+					continue;
+				}
+				try (CloseableIterator<TLObject> objects =
+					AttributeOperations.allDirectInstances(entry.getKey(), true, TLObject.class)) {
+					Map<TLID, BoundObject> block = new HashMap<>();
+					while (objects.hasNext()) {
+						TLObject object = objects.next();
+						block.put(KBUtils.getWrappedObjectName(object), (BoundObject) object);
+						if (block.size() >= REBUILD_BLOCK_SIZE || !objects.hasNext()) {
+							rebuildBlock(storedRules, block, changes);
+							block.clear();
+						}
+					}
+				}
+			}
+		} finally {
+			accessManager.endCacheMode();
 		}
-		computeRoles(invalidRules, true);
+
+		Map<RoleProvider, RuleChanges> result = new HashMap<>();
+		changes.forEach((rule, collector) -> result.put(rule, collector.toChanges()));
+		return result;
+	}
+
+	private void rebuildBlock(List<RoleProvider> rules, Map<TLID, BoundObject> block,
+			Map<RoleProvider, ChangeCollector> changes) throws StorageException {
+		List<Object[]> removes = new ArrayList<>();
+		List<Object[]> inserts = new ArrayList<>();
+		for (RoleProvider rule : rules) {
+			int reason = getAccessManager().getPersitancyId(rule).intValue();
+			TLID role = rule.getRole().getID();
+
+			Set<StorageEntry> stored = new HashSet<>(getEntriesOfReason(reason, block.keySet()));
+			Set<StorageEntry> computed = new HashSet<>();
+			for (Entry<TLID, BoundObject> entry : block.entrySet()) {
+				for (Group group : rule.getGroups(entry.getValue())) {
+					computed.add(new StorageEntry(group.getID(), entry.getKey(), role, reason));
+				}
+			}
+
+			Set<TLID> changedObjects = new HashSet<>();
+			addDifference(removes, changedObjects, stored, computed);
+			addDifference(inserts, changedObjects, computed, stored);
+			changes.get(rule).add(block, changedObjects);
+		}
+		multiDeleteAndInsert(removes, inserts);
+	}
+
+	/**
+	 * Adds the vectors of the entries that are not contained in <code>others</code>, and the objects
+	 * of these entries.
+	 */
+	private static void addDifference(List<Object[]> vectors, Set<TLID> changedObjects, Set<StorageEntry> entries,
+			Set<StorageEntry> others) {
+		for (StorageEntry entry : entries) {
+			if (!others.contains(entry)) {
+				vectors.add(new Object[] { storageValue(entry.group()), storageValue(entry.businessObject()),
+					storageValue(entry.role()), Integer.valueOf(entry.reason()) });
+				changedObjects.add(entry.businessObject());
+			}
+		}
+	}
+
+	/**
+	 * The changes of the entries of a rule that was computed for all objects it applies to.
+	 *
+	 * @param objects
+	 *        The objects on which the entries of the rule changed: The rule grants its role to
+	 *        further groups, or to some group no longer. <code>null</code>, if there are more objects
+	 *        than requested.
+	 * @param changed
+	 *        The number of objects on which the entries of the rule changed.
+	 * @param instances
+	 *        The number of objects the rule was computed for.
+	 *
+	 * @see ElementSecurityStorage#rebuildRules(Collection, int)
+	 */
+	public record RuleChanges(Set<BoundObject> objects, int changed, int instances) {
+		// Pure data.
+	}
+
+	/**
+	 * Builder of {@link RuleChanges}.
+	 */
+	private static final class ChangeCollector {
+
+		private final int _maxObjects;
+
+		private Set<BoundObject> _objects = new HashSet<>();
+
+		private int _changed;
+
+		private int _instances;
+
+		ChangeCollector(int maxObjects) {
+			_maxObjects = maxObjects;
+		}
+
+		void add(Map<TLID, BoundObject> block, Set<TLID> changedObjects) {
+			_instances += block.size();
+			_changed += changedObjects.size();
+			if (_changed > _maxObjects) {
+				_objects = null;
+			} else {
+				for (TLID id : changedObjects) {
+					_objects.add(block.get(id));
+				}
+			}
+		}
+
+		RuleChanges toChanges() {
+			return new RuleChanges(_objects, _changed, _instances);
+		}
+
 	}
 
 	/**
@@ -386,6 +514,13 @@ public class ElementSecurityStorage extends SecurityStorage {
 	 */
 	protected void computeRoles(Collection<? extends RoleProvider> rules, boolean inTransaction)
 			throws StorageException {
+		internalComputeMERuleBasedRoles(rulesByType(rules), inTransaction);
+	}
+
+	/**
+	 * The given rules by the types of the objects they apply to.
+	 */
+	private Map<TLClass, Collection<RoleProvider>> rulesByType(Collection<? extends RoleProvider> rules) {
 		Map<TLClass, Collection<RoleProvider>> allRules = getAccessManager().getResolvedMERules();
 		Map<TLClass, Collection<RoleProvider>> filtered = new HashMap<>();
 		for (Entry<TLClass, Collection<RoleProvider>> e : allRules.entrySet()) {
@@ -396,7 +531,7 @@ public class ElementSecurityStorage extends SecurityStorage {
 			}
 		}
 
-		internalComputeMERuleBasedRoles(filtered, inTransaction);
+		return filtered;
 	}
 
 	/**

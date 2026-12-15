@@ -15,6 +15,7 @@ import type { ChatMessage, SubagentRef } from './types'
 import {
   ARG_DRAFT,
   ARG_FROM_TURN,
+  turnsJsonToMessages,
   ARG_MODE,
   ARG_REQUEST_ID,
   ARG_ATTACHMENT_ID,
@@ -699,6 +700,16 @@ describe('sending', () => {
     const texts = store.getState().messages.filter((m) => m.type === 'user').map((m) => (m as { text: string }).text)
     expect(texts).toEqual(['andere Frage'])
 
+    // The message answered again is the edited one, so it keeps its mark.
+    turnAnswer = async () => ({
+      success: true,
+      [FIELD_STATUS]: STATUS_PROCESSING,
+      [FIELD_REMOVED_TURNS]: 1,
+      [FIELD_TEXT]: 'andere Frage',
+    })
+    await store.actions.regenerate(store.getState().messages[0].id, 0)
+    expect(store.getState().messages).toMatchObject([{ type: 'user', text: 'andere Frage', edited: true }])
+
     await settle()
     release()
   })
@@ -720,6 +731,7 @@ describe('sending', () => {
 
     expect(turnCommands).toEqual([CMD_SEND, CMD_REGENERATE])
     expect(store.getState().messages.map((m) => m.type)).toEqual(['user'])
+    expect(store.getState().messages[0]).toMatchObject({ edited: undefined })
     expect(store.getState().busy).toBe(true)
 
     turnAnswer = async () => ({ success: true, [FIELD_STATUS]: STATUS_FORBIDDEN, [FIELD_REASON]: 'Nein.' })
@@ -1329,6 +1341,37 @@ describe('the stream', () => {
 
     const answer = store.getState().messages.find((m) => m.type === 'assistant_text')
     expect(answer).toMatchObject({ text: 'Die Hauptstadt von Portugal ist Lissabon.' })
+
+    await settle()
+    release()
+  })
+
+  /** The time under an answer is the recorded one, so that it stays when the chat is opened again. */
+  it('shows the time the server recorded for the answer', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    const stream = streams[0]
+
+    stream.emit('run_started', { runId: 'r1' })
+    stream.emit('turn_started', {})
+    stream.emit('run_completed', {})
+    stream.emit('message_complete', { contentText: 'Fertig.', timestamp: 5000 })
+
+    const live = store.getState().messages.find((m) => m.type === 'assistant_text')
+    const restored = turnsJsonToMessages(
+      JSON.stringify([
+        {
+          id: 't1',
+          timestamp: 1000,
+          userParts: [],
+          assistantParts: [{ id: 'a1', type: 'text', timestamp: 5000, textData: { text: 'Fertig.' } }],
+        },
+      ]),
+    ).find((m) => m.type === 'assistant_text')
+    expect(live?.timestamp).toBe(5000)
+    expect(live?.timestamp).toBe(restored?.timestamp)
 
     await settle()
     release()

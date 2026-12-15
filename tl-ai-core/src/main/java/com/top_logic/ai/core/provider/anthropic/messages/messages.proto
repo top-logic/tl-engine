@@ -28,6 +28,15 @@ message UsageInfo {
 	int input_tokens [Name = "input_tokens"];
 	/** Number of output tokens generated. */
 	int output_tokens [Name = "output_tokens"];
+	/**
+	 * Breakdown of {@link #output_tokens} by category, an object with the count {@code thinking_tokens}.
+	 *
+	 * <p>
+	 * A stream reports it on the final {@code message_delta} event only. An untyped value, because the
+	 * API may state {@code null} for it.
+	 * </p>
+	 */
+	json output_tokens_details [Name = "output_tokens_details"];
 	/** Number of input tokens read from cache. */
 	int cache_read_input_tokens [Name = "cache_read_input_tokens"];
 	/** Number of input tokens written to cache. */

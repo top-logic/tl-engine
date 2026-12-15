@@ -14,6 +14,7 @@ import java.util.Map;
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.ai.core.provider.AbstractProviderStreamTest;
 import com.top_logic.ai.core.provider.ProviderException;
@@ -211,6 +212,45 @@ public class TestAnthropicStreamContract extends AbstractProviderStreamTest {
 		assertEquals(List.of(
 			ThinkingContent.ofRedacted("AAEC", AnthropicProviderConfig.DEFAULT_CATALOG_PROVIDER_ID),
 			new TextContent("The answer is 42.")), complete.content());
+	}
+
+	/** The thinking tokens of the final usage are passed on as a share of the output tokens. */
+	public void testThinkingTokens() throws Exception {
+		assertEquals(new TokenUsage(12, 348, 312, 0, 0),
+			usage("{\"output_tokens\":348,\"output_tokens_details\":{\"thinking_tokens\":312}}"));
+	}
+
+	/** A usage that states no thinking tokens counts none. */
+	public void testThinkingTokensNotReported() throws Exception {
+		TokenUsage none = new TokenUsage(12, 348, 0, 0, 0);
+		assertEquals(none, usage("{\"output_tokens\":348}"));
+		assertEquals(none, usage("{\"output_tokens\":348,\"output_tokens_details\":null}"));
+		assertEquals(none, usage("{\"output_tokens\":348,\"output_tokens_details\":{}}"));
+	}
+
+	/** The output tokens of {@code message_delta} include those {@code message_start} stated. */
+	public void testOutputTokensAreCumulative() throws Exception {
+		assertEquals(348, usage("{\"output_tokens\":348}").outputTokens());
+		assertEquals("A final usage without the count keeps the first one.", 3, usage("{}").outputTokens());
+	}
+
+	/** The usage of a response whose final {@code message_delta} event carries the given one. */
+	private TokenUsage usage(String finalUsage) throws Exception {
+		String sse = ""
+			+ "event: message_start\n"
+			+ "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_05\",\"type\":\"message\","
+			+ "\"role\":\"assistant\",\"model\":\"claude-sonnet-4-20250514\","
+			+ "\"usage\":{\"input_tokens\":12,\"output_tokens\":3,\"output_tokens_details\":null}}}\n\n"
+
+			+ "event: message_delta\n"
+			+ "data: {\"type\":\"message_delta\","
+			+ "\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":" + finalUsage + "}\n\n"
+
+			+ "event: message_stop\n"
+			+ "data: {\"type\":\"message_stop\"}\n\n";
+		return parseStream(toStream(sse)).stream()
+			.filter(StreamEvent.MessageComplete.class::isInstance).map(StreamEvent.MessageComplete.class::cast)
+			.findFirst().orElseThrow().usage();
 	}
 
 	private String thinkingOrigin(TestableProvider provider) throws Exception {

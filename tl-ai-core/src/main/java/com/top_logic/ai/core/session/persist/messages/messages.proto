@@ -135,6 +135,9 @@ message PersistedTurn {
 	/** Parts contributed by the user in this turn. */
 	repeated PersistedPart userParts;
 
+	/** Whether the user sent the message of this turn in place of an earlier one they changed. */
+	bool edited;
+
 	/** Parts contributed by the assistant in this turn. */
 	repeated PersistedPart assistantParts;
 

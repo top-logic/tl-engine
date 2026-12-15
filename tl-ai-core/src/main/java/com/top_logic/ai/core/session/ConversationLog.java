@@ -143,6 +143,12 @@ public class ConversationLog {
 	 * sequence, so what followed the removed turn was said in reply to it and goes with it.
 	 * </p>
 	 *
+	 * <p>
+	 * The {@link Turn#turnNumber() number} of the next turn follows that of the last turn kept, as it
+	 * does in a log read back from what is recorded. A turn is identified by its {@link Turn#id()},
+	 * never by its number.
+	 * </p>
+	 *
 	 * @param fromIndex
 	 *        zero-based index of the first turn to remove
 	 * @return how many turns were removed
@@ -156,6 +162,7 @@ public class ConversationLog {
 		List<Turn> kept = new ArrayList<>(_turns.subList(0, fromIndex));
 		_turns.clear();
 		_turns.addAll(kept);
+		_turnCounter.set(kept.isEmpty() ? 0 : kept.get(kept.size() - 1).turnNumber());
 		_currentTurn = null;
 		return removed;
 	}

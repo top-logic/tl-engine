@@ -140,6 +140,7 @@ public class TestTurnRecording extends BasicTestCase {
 		log.completeTurn();
 
 		com.top_logic.ai.core.session.Turn third = log.startTurn("log-3", start.plusSeconds(120));
+		third.setEdited(true);
 		third.setUserParts(List.of(new Part.TextPart("q-3", start.plusSeconds(120), "Thanks.")));
 		third.addAssistantPart(new Part.TextPart("a-3", start.plusSeconds(121), "You are welcome."));
 		log.completeTurn();
@@ -151,6 +152,8 @@ public class TestTurnRecording extends BasicTestCase {
 		assertEquals(3, store.turnsOf(run).size());
 		ConversationLog read = ConversationLogSerializer.fromDtos(store.readTurns(run));
 		assertEquals(ConversationLogSerializer.toJson(log), ConversationLogSerializer.toJson(read));
+
+		assertEquals(List.of(false, false, true), read.turns().stream().map(turn -> turn.edited()).toList());
 
 		String html = transcriptHtml(run);
 		assertFalse("The rendering fails nowhere: " + html, html.contains("errorFragmentContainer"));

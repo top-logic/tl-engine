@@ -210,6 +210,7 @@ public final class ConversationLogSerializer {
 			turn.setSources(sources);
 			turn.setUserParts(turnDto.getUserParts().stream()
 				.map(ConversationLogSerializer::fromPartDto).toList());
+			turn.setEdited(turnDto.isEdited());
 			for (PersistedPart partDto : turnDto.getAssistantParts()) {
 				turn.addAssistantPart(fromPartDto(partDto));
 			}
@@ -250,6 +251,7 @@ public final class ConversationLogSerializer {
 		for (Part part : turn.userParts()) {
 			dto.addUserPart(toPartDto(part));
 		}
+		dto.setEdited(turn.edited());
 		for (Part part : turn.assistantParts()) {
 			dto.addAssistantPart(toPartDto(part));
 		}

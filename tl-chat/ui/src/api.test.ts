@@ -43,6 +43,13 @@ describe('a persisted turn', () => {
       },
     ])
 
+  /** A message sent in place of an earlier one carries its mark after a reload; others carry none. */
+  it('restores the mark of an edited message', () => {
+    const [turn] = JSON.parse(transcript([]))
+    const messages = turnsJsonToMessages(JSON.stringify([{ ...turn, edited: true }, { ...turn, id: 't2', edited: false }]))
+    expect(messages.filter((m) => m.type === 'user').map((m) => m.type === 'user' && m.edited)).toEqual([true, undefined])
+  })
+
   /** An approval the stop of the run ended reads as stopped after a reload, not as still waiting. */
   it('restores an approval the stop ended', () => {
     const messages = turnsJsonToMessages(

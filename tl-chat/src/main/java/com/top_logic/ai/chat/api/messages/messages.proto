@@ -1198,6 +1198,12 @@ message MessageCompleteEvent {
 
 	/** Citations the validator kept, in marker order. */
 	repeated CitationDto citations;
+
+	/**
+	 * When the answer was given, in milliseconds since the epoch: the time recorded with its text,
+	 * which a chat opened again shows. Zero when the turn recorded no text.
+	 */
+	long timestamp;
 }
 
 /** Token usage breakdown. */

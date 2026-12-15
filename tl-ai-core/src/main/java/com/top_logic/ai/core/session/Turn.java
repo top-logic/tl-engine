@@ -66,6 +66,8 @@ public class Turn {
 
 	private volatile String _turnContext;
 
+	private volatile boolean _edited;
+
 	private volatile List<ReadSource> _sources = List.of();
 
 	/**
@@ -124,6 +126,22 @@ public class Turn {
 	/** Sets the user-submitted parts for this turn. */
 	public void setUserParts(List<Part> parts) {
 		_userParts = List.copyOf(parts);
+	}
+
+	/**
+	 * Whether the user sent the message of this turn in place of an earlier one they changed.
+	 *
+	 * <p>
+	 * The chat marks such a message. Answering the message again keeps the mark.
+	 * </p>
+	 */
+	public boolean edited() {
+		return _edited;
+	}
+
+	/** Sets whether the message of this turn is an {@link #edited()} one. */
+	public void setEdited(boolean edited) {
+		_edited = edited;
 	}
 
 	/**

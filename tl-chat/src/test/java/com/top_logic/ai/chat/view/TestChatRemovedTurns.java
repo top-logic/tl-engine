@@ -30,6 +30,7 @@ import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Message;
@@ -40,6 +41,8 @@ import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
@@ -51,6 +54,7 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -128,6 +132,44 @@ public class TestChatRemovedTurns extends BasicTestCase {
 		run(ChatControl.CMD_EDIT_SEND,
 			Map.of(ChatControl.ARG_TEXT, "From scratch", ChatControl.ARG_FROM_TURN, Integer.valueOf(0)));
 		assertEquals(List.of("From scratch"), lastRequest());
+	}
+
+	/**
+	 * A message sent in another wording is recorded as edited and numbered after the turns that are
+	 * left; answering it again keeps the mark, and answering another message again sets none.
+	 */
+	public void testEditedMark() throws Exception {
+		send("First");
+		send("Second");
+		send("Third");
+		run(ChatControl.CMD_REGENERATE, Map.of());
+		assertTurns("1 false", "2 false", "3 false");
+
+		run(ChatControl.CMD_EDIT_SEND,
+			Map.of(ChatControl.ARG_TEXT, "Other", ChatControl.ARG_FROM_TURN, Integer.valueOf(1)));
+		assertTurns("1 false", "2 true");
+
+		run(ChatControl.CMD_REGENERATE, Map.of());
+		assertTurns("1 false", "2 true");
+
+		send("Next");
+		assertTurns("1 false", "2 true", "3 false");
+	}
+
+	/** Checks number and mark of the turns, in the open chat and as recorded. */
+	private void assertTurns(String... expected) {
+		assertEquals(List.of(expected),
+			numbersAndMarks(_window.getSessionManager().getActiveChatState().log()));
+		TLObject session = ChatHistoryService.findAccessibleSession(_chat, PersonManager.getManager().getRoot(),
+			SimpleBoundCommandGroup.READ);
+		List<PersistedTurn> recorded = AgentExecutionStore.getInstance().executionsOf((AgentSession) session).stream()
+			.flatMap(run -> AgentExecutionStore.getInstance().readTurns(run).stream()).toList();
+		assertEquals(List.of(expected),
+			recorded.stream().map(turn -> turn.getTurnNumber() + " " + turn.isEdited()).toList());
+	}
+
+	private static List<String> numbersAndMarks(ConversationLog log) {
+		return log.turns().stream().map(turn -> turn.turnNumber() + " " + turn.edited()).toList();
 	}
 
 	/**

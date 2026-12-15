@@ -1789,10 +1789,16 @@ export class ChatStore {
       on('message_complete', (e) => {
         // The authoritative answer. The deltas were a live preview of it; applying it here is what
         // keeps the last fragment from being lost when it arrives after this event.
-        const data = frameData<{ contentText?: string; citations?: Citation[] }>(e.data, {})
+        const data = frameData<{ contentText?: string; citations?: Citation[]; timestamp?: number }>(e.data, {})
         const target = this.assistantId ?? this.lastAssistantId
         if (target && data.contentText) {
-          this.dispatch({ type: 'SET_TEXT', id: target, text: data.contentText, citations: data.citations })
+          this.dispatch({
+            type: 'SET_TEXT',
+            id: target,
+            text: data.contentText,
+            citations: data.citations,
+            timestamp: data.timestamp,
+          })
         }
         if (this.watching) {
           // This window joined the run mid-way (#544): the answer is right already, and reading the
@@ -2451,10 +2457,12 @@ export class ChatStore {
         this.sentAwaitingRun = true
         try {
           const result = await regenerateTurn(this.command, active, this.turnSettings)
-          // The turn is gone server side; drop it here too and let the run rebuild it.
+          // The turn is gone server side; drop it here too and let the run rebuild it. The message is
+          // the same one, so it keeps its mark of having been edited.
+          const edited = this.state.messages.some((m) => m.type === 'user' && m.id === messageId && m.edited)
           this.dispatch({ type: 'REMOVE_FROM_USER', id: messageId })
           this.patch({ feedback: this.state.feedback.filter((entry) => entry.turnIndex !== turnIndex) })
-          this.dispatch({ type: 'ADD_USER', id: randomId(), text: result.text })
+          this.dispatch({ type: 'ADD_USER', id: randomId(), text: result.text, edited: edited || undefined })
           this.patch({ busy: true })
           this.setRun((snapshot) => ({ ...snapshot, busy: true, measuredTokens: 0 }))
         } catch (err) {

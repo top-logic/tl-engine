@@ -186,6 +186,28 @@ public class TestReplayEqualsLive extends TestCase {
 		assertReplayed();
 	}
 
+	/**
+	 * After turns were removed, the next turn has the number it has in the log read back, and a turn
+	 * whose message was edited is still marked there.
+	 */
+	public void testTurnsAfterARemoval() {
+		for (String question : List.of("One", "Two", "Three")) {
+			run(question, null, 5, scripted(Reply.text("Answer to " + question)));
+		}
+		_log.removeFrom(1);
+		run("Other", null, 5, scripted(Reply.text("Answer to Other")));
+		_log.turns().get(1).setEdited(true);
+
+		List<String> live = numbersAndMarks(_log);
+		assertEquals(List.of("1 false", "2 true"), live);
+		assertEquals(live,
+			numbersAndMarks(ConversationLogSerializer.fromJson(ConversationLogSerializer.toJson(_log))));
+	}
+
+	private static List<String> numbersAndMarks(ConversationLog log) {
+		return log.turns().stream().map(turn -> turn.turnNumber() + " " + turn.edited()).toList();
+	}
+
 	/** A provider that numbers the calls of every answer anew does not mix the answers up. */
 	public void testCallIdsRepeatedInTheNextAnswer() {
 		run("Look twice.", null, 5, scripted(

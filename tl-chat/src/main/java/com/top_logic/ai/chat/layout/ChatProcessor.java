@@ -326,6 +326,7 @@ public class ChatProcessor {
 			}
 			state.setLastAgentResponse(result);
 			state.setLastCitations(lastCitations(convLog));
+			state.setLastAnswerTime(lastAnswerTime(convLog));
 
 			state.addPendingMessage(new ChatMessage("Agent", result));
 
@@ -610,7 +611,7 @@ public class ChatProcessor {
 			String userName, String userMessage, List<AttachmentDto> attachments, ChatRunOptions options,
 			List<EnvironmentFact> facts) {
 		return sendMessage(tracker, userSession, userName, userMessage, attachments, options, facts,
-			RunLimits.spendReading(tracker.getSessionOwner()));
+			RunLimits.spendReading(tracker.getSessionOwner()), false);
 	}
 
 	/**
@@ -620,10 +621,13 @@ public class ChatProcessor {
 	 *
 	 * @param spendReading
 	 *        The reading the caller's pre-check took, see {@link RunLimits#spendReading}.
+	 * @param edited
+	 *        Whether the message takes the place of an earlier one the user changed, see
+	 *        {@link Turn#edited()}.
 	 */
 	public static SendResult sendMessage(TaskProgressTracker tracker, TLSubSessionContext userSession,
 			String userName, String userMessage, List<AttachmentDto> attachments, ChatRunOptions options,
-			List<EnvironmentFact> facts, RunLimits.SpendReading spendReading) {
+			List<EnvironmentFact> facts, RunLimits.SpendReading spendReading, boolean edited) {
 		Person account = requireAccount(tracker);
 		// The window the message is sent in. A chat started by background work for the window - a
 		// run of its chat, a tool of that run - names the window by a sub-session derived from it.
@@ -687,6 +691,7 @@ public class ChatProcessor {
 		Turn turn = convLog.startTurn();
 		turn.setUserParts(List.of(new Part.TextPart(
 			UUID.randomUUID().toString(), Instant.now(), messageText)));
+		turn.setEdited(edited);
 		state.setConversationLog(convLog);
 
 		// SSE handler lookup is deferred to the background task (executeOrchestrator)
@@ -1369,7 +1374,8 @@ public class ChatProcessor {
 							String html = Converters.markdownToHtmlString(responseText);
 							MessageCompleteEvent event = MessageCompleteEvent.create()
 								.setContentHtml(html)
-								.setContentText(responseText);
+								.setContentText(responseText)
+								.setTimestamp(state.getLastAnswerTime());
 							for (Citation citation : state.getLastCitations()) {
 								event.addCitation(toCitationDto(citation));
 							}
@@ -1536,6 +1542,23 @@ public class ChatProcessor {
 		return List.copyOf(byIndex.values());
 	}
 
+	/**
+	 * The time recorded with the last text of the turn, in milliseconds since the epoch; zero for a
+	 * turn without text.
+	 */
+	private static long lastAnswerTime(ConversationLog log) {
+		Turn turn = lastTurn(log);
+		long result = 0;
+		if (turn != null) {
+			for (Part part : turn.assistantParts()) {
+				if (part instanceof Part.TextPart text && !text.text().isEmpty()) {
+					result = text.timestamp().toEpochMilli();
+				}
+			}
+		}
+		return result;
+	}
+
 	private static Turn lastTurn(ConversationLog log) {
 		if (log == null) {
 			return null;
@@ -1618,6 +1641,8 @@ public class ChatProcessor {
 		private final CancellationToken _cancellationToken = new CancellationToken();
 		private volatile String _lastAgentResponse;
 		private volatile List<Citation> _lastCitations = List.of();
+
+		private volatile long _lastAnswerTime;
 
 		private volatile ChatRunOptions _runOptions = ChatRunOptions.DEFAULT;
 
@@ -2057,6 +2082,19 @@ public class ChatProcessor {
 		 */
 		public void setLastCitations(List<Citation> citations) {
 			_lastCitations = citations == null ? List.of() : List.copyOf(citations);
+		}
+
+		/**
+		 * When the last agent response was given, in milliseconds since the epoch, as recorded with
+		 * its text; zero when the turn recorded no text.
+		 */
+		public long getLastAnswerTime() {
+			return _lastAnswerTime;
+		}
+
+		/** Sets {@link #getLastAnswerTime()}. */
+		public void setLastAnswerTime(long lastAnswerTime) {
+			_lastAnswerTime = lastAnswerTime;
 		}
 	}
 

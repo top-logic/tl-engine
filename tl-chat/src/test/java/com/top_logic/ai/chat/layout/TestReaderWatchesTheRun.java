@@ -41,6 +41,8 @@ import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
+import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -160,6 +162,13 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		assertTrue("The reader is told that the run ended: " + bens.seen(),
 			bens.seen().contains(Recorder.MESSAGE_COMPLETE));
 		assertTrue(annas.seen().contains(Recorder.MESSAGE_COMPLETE));
+
+		List<Turn> turns = annasWindow.getSessionManager().getChatState(chat).log().turns();
+		Part.TextPart recorded = turns.get(turns.size() - 1).assistantParts().stream()
+			.filter(Part.TextPart.class::isInstance).map(Part.TextPart.class::cast).findFirst().orElseThrow();
+		assertEquals("Every window is told the time recorded with the answer.",
+			List.of(recorded.timestamp().toEpochMilli(), recorded.timestamp().toEpochMilli()),
+			List.of(annas._answeredAt, bens._answeredAt));
 	}
 
 	/**
@@ -239,6 +248,9 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		private final List<String> _seen = Collections.synchronizedList(new ArrayList<>());
 
+		/** The time the answer was announced with. */
+		volatile long _answeredAt;
+
 		Recorder(TaskProgressTracker window, Person account) {
 			_window = window;
 			_account = account;
@@ -282,6 +294,7 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		@Override
 		public void sendMessageComplete(MessageCompleteEvent event) {
+			_answeredAt = event.getTimestamp();
 			_seen.add(MESSAGE_COMPLETE);
 		}
 

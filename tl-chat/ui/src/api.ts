@@ -1125,6 +1125,8 @@ interface PersistedTurn {
   turnNumber: number
   timestamp: number
   userParts: PersistedPart[]
+  /** Whether the user sent the message in place of an earlier one they changed. */
+  edited?: boolean
   assistantParts: PersistedPart[]
 }
 
@@ -1306,7 +1308,13 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
       .map((p) => p.textData!.text)
       .join('\n')
     if (userText) {
-      msgs.push({ type: 'user', id: `${turn.id}-u`, text: userText, timestamp: turn.timestamp })
+      msgs.push({
+        type: 'user',
+        id: `${turn.id}-u`,
+        text: userText,
+        timestamp: turn.timestamp,
+        ...(turn.edited ? { edited: true } : {}),
+      })
     } else if (opensWithSubagentNews(turn)) {
       // Started by subagents reporting back, not by the user: drawn as the live wake line is.
       const recorded = (turn.assistantParts ?? []).find(

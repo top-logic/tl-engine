@@ -48,6 +48,9 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 	/** @see #getUserParts() */
 	public static final String USER_PARTS__PROP = "userParts";
 
+	/** @see #isEdited() */
+	public static final String EDITED__PROP = "edited";
+
 	/** @see #getAssistantParts() */
 	public static final String ASSISTANT_PARTS__PROP = "assistantParts";
 
@@ -81,6 +84,8 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 	private final java.util.List<com.top_logic.ai.core.session.persist.messages.ReadSourceDto> _sources = new java.util.ArrayList<>();
 
 	private final java.util.List<com.top_logic.ai.core.session.persist.messages.PersistedPart> _userParts = new java.util.ArrayList<>();
+
+	private boolean _edited = false;
 
 	private final java.util.List<com.top_logic.ai.core.session.persist.messages.PersistedPart> _assistantParts = new java.util.ArrayList<>();
 
@@ -408,6 +413,26 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 	}
 
 	/**
+	 * Whether the user sent the message of this turn in place of an earlier one they changed.
+	 */
+	public final boolean isEdited() {
+		return _edited;
+	}
+
+	/**
+	 * @see #isEdited()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.PersistedTurn setEdited(boolean value) {
+		internalSetEdited(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isEdited()} without chain call utility. */
+	protected final void internalSetEdited(boolean value) {
+		_edited = value;
+	}
+
+	/**
 	 * Parts contributed by the assistant in this turn.
 	 */
 	public final java.util.List<com.top_logic.ai.core.session.persist.messages.PersistedPart> getAssistantParts() {
@@ -577,6 +602,7 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 			TURN_CONTEXT__PROP, 
 			SOURCES__PROP, 
 			USER_PARTS__PROP, 
+			EDITED__PROP, 
 			ASSISTANT_PARTS__PROP, 
 			ANSWERS__PROP, 
 			WITHDRAWN_PARTS__PROP, 
@@ -616,6 +642,7 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case TURN_CONTEXT__PROP: return getTurnContext();
 			case SOURCES__PROP: return getSources();
 			case USER_PARTS__PROP: return getUserParts();
+			case EDITED__PROP: return isEdited();
 			case ASSISTANT_PARTS__PROP: return getAssistantParts();
 			case ANSWERS__PROP: return getAnswers();
 			case WITHDRAWN_PARTS__PROP: return getWithdrawnParts();
@@ -638,6 +665,7 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 			case TURN_CONTEXT__PROP: internalSetTurnContext((String) value); break;
 			case SOURCES__PROP: internalSetSources(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.core.session.persist.messages.ReadSourceDto.class, value)); break;
 			case USER_PARTS__PROP: internalSetUserParts(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.core.session.persist.messages.PersistedPart.class, value)); break;
+			case EDITED__PROP: internalSetEdited((boolean) value); break;
 			case ASSISTANT_PARTS__PROP: internalSetAssistantParts(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.core.session.persist.messages.PersistedPart.class, value)); break;
 			case ANSWERS__PROP: internalSetAnswers(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.core.session.persist.messages.ModelAnswerDto.class, value)); break;
 			case WITHDRAWN_PARTS__PROP: internalSetWithdrawnParts(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
@@ -696,6 +724,8 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 			x.writeTo(out);
 		}
 		out.endArray();
+		out.name(EDITED__PROP);
+		out.value(isEdited());
 		out.name(ASSISTANT_PARTS__PROP);
 		out.beginArray();
 		for (com.top_logic.ai.core.session.persist.messages.PersistedPart x : getAssistantParts()) {
@@ -750,6 +780,7 @@ public class PersistedTurn extends de.haumacher.msgbuf.data.AbstractDataObject i
 				setUserParts(newValue);
 			}
 			break;
+			case EDITED__PROP: setEdited(in.nextBoolean()); break;
 			case ASSISTANT_PARTS__PROP: {
 				java.util.List<com.top_logic.ai.core.session.persist.messages.PersistedPart> newValue = new java.util.ArrayList<>();
 				in.beginArray();

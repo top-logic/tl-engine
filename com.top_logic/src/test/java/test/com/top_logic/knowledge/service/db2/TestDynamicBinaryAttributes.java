@@ -674,7 +674,7 @@ public class TestDynamicBinaryAttributes extends AbstractDBKnowledgeBaseClusterT
 						row._name = resultSet.getString(6);
 						row._revMin = resultSet.getLong(7);
 						row._revMax = resultSet.getLong(8);
-						row._inline = resultSet.getBlob(9) != null;
+						row._inline = sql.getBlobValue(resultSet, 9) != null;
 						result.add(row);
 					}
 				}

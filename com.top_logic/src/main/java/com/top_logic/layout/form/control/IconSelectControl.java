@@ -32,7 +32,6 @@ import com.top_logic.layout.basic.XMLTag;
 import com.top_logic.layout.form.FormConstants;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
-import com.top_logic.layout.form.TooltipChangedListener;
 import com.top_logic.layout.form.model.BooleanField;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.template.ControlProvider;
@@ -54,12 +53,13 @@ import com.top_logic.util.css.CssUtil;
  * 
  * <p>
  * Each icon offers the tooltip of the field. The tooltip and the accessible description of the icon
- * for no value also name the inherited value.
+ * for no value also name the inherited value, as does the icon displaying an inherited value in view
+ * mode.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class IconSelectControl extends AbstractFormFieldControl implements TooltipChangedListener {
+public class IconSelectControl extends AbstractFormFieldControl {
 
 	/**
 	 * CSS class for the actual images.
@@ -147,20 +147,8 @@ public class IconSelectControl extends AbstractFormFieldControl implements Toolt
     }
     
 	@Override
-	protected void registerListener(FormMember member) {
-		super.registerListener(member);
-		member.addListener(FormMember.TOOLTIP_PROPERTY, this);
-	}
-
-	@Override
-	protected void deregisterListener(FormMember member) {
-		member.removeListener(FormMember.TOOLTIP_PROPERTY, this);
-		super.deregisterListener(member);
-	}
-
-	@Override
-	public Bubble handleTooltipChanged(Object sender, String oldValue, String newValue) {
-		return repaintOnEvent(sender);
+	protected boolean displaysTooltip() {
+		return true;
 	}
 
 	@Override

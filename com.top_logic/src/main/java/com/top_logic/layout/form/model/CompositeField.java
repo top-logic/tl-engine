@@ -166,6 +166,16 @@ public abstract class CompositeField extends FormGroup implements FormField {
 	}
 
 	@Override
+	public boolean isValueInherited() {
+		return getProxy().isValueInherited();
+	}
+
+	@Override
+	public void setValueInherited(boolean inherited) {
+		getProxy().setValueInherited(inherited);
+	}
+
+	@Override
 	public void setDefaultValue(Object defaultValue) {
 		getProxy().setDefaultValue(defaultValue);
 	}

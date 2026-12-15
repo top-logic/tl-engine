@@ -18,11 +18,14 @@ import test.com.top_logic.layout.TestControl;
 
 import com.top_logic.basic.col.Equality;
 import com.top_logic.layout.LabelProvider;
+import com.top_logic.layout.form.I18NConstants;
 import com.top_logic.layout.form.model.BooleanField;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.model.SelectFieldUtils;
 import com.top_logic.layout.provider.BooleanLabelProvider;
+import com.top_logic.mig.html.HTMLConstants;
+import com.top_logic.util.Resources;
 
 /**
  * Tests the display of the inherited value in a {@link DropDownControl}.
@@ -36,6 +39,8 @@ public class TestDropDownControl extends TestControl {
 
 	/** Accepts nothing but the options, as label providers of an application do. */
 	private static final LabelProvider LABELS = option -> "Label " + ((String) option);
+
+	private static final String FIELD_TOOLTIP = "Text of the <b>field</b>";
 
 	private SelectField _field;
 
@@ -103,6 +108,54 @@ public class TestDropDownControl extends TestControl {
 		assertEquals(inherited, displayed());
 	}
 
+	public void testTooltip() {
+		assertNotDescribed(button());
+
+		_field.setPlaceholder(List.of(B));
+		assertTrue("Change is not displayed.", hasUpdates(_control));
+		assertDescribed("Label b", button());
+		assertDescribed("Label b", items().get(0));
+		assertNotDescribed(items().get(1));
+
+		_field.setTooltip(FIELD_TOOLTIP);
+		assertTrue("Change is not displayed.", hasUpdates(_control));
+		assertDescribed("Label b", button());
+		assertContains(FIELD_TOOLTIP, tooltip(button()));
+
+		_field.setAsSingleSelection(A);
+		assertTrue("Change is not displayed.", hasUpdates(_control));
+		assertNotDescribed(button());
+		assertContains("Label a", tooltip(button()));
+
+		_field.setAsSelection(List.of());
+		_field.setPlaceholder(null);
+		assertNotDescribed(button());
+		assertNotDescribed(items().get(0));
+	}
+
+	public void testTooltipOfInheritedValues() {
+		display(true);
+		_field.setPlaceholder(List.of(A, B));
+		assertDescribed(SelectFieldUtils.getPlaceholderLabel(_field), button());
+
+		_field.setAsSelection(List.of(A));
+		assertNotDescribed(button());
+	}
+
+	private static void assertDescribed(String label, Element element) {
+		String inherited = Resources.getInstance().getString(I18NConstants.VALUE_INHERITED__VALUE.fill(label));
+		assertEquals(inherited, element.getAttribute(HTMLConstants.ARIA_DESCRIPTION_ATTR));
+		assertContains(inherited, tooltip(element));
+	}
+
+	private static void assertNotDescribed(Element element) {
+		assertFalse(element.hasAttribute(HTMLConstants.ARIA_DESCRIPTION_ATTR));
+	}
+
+	private static String tooltip(Element element) {
+		return element.getAttribute(HTMLConstants.TL_TOOLTIP_ATTR);
+	}
+
 	public void testChooseNoValue() {
 		_field.setPlaceholder(List.of(B));
 		_field.setAsSingleSelection(A);
@@ -130,9 +183,12 @@ public class TestDropDownControl extends TestControl {
 		assertTrue("Change is not displayed.", hasUpdates(_control));
 		assertEquals(List.of(empty, yes, no), itemLabels());
 		assertEquals(yes, displayed());
+		assertDescribed(yes, button());
+		assertDescribed(yes, items().get(0));
 
 		field.setValue(false);
 		assertEquals(no, displayed());
+		assertNotDescribed(button());
 		assertTrue(executeControlCommand(_control, DropDownControl.DropDownItemSelected.COMMAND_ID,
 			Map.of("itemID", firstItemId())).isSuccess());
 		assertNull(field.getValue());

@@ -728,13 +728,23 @@ public class SelectFieldUtils {
 	 * @return <code>null</code>, if the field has no placeholder.
 	 */
 	public static String getPlaceholderLabel(FormField field) {
-		Object placeholder = field.getPlaceholder();
-		if (Utils.isEmpty(placeholder)) {
+		return getValueLabel(field, field.getPlaceholder());
+	}
+
+	/**
+	 * The label of the given value of the given field.
+	 *
+	 * @param value
+	 *        The value to describe, for a {@link SelectField} a list of options.
+	 * @return <code>null</code>, if the value is empty.
+	 */
+	public static String getValueLabel(FormField field, Object value) {
+		if (Utils.isEmpty(value)) {
 			return null;
 		}
 		StringBuilder result = new StringBuilder();
 		try {
-			writeSelectionAsTextEditable(result, field, toList(placeholder));
+			writeSelectionAsTextEditable(result, field, toList(value));
 		} catch (IOException ex) {
 			throw new UnreachableAssertion(ex);
 		}

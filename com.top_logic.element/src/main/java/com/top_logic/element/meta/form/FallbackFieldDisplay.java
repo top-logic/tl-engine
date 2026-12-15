@@ -38,7 +38,7 @@ import com.top_logic.model.util.Pointer;
  * While the field is {@link FormField#isActive() active}, it displays the explicit value as value
  * and the fallback value as {@link FormField#getPlaceholder() placeholder}. An inactive field does
  * not display a placeholder. Therefore, it displays the fallback value as value, if there is no
- * explicit value.
+ * explicit value, and the value is marked as {@link FormField#isValueInherited() inherited}.
  * </p>
  *
  * <p>
@@ -321,8 +321,8 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 	}
 
 	/**
-	 * Sets value, default value, placeholder and CSS classes of the field according to the explicit
-	 * value, the fallback value and the active state of the field.
+	 * Sets value, default value, placeholder, inherited state and CSS classes of the field according
+	 * to the explicit value, the fallback value and the active state of the field.
 	 */
 	private void refresh() {
 		boolean active = _field.isActive();
@@ -330,6 +330,7 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 		_updating = true;
 		try {
 			_field.setPlaceholder(active ? _fallback : null);
+			_field.setValueInherited(!active && displaysFallback() && !Utils.isEmpty(_fallback));
 
 			Object defaultValue = active ? _originalExplicit : display(_originalExplicit);
 			if (!Utils.equals(_field.getDefaultValue(), defaultValue)) {
@@ -355,8 +356,15 @@ public class FallbackFieldDisplay implements ValueListener, ActivePropertyListen
 		return Utils.isEmpty(explicit) ? _fallback : explicit;
 	}
 
+	/**
+	 * Whether the attribute has no explicit value, so that the fallback value applies.
+	 */
+	private boolean displaysFallback() {
+		return _inherits && Utils.isEmpty(_explicit);
+	}
+
 	private void updateCss() {
-		boolean displaysFallback = _inherits && Utils.isEmpty(_explicit);
+		boolean displaysFallback = displaysFallback();
 		String remove = displaysFallback ? _cssExplicit : _cssFallback;
 		String add = displaysFallback ? _cssFallback : _cssExplicit;
 		if (remove != null) {

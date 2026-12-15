@@ -337,6 +337,29 @@ public class TestFallbackFieldDisplay extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * In view mode, the inherited value is the value of the field, which tells that it is inherited.
+	 */
+	public void testValueInherited() {
+		FormField fallbackField = field(FLAG_FALLBACK);
+		FormField flagField = field(FLAG);
+		FormField filledField = field(FILLED_FLAG);
+		flagField.setImmutable(true);
+		filledField.setImmutable(true);
+		fallbackField.setValue(Boolean.TRUE);
+		assertEquals(Boolean.TRUE, flagField.getValue());
+		assertTrue(flagField.isValueInherited());
+		assertFalse("The attribute cannot inherit.", filledField.isValueInherited());
+
+		flagField.setImmutable(false);
+		assertFalse("The inherited value is the placeholder.", flagField.isValueInherited());
+
+		flagField.setValue(Boolean.TRUE);
+		flagField.setImmutable(true);
+		assertEquals(Boolean.TRUE, flagField.getValue());
+		assertFalse("An explicit value equal to the fallback.", flagField.isValueInherited());
+	}
+
+	/**
 	 * The input of a boolean attribute offers returning to the inherited value, if there is one and
 	 * the attribute is not mandatory.
 	 */

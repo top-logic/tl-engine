@@ -21,6 +21,8 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.basic.AbstractControlBase;
+import com.top_logic.layout.form.FormConstants;
+import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.I18NConstants;
 import com.top_logic.layout.form.control.IconSelectControl.DefaultBooleanTristateResourceProvider;
@@ -47,6 +49,9 @@ public class TestInheritedValueDisplay extends TestControl {
 	private static final LabelProvider LABELS = option -> "Label " + ((String) option);
 
 	private static final String FIELD_TOOLTIP = "Text of the <b>field</b>";
+
+	/** Marks the value of a field, see the CSS classes of an attribute with fallback. */
+	private static final String MARKING = "tl-info";
 
 	public void testCheckbox() {
 		BooleanField field = booleanField();
@@ -131,6 +136,121 @@ public class TestInheritedValueDisplay extends TestControl {
 		field.setPlaceholder(null);
 		assertUpdated(control);
 		assertNotDescribed(icon(control, 0));
+	}
+
+	/** In view mode, the inherited value is the value of the field. */
+	public void testCheckboxViewMode() {
+		BooleanField field = booleanField();
+		field.setImmutable(true);
+		field.setTooltip(FIELD_TOOLTIP);
+		field.setValue(true);
+		CheckboxControl control = new CheckboxControl(field);
+		assertNotDescribed(checkbox(control));
+
+		field.setValueInherited(true);
+		assertUpdated(control);
+		assertDescribed(yes(), checkbox(control));
+		assertContains(FIELD_TOOLTIP, tooltip(checkbox(control)));
+		assertTrue(checkbox(control).hasAttribute("checked"));
+
+		field.setValue(false);
+		assertUpdated(control);
+		assertDescribed(no(), checkbox(control));
+
+		field.setValueInherited(false);
+		assertUpdated(control);
+		assertNotDescribed(checkbox(control));
+		assertContains(FIELD_TOOLTIP, tooltip(checkbox(control)));
+	}
+
+	public void testIconSelectViewMode() {
+		BooleanField field = booleanField();
+		field.setImmutable(true);
+		field.setTooltip(FIELD_TOOLTIP);
+		field.setValue(true);
+		IconSelectControl control =
+			new IconSelectControl(field, DefaultBooleanTristateResourceProvider.INSTANCE);
+		assertNotDescribed(viewIcon(control));
+
+		field.setValueInherited(true);
+		assertUpdated(control);
+		assertDescribed(yes(), viewIcon(control));
+		assertContains(FIELD_TOOLTIP, tooltip(viewIcon(control)));
+
+		field.setValueInherited(false);
+		assertUpdated(control);
+		assertNotDescribed(viewIcon(control));
+		assertContains(FIELD_TOOLTIP, tooltip(viewIcon(control)));
+	}
+
+	/**
+	 * The stylesheet marks the value of a radio group only in view mode, by the classes of the control
+	 * tested here: in edit mode, its labels are options.
+	 */
+	public void testRadioGroupClasses() {
+		SelectField selectField = inForm(FormFactory.newSelectField("field", List.of(A, B), false, false));
+		selectField.setOptionLabelProvider(LABELS);
+		checkRadioGroupClasses(selectField, new ChoiceControl(selectField), "cChoice");
+
+		BooleanField booleanField = booleanField();
+		checkRadioGroupClasses(booleanField, new BooleanChoiceControl(booleanField), "tl-boolean-choice");
+	}
+
+	private void checkRadioGroupClasses(FormField field, AbstractFormFieldControl control, String typeClass) {
+		field.addCssClass(MARKING);
+		List<String> edit = classes(control);
+		assertTrue(edit.containsAll(List.of(typeClass, MARKING)));
+		assertFalse(edit.contains(FormConstants.IMMUTABLE_CSS_CLASS));
+
+		field.setImmutable(true);
+		assertUpdated(control);
+		assertTrue(classes(control).containsAll(List.of(typeClass, MARKING, FormConstants.IMMUTABLE_CSS_CLASS)));
+	}
+
+	/** A field that is not part of a form has neither resources for its tooltip nor for a caption. */
+	public void testFieldOutsideForm() {
+		for (boolean immutable : new boolean[] { false, true }) {
+			for (String tooltip : new String[] { null, FIELD_TOOLTIP }) {
+				CheckboxControl checkbox =
+					new CheckboxControl(inheriting(FormFactory.newBooleanField("field"), true, immutable, tooltip));
+				assertDescribed(yes(), checkbox(checkbox));
+				assertTooltip(tooltip, checkbox(checkbox));
+
+				IconSelectControl icon =
+					new IconSelectControl(inheriting(FormFactory.newBooleanField("field"), true, immutable, tooltip),
+						DefaultBooleanTristateResourceProvider.INSTANCE);
+				Element displayed = immutable ? viewIcon(icon) : icon(icon, 0);
+				assertDescribed(yes(), displayed);
+				assertTooltip(tooltip, displayed);
+
+				assertContains(yes(), text(new BooleanChoiceControl(
+					inheriting(FormFactory.newBooleanField("field"), true, immutable, tooltip))));
+
+				SelectField options = FormFactory.newSelectField("field", List.of(A, B), false, false);
+				options.setOptionLabelProvider(LABELS);
+				assertContains("Label b", text(new ChoiceControl(
+					inheriting(options, List.of(B), immutable, tooltip))));
+			}
+		}
+	}
+
+	/** In view mode, the inherited value is the value of the field, the placeholder otherwise. */
+	private static <T extends FormField> T inheriting(T field, Object inherited, boolean immutable, String tooltip) {
+		field.setTooltip(tooltip);
+		if (immutable) {
+			field.setImmutable(true);
+			field.setValue(inherited);
+			field.setValueInherited(true);
+		} else {
+			field.setPlaceholder(inherited);
+		}
+		return field;
+	}
+
+	private static void assertTooltip(String expected, Element element) {
+		if (expected != null) {
+			assertContains(expected, tooltip(element));
+		}
 	}
 
 	public void testSelectText() {
@@ -250,6 +370,25 @@ public class TestInheritedValueDisplay extends TestControl {
 			}
 		}
 		throw fail("No such icon: " + index, null);
+	}
+
+	/** The only icon displayed in view mode. */
+	private Element viewIcon(IconSelectControl control) {
+		return firstChild(firstChild(document(control)));
+	}
+
+	private static Element firstChild(Element parent) {
+		NodeList children = parent.getChildNodes();
+		for (int n = 0; n < children.getLength(); n++) {
+			if (children.item(n) instanceof Element child) {
+				return child;
+			}
+		}
+		throw fail("No child element.", null);
+	}
+
+	private List<String> classes(AbstractControlBase control) {
+		return List.of(firstChild(document(control)).getAttribute(HTMLConstants.CLASS_ATTR).split(" "));
 	}
 
 	private String text(AbstractControlBase control) {

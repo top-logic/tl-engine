@@ -196,6 +196,23 @@ public interface FormField extends FormMember {
 		};
 
 	/**
+	 * Type of the <code>valueInherited</code> property.
+	 *
+	 * @see #isValueInherited()
+	 * @see ValueInheritedListener
+	 */
+	EventType<ValueInheritedListener, FormField, Boolean> VALUE_INHERITED_PROPERTY =
+		new EventType<>("valueInherited") {
+
+			@Override
+			public Bubble dispatch(ValueInheritedListener listener, FormField sender, Boolean oldValue,
+					Boolean newValue) {
+				return listener.handleValueInheritedChanged(sender, oldValue, newValue);
+			}
+
+		};
+
+	/**
 	 * Type of the <code>blocked</code> property.
 	 * 
 	 * @see #isBlocked()
@@ -572,6 +589,22 @@ public interface FormField extends FormMember {
 	 * @see #getPlaceholder()
 	 */
 	public void setPlaceholder(Object value);
+
+	/**
+	 * Whether the {@link #getValue() value} of this field is inherited instead of being a value of
+	 * its own.
+	 *
+	 * <p>
+	 * This is only possible for a field that is not {@link #isActive() active}. An active field
+	 * offers the inherited value as {@link #getPlaceholder() placeholder}.
+	 * </p>
+	 */
+	boolean isValueInherited();
+
+	/**
+	 * @see #isValueInherited()
+	 */
+	void setValueInherited(boolean inherited);
 
     /**
 	 * Report, whether the current {@link #getValue() value} of this field

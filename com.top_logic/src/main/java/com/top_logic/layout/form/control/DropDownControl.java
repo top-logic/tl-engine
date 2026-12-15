@@ -53,6 +53,11 @@ import com.top_logic.util.css.CssUtil;
  * renders removable tags for all selected items.
  * </p>
  * 
+ * <p>
+ * While nothing is selected, the dropdown displays the inherited value of the field. The tooltip and
+ * the accessible description of the button and of the empty entry then name it as inherited.
+ * </p>
+ *
  * @author <a href="mailto:sha@top-logic.com">Simon Haneke</a>
  */
 public class DropDownControl extends AbstractSelectControl {
@@ -209,6 +214,9 @@ public class DropDownControl extends AbstractSelectControl {
 				renderTooltip(context, out, dropdown, item);
 			}
 		}
+		if (displaysInheritedValue(dropdown)) {
+			writeTooltip(context, out, true);
+		}
 		out.endBeginTag();
 		{
 			renderButtonContent(context, out);
@@ -238,7 +246,7 @@ public class DropDownControl extends AbstractSelectControl {
 		out.endBeginTag();
 		{
 			String label;
-			String inherited = SelectFieldUtils.getSelectionList(dropdown).isEmpty()
+			String inherited = displaysInheritedValue(dropdown)
 				? SelectFieldUtils.getPlaceholderLabel(dropdown)
 				: null;
 			if (isMultiple()) {
@@ -320,6 +328,13 @@ public class DropDownControl extends AbstractSelectControl {
 		}
 	}
 
+	/**
+	 * Whether the button displays the inherited value, because nothing is selected.
+	 */
+	private static boolean displaysInheritedValue(FormField dropdown) {
+		return SelectFieldUtils.getSelectionList(dropdown).isEmpty() && hasInheritedValue(dropdown);
+	}
+
 	private static boolean hasInheritedValue(FormField dropdown) {
 		return SelectFieldUtils.getPlaceholderLabel(dropdown) != null;
 	}
@@ -395,6 +410,11 @@ public class DropDownControl extends AbstractSelectControl {
 
 	private void renderTooltip(DisplayContext context, TagWriter out, FormField dropdown, Object item)
 			throws IOException {
+		if (item == SelectField.NO_OPTION && hasInheritedValue(dropdown)) {
+			// Choosing the empty entry selects the inherited value.
+			writeTooltip(context, out, true);
+			return;
+		}
 		LabelProvider lprovider = SelectFieldUtils.getOptionLabelProvider(dropdown);
 		ResourceProvider rprovider = LabelResourceProvider.toResourceProvider(lprovider);
 		String tooltip = item == SelectField.NO_OPTION ? null : rprovider.getTooltip(item);
@@ -499,6 +519,11 @@ public class DropDownControl extends AbstractSelectControl {
 			SelectFieldUtils.writeSelectionImmutable(context, out, field, _selectionRenderer, CSS_CLASS_IMMUTABLE_ITEM);
 		}
 		out.endTag(DIV);
+	}
+
+	@Override
+	protected boolean displaysTooltip() {
+		return true;
 	}
 
 	@Override

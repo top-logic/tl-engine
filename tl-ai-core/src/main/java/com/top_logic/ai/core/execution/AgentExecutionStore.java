@@ -36,6 +36,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.thread.ExecutorShutdown;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
@@ -604,7 +605,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	@Override
 	protected void shutDown() {
 		if (_writer != null) {
-			WriterShutdown.stop(_writer, "agent-data");
+			ExecutorShutdown.stop(_writer, "agent data");
 			_writer = null;
 			_writerThread = null;
 		}

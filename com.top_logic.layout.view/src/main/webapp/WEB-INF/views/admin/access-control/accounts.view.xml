@@ -83,7 +83,12 @@
 							<disabled-if expr="if($selectedAccount.get(`tl.accounts:Person#admin`), #('An administrator cannot be deleted.'@en, 'Ein Administrator kann nicht gelöscht werden.'@de), null)"/>
 						</executability>
 						<confirm expr="#('Delete account {0}?'@en, 'Konto {0} löschen?'@de).fill($selectedAccount.get(`tl.accounts:Person#name`))"/>
-						<delete-object/>
+						<delete-object>
+							<commitMessage>
+								<en>Login removed: {0}</en>
+								<de>Login entfernt: {0}</de>
+							</commitMessage>
+						</delete-object>
 						<write-channel name="selectedAccount"
 							clear="true"
 						/>
@@ -235,6 +240,10 @@
 					input="selectedAccount"
 					with-inset="true"
 				>
+					<commitMessage>
+						<en>Account changed: {0}</en>
+						<de>Konto geändert: {0}</de>
+					</commitMessage>
 					<group>
 						<label>
 							<en>Login</en>

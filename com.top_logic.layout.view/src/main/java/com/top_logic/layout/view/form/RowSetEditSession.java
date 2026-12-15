@@ -24,10 +24,12 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.LabelComparator;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.view.command.I18NConstants;
+import com.top_logic.layout.view.command.ViewCommitMessage;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.table.CellEditing;
 import com.top_logic.layout.view.table.ColumnSetup;
@@ -1668,11 +1670,15 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * @param row
 	 *        The row object (the overlay it is edited in).
+	 * @param commitMessage
+	 *        The configuration of the message annotated to the change, filled with the label the
+	 *        object of the row has before the change, for a new row with the label its entered
+	 *        values give it. {@code null} for the default message naming the row.
 	 * @return The stored object of the row: the created object for a new row.
 	 * @throws TopLogicException
 	 *         If the row has errors, or the user may not write its changes or create it.
 	 */
-	public TLObject saveRow(TLObject row) throws TopLogicException {
+	public TLObject saveRow(TLObject row, WithCommitMessage commitMessage) throws TopLogicException {
 		CompositionRowModel rowModel = findRowModel(row);
 		if (rowModel == null) {
 			throw new IllegalArgumentException("Not a row of this session: " + row);
@@ -1696,10 +1702,10 @@ public class RowSetEditSession implements FormParticipant {
 
 		// Storing transfers the values, which is no change the listeners react to.
 		TLObject stored = _owner.valueListenerDispatch().suspended(() -> {
-			TLObject base = overlay.getBase();
+			// The base object of a new row holds none of the entered values yet.
+			TLObject named = rowModel.isNew() ? overlay : overlay.getBase();
 			Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(
-				com.top_logic.layout.form.component.I18NConstants.UPDATED__MODEL
-					.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
+				ViewCommitMessage.forEdit(commitMessage, named));
 			try {
 				TLObject result = BufferSave.save(buffers).get(0);
 				if (rowModel.isNew()) {

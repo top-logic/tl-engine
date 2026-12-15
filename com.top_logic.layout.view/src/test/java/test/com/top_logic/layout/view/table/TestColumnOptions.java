@@ -182,7 +182,7 @@ public class TestColumnOptions extends AbstractModelAccessTest {
 				+ " update='$row.set(`" + PROJECT_CATEGORY + "`, $value)'/>");
 
 		BoundFieldModel field = ((ValueCellEditing) setup.editing()).createInPlaceModel(_context, _project,
-			NoTokenHandling.INSTANCE, () -> {
+			NoTokenHandling.INSTANCE, null, () -> {
 				// Nothing depends on the cell.
 			});
 		field.setValue(List.of(_otherCategory));
@@ -217,7 +217,7 @@ public class TestColumnOptions extends AbstractModelAccessTest {
 				+ " update='$row.set(`" + PROJECT_CATEGORIES + "`, $value)'/>");
 
 		BoundFieldModel field = ((ValueCellEditing) setup.editing()).createInPlaceModel(_context, _project,
-			NoTokenHandling.INSTANCE, () -> {
+			NoTokenHandling.INSTANCE, null, () -> {
 				// Nothing depends on the cell.
 			});
 		assertTrue(assertSelect(field).isMultiple());
@@ -272,7 +272,7 @@ public class TestColumnOptions extends AbstractModelAccessTest {
 		assertEquals(List.of(_hiddenCategory), assertSelect(model(computed.get(1), _project)).getOptions());
 
 		BoundFieldModel field = ((ValueCellEditing) computed.get(0).editing()).createInPlaceModel(_context,
-			_otherProject, NoTokenHandling.INSTANCE, () -> {
+			_otherProject, NoTokenHandling.INSTANCE, null, () -> {
 				// Nothing depends on the cell.
 			});
 		field.setValue(List.of(_otherCategory));

@@ -10,6 +10,7 @@ import java.util.Map;
 
 import com.top_logic.base.services.simpleajax.JSFunctionCall;
 import com.top_logic.base.services.simpleajax.PropertyUpdate;
+import com.top_logic.basic.listener.EventType.Bubble;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
@@ -19,18 +20,24 @@ import com.top_logic.layout.form.FormConstants;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.I18NConstants;
+import com.top_logic.layout.form.TooltipChangedListener;
 import com.top_logic.layout.form.tag.CheckboxInputTag;
 import com.top_logic.util.Utils;
 
 /**
  * Server-side {@link Control} implementation for checkbox fields.
  * 
+ * <p>
+ * An inherited value is offered as tooltip and accessible description of the box while the field
+ * has no value of its own.
+ * </p>
+ * 
  * @see CheckboxInputTag for the mechanism of creating controls of this type on
  *      a form page.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class CheckboxControl extends AbstractFormFieldControl {
+public class CheckboxControl extends AbstractFormFieldControl implements TooltipChangedListener {
 
 	/** Commands supported by {@link CheckboxControl}. */
 	protected static final Map COMMANDS = createCommandMap(
@@ -58,6 +65,33 @@ public class CheckboxControl extends AbstractFormFieldControl {
 			// "null"/"undecided" value.
 			addUpdate(new PropertyUpdate(getInputId(), "checked", 
 				new ConstantDisplayValue(Boolean.valueOf(Utils.isTrue((Boolean) field.getValue())).toString())));
+		}
+	}
+
+	@Override
+	protected void registerListener(FormMember member) {
+		super.registerListener(member);
+		member.addListener(FormMember.TOOLTIP_PROPERTY, this);
+	}
+
+	@Override
+	protected void deregisterListener(FormMember member) {
+		member.removeListener(FormMember.TOOLTIP_PROPERTY, this);
+		super.deregisterListener(member);
+	}
+
+	@Override
+	public Bubble handleTooltipChanged(Object sender, String oldValue, String newValue) {
+		return repaintOnEvent(sender);
+	}
+
+	@Override
+	public void valueChanged(FormField field, Object oldValue, Object newValue) {
+		super.valueChanged(field, oldValue, newValue);
+
+		// Also necessary for a change by the user, which is not mirrored back to the UI.
+		if ((oldValue == null) != (newValue == null) && getInheritedDescription() != null) {
+			repaintOnEvent(field);
 		}
 	}
 
@@ -97,11 +131,9 @@ public class CheckboxControl extends AbstractFormFieldControl {
 		if (value != null && value) {
 			out.writeAttribute(CHECKED_ATTR, CHECKED_CHECKED_VALUE);
 		}
-		
-//		// Tooltip
-//		if(field.hasTooltip()) {
-//			out.writeContent(OverlibTooltipFragmentGenerator.INSTANCE.generateToolTipFragment(field.getResources().getStringResource("info")));
-//		}
+		if (value == null) {
+			writeInheritedDescription(context, out);
+		}
 		
 		// Visual attributes.
 		out.endEmptyTag();

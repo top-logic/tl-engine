@@ -64,6 +64,8 @@ public class SelectTextControl extends AbstractSelectControl {
 
 	private static final String CSS_CLASS_OPTION_CLEAR = "tl-text-select__option-clear";
 
+	private static final String CSS_CLASS_PLACEHOLDER = "tl-text-select__placeholder";
+
 	private static final String SELECTED_VALUE = "valueDisplay";
 
 	private Renderer<Object> _selectionRenderer;
@@ -115,6 +117,15 @@ public class SelectTextControl extends AbstractSelectControl {
 						out.endTag(SPAN);
 					}
 					writeClearButton(context, out, getOptionID(option));
+					out.endTag(SPAN);
+				}
+
+				String inherited = selection.isEmpty() ? SelectFieldUtils.getPlaceholderLabel(field) : null;
+				if (inherited != null) {
+					out.beginBeginTag(SPAN);
+					out.writeAttribute(CLASS_ATTR, CSS_CLASS_PLACEHOLDER);
+					out.endBeginTag();
+					out.writeText(inherited);
 					out.endTag(SPAN);
 				}
 
@@ -191,7 +202,9 @@ public class SelectTextControl extends AbstractSelectControl {
 			Set<?> removedElements = new HashSet<>(oldValueList);
 			removedElements.removeAll(newValueList);
 
-			if (moreThanRemove(oldValueList, newValueList, removedElements)) {
+			boolean showsInherited =
+				CollectionUtil.isEmptyOrNull(newValueList) && SelectFieldUtils.getPlaceholderLabel(field) != null;
+			if (showsInherited || moreThanRemove(oldValueList, newValueList, removedElements)) {
 				// repaint
 				repaintOnEvent(field);
 			} else {

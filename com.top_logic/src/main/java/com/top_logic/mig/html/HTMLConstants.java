@@ -546,6 +546,11 @@ public interface HTMLConstants {
 	/** Constant for the HTML attribute "placeholder". */
 	public static final String PLACEHOLDER_ATTR = "placeholder";
 
+	/**
+	 * The text describing an element to assistive technologies in addition to its label.
+	 */
+	public static final String ARIA_DESCRIPTION_ATTR = "aria-description";
+
 	/** Constant for the HTML attribute "checked". */
     public static final String CHECKED_ATTR = "checked";
 

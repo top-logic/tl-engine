@@ -32,6 +32,7 @@ import com.top_logic.layout.basic.XMLTag;
 import com.top_logic.layout.form.FormConstants;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
+import com.top_logic.layout.form.TooltipChangedListener;
 import com.top_logic.layout.form.model.BooleanField;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.template.ControlProvider;
@@ -51,9 +52,13 @@ import com.top_logic.util.css.CssUtil;
  * {@link SelectField} can be used.
  * </p>
  * 
+ * <p>
+ * An inherited value is offered as tooltip and accessible description of the icon for no value.
+ * </p>
+ * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class IconSelectControl extends AbstractFormFieldControl {
+public class IconSelectControl extends AbstractFormFieldControl implements TooltipChangedListener {
 
 	/**
 	 * CSS class for the actual images.
@@ -140,6 +145,23 @@ public class IconSelectControl extends AbstractFormFieldControl {
         requestRepaint();
     }
     
+	@Override
+	protected void registerListener(FormMember member) {
+		super.registerListener(member);
+		member.addListener(FormMember.TOOLTIP_PROPERTY, this);
+	}
+
+	@Override
+	protected void deregisterListener(FormMember member) {
+		member.removeListener(FormMember.TOOLTIP_PROPERTY, this);
+		super.deregisterListener(member);
+	}
+
+	@Override
+	public Bubble handleTooltipChanged(Object sender, String oldValue, String newValue) {
+		return repaintOnEvent(sender);
+	}
+
 	@Override
 	protected String getTypeCssClass() {
 		return "tl-icon-select";
@@ -258,6 +280,9 @@ public class IconSelectControl extends AbstractFormFieldControl {
 
 		if (disabled) {
 			out.writeAttribute(DISABLED_ATTR, DISABLED_DISABLED_VALUE);
+		}
+		if (fieldValue == null) {
+			writeInheritedDescription(context, out);
 		}
 		icon.endEmptyTag(context, out);
 

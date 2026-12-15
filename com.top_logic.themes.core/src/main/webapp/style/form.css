@@ -1729,6 +1729,10 @@ input.is-checkbox[disabled] {
     gap: var(--spacing-01);
 }
 
+.tl-text-select__placeholder {
+	color: var(--text-placeholder);
+}
+
 .tl-text-select__option-clear i {
     vertical-align: middle;	/* Rule is needed to center the x icon vertically */
 }

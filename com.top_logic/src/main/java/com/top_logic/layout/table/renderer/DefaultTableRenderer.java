@@ -2158,7 +2158,8 @@ public class DefaultTableRenderer extends AbstractTableRenderer<DefaultTableRend
 
 		MapWithProperties footerProperties = new MapWithProperties();
 
-		footerProperties.put("isPagination", hasPaginationFooter(state, numberOfRenderedRows));
+		footerProperties.put("isPagination",
+			view.getEmptyText() == null && hasPaginationFooter(state, numberOfRenderedRows));
 		footerProperties.put("styles", view.getViewModel().getTableConfiguration().getFooterStyle());
 		footerProperties.put("firstPageButton", createFirstPageButtonFragment(view, hasPreviousPage));
 		footerProperties.put("previousPageButton", createPreviousPageButtonFragment(view, hasPreviousPage));
@@ -2176,7 +2177,8 @@ public class DefaultTableRenderer extends AbstractTableRenderer<DefaultTableRend
 	 * Hook to customize the footer text.
 	 * 
 	 * <p>
-	 * By default the number of rows is displayed.
+	 * By default the number of rows is displayed, or the {@link TableControl#getEmptyText()} of an
+	 * empty table.
 	 * </p>
 	 * 
 	 * @param view
@@ -2184,6 +2186,11 @@ public class DefaultTableRenderer extends AbstractTableRenderer<DefaultTableRend
 	 */
 	protected HTMLFragment createFooterTextFragment(TableControl view) {
 		return (HTMLFragment) (context, out) -> {
+			String emptyText = view.getEmptyText();
+			if (emptyText != null) {
+				out.writeText(emptyText);
+				return;
+			}
 			int numberOfRenderedRows = view.getPagingModel().getCurrentPageSize();
 			ResKey numberOfRowsKey = I18NConstants.NUMBER_OF_ROWS_TEXT__ROWS.fill(numberOfRenderedRows);
 			out.write(Resources.getInstance().getString(numberOfRowsKey));

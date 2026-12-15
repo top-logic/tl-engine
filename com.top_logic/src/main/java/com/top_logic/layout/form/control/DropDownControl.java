@@ -94,7 +94,8 @@ public class DropDownControl extends AbstractSelectControl {
 	 *        The {@link FormField} model.
 	 * @param preventClear
 	 *        Whether the "no selection choice" should be suppressed for single select fields that
-	 *        are non-mandatory.
+	 *        are non-mandatory. If the field has an inherited value, the choice is offered
+	 *        nevertheless, because it selects the inherited value.
 	 */
 	public DropDownControl(FormField model, boolean preventClear) {
 		this(model, DD_TOOLTIP_COMMANDS, preventClear);
@@ -295,7 +296,7 @@ public class DropDownControl extends AbstractSelectControl {
 	}
 
 	private void fillDropDownList(DisplayContext context, TagWriter out, FormField dropdown) throws IOException {
-		if (!dropdown.isMandatory() && !isMultiple() && !_preventClear) {
+		if (!dropdown.isMandatory() && !isMultiple() && (!_preventClear || hasInheritedValue(dropdown))) {
 			renderItem(context, out, dropdown, SelectField.NO_OPTION);
 		}
 
@@ -309,6 +310,10 @@ public class DropDownControl extends AbstractSelectControl {
 		for (Object item : options) {
 			renderItem(context, out, dropdown, item);
 		}
+	}
+
+	private static boolean hasInheritedValue(FormField dropdown) {
+		return SelectFieldUtils.getPlaceholderLabel(dropdown) != null;
 	}
 
 	private boolean isInfiniteTree(OptionModel<?> _optionModel) {

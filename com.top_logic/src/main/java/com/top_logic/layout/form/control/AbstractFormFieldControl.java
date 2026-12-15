@@ -8,7 +8,9 @@ package com.top_logic.layout.form.control;
 import java.io.IOException;
 import java.util.Map;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
@@ -18,7 +20,11 @@ import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.I18NConstants;
 import com.top_logic.layout.form.decorator.DecorateInfo;
 import com.top_logic.layout.form.decorator.DecorateService;
+import com.top_logic.layout.form.model.SelectFieldUtils;
+import com.top_logic.layout.provider.BooleanLabelProvider;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.tooltip.OverlibTooltipFragmentGenerator;
+import com.top_logic.util.Resources;
 
 /**
  * Base class for {@link Control} implementations for {@link FormField}s that
@@ -42,6 +48,48 @@ public abstract class AbstractFormFieldControl extends AbstractFormFieldControlB
 	
 	protected AbstractFormFieldControl(FormField model) {
 		super(model);
+	}
+
+	/**
+	 * The text naming the {@link FormField#getPlaceholder() inherited value} of the field, for a
+	 * control that has no place for displaying it.
+	 * 
+	 * @return <code>null</code>, if there is no inherited value.
+	 * 
+	 * @see #writeInheritedDescription(DisplayContext, TagWriter)
+	 */
+	protected final String getInheritedDescription() {
+		FormField field = getFieldModel();
+		String label = field.getPlaceholder() instanceof Boolean inherited
+			? BooleanLabelProvider.INSTANCE.getLabel(inherited)
+			: SelectFieldUtils.getPlaceholderLabel(field);
+		return label == null ? null : Resources.getInstance().getString(I18NConstants.VALUE_INHERITED__VALUE.fill(label));
+	}
+
+	/**
+	 * Writes the {@link #getInheritedDescription()} as tooltip and accessible description of the
+	 * currently opened tag.
+	 * 
+	 * <p>
+	 * The tooltip also contains the {@link FormField#getTooltip() tooltip of the field}, since only
+	 * the innermost tooltip is displayed. Nothing is written, if there is no inherited value.
+	 * </p>
+	 */
+	protected final void writeInheritedDescription(DisplayContext context, TagWriter out) throws IOException {
+		String description = getInheritedDescription();
+		if (description == null) {
+			return;
+		}
+		out.writeAttribute(ARIA_DESCRIPTION_ATTR, description);
+
+		FormField field = getFieldModel();
+		String fieldTooltip = field.getTooltip();
+		String tooltip = TagUtil.encodeXML(description);
+		if (!StringServices.isEmpty(fieldTooltip)) {
+			tooltip = fieldTooltip + "<br/>" + tooltip;
+		}
+		OverlibTooltipFragmentGenerator.INSTANCE.writeTooltipAttributes(context, out, tooltip,
+			field.getTooltipCaption());
 	}
 
     /**

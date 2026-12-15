@@ -620,6 +620,16 @@ public class TableControl extends AbstractControl implements TableModelListener,
 	}
 
 	/**
+	 * The text to display in the footer instead of the number of rows, because this table is empty.
+	 *
+	 * @return <code>null</code>, if the table is not empty, or there is no special text for the
+	 *         empty table.
+	 */
+	public String getEmptyText() {
+		return null;
+	}
+
+	/**
 	 * @deprecated Use {@link TableData#getToolBar()}.
 	 */
 	@Deprecated

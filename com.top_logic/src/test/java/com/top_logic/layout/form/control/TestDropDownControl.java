@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.form.control;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -15,10 +16,13 @@ import org.w3c.dom.NodeList;
 
 import test.com.top_logic.layout.TestControl;
 
+import com.top_logic.basic.col.Equality;
 import com.top_logic.layout.LabelProvider;
+import com.top_logic.layout.form.model.BooleanField;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.model.SelectFieldUtils;
+import com.top_logic.layout.provider.BooleanLabelProvider;
 
 /**
  * Tests the display of the inherited value in a {@link DropDownControl}.
@@ -103,6 +107,36 @@ public class TestDropDownControl extends TestControl {
 		assertEquals("Label b", displayed());
 	}
 
+	/** Without an empty entry, there would be no way back to the inherited value. */
+	public void testBooleanWithoutEmptyEntry() {
+		BooleanField field = FormFactory.newBooleanField("field");
+		SelectFieldUtils.setOptions(field, List.of(true, false));
+		SelectFieldUtils.setOptionLabelProvider(field, BooleanLabelProvider.INSTANCE);
+		SelectFieldUtils.setOptionComparator(field, Equality.INSTANCE);
+		String yes = BooleanLabelProvider.INSTANCE.getLabel(true);
+		String no = BooleanLabelProvider.INSTANCE.getLabel(false);
+		String empty = SelectFieldUtils.getEmptySelectionLabel(field);
+
+		_control = new DropDownControl(field, true);
+		assertEquals(List.of(yes, no), itemLabels());
+
+		field.setPlaceholder(true);
+		assertTrue("Change is not displayed.", hasUpdates(_control));
+		assertEquals(List.of(empty, yes, no), itemLabels());
+		assertEquals(yes, displayed());
+
+		field.setValue(false);
+		assertEquals(no, displayed());
+		assertTrue(executeControlCommand(_control, DropDownControl.DropDownItemSelected.COMMAND_ID,
+			Map.of("itemID", firstItemId())).isSuccess());
+		assertNull(field.getValue());
+		assertEquals(yes, displayed());
+
+		field.setMandatory(true);
+		assertTrue("Change is not displayed.", hasUpdates(_control));
+		assertEquals(List.of(yes, no), itemLabels());
+	}
+
 	private String emptyLabel() {
 		return SelectFieldUtils.getEmptySelectionLabel(_field);
 	}
@@ -114,14 +148,23 @@ public class TestDropDownControl extends TestControl {
 	}
 
 	private String firstItemId() {
+		return items().get(0).getAttribute("id");
+	}
+
+	private List<String> itemLabels() {
+		return items().stream().map(item -> item.getTextContent().trim()).toList();
+	}
+
+	private List<Element> items() {
+		List<Element> result = new ArrayList<>();
 		NodeList spans = document().getElementsByTagName("span");
 		for (int n = 0; n < spans.getLength(); n++) {
 			Element span = (Element) spans.item(n);
 			if (span.getAttribute("class").startsWith("ddwttItem ")) {
-				return span.getAttribute("id");
+				result.add(span);
 			}
 		}
-		throw fail("No items.", null);
+		return result;
 	}
 
 	private Element document() {

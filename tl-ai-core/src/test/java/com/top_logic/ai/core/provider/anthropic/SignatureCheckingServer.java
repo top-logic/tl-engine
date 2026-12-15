@@ -38,8 +38,16 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * tools, all earlier messages and the earlier blocks of the same answer. A request that contains a
  * thinking block whose signature does not fit what precedes it <em>in that request</em> is answered
  * with status 400. The opaque data of a redacted thinking block contains a signature of the same kind. Both sides are computed from the JSON the server receives. Ignored are
- * {@value #CACHE_CONTROL} marks and tools with {@value #DEFER_LOADING}, and every other field of the
- * request, such as the tool choice or the effort.
+ * {@value #CACHE_CONTROL} marks and every other field of the request, such as the tool choice or the
+ * effort. A tool with {@value #DEFER_LOADING} precedes nothing by itself; a {@value #TOOL_REFERENCE}
+ * block stands for the definition of its tool.
+ * </p>
+ *
+ * <p>
+ * Refused as well is what the API documents as errors of deferred tools: a request whose tools are all
+ * deferred, a deferred tool with {@value #CACHE_CONTROL}, a reference to a tool the request does not
+ * define, and a tool result that mixes references with other content. A tool result must come before all
+ * other content of its message.
  * </p>
  *
  * <p>
@@ -51,6 +59,14 @@ public final class SignatureCheckingServer implements AutoCloseable {
 	private static final String CACHE_CONTROL = "cache_control";
 
 	private static final String DEFER_LOADING = "defer_loading";
+
+	private static final String TOOL_REFERENCE = "tool_reference";
+
+	private static final String TOOL_NAME = "tool_name";
+
+	private static final String TOOL_RESULT = "tool_result";
+
+	private static final String NAME = "name";
 
 	private static final String TYPE = "type";
 
@@ -205,6 +221,10 @@ public final class SignatureCheckingServer implements AutoCloseable {
 
 	/** Why the API refuses the request, <code>null</code> if it accepts it. */
 	private static String check(Map<String, Object> request) {
+		String toolError = checkTools(request);
+		if (toolError != null) {
+			return toolError;
+		}
 		List<Object> messages = list(request.get(MESSAGES));
 		for (int m = 0; m < messages.size(); m++) {
 			if (!(map(messages.get(m)).get(CONTENT) instanceof List<?>)) {
@@ -241,6 +261,83 @@ public final class SignatureCheckingServer implements AutoCloseable {
 		return null;
 	}
 
+	/** Why the API refuses the tools of the request or the tool results in it. */
+	private static String checkTools(Map<String, Object> request) {
+		List<Object> tools = tools(request);
+		if (!tools.isEmpty() && tools.stream().allMatch(SignatureCheckingServer::isDeferred)) {
+			return "At least one tool must have defer_loading=false. All tools cannot be deferred.";
+		}
+		for (Object tool : tools) {
+			if (isDeferred(tool) && map(tool).containsKey(CACHE_CONTROL)) {
+				return "Tool '" + map(tool).get(NAME) + "' cannot have both defer_loading=true and cache_control set.";
+			}
+		}
+		for (Object message : list(request.get(MESSAGES))) {
+			if (!(map(message).get(CONTENT) instanceof List<?> content)) {
+				continue;
+			}
+			boolean otherContent = false;
+			for (Object block : content) {
+				if (!TOOL_RESULT.equals(map(block).get(TYPE))) {
+					otherContent = true;
+					continue;
+				}
+				if (otherContent) {
+					return "tool_result blocks must come first in the content of a message.";
+				}
+				if (!(map(block).get(CONTENT) instanceof List<?> result)) {
+					continue;
+				}
+				long references = result.stream().filter(SignatureCheckingServer::isReference).count();
+				if (references > 0 && references < result.size()) {
+					return "tool_reference blocks cannot be mixed with other content.";
+				}
+				for (Object reference : result) {
+					if (isReference(reference) && definition(request, reference) == null) {
+						return "Tool reference '" + map(reference).get(TOOL_NAME) + "' not found in available tools";
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	private static List<Object> tools(Map<String, Object> request) {
+		return request.get(TOOLS) == null ? List.of() : list(request.get(TOOLS));
+	}
+
+	private static boolean isDeferred(Object tool) {
+		return Boolean.TRUE.equals(map(tool).get(DEFER_LOADING));
+	}
+
+	private static boolean isReference(Object value) {
+		return value instanceof Map<?, ?> && TOOL_REFERENCE.equals(map(value).get(TYPE));
+	}
+
+	/** The definition of the referenced tool, <code>null</code> if the request has none. */
+	private static Object definition(Map<String, Object> request, Object reference) {
+		return tools(request).stream()
+			.filter(tool -> map(tool).get(NAME).equals(map(reference).get(TOOL_NAME)))
+			.findFirst()
+			.orElse(null);
+	}
+
+	/** The value with each reference in it replaced by the definition of the tool. */
+	private static Object expanded(Map<String, Object> request, Object value) {
+		if (isReference(value)) {
+			return Map.of(TOOL_REFERENCE, definition(request, value));
+		}
+		if (value instanceof List<?> elements) {
+			return elements.stream().map(element -> expanded(request, element)).toList();
+		}
+		if (value instanceof Map<?, ?>) {
+			Map<String, Object> result = new LinkedHashMap<>(map(value));
+			result.replaceAll((name, content) -> expanded(request, content));
+			return result;
+		}
+		return value;
+	}
+
 	/**
 	 * The signature of a thinking block.
 	 *
@@ -255,18 +352,11 @@ public final class SignatureCheckingServer implements AutoCloseable {
 	 */
 	private static String signature(Map<String, Object> request, List<Object> messages, List<Object> answer,
 			String text) {
-		List<Object> tools = new ArrayList<>();
-		if (request.get(TOOLS) != null) {
-			for (Object tool : list(request.get(TOOLS))) {
-				if (!Boolean.TRUE.equals(map(tool).get(DEFER_LOADING))) {
-					tools.add(tool);
-				}
-			}
-		}
+		List<Object> tools = tools(request).stream().filter(tool -> !isDeferred(tool)).toList();
 		StringBuilder covered = new StringBuilder();
 		appendCanonical(covered, request.get(SYSTEM));
 		appendCanonical(covered, tools);
-		appendCanonical(covered, messages);
+		appendCanonical(covered, expanded(request, messages));
 		appendCanonical(covered, answer);
 		appendCanonical(covered, text);
 		try {

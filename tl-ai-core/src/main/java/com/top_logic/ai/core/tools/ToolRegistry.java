@@ -6,8 +6,11 @@
 package com.top_logic.ai.core.tools;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
+import com.top_logic.ai.core.message.Message;
+import com.top_logic.ai.core.provider.ToolLoading;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolSchema;
 
@@ -29,6 +32,11 @@ public interface ToolRegistry extends ToolExecutor {
 
 	/**
 	 * Returns schemas of all registered tools matching the given filter.
+	 *
+	 * <p>
+	 * These are the tools the model can call now. A request can hold more, see
+	 * {@link #offer(ToolLoading, List, Predicate)}.
+	 * </p>
 	 */
 	List<ToolSchema> toolSchemas(Predicate<Tool> filter);
 
@@ -70,6 +78,28 @@ public interface ToolRegistry extends ToolExecutor {
 	}
 
 	/**
+	 * The tools for the next request of the conversation this registry serves.
+	 *
+	 * <p>
+	 * Until the next call of this method, {@link #getTool(String)} finds what the model can call after
+	 * this request.
+	 * </p>
+	 *
+	 * @param loading
+	 *        How the model of the request is offered the tools of skills. Without skills, it makes no
+	 *        difference.
+	 * @param history
+	 *        The conversation the request continues.
+	 * @param filter
+	 *        The tools to offer.
+	 */
+	default ToolOffer offer(ToolLoading loading, List<Message> history, Predicate<Tool> filter) {
+		List<ToolSchema> tools = toolSchemas(filter);
+		return new ToolOffer(tools, Math.min(stableToolCount(filter), tools.size()), Set.of(), loadedSkills(),
+			List.of());
+	}
+
+	/**
 	 * The skills whose tools this registry currently advertises, in the order they were loaded.
 	 *
 	 * <p>
@@ -85,9 +115,11 @@ public interface ToolRegistry extends ToolExecutor {
 	 *
 	 * <p>
 	 * The tool array does not change - a capability may not disappear for a reason the model cannot
-	 * see. What can have disappeared is text: a loaded skill's instructions live in the conversation
-	 * and a summarizing compaction may have replaced them. A registry that handed out such text
-	 * takes note here, so that asking for it again works.
+	 * see. What can have disappeared is content of the conversation: a loaded skill's instructions live
+	 * there and a summarizing compaction may have replaced them. A registry that handed out such text
+	 * takes note here, so that asking for it again works. With {@link ToolLoading#DEFERRED}, the
+	 * references that show the model the skill's tools live there too; the next
+	 * {@link #offer(ToolLoading, List, Predicate) offer} names the skills that lost them.
 	 * </p>
 	 */
 	default void historyCompacted() {

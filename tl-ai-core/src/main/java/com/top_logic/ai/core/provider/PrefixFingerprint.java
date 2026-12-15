@@ -5,11 +5,16 @@
  */
 package com.top_logic.ai.core.provider;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.ai.core.message.HistoryDigest;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.ThinkingContent;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.tool.api.ToolSchema;
 
 /**
@@ -46,6 +51,9 @@ public final class PrefixFingerprint {
 
 	private final HistoryDigest _digest = HistoryDigest.sent(SEED);
 
+	/** The deferred tools by name. */
+	private final Map<String, ToolSchema> _deferred = new HashMap<>();
+
 	/**
 	 * Creates the {@link PrefixFingerprint} of a request without messages.
 	 *
@@ -53,22 +61,46 @@ public final class PrefixFingerprint {
 	 *        The system prompt as sent; <code>null</code> or empty for none.
 	 * @param tools
 	 *        The tools as sent, in their order.
+	 * @param deferredTools
+	 *        Names of the tools that are {@link ProviderRequest#deferredTools() deferred}. They precede
+	 *        nothing until a message references them.
 	 */
-	public PrefixFingerprint(String systemPrompt, List<ToolSchema> tools) {
+	public PrefixFingerprint(String systemPrompt, List<ToolSchema> tools, Set<String> deferredTools) {
 		_digest.field(systemPrompt == null ? "" : systemPrompt);
-		_digest.field(Integer.toString(tools.size()));
+		List<ToolSchema> ordinary = new ArrayList<>(tools.size());
 		for (ToolSchema tool : tools) {
-			_digest.field(tool.name());
-			_digest.field(tool.description());
-			_digest.field(tool.inputSchemaJson());
+			if (deferredTools.contains(tool.name())) {
+				_deferred.put(tool.name(), tool);
+			} else {
+				ordinary.add(tool);
+			}
 		}
+		_digest.field(Integer.toString(ordinary.size()));
+		ordinary.forEach(this::definition);
 	}
 
 	/**
 	 * Adds the next message that is sent.
+	 *
+	 * <p>
+	 * A {@link ToolReferenceContent reference} stands for the definition of the tool at this place, so
+	 * the definition is covered from here on.
+	 * </p>
 	 */
 	public void add(Message message) {
 		_digest.message(message);
+		for (String toolName : ToolReferenceContent.names(message)) {
+			ToolSchema tool = _deferred.get(toolName);
+			if (tool != null) {
+				definition(tool);
+			}
+		}
+	}
+
+	private void definition(ToolSchema tool) {
+		_digest.field(tool.name());
+		_digest.field(tool.description());
+		_digest.field(tool.inputSchemaJson());
 	}
 
 	/**

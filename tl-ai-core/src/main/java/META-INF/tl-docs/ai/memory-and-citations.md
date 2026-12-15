@@ -15,7 +15,7 @@ order: 66
 - the `CompactionStarted` / `CompactionCompleted` pair of a proactive compaction precedes the turn's `ContextComposition` event, it does not follow it;
 - a provider that reports `CONTEXT_WINDOW_EXCEEDED` anyway - the estimate cannot see the system prompt or the tool schemas - is still caught by the reactive retry in `callProviderWithReactiveCompaction`, which is the fallback, not the normal path.
 
-`TestCompactionOrder` pins it. A compaction leaves the tool array as it is and only makes a skill's instructions loadable again ([skill overlays](doc:ai/tools-and-skills#skills-and-tool-overlays)); a subagent compacts its own conversation ([delegation](doc:ai/delegation#a-child-compacts-too)).
+`TestCompactionOrder` pins it. A compaction leaves the tool array as it is and makes a skill's instructions loadable again; where the tools of skills are deferred and the compaction removed the references to them, the model is told to load the skill again ([skill overlays](doc:ai/tools-and-skills#skills-and-tool-overlays)); a subagent compacts its own conversation ([delegation](doc:ai/delegation#a-child-compacts-too)).
 
 ## Citations
 

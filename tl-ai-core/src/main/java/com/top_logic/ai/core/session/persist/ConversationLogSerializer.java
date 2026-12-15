@@ -297,6 +297,7 @@ public final class ConversationLogSerializer {
 			data.setMode(tc.mode() != null ? tc.mode().name() : "");
 			data.setStatus(tc.status().name());
 			data.setResult(nullToEmpty(tc.result()));
+			data.setToolReferences(tc.toolReferences());
 			data.setErrorMessage(nullToEmpty(tc.errorMessage()));
 			data.setDenyReason(nullToEmpty(tc.denyReason()));
 			data.setDurationMs(tc.durationMs());
@@ -425,6 +426,7 @@ public final class ConversationLogSerializer {
 					data.getMode().isEmpty() ? null : ToolMode.valueOf(data.getMode()),
 					Part.ToolCallStatus.valueOf(data.getStatus()),
 					emptyToNull(data.getResult()),
+					data.getToolReferences(),
 					emptyToNull(data.getErrorMessage()),
 					emptyToNull(data.getDenyReason()),
 					data.getDurationMs());

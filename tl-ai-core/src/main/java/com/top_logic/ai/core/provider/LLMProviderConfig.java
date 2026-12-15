@@ -411,4 +411,20 @@ public interface LLMProviderConfig {
 	default Set<ToolChoice> getToolChoices(String model) {
 		return EnumSet.allOf(ToolChoice.class);
 	}
+
+	/**
+	 * How the tools of skills are offered to the given model when this provider serves it.
+	 *
+	 * <p>
+	 * A provider of models whose thinking is bound to the tools of the request answers a way that
+	 * keeps the tools the same while skills are loaded.
+	 * </p>
+	 *
+	 * @param model
+	 *        A model of this provider.
+	 * @return The way, by default {@link ToolLoading#APPEND}; never <code>null</code>.
+	 */
+	default ToolLoading getToolLoading(String model) {
+		return ToolLoading.APPEND;
+	}
 }

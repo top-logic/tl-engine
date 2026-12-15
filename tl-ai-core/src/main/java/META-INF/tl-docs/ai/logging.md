@@ -27,14 +27,14 @@ Every line carries the run id, so it joins the persisted `AgentExecution` for th
 ## Levels
 
 - **ERROR** - a run that lost data, whatever the level: a turn whose commit was refused. `AgentLoop.commitTransaction` writes one line per failure, `Agent run <runId> turn <n>: the transaction of the turn could not be committed.`, with the cause. Nothing else logs this case: `TransactionScope` wraps the engine's exception without logging it, and the rollback that follows is traced at DEBUG only.
-- **INFO** - rare operational events that are not persisted: provider retries (`PROVIDER_RETRY`), reactive compaction after a context overflow (`COMPACT_START trigger=reactive`), and thinking that is not given back to the model because something before it changed (`THINKING_LEFT_OUT`, with the indexes of the messages; once per message and run, at DEBUG for further requests).
+- **INFO** - rare operational events that are not persisted: provider retries (`PROVIDER_RETRY`), reactive compaction after a context overflow (`COMPACT_START trigger=reactive`), skills the model has to load again because the conversation lost the references to their tools (`SKILLS_UNLOADED`), and thinking that is not given back to the model because something before it changed (`THINKING_LEFT_OUT`, with the indexes of the messages; once per message and run, at DEBUG for further requests).
 - **DEBUG** - the full trace: run and turn boundaries, every tool call with timing and result size, transactions, proactive compaction, provider requests, latency and errors, loop-guard blocks, approvals. Off by default; guarded by `Logger.isDebugEnabled`, so it costs nothing while off.
 
 The `Logger` facade has no TRACE level.
 
 ## The line format
 
-`DiagnosticLoggingListener` (package `agent/event`) wraps the listener of every run `AgentLoop` starts and renders the events; `AgentLoop` itself writes `PROVIDER_REQUEST`, `PROVIDER_MS` and `THINKING_LEFT_OUT`. Every line starts with `run=<runId> turn=<n> <EVENT>`, followed by `key=value` pairs:
+`DiagnosticLoggingListener` (package `agent/event`) wraps the listener of every run `AgentLoop` starts and renders the events; `AgentLoop` itself writes `PROVIDER_REQUEST`, `PROVIDER_MS`, `SKILLS_UNLOADED` and `THINKING_LEFT_OUT`. Every line starts with `run=<runId> turn=<n> <EVENT>`, followed by `key=value` pairs:
 
 ```
 run=8f3c1e… turn=1 RUN_START model=claude-sonnet-4-6

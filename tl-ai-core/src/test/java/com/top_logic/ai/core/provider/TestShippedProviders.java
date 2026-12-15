@@ -56,6 +56,9 @@ public class TestShippedProviders extends TestCase {
 	/** The variable that switches on loading the current model catalog. */
 	private static final String FETCH_CATALOG_VARIABLE = "tl_ai_fetch_model_catalog";
 
+	/** The variable for the way the provider anthropic offers the tools of skills. */
+	private static final String TOOL_LOADING_VARIABLE = "tl_anthropic_tool_loading";
+
 	/** The four providers, in this order, each referencing its secret by name. */
 	public void testTheProvidersAndTheirSecrets() throws ConfigurationException {
 		Map<String, LLMProviderConfig.Config> providers = providers();
@@ -92,6 +95,14 @@ public class TestShippedProviders extends TestCase {
 			}
 			assertNull(shipped.name(), providers.get(shipped.name()).getPdfInput());
 		}
+	}
+
+	/** Without its variable, the way to offer the tools of skills is not set, so the model decides. */
+	public void testTheToolLoadingIsNotSetWithoutItsVariable() throws ConfigurationException {
+		if (isSet(TOOL_LOADING_VARIABLE)) {
+			return;
+		}
+		assertNull(((AnthropicProviderConfig.Config) providers().get("anthropic")).getToolLoading());
 	}
 
 	/** The variable of the PDF input of a shipped provider. */

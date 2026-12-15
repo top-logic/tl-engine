@@ -11,6 +11,7 @@
 		<entry name="%OPENAI_PDF_INPUT%" value="${env:tl_openai_pdf_input:}" comment="How the provider openai sends a PDF: file or convert (page by page as text and images); empty for the default of its API."/>
 		<entry name="%MISTRAL_PDF_INPUT%" value="${env:tl_mistral_pdf_input:}" comment="How the provider mistral sends a PDF: file or convert (page by page as text and images); empty for the default of its API."/>
 		<entry name="%XAI_PDF_INPUT%" value="${env:tl_xai_pdf_input:}" comment="How the provider xai sends a PDF: file or convert (page by page as text and images); empty for the default of its API."/>
+		<entry name="%ANTHROPIC_TOOL_LOADING%" value="${env:tl_anthropic_tool_loading:}" comment="How the provider anthropic offers the tools of skills: deferred, upfront, or append (for a server without deferred tools); empty for the way that fits the model."/>
 		<entry name="%AI_FETCH_MODEL_CATALOG%" value="${env:tl_ai_fetch_model_catalog:false}" comment="Whether the current model catalog is loaded from models.dev at startup; the request must be allowed by the operation. Otherwise the catalog bundled with the release is used."/>
 		<entry name="%AI_DEFAULT_MODEL%" value="${env:tl_ai_default_model:}" comment="Model the agents run on, written provider/model or only model; empty for the first model of the first available provider."/>
 	</alias>

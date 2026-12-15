@@ -8,13 +8,18 @@ package com.top_logic.ai.core.provider;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Message;
+import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
+import com.top_logic.ai.core.message.ToolReferenceContent;
+import com.top_logic.ai.core.message.ToolResultMessage;
+import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.tool.api.ToolSchema;
 
 /**
@@ -36,6 +41,11 @@ import com.top_logic.ai.tool.api.ToolSchema;
  * {@link Sanitized#stamp(AssistantMessage) stamped} with the {@link PrefixFingerprint} of its request,
  * and a model of the family {@link ApiFamilies#ANTHROPIC} gets its thinking back only where the
  * fingerprint is the same.
+ * </p>
+ *
+ * <p>
+ * The same holds for a {@link ToolReferenceContent}: a provider without deferred tools does not know
+ * it, and one with deferred tools refuses a request that references a tool it does not define.
  * </p>
  *
  * <p>
@@ -85,6 +95,16 @@ public final class MessageHistorySanitizer {
 	}
 
 	/**
+	 * The conversation as the given provider may receive it in a request without deferred tools.
+	 *
+	 * @see #sanitize(List, String, String, String, List, Set)
+	 */
+	public static Sanitized sanitize(List<Message> messages, String providerId, String apiFamily,
+			String systemPrompt, List<ToolSchema> tools) {
+		return sanitize(messages, providerId, apiFamily, systemPrompt, tools, Set.of());
+	}
+
+	/**
 	 * The conversation as the given provider may receive it.
 	 *
 	 * <p>
@@ -103,19 +123,22 @@ public final class MessageHistorySanitizer {
 	 *        the system prompt of the request
 	 * @param tools
 	 *        the tools of the request
+	 * @param deferredTools
+	 *        names of those of the tools that are {@link ProviderRequest#deferredTools() deferred};
+	 *        references to all other tools are left out
 	 * @return a conversation the provider accepts
 	 */
 	public static Sanitized sanitize(List<Message> messages, String providerId, String apiFamily,
-			String systemPrompt, List<ToolSchema> tools) {
+			String systemPrompt, List<ToolSchema> tools, Set<String> deferredTools) {
 		boolean prefixBound = ApiFamilies.ANTHROPIC.equals(apiFamily);
 		// Covers exactly what is let through, so an answer given after thinking was left out matches
 		// as long as the same thinking is left out again.
-		PrefixFingerprint prefix = new PrefixFingerprint(systemPrompt, tools);
+		PrefixFingerprint prefix = new PrefixFingerprint(systemPrompt, tools, deferredTools);
 		List<Integer> changedPrefixes = new ArrayList<>();
 		List<Message> result = null;
 		for (int index = 0; index < messages.size(); index++) {
 			Message message = messages.get(index);
-			Message sent = message;
+			Message sent = withReferencesTo(deferredTools, message);
 			if (message instanceof AssistantMessage assistant && hasThinking(assistant)) {
 				Predicate<ThinkingContent> kept = thinking -> isReplayable(thinking, providerId);
 				if (prefixBound) {
@@ -159,6 +182,31 @@ public final class MessageHistorySanitizer {
 		String origin = thinking.provider();
 		return origin != null && providerId != null
 			&& origin.toLowerCase(Locale.ROOT).equals(providerId.toLowerCase(Locale.ROOT));
+	}
+
+	/**
+	 * The message with only the references to the given tools, the given message itself if it has no
+	 * others.
+	 *
+	 * <p>
+	 * A result of which only its text remains is the plain text result it would be without references.
+	 * </p>
+	 */
+	private static Message withReferencesTo(Set<String> tools, Message message) {
+		if (tools.containsAll(ToolReferenceContent.names(message))) {
+			return message;
+		}
+		ToolResultMessage result = (ToolResultMessage) message;
+		ToolState.Completed completed = (ToolState.Completed) result.state();
+		List<ContentPart> content = completed.content().stream()
+			.filter(part -> !(part instanceof ToolReferenceContent reference) || tools.contains(reference.toolName()))
+			.toList();
+		if (content.equals(List.of(new TextContent(completed.result())))) {
+			content = List.of();
+		}
+		return new ToolResultMessage(result.id(), result.timestamp(), result.toolCallId(), result.toolName(),
+			new ToolState.Completed(completed.result(), completed.startTime(), completed.endTime(),
+				completed.compacted(), completed.summary(), completed.truncationHint(), content));
 	}
 
 	private static boolean isStampedWith(AssistantMessage message, String fingerprint) {

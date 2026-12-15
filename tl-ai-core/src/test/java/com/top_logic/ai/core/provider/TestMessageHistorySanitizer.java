@@ -7,6 +7,7 @@ package com.top_logic.ai.core.provider;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.TestCase;
 
@@ -18,6 +19,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
@@ -301,6 +303,48 @@ public class TestMessageHistorySanitizer extends TestCase {
 	}
 
 	/** The messages a vendor's own API receives, whose API family is spelled like its provider ID. */
+	/**
+	 * Only references to deferred tools of the request are sent. A result without any is the plain text
+	 * it would be without references.
+	 */
+	public void testReferencesToOtherToolsAreDropped() {
+		ToolResultMessage loaded = new ToolResultMessage("r1", T0, "c1", "loadSkill", new ToolState.Completed("Loaded.",
+			T0, T0, false, null, -1, ToolReferenceContent.resultContent("Loaded.", List.of("read", "gone"))));
+		List<Message> history = List.of(loaded);
+
+		MessageHistorySanitizer.Sanitized plain =
+			MessageHistorySanitizer.sanitize(history, "anthropic", "anthropic", SYSTEM, TOOLS);
+		assertEquals(List.of(), completed(plain).content());
+		assertEquals("Loaded.", completed(plain).result());
+
+		MessageHistorySanitizer.Sanitized deferred =
+			MessageHistorySanitizer.sanitize(history, "anthropic", "anthropic", SYSTEM, TOOLS, Set.of("read"));
+		assertEquals(ToolReferenceContent.resultContent("Loaded.", List.of("read")), completed(deferred).content());
+		assertFalse(plain.fingerprint().equals(deferred.fingerprint()));
+	}
+
+	/** A deferred tool is covered by the fingerprint from the first reference to it on. */
+	public void testFingerprintOfDeferredTools() {
+		ToolSchema read = TOOLS.get(1);
+		ToolSchema changed = new ToolSchema(read.name(), "Reads differently.", read.inputSchemaJson());
+		Message loaded = new ToolResultMessage("r1", T0, "c1", "loadSkill", new ToolState.Completed("Loaded.",
+			T0, T0, false, null, -1, ToolReferenceContent.resultContent("Loaded.", List.of("read"))));
+
+		PrefixFingerprint without = new PrefixFingerprint(SYSTEM, TOOLS.subList(0, 1), Set.of());
+		PrefixFingerprint first = new PrefixFingerprint(SYSTEM, TOOLS, Set.of("read"));
+		PrefixFingerprint second = new PrefixFingerprint(SYSTEM, List.of(TOOLS.get(0), changed), Set.of("read"));
+		assertEquals(without.value(), first.value());
+		assertEquals(without.value(), second.value());
+
+		first.add(loaded);
+		second.add(loaded);
+		assertFalse(first.value().equals(second.value()));
+	}
+
+	private static ToolState.Completed completed(MessageHistorySanitizer.Sanitized sanitized) {
+		return (ToolState.Completed) ((ToolResultMessage) sanitized.messages().get(0)).state();
+	}
+
 	private static List<Message> forProvider(List<Message> messages, String providerId) {
 		return MessageHistorySanitizer.sanitize(messages, providerId, providerId, SYSTEM, TOOLS).messages();
 	}

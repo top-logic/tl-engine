@@ -27,7 +27,6 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ProgressReporter;
@@ -85,6 +84,7 @@ import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
@@ -98,6 +98,7 @@ import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.provider.StreamHandler;
 import com.top_logic.ai.core.provider.ToolChoice;
+import com.top_logic.ai.core.provider.ToolLoading;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
 import com.top_logic.ai.core.provider.health.ModelHealthMark;
@@ -106,6 +107,7 @@ import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.ConversationLogListenerBinding;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolExecutions;
+import com.top_logic.ai.core.tools.ToolOffer;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.memory.MemoryConsent;
 import com.top_logic.ai.core.tools.memory.MemoryConsentBinding;
@@ -782,6 +784,22 @@ public class AgentLoop {
 	}
 
 	/**
+	 * How the model this run currently calls is offered the tools of skills.
+	 *
+	 * <p>
+	 * Asked for the same model as {@link #providerId()}, so it follows a failover.
+	 * </p>
+	 */
+	private ToolLoading toolLoading() {
+		if (!LLMProviderService.Module.INSTANCE.isActive()) {
+			return ToolLoading.APPEND;
+		}
+		LLMProviderService service = LLMProviderService.getInstance();
+		return _activeProviderName == null ? service.getToolLoading(_config.model())
+			: service.getToolLoading(new ModelRef(_activeProviderName, _config.model()));
+	}
+
+	/**
 	 * Undoes what a failed run added to the conversation.
 	 *
 	 * <p>
@@ -1166,6 +1184,12 @@ public class AgentLoop {
 		+ " %d turns. You cannot call any tool any more. Write your final answer now from what you"
 		+ " have: what you found, and what is still open and why. If another agent started you, this"
 		+ " answer is your report to it.";
+
+	/** What the model is told about skills that are not loaded any more; the argument names them. */
+	static final String SKILLS_UNLOADED_NOTICE = "[Framework notice] These skills are no longer loaded,"
+		+ " because the part of the conversation that contained their tools and instructions is gone: %s."
+		+ " If you still need one of them, call loadSkill for it again before you use its tools or follow"
+		+ " its instructions.";
 
 	/** Base backoff delay in milliseconds for transient retries. Doubles each attempt. */
 	private static final long BASE_BACKOFF_MS = AgentTuning.BASE_BACKOFF_MS;
@@ -2333,7 +2357,8 @@ public class AgentLoop {
 		} else if (result.state() instanceof ToolState.Completed completed) {
 			Duration d = Duration.between(completed.startTime(), completed.endTime());
 			emit(listener, new AgentEvent.ToolCallCompleted(
-				runId, turnNumber, now(), toolCall.id(), toolCall.name(), completed.result(), d));
+				runId, turnNumber, now(), toolCall.id(), toolCall.name(), completed.result(),
+				ToolReferenceContent.names(completed.content()), d));
 		}
 	}
 
@@ -2847,15 +2872,12 @@ public class AgentLoop {
 	 */
 	private AssistantMessage callProviderOnce(Conversation conversation, ToolContext context,
 			AgentEventListener listener, String runId, int turn) throws ProviderException {
+		ToolOffer offer = _registry.offer(toolLoading(), conversation.messages(),
+			ToolPermissionFilter.offeredIn(context));
+		List<ToolSchema> filteredTools = offer.tools();
+		// Before the turn's context block is placed: that goes to the newest user message.
+		announceUnloadedSkills(conversation, offer.unloadedSkills(), listener, runId, turn);
 		ensureTurnContext(conversation);
-
-		Predicate<Tool> toolFilter = ToolPermissionFilter.offeredIn(context);
-		List<ToolSchema> filteredTools = _registry.toolSchemas(toolFilter);
-		// Where the tool array stops being the same bytes on every request of this conversation: a
-		// loaded skill's tools follow behind it, and a provider that places cache breakpoints puts
-		// one here rather than paying for the whole array again after a loadSkill (#346).
-		int stableToolCount = Math.min(_registry.stableToolCount(toolFilter), filteredTools.size());
-		List<String> loadedSkills = _registry.loadedSkills();
 
 		if (Logger.isDebugEnabled(AgentLoop.class)) {
 			List<String> toolNames = filteredTools.stream().map(ToolSchema::name).toList();
@@ -2872,10 +2894,11 @@ public class AgentLoop {
 		// every later one too, because the block stays in memory.
 		List<Message> messages = conversation.messages();
 		MessageHistorySanitizer.Sanitized sanitized = MessageHistorySanitizer.sanitize(messages,
-			providerId(), apiFamily(), systemPrompt, filteredTools);
+			providerId(), apiFamily(), systemPrompt, filteredTools, offer.deferred());
 		logChangedPrefixes(messages, sanitized.changedPrefixes(), runId, turn);
 		List<Message> history = sanitized.messages();
-		emit(listener, contextComposition(runId, turn, systemPrompt, filteredTools, history, loadedSkills));
+		emit(listener, contextComposition(runId, turn, systemPrompt, offer.visible(history), history,
+			offer.loadedSkills()));
 
 		ProviderRequest request = new ProviderRequest(
 			_config.model(),
@@ -2887,7 +2910,11 @@ public class AgentLoop {
 			_config.responseFormat(),
 			_finalTurn ? ToolChoice.NONE : _config.toolChoice(),
 			Duration.ofSeconds(_config.timeoutSeconds()),
-			stableToolCount);
+			// Where the tool array stops being the same bytes on every request of this conversation: a
+			// provider that places cache breakpoints puts one here rather than paying for the whole
+			// array again after a loadSkill (#346).
+			offer.stableCount(),
+			offer.deferred());
 
 		ResponseCollector collector = new ResponseCollector(listener, runId, turn, context.cancellationToken());
 		long startNanos = System.nanoTime();
@@ -2903,6 +2930,31 @@ public class AgentLoop {
 			}
 		}
 		return sanitized.stamp(collector.toAssistantMessage());
+	}
+
+	/**
+	 * Tells the model that skills it loaded are not loaded any more, in a user message announced as
+	 * {@link AgentEvent.SkillsUnloaded}, which the run's own log records.
+	 *
+	 * <p>
+	 * The conversation may still say that a skill is loaded, e.g. in the summary of a compaction, while
+	 * the result that showed the model its tools is gone.
+	 * </p>
+	 *
+	 * @param skills
+	 *        The {@link ToolOffer#unloadedSkills() unloaded skills}; nothing happens if there are none.
+	 */
+	private static void announceUnloadedSkills(Conversation conversation, List<String> skills,
+			AgentEventListener listener, String runId, int turn) {
+		if (skills.isEmpty()) {
+			return;
+		}
+		String notice = String.format(SKILLS_UNLOADED_NOTICE, String.join(", ", skills));
+		Logger.info("run=" + runId + " turn=" + turn + " SKILLS_UNLOADED skills=" + skills, AgentLoop.class);
+		conversation.add(new UserMessage(
+			UUID.randomUUID().toString(), Instant.now(), List.of(new TextContent(notice)),
+			UserMessage.Origin.FRAMEWORK));
+		emit(listener, new AgentEvent.SkillsUnloaded(runId, turn, now(), notice));
 	}
 
 	/**
@@ -2939,7 +2991,8 @@ public class AgentLoop {
 	 * <p>
 	 * Estimated with the same {@link TokenEstimator} the compaction budget uses. A tool schema costs
 	 * its name and description as prose plus its JSON Schema as JSON, which is how the providers
-	 * serialise it.
+	 * serialise it. A deferred tool that nothing in the conversation references is not among the tools:
+	 * the model does not see it and its definition takes no context.
 	 * </p>
 	 *
 	 * <p>

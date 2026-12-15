@@ -249,6 +249,14 @@ public class TestAnthropicRequestBuilder extends TestCase {
 
 	/** The generation of a model name, with release dates not taken for a generation. */
 	public void testModelGeneration() {
+		for (String model : List.of("claude-opus-4-5-20251101", "claude-sonnet-4-5@20250929", "claude-haiku-4-5",
+			"claude-opus-4-8", "claude-sonnet-5", "claude-opus-5-5", "claude-fable-5", "claude-mythos-5")) {
+			assertTrue(model, AnthropicRequestBuilder.supportsDeferredTools(model));
+		}
+		for (String model : List.of("claude-opus-4-1-20250805", "claude-opus-4-20250514", "claude-sonnet-4-0",
+			"claude-3-5-haiku-20241022", "claude-3-opus-20240229", "my-model")) {
+			assertFalse(model, AnthropicRequestBuilder.supportsDeferredTools(model));
+		}
 		assertEquals(5, AnthropicRequestBuilder.modelGeneration("claude-haiku-5-5"));
 		assertEquals(4, AnthropicRequestBuilder.modelGeneration("claude-haiku-4-5"));
 		assertEquals(4, AnthropicRequestBuilder.modelGeneration("claude-haiku-4-5-20251001"));

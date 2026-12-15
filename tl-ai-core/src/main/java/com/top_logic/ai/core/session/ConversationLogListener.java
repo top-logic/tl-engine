@@ -191,11 +191,13 @@ public class ConversationLogListener implements AgentEventListener {
 		} else if (event instanceof AgentEvent.RunCompleted e) {
 			handleRunCompleted(e);
 		} else if (event instanceof AgentEvent.LeadMessageDelivered e) {
-			recordInboxMessage(Part.SystemEventType.LEAD_MESSAGE, e.text());
+			recordUserMessage(Part.SystemEventType.LEAD_MESSAGE, e.text());
 		} else if (event instanceof AgentEvent.FinalTurnRequested e) {
 			recordContinuationRequested(e.text());
+		} else if (event instanceof AgentEvent.SkillsUnloaded e) {
+			recordUserMessage(Part.SystemEventType.SKILLS_UNLOADED, e.text());
 		} else if (event instanceof AgentEvent.UserMessageDelivered e) {
-			recordInboxMessage(Part.SystemEventType.USER_MESSAGE, e.text());
+			recordUserMessage(Part.SystemEventType.USER_MESSAGE, e.text());
 		} else if (event instanceof AgentEvent.LeadWoken e) {
 			recordLeadWoken(e);
 		} else if (event instanceof AgentEvent.TurnStarted) {
@@ -425,7 +427,7 @@ public class ConversationLogListener implements AgentEventListener {
 			Part existing = turn.findPart(e.toolCallId());
 			if (existing instanceof Part.ToolCallPart tc) {
 				turn.updatePart(e.toolCallId(),
-					tc.completed(e.result(), e.duration()));
+					tc.completed(e.result(), e.toolReferences(), e.duration()));
 			}
 		}
 	}
@@ -767,19 +769,22 @@ public class ConversationLogListener implements AgentEventListener {
 	}
 
 	/**
-	 * Records a message of a subagent's lead or of the user that the subagent read at the start of a
-	 * turn.
+	 * Records a message the run put in front of its model: one of a subagent's lead or of the user
+	 * that the subagent read at the start of a turn, or the notice that skills are not loaded any
+	 * more.
 	 *
 	 * <p>
-	 * A {@link Part.SystemEventType#LEAD_MESSAGE} or {@link Part.SystemEventType#USER_MESSAGE} part,
-	 * for the reason {@link #recordSubagentResultsDelivered(String)} gives. Recorded from the
-	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.LeadMessageDelivered} and
-	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.UserMessageDelivered} events rather than
+	 * A {@link Part.SystemEventType#LEAD_MESSAGE}, {@link Part.SystemEventType#USER_MESSAGE} or
+	 * {@link Part.SystemEventType#SKILLS_UNLOADED} part, for the reason
+	 * {@link #recordSubagentResultsDelivered(String)} gives. Recorded from the
+	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.LeadMessageDelivered},
+	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.UserMessageDelivered} and
+	 * {@link com.top_logic.ai.core.agent.event.AgentEvent.SkillsUnloaded} events rather than
 	 * through the thread-bound listener: on a subagent's thread that one records the lead's log, and
 	 * the message belongs in the subagent's.
 	 * </p>
 	 */
-	private void recordInboxMessage(Part.SystemEventType type, String text) {
+	private void recordUserMessage(Part.SystemEventType type, String text) {
 		Turn turn = _log.currentTurn();
 		if (turn == null) {
 			return;
@@ -1190,7 +1195,7 @@ public class ConversationLogListener implements AgentEventListener {
 			} else if (event instanceof AgentEvent.ToolCallCompleted e) {
 				updateChildPart(dp, e.toolCallId(), p -> {
 					if (p instanceof Part.ToolCallPart tc) {
-						return tc.completed(e.result(), e.duration());
+						return tc.completed(e.result(), e.toolReferences(), e.duration());
 					}
 					return p;
 				});

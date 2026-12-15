@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -30,6 +32,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.skills.Skill;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
@@ -37,6 +40,7 @@ import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
@@ -46,13 +50,19 @@ import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel.Script;
 import com.top_logic.ai.core.provider.StreamEvent;
+import com.top_logic.ai.core.provider.ToolLoading;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.tools.DynamicToolCatalog;
+import com.top_logic.ai.core.tools.SkillCatalogs;
 import com.top_logic.ai.core.tools.ToolCatalog;
+import com.top_logic.ai.core.tools.ToolOffer;
+import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
+import com.top_logic.ai.tool.api.ToolSchema;
 
 /**
  * Tests that the conversation rebuilt from the stored log is the one the model was given live.
@@ -71,6 +81,9 @@ public class TestReplayEqualsLive extends TestCase {
 	private static final String PROVIDER = "anthropic";
 
 	private final ToolCatalog _tools = new ToolCatalog();
+
+	/** What the runs take their tools from. */
+	private ToolRegistry _registry = _tools;
 
 	private final ConversationLog _log = new ConversationLog();
 
@@ -97,6 +110,10 @@ public class TestReplayEqualsLive extends TestCase {
 		_tools.register(ToolStubs.tool("read", ToolMode.READ, "read result"));
 		_tools.register(ToolStubs.tool("write", ToolMode.DATA_WRITE, "written"));
 		_tools.register(ToolStubs.tool("forbidden", ToolMode.READ));
+		_tools.register(ToolStubs.builder("load").execute((args, context) ->
+			ToolResult.referencing("These tools are available now: one, two.", List.of("one", "two"))).build());
+		_tools.register(ToolStubs.builder("loadAndWrite").mode(ToolMode.DATA_WRITE).execute((args, context) ->
+			ToolResult.referencing("These tools are available now: one.", List.of("one"))).build());
 		_tools.register(ToolStubs.builder("fail").mode(ToolMode.DATA_WRITE).execute((args, context) -> {
 			throw new IllegalStateException("Broken.");
 		}).build());
@@ -176,6 +193,62 @@ public class TestReplayEqualsLive extends TestCase {
 			Reply.of(call("call_0", "read", "{\"id\":3}"), call("call_1", "slow", "{\"id\":4}")),
 			Reply.text("Done.")));
 
+		assertReplayed();
+	}
+
+	/** The references to tools in a result are replayed with its text. */
+	public void testToolReferences() {
+		run("Load.", null, 5, scripted(
+			Reply.of(thinking("Load.", "sig-1"), call("c1", "load", "{}"), call("c2", "read", "{}")),
+			Reply.text("Done.")));
+
+		assertEquals(Set.of("one", "two"), ToolReferenceContent.namesIn(_live.messages()));
+		assertReplayed();
+	}
+
+	/** So are those of a call whose writes were rolled back. */
+	public void testToolReferencesOfRolledBackTurn() {
+		run("Load.", null, 5, scripted(
+			Reply.of(thinking("Load.", "sig-1"), call("c1", "loadAndWrite", "{}"), call("c2", "fail", "{}")),
+			Reply.text("It failed.")));
+
+		assertReplayed();
+	}
+
+	/** The message about unloaded skills is replayed at its place. */
+	public void testUnloadedSkills() {
+		DynamicToolCatalog catalog = SkillCatalogs.catalog(List.of(ToolStubs.tool("read", ToolMode.READ)),
+			List.of(new Skill("alpha", "", "Alpha instructions.", List.of("alphaTool"))),
+			name -> ToolStubs.tool(name, ToolMode.READ), null, Set.of("alpha"));
+		_registry = new ToolRegistry() {
+			@Override
+			public Tool getTool(String name) {
+				return catalog.getTool(name);
+			}
+
+			@Override
+			public List<ToolSchema> toolSchemas(Predicate<Tool> filter) {
+				return catalog.toolSchemas(filter);
+			}
+
+			@Override
+			public ToolResultMessage execute(ToolCall toolCall, ToolContext context) {
+				return catalog.execute(toolCall, context);
+			}
+
+			@Override
+			public ToolOffer offer(ToolLoading loading, List<Message> history, Predicate<Tool> filter) {
+				// The test model is unknown to the provider service.
+				return catalog.offer(ToolLoading.DEFERRED, history, filter);
+			}
+		};
+		run("Go on.", "<turn-context>\nTurn: 1\n</turn-context>", 5, scripted(
+			Reply.of(thinking("Again.", "sig-1"), call("c1", "loadSkill", "{\"skillId\":\"alpha\"}")),
+			Reply.of(thinking("Use it.", "sig-2"), call("c2", "alphaTool", "{}")),
+			Reply.text("Done.")));
+
+		assertEquals(1, _live.messages().stream().filter(message -> message instanceof UserMessage user
+			&& user.origin() == UserMessage.Origin.FRAMEWORK).count());
 		assertReplayed();
 	}
 
@@ -316,7 +389,7 @@ public class TestReplayEqualsLive extends TestCase {
 		ToolContext context =
 			new ToolContext(new AllButForbidden(), ApprovalCallback.AUTO_APPROVE, new RecordingScope(), _token);
 		try (ConversationLogListenerBinding.Binding binding = ConversationLogListenerBinding.bind(_recorder)) {
-			return new AgentLoop(params, model, _tools).run(_live, context, _recorder);
+			return new AgentLoop(params, model, _registry).run(_live, context, _recorder);
 		}
 	}
 
@@ -361,7 +434,7 @@ public class TestReplayEqualsLive extends TestCase {
 				result.add("ASSISTANT: " + describeContent(answer.content()));
 			} else if (message instanceof ToolResultMessage toolResult) {
 				String state = toolResult.state() instanceof ToolState.Completed completed
-					? "completed[" + completed.result() + "]"
+					? "completed[" + completed.result() + "]" + describeContent(completed.content())
 					: "failed[" + ((ToolState.Failed) toolResult.state()).error() + "]";
 				result.add("RESULT: " + toolResult.toolCallId() + "|" + toolResult.toolName() + "|" + state);
 			} else {
@@ -381,6 +454,8 @@ public class TestReplayEqualsLive extends TestCase {
 					+ thinking.provider() + "]");
 			} else if (part instanceof ToolCall call) {
 				result.add("call[" + call.id() + "|" + call.name() + "|" + call.arguments() + "]");
+			} else if (part instanceof ToolReferenceContent reference) {
+				result.add("reference[" + reference.toolName() + "]");
 			} else {
 				fail("Unexpected content: " + part);
 			}

@@ -372,6 +372,9 @@ message ToolCallPartDto {
 	/** The result returned by the tool. */
 	string result;
 
+	/** Names of the tools the result makes available to the model. */
+	repeated string toolReferences;
+
 	/** Reference to an externally stored result. */
 	string resultRef;
 
@@ -619,7 +622,7 @@ message PersistedContent {
 	/** ID of the tool call, for tool call content. */
 	string toolCallId;
 
-	/** Name of the called tool, for tool call content. */
+	/** Name of the called tool, for tool call content; of the referenced tool, for tool reference content. */
 	string toolName;
 
 	/** JSON-encoded arguments, for tool call content. */

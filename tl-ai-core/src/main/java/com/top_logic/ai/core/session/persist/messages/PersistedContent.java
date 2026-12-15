@@ -237,7 +237,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	}
 
 	/**
-	 * Name of the called tool, for tool call content.
+	 * Name of the called tool, for tool call content; of the referenced tool, for tool reference content.
 	 */
 	public final String getToolName() {
 		return _toolName;

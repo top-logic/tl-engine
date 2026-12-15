@@ -21,6 +21,7 @@ import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
@@ -68,8 +69,9 @@ public class ConversationLogReplay {
 	 * {@link AssistantMessage}, followed by the results of its tool calls; in a log that records no
 	 * answers, the assistant text, thinking, and tool call parts are accumulated and flushed as
 	 * {@link AssistantMessage}s. Completed, failed, denied and rolled-back tool calls produce
-	 * {@link ToolResultMessage}s. A {@link Part.SystemEventType#SUBAGENT_RESULT} or
-	 * {@link Part.SystemEventType#CONTINUATION_REQUESTED} system part becomes the
+	 * {@link ToolResultMessage}s. A {@link Part.SystemEventType#SUBAGENT_RESULT},
+	 * {@link Part.SystemEventType#CONTINUATION_REQUESTED} or
+	 * {@link Part.SystemEventType#SKILLS_UNLOADED} system part becomes the
 	 * {@link UserMessage} the run put in front of the model, and so does the
 	 * {@link Part.TransactionPart#notice() notice} of a rollback. Parts that were
 	 * {@link Turn#withdrawnParts() withdrawn} and parts
@@ -293,6 +295,7 @@ public class ConversationLogReplay {
 	private static boolean isConversationContent(Part.SystemPart part) {
 		return part.eventType() == Part.SystemEventType.SUBAGENT_RESULT
 			|| part.eventType() == Part.SystemEventType.CONTINUATION_REQUESTED
+			|| part.eventType() == Part.SystemEventType.SKILLS_UNLOADED
 			|| part.eventType() == Part.SystemEventType.LEAD_MESSAGE
 			|| part.eventType() == Part.SystemEventType.USER_MESSAGE;
 	}
@@ -342,11 +345,12 @@ public class ConversationLogReplay {
 
 		if (tc.status() == Part.ToolCallStatus.COMPLETED
 			|| (tc.status() == Part.ToolCallStatus.ROLLED_BACK && rollbackAnnounced)) {
-			// The log persists a tool result as text, so a replayed result is text-only: an image a
-			// tool showed live is not resent on reload, its caption remains. Deliberate — the
-			// alternative is storing multi-megabyte payloads in every session log.
-			state = new ToolState.Completed(
-				tc.result() != null ? tc.result() : "", now, now, false);
+			// The log persists a tool result as text and the names of the tools it makes available, so
+			// an image a tool showed live is not resent on reload, its caption remains. Deliberate —
+			// the alternative is storing multi-megabyte payloads in every session log.
+			String text = tc.result() != null ? tc.result() : "";
+			state = new ToolState.Completed(text, now, now, false, null, -1,
+				ToolReferenceContent.resultContent(text, tc.toolReferences()));
 		} else if (tc.status() == Part.ToolCallStatus.FAILED) {
 			state = new ToolState.Failed(
 				tc.errorMessage() != null ? tc.errorMessage() : "", now, now);

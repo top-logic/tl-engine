@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), a provider that accepts only some tool choices (tool-choice), how a PDF reaches the model (pdf-input file or convert, pdf-max-pages, PdfInput, the page-by-page conversion into text and images for a Chat Completions provider, PDF support of a model in ModelPerception), the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog, model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
+description: Read before configuring or changing how agent runs reach language models - the four configuration services LLMProviderService, AgentRuntimeService, AgentApplicationService and AgentPolicyService, the provider implementations (LLMProvider, Anthropic, OpenAI, Mistral, xAI, Bedrock, Google Vertex AI with VertexProviderConfig, chat completions, local), the API family that gives Claude its options on anthropic, bedrock and vertex, Claude on Amazon Bedrock (thinking as reasoningContent, effort, top_k and cache TTL in additionalModelRequestFields, catalog-provider-id amazon-bedrock), a provider that accepts only some tool choices (tool-choice), how the tools of skills get into the requests (tool-loading deferred, upfront or append, ToolLoading, defer_loading, an Anthropic-compatible server without deferred tools), how a PDF reaches the model (pdf-input file or convert, pdf-max-pages, PdfInput, the page-by-page conversion into text and images for a Chat Completions provider, PDF support of a model in ModelPerception), the providers tl-ai-core ships and when a provider without its key is inactive, model references written provider/model (ModelRef, ModelRefFormat) with the provider entry name as prefix and when a model name alone is enough, the default model of a run without one (defaultTarget), the model catalog, model health and failover (ModelAvailability, <failover> with <chains> and <fallbacks>, aiModelHealth, aiModelHealthReset), and migrating a configuration of the former LLMService.
 order: 62
 ---
 
@@ -44,7 +44,7 @@ Which vendor-specific options a model is given is decided by its **API family** 
 
 A provider stamps the thinking blocks it produces with its configured `catalog-provider-id`; `MessageHistorySanitizer` replays a block to a provider of the same ID only, because its signature means nothing elsewhere.
 
-Anthropic also binds the signature to everything the request contained before the block: the system prompt, the tools, all earlier messages and their thinking. `AgentLoop` therefore stamps the thinking of each answer with the `PrefixFingerprint` of its request (`ThinkingContent#prefixFingerprint`, stored in the conversation log), and `MessageHistorySanitizer` gives a model of the family `anthropic` the thinking of an answer only where the fingerprint is the same. Thinking behind a changed tool list, system prompt or message is left out, and the conversation continues without it; the thinking of answers given since is kept. The log names the messages (`THINKING_LEFT_OUT`, see [logging](doc:ai/logging)).
+Anthropic also binds the signature to everything the request contained before the block: the system prompt, the tools, all earlier messages and their thinking. `AgentLoop` therefore stamps the thinking of each answer with the `PrefixFingerprint` of its request (`ThinkingContent#prefixFingerprint`, stored in the conversation log), and `MessageHistorySanitizer` gives a model of the family `anthropic` the thinking of an answer only where the fingerprint is the same. Thinking behind a changed tool list, system prompt or message is left out, and the conversation continues without it; the thinking of answers given since is kept. The log names the messages (`THINKING_LEFT_OUT`, see [logging](doc:ai/logging)). Loading a skill changes none of this, see [tool loading](#tool-loading).
 
 ### Restricted tool choice
 
@@ -135,6 +135,33 @@ Whether a tool shows a PDF to the model (`ModelPerception#support(Modality)`, us
 	<api-key name="tl_anthropic_gateway_api_key"/>
 </provider>
 ```
+
+### Tool loading
+
+The tools of an agent's skills get into the requests in one of three ways (`ToolLoading`, `LLMProviderConfig#getToolLoading(String)`):
+
+| Value | The request contains | Used for |
+|---|---|---|
+| `deferred` | the tools of all skills, marked with `defer_loading`; the model sees a tool after loading its skill | Claude since version 4.5 on `anthropic` and `vertex` |
+| `upfront` | the tools of all skills, visible from the start | Claude on `bedrock`, whose Converse API has no deferred tools |
+| `append` | the tools of the loaded skills, appended by the load | every other model |
+
+With `deferred` and `upfront` a load does not change the tools, so Claude keeps its thinking. `upfront` pays for it with the tokens of all these tools in every request. See [how a model gets the tools of skills](doc:ai/tools-and-skills#how-a-model-gets-the-tools-of-skills).
+
+The attribute `tool-loading` of an `anthropic` or `vertex` provider entry sets the way for all its models. Without it, the name of the model decides. A self-hosted server or gateway behind `base-url` that offers Claude models but refuses `defer_loading` needs `append`:
+
+```xml
+<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
+	name="anthropic-gateway"
+	base-url="https://gateway.example.com"
+	models="claude-opus-5-5"
+	tool-loading="append"
+>
+	<api-key name="tl_anthropic_gateway_api_key"/>
+</provider>
+```
+
+The shipped provider `anthropic` takes the attribute from the variable `tl_anthropic_tool_loading`. A gateway that offers Claude under names of its own sets `deferred`.
 
 ## Model references
 

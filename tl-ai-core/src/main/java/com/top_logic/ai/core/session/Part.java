@@ -139,6 +139,8 @@ public sealed interface Part {
 	 *        {@code ConversationLogListener#retractCompletedWrites}.
 	 * @param status current lifecycle status
 	 * @param result tool execution result, or {@code null}
+	 * @param toolReferences names of the tools the result makes available to the model, see
+	 *        {@link com.top_logic.ai.core.message.ToolReferenceContent}
 	 * @param errorMessage error details, or the rollback reason for
 	 *        {@link ToolCallStatus#ROLLED_BACK}; {@code null} if neither applies
 	 * @param denyReason denial reason, or {@code null}
@@ -146,34 +148,49 @@ public sealed interface Part {
 	 */
 	record ToolCallPart(
 			String id, Instant timestamp, String toolName, String argsJson, ToolMode mode,
-			ToolCallStatus status, String result, String errorMessage,
+			ToolCallStatus status, String result, List<String> toolReferences, String errorMessage,
 			String denyReason, long durationMs
 	) implements Part {
+
+		/** */
+		public ToolCallPart {
+			toolReferences = List.copyOf(toolReferences);
+		}
 
 		/** Creates a new tool call in {@link ToolCallStatus#RUNNING} state. */
 		public static ToolCallPart started(String id, Instant timestamp,
 				String toolName, String argsJson, ToolMode mode) {
 			return new ToolCallPart(id, timestamp, toolName, argsJson, mode,
-				ToolCallStatus.RUNNING, null, null, null, 0L);
+				ToolCallStatus.RUNNING, null, List.of(), null, null, 0L);
 		}
 
 		/** Creates a tool call that was denied before execution. */
 		public static ToolCallPart denied(String id, Instant timestamp,
 				String toolName, String argsJson, ToolMode mode, String denyReason) {
 			return new ToolCallPart(id, timestamp, toolName, argsJson, mode,
-				ToolCallStatus.DENIED, null, null, denyReason, 0L);
+				ToolCallStatus.DENIED, null, List.of(), null, denyReason, 0L);
 		}
 
 		/** Transitions this call to {@link ToolCallStatus#COMPLETED}. */
 		public ToolCallPart completed(String output, Duration duration) {
+			return completed(output, List.of(), duration);
+		}
+
+		/**
+		 * Transitions this call to {@link ToolCallStatus#COMPLETED}.
+		 *
+		 * @param references
+		 *        The {@link #toolReferences() tools} the result makes available.
+		 */
+		public ToolCallPart completed(String output, List<String> references, Duration duration) {
 			return new ToolCallPart(id, timestamp, toolName, argsJson, mode,
-				ToolCallStatus.COMPLETED, output, null, null, duration.toMillis());
+				ToolCallStatus.COMPLETED, output, references, null, null, duration.toMillis());
 		}
 
 		/** Transitions this call to {@link ToolCallStatus#FAILED}. */
 		public ToolCallPart failed(String error, Duration duration) {
 			return new ToolCallPart(id, timestamp, toolName, argsJson, mode,
-				ToolCallStatus.FAILED, null, error, null, duration.toMillis());
+				ToolCallStatus.FAILED, null, List.of(), error, null, duration.toMillis());
 		}
 
 		/**
@@ -198,7 +215,7 @@ public sealed interface Part {
 		 */
 		public ToolCallPart rolledBack(String reason) {
 			return new ToolCallPart(id, timestamp, toolName, argsJson, mode,
-				ToolCallStatus.ROLLED_BACK, result, reason, null, durationMs);
+				ToolCallStatus.ROLLED_BACK, result, toolReferences, reason, null, durationMs);
 		}
 	}
 
@@ -375,6 +392,17 @@ public sealed interface Part {
 		 * </p>
 		 */
 		CONTINUATION_REQUESTED,
+		/**
+		 * The model was told that skills it loaded are not loaded any more, because the conversation
+		 * does not contain their tools any more.
+		 *
+		 * <p>
+		 * Conversation content like {@link #SUBAGENT_RESULT}: its {@code details} are verbatim the
+		 * text the model was shown, and {@code ConversationLogReplay} rebuilds the same user message
+		 * from it.
+		 * </p>
+		 */
+		SKILLS_UNLOADED,
 		/**
 		 * The agent that started this background subagent sent it a message, read at the start of a
 		 * turn.

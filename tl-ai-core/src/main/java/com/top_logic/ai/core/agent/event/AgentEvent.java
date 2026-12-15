@@ -302,11 +302,27 @@ public sealed interface AgentEvent {
 	 * @param toolCallId tool call identifier
 	 * @param toolName name of the tool
 	 * @param result tool execution result
+	 * @param toolReferences names of the tools the result makes available, see
+	 *        {@link com.top_logic.ai.core.message.ToolReferenceContent}
 	 * @param duration execution time
 	 */
 	record ToolCallCompleted(String runId, int turnNumber, Instant timestamp,
-			String toolCallId, String toolName, String result, Duration duration)
-			implements AgentEvent {}
+			String toolCallId, String toolName, String result, List<String> toolReferences, Duration duration)
+			implements AgentEvent {
+
+		/** */
+		public ToolCallCompleted {
+			toolReferences = List.copyOf(toolReferences);
+		}
+
+		/**
+		 * The completion of a call whose result makes no tools available.
+		 */
+		public ToolCallCompleted(String runId, int turnNumber, Instant timestamp,
+				String toolCallId, String toolName, String result, Duration duration) {
+			this(runId, turnNumber, timestamp, toolCallId, toolName, result, List.of(), duration);
+		}
+	}
 
 	/**
 	 * Emitted when a tool throws or returns an error result.
@@ -692,6 +708,23 @@ public sealed interface AgentEvent {
 	 * @param text       the text the model is shown
 	 */
 	record FinalTurnRequested(String runId, int turnNumber, Instant timestamp, String text)
+			implements AgentEvent {}
+
+	/**
+	 * Emitted when the model is told, in a user message, that skills it loaded are not loaded any
+	 * more, because the conversation does not contain their tools any more - e.g. after a compaction.
+	 *
+	 * <p>
+	 * The text is verbatim what the model is shown; a log recording the run keeps it, like the one of
+	 * {@link FinalTurnRequested}.
+	 * </p>
+	 *
+	 * @param runId      the run identifier
+	 * @param turnNumber the turn whose request carries the message
+	 * @param timestamp  when the message was added
+	 * @param text       the text the model is shown
+	 */
+	record SkillsUnloaded(String runId, int turnNumber, Instant timestamp, String text)
 			implements AgentEvent {}
 
 	/**

@@ -145,6 +145,9 @@ public final class HistoryDigest {
 				field("pdf");
 				field(pdf.mediaType());
 				field(pdf.data());
+			} else if (part instanceof ToolReferenceContent reference) {
+				field("tool_reference");
+				field(reference.toolName());
 			}
 		}
 	}

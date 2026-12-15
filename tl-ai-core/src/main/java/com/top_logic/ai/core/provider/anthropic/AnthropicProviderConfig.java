@@ -24,6 +24,7 @@ import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
+import com.top_logic.ai.core.provider.ToolLoading;
 
 /**
  * {@link LLMProviderConfig} for the Anthropic Messages API.
@@ -52,9 +53,10 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
 		LLMProviderConfig.Config.PDF_INPUT,
 		LLMProviderConfig.Config.PDF_MAX_PAGES,
+		ToolLoadingConfig.TOOL_LOADING,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
-	public interface Config extends LLMProviderConfig.Config {
+	public interface Config extends LLMProviderConfig.Config, ToolLoadingConfig {
 
 		/** Configuration property name for {@link #getApiKey()}. */
 		String API_KEY = "api-key";
@@ -142,5 +144,14 @@ public class AnthropicProviderConfig implements LLMProviderConfig {
 	@Override
 	public String getCatalogProviderId() {
 		return _config.getCatalogProviderId();
+	}
+
+	/**
+	 * The {@link ToolLoadingConfig#getToolLoading() configured} way, by default the one that fits the
+	 * model.
+	 */
+	@Override
+	public ToolLoading getToolLoading(String model) {
+		return ToolLoadingConfig.toolLoading(_config, model);
 	}
 }

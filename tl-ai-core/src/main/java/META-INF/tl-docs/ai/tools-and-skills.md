@@ -1,5 +1,5 @@
 ---
-description: Read before writing or changing a tool or a skill of the AI modules - the tool contract of tl-ai-tool-api (Tool, ToolMode, Tool.mode/refusal/unavailableReason, @ToolMethod, ToolExecutionContext.resolveObject, RunInfo, UntrustedEnvelope, ToolRegistryService), the dispatcher (AnnotatedTools, ToolCatalog, DynamicToolCatalog), the data tools (ObjectEditTool, query, present, changeData, TidResolver, QueryLanguage), the document tool createDocument (DocumentTools, PresentationPlace), skills and tool overlays (loadSkill), and the skills tl-init and tl-deep-research.
+description: Read before writing or changing a tool or a skill of the AI modules - the tool contract of tl-ai-tool-api (Tool, ToolMode, Tool.mode/refusal/unavailableReason, @ToolMethod, ToolExecutionContext.resolveObject, RunInfo, UntrustedEnvelope, ToolRegistryService), the dispatcher (AnnotatedTools, ToolCatalog, DynamicToolCatalog), the data tools (ObjectEditTool, query, present, changeData, TidResolver, QueryLanguage), the document tool createDocument (DocumentTools, PresentationPlace), skills and tool overlays (loadSkill, ToolOffer, deferred tools and tool references), and the skills tl-init and tl-deep-research.
 order: 61
 ---
 
@@ -47,11 +47,11 @@ A tool has three names: the bare `Tool.name()` the model calls, the configured `
 
 ## Skills and tool overlays
 
-An agent advertises its own tools plus a catalog of skill names (packages `tools/`, `agent/skills/`); `loadSkill("id")` hands over the skill's instructions and, if it declares any, its tools. A load changes exactly one thing in the request, the tool array: the `### Available Skills` catalog of the system prompt is generated once, when the agent is built, the instructions arrive as a tool result at the end of the conversation, and the tools are appended behind everything already there. `TestSkillOverlayRequestShape` pins the three against a provider that records its requests.
+An agent advertises its own tools plus a catalog of skill names (packages `tools/`, `agent/skills/`); `loadSkill("id")` hands over the skill's instructions and, if it declares any, its tools. The `### Available Skills` catalog of the system prompt is generated once, when the agent is built, and the instructions arrive as a tool result at the end of the conversation. How the tools get into the request depends on the model, see [how a model gets the tools of skills](#how-a-model-gets-the-tools-of-skills).
 
 **Names.** A skill is named in the form of the Agent Skills specification: lower-case words joined by single hyphens. The skills shipped with the engine carry the prefix `tl-` (`tl-query-data`, `tl-change-data`), the shipped agents the prefix `TL_` (`TL_SingleAgent`). Both prefixes are reserved: `ReservedPrefixConstraint` on the `name` of `tl.ai.core:Skill` (`prefix="tl-"`) and of `tl.ai.core:Agent` (`prefix="TL_"`) refuses a stored definition that uses one. An application names its skills like `ingredient-costs`, so an MCP endpoint publishes them under their own name (see [the MCP endpoint](doc:ai/security/mcp-endpoint#skills)); the migration `Ticket_30618_rename_shipped_skills` of `tl-ai-core` replaces the earlier names `TL_<camelCase>` of the shipped skills in stored agents and skills.
 
-The tool array is in front of the system prompt and of every message in the rendering every provider caches by, so a changed array costs the whole cache: appending leaves every byte before the append point identical, reordering leaves nothing to match. The catalog therefore has three layers and always advertises them in this order, whatever order they were added in:
+The tool array is in front of the system prompt and of every message in the rendering every provider caches by, so a changed array costs the whole cache: appending leaves every byte before the append point identical, reordering leaves nothing to match. The catalog therefore has three layers and always advertises them in this order, whatever order they were added in (the table describes a model whose tools are appended):
 
 | Layer | Contents | Stable |
 |---|---|---|
@@ -61,9 +61,38 @@ The tool array is in front of the system prompt and of every message in the rend
 
 The first two are the **stable prefix** - `ToolRegistry.stableToolCount`, its size after the run's permission filter. The order is the catalog's, not the call order: `AgentFactory` builds the `SkillTool` first - which restores the session's loaded skills while it is constructed - and adds the framework overlays afterwards, because `listTools` reports the `SkillTool`'s state; in call order a restored skill would sit in front of `loadSkill`, where a freshly loaded one never sits. For the same reason the loaded-skill set is ordered end to end, from `LoadedSkillsBinding` through `ChatProcessor` and `TaskProgressTracker` to the session attribute `loadedSkills`, an ordered list. [Prompt caching](doc:ai/limits-and-caching#prompt-caching) says where the cache breakpoint goes.
 
-Overlays are bounded: at most `DynamicToolCatalog.DEFAULT_MAX_SKILL_OVERLAYS` (8) skills keep their tools loaded, and loading one more drops the overlay whose tools were called longest ago - no timer, no per-turn bookkeeping. The `loadSkill` answer names the skills that left, because the model read their instructions earlier in the conversation, and a call for an evicted tool is answered with "load the skill that has it" rather than "no such tool" (`setReachableBySkill` is about what the agent could reach). There is deliberately no `unloadSkill` tool: it would be advertised in every request of every agent for a saving the ceiling already guarantees.
+With appended tools, overlays are bounded: at most `DynamicToolCatalog.DEFAULT_MAX_SKILL_OVERLAYS` (8) skills keep their tools loaded, and loading one more drops the overlay whose tools were called longest ago - no timer, no per-turn bookkeeping. The `loadSkill` answer names the skills that left, because the model read their instructions earlier in the conversation, and a call for an evicted tool is answered with "load the skill that has it" rather than "no such tool" (`setReachableBySkill` is about what the agent could reach). There is deliberately no `unloadSkill` tool: it would be advertised in every request of every agent for a saving the ceiling already guarantees.
 
-A compaction changes the messages, never the tool array: the tools of a loaded skill stay. The instructions may be gone, because a summarizing compaction can replace the turn that carried them, so `AgentLoop` tells the registry (`ToolRegistry.historyCompacted()`) and `SkillTool` forgets which skills' text it delivered; the next `loadSkill` delivers the text again without registering the tools twice. `TestSkillTool` and `TestSkillOverlayRequestShape` pin both. `AgentEvent.ContextComposition`, emitted before every provider call, carries `loadedSkills` in load order; it rides the SSE stream (`context_composition`) and is persisted on the turn, so the transcript says which skills each request paid for.
+A compaction changes the messages, never the tool array: the tools of a loaded skill stay. The instructions may be gone, because a summarizing compaction can replace the turn that carried them, so `AgentLoop` tells the registry (`ToolRegistry.historyCompacted()`) and `SkillTool` forgets which skills' text it delivered; the next `loadSkill` delivers the text again without registering the tools twice. `TestSkillTool` and `TestSkillOverlayRequestShape` pin both. Deferred tools are the exception, because the model sees them only through the conversation, see [below](#references-that-left-the-conversation). `AgentEvent.ContextComposition`, emitted before every provider call, carries `loadedSkills` in load order; it rides the SSE stream (`context_composition`) and is persisted on the turn, so the transcript says which skills each request paid for.
+
+### How a model gets the tools of skills
+
+Claude signs its thinking together with everything that precedes it, the tools included (see [thinking](doc:ai/providers#the-api-family-of-a-model)). A tool appended in the middle of a run would cost all thinking before it, so for Claude a load leaves the tool array as it is. Before each request, `AgentLoop` asks `ToolRegistry.offer` for the tools in the way (`ToolLoading`) of the model actually called, also after a failover. Which way applies to which model, and how to configure it, is described in [tool loading](doc:ai/providers#tool-loading).
+
+| `ToolLoading` | Tools of the request | What a load changes |
+|---|---|---|
+| `DEFERRED` | the stable prefix, then the tools of all skills with `defer_loading`, which the model does not see | the result of `loadSkill` references the tools |
+| `UPFRONT` | the tools of all skills, as ordinary tools of the stable prefix | only the instructions arrive |
+| `APPEND` | the stable prefix, then the tools of the loaded skills | the tools are appended |
+
+- With `DEFERRED` and `UPFRONT`, the order is that of the agent's skills; a tool of several skills occurs once, a tool the agent has anyway keeps its place and is not deferred, and no skill is dropped.
+- Offering a tool grants nothing: `SkillTool` declares to the catalog only the tools `loadSkill` would hand over, and each request and each call is checked as any other.
+- With `DEFERRED`, a call of a tool the conversation does not reference is answered with "load the skill that has it". With `UPFRONT` the model sees the tool, so the call is executed without loading the skill.
+- A deferred tool without a reference takes no context, so `AgentEvent.ContextComposition` does not count it (`ToolOffer.visible`).
+
+**References.** A tool names the tools its result makes available with `ToolResult.referencing(text, toolNames)`; `loadSkill` and the sign-in tool of an MCP server do. The result holds the text and a `ToolReferenceContent` for each tool, in the conversation, the log and a compaction, whatever model is called. `MessageHistorySanitizer` removes the references to tools that are not among the deferred ones of the request, so every other model gets the plain text. The Anthropic API takes a `tool_result` with references only, so `AnthropicRequestBuilder` writes the text as a block behind all results of the message. `PrefixFingerprint` covers a deferred tool from the first reference to it on.
+
+#### References that left the conversation
+
+A compaction can remove the message with the references, and so can removing turns. The model then no longer sees the tools. `DynamicToolCatalog.offer` compares the loaded skills with the references in the conversation before each request. A skill with a missing reference counts as not loaded, and `AgentLoop` appends a message telling the model which skills to load again (`AgentEvent.SkillsUnloaded`, recorded in the log). `loadSkill` then delivers references and instructions again. Nothing happens for a skill whose references are still there.
+
+The same holds when a conversation goes on with Claude after another model loaded a skill: the references are in the conversation, so the skill stays loaded.
+
+**Tools of MCP servers.** The tools of a server the user signs in at during a run are deferred too, and the result of the sign-in references them. Tools that appear without a tool call that could reference them - the user signed in elsewhere between two turns -, and those whose references left the conversation, are appended as ordinary tools.
+
+`TestThinkingSignatures` runs all of this against a server that checks signatures as the API does; `TestToolLoading` pins the requests of each way.
+
+### Skills and the rights of the user
 
 Which skills and tools an agent is offered depends on the acting user's rights: a skill whose every tool is denied is not offered, and `loadSkill` hands over only the permitted tools - see [capability notices](doc:ai/security/capability-notices).
 

@@ -66,6 +66,8 @@ import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.mcp.FakeMcpServer.McpRequest;
 import com.top_logic.ai.core.mcp.McpServerRegistry.TokenCheck;
+import com.top_logic.ai.core.message.ToolReferenceContent;
+import com.top_logic.ai.core.tools.ToolContents;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolResult;
@@ -1007,6 +1009,8 @@ public class TestMcpUserContext extends BasicTestCase {
 		assertFalse(result.text(), result.failed());
 		assertTrue(result.text(), result.text().contains("mcp__test__anna_tool"));
 		assertEquals(List.of("mcp__test__anna_tool"), added);
+		assertEquals("The result references the tools, for a model whose tools are deferred.", added,
+			ToolReferenceContent.names(ToolContents.toContentParts(result.content())));
 		assertNoSecret("tool result", result.text(), _annaToken);
 
 		added.clear();

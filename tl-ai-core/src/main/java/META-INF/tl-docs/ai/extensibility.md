@@ -47,7 +47,7 @@ An object that does not exist, one the account may not read and, for a file para
 
 ## Files a user gives to the agent
 
-A `tl.ai.execution:AgentFile` is a file a user gives to the agent: its `name`, its content `file`, its `owner` and optionally `expiresAt`. `AgentFile.create(owner, name, file, expiresAt)` creates one in the caller's transaction. Its id (`AgentFile:…`) is what the model passes to a tool with a file parameter.
+A `tl.ai.execution:AgentFile` is a file a user gives to the agent: its `name`, its content `file`, its `owner` and optionally `expiresAt`. `AgentFile.create(owner, name, file, expiresAt)` creates one in the caller's transaction. Its id (`AgentFile:…`) is what the model passes to a tool with a file parameter, and as the value of a binary attribute to `updateObject` and `createObject`, see [files as values](doc:ai/security/object-tools#files-as-values).
 
 - **Access.** The owner alone reads and writes it, see [the shipped access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations).
 - **Expiry.** From `expiresAt` on, the file is answered like an unknown id, whether or not it has been deleted.

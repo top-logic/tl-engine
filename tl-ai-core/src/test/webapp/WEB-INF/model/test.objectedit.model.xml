@@ -10,6 +10,19 @@
 -->
 <model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
 	<module name="test.objectedit">
+		<!-- A file whose limits are declared at its type. -->
+		<datatype name="Note"
+			db_type="blob"
+			kind="Binary"
+		>
+			<storage-mapping class="com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping"
+				application-type="com.top_logic.basic.io.binary.BinaryDataSource"
+			/>
+			<annotations>
+				<accepted-types value="text/*"/>
+				<max-upload-size value="10"/>
+			</annotations>
+		</datatype>
 		<class name="Order">
 			<attributes>
 				<property name="number"
@@ -235,6 +248,45 @@
 						</storage-algorithm>
 					</annotations>
 				</reference>
+			</attributes>
+		</class>
+		<!--
+			Files as attribute values: with limits of the attribute, with limits of the type, with the
+			application-wide limit only, several in an order, and a mandatory one.
+		-->
+		<class name="Dossier">
+			<attributes>
+				<property name="name"
+					mandatory="true"
+					type="tl.core:String"
+				/>
+				<property name="contract"
+					type="tl.core:Binary"
+				>
+					<annotations>
+						<accepted-types value="*.txt, application/pdf"/>
+						<max-upload-size value="10k"/>
+					</annotations>
+				</property>
+				<property name="note"
+					type="Note"
+				/>
+				<property name="scan"
+					type="tl.core:Binary"
+				/>
+				<property name="appendices"
+					multiple="true"
+					ordered="true"
+					type="tl.core:Binary"
+				/>
+			</attributes>
+		</class>
+		<class name="Certificate">
+			<attributes>
+				<property name="document"
+					mandatory="true"
+					type="tl.core:Binary"
+				/>
 			</attributes>
 		</class>
 		<class name="Member">

@@ -657,8 +657,13 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * <p>
 	 * An annotation at the attribute wins over the one of its type.
 	 * </p>
+	 *
+	 * @param annotations
+	 *        The attribute holding the value, may be {@code null}.
+	 * @param type
+	 *        The model type of the value.
 	 */
-	private static String acceptedTypes(AnnotationLookup annotations, TLType type) {
+	public static String acceptedTypes(AnnotationLookup annotations, TLType type) {
 		if (!isBinary(type)) {
 			return null;
 		}
@@ -674,8 +679,13 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * <p>
 	 * An annotation at the attribute wins over the one of its type.
 	 * </p>
+	 *
+	 * @param annotations
+	 *        The attribute holding the value, may be {@code null}.
+	 * @param type
+	 *        The model type of the value.
 	 */
-	private static long maxUploadSize(AnnotationLookup annotations, TLType type) {
+	public static long maxUploadSize(AnnotationLookup annotations, TLType type) {
 		if (!isBinary(type)) {
 			return 0;
 		}

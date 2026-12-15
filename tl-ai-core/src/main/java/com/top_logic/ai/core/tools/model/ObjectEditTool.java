@@ -7,6 +7,7 @@ package com.top_logic.ai.core.tools.model;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -30,6 +31,8 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.db2.DeleteChecker;
@@ -206,7 +209,8 @@ public class ObjectEditTool {
 		+ " user sees - so look nothing up first; a name it cannot match is answered with the type's"
 		+ " attributes. The server converts each value"
 		+ " to the attribute's type: a number, true/false, a date as \"2027-05-14\", an enumeration by"
-		+ " its value name, a reference by the identifier of the object it points to, a list for an"
+		+ " its value name, a reference by the identifier of the object it points to, a file by the"
+		+ " identifier of the object that carries it (never its content), a list for an"
 		+ " attribute that holds several values (the list replaces them), null to clear. The answer"
 		+ " shows the old and the new values - that IS the confirmation, do not read the object again."
 		+ " For objects chosen by a condition, or values calculated from other data, use changeData."
@@ -251,6 +255,11 @@ public class ObjectEditTool {
 		}
 		GeneratedDocument document = target instanceof GeneratedDocument generated ? generated : null;
 		TLStructuredTypePart fileAttribute = document == null ? null : type.getPart(GeneratedDocument.FILE_ATTR);
+		if (fileAttribute != null && parts.containsKey(fileAttribute)) {
+			throw new IllegalArgumentException("'" + fileAttribute.getName() + "' of " + nameOf(target)
+				+ " is made from its source and cannot be set. Change '" + GeneratedDocument.SOURCE_ATTR
+				+ "' instead.");
+		}
 		boolean writesSource = document != null && (parts.containsKey(type.getPart(GeneratedDocument.SOURCE_ATTR))
 			|| parts.containsKey(type.getPart(GeneratedDocument.KIND_ATTR)));
 		if (writesSource && !security.canWrite(target, fileAttribute)) {
@@ -1276,7 +1285,17 @@ public class ObjectEditTool {
 		return readable && value == null && stored != null && !seen.test(stored) ? stored : value;
 	}
 
-	private static boolean sameValue(Object before, Object after) {
+	/**
+	 * Whether two values of an attribute are the same for the model.
+	 *
+	 * <p>
+	 * A {@link BinaryData} is equal to every other one with the same content. A file with another name
+	 * or content type is another value of an attribute, so these are compared, too.
+	 * </p>
+	 */
+	private static boolean sameValue(Object stored, Object given) {
+		Object before = comparable(stored);
+		Object after = comparable(given);
 		if (before instanceof Collection<?> old && after instanceof Collection<?> now) {
 			return before instanceof Set<?> || after instanceof Set<?>
 				? new LinkedHashSet<>(old).equals(new LinkedHashSet<>(now))
@@ -1286,6 +1305,18 @@ public class ObjectEditTool {
 			return old.isEmpty();
 		}
 		return Objects.equals(before, after);
+	}
+
+	/** What tells two values apart, see {@link #sameValue(Object, Object)}. */
+	private static Object comparable(Object value) {
+		if (value instanceof BinaryDataSource file) {
+			return Arrays.asList(file.getName(), file.getContentType(), file.toData());
+		}
+		if (value instanceof Collection<?> elements && elements.stream().anyMatch(BinaryDataSource.class::isInstance)) {
+			return elements.stream().map(ObjectEditTool::comparable)
+				.collect(Collectors.toCollection(value instanceof Set<?> ? LinkedHashSet::new : ArrayList::new));
+		}
+		return value;
 	}
 
 	private static Denied denied(String operation, TLObject target) {

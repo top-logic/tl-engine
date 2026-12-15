@@ -11,6 +11,8 @@ import static com.top_logic.ai.core.tools.I18NConstants.OBJECT_DELETED__OBJECT;
 import static com.top_logic.ai.core.tools.I18NConstants.OBJECT_UPDATED__OBJECT;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -41,13 +43,18 @@ import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.base.locking.LockService;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -57,6 +64,8 @@ import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.document.GeneratedDocuments;
+import com.top_logic.ai.core.document.TestAgentFileCleanup;
+import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
@@ -121,6 +130,10 @@ public class TestObjectEditTool extends BasicTestCase {
 	private static final String TEAM = "test.objectedit:Team";
 
 	private static final String MEMBER = "test.objectedit:Member";
+
+	private static final String DOSSIER = "test.objectedit:Dossier";
+
+	private static final String CERTIFICATE = "test.objectedit:Certificate";
 
 	private static Person _owner;
 
@@ -1086,7 +1099,7 @@ public class TestObjectEditTool extends BasicTestCase {
 		assertEquals(changed, document.getSource());
 		assertEquals("two.txt", document.getFile().getName());
 
-		assertRefused(update(document, values(GeneratedDocument.FILE_ATTR, "x.txt")), "Files cannot be written");
+		assertRefused(update(document, values(GeneratedDocument.FILE_ATTR, "x.txt")), "is made from its source");
 		assertEquals("two.txt", document.getFile().getName());
 	}
 
@@ -1104,6 +1117,218 @@ public class TestObjectEditTool extends BasicTestCase {
 			GeneratedDocument.KIND_ATTR, "markdown")));
 		assertRefused(update(document, values(GeneratedDocument.KIND_ATTR, "script")), "nothing was changed");
 		assertEquals("markdown", document.getKind().getName());
+	}
+
+	// -- files --
+
+	/**
+	 * The identifier of a file sets the attribute to the file with its name, type and content. The
+	 * answer describes the file and does not contain its content.
+	 */
+	public void testAFileIsSetByTheIdentifierOfItsObject() throws Exception {
+		TLObject dossier = newObject(DOSSIER, "name", "D1");
+
+		ToolResult set = update(dossier, values("contract", idOf(file("one.txt", "first-content"))));
+		assertSucceeded(set);
+		assertFile("one.txt", "first-content", dossier.tValueByName("contract"));
+		assertContains("\"to\":{\"name\":\"one.txt\",\"contentType\":\"text/plain\",\"size\":13}", compact(set));
+
+		ToolResult replaced = update(dossier, values("contract", idOf(file("two.txt", "second-content"))));
+		assertSucceeded(replaced);
+		assertFile("two.txt", "second-content", dossier.tValueByName("contract"));
+		assertContains("\"from\":{\"name\":\"one.txt\"", compact(replaced));
+		assertFalse(replaced.text(), (set.text() + replaced.text()).contains("-content"));
+	}
+
+	/** A new object takes a file like a change does, and its answer does not contain the content. */
+	public void testANewObjectTakesFiles() throws Exception {
+		ToolResult result = create(DOSSIER, values("name", "D2", "contract", idOf(file("one.txt", "first-content")),
+			"appendices", List.of(idOf(file("b.bin", "content-b")), idOf(file("a.bin", "content-a")))));
+
+		assertSucceeded(result);
+		TLObject dossier = only(DOSSIER, "name", "D2");
+		assertFile("one.txt", "first-content", dossier.tValueByName("contract"));
+		List<?> appendices = List.copyOf(stored(dossier, "appendices"));
+		assertEquals(2, appendices.size());
+		assertFile("b.bin", "content-b", appendices.get(0));
+		assertFile("a.bin", "content-a", appendices.get(1));
+		assertFalse(result.text(), result.text().contains("-content") || result.text().contains("content-"));
+	}
+
+	/** A file that the attribute does not take is refused with the allowed types. */
+	public void testAFileOfAnotherTypeIsRefusedWithTheAllowedTypes() {
+		TLObject dossier = newObject(DOSSIER, "name", "D3");
+
+		ToolResult result = update(dossier, values("contract", idOf(file("photo.png", "x"))));
+
+		assertRefused(result, "*.txt, application/pdf");
+		assertContains("'photo.png'", result.text());
+		assertNull(dossier.tValueByName("contract"));
+
+		assertSucceeded(update(dossier, values("contract", idOf(file("scan.pdf", "x")))));
+		assertRefused(update(dossier, values("note", idOf(file("scan.pdf", "x")))), "text/*");
+	}
+
+	/**
+	 * A file above the limit of the attribute, of its type or of the application is refused with the
+	 * limit. A file of exactly that size is stored.
+	 */
+	public void testATooLargeFileIsRefusedWithTheLimit() {
+		TLObject dossier = newObject(DOSSIER, "name", "D4");
+
+		assertRefused(update(dossier, values("contract", idOf(file("a.txt", "x".repeat(10 * 1024 + 1))))),
+			"at most 10240 bytes");
+		assertRefused(update(dossier, values("note", idOf(file("a.txt", "x".repeat(11))))), "at most 10 bytes");
+		assertEquals("The application-wide limit of the test.", 100 * 1024, UploadSupport.maxUploadSize());
+		assertRefused(update(dossier, values("scan", idOf(file("a.txt", "x".repeat(100 * 1024 + 1))))),
+			"at most 102400 bytes");
+		assertRefused(update(dossier, values("appendices",
+			List.of(idOf(file("a.txt", "x")), idOf(file("b.txt", "x".repeat(100 * 1024 + 1)))))), "'b.txt'");
+		for (String attribute : List.of("contract", "note", "scan")) {
+			assertNull(dossier.tValueByName(attribute));
+		}
+		assertEquals(0, stored(dossier, "appendices").size());
+
+		assertSucceeded(update(dossier, values("contract", idOf(file("a.txt", "x".repeat(10 * 1024))),
+			"note", idOf(file("a.txt", "x".repeat(10))), "scan", idOf(file("a.txt", "x".repeat(100 * 1024))))));
+	}
+
+	/**
+	 * A file the run cannot read, an expired one, an object without a file and an identifier that
+	 * names nothing are refused in the same words.
+	 */
+	public void testEveryUnusableFileIsRefusedAlike() {
+		TLObject dossier = newObject(DOSSIER, "name", "D5");
+		AgentFile foreign = file("foreign.txt", "x");
+		AgentFile deleted = file("deleted.txt", "x");
+		String unknown = idOf(deleted);
+		delete(deleted);
+
+		String expected = fileRefusal(ToolContext.EMPTY, dossier, unknown);
+		assertEquals(expected, fileRefusal(context(new DenyRead(foreign)), dossier, idOf(foreign)));
+		assertEquals(expected, fileRefusal(ToolContext.EMPTY, dossier,
+			idOf(file("expired.txt", "x", new Date(System.currentTimeMillis() - 1)))));
+		assertEquals(expected, fileRefusal(ToolContext.EMPTY, dossier, idOf(agentFile("empty.txt", null, null))));
+		assertNull(dossier.tValueByName("contract"));
+	}
+
+	private String fileRefusal(ToolContext context, TLObject target, String id) {
+		ToolResult result = update(context, target, values("contract", id));
+		assertTrue(result.text(), result.failed());
+		return result.text().replace(id, "ID");
+	}
+
+	/** The content of a file is no value, and a refusal does not repeat it. */
+	public void testTheContentOfAFileIsRefused() {
+		TLObject dossier = newObject(DOSSIER, "name", "D6");
+		String content = "SGVsbG8gV29ybGQh".repeat(50);
+
+		ToolResult text = update(dossier, values("contract", content));
+		assertRefused(text, "never the content");
+		assertFalse(text.text(), text.text().contains(content));
+
+		assertRefused(update(dossier, values("contract", Map.of("name", "a.txt", "data", content))),
+			"pass the identifier");
+		assertNull(dossier.tValueByName("contract"));
+	}
+
+	/** <code>null</code> clears a file, and a mandatory one stays. */
+	public void testNullClearsAFileThatIsNotMandatory() throws Exception {
+		TLObject dossier = newObject(DOSSIER, "name", "D7");
+		assertSucceeded(update(dossier, values("contract", idOf(file("one.txt", "x")),
+			"appendices", List.of(idOf(file("two.txt", "y"))))));
+
+		assertSucceeded(update(dossier, values("contract", null, "appendices", List.of())));
+		assertNull(dossier.tValueByName("contract"));
+		assertEquals(0, stored(dossier, "appendices").size());
+
+		assertEquals(List.of("document"), attributes(refusal(create(CERTIFICATE, values("document", null)))));
+		assertSucceeded(create(CERTIFICATE, values("document", idOf(file("cert.txt", "certified")))));
+		TLObject certificate = instances(CERTIFICATE).get(0);
+		assertEquals(List.of("document"), attributes(refusal(update(certificate, values("document", null)))));
+		assertFile("cert.txt", "certified", certificate.tValueByName("document"));
+	}
+
+	/** A call that breaks another rule of the model changes no file. */
+	public void testFilesStayWhenTheCallIsRefused() throws Exception {
+		TLObject dossier = newObject(DOSSIER, "name", "D8");
+		assertSucceeded(update(dossier, values("contract", idOf(file("one.txt", "1")),
+			"appendices", List.of(idOf(file("two.txt", "2".repeat(8000))), idOf(file("three.txt", "3"))))));
+
+		refusal(update(dossier, values("name", null, "contract", idOf(file("x.txt", "x")),
+			"appendices", List.of(idOf(file("y.txt", "y"))))));
+
+		TLObject reloaded = fromDatabase(dossier);
+		assertFile("one.txt", "1", reloaded.tValueByName("contract"));
+		List<?> appendices = List.copyOf(stored(reloaded, "appendices"));
+		assertEquals(2, appendices.size());
+		assertFile("two.txt", "2".repeat(8000), appendices.get(0));
+		assertFile("three.txt", "3", appendices.get(1));
+	}
+
+	/** Setting the file that the attribute has already writes nothing. */
+	public void testTheSameFileIsNoChange() {
+		TLObject dossier = newObject(DOSSIER, "name", "D9");
+		AgentFile file = file("one.txt", "same");
+		assertSucceeded(update(dossier, values("contract", idOf(file), "appendices", List.of(idOf(file)))));
+
+		assertContains("No change",
+			update(dossier, values("contract", idOf(file), "appendices", List.of(idOf(file)))).text());
+	}
+
+	/** The attribute keeps its file when the object that carried it is deleted and cleaned up. */
+	public void testTheFileOutlivesTheObjectThatCarriedIt() throws Exception {
+		for (int size : new int[] { 100, 8000, 80000 }) {
+			TLObject dossier = newObject(DOSSIER, "name", "D10");
+			String content = "z".repeat(size);
+			AgentFile file = file("kept.txt", content);
+			assertSucceeded(update(dossier, values("scan", idOf(file), "appendices", List.of(idOf(file)))));
+
+			TestAgentFileCleanup.deleteWithContent(file);
+			assertFalse(file.tValid());
+
+			for (TLObject current : List.of(dossier, fromDatabase(dossier))) {
+				assertFile("kept.txt", content, current.tValueByName("scan"));
+				assertFile("kept.txt", content, stored(current, "appendices").iterator().next());
+			}
+		}
+	}
+
+	/** The given object in the last revision, whose values are read from the database. */
+	private static TLObject fromDatabase(TLObject object) {
+		return WrapperHistoryUtils.getWrapper(HistoryUtils.getLastRevision(), object);
+	}
+
+	private static AgentFile file(String name, String content) {
+		return file(name, content, null);
+	}
+
+	private static AgentFile file(String name, String content, Date expiresAt) {
+		return agentFile(name, BinaryDataFactory.createBinaryData(content.getBytes(StandardCharsets.UTF_8),
+			"text/plain", name), expiresAt);
+	}
+
+	private static AgentFile agentFile(String name, BinaryData content, Date expiresAt) {
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			AgentFile result = AgentFile.create(_owner, name, content, expiresAt);
+			tx.commit();
+			return result;
+		}
+	}
+
+	private static void assertFile(String name, String content, Object value) throws IOException {
+		BinaryData file = BinaryData.cast(value);
+		assertNotNull(file);
+		assertEquals(name, file.getName());
+		assertEquals("text/plain", file.getContentType());
+		assertEquals(content.length(), file.getSize());
+		try (InputStream in = file.getStream()) {
+			assertEquals(content, new String(in.readAllBytes(), StandardCharsets.UTF_8));
+		}
+	}
+
+	private static String compact(ToolResult result) {
+		return result.text().replaceAll("\\s", "");
 	}
 
 	private static GeneratedDocument scriptDocument(String source) {

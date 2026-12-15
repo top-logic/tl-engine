@@ -46,7 +46,6 @@ public class TestAgentFileCleanup extends BasicTestCase {
 
 	/** Deletes one of two files and runs the cleanup of the unversioned types. */
 	public void testContentOfDeletedFileIsRemoved() throws Exception {
-		DBKnowledgeBase kb = (DBKnowledgeBase) PersistencyLayer.getKnowledgeBase();
 		Person owner = TestPerson.createPerson("agent-file-cleanup");
 		AgentFile deleted = agentFile(owner);
 		AgentFile kept = agentFile(owner);
@@ -55,23 +54,32 @@ public class TestAgentFileCleanup extends BasicTestCase {
 		DBTableMetaObject table = (DBTableMetaObject) deleted.tTable();
 		assertEquals("The content is stored.", 1, contentRows(deletedId));
 
+		deleteWithContent(deleted);
+
+		assertEquals("The object is removed.", 0, objectRows(table, deletedId));
+		assertEquals("Its content is removed.", 0, contentRows(deletedId));
+		assertEquals(1, objectRows(table, keptId));
+		assertEquals(1, contentRows(keptId));
+	}
+
+	/**
+	 * Deletes the given file and runs the cleanup that removes its content from the database.
+	 */
+	public static void deleteWithContent(AgentFile file) throws Exception {
+		DBKnowledgeBase kb = (DBKnowledgeBase) PersistencyLayer.getKnowledgeBase();
+		DBTableMetaObject table = (DBTableMetaObject) file.tTable();
 		HistoryCleanup cleanup = new HistoryCleanup(new AssertProtocol(), kb, List.of(table));
 		// In cluster mode the cleanup registers its revision, as its scheduler handle does when started.
 		ReflectionUtils.executeMethod(cleanup, "initTable", new Class[0], new Object[0]);
 		try {
 			try (Transaction tx = kb.beginTransaction()) {
-				deleted.tDelete();
+				file.tDelete();
 				tx.commit();
 			}
 			cleanup.run();
 		} finally {
 			ReflectionUtils.executeMethod(cleanup, "cleanupTable", new Class[0], new Object[0]);
 		}
-
-		assertEquals("The object is removed.", 0, objectRows(table, deletedId));
-		assertEquals("Its content is removed.", 0, contentRows(deletedId));
-		assertEquals(1, objectRows(table, keptId));
-		assertEquals(1, contentRows(keptId));
 	}
 
 	private static AgentFile agentFile(Person owner) {

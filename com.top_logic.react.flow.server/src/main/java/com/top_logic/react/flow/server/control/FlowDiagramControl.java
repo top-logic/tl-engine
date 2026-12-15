@@ -270,7 +270,8 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 *        Whether the client shows the new diagram in the section (position and scale) it has
 	 *        shown so far, e.g. when the diagram is rebuilt for a change of the displayed objects.
 	 *        The section is not adapted to the new content: an element outside of it stays
-	 *        outside, also when it is selected. <code>false</code> fits the new diagram into the
+	 *        outside, also when it is selected. A diagram the user has neither panned nor zoomed is
+	 *        fitted again with the next change of its size or its area. <code>false</code> fits the new diagram into the
 	 *        control, e.g. when it displays another object. A diagram with a
 	 *        {@link Diagram#isFixedView() fixed view} ignores the flag.
 	 */

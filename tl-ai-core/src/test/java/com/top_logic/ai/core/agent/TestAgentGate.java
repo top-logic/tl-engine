@@ -213,7 +213,7 @@ public class TestAgentGate extends TestCase {
 	 * The product's own call path still runs it - the improve-prompt button.
 	 *
 	 * <p>
-	 * {@code PromptImprovementProcessor} builds its run with exactly this context. What says the
+	 * {@code InfrastructureAgent} of tl-chat builds its run with exactly this context. What says the
 	 * agent is not the user's choice is the context, not which class called: a caller that does not
 	 * say so is refused whatever it is.
 	 * </p>

@@ -215,15 +215,18 @@ public class ChatProcessor {
 	 * conversation, and the wrap-up that hands the answer to the windows and persists the chat.
 	 * Uses state from tracker; {@code taskId} must already be set on state.
 	 * </p>
+	 *
+	 * @return The first message of the chat with its answer, when this run answered it and the chat is
+	 *         to be given a title; <code>null</code> otherwise.
 	 */
-	static void executeOrchestrator(TaskProgressTracker taskTracker, AIProcessingState state,
+	static ChatTitleService.FirstExchange executeOrchestrator(TaskProgressTracker taskTracker, AIProcessingState state,
 			String userMessage, List<AttachmentDto> attachments) throws Exception {
 		if (state == null) {
-			return;
+			return null;
 		}
 		String taskId = state.getCurrentTaskId();
 		if (taskId == null) {
-			return;
+			return null;
 		}
 		// The chat the run was sent in, captured with the send: everything the run reads and writes
 		// of its chat is this, whatever chat the window shows by now (#844).
@@ -261,7 +264,7 @@ public class ChatProcessor {
 				boolean hasText = userMessage != null && !userMessage.trim().isEmpty();
 				if (!hasText && !hasAttachments) {
 					state.addPendingMessage(new ChatMessage("Agent", "Please provide a message."));
-					return;
+					return null;
 				}
 			}
 
@@ -286,14 +289,17 @@ public class ChatProcessor {
 			}
 			AgentEventListener sseForwarder =
 				streamForwarder(taskTracker, chatState, taskTracker.getSessionOwner(), logListener);
-			AgentEventListener errorWatch = event -> {
+			AgentEventListener runWatch = event -> {
 				if (event instanceof AgentEvent.ProviderError providerError) {
 					state.setErrorStreamed();
 					state.setProviderErrorKey(providerError.messageKey());
+				} else if (event instanceof AgentEvent.RunCompleted completed) {
+					// The last one is the one of the run itself, whoever answers the conversation.
+					state.setEndReason(completed.reason());
 				}
 			};
 			AgentEventListener listener =
-				new CompositeAgentEventListener(List.of(logListener, sseForwarder, errorWatch));
+				new CompositeAgentEventListener(List.of(logListener, sseForwarder, runWatch));
 			// Allow sub-agent approval events to bubble up to the SSE handler
 			logListener.setParentListener(listener);
 
@@ -311,7 +317,7 @@ public class ChatProcessor {
 				Logger.info("No lead turn for subagent news in chat " + state.getSessionId()
 					+ ": it is answered by the backend '" + backend.agentName() + "'.", ChatProcessor.class);
 				discardCurrentTurn(convLog);
-				return;
+				return null;
 			} else if (backend != null) {
 				BackendTurn turn = new BackendTurn(state.getSessionId(), agentSession,
 					taskTracker.getSessionOwner(), userMessage != null ? userMessage.trim() : "", attachments);
@@ -322,7 +328,7 @@ public class ChatProcessor {
 					listener, agentSession, userMessage, attachments);
 				if (answer == null) {
 					// A lead turn that found no news: nothing ran.
-					return;
+					return null;
 				}
 				result = answer.text();
 			}
@@ -337,12 +343,46 @@ public class ChatProcessor {
 
 			// The run's chat, not the one the window shows by now.
 			taskTracker.getSessionManager().persist(chatState);
+
+			return firstExchange(taskTracker, state, convLog, agentSession, userMessage, attachments);
 		} finally {
 			PendingInteractionRegistry.unregister(taskId);
 			state.setLogListener(null);
 			chatState.taskStore().setListener(null);
 			state.setUserInteractionStore(null);
 		}
+	}
+
+	/**
+	 * The first message of the chat with its answer, or <code>null</code> when the chat gets no title
+	 * from this run: it did not answer the first message, it ended without an answer, or the chat has
+	 * a title of its own.
+	 *
+	 * <p>
+	 * A run without a window belongs to a program that has named its chat.
+	 * </p>
+	 */
+	private static ChatTitleService.FirstExchange firstExchange(TaskProgressTracker tracker, AIProcessingState state,
+			ConversationLog convLog, AgentSession session, String userMessage, List<AttachmentDto> attachments) {
+		String answer = state.getLastAgentResponse();
+		String provisional = state.getProvisionalTitle();
+		if (ChatTitleService.agent() == null || session == null || provisional == null
+			|| state.isWake() || tracker.isWindowless() || convLog.turnCount() != 1
+			|| state.getRefusal() != null || state.getCancellationToken().isCancelled()
+			|| !answered(state.getEndReason()) || answer == null || answer.isBlank()
+			// Saves the call of the model; what decides is the title at the time of the write.
+			|| !provisional.equals(session.getTitle())) {
+			return null;
+		}
+		List<String> files = attachments == null ? List.of()
+			: attachments.stream().map(AttachmentDto::getFileName).filter(Objects::nonNull).toList();
+		return new ChatTitleService.FirstExchange(session, provisional, userMessage == null ? "" : userMessage,
+			files, answer);
+	}
+
+	/** Whether a run that ended for the given reason has answered its message. */
+	private static boolean answered(StopReason reason) {
+		return reason == StopReason.COMPLETE || reason == StopReason.MAX_TURNS || reason == StopReason.OUTPUT_LIMIT;
 	}
 
 	/**
@@ -692,6 +732,7 @@ public class ChatProcessor {
 		turn.setUserParts(List.of(new Part.TextPart(
 			UUID.randomUUID().toString(), Instant.now(), messageText)));
 		state.setConversationLog(convLog);
+		state.setProvisionalTitle(ChatTitles.provisional(messageText));
 
 		// SSE handler lookup is deferred to the background task (executeOrchestrator)
 		// to avoid a race condition: the JS client reconnects SSE during session switching,
@@ -1356,6 +1397,9 @@ public class ChatProcessor {
 
 		private final SubSessionContext _userSession;
 
+		/** What the chat is named after once this run has ended, <code>null</code> for nothing. */
+		private ChatTitleService.FirstExchange _firstExchange;
+
 		/** */
 		AIBackgroundTask(TaskProgressTracker taskTracker, Person account, AIProcessingState state,
 				String userMessage, List<AttachmentDto> attachments, TLSubSessionContext userSession) {
@@ -1377,7 +1421,7 @@ public class ChatProcessor {
 			try {
 				inRunContext(() -> {
 					try {
-						executeOrchestrator(_taskTracker, state, _userMessage, _attachments);
+						_firstExchange = executeOrchestrator(_taskTracker, state, _userMessage, _attachments);
 						state.completeSuccessfully();
 
 						String responseText = state.getLastAgentResponse();
@@ -1431,6 +1475,13 @@ public class ChatProcessor {
 				} finally {
 					state.markEnded();
 				}
+			}
+			if (_firstExchange != null) {
+				// After the end of the run: the answer is delivered, and the chat takes the next message.
+				ChatTitleService.start(_firstExchange, job -> inRunContext(() -> {
+					job.run();
+					return null;
+				}));
 			}
 		}
 
@@ -1596,6 +1647,12 @@ public class ChatProcessor {
 
 		/** Why the agent loop of the run stopped; see {@link #getStopReason()}. */
 		private volatile StopReason _stopReason = null;
+
+		/** See {@link #getEndReason()}. */
+		private volatile StopReason _endReason = null;
+
+		/** See {@link #getProvisionalTitle()}. */
+		private volatile String _provisionalTitle = null;
 
 		/** Why the run was not started; see {@link #getRefusal()}. */
 		private volatile ResKey _refusal = null;
@@ -1813,6 +1870,33 @@ public class ChatProcessor {
 		 */
 		void setStopReason(StopReason stopReason) {
 			_stopReason = stopReason;
+		}
+
+		/**
+		 * The reason the run's last {@link com.top_logic.ai.core.agent.event.AgentEvent.RunCompleted}
+		 * event named, also for a run of a {@link ConversationBackend}, which has no
+		 * {@link #getStopReason()}; <code>null</code> before it.
+		 */
+		StopReason getEndReason() {
+			return _endReason;
+		}
+
+		/** @see #getEndReason() */
+		void setEndReason(StopReason reason) {
+			_endReason = reason;
+		}
+
+		/**
+		 * The title a chat gets that starts with the message of this run, see
+		 * {@link ChatTitles#provisional(String)}; <code>null</code> for a run without a message.
+		 */
+		String getProvisionalTitle() {
+			return _provisionalTitle;
+		}
+
+		/** @see #getProvisionalTitle() */
+		void setProvisionalTitle(String title) {
+			_provisionalTitle = title;
 		}
 
 		/**

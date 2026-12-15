@@ -79,7 +79,7 @@ public final class ChatStart {
 		if (message.isEmpty()) {
 			throw new TopLogicException(I18NConstants.ERROR_EMPTY_MESSAGE);
 		}
-		AgentSession session = (AgentSession) ChatHistoryService.createSession(title(message), owner,
+		AgentSession session = (AgentSession) ChatHistoryService.createSession(ChatTitles.provisional(message), owner,
 			ApprovalChoice.load(), subject);
 		if (session == null) {
 			throw new TopLogicException(I18NConstants.ERROR_CHAT_NOT_CREATED);
@@ -119,14 +119,5 @@ public final class ChatStart {
 			}
 		}
 	}
-
-	/** The title of a chat named after its first message, as the browser names a chat it creates. */
-	static String title(String message) {
-		String plain = message.trim().replaceAll("\\s+", " ");
-		return plain.length() > MAX_TITLE ? plain.substring(0, MAX_TITLE) + "…" : plain;
-	}
-
-	/** Length of a title taken from a message, before it is cut. */
-	private static final int MAX_TITLE = 72;
 
 }

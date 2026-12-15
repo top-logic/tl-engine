@@ -2,7 +2,6 @@ import type { CommandResponse } from 'tl-react-bridge'
 import type { ChatCommand } from './chat-stream'
 import type { ConversationFeatures } from './features'
 import { argsSummary } from './plain-text'
-import { draftToText, parseDraft, referenceSummary } from './reference'
 import { hasTokens, keepLast, MAX_CHILD_STEPS, subagentStatus } from './types'
 import type {
   ApprovalOutcome,
@@ -292,9 +291,6 @@ export const CMD_REMOVE_ATTACHMENT = 'removeAttachment'
 /** Argument: the message. Must match `ChatControl#ARG_TEXT`. */
 export const ARG_TEXT = 'text'
 
-/** Argument: the title of a chat the send creates. Must match `ChatControl#ARG_TITLE`. */
-export const ARG_TITLE = 'title'
-
 /** Argument: the agent of the turn. Must match `ChatControl#ARG_AGENT`. */
 export const ARG_AGENT = 'agent'
 
@@ -333,6 +329,12 @@ export const FIELD_REASON = 'reason'
  * `messages.proto`).
  */
 export const FIELD_SESSION_ID = 'sessionId'
+
+/**
+ * Field of the answer: the title of the chat the send created. Must match `ChatSendReply.title`
+ * (chat `messages.proto`).
+ */
+export const FIELD_TITLE = 'title'
 
 /**
  * Field of the answer: what that chat supports. Must match `ChatSendReply.features` (chat
@@ -406,8 +408,6 @@ export interface SendRequest extends TurnSettings {
   text: string
   /** The chat to send into; empty creates one. */
   sessionId: string
-  /** The title of the chat the send creates. */
-  title?: string
   /** The position of the auto-approve switch at the send; the turn runs with it. */
   approvalMode?: 'AUTO_APPROVE' | 'MANUAL'
 }
@@ -416,6 +416,8 @@ export interface SendRequest extends TurnSettings {
 export interface TurnAnswer {
   /** The chat the message went to; for a send that created it, the new chat. */
   sessionId: string
+  /** The title of the chat the send created; empty for a message that went to an existing chat. */
+  title: string
   /** Which functions beyond sending that chat supports. */
   features?: Partial<ConversationFeatures>
   /** How many turns an edit or a regenerate dropped. */
@@ -454,8 +456,10 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
   if (status !== STATUS_PROCESSING) throw new TurnError(typeof status === 'string' ? status : `${name} failed`, kept)
   const removed = answer?.[FIELD_REMOVED_TURNS]
   const text = answer?.[FIELD_TEXT]
+  const title = answer?.[FIELD_TITLE]
   return {
     sessionId: kept,
+    title: typeof title === 'string' ? title : '',
     features: (answer?.[FIELD_FEATURES] ?? undefined) as Partial<ConversationFeatures> | undefined,
     removedTurns: typeof removed === 'number' ? removed : 0,
     text: typeof text === 'string' ? text : '',
@@ -464,13 +468,12 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
 
 /**
  * Sends a message, with the files attached to it on the server; a request without a chat creates
- * one, titled `title`, and answers with its id.
+ * one and answers with its id and its title.
  */
 export function sendMessage(command: ChatCommand, request: SendRequest): Promise<TurnAnswer> {
   return turn(command, CMD_SEND, {
     [ARG_TEXT]: request.text,
     [ARG_SESSION_ID]: request.sessionId,
-    [ARG_TITLE]: request.title,
     [ARG_APPROVAL_MODE]: request.approvalMode,
     ...settingsArgs(request),
   })
@@ -1561,21 +1564,4 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
 export function userMessageText(details: string): string {
   const start = details.indexOf('\n\n')
   return start < 0 ? details : details.slice(start + 2)
-}
-
-/**
- * The title a new chat gets from its first message.
- *
- * Long enough to be recognisable in the thread header, which shows it in full: the rail truncates
- * with an ellipsis of its own, so a title cut short here was cut short everywhere. A chat is only
- * created once something has been said in it, so there is always a message to name it after.
- */
-export function autoTitle(text: string): string {
-  // What the user read, not what travelled: a reference token names its source in the title rather
-  // than showing the `<quote/>` it serialises to.
-  const plain = draftToText(parseDraft(text).map((part) =>
-    part.type === 'text' ? part : { type: 'text' as const, text: referenceSummary(part.token) },
-  ))
-  const trimmed = plain.trim().replace(/\s+/g, ' ')
-  return trimmed.length > 72 ? `${trimmed.slice(0, 72)}…` : trimmed
 }

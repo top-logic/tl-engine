@@ -42,6 +42,7 @@ import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatState;
+import com.top_logic.ai.chat.layout.ChatTitles;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.PromptImprovementProcessor;
 import com.top_logic.ai.chat.layout.PromptImprovementProcessor.PromptImprovementException;
@@ -242,9 +243,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * <p>
 	 * Takes {@link #ARG_TEXT} and the turn settings {@link #ARG_AGENT}, {@link #ARG_MODEL},
 	 * {@link #ARG_MCP_OVERRIDE}, {@link #ARG_MCP_SERVERS}, {@link #ARG_EFFORT} and
-	 * {@link #ARG_APPROVAL_MODE}; a send that creates its chat titles it {@link #ARG_TITLE}. The
-	 * message carries the files attached in the chat it names, or in the chat not yet created when it
-	 * names none ({@link #handleUpload(DisplayContext, Collection)})
+	 * {@link #ARG_APPROVAL_MODE}; a send that creates its chat titles it after the
+	 * message ({@link ChatTitles#provisional(String)}). The message carries the files attached in the
+	 * chat it names, or in the chat not yet created when it names none
+	 * ({@link #handleUpload(DisplayContext, Collection)})
 	 * and is told what the page states about the situation ({@link ChatViewBinding#facts()}).
 	 * </p>
 	 *
@@ -289,9 +291,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** Argument of {@link #CMD_SEND}: the message. */
 	public static final String ARG_TEXT = "text";
-
-	/** Argument of {@link #CMD_SEND}: the title of a chat the send creates. */
-	public static final String ARG_TITLE = "title";
 
 	/** Argument of {@link #CMD_SEND}: the agent of the turn; empty runs the account's entry point. */
 	public static final String ARG_AGENT = "agent";
@@ -579,9 +578,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	private static final ExecutableState SIGN_IN_ONLY_IN_BROWSER =
 		ExecutableState.createDisabledState(I18NConstants.ERROR_SIGN_IN_ONLY_IN_BROWSER);
 
-	/** The title of a chat a send creates when the browser names none. */
-	private static final String DEFAULT_TITLE = "New Chat";
-
 	private static final String CONTENT_TYPE_JSON = "application/json; charset=UTF-8";
 
 	/** The name of an uploaded file the browser named none for. */
@@ -733,7 +729,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		@ReactParam(name = ARG_TEXT, type = "string", description = "The message."),
 		@ReactParam(name = ARG_SESSION_ID, type = "string",
 			description = "The chat to send into; empty creates a chat."),
-		@ReactParam(name = ARG_TITLE, type = "string", description = "The title of a chat the send creates."),
 		@ReactParam(name = ARG_AGENT, type = "string", description = "The agent of the turn."),
 		@ReactParam(name = ARG_MODEL, type = "string", description = "The model of the turn."),
 		@ReactParam(name = ARG_MCP_OVERRIDE, type = "boolean",
@@ -828,6 +823,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		// One reading of the account's spend for the pre-checks, the send and the run (#835).
 		RunLimits.SpendReading spendReading = RunLimits.spendReading(tracker.getSessionOwner());
 		TLObject created = null;
+		String title = null;
 		// Whether the send created the subject of the chat it created: such a chat is kept also when
 		// the send fails, so that no subject is left without its conversation.
 		boolean keep = false;
@@ -857,8 +853,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			// The first send is what stores a chat, titled after what was said if it has no title yet,
 			// with the mode the user set on it before it was stored, about its own subject or else
 			// about what the page shows now.
-			created = ChatHistoryService.createSession(newTitle(args),
-				person, shown == null ? ApprovalMode.MANUAL : shown, subject);
+			title = newTitle(message);
+			created = ChatHistoryService.createSession(title, person, shown == null ? ApprovalMode.MANUAL : shown, subject);
 			if (created == null) {
 				if (factory != null) {
 					factory.discard(subject);
@@ -889,6 +885,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			sent = STATUS_PROCESSING.equals(reply.getStatus());
 			if (sent) {
 				draft.removeAll(attached);
+				reply.setTitle(title);
 			} else if (keep) {
 				// The chat stays open with the message unsent: a send again goes into it, with the same
 				// files.
@@ -1796,11 +1793,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		return ofDraft == null ? _binding.subject() : ofDraft;
 	}
 
-	/** The title of a conversation begun now: the one of the {@link #draft() draft}, else the sent one. */
-	private String newTitle(Map<String, Object> args) {
+	/**
+	 * The title of a conversation begun now: the one of the {@link #draft() draft}, else the one taken
+	 * from its first message.
+	 */
+	private String newTitle(String message) {
 		TLObject draft = draft();
 		Object ofDraft = draft == null ? null : draft.tValue(TlAiExecutionFactory.getTitleAgentSessionAttr());
-		return blankToDefault((String) ofDraft, blankToDefault(stringArg(args, ARG_TITLE), DEFAULT_TITLE));
+		String title = blankToNull((String) ofDraft);
+		return title == null ? ChatTitles.provisional(message) : title;
 	}
 
 	/**

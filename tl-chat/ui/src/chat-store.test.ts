@@ -21,7 +21,6 @@ import {
   ARG_SESSION_ID,
   ARG_SUBAGENT_ID,
   ARG_TEXT,
-  ARG_TITLE,
   CMD_CANCEL,
   CMD_CANCEL_PROMPT_IMPROVEMENT,
   CMD_DELETE_SESSION,
@@ -43,6 +42,7 @@ import {
   FIELD_SESSION_ID,
   FIELD_STATUS,
   FIELD_TEXT,
+  FIELD_TITLE,
   FRAME_PROMPT_IMPROVED,
   FRAME_RUN_WAITING,
   RefusedError,
@@ -195,6 +195,8 @@ function control(conversation = 'chat'): ChatCommand {
         success: true,
         [FIELD_STATUS]: STATUS_PROCESSING,
         [FIELD_SESSION_ID]: (body[ARG_SESSION_ID] as string) || 's1',
+        // Only a chat the send created has its title in the answer.
+        ...(body[ARG_SESSION_ID] ? {} : { [FIELD_TITLE]: `Titel: ${String(body[ARG_TEXT])}` }),
       }
     }
     return { success: true }
@@ -605,14 +607,13 @@ describe('sending', () => {
 
     expect(turnCommands).toEqual([CMD_SEND])
     expect(sentBodies[0][ARG_SESSION_ID]).toBe('')
-    expect(sentBodies[0][ARG_TITLE]).toBe('Wie viele Rechnungen sind offen?')
     expect(commands.map((command) => command.name)).not.toContain(CMD_SELECT_SESSION)
     expect(store.getState().sessionId).toBe('s1')
-    expect(store.getState().sessions.map((session) => session.title)).toEqual(['Wie viele Rechnungen sind offen?'])
+    expect(store.getState().sessions.map((session) => session.title)).toEqual(['Titel: Wie viele Rechnungen sind offen?'])
 
     await store.actions.send('Und davon überfällig?')
     expect(sentBodies[1][ARG_SESSION_ID]).toBe('s1')
-    expect(sentBodies[1][ARG_TITLE]).toBeUndefined()
+    expect(store.getState().sessions.map((session) => session.title)).toEqual(['Titel: Wie viele Rechnungen sind offen?'])
 
     await settle()
     release()
@@ -2634,7 +2635,6 @@ describe('a draft per chat', () => {
       expect(shown.text).toBe('Neue Frage')
       expect(await store.actions.send('Neue Frage')).toBe(true)
       expect(sentBodies[1][ARG_SESSION_ID]).toBe('kept')
-      expect(sentBodies[1][ARG_TITLE]).toBeUndefined()
 
       await settle()
       release()

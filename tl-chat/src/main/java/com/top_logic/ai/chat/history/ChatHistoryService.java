@@ -210,6 +210,22 @@ public class ChatHistoryService {
 	}
 
 	/**
+	 * Updates the title of a chat session, but only while it carries the expected one.
+	 *
+	 * @return Whether the title was written.
+	 * @see AgentExecutionStore#replaceTitle(AgentSession, String, String)
+	 */
+	public static boolean replaceTitle(TLObject session, String expectedTitle, String newTitle) {
+		try {
+			return store().replaceTitle((AgentSession) session, expectedTitle, newTitle);
+		} catch (RuntimeException ex) {
+			Logger.error("Failed to update chat session title: " + ex.getMessage(), ex,
+				ChatHistoryService.class);
+			return false;
+		}
+	}
+
+	/**
 	 * Deletes a chat session including all recorded executions, tasks and interactions.
 	 */
 	public static void deleteSession(TLObject session) {

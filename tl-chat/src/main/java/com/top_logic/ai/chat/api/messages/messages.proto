@@ -1398,6 +1398,10 @@ message ChatSendReply {
 	@Nullable
 	string sessionId;
 
+	/** The title of the chat the send created; absent for a message that went to an existing chat or nowhere. */
+	@Nullable
+	string title;
+
 	/** What the chat the message went to supports; absent for a message that went nowhere. */
 	@Nullable
 	ConversationFeaturesDto features;

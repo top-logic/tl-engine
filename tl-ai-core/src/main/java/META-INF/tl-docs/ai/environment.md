@@ -301,7 +301,7 @@ An order is 'open' until it is invoiced.</en>
 ```
 
 - **`text`** is translatable (one element per language); a run gets it in the acting account's UI language, with the engine's usual fallback. Write it flush left: indentation common to all lines but the first is removed from the prompt, but the service editor shows it. The service editor writes it as CDATA (`TextPromptContributor.VerbatimTextBinding`), so it comes back as entered.
-- **`agents`** is a comma-separated list of technical agent names; empty means every agent, including infrastructure agents such as the prompt improver, which then pay for the text on every run. In the service editor it is a selection of the existing agents (`AllAgentNames.existingAgentNames`); a name no agent has is refused when the service is saved, but not at startup, where the agent definitions and the knowledge base cannot be asked yet.
+- **`agents`** is a comma-separated list of technical agent names; empty means every agent, including infrastructure agents such as the prompt improver and the chat titler, which then pay for the text on every run. In the service editor it is a selection of the existing agents (`AllAgentNames.existingAgentNames`); a name no agent has is refused when the service is saved, but not at startup, where the agent definitions and the knowledge base cannot be asked yet.
 - **`name`** lets a tool find an entry again; `name="application-context"` marks the application context that the [`tl-init` skill](doc:ai/tools-and-skills#tl-init-the-application-context) writes. Leave it empty otherwise.
 - **Placeholders** of an agent prompt are allowed; an unknown one is refused by a constraint at startup and when the service editor saves. A `text` given as a resource key is not inspected.
 

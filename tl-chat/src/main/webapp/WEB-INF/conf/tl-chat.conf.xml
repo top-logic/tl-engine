@@ -3,5 +3,6 @@
 <!-- Main configuration file -->
 <root>
 	<alias>
+		<entry name="%AI_CHAT_TITLE_AGENT%" value="${env:tl_ai_chat_title_agent:TL_ChatTitler}" comment="Agent that formulates the title of a chat after its first answer; empty for chats that keep the beginning of their first message as title."/>
 	</alias>
 </root>

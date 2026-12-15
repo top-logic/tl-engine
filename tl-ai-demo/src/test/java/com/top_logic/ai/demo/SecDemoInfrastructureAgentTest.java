@@ -96,7 +96,7 @@ public class SecDemoInfrastructureAgentTest extends SecDemoPersonaTest {
 	 *
 	 * <p>
 	 * What makes that run legal is the run itself, not which class started it:
-	 * {@code PromptImprovementProcessor} builds its context with
+	 * {@code InfrastructureAgent} of tl-chat builds its context with
 	 * {@code SecurityContext.withoutAgentChoice()}.
 	 * </p>
 	 */

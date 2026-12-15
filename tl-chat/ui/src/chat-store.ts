@@ -7,7 +7,6 @@ import {
   type ConversationFeatures,
 } from './features'
 import {
-  autoTitle,
   cancelPromptImprovement,
   cancelRun,
   cancelSubagent,
@@ -1244,9 +1243,9 @@ export class ChatStore {
    * Opens the chat a failed first send left behind, as choosing it in the list opens it; the draft
    * of the new conversation goes with it, as with a first send that went through.
    */
-  private async openKeptChat(sessionId: string, title: string): Promise<void> {
+  private async openKeptChat(sessionId: string): Promise<void> {
     this.carryNewDraft(sessionId)
-    this.patch({ sessions: withSession(this.state.sessions, { id: sessionId, title }) })
+    this.patch({ sessions: withSession(this.state.sessions, { id: sessionId, title: '' }) })
     try {
       await this.actions.selectSession(sessionId)
     } catch {
@@ -2244,8 +2243,8 @@ export class ChatStore {
    * Sends a turn: a new message, or with `edit` the edited message in place of the turn the user
    * changed.
    *
-   * A send in a conversation that has no chat yet is what brings the chat into being, titled after
-   * what was said; the server creates it with the send, answers with its id, and takes it back
+   * A send in a conversation that has no chat yet is what brings the chat into being; the
+   * server creates it with the send, answers with its id and its title, and takes it back
    * again when the message could not be sent. A new message carries the files attached to it,
    * once those on their way have arrived; an edited one carries none.
    *
@@ -2293,7 +2292,6 @@ export class ChatStore {
     const request: SendRequest = {
       text: outbound,
       sessionId: active ?? '',
-      title: active ? undefined : autoTitle(text || labels.attachmentOnly),
       // The turn runs with what the switch shows now, not with what reached the server; a chat the
       // send creates stores it.
       approvalMode: this.state.autoApprove ? 'AUTO_APPROVE' : 'MANUAL',
@@ -2323,7 +2321,7 @@ export class ChatStore {
       // with its subject: the window shows it, and the message stays in the composer to be sent
       // again into it. Opened before the notice, which opening a chat clears.
       const kept = !edit && !active && err instanceof TurnError ? err.sessionId : ''
-      if (kept) await this.openKeptChat(kept, request.title ?? '')
+      if (kept) await this.openKeptChat(kept)
       // A refusal is not a failure: the server wrote a sentence for this user saying what they
       // may not use, and it reads as information rather than as something that went wrong.
       // A RefusedError says the same thing about a ceiling that will pass, so it is not sticky -
@@ -2344,12 +2342,12 @@ export class ChatStore {
     takeUnsent(this.chatId)
     const sessionId = answer.sessionId || active
     if (!active && sessionId) {
-      // The chat this send created: in the list at once, titled after what was said; the server's
-      // list follows with the command's model events. The draft goes with it.
+      // The chat this send created: in the list at once, with the title the server gave it; the
+      // server's list follows with the command's model events. The draft goes with it.
       this.carryNewDraft(sessionId)
       this.patch({
         sessionId,
-        sessions: withSession(this.state.sessions, { id: sessionId, title: request.title ?? '' }),
+        sessions: withSession(this.state.sessions, { id: sessionId, title: answer.title }),
       })
     }
     // The send is where a new chat learns who answers it.

@@ -313,7 +313,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	}
 
 	/**
-	 * A first send creates the chat it goes to, titled as the browser named it, and answers with it:
+	 * A first send creates the chat it goes to, titled after its message, and answers with it:
 	 * the conversation then shows that chat.
 	 */
 	public void testAFirstSendCreatesItsChat() throws Exception {
@@ -321,12 +321,13 @@ public class TestChatRunAccess extends BasicTestCase {
 		ChatConversationControl conversation = driver.conversation(anna);
 		try {
 			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND,
-				Map.of(ChatControl.ARG_TEXT, "hallo", ChatControl.ARG_TITLE, "Ein neuer Chat " + getName()));
+				Map.of(ChatControl.ARG_TEXT, "Ein neuer\nChat " + getName()));
 
 			assertEquals(reply.toString(), ChatControl.STATUS_PROCESSING, reply.get(ChatSendReply.STATUS__PROP));
 			String created = (String) reply.get(ChatSendReply.SESSION_ID__PROP);
 			assertNotNull(reply.toString(), created);
 			assertEquals(created, ChatCommandDriver.tracker(conversation).getActiveSessionId());
+			assertEquals("Ein neuer Chat " + getName(), reply.get(ChatSendReply.TITLE__PROP));
 			assertEquals(List.of("Ein neuer Chat " + getName()), titled("Ein neuer Chat " + getName()));
 		} finally {
 			conversation.cleanupTree();
@@ -362,8 +363,8 @@ public class TestChatRunAccess extends BasicTestCase {
 	 * no empty row the user has to tidy away.
 	 */
 	public void testARefusedFirstSendKeepsNoChat() throws Exception {
-		Reply response = send(anna, "{\"text\":\"Verbessere dich selbst.\",\"agent\":\"" + INFRASTRUCTURE_AGENT
-			+ "\",\"title\":\"Abgelehnt " + getName() + "\"}");
+		Reply response = send(anna, "{\"text\":\"Abgelehnt " + getName() + "\",\"agent\":\"" + INFRASTRUCTURE_AGENT
+			+ "\"}");
 
 		assertEquals(ChatControl.STATUS_FORBIDDEN, response.status());
 		assertFalse(response.body(), response.body().contains(ChatSendReply.SESSION_ID__PROP));
@@ -382,8 +383,7 @@ public class TestChatRunAccess extends BasicTestCase {
 			long before = PersistencyLayer.getKnowledgeBase().getHistoryManager().getLastRevision();
 			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND, Map.of(
 				ChatControl.ARG_TEXT, "Verbessere dich selbst.",
-				ChatControl.ARG_AGENT, INFRASTRUCTURE_AGENT,
-				ChatControl.ARG_TITLE, "Nie angelegt " + getName()));
+				ChatControl.ARG_AGENT, INFRASTRUCTURE_AGENT));
 
 			assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, reply.get(ChatSendReply.STATUS__PROP));
 			assertEquals("A refused first send must not write anything: " + reply, before,

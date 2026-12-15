@@ -248,13 +248,6 @@ public class TestChatStart extends BasicTestCase {
 		}
 	}
 
-	/** A conversation is named after its first message, as the browser names one. */
-	public void testTitle() {
-		assertEquals("a b c", ChatStart.title(" a\n b \t c "));
-		String longText = "x".repeat(100);
-		assertEquals("x".repeat(72) + "…", ChatStart.title(longText));
-	}
-
 	private static void awaitIdle(TaskProgressTracker tracker) throws InterruptedException {
 		long deadline = System.currentTimeMillis() + TIMEOUT_MILLIS;
 		while (ChatProcessor.isProcessing(tracker)) {

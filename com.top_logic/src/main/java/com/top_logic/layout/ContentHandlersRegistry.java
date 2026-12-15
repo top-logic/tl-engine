@@ -101,21 +101,25 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 	@Override
 	public boolean deregisterContentHandler(ContentHandler handler) {
 		final boolean result = super.deregisterContentHandler(handler);
-		checkUsed();
+		checkUsed(getID(handler));
 		return result;
 	}
 
-	private void checkUsed() {
+	private void checkUsed(String windowName) {
 		if (!isInUse()) {
-			notifyUnused();
+			notifyUnused(windowName);
 		}
 	}
 
 	/**
 	 * Hook method called after the last registered content handler has been removed and no more
 	 * logins are pending.
+	 * 
+	 * @param windowName
+	 *        The name of the window whose removal left this registry without windows. Its
+	 *        {@link TLSubSessionContext} may still be registered in the {@link TLSessionContext}.
 	 */
-	protected void notifyUnused() {
+	protected void notifyUnused(String windowName) {
 		// Hook for subclasses.
 	}
 
@@ -263,7 +267,7 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 		session.removeSubSession(windowName);
 		SubsessionHandler login = internalDeregisterWindow(windowName);
 		if (login != null) {
-			checkUsed();
+			checkUsed(windowName);
 		}
 	}
 

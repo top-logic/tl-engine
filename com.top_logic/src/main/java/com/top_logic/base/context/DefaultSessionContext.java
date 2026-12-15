@@ -39,7 +39,8 @@ public class DefaultSessionContext extends SimpleSessionContext implements TLSes
 
 	private Person _originalUser;
 
-	private Locale _requestLocale;
+	/** Written by the request that names a language, read by those of the session's other windows. */
+	private volatile Locale _requestLocale;
 
 	/**
 	 * Creates a new {@link DefaultSessionContext}.
@@ -174,9 +175,7 @@ public class DefaultSessionContext extends SimpleSessionContext implements TLSes
 		return _requestLocale;
 	}
 
-	/**
-	 * @see #getRequestLocale()
-	 */
+	@Override
 	public void setRequestLocale(Locale requestLocale) {
 		_requestLocale = requestLocale;
 	}

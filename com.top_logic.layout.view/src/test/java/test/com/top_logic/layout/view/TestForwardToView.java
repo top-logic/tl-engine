@@ -6,6 +6,8 @@
 package test.com.top_logic.layout.view;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -43,8 +45,10 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.react.resource.ClientResources;
 import com.top_logic.layout.react.theme.UIThemeService;
+import com.top_logic.layout.react.window.WindowName;
 import com.top_logic.layout.view.ViewServlet;
 import com.top_logic.layout.view.login.PendingSessionAction;
 import com.top_logic.util.CachePolicy;
@@ -55,6 +59,11 @@ import com.top_logic.util.TopLogicServlet;
  * Tests {@link ViewServlet#forwardToView(HttpServletRequest, HttpServletResponse, String, int, Map)}:
  * another servlet answers its request with an anonymous entry point of the view application, in
  * that very response and with a status of its own.
+ *
+ * <p>
+ * Also tests the language of such a page and of one requested from {@link ViewServlet} itself: the
+ * one the browser asks for, or the one the URL names in {@link ContentHandlersRegistry#LANG_PARAMETER}.
+ * </p>
  */
 public class TestForwardToView extends BasicTestCase {
 
@@ -198,14 +207,127 @@ public class TestForwardToView extends BasicTestCase {
 		String unexpected = Resources.getInstance(other).getString(TITLE);
 		assertNotEquals("The title must differ between the languages.", expected, unexpected);
 
-		WebRequest request = new GetMethodWebRequest(url(PLAIN_SERVLET));
-		request.setHeaderField(ACCEPT_LANGUAGE, requested.getLanguage());
-		WebResponse response = service(_client.newInvocation(request));
+		WebResponse response = service(_client.newInvocation(localized(url(PLAIN_SERVLET), requested)));
 
 		assertForwardedPage(response);
 		String page = response.getText();
 		assertTrue("The view is labeled in the requested language: " + page, page.contains(expected));
 		assertFalse("The view is labeled in another language: " + page, page.contains(unexpected));
+	}
+
+	/**
+	 * The language the URL names takes the place of the one the browser asks for.
+	 */
+	public void testLanguageParameter() throws Exception {
+		assertLanguage(Locale.GERMAN, forwarded(Locale.ENGLISH, "de"));
+	}
+
+	/**
+	 * The language the URL names applies also where it is not the default of the application.
+	 */
+	public void testLanguageParameterEnglish() throws Exception {
+		assertLanguage(Locale.ENGLISH, forwarded(Locale.GERMAN, "en"));
+	}
+
+	/**
+	 * A language with a country finds the supported language, as in the header of a browser.
+	 */
+	public void testLanguageParameterWithCountry() throws Exception {
+		assertLanguage(Locale.GERMAN, forwarded(Locale.ENGLISH, "de-AT"));
+	}
+
+	/**
+	 * A value naming no supported language is ignored, whatever it contains.
+	 */
+	public void testUnsupportedLanguageParameter() throws Exception {
+		for (String value : List.of("ja", "", "*", "-", "de_DE_x", "\"><script>", "../../etc", "de;q=x", "x".repeat(5000))) {
+			assertLanguage(Locale.ENGLISH, forwarded(Locale.ENGLISH, value));
+		}
+	}
+
+	/**
+	 * A user whose account has a language keeps it.
+	 */
+	public void testLanguageParameterKeepsAccountLanguage() throws Exception {
+		assertLanguage(Locale.ENGLISH, forwardedTo(createPerson("langParamOwnLanguage", Locale.ENGLISH)));
+	}
+
+	/**
+	 * A user whose account has no language gets the one the URL names.
+	 */
+	public void testLanguageParameterWithoutAccountLanguage() throws Exception {
+		assertLanguage(Locale.GERMAN, forwardedTo(createPerson("langParamNoLanguage", null)));
+	}
+
+	/** The page a logged in user with an English browser gets for a URL naming German. */
+	private WebResponse forwardedTo(Person user) throws Exception {
+		InvocationContext invocation =
+			_client.newInvocation(localized(url(PLAIN_SERVLET) + langParam("de"), Locale.ENGLISH));
+		ThreadContext.inSystemContext(TestForwardToView.class,
+			() -> SessionService.getInstance().loginUser(invocation.getRequest(), invocation.getResponse(), user));
+		return service(invocation);
+	}
+
+	/**
+	 * A visitor without a session reaches the page in the language the URL names through the
+	 * redirects establishing the session. A window the session has already switches to the language
+	 * another URL names, and both that window and one opened later keep it without the parameter.
+	 */
+	public void testLanguageParameterOfViewUrl() throws Exception {
+		String page = HOST + ViewServlet.ROOT_PATH + VIEW + "?" + NR_PARAM + "=" + NR_VALUE;
+		String window = windowParam(WindowName.create());
+
+		WebResponse response = service(_client.newInvocation(localized(page + langParam("de"), Locale.ENGLISH)));
+		int redirects = 0;
+		String location = page + langParam("de");
+		while (response.getResponseCode() == HttpServletResponse.SC_MOVED_TEMPORARILY) {
+			assertTrue("Endless redirect to: " + location, redirects++ < 5);
+			location = response.getHeaderField("Location");
+			if (!location.startsWith(HOST)) {
+				location = HOST + location;
+			}
+			response = service(_client.newInvocation(localized(location, Locale.ENGLISH)));
+		}
+		assertTrue("The session is established with redirects.", redirects > 0);
+		// The bootstrap page loads its own URL with the name of the window.
+		assertTrue(response.getText(), response.getText().contains(BOOTSTRAP_MARKER));
+		assertLanguage(Locale.GERMAN, service(_client.newInvocation(localized(location + window, Locale.ENGLISH))));
+
+		assertLanguage(Locale.ENGLISH,
+			service(_client.newInvocation(localized(page + langParam("en") + window, Locale.GERMAN))));
+		assertLanguage(Locale.ENGLISH, service(_client.newInvocation(localized(page + window, Locale.GERMAN))));
+		assertLanguage(Locale.ENGLISH,
+			service(_client.newInvocation(localized(page + windowParam(WindowName.create()), Locale.GERMAN))));
+	}
+
+	private static void assertLanguage(Locale expected, WebResponse response) throws IOException {
+		Locale other = expected.equals(Locale.GERMAN) ? Locale.ENGLISH : Locale.GERMAN;
+		String page = response.getText();
+		assertTrue("The page declares its language: " + page,
+			page.contains("<html lang=\"" + expected.getLanguage() + "\""));
+		assertTrue("The view is labeled in the expected language: " + page,
+			page.contains(Resources.getInstance(expected).getString(TITLE)));
+		assertFalse("The view is labeled in another language: " + page,
+			page.contains(Resources.getInstance(other).getString(TITLE)));
+	}
+
+	/** The forwarded page for a browser asking for the given language and a URL naming another one. */
+	private WebResponse forwarded(Locale browser, String lang) throws Exception {
+		return service(_client.newInvocation(localized(url(PLAIN_SERVLET) + langParam(lang), browser)));
+	}
+
+	private static WebRequest localized(String url, Locale browser) {
+		WebRequest request = new GetMethodWebRequest(url);
+		request.setHeaderField(ACCEPT_LANGUAGE, browser.getLanguage());
+		return request;
+	}
+
+	private static String langParam(String value) {
+		return "&" + ContentHandlersRegistry.LANG_PARAMETER + "=" + URLEncoder.encode(value, StandardCharsets.UTF_8);
+	}
+
+	private static String windowParam(String windowName) {
+		return "&" + ViewServlet.WINDOW_PARAM + "=" + windowName;
 	}
 
 	/**
@@ -226,7 +348,7 @@ public class TestForwardToView extends BasicTestCase {
 	 * A user who is logged in gets the view in their session.
 	 */
 	public void testWithNamedSession() throws Exception {
-		Person user = createPerson("forwardToViewUser");
+		Person user = createPerson("forwardToViewUser", null);
 		InvocationContext invocation = _client.newInvocation(new GetMethodWebRequest(url(PLAIN_SERVLET)));
 		ThreadContext.inSystemContext(TestForwardToView.class,
 			() -> SessionService.getInstance().loginUser(invocation.getRequest(), invocation.getResponse(), user));
@@ -314,12 +436,13 @@ public class TestForwardToView extends BasicTestCase {
 		return HOST + servlet + "?" + NR_PARAM + "=" + NR_VALUE;
 	}
 
-	private Person createPerson(String name) {
+	private Person createPerson(String name, Locale language) {
 		return ThreadContext.inSystemContext(TestForwardToView.class, () -> {
 			KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 			try (Transaction tx = kb.beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 				Person result = Person.create(kb, name,
 					PersonManager.getManager().getRoot().getAuthenticationDevice());
+				result.setLanguage(language);
 				tx.commit();
 				_created.add(result);
 				return result;

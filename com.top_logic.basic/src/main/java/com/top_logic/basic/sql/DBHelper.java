@@ -529,6 +529,30 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 		return "CHAR_LENGTH(" + expr + ")";
 	}
 
+	/**
+	 * SQL expression transforming a text to a value for an exact test for equality.
+	 *
+	 * <p>
+	 * The results for two texts are equal, if and only if the texts are equal according to
+	 * {@link String#equals(Object)}. In contrast, a comparison of two non-binary string columns
+	 * ignores the case, and on some databases trailing white space. Apart from the test for
+	 * equality, the type and the order of the resulting values are not specified.
+	 * </p>
+	 *
+	 * @param expr
+	 *        The SQL expression of a text type that {@link #isComparable(DBType, long, int, boolean, boolean)
+	 *        is comparable}.
+	 * @return An SQL expression that is <code>null</code>, if the given expression is
+	 *         <code>null</code>.
+	 *
+	 * @implNote By default, the text with the collation {@link CollationHint#BINARY}.
+	 */
+	public String fnExactText(String expr) {
+		StringBuilder result = new StringBuilder();
+		appendCollatedExpression(result, expr, CollationHint.BINARY);
+		return result.toString();
+	}
+
     /**
      * Return the name of the current schema for the given connection.
      * 

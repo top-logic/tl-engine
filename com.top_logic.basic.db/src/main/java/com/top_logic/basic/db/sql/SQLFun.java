@@ -77,5 +77,12 @@ public enum SQLFun {
 	 * 
 	 * @see DBHelper#fnStringLength(String)
 	 */
-	stringLength;
+	stringLength,
+
+	/**
+	 * 1-ary function transforming its text argument to a value for an exact test for equality.
+	 * 
+	 * @see DBHelper#fnExactText(String)
+	 */
+	exactText;
 }

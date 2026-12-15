@@ -318,6 +318,16 @@ public abstract class OracleHelper extends DBHelper {
 		return "LENGTH(" + expr + ")";
 	}
 
+	/**
+	 * @implNote The result of <code>NLSSORT</code> is limited to 2000 bytes in <i>Oracle</i> without
+	 *           extended string sizes, which is less than the maximum size of a string column.
+	 *           Therefore, a hash of the text is compared.
+	 */
+	@Override
+	public String fnExactText(String expr) {
+		return "STANDARD_HASH(" + expr + ",'SHA256')";
+	}
+
     /** Oracle (10) has an explicit BITAND function */ 
     @Override
     public String fnBitAnd(String expr1, String expr2)

@@ -189,6 +189,14 @@ public class DB2Helper extends DBHelper
 	}
 
 	/**
+	 * @implNote The comparison of two texts ignores trailing blanks in <i>DB2</i>.
+	 */
+	@Override
+	public String fnExactText(String expr) {
+		return "HEX(" + expr + ")";
+	}
+
+	/**
 	 * @implNote A non-binary string column has a check constraint that limits the number of its
 	 *           characters. Since a column type cannot contain a constraint when it is changed, a
 	 *           compound statement is created that drops the size constraint of the column, changes

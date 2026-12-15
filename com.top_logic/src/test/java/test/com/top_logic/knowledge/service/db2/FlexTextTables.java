@@ -56,12 +56,15 @@ public class FlexTextTables {
 
 	/**
 	 * Executes the given statement in a transaction of its own.
+	 *
+	 * @return The number of affected rows.
 	 */
-	public static void execute(ConnectionPool pool, SQLStatement statement) throws SQLException {
+	public static int execute(ConnectionPool pool, SQLStatement statement) throws SQLException {
 		PooledConnection connection = pool.borrowWriteConnection();
 		try {
-			query(statement).toSql(connection.getSQLDialect()).executeUpdate(connection);
+			int result = query(statement).toSql(connection.getSQLDialect()).executeUpdate(connection);
 			connection.commit();
+			return result;
 		} finally {
 			pool.releaseWriteConnection(connection);
 		}

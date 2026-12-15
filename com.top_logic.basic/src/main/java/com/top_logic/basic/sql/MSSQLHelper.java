@@ -380,6 +380,15 @@ public class MSSQLHelper extends DBHelper {
 		return "(DATALENGTH(CAST(" + expr + " AS NVARCHAR(MAX))) / 2)";
 	}
 
+	/**
+	 * @implNote The comparison of two texts ignores trailing blanks in <i>MS SQL Server</i>, even
+	 *           with a binary collation.
+	 */
+	@Override
+	public String fnExactText(String expr) {
+		return "CAST(" + expr + " AS VARBINARY(MAX))";
+	}
+
 	@Override
 	protected Format getBlobFormat() {
 		return MSSQLBlobFormat.INSTANCE;

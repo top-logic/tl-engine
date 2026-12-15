@@ -76,6 +76,13 @@ public class TestDB2Helper extends TestCase {
 	}
 
 	/**
+	 * Trailing blanks must not be ignored by an exact comparison.
+	 */
+	public void testExactText() {
+		assertEquals("HEX(C)", _sql.fnExactText("C"));
+	}
+
+	/**
 	 * Suite of tests to execute.
 	 */
 	public static Test suite() {

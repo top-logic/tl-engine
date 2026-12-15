@@ -734,6 +734,19 @@ public class SQLFactory {
 	}
 
 	/**
+	 * Transforms the given text expression to a value for an exact test for equality.
+	 * 
+	 * <p>
+	 * To compare two texts exactly, the function must be applied to both of them.
+	 * </p>
+	 * 
+	 * @see SQLFun#exactText
+	 */
+	public static SQLExpression exactText(SQLExpression expr) {
+		return function(SQLFun.exactText, expr);
+	}
+
+	/**
 	 * Creates a call to the given SQL function.
 	 */
 	public static SQLExpression function(SQLFun fun, SQLExpression... arguments) {

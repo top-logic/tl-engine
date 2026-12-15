@@ -865,6 +865,39 @@ public class TestCompiledStatement extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * Texts are compared like Java strings, while columns are compared ignoring the case.
+	 */
+	public void testExactText() throws SQLException {
+		String nodeSuffix = "testSQLFunctionExactText";
+		List<String> texts = List.of("ab", "AB", "ab ", "\u00e4b", "\u20ac".repeat(255));
+		for (int n = 0; n < texts.size(); n++) {
+			simpleSetup(nodeSuffix, pair("k" + n, texts.get(n)));
+		}
+
+		SQLSelect select = select(
+			columns(
+				columnDef(column("l", VALUE_COLUMN_NAME), "leftValue"),
+				columnDef(column("r", VALUE_COLUMN_NAME), "rightValue")),
+			join(false, table(TABLE_NAME, "l"), table(TABLE_NAME, "r"),
+				and(
+					eq(column("r", NODE_COLUMN_NAME), nodeName(nodeSuffix)),
+					eq(exactText(column("l", VALUE_COLUMN_NAME)), exactText(column("r", VALUE_COLUMN_NAME))))),
+			eq(column("l", NODE_COLUMN_NAME), nodeName(nodeSuffix)));
+		CompiledStatement sql = toSql(query(select));
+		PooledConnection connection = _pool.borrowReadConnection();
+		try (ResultSet result = sql.executeQuery(connection)) {
+			int count = 0;
+			while (result.next()) {
+				assertEquals(result.getString(1), result.getString(2));
+				count++;
+			}
+			assertEquals(texts.size(), count);
+		} finally {
+			_pool.releaseReadConnection(connection);
+		}
+	}
+
 	public void testLeast() throws SQLException {
 		String nodeSuffix = "testSQLFunctionLeast";
 		String columnLabel = "result";

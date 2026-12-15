@@ -131,8 +131,8 @@ sections it shows. The drawer is the one of the design system (`ReactDrawerContr
 the focus returns to the strip icon. Escape is the innermost layer's: in a frame that closes on
 Escape itself, such as a chat dock, Escape closes the drawer first. The column choice of the user is
 left alone meanwhile and comes back when the area is wide enough again. Where the panes of a split
-panel stand below each other, as on a phone, the strip lies across in a row of its own, and the drawer
-spans the whole area. The area is looked up anew whenever the
+panel stand below each other, as on a phone, the strip lies across in a row of its own; the drawer is as
+wide as the area and ends at that row, where a tap closes it. The area is looked up anew whenever the
 rail or its area changes size, so a rail in a frame that is hidden at first, such as a closed chat
 dock, measures the area it stands in once the frame is shown; an area without width is not measured.
 

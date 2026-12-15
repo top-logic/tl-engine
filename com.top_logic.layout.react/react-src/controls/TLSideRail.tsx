@@ -52,26 +52,43 @@ function anchorOf(element: HTMLElement): HTMLElement | null {
   return (element.offsetParent as HTMLElement | null) ?? element.parentElement;
 }
 
+/** What the strip of a rail in drawer mode takes of the area of its anchor, in px; the drawer opens beside it. */
+interface StripInset {
+  /** How far the strip reaches into the area from the edge the rail stands at. */
+  side: number;
+  /** How far a strip lying across the area reaches into it from above. */
+  top: number;
+  /** How far a strip lying across the area reaches into it from below. */
+  bottom: number;
+}
+
+/** The inset of a rail without a strip: its drawer opens at the edge of the area. */
+const NO_INSET: StripInset = { side: 0, top: 0, bottom: 0 };
+
 /**
- * How far the strip of a rail in drawer mode reaches into the area of its anchor, from the edge it
- * stands at, in px: the drawer opens beside the strip, not over it.
+ * How far the strip of a rail reaches into the area of its anchor.
  *
  * The strip is measured, not the rail: where the panes of a split panel stand below each other (a
- * phone), the strip lies across the area, in a row of its own, and takes nothing beside the drawer. A
- * rail without a strip opens its drawer at the edge of the area.
+ * phone), the strip lies across the area, in a row of its own. The drawer then ends at that row:
+ * covering it, the drawer would leave no place to tap for closing it.
  */
-function drawerInset(rail: HTMLElement, anchor: HTMLElement, end: boolean): number {
+function stripInset(rail: HTMLElement, anchor: HTMLElement, end: boolean): StripInset {
   const strip = rail.querySelector<HTMLElement>(':scope > .tl-side-rail__strip');
-  if (!strip) return 0;
+  if (!strip) return NO_INSET;
   const box = anchor.getBoundingClientRect();
-  const railBox = strip.getBoundingClientRect();
-  const inner = box.left + anchor.clientLeft;
+  const stripBox = strip.getBoundingClientRect();
+  const left = box.left + anchor.clientLeft;
   const rtl = getComputedStyle(anchor).direction === 'rtl';
   // The edge the rail stands at, in physical terms: the end of a left-to-right page is its right.
   const atRight = end !== rtl;
-  const inset = atRight ? inner + anchor.clientWidth - railBox.left : railBox.right - inner;
-  // A strip as wide as the area lies across it.
-  return inset >= anchor.clientWidth ? 0 : Math.max(0, Math.round(inset));
+  const side = Math.round(atRight ? left + anchor.clientWidth - stripBox.left : stripBox.right - left);
+  if (side < anchor.clientWidth) return { ...NO_INSET, side: Math.max(0, side) };
+
+  // As wide as the area, the strip lies across it, at the upper or at the lower end.
+  const upper = box.top + anchor.clientTop;
+  const above = Math.round(stripBox.bottom - upper);
+  const below = Math.round(upper + anchor.clientHeight - stripBox.top);
+  return above < below ? { ...NO_INSET, top: above } : { ...NO_INSET, bottom: below };
 }
 
 /**
@@ -117,7 +134,7 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
 
   const root = useRef<HTMLDivElement | null>(null);
   const [narrow, setNarrow] = useState(false);
-  const [inset, setInset] = useState(0);
+  const [inset, setInset] = useState<StripInset>(NO_INSET);
   /** The width of the area beside the strip, in px: the most the drawer may take. */
   const [room, setRoom] = useState(0);
   /** What the server was told last; it starts as a column. */
@@ -149,9 +166,10 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
       const isNarrow = anchor.clientWidth < drawerBelow * remInPx();
       setNarrow(isNarrow);
       if (isNarrow) {
-        const stripInset = drawerInset(element, anchor, end);
-        setInset(stripInset);
-        setRoom(Math.max(0, anchor.clientWidth - stripInset));
+        const next = stripInset(element, anchor, end);
+        setInset((old) =>
+          old.side === next.side && old.top === next.top && old.bottom === next.bottom ? old : next);
+        setRoom(Math.max(0, anchor.clientWidth - next.side));
       }
     };
     observer.observe(element);
@@ -173,7 +191,12 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
   // column, and part of the neighbour stays in view. In a smaller area (a phone) the drawer spans the
   // whole area beside the strip: a strip of the neighbour beside it would show nothing usable.
   const placement = useMemo<DrawerPlacement>(
-    () => ({ offset: inset, width: spansArea(shownWidth, room) ? room : shownWidth }),
+    () => ({
+      offset: inset.side,
+      width: spansArea(shownWidth, room) ? room : shownWidth,
+      top: inset.top,
+      bottom: inset.bottom,
+    }),
     [inset, room, shownWidth]);
 
   /** The width a drag in progress gives the column, before the server knows it. */

@@ -16,11 +16,14 @@ const I18N_KEYS = {
 /**
  * Where a side drawer stands in its container, given by a control that measured the container and
  * renders the drawer inside (TLSideRail): how far the drawer is moved off the edge it slides in from,
- * and its width, both in px. The width takes precedence over the one of the drawer's state.
+ * and its width, both in px. The width takes precedence over the one of the drawer's state. A drawer
+ * that leaves room above or below itself has `top` or `bottom`, its distance in px from that edge.
  */
 export interface DrawerPlacement {
   offset: number;
   width: number;
+  top?: number;
+  bottom?: number;
 }
 
 /** The placement of the drawer rendered inside; {@code null} for none. */
@@ -103,6 +106,8 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
     style = {
       [side === 'start' ? 'insetInlineStart' : 'insetInlineEnd']: `${placement.offset}px`,
       width: `${placement.width}px`,
+      top: placement.top ? `${placement.top}px` : undefined,
+      bottom: placement.bottom ? `${placement.bottom}px` : undefined,
     };
   } else {
     style = width === null ? undefined : { width: `${width}px` };

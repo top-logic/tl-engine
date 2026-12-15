@@ -18,12 +18,10 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.table.ColumnBinding;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnSetup;
@@ -31,6 +29,7 @@ import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.layout.view.table.ScriptedFilter;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.util.AttributeSettings;
+import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
@@ -202,21 +201,9 @@ public class TestComputedContentColumns extends BasicTestCase {
 		ScriptedFilter.Config config = TypedConfiguration.newConfigItem(ScriptedFilter.Config.class);
 		config.update(config.descriptor().getProperty(ScriptedFilter.Config.MODEL),
 			TLModelPartRef.ref("tl.model:TLModule"));
-		PolymorphicConfiguration<?> match = TypedConfiguration.createConfigItemForImplementationClass(AcceptAll.class);
-		config.update(config.descriptor().getProperty(ScriptedFilter.Config.MATCH), match);
+		config.update(config.descriptor().getProperty(ScriptedFilter.Config.MATCH),
+			ExprFormat.INSTANCE.getValue(ScriptedFilter.Config.MATCH, "true"));
 		return SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
-	}
-
-	/**
-	 * A {@link ScriptedFilter.Config.Match} accepting every row.
-	 */
-	public static class AcceptAll implements ScriptedFilter.Config.Match {
-
-		@Override
-		public Object matches(InputValues inputs, Object params, Object value, Object row) {
-			return Boolean.TRUE;
-		}
-
 	}
 
 	/**

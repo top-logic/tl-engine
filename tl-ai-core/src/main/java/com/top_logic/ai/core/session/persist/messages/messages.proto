@@ -342,6 +342,12 @@ message ThinkingPartDto {
 	 * </p>
 	 */
 	string prefixFingerprint;
+
+	/**
+	 * Whether the provider keeps the reasoning of the block to itself: the text is empty, and
+	 * {@link #continuityToken} is its whole content. There is nothing to show for such a block.
+	 */
+	boolean redacted;
 }
 
 /** Tool call part with invocation details and result. */
@@ -603,6 +609,12 @@ message PersistedContent {
 	 * </p>
 	 */
 	string prefixFingerprint;
+
+	/**
+	 * Whether the provider keeps the reasoning of the block to itself: the text is empty, and
+	 * {@link #continuityToken} is its whole content. There is nothing to show for such a block.
+	 */
+	boolean redacted;
 
 	/** ID of the tool call, for tool call content. */
 	string toolCallId;

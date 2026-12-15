@@ -128,6 +128,18 @@ public class TestReplayEqualsLive extends TestCase {
 		assertReplayed();
 	}
 
+	/** Redacted thinking is given back unchanged, at its position in the answer. */
+	public void testRedactedThinking() {
+		run("Think.", null, 5, scripted(
+			Reply.of(ThinkingContent.ofRedacted("data-1", PROVIDER), thinking("Visible.", "sig-1"),
+				call("c1", "read", "{}")),
+			Reply.of(thinking("Enough.", "sig-2"), ThinkingContent.ofRedacted("data-2", PROVIDER),
+				new TextContent("Done."))));
+
+		assertEquals(List.of("data-1", "sig-1", "sig-2", "data-2"), signatures(replayed()));
+		assertReplayed();
+	}
+
 	/** A thinking block whose text the provider withholds is given back with its signature. */
 	public void testSignedThinkingWithoutText() {
 		run("Think.", null, 5, scripted(
@@ -276,7 +288,7 @@ public class TestReplayEqualsLive extends TestCase {
 	public void testLogWithoutAnswers() {
 		Turn turn = _log.startTurn();
 		turn.setUserParts(List.of(new Part.TextPart("u1", Instant.now(), "Compare.")));
-		turn.addAssistantPart(new Part.ThinkingPart("t1", Instant.now(), "Both.", "sig-1", PROVIDER, null));
+		turn.addAssistantPart(new Part.ThinkingPart("t1", Instant.now(), "Both.", "sig-1", PROVIDER, null, false));
 		turn.addAssistantPart(Part.ToolCallPart.started("c1", Instant.now(), "read", "{\"id\":1}", ToolMode.READ)
 			.completed("one", Duration.ZERO));
 		turn.addAssistantPart(Part.ToolCallPart.started("c2", Instant.now(), "read", "{\"id\":2}", ToolMode.READ)
@@ -365,7 +377,7 @@ public class TestReplayEqualsLive extends TestCase {
 			if (part instanceof TextContent text) {
 				result.add("text[" + text.text() + "]");
 			} else if (part instanceof ThinkingContent thinking) {
-				result.add("thinking[" + thinking.text() + "|" + thinking.continuityToken() + "|"
+				result.add((thinking.redacted() ? "redacted" : "thinking") + "[" + thinking.text() + "|" + thinking.continuityToken() + "|"
 					+ thinking.provider() + "]");
 			} else if (part instanceof ToolCall call) {
 				result.add("call[" + call.id() + "|" + call.name() + "|" + call.arguments() + "]");

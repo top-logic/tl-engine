@@ -371,7 +371,7 @@ public class ConversationLogListener implements AgentEventListener {
 				// will accept it back unless it is recorded next to it.
 				Part part = new Part.ThinkingPart(UUID.randomUUID().toString(), e.timestamp(),
 					StringServices.nonNull(thinking.text()), thinking.continuityToken(), thinking.provider(),
-					thinking.prefixFingerprint());
+					thinking.prefixFingerprint(), thinking.redacted());
 				turn.addAssistantPart(part);
 				partIds.add(part.id());
 			} else if (content instanceof TextContent text) {

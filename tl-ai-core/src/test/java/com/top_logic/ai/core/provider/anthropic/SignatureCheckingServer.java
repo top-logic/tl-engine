@@ -37,7 +37,7 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * The signature of a thinking block binds it to everything that precedes it: the system prompt, the
  * tools, all earlier messages and the earlier blocks of the same answer. A request that contains a
  * thinking block whose signature does not fit what precedes it <em>in that request</em> is answered
- * with status 400. Both sides are computed from the JSON the server receives. Ignored are
+ * with status 400. The opaque data of a redacted thinking block contains a signature of the same kind. Both sides are computed from the JSON the server receives. Ignored are
  * {@value #CACHE_CONTROL} marks and tools with {@value #DEFER_LOADING}, and every other field of the
  * request, such as the tool choice or the effort.
  * </p>
@@ -55,6 +55,10 @@ public final class SignatureCheckingServer implements AutoCloseable {
 	private static final String TYPE = "type";
 
 	private static final String THINKING = "thinking";
+
+	private static final String REDACTED_THINKING = "redacted_thinking";
+
+	private static final String DATA = "data";
 
 	private static final String SIGNATURE = "signature";
 
@@ -94,6 +98,17 @@ public final class SignatureCheckingServer implements AutoCloseable {
 			return new Block(Map.of(TYPE, THINKING, THINKING, text));
 		}
 
+		/**
+		 * A redacted thinking block.
+		 *
+		 * @param name
+		 *        What the block is listed as in {@link Received#thinking()}. The server sends it with
+		 *        the signature as the opaque data of the block.
+		 */
+		public static Block redactedThinking(String name) {
+			return new Block(Map.of(TYPE, REDACTED_THINKING, DATA, name));
+		}
+
 		/** A text block. */
 		public static Block text(String text) {
 			return new Block(Map.of(TYPE, TEXT, TEXT, text));
@@ -111,7 +126,8 @@ public final class SignatureCheckingServer implements AutoCloseable {
 	 * @param body
 	 *        The parsed JSON.
 	 * @param thinking
-	 *        The texts of the thinking blocks in its messages, in their order.
+	 *        The texts of the thinking blocks in its messages and the names of the redacted ones, in
+	 *        their order.
 	 * @param error
 	 *        The message the request was refused with, <code>null</code> if it was answered.
 	 */
@@ -197,10 +213,21 @@ public final class SignatureCheckingServer implements AutoCloseable {
 			List<Object> content = list(map(messages.get(m)).get(CONTENT));
 			for (int c = 0; c < content.size(); c++) {
 				Map<String, Object> block = map(content.get(c));
+				String position = "messages." + m + ".content." + c;
+				if (REDACTED_THINKING.equals(block.get(TYPE))) {
+					if (block.get(DATA) == null) {
+						return position + ".redacted_thinking.data: Field required";
+					}
+					String expected =
+						redactedData(request, messages.subList(0, m), content.subList(0, c), redactedName(block));
+					if (!expected.equals(block.get(DATA)) || block.size() != 2) {
+						return position + ": Invalid `data` in `redacted_thinking` block";
+					}
+					continue;
+				}
 				if (!THINKING.equals(block.get(TYPE))) {
 					continue;
 				}
-				String position = "messages." + m + ".content." + c;
 				if (block.get(SIGNATURE) == null) {
 					return position + ".thinking.signature: Field required";
 				}
@@ -250,6 +277,17 @@ public final class SignatureCheckingServer implements AutoCloseable {
 		}
 	}
 
+	/** The opaque data of a redacted thinking block with the given name. */
+	private static String redactedData(Map<String, Object> request, List<Object> messages, List<Object> answer,
+			String name) {
+		return name + ":" + signature(request, messages, answer, name);
+	}
+
+	private static String redactedName(Map<String, Object> block) {
+		String data = (String) block.get(DATA);
+		return data.substring(0, Math.max(0, data.indexOf(':')));
+	}
+
 	/** Writes the value independent of the order of its fields, without cache marks. */
 	private static void appendCanonical(StringBuilder out, Object value) {
 		if (value instanceof Map<?, ?>) {
@@ -285,6 +323,8 @@ public final class SignatureCheckingServer implements AutoCloseable {
 				for (Object block : content) {
 					if (THINKING.equals(map(block).get(TYPE))) {
 						result.add((String) map(block).get(THINKING));
+					} else if (REDACTED_THINKING.equals(map(block).get(TYPE))) {
+						result.add(redactedName(map(block)));
 					}
 				}
 			}
@@ -310,6 +350,12 @@ public final class SignatureCheckingServer implements AutoCloseable {
 					block.put(SIGNATURE, signature(request, list(request.get(MESSAGES)), answer, text));
 					deltas.add(Map.of(TYPE, "thinking_delta", THINKING, text));
 					deltas.add(Map.of(TYPE, "signature_delta", SIGNATURE, block.get(SIGNATURE)));
+				}
+				case REDACTED_THINKING -> {
+					String data =
+						redactedData(request, list(request.get(MESSAGES)), answer, (String) block.get(DATA));
+					block.put(DATA, data);
+					start.put(DATA, data);
 				}
 				case TEXT -> deltas.add(Map.of(TYPE, "text_delta", TEXT, block.get(TEXT)));
 				default -> {

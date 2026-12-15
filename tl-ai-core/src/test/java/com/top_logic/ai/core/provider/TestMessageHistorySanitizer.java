@@ -215,6 +215,19 @@ public class TestMessageHistorySanitizer extends TestCase {
 		}
 	}
 
+	/** Redacted thinking goes to the provider it came from only, and together with the other thinking. */
+	public void testRedactedThinkingFollowsTheSameRules() {
+		UserMessage question = user("Denk nach.");
+		AssistantMessage answer = sanitize(List.of(question), SYSTEM, TOOLS).stamp(
+			answer(ThinkingContent.ofRedacted("opaque", "anthropic"), new ThinkingContent("Eins", "sig-1", "anthropic")));
+		List<Message> history = List.of(question, answer);
+
+		assertSame(history, sanitize(history, SYSTEM, TOOLS).messages());
+		assertEquals("Changed prefix.", List.of(), thinkingOf(sanitize(history, SYSTEM + "!", TOOLS).messages()));
+		assertEquals("Another provider.", List.of(), thinkingOf(
+			MessageHistorySanitizer.sanitize(history, "openai", ApiFamilies.OPENAI, SYSTEM, TOOLS).messages()));
+	}
+
 	/** Blocks of one answer depend on each other: without one of them, Claude gets none. */
 	public void testThinkingOfAnAnswerIsKeptOrDroppedAsAWhole() {
 		UserMessage question = user("Denk nach.");

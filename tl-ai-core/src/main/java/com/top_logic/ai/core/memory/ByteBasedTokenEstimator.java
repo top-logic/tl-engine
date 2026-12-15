@@ -101,7 +101,8 @@ public class ByteBasedTokenEstimator implements TokenEstimator {
 		for (ContentPart part : parts) {
 			int partTokens;
 			if (part instanceof TextContent t) partTokens = estimateText(t.text());
-			else if (part instanceof ThinkingContent t) partTokens = estimateText(t.text());
+			else if (part instanceof ThinkingContent t) partTokens =
+				estimateText(t.redacted() ? t.continuityToken() : t.text());
 			else if (part instanceof ImageContent) partTokens = IMAGE_TOKENS;
 			else if (part instanceof ToolCall tc) partTokens = estimateText(tc.name()) + estimateJson(tc.arguments());
 			else if (part instanceof PdfContent) partTokens = PDF_TOKENS;

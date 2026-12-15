@@ -186,10 +186,10 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 								handler.onEvent(new StreamEvent.ToolCallStart(idx, block.getId(), block.getName()));
 							}
 						}
+						// Takes no content index, so the indices of the following blocks stay consecutive.
+						case AnthropicRequestBuilder.REDACTED_THINKING -> accumulator.addRedacted(block.getData());
 						default -> {
-							// A block the response does not keep (e.g. redacted_thinking) takes no
-							// content index, so the indices of the following blocks stay
-							// consecutive.
+							// A block of unknown type is not kept and takes no content index either.
 						}
 					}
 				}

@@ -44,6 +44,12 @@ import de.haumacher.msgbuf.json.JsonWriter;
  */
 public final class AnthropicRequestBuilder {
 
+	/** Type of a content block with {@link ThinkingContent#redacted() redacted} thinking. */
+	static final String REDACTED_THINKING = "redacted_thinking";
+
+	/** Field of a {@link #REDACTED_THINKING} block with its opaque content. */
+	private static final String REDACTED_DATA = "data";
+
 	private AnthropicRequestBuilder() {
 		// Static utility class.
 	}
@@ -236,10 +242,15 @@ public final class AnthropicRequestBuilder {
 				content.add(block);
 			} else if (part instanceof ThinkingContent thinking) {
 				Map<String, Object> block = new LinkedHashMap<>();
-				block.put("type", "thinking");
-				block.put("thinking", thinking.text());
-				if (thinking.continuityToken() != null) {
-					block.put("signature", thinking.continuityToken());
+				if (thinking.redacted()) {
+					block.put("type", REDACTED_THINKING);
+					block.put(REDACTED_DATA, thinking.continuityToken());
+				} else {
+					block.put("type", "thinking");
+					block.put("thinking", thinking.text());
+					if (thinking.continuityToken() != null) {
+						block.put("signature", thinking.continuityToken());
+					}
 				}
 				content.add(block);
 			}

@@ -166,9 +166,10 @@ public class TestAnthropicStreamContract extends AbstractProviderStreamTest {
 
 	/**
 	 * A {@code redacted_thinking} block takes no content index: the following text block is
-	 * content 0, the stream contract holds, and the response carries only the text.
+	 * content 0, the stream contract holds, and no event announces the block. The response carries it
+	 * in front of the text.
 	 */
-	public void testRedactedThinkingIsSkipped() throws Exception {
+	public void testRedactedThinkingTakesNoContentIndex() throws Exception {
 		String sse = ""
 			+ "event: message_start\n"
 			+ "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_04\",\"type\":\"message\","
@@ -207,8 +208,9 @@ public class TestAnthropicStreamContract extends AbstractProviderStreamTest {
 
 		StreamEvent.MessageComplete complete = (StreamEvent.MessageComplete) events.stream()
 			.filter(StreamEvent.MessageComplete.class::isInstance).findFirst().orElseThrow();
-		assertEquals(1, complete.content().size());
-		assertEquals("The answer is 42.", ((TextContent) complete.content().get(0)).text());
+		assertEquals(List.of(
+			ThinkingContent.ofRedacted("AAEC", AnthropicProviderConfig.DEFAULT_CATALOG_PROVIDER_ID),
+			new TextContent("The answer is 42.")), complete.content());
 	}
 
 	private String thinkingOrigin(TestableProvider provider) throws Exception {

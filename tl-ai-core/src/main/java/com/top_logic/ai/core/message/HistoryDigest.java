@@ -127,7 +127,7 @@ public final class HistoryDigest {
 				field("text");
 				field(text.text());
 			} else if (part instanceof ThinkingContent thinking) {
-				field("thinking");
+				field(thinking.redacted() ? "redacted_thinking" : "thinking");
 				field(thinking.text());
 				if (_sent) {
 					field(thinking.continuityToken());

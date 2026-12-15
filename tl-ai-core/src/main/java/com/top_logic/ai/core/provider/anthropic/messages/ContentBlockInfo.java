@@ -24,11 +24,16 @@ public class ContentBlockInfo extends de.haumacher.msgbuf.data.AbstractDataObjec
 	/** @see #getName() */
 	public static final String NAME__PROP = "name";
 
+	/** @see #getData() */
+	public static final String DATA__PROP = "data";
+
 	private String _type = "";
 
 	private String _id = "";
 
 	private String _name = "";
+
+	private String _data = "";
 
 	/**
 	 * Creates a {@link ContentBlockInfo} instance.
@@ -40,7 +45,7 @@ public class ContentBlockInfo extends de.haumacher.msgbuf.data.AbstractDataObjec
 	}
 
 	/**
-	 * The block type (text, tool_use, thinking).
+	 * The block type (text, tool_use, thinking, redacted_thinking).
 	 */
 	public final String getType() {
 		return _type;
@@ -99,6 +104,26 @@ public class ContentBlockInfo extends de.haumacher.msgbuf.data.AbstractDataObjec
 		_name = value;
 	}
 
+	/**
+	 * The opaque content (for redacted_thinking blocks, which have no deltas).
+	 */
+	public final String getData() {
+		return _data;
+	}
+
+	/**
+	 * @see #getData()
+	 */
+	public com.top_logic.ai.core.provider.anthropic.messages.ContentBlockInfo setData(String value) {
+		internalSetData(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getData()} without chain call utility. */
+	protected final void internalSetData(String value) {
+		_data = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return CONTENT_BLOCK_INFO__TYPE;
@@ -109,7 +134,8 @@ public class ContentBlockInfo extends de.haumacher.msgbuf.data.AbstractDataObjec
 		java.util.List<String> local = java.util.Arrays.asList(
 			TYPE__PROP, 
 			ID__PROP, 
-			NAME__PROP);
+			NAME__PROP, 
+			DATA__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -137,6 +163,7 @@ public class ContentBlockInfo extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case TYPE__PROP: return getType();
 			case ID__PROP: return getId();
 			case NAME__PROP: return getName();
+			case DATA__PROP: return getData();
 			default: return null;
 		}
 	}
@@ -147,6 +174,7 @@ public class ContentBlockInfo extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case TYPE__PROP: internalSetType((String) value); break;
 			case ID__PROP: internalSetId((String) value); break;
 			case NAME__PROP: internalSetName((String) value); break;
+			case DATA__PROP: internalSetData((String) value); break;
 		}
 	}
 
@@ -171,6 +199,8 @@ public class ContentBlockInfo extends de.haumacher.msgbuf.data.AbstractDataObjec
 		out.value(getId());
 		out.name(NAME__PROP);
 		out.value(getName());
+		out.name(DATA__PROP);
+		out.value(getData());
 	}
 
 	@Override
@@ -179,6 +209,7 @@ public class ContentBlockInfo extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case TYPE__PROP: setType(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case ID__PROP: setId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case NAME__PROP: setName(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case DATA__PROP: setData(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

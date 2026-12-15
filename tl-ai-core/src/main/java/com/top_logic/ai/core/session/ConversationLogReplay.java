@@ -255,7 +255,7 @@ public class ConversationLogReplay {
 		}
 		if (part instanceof Part.ThinkingPart thinking) {
 			return new ThinkingContent(thinking.text(), thinking.continuityToken(), thinking.provider(),
-				thinking.prefixFingerprint());
+				thinking.prefixFingerprint(), thinking.redacted());
 		}
 		if (part instanceof Part.ToolCallPart call) {
 			// Arguments must be non-null, parseable JSON: no-argument tool calls are

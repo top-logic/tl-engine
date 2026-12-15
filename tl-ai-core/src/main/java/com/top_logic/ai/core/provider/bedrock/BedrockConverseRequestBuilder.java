@@ -87,6 +87,9 @@ public final class BedrockConverseRequestBuilder {
 	/** Field of a {@link #REASONING_TEXT} with the signature. */
 	static final String REASONING_TEXT_SIGNATURE = "signature";
 
+	/** Field of a {@link #REASONING_CONTENT} with the opaque, base64 encoded content of redacted reasoning. */
+	static final String REDACTED_CONTENT = "redactedContent";
+
 	private BedrockConverseRequestBuilder() {
 		// Static utility class.
 	}
@@ -415,13 +418,17 @@ public final class BedrockConverseRequestBuilder {
 	 * Builds a {@code reasoningContent} block from a thinking block of an earlier response.
 	 *
 	 * <p>
-	 * {@code {"reasoningContent": {"reasoningText": {"text": "...", "signature": "..."}}}}. Only
-	 * thinking this provider produced reaches here, see
-	 * {@link com.top_logic.ai.core.provider.MessageHistorySanitizer}; its signature lets the model
-	 * continue its reasoning across a tool call.
+	 * {@code {"reasoningContent": {"reasoningText": {"text": "...", "signature": "..."}}}}, and
+	 * {@code {"reasoningContent": {"redactedContent": "..."}}} for
+	 * {@link ThinkingContent#redacted() redacted} thinking. Only thinking this provider produced
+	 * reaches here, see {@link com.top_logic.ai.core.provider.MessageHistorySanitizer}; its
+	 * signature lets the model continue its reasoning across a tool call.
 	 * </p>
 	 */
 	private static Map<String, Object> buildReasoningBlock(ThinkingContent thinking) {
+		if (thinking.redacted()) {
+			return Map.of(REASONING_CONTENT, Map.of(REDACTED_CONTENT, thinking.continuityToken()));
+		}
 		Map<String, Object> reasoningText = new LinkedHashMap<>();
 		reasoningText.put(REASONING_TEXT_TEXT, thinking.text());
 		if (thinking.continuityToken() != null) {

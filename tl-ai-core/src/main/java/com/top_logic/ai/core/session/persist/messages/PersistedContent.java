@@ -30,6 +30,9 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	/** @see #getPrefixFingerprint() */
 	public static final String PREFIX_FINGERPRINT__PROP = "prefixFingerprint";
 
+	/** @see #isRedacted() */
+	public static final String REDACTED__PROP = "redacted";
+
 	/** @see #getToolCallId() */
 	public static final String TOOL_CALL_ID__PROP = "toolCallId";
 
@@ -57,6 +60,8 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	private String _provider = "";
 
 	private String _prefixFingerprint = "";
+
+	private boolean _redacted = false;
 
 	private String _toolCallId = "";
 
@@ -188,6 +193,27 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	/** Internal setter for {@link #getPrefixFingerprint()} without chain call utility. */
 	protected final void internalSetPrefixFingerprint(String value) {
 		_prefixFingerprint = value;
+	}
+
+	/**
+	 * Whether the provider keeps the reasoning of the block to itself: the text is empty, and
+	 * {@link #getContinuityToken()} is its whole content. There is nothing to show for such a block.
+	 */
+	public final boolean isRedacted() {
+		return _redacted;
+	}
+
+	/**
+	 * @see #isRedacted()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.PersistedContent setRedacted(boolean value) {
+		internalSetRedacted(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isRedacted()} without chain call utility. */
+	protected final void internalSetRedacted(boolean value) {
+		_redacted = value;
 	}
 
 	/**
@@ -323,6 +349,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			CONTINUITY_TOKEN__PROP, 
 			PROVIDER__PROP, 
 			PREFIX_FINGERPRINT__PROP, 
+			REDACTED__PROP, 
 			TOOL_CALL_ID__PROP, 
 			TOOL_NAME__PROP, 
 			ARGUMENTS__PROP, 
@@ -358,6 +385,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case CONTINUITY_TOKEN__PROP: return getContinuityToken();
 			case PROVIDER__PROP: return getProvider();
 			case PREFIX_FINGERPRINT__PROP: return getPrefixFingerprint();
+			case REDACTED__PROP: return isRedacted();
 			case TOOL_CALL_ID__PROP: return getToolCallId();
 			case TOOL_NAME__PROP: return getToolName();
 			case ARGUMENTS__PROP: return getArguments();
@@ -376,6 +404,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case CONTINUITY_TOKEN__PROP: internalSetContinuityToken((String) value); break;
 			case PROVIDER__PROP: internalSetProvider((String) value); break;
 			case PREFIX_FINGERPRINT__PROP: internalSetPrefixFingerprint((String) value); break;
+			case REDACTED__PROP: internalSetRedacted((boolean) value); break;
 			case TOOL_CALL_ID__PROP: internalSetToolCallId((String) value); break;
 			case TOOL_NAME__PROP: internalSetToolName((String) value); break;
 			case ARGUMENTS__PROP: internalSetArguments((String) value); break;
@@ -410,6 +439,8 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 		out.value(getProvider());
 		out.name(PREFIX_FINGERPRINT__PROP);
 		out.value(getPrefixFingerprint());
+		out.name(REDACTED__PROP);
+		out.value(isRedacted());
 		out.name(TOOL_CALL_ID__PROP);
 		out.value(getToolCallId());
 		out.name(TOOL_NAME__PROP);
@@ -432,6 +463,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case CONTINUITY_TOKEN__PROP: setContinuityToken(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case PROVIDER__PROP: setProvider(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case PREFIX_FINGERPRINT__PROP: setPrefixFingerprint(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case REDACTED__PROP: setRedacted(in.nextBoolean()); break;
 			case TOOL_CALL_ID__PROP: setToolCallId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case TOOL_NAME__PROP: setToolName(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case ARGUMENTS__PROP: setArguments(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;

@@ -115,6 +115,10 @@ public class TestTurnRecording extends BasicTestCase {
 		first.setTurnContext("Today is Wednesday.");
 		first.setUserParts(List.of(new Part.TextPart("q-1", start, "Which offers are open?")));
 		first.addAssistantPart(new Part.ThinkingPart("th-1", start.plusSeconds(1), "Look them up first.", null));
+		first.addAssistantPart(
+			new Part.ThinkingPart("th-2", start.plusSeconds(1), "", "opaque", PROVIDER, "v1:abc", true));
+		first.addAssistantPart(
+			new Part.ThinkingPart("th-3", start.plusSeconds(1), "", "opaque", PROVIDER, "v1:abc", false));
 		first.addAssistantPart(Part.ToolCallPart.started("call-1", start.plusSeconds(2), "search", "{\"q\":\"open\"}",
 			ToolMode.READ).completed("3 offers", Duration.ofMillis(40)));
 		first.addAssistantPart(Part.ToolCallPart.started("call-2", start.plusSeconds(3), "fetch", "{}",
@@ -153,6 +157,8 @@ public class TestTurnRecording extends BasicTestCase {
 		assertTrue("The rendered transcript shows the turns: " + html,
 			html.contains("Three offers are open.") && html.contains("Check them in the background.")
 				&& html.contains("Today is Wednesday.") && html.contains("search"));
+		assertEquals("Thinking without text is not shown: " + html, 2, html.split("aiTrThinking", -1).length);
+		assertFalse(html, html.contains("opaque"));
 	}
 
 	/** The derived attribute {@code transcriptHtml} of the given run, as the agent activity monitor shows it. */

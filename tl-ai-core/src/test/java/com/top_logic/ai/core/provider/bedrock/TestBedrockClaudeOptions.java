@@ -190,13 +190,16 @@ public class TestBedrockClaudeOptions extends TestCase {
 	}
 
 	/**
-	 * Redacted reasoning is skipped: it opens no thinking block and leaves no part in the response.
+	 * Redacted reasoning opens no thinking block, and is sent back unchanged at its position. Each delta
+	 * is encoded for itself.
 	 */
-	public void testRedactedReasoningIsSkipped() throws Exception {
+	public void testRedactedReasoning() throws Exception {
 		ByteArrayOutputStream buf = new ByteArrayOutputStream();
 		buf.write(frame("messageStart", "{\"role\":\"assistant\"}"));
 		buf.write(frame("contentBlockDelta",
-			"{\"contentBlockIndex\":0,\"delta\":{\"reasoningContent\":{\"redactedContent\":\"AAEC\"}}}"));
+			"{\"contentBlockIndex\":0,\"delta\":{\"reasoningContent\":{\"redactedContent\":\"AA==\"}}}"));
+		buf.write(frame("contentBlockDelta",
+			"{\"contentBlockIndex\":0,\"delta\":{\"reasoningContent\":{\"redactedContent\":\"AQI=\"}}}"));
 		buf.write(frame("contentBlockStop", "{\"contentBlockIndex\":0}"));
 		buf.write(frame("contentBlockDelta", "{\"contentBlockIndex\":1,\"delta\":{\"text\":\"Hi\"}}"));
 		buf.write(frame("contentBlockStop", "{\"contentBlockIndex\":1}"));
@@ -211,8 +214,17 @@ public class TestBedrockClaudeOptions extends TestCase {
 
 		StreamEvent.MessageComplete complete = (StreamEvent.MessageComplete) events.stream()
 			.filter(StreamEvent.MessageComplete.class::isInstance).findFirst().orElseThrow();
-		assertEquals(1, complete.content().size());
-		assertEquals("Hi", ((TextContent) complete.content().get(0)).text());
+		assertEquals(List.of(
+			ThinkingContent.ofRedacted("AAEC", BedrockConverseProviderConfig.DEFAULT_CATALOG_PROVIDER_ID),
+			new TextContent("Hi")), complete.content());
+
+		AssistantMessage answer = new AssistantMessage(UUID.randomUUID().toString(), Instant.now(),
+			complete.content(), new TokenUsage(5, 2, 0, 0, 0), "end_turn");
+		Map<String, Object> root = build(CLAUDE, Map.of(), List.of(user("Hello."), answer, user("Go on.")));
+		assertEquals(List.of(
+			Map.of(BedrockConverseRequestBuilder.REASONING_CONTENT,
+				Map.of(BedrockConverseRequestBuilder.REDACTED_CONTENT, "AAEC")),
+			Map.of("text", "Hi")), map(list(root.get("messages")).get(1)).get("content"));
 	}
 
 	/**

@@ -137,6 +137,37 @@ public class TestThinkingSignatures extends TestCase {
 		assertNextTurnSends(List.of());
 	}
 
+	/**
+	 * Redacted thinking is given back at its position in the answer, also from the stored log, and left
+	 * out together with the other thinking.
+	 */
+	public void testRedactedThinking() {
+		_server.answer(redactedThinking("R1"), thinking("T1"), toolUse("c1", "read", Map.of("id", 1)));
+		_server.answer(thinking("T2"), redactedThinking("R2"), text("First answer."));
+		run("First question.");
+		assertEquals(List.of("R1", "T1"), _server.lastRequest().thinking());
+		assertNextTurnSends(List.of("R1", "T1", "T2", "R2"));
+
+		reload(json());
+		assertNextTurnSends(List.of("R1", "T1", "T2", "R2", "N1"));
+
+		_systemPrompt = "You are another assistant.";
+		assertNextTurnSends(List.of());
+		assertNextTurnSends(List.of("N1"));
+	}
+
+	/** An answer whose only thinking is redacted is bound to what precedes it, too. */
+	public void testOnlyRedactedThinking() {
+		_server.answer(redactedThinking("R1"), toolUse("c1", "read", Map.of("id", 1)));
+		_server.answer(redactedThinking("R2"), text("First answer."));
+		run("First question.");
+		reload(json());
+		assertNextTurnSends(List.of("R1", "R2"));
+
+		_tools.register(ToolStubs.tool("write", ToolMode.READ, "written"));
+		assertNextTurnSends(List.of());
+	}
+
 	/** A further tool changes what precedes every answer given so far. */
 	public void testChangedToolList() {
 		conversationWithToolCalls();

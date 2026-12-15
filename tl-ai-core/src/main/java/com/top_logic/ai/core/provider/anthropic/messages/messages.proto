@@ -44,12 +44,14 @@ message ContentBlockStartEvent {
 
 /** Metadata about a content block in an Anthropic response. */
 message ContentBlockInfo {
-	/** The block type (text, tool_use, thinking). */
+	/** The block type (text, tool_use, thinking, redacted_thinking). */
 	string type [Name = "type"];
 	/** The block identifier. */
 	string id [Name = "id"];
 	/** The tool name (for tool_use blocks). */
 	string name [Name = "name"];
+	/** The opaque content (for redacted_thinking blocks, which have no deltas). */
+	string data [Name = "data"];
 }
 
 /** Payload of the {@code content_block_delta} SSE event. */

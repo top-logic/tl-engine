@@ -12,6 +12,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.message.TokenUsage;
 
 /**
@@ -84,14 +85,24 @@ public sealed interface Part {
 	 * @param prefixFingerprint
 	 *        {@link com.top_logic.ai.core.provider.PrefixFingerprint} of the request the block answers,
 	 *        or {@code null} when unrecorded
+	 * @param redacted
+	 *        whether the provider keeps the reasoning to itself, see {@link ThinkingContent#redacted()}.
+	 *        Such a part is recorded for the model only, there is nothing to show for it.
 	 */
 	record ThinkingPart(String id, Instant timestamp, String text, String continuityToken, String provider,
-			String prefixFingerprint)
+			String prefixFingerprint, boolean redacted)
 			implements Part {
 
 		/** A thinking part whose origin is not recorded. */
 		public ThinkingPart(String id, Instant timestamp, String text, String continuityToken) {
-			this(id, timestamp, text, continuityToken, null, null);
+			this(id, timestamp, text, continuityToken, null, null, false);
+		}
+
+		/** Names the part without its {@link #continuityToken()}, which does not belong into a log. */
+		@Override
+		public String toString() {
+			return "ThinkingPart[id=" + id + ", " + (redacted ? "redacted" : "text=" + text) + ", provider="
+				+ provider + "]";
 		}
 	}
 

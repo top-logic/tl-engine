@@ -425,6 +425,7 @@ public class TestConversationLogSerializer extends TestCase {
 					new PdfContent("JVBERi0=", "application/pdf"))),
 			new AssistantMessage("a1", Instant.ofEpochMilli(5002),
 				List.of(new ThinkingContent("Considering.", "sig-42", "anthropic", "v1:abc"),
+					ThinkingContent.ofRedacted("opaque", "anthropic").withPrefixFingerprint("v1:abc"),
 					new TextContent("Calling the tool."),
 					new ToolCall("tc9", "search", "{\"q\":\"x\"}")),
 				new TokenUsage(7, 8, 9, 10, 11), "tool_use"),

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import junit.framework.Test;
@@ -20,6 +21,14 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.TopLogicSecurityContext;
+import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.execution.model.AgentFile;
+import com.top_logic.ai.core.tools.model.ObjectEditTool;
+import com.top_logic.ai.tool.api.ToolResult;
+import com.top_logic.base.locking.LockService;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.thread.ThreadContext;
@@ -350,6 +359,46 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertTrue(ownedDocument.tValid());
 	}
 
+	/**
+	 * The agent of an owner cannot hand an object over to another account, while it still changes
+	 * what the owner may change.
+	 */
+	public void testOwnerCannotBeReassigned() {
+		AgentFile file;
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			file = AgentFile.create(owner, "notes.txt", null, null);
+			tx.commit();
+		}
+
+		assertOwnerLocked(ownedBackgroundSession, AgentSession.OWNER_ATTR, AgentSession.TITLE_ATTR);
+		assertOwnerLocked(ownedMemory, UserMemory.OWNER_ATTR, UserMemory.TEXT_ATTR);
+		assertOwnerLocked(ownedDocument, GeneratedDocument.OWNER_ATTR, GeneratedDocument.TITLE_ATTR);
+		assertOwnerLocked(file, AgentFile.OWNER_ATTR, AgentFile.NAME_ATTR);
+	}
+
+	private static void assertOwnerLocked(TLObject object, String ownerAttribute, String textAttribute) {
+		ToolResult handedOver = updateAsOwner(object, Map.of(ownerAttribute, ReadFilter.idOf(stranger)));
+		assertTrue(handedOver.text(), handedOver.failed());
+		assertTrue(handedOver.text(), handedOver.text().contains("may not change '" + ownerAttribute + "'"));
+		assertEquals(owner, object.tValueByName(ownerAttribute));
+
+		ToolResult changed = updateAsOwner(object, Map.of(textAttribute, "changed"));
+		assertFalse(changed.text(), changed.failed());
+		assertEquals("changed", object.tValueByName(textAttribute));
+	}
+
+	private static ToolResult updateAsOwner(TLObject object, Map<String, Object> values) {
+		ToolContext context = new ToolContext(TopLogicSecurityContext.forRun(owner, false),
+			ApprovalCallback.AUTO_APPROVE, TransactionScope.NOOP);
+		return TLContextManager.<ToolResult, RuntimeException, RuntimeException> inPersonContext(owner, () -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				ToolResult result = new ObjectEditTool().updateObject(ReadFilter.idOf(object), values, context);
+				tx.commit();
+				return result;
+			}
+		});
+	}
+
 	private static ModelSecurity rights(Person account) {
 		return new ModelAccessRightsSecurity(account);
 	}
@@ -386,6 +435,8 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
+				AiToolAccessService.Module.INSTANCE,
+				LockService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE));
 	}
 }

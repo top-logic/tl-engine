@@ -37,11 +37,40 @@ and an agent definition lists the tool it carries (`<tool name="drafts.fileDraft
 
 A tool depends only on `tl-ai-tool-api`, so any module can contribute tools without depending on the agent engine. `tl-ai-tool-api/README.md` describes the rest of the contract: which run a call belongs to (`RunInfo`), how a tool says what it read for citations (`ReadSource`), how its answer is marked as untrusted data (`UntrustedEnvelope`, `AnswerMarking`), and the rule for tools that wait for other threads' commits. [Tools and skills](doc:ai/tools-and-skills) describes the dispatcher.
 
+A parameter takes an object or a file by the identifier a tool result reports (`TypeName:id`); the framework resolves it with the read rights of the run before the method is called:
+
+- A `TLObject` parameter (or one of its subtypes) receives the object.
+- A `BinaryData` parameter receives a file with name, content type and content. The identifier names the object carrying the file: a `tl.ai.execution:AgentFile` (a file a user gave to the agent) or a `tl.ai.execution:GeneratedDocument` (its stored file, otherwise its export to the default format). The content never passes through the model.
+- A `List` of either takes a JSON array of identifiers.
+
+An object that does not exist, one the account may not read and, for a file parameter, one without a file are refused with the same message. Which objects carry a file is decided in one place, `ObjectFiles` (`com.top_logic.ai.core.document`).
+
+## Files a user gives to the agent
+
+A `tl.ai.execution:AgentFile` is a file a user gives to the agent: its `name`, its content `file`, its `owner` and optionally `expiresAt`. `AgentFile.create(owner, name, file, expiresAt)` creates one in the caller's transaction. Its id (`AgentFile:…`) is what the model passes to a tool with a file parameter.
+
+- **Access.** The owner alone reads and writes it, see [the shipped access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations).
+- **Expiry.** From `expiresAt` on, the file is answered like an unknown id, whether or not it has been deleted.
+- **Storage.** The table is not versioned, so the content of a deleted file leaves the database with the cleanup of the unversioned types.
+- **Referring to a file.** A reference of a versioned type to an `AgentFile` is stored in the unversioned link table. Declare it on the reference:
+
+```xml
+<reference name="attachment" type="tl.ai.execution:AgentFile">
+    <annotations>
+        <storage-algorithm>
+            <singleton-link-storage table="hasWrapperAttValueUnversioned"/>
+        </storage-algorithm>
+    </annotations>
+</reference>
+```
+
+The reference has no history: a past version of the object does not tell which file it referred to. Deleting the file empties the reference. A type whose own table is unversioned needs no declaration.
+
 ## TL-Script tools
 
 New tools are defined with TL-Script, without programming. An agent with the `agent.authoring` capability writes them itself (`createScriptTool`, `updateScriptTool` in a factory of script tools), and a configurator gives the agents access to further information that way. A TL-Script tool carries no annotation, so it arrives without a group and is denied to everyone until an administrator classifies it in `<tool-groups>` - deliberately, because whoever chooses a tool's group chooses which capability it costs to call it, see [tool authorization](doc:ai/security/tool-authorization#why-a-tool-cannot-choose-its-own-group).
 
-A TL-Script tool declares its parameters as an agent command does, see [parameters of a command](doc:ai/chat-ui#parameters-of-a-command): `<parameters>` in the form of the `<properties>` of a layout template, per parameter its name, type, a label whose tooltip describes it to the model, `<mandatory/>`, a fixed `default`, allowed values (a fixed list `<allowed-values value="…"/>`, computed `<options>`, or an enumeration type) and constraints. The model receives their JSON schema (`DeclaredParameters`), the arguments of a call are bound and checked against the declaration before the body runs, and the body sees each parameter as `$name`. An object parameter has the type `com.top_logic.model.TLObject`, the format `AgentObjectFormat` and its model type in `<object-type>`; it is read with the rights of the run. A list parameter has the type `java.util.List`, an `element-type` and a list format (`CommaSeparatedStrings`, `AgentObjectListFormat`); the model passes a JSON array.
+A TL-Script tool declares its parameters as an agent command does, see [parameters of a command](doc:ai/chat-ui#parameters-of-a-command): `<parameters>` in the form of the `<properties>` of a layout template, per parameter its name, type, a label whose tooltip describes it to the model, `<mandatory/>`, a fixed `default`, allowed values (a fixed list `<allowed-values value="…"/>`, computed `<options>`, or an enumeration type) and constraints. The model receives their JSON schema (`DeclaredParameters`), the arguments of a call are bound and checked against the declaration before the body runs, and the body sees each parameter as `$name`. An object parameter has the type `com.top_logic.model.TLObject`, the format `AgentObjectFormat` and its model type in `<object-type>`; it is read with the rights of the run. A file parameter has the type `com.top_logic.basic.io.binary.BinaryData`: the model passes the identifier of the object carrying the file, and the body sees the file (`binaryText($file)`, `binarySize($file)`). A list parameter has the type `java.util.List`, an `element-type` and a list format (`CommaSeparatedStrings`, `AgentObjectListFormat`); a list of files has the `element-type` `com.top_logic.basic.io.binary.BinaryData` and needs no format. The model passes a JSON array.
 
 ```xml
 <tool name="addTicket" mode="DATA_WRITE">

@@ -7,6 +7,7 @@ package com.top_logic.ai.mcp.server.resources;
 
 import java.io.IOException;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,11 +19,13 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.mcp.server.publication.McpResourceContents;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -139,6 +142,28 @@ public class TestInstanceResourceDiscover extends BasicTestCase {
 		assertNotNull(hidden, ((Map<?, ?>) parse(hidden)).get(ERROR));
 		assertEquals(unknown.replace(unknownId, "<id>"), hidden.replace(hiddenId, "<id>"));
 		assertFalse(hidden, hidden.contains(SECRET));
+	}
+
+	/** A file whose time has passed is answered like a TID that names nothing, before it is deleted. */
+	public void testExpiredFileIsLikeAnUnknownTid() {
+		AgentFile expired;
+		AgentFile valid;
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			Person owner = PersonManager.getManager().getRoot();
+			expired = AgentFile.create(owner, "expired.txt", null, new Date(System.currentTimeMillis() - 1));
+			valid = AgentFile.create(owner, "valid.txt", null, null);
+			tx.commit();
+		}
+		String expiredId = ReadFilter.idOf(expired);
+		String unknownId = expiredId.replaceAll("[0-9]+$", "999999999");
+
+		String answer = read(InstanceResource::read, ModelSecurity.UNCHECKED, "toplogic://instance/" + expiredId);
+		String unknown = read(InstanceResource::read, ModelSecurity.UNCHECKED, "toplogic://instance/" + unknownId);
+		String found = read(InstanceResource::read, ModelSecurity.UNCHECKED,
+			"toplogic://instance/" + ReadFilter.idOf(valid));
+
+		assertEquals(unknown.replace(unknownId, "<id>"), answer.replace(expiredId, "<id>"));
+		assertTrue(found, found.contains("valid.txt"));
 	}
 
 	/**

@@ -961,6 +961,62 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentFile} type.
+	 */
+	public static com.top_logic.model.TLClass getAgentFileType() {
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(AgentFile.AGENT_FILE_TYPE);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#CREATED_AT_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getCreatedAtAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.CREATED_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#EXPIRES_AT_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getExpiresAtAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.EXPIRES_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#FILE_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getFileAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.FILE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#NAME_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getNameAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.NAME_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#OWNER_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLReference getOwnerAgentFileAttr() {
+		return (com.top_logic.model.TLReference) getAgentFileType().getPart(AgentFile.OWNER_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#UPLOAD_EXPIRES_AT_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getUploadExpiresAtAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.UPLOAD_EXPIRES_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentFile#UPLOAD_SECRET_HASH_ATTR} of {@link AgentFile}.
+	 */
+	public static com.top_logic.model.TLProperty getUploadSecretHashAgentFileAttr() {
+		return (com.top_logic.model.TLProperty) getAgentFileType().getPart(AgentFile.UPLOAD_SECRET_HASH_ATTR);
+	}
+
+	/**
 	 * Lookup {@link UserMemory} type.
 	 */
 	public static com.top_logic.model.TLClass getUserMemoryType() {
@@ -1519,6 +1575,22 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	public static final String KO_NAME_GENERATED_DOCUMENT = com.top_logic.ai.core.execution.model.impl.GeneratedDocumentBase.TABLE_NAME;
 
 	/**
+	 * Name of type <code>AgentFile</code> in module {@link #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link AgentFile#AGENT_FILE_TYPE}.
+	 */
+	@Deprecated
+	public static final String AGENT_FILE_NODE = AgentFile.AGENT_FILE_TYPE;
+
+	/**
+	 * Storage table name of {@link #AGENT_FILE_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.AgentFileBase#TABLE_NAME}.
+	 */
+	@Deprecated
+	public static final String KO_NAME_AGENT_FILE = com.top_logic.ai.core.execution.model.impl.AgentFileBase.TABLE_NAME;
+
+	/**
 	 * Name of type <code>UserMemory</code> in module {@link #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link UserMemory#USER_MEMORY_TYPE}.
@@ -1633,6 +1705,20 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public final GeneratedDocument createGeneratedDocument() {
 		return createGeneratedDocument(null);
+	}
+
+	/**
+	 * Create an instance of {@link AgentFile} type.
+	 */
+	public final AgentFile createAgentFile(com.top_logic.model.TLObject context) {
+		return (AgentFile) createObject(getAgentFileType(), context);
+	}
+
+	/**
+	 * Create an instance of {@link AgentFile} type.
+	 */
+	public final AgentFile createAgentFile() {
+		return createAgentFile(null);
 	}
 
 	/**

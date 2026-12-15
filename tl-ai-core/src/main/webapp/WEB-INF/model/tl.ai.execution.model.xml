@@ -915,6 +915,64 @@
 			</class>
 
 			<!--
+				A file a user gives to the agent. Tools take it by the identifier of this object: a
+				parameter of type BinaryData receives its file. Read and written by its owner alone
+				(tl-ai-core.chatSecurity.config.xml). The table is not versioned, so that a deleted file
+				leaves no content behind.
+			-->
+			<class name="AgentFile">
+				<annotations>
+					<table name="AgentFile"/>
+					<id-column value="name"/>
+					<main-properties properties="name,createdAt,expiresAt"/>
+				</annotations>
+				<attributes>
+					<!-- The file name, with its extension. -->
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- The content; empty as long as an upload address is waiting for it. -->
+					<property name="file"
+						type="tl.core:Binary"
+					/>
+					<property name="createdAt"
+						type="tl.core:DateTime"
+					/>
+					<!-- From this moment on the file counts as deleted. Empty: it does not expire. -->
+					<property name="expiresAt"
+						type="tl.core:DateTime"
+					/>
+					<reference name="owner"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+						</annotations>
+					</reference>
+					<!--
+						Lower-case hex SHA-256 of the secret in the one-time upload address; empty when no
+						address is waiting for the file. Granted to no role.
+					-->
+					<property name="uploadSecretHash"
+						type="tl.core:Secret"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+						</annotations>
+					</property>
+					<!-- From this moment on the upload address is refused. Granted to no role. -->
+					<property name="uploadExpiresAt"
+						type="tl.core:DateTime"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+
+			<!--
 				One thing the agent keeps about one user (Issue #439).
 
 				Private to its owner: every list over this type filters by owner, the tool that

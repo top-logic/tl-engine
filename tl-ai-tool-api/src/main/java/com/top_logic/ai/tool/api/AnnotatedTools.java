@@ -17,12 +17,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonWriter;
 
 import com.top_logic.ai.tool.api.json.JsonTree;
 import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLObject;
 
@@ -45,6 +48,13 @@ import com.top_logic.model.TLObject;
  * {@link ToolArgumentCoercionException}: the method never ran, so the turn is not rolled back.
  * </p>
  *
+ * <p>
+ * A parameter of type {@link BinaryData} takes a file in the same way: the model passes the
+ * identifier of the object carrying the file, and the method receives the file with its name,
+ * content type and content, resolved through {@link ToolExecutionContext#resolveFile(String)}. The
+ * content never passes through the model.
+ * </p>
+ *
  * @see ToolMethod
  * @see P
  */
@@ -56,6 +66,14 @@ public final class AnnotatedTools {
 	 */
 	private static final String OBJECT_ID_HINT =
 		"The object's identifier, in the form \"TypeName:id\" a tool result reports it in.";
+
+	/**
+	 * What a parameter holding a file is told to the model, appended to whatever the tool's author
+	 * wrote about it.
+	 */
+	private static final String FILE_ID_HINT =
+		"The identifier of the object carrying the file, in the form \"TypeName:id\" a tool result reports it"
+			+ " in. Pass the identifier, never the content of the file.";
 
 	/**
 	 * Scan the given object for {@link ToolMethod}-annotated methods.
@@ -273,26 +291,36 @@ public final class AnnotatedTools {
 
 	/**
 	 * The description of one parameter: what its author wrote, plus - for a parameter that carries an
-	 * object - what the string is supposed to be. A model told only "the invoice" sends a label.
+	 * object or a file - what the string is supposed to be. A model told only "the invoice" sends a
+	 * label.
 	 */
 	private static String paramDescription(Class<?> type, Type genericType, P p) {
 		String authored = p == null ? "" : p.value();
-		if (!carriesObjectId(type, genericType)) {
+		String hint = identifierHint(type, genericType);
+		if (hint == null) {
 			return authored;
 		}
-		return authored.isEmpty() ? OBJECT_ID_HINT : authored + " " + OBJECT_ID_HINT;
+		return authored.isEmpty() ? hint : authored + " " + hint;
 	}
 
-	/** Whether the parameter is a model object, or a list of them. */
-	private static boolean carriesObjectId(Class<?> type, Type genericType) {
-		if (TLObject.class.isAssignableFrom(type)) {
-			return true;
+	/**
+	 * What to tell the model about the identifier it passes for a model object, a file, or a list of
+	 * them; <code>null</code> for a parameter taking no identifier.
+	 */
+	private static String identifierHint(Class<?> type, Type genericType) {
+		Class<?> valueType = List.class.isAssignableFrom(type) ? resolveListElementType(genericType) : type;
+		if (valueType == null) {
+			return null;
 		}
-		if (List.class.isAssignableFrom(type)) {
-			Class<?> elementType = resolveListElementType(genericType);
-			return elementType != null && TLObject.class.isAssignableFrom(elementType);
+		if (TLObject.class.isAssignableFrom(valueType)) {
+			return OBJECT_ID_HINT;
 		}
-		return false;
+		return isFile(valueType) ? FILE_ID_HINT : null;
+	}
+
+	/** Whether a parameter of the given type takes a file. */
+	private static boolean isFile(Class<?> type) {
+		return BinaryDataSource.class.isAssignableFrom(type) && type.isAssignableFrom(BinaryData.class);
 	}
 
 	/**
@@ -330,9 +358,10 @@ public final class AnnotatedTools {
 				json.name("type").value("string");
 			}
 			json.endObject();
-		} else if (TLObject.class.isAssignableFrom(type)) {
-			// An object travels as its identifier: the model reads one in a tool result and names it
-			// again here. The framework resolves it back before the tool method is invoked.
+		} else if (TLObject.class.isAssignableFrom(type) || isFile(type)) {
+			// An object travels as its identifier, and a file as the identifier of the object carrying
+			// it: the model reads one in a tool result and names it again here. The framework resolves
+			// it back before the tool method is invoked.
 			json.name("type").value("string");
 		} else if (type.isRecord()) {
 			writeRecordSchema(json, type);
@@ -474,6 +503,10 @@ public final class AnnotatedTools {
 			return resolveObject(value, targetType, context);
 		}
 
+		if (isFile(targetType)) {
+			return resolveFile(value, targetType, context);
+		}
+
 		if (List.class.isAssignableFrom(targetType) && value instanceof List<?> list) {
 			return coerceList(list, genericType, context);
 		}
@@ -499,8 +532,8 @@ public final class AnnotatedTools {
 	 *
 	 * <p>
 	 * The read check lives in {@link ToolExecutionContext#resolveObject(String)}, so this only
-	 * translates the two ways it can say no into the exception that tells the caller the tool never
-	 * ran: an object of the wrong type is as unusable to the method as one that does not exist.
+	 * reports the two ways it can say no as the exception that tells the caller the tool never ran: an
+	 * object of the wrong type is as unusable to the method as one that does not exist.
 	 * </p>
 	 */
 	private static Object resolveObject(Object value, Class<?> targetType, ToolExecutionContext context) {
@@ -510,23 +543,49 @@ public final class AnnotatedTools {
 			// either: whoever produced the object read it with their own rights.
 			return value;
 		}
-		if (context == null) {
-			throw new IllegalStateException("A tool parameter of type " + targetType.getSimpleName()
-				+ " is resolved under the read rights of the run's principal, and this call names no"
-				+ " context to ask. Execute the tool with the context of an agent run.");
-		}
 		String id = String.valueOf(value);
-		Object resolved;
-		try {
-			resolved = context.resolveObject(id);
-		} catch (IllegalArgumentException e) {
-			throw new ToolArgumentCoercionException(ExceptionUtil.reasonKey(e), e);
-		}
+		Object resolved = resolve(id, targetType, context, ToolExecutionContext::resolveObject);
 		if (!targetType.isInstance(resolved)) {
 			throw new ToolArgumentCoercionException(
 				I18NConstants.ERROR_ARGUMENT_WRONG_OBJECT_TYPE__ID_TYPE.fill(id, targetType.getSimpleName()));
 		}
 		return resolved;
+	}
+
+	/**
+	 * Turns the identifier the model wrote into the file of the object it names.
+	 *
+	 * <p>
+	 * The read check lives in {@link ToolExecutionContext#resolveFile(String)}. A caller that holds the
+	 * file passes it through, and one that holds the object carrying it has the object read with the
+	 * rights of the run, as if it had written its identifier.
+	 * </p>
+	 */
+	private static BinaryData resolveFile(Object value, Class<?> targetType, ToolExecutionContext context) {
+		if (value instanceof BinaryDataSource file) {
+			return file.toData();
+		}
+		String id = value instanceof TLObject object && object.tId() != null ? object.tId().asString()
+			: String.valueOf(value);
+		return resolve(id, targetType, context, ToolExecutionContext::resolveFile);
+	}
+
+	/**
+	 * Resolves an identifier with the given method of the context, and translates its refusal into the
+	 * exception that tells the caller the tool never ran.
+	 */
+	private static <T> T resolve(String id, Class<?> targetType, ToolExecutionContext context,
+			BiFunction<ToolExecutionContext, String, T> resolution) {
+		if (context == null) {
+			throw new IllegalStateException("A tool parameter of type " + targetType.getSimpleName()
+				+ " is resolved under the read rights of the run's principal, and this call names no"
+				+ " context to ask. Execute the tool with the context of an agent run.");
+		}
+		try {
+			return resolution.apply(context, id);
+		} catch (IllegalArgumentException e) {
+			throw new ToolArgumentCoercionException(ExceptionUtil.reasonKey(e), e);
+		}
 	}
 
 	private static List<Object> coerceList(List<?> list, Type genericType, ToolExecutionContext context) {

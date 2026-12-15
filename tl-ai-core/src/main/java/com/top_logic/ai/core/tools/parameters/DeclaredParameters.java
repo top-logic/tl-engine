@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.tools.parameters;
 
+import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -17,6 +18,7 @@ import java.util.stream.Collectors;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.CommaSeparatedListValueProvider;
+import com.top_logic.basic.config.ConfigBuilder;
 import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationDescriptorConfig;
@@ -26,17 +28,21 @@ import com.top_logic.basic.config.ConfigurationValueProvider;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.NamePath;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.PropertyDescriptorConfig;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.AllowedValues;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.basic.config.constraint.check.ConstraintFailure;
+import com.top_logic.basic.config.json.JsonBinding;
 import com.top_logic.basic.config.json.JsonConfigSchemaBuilder;
 import com.top_logic.basic.config.json.JsonConfigurationReader;
 import com.top_logic.basic.config.misc.PropertyValue;
 import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.func.IGenericFunction;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.json.schema.JsonSchemaWriter;
@@ -51,6 +57,8 @@ import com.top_logic.layout.form.values.edit.InvalidOptionMapping;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.ai.core.tools.model.AgentFileFormat;
+import com.top_logic.ai.core.tools.model.AgentFileListFormat;
 import com.top_logic.ai.core.tools.model.AgentObjectFormat;
 import com.top_logic.util.Resources;
 
@@ -63,7 +71,12 @@ import com.top_logic.util.Resources;
  * tooltip of the label), whether it is mandatory, its default, its allowed values (a fixed list
  * {@link AllowedValues}, computed {@link Options}, or an enumeration type) and its constraints. A
  * parameter holding a model object uses the format {@link AgentObjectFormat} and the type
- * restriction {@link com.top_logic.model.format.ObjectType}. A list parameter has the type
+ * restriction {@link com.top_logic.model.format.ObjectType}. A parameter holding a file has the type
+ * {@link BinaryData}, one holding several files the type {@link List} and the element type
+ * {@link BinaryData}: the model passes the identifier of the object carrying the file, or a JSON
+ * array of them. The formats {@link AgentFileFormat} and {@link AgentFileListFormat} apply without
+ * being declared; only a {@link JsonBinding} declared at the parameter itself reads another form.
+ * Any other list parameter has the type
  * {@link List}, its element type and a format of separated elements ({@link CommaSeparatedListValueProvider}), e.g.
  * {@link com.top_logic.basic.config.CommaSeparatedStrings} or, for model objects,
  * {@link com.top_logic.ai.core.tools.model.AgentObjectListFormat}; the model passes its values
@@ -88,6 +101,9 @@ public final class DeclaredParameters {
 	 */
 	private static final Locale MODEL_LOCALE = Locale.ENGLISH;
 
+	/** Property name of {@link Format#value()}. */
+	private static final String FORMAT_CLASS = "value";
+
 	private final ConfigurationDescriptor _descriptor;
 
 	private DeclaredParameters(ConfigurationDescriptor descriptor) {
@@ -104,11 +120,35 @@ public final class DeclaredParameters {
 		if (declaration == null) {
 			return NONE;
 		}
-		return of(TypedConfiguration.getConfigurationDescriptor(declaration));
+		return of(TypedConfiguration.getConfigurationDescriptor(withFileListFormat(declaration)));
+	}
+
+	/**
+	 * The given declaration with the {@link AgentFileListFormat} at each list of files that declares
+	 * neither a format nor a binding.
+	 */
+	private static ConfigurationDescriptorConfig withFileListFormat(ConfigurationDescriptorConfig declaration) {
+		ConfigurationDescriptorConfig result = TypedConfiguration.copy(declaration);
+		for (PropertyDescriptorConfig property : result.getProperties().values()) {
+			Map<Class<? extends Annotation>, Annotation> annotations = property.getAnnotations();
+			if (property.getType() == List.class && property.getElementType() == BinaryData.class
+				&& !annotations.containsKey(Format.class) && !annotations.containsKey(JsonBinding.class)) {
+				Format format = TypedConfiguration.newAnnotationItem(Format.class);
+				ConfigurationItem config = (ConfigurationItem) format;
+				config.update(config.descriptor().getProperty(FORMAT_CLASS), AgentFileListFormat.class);
+				annotations.put(Format.class, format);
+			}
+		}
+		return result;
 	}
 
 	/**
 	 * The parameters described by the given configuration type.
+	 *
+	 * <p>
+	 * A list of files in a configuration interface declares the format {@link AgentFileListFormat},
+	 * as every list of values without a configuration type declares its format.
+	 * </p>
 	 *
 	 * @param descriptor
 	 *        The type whose properties are the parameters, {@code null} for none.
@@ -154,6 +194,11 @@ public final class DeclaredParameters {
 			ConfigurationItem defaults = _descriptor.factory().createNew();
 			Map<String, Schema> propertySchemas = new LinkedHashMap<>(object.getProperties());
 			for (PropertyDescriptor property : properties()) {
+				if (isFile(property)) {
+					propertySchemas.put(property.getPropertyName(),
+						fileSchema(property, propertySchemas.get(property.getPropertyName())));
+					continue;
+				}
 				Schema propertySchema = propertySchemas.get(property.getPropertyName());
 				Collection<?> options = options(property, defaults);
 				if (propertySchema == null || options == null) {
@@ -192,13 +237,13 @@ public final class DeclaredParameters {
 	 *        {@code null} for none.
 	 * @param security
 	 *        The rights of the run the values were passed in: an object is resolved with them, see
-	 *        {@link AgentObjectFormat#withSecurity(ModelSecurity)}.
+	 *        {@link AgentObjectFormat#withSecurity(ModelSecurity)}. A file is resolved with them, too.
 	 * @return The values of all parameters by name - the given ones, the defaults of the others.
 	 * @throws InvalidArguments
 	 *         If the values do not fit the declaration: an unknown parameter, a missing mandatory
 	 *         one, a value of the wrong type, a value not among the allowed ones, a violated
-	 *         constraint, an object that does not exist or the user may not read. The message says
-	 *         which, for the model.
+	 *         constraint, an object or file that does not exist or the user may not read. The
+	 *         message says which, for the model.
 	 */
 	public Map<String, Object> bind(Map<String, ?> arguments, ModelSecurity security) throws InvalidArguments {
 		try (ThreadLocalBinding<ModelSecurity>.Handle binding = AgentObjectFormat.withSecurity(security)) {
@@ -284,14 +329,23 @@ public final class DeclaredParameters {
 	}
 
 	private ConfigurationItem read(Map<String, ?> given) throws InvalidArguments {
+		Map<String, Object> plain = new LinkedHashMap<>(given);
+		Map<PropertyDescriptor, BinaryData> files = new LinkedHashMap<>();
+		for (PropertyDescriptor property : properties()) {
+			if (isFile(property) && plain.containsKey(property.getPropertyName())) {
+				files.put(property, file(property, plain.remove(property.getPropertyName())));
+			}
+		}
 		BufferingProtocol log = new BufferingProtocol();
 		DefaultInstantiationContext context = new DefaultInstantiationContext(log);
 		ConfigurationItem item;
 		try {
-			item = new JsonConfigurationReader(context, _descriptor)
+			ConfigBuilder builder = new JsonConfigurationReader(context, _descriptor)
 				.schemaAware()
-				.setSource(CharacterContents.newContent(JSON.toString(given)))
-				.read();
+				.setSource(CharacterContents.newContent(JSON.toString(plain)))
+				.readConfigBuilder();
+			files.forEach(builder::update);
+			item = builder.createConfig(context);
 		} catch (ConfigurationException ex) {
 			throw new InvalidArguments(text(ex.getErrorKey()));
 		} catch (RuntimeException ex) {
@@ -302,6 +356,57 @@ public final class DeclaredParameters {
 			throw new InvalidArguments(String.join(" ", log.getErrors()));
 		}
 		return item;
+	}
+
+	/**
+	 * Whether the given parameter holds a file passed by identifier.
+	 *
+	 * <p>
+	 * The {@link JsonBinding} of the type {@link BinaryData} itself reads the encoded content, which
+	 * is the right form in a configuration, but never for a model.
+	 * </p>
+	 */
+	private static boolean isFile(PropertyDescriptor property) {
+		return property.getType() == BinaryData.class && property.getAnnotation(JsonBinding.class) == null;
+	}
+
+	/**
+	 * The schema of a {@link #isFile(PropertyDescriptor) file parameter}.
+	 *
+	 * @param declared
+	 *        The schema of the property, which has its label and description.
+	 */
+	private static Schema fileSchema(PropertyDescriptor property, Schema declared) {
+		Schema result = AgentFileFormat.INSTANCE.buildSchema(property);
+		if (declared != null) {
+			result.setTitle(declared.getTitle());
+			String description = declared.getDescription();
+			if (description != null && !description.isEmpty()) {
+				result.setDescription(description + "\n\n" + result.getDescription());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The value of a {@link #isFile(PropertyDescriptor) file parameter}.
+	 *
+	 * @param id
+	 *        What the model passed for the parameter.
+	 */
+	private static BinaryData file(PropertyDescriptor property, Object id) throws InvalidArguments {
+		if (id == null) {
+			return null;
+		}
+		if (!(id instanceof CharSequence text)) {
+			throw new InvalidArguments("The argument '" + property.getPropertyName()
+				+ "' must be the id of the object carrying the file, not its content.");
+		}
+		try {
+			return AgentFileFormat.INSTANCE.getValue(property.getPropertyName(), text);
+		} catch (ConfigurationException ex) {
+			throw new InvalidArguments(text(ex.getErrorKey()));
+		}
 	}
 
 	private List<PropertyDescriptor> properties() {

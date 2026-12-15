@@ -343,6 +343,41 @@
 		/>
 	</metaobject>
 
+	<!--
+		The files users give to the agent (tl.ai.execution:AgentFile). The name and the hash of the
+		upload secret get columns, the hash with an index: an upload finds its file by it. The index
+		is not unique, because a file without an upload address has no hash. The content (file,
+		Binary), the dates and the owner reference use generic flex/association storage.
+		Unversioned: the cleanup of unversioned types removes the content of a deleted file.
+	-->
+	<metaobject
+		object_name="AgentFile"
+		super_class="TLObject"
+		versioned="false"
+	>
+		<mo_attribute
+			att_name="name"
+			att_type="String"
+			db_size="500"
+			mandatory="true"
+		/>
+		<mo_attribute
+			att_name="uploadSecretHash"
+			att_type="String"
+			db_size="64"
+			mandatory="false"
+		/>
+		<index>
+			<mo_index name="uploadSecretHash"
+				unique="false"
+			>
+				<index-parts>
+					<index_part name="uploadSecretHash"/>
+				</index-parts>
+			</mo_index>
+		</index>
+	</metaobject>
+
 	<!-- Archived web pages (tl.ai.execution:ArchivedPage, #617). The handle and the address get
 	     dedicated columns; the text (content, Binary), the fetch time, the hash and the owner
 	     reference use generic flex/association storage, as Screenshot does. -->

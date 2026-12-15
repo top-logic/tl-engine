@@ -6,6 +6,7 @@
 package com.top_logic.ai.demo;
 
 import java.util.List;
+import java.util.Map;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -15,7 +16,9 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
+import com.top_logic.basic.config.PropertyDescriptorConfig;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -221,6 +224,29 @@ public class TestScriptToolAuthoringTool extends BasicTestCase {
 		} catch (IllegalArgumentException ex) {
 			assertTrue(ex.getMessage(), ex.getMessage().contains(ParamSpec.OBJECT_TYPE));
 		}
+	}
+
+	/** A file parameter and a list of files are stored by their type alone, and reported as written. */
+	public void testFileParameterRoundTrips() {
+		ToolRegistryService.Config<?>[] holder = { newRegistryConfig() };
+		ScriptToolAuthoringTool tool = new ScriptToolAuthoringTool(
+			() -> holder[0],
+			cfg -> holder[0] = cfg);
+
+		tool.createScriptTool("countBytes", "Count", "Counts the bytes of a file.",
+			List.of(new ParamSpec("file", ParamSpec.FILE_TYPE, null, "the file", true, false, null, null),
+				new ParamSpec("others", ParamSpec.FILE_TYPE, null, "more files", false, true, null, null)),
+			"binarySize($file)", "READ", Boolean.TRUE, null, null);
+
+		Map<String, PropertyDescriptorConfig> properties =
+			new ScriptToolStore(holder[0]).get("countBytes").getParameters().getProperties();
+		assertEquals(BinaryData.class, properties.get("file").getType());
+		assertEquals(List.class, properties.get("others").getType());
+		assertEquals(BinaryData.class, properties.get("others").getElementType());
+
+		String detail = tool.getScriptTool("countBytes", null);
+		assertEquals(detail, 3, detail.split("\"type\":\"" + ParamSpec.FILE_TYPE + "\"", -1).length);
+		assertTrue(detail, detail.contains("\"multiple\":true"));
 	}
 
 	/** An options function must name an existing function class. */

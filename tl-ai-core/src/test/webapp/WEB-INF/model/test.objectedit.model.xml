@@ -221,6 +221,22 @@
 				/>
 			</attributes>
 		</class>
+		<!-- A versioned object referring to a file in its unversioned table. -->
+		<class name="Delivery">
+			<attributes>
+				<reference name="attachment"
+					kind="forwards"
+					navigate="true"
+					type="tl.ai.execution:AgentFile"
+				>
+					<annotations>
+						<storage-algorithm>
+							<singleton-link-storage table="hasWrapperAttValueUnversioned"/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+			</attributes>
+		</class>
 		<class name="Member">
 			<attributes>
 				<property name="name"

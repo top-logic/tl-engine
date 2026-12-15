@@ -5,12 +5,15 @@
  */
 package test.com.top_logic.layout.form.values.edit.editor;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 
 import junit.framework.Test;
-import junit.framework.TestCase;
 
 import test.com.top_logic.TLTestSetup;
+import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.mime.MimeTypesModule;
@@ -20,7 +23,7 @@ import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
  * Test case for {@link AcceptedTypesChecker}.
  */
 @SuppressWarnings("javadoc")
-public class TestAcceptedTypesChecker extends TestCase {
+public class TestAcceptedTypesChecker extends BasicTestCase {
 
 	public void testConcreteMimetype() {
 		AcceptedTypesChecker jpg = new AcceptedTypesChecker(Collections.singleton("image/jpeg"));
@@ -62,6 +65,53 @@ public class TestAcceptedTypesChecker extends TestCase {
 		assertNull(jpg.checkFileName("foo.myext"));
 		assertNull(jpg.checkFileName("foo.MYEXT"));
 		assertNotNull(jpg.checkFileName("foo.ext"));
+	}
+
+	public void testTypeNames() throws Exception {
+		assertTypeNames(Locale.ENGLISH, List.of("PDF"), "application/pdf");
+		assertTypeNames(Locale.GERMAN, List.of("PDF"), "application/pdf");
+		assertTypeNames(Locale.ENGLISH, List.of("PNG", "JPEG", "GIF", "WebP", "PDF"),
+			"image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf");
+	}
+
+	public void testTypeNamesOfMimetypePatterns() throws Exception {
+		assertTypeNames(Locale.ENGLISH, List.of("Images", "Texts", "Audio", "Videos"),
+			"image/*", "text/*", "audio/*", "video/*");
+		assertTypeNames(Locale.GERMAN, List.of("Bilder", "Texte", "Audio", "Videos"),
+			"image/*", "text/*", "audio/*", "video/*");
+	}
+
+	public void testTypeNamesOfFilePatterns() throws Exception {
+		assertTypeNames(Locale.ENGLISH, List.of("ZIP"), "*.zip");
+		assertTypeNames(Locale.ENGLISH, List.of("MS Word"), "*.doc");
+		// An unknown extension is named by itself, not as binary data.
+		assertTypeNames(Locale.ENGLISH, List.of("MYEXT"), "*.myext");
+		// A type without a name.
+		assertTypeNames(Locale.ENGLISH, List.of("JS"), "*.js");
+		// No pattern for an extension.
+		assertTypeNames(Locale.ENGLISH, List.of("report.pdf"), "report.pdf");
+	}
+
+	public void testTypeNamesWithoutDuplicates() throws Exception {
+		assertTypeNames(Locale.ENGLISH, List.of("MS Excel"), "application/vnd.ms-excel",
+			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "*.xls");
+	}
+
+	public void testTypeNamesOfUnknownType() throws Exception {
+		assertTypeNames(Locale.ENGLISH, List.of("application/x-foo", "PDF"), "application/x-foo", "application/pdf");
+	}
+
+	public void testNoTypeNamesIfAllAccepted() throws Exception {
+		assertTypeNames(Locale.ENGLISH, List.of(), "*/*");
+		assertTypeNames(Locale.ENGLISH, List.of(), "*.*");
+		assertTypeNames(Locale.ENGLISH, List.of(), "application/pdf", "*/*");
+		assertTypeNames(Locale.ENGLISH, List.of());
+	}
+
+	private static void assertTypeNames(Locale locale, List<String> expected, String... acceptedTypes)
+			throws Exception {
+		executeInLocale(locale,
+			() -> assertEquals(expected, AcceptedTypesChecker.typeNames(Arrays.asList(acceptedTypes))));
 	}
 
 	public static Test suite() {

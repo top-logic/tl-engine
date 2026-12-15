@@ -33,6 +33,7 @@ import TLFormField from './TLFormField';
 import TLTextInput from './TLTextInput';
 import TLNumberInput from './TLNumberInput';
 import TLDatePicker from './TLDatePicker';
+import MenuTriggerPart from './button/MenuTriggerPart';
 import TLCheckbox from './TLCheckbox';
 import TLDropdownSelect from './TLDropdownSelect';
 import ButtonPart from './button/ButtonPart';
@@ -67,11 +68,11 @@ const BETA = { value: 'b', label: 'Beta' };
 
 const SELECT = { value: [ALPHA], optionsLoaded: true, options: [ALPHA, BETA] };
 
-/** Each kind of input: its component, its state with a rejected value, the stored value. */
-const INPUTS: [module: string, state: Record<string, unknown>, stored: unknown][] = [
+/** Each kind of input: its component, its state with a rejected value, the stored value, its text if it has another one. */
+const INPUTS: [module: string, state: Record<string, unknown>, stored: unknown, text?: string][] = [
   ['TLTextInput', { value: 'a b' }, 'ab'],
   ['TLNumberInput', { value: 'abc' }, '7'],
-  ['TLDatePicker', { value: '2020-01-01', inputType: 'date' }, '2021-01-01'],
+  ['TLDatePicker', { value: '31.02.2021', inputType: 'date' }, '2021-01-01', '01.01.2021'],
   ['TLCheckbox', { value: true }, false],
   ['TLDropdownSelect', SELECT, [BETA]],
   ['TLDropdownSelect', { ...SELECT, multiSelect: true, compact: true }, [BETA]],
@@ -100,6 +101,7 @@ beforeAll(() => {
   registerPart('Checkbox', CheckboxPart);
   registerPart('FieldValue', FieldValuePart);
   registerPart('Chip', ChipPart);
+  registerPart('MenuTrigger', MenuTriggerPart);
   registerPart('ProgressBar', ProgressBarPart);
 });
 
@@ -181,7 +183,7 @@ async function escape(): Promise<boolean> {
 }
 
 describe('Escape in a field with a rejected input', () => {
-  it.each(INPUTS)('discards the input of a %s in the state %j', async (module, state, stored) => {
+  it.each(INPUTS)('discards the input of a %s in the state %j', async (module, state, stored, text) => {
     await mountField(REJECTED, module, { editable: true, hasError: true, ...state });
     const focused = input();
     act(() => focused.focus());
@@ -190,15 +192,32 @@ describe('Escape in a field with a rejected input', () => {
     expect(await escape()).toBe(true);
     expect(sent).toEqual([DISCARDED]);
 
-    await patch(INPUT_ID, { value: stored, hasError: false, rejectedText: null });
+    await patch(INPUT_ID, { value: stored, displayValue: text, hasError: false, rejectedText: null });
     await patch(FIELD_ID, { error: null, discardInput: false });
     expect(document.activeElement).toBe(focused);
     const shown = focused instanceof HTMLInputElement
       ? (focused.type === 'checkbox' ? focused.checked : focused.value) : focused.textContent;
-    expect(shown).toEqual(Array.isArray(stored) ? expect.stringContaining('Beta') : stored);
+    expect(shown).toEqual(Array.isArray(stored) ? expect.stringContaining('Beta') : text ?? stored);
 
     // The key is spent, the next one is not the field's.
     expect(await escape()).toBe(false);
+    expect(sent).toEqual([DISCARDED]);
+  });
+
+  it('drops what was typed into a date since', async () => {
+    await mountField(REJECTED, 'TLDatePicker', {
+      value: '31.02.2021', inputType: 'date', hasError: true, commitEdits: true, sendValueOnBlur: true,
+    });
+    act(() => input().focus());
+    type('31.02.20');
+
+    expect(await escape()).toBe(true);
+    expect((input() as HTMLInputElement).value).toBe('31.02.2021');
+    await patch(INPUT_ID, { value: '2021-01-01', displayValue: '01.01.2021', hasError: false });
+    expect((input() as HTMLInputElement).value).toBe('01.01.2021');
+
+    act(() => input().blur());
+    await settle();
     expect(sent).toEqual([DISCARDED]);
   });
 

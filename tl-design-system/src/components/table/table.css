@@ -878,7 +878,7 @@
    Breite 0, nicht display: none: mit Tab bleibt jeder Knopf erreichbar und erscheint mit dem Fokus. Der negative Rand
    nimmt den gap der Reihe zurück. Dasselbe Muster wie der Trichter am Spaltenkopf (oben), im Material-Rahmen
    MuiFormFieldAdapter. */
-.tl-table__cell:not(:hover, :focus-within, :has(.tl-field[aria-expanded="true"])) :is(.tl-field-group > .tl-button, .tl-select__controls, .tl-compact-field[data-tl-state~="edit"] > .tl-compact-field__opener) {
+.tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"])) :is(.tl-field-group > .tl-button, .tl-select__controls, .tl-compact-field[data-tl-state~="edit"] > .tl-compact-field__opener) {
   width: 0;
   min-width: 0;
   padding-inline: 0;
@@ -887,7 +887,7 @@
   overflow: hidden;
 }
 
-.tl-table__cell:not(:hover, :focus-within, :has(.tl-field[aria-expanded="true"])) :is(.tl-field-group > .tl-field, .tl-select, .tl-compact-field[data-tl-state~="edit"]) {
+.tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"])) :is(.tl-field-group > .tl-field, .tl-select, .tl-compact-field[data-tl-state~="edit"]) {
   padding-inline-end: calc(var(--tl-space-control-x) - var(--tl-space-2xs));
 }
 

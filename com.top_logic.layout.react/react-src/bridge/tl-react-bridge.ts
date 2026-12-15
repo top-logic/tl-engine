@@ -977,6 +977,12 @@ export interface TLTypingFieldOptions {
    * is still typing, where it would fight the cursor.
    */
   normalize?: (text: string) => string;
+
+  /**
+   * Called when the input is dropped by {@link revertPendingInput}, e.g. by Escape on a rejected
+   * one. For a field that keeps text of its own beyond the value and must drop it as well.
+   */
+  onRevert?: () => void;
 }
 
 /**
@@ -1054,10 +1060,14 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
   const sendCommand = useTLCommand();
   const dirtyRef = useRef(false);
   const sendOnBlur = state.sendValueOnBlur === true;
+  const onRevert = options?.onRevert;
   const [value, setValue, flush, revertValue] = useTLFieldValue({
     debounceMs: state.debounceMs ?? VALUE_DEBOUNCE_MS,
     sendOnBlur,
-    onRevert: () => { dirtyRef.current = false; },
+    onRevert: () => {
+      dirtyRef.current = false;
+      onRevert?.();
+    },
   });
   // Not `??`: a `null` given is the value asked for.
   const emptyValue = options?.emptyValue === null ? null : '';

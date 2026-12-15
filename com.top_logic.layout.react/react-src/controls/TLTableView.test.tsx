@@ -45,7 +45,6 @@ import ChipPart from './chip/ChipPart';
 import SkeletonPart from './skeleton/SkeletonPart';
 import MenuTriggerPart from './button/MenuTriggerPart';
 import BadgePart from './chip/BadgePart';
-import FieldValuePart from './form/FieldValuePart';
 import TLDatePicker from './TLDatePicker';
 import MonthGridPart from './calendar/MonthGridPart';
 import TimeFieldsPart from './calendar/TimeFieldsPart';
@@ -134,7 +133,6 @@ beforeAll(() => {
   register('TableTestEditor', EditorCell);
   register('TableTestText', TextCell);
   register('TLTableView', TLTableView);
-  registerPart('FieldValue', FieldValuePart);
   registerPart('MonthGrid', MonthGridPart);
   registerPart('TimeFields', TimeFieldsPart);
   register('TLDatePicker', TLDatePicker);

@@ -62,8 +62,6 @@ const TLDatePicker: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DatePickerStateJson>>();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
-  const { text: value, setText, commit, onBlur, onKeyDown } =
-    useTLTypingField({ emptyValue: null, normalize: trimmed });
   const i18n = useI18N(I18N_KEYS);
   const FieldValue = usePart('FieldValue');
   const TextInput = usePart('TextInput');
@@ -74,6 +72,8 @@ const TLDatePicker: React.FC<TLCellProps> = ({ controlId }) => {
 
   // The text being typed, until the edit is finished.
   const [typed, setTyped] = useState<string | null>(null);
+  const { text: value, setText, commit, onBlur, onKeyDown } =
+    useTLTypingField({ emptyValue: null, normalize: trimmed, onRevert: () => setTyped(null) });
 
   // The choice the server has not answered yet. It stands over the value, which an answer to an
   // earlier choice may set back meanwhile.

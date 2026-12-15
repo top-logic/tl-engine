@@ -79,9 +79,9 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
 });
 
 test('#30821: ein Werkzeug der Eingabe nimmt dem Wert in der Zelle in Ruhe keinen Platz, mit Zeiger oder Fokus steht es am Ende', () => {
-  const ruhe = '.tl-table__cell:not(:hover, :focus-within, :has(.tl-field[aria-expanded="true"]))';
+  const ruhe = '.tl-table__cell:not(:hover, :focus-within, :has(:is(.tl-field, .tl-field-group > .tl-button)[aria-expanded="true"]))';
   const regel = (teil) => rulesOf(css).filter(([sels]) => sels.startsWith(ruhe) && sels.includes(teil)).map(([, body]) => body).join(';');
-  for (const werkzeug of ['.tl-field-group > .tl-button', '.tl-select__controls', '.tl-compact-field__opener', '::-webkit-calendar-picker-indicator']) {
+  for (const werkzeug of ['.tl-field-group > .tl-button', '.tl-select__controls', '.tl-compact-field__opener']) {
     assert.match(regel(werkzeug), /(?<![-\w])width:\s*0/, werkzeug);
     // Mit Tab erreichbar: verborgen ist die Breite, nicht das Element.
     assert.doesNotMatch(regel(werkzeug), /display|visibility/, werkzeug);
@@ -90,13 +90,7 @@ test('#30821: ein Werkzeug der Eingabe nimmt dem Wert in der Zelle in Ruhe keine
   assert.match(ohneKommentar(css), /@media \(hover: none\) \{\s*\.tl-table__cell:not\(:focus-within\) [^{]*\.tl-field-group > \.tl-button[^{]*\{\s*pointer-events:\s*none/);
   // Die Regel gilt in der Zelle: keine nennt ein Werkzeug ohne sie.
   for (const [sels] of rulesOf(css))
-    if (/tl-select__controls|tl-compact-field__opener|calendar-picker/.test(sels)) assert.match(sels, /^\.tl-table__cell/, sels);
-});
-
-test('#30821: ein Datum in der Zelle lässt neben dem Wert Platz für den Kalenderknopf, nicht für einen zweiten', () => {
-  const datum = '.tl-field:is([type="date"], [type="datetime-local"], [type="time"])';
-  assert.match(declarationsOf(css, `.tl-table__cell .tl-field-group > ${datum} ~ .tl-button`) ?? '', /display:\s*none/);
-  assert.match(declarationsOfAll(css, '.tl-table__cell .tl-field::-webkit-calendar-picker-indicator'), /(?<![-\w])width:\s*var\(--tl-size-icon-sm\)/);
+    if (/tl-select__controls|tl-compact-field__opener/.test(sels)) assert.match(sels, /^\.tl-table__cell/, sels);
 });
 
 test('#30383: der Pflichtstern im Kopf und die Pflichtecke im Feld lesen status-error-text, die Ecke steht nicht an read-only', () => {

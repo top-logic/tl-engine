@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	What the policy for the tools of the agents means: the catalog of all tools, and what the agents of an
+	account or role may use, each in a view of its own (the other files of this directory). Both only
+	display: the policy is the configuration of the service AiToolAccessService, which "Edit policy" opens
+	in the administration of the services.
+	
+	The catalog answers for the saved policy, the effective rights for the one the running service applies.
+	The channel "state" holds both policies, read each time the view is displayed, so that the answers are
+	those after a change or a restart made elsewhere; while the two policies differ, the view says so. The
+	channel "reload" receives the current time from "Refresh" and computes everything again, e.g. after a
+	tool was added.
+	
+	A same-path overlay addresses the tab bar by the id "ai-security-views".
+-->
+<view help="admin/ai-security">
+	<channels>
+		<source-channel name="state">
+			<source class="com.top_logic.ai.core.security.report.ToolAccessStateSource"/>
+		</source-channel>
+		<channel name="reload"/>
+		<derived-channel name="stopped"
+			expr="$state != null &amp;&amp; !aiToolAccessRunning($state)"
+			inputs="state"
+		/>
+		<derived-channel name="pending"
+			expr="aiToolAccessPending($state)"
+			inputs="state, reload"
+		/>
+	</channels>
+	<panel fill="true">
+		<title>
+			<en>Security</en>
+			<de>Sicherheit</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-gear"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Edit policy</en>
+					<de>Richtlinie bearbeiten</de>
+				</label>
+				<tooltip>
+					<en>Opens the policy in the services administration. It is the configuration of the service applying it.</en>
+					<de>Öffnet die Richtlinie in der Verwaltung der Dienste. Sie ist die Konfiguration des Dienstes, der sie anwendet.</de>
+				</tooltip>
+				<show-views>
+					<show view="admin/system/services/overview.view.xml"/>
+					<show frame="service">
+						<bind
+							channel="module"
+							expr="aiToolAccessService()"
+						/>
+					</show>
+				</show-views>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-arrow-clockwise"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Refresh</en>
+					<de>Aktualisieren</de>
+				</label>
+				<tooltip>
+					<en>Reads the tools, the accounts, their roles and the policy again.</en>
+					<de>Liest die Tools, die Konten, ihre Rollen und die Richtlinie neu ein.</de>
+				</tooltip>
+				<execute-script function="aiToolAccessState()">
+					<with-result>
+						<write-channel name="state"/>
+					</with-result>
+				</execute-script>
+				<execute-script function="now()">
+					<with-result>
+						<write-channel name="reload"/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+		</commands>
+		<alert
+			inputs="stopped"
+			severity="error"
+			visible-if="$stopped == true"
+		>
+			<message>
+				<en>The agent tool access service is not running, so there is no policy to report on.</en>
+				<de>Der Zugangsdienst für KI-Tools läuft nicht, daher gibt es keine Richtlinie zu berichten.</de>
+			</message>
+		</alert>
+		<alert
+			inputs="pending"
+			severity="warning"
+			visible-if="$pending == true"
+		>
+			<message>
+				<en>Policy saved, but not yet in effect. The service keeps applying the policy of its last start, and so do all agent runs. The tool catalog shows the saved policy, the effective rights show the one in effect. Restart the service to apply the saved policy.</en>
+				<de>Richtlinie gespeichert, aber noch nicht wirksam. Der Dienst wendet weiterhin die Richtlinie seines letzten Starts an, und alle Agentenläufe ebenso. Der Tool-Katalog zeigt die gespeicherte Richtlinie, die effektiven Rechte zeigen die wirksame. Starten Sie den Dienst neu, um die gespeicherte Richtlinie anzuwenden.</de>
+			</message>
+		</alert>
+		<tab-bar id="ai-security-views"
+			active-tab="tool-catalog"
+		>
+			<tabs>
+				<tab id="tool-catalog">
+					<label>
+						<en>Tool catalog</en>
+						<de>Tool-Katalog</de>
+					</label>
+					<access-control operation="Administration"/>
+					<view-ref view="tl-ai-core/admin/security/tool-catalog.view.xml">
+						<bind
+							channel="state"
+							to="state"
+						/>
+						<bind
+							channel="reload"
+							to="reload"
+						/>
+					</view-ref>
+				</tab>
+				<tab id="effective-rights">
+					<label>
+						<en>Effective rights</en>
+						<de>Effektive Rechte</de>
+					</label>
+					<access-control operation="Administration"/>
+					<view-ref view="tl-ai-core/admin/security/effective-rights.view.xml">
+						<bind
+							channel="state"
+							to="state"
+						/>
+						<bind
+							channel="reload"
+							to="reload"
+						/>
+					</view-ref>
+				</tab>
+			</tabs>
+		</tab-bar>
+	</panel>
+</view>

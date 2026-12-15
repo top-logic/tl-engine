@@ -9,7 +9,6 @@ import java.text.Format;
 import java.text.NumberFormat;
 
 import com.top_logic.basic.format.NumberFormats;
-import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
@@ -93,6 +92,7 @@ public class ReactNumberInputControl extends ReactFormFieldControl implements Fi
 		// The base constructor seeded the raw number into the value state; re-emit it as the text
 		// the user reads and edits.
 		putState(FieldState.VALUE__PROP, format(model.getValue()));
+		showRejectedInput();
 		setSendValueOnBlur(true);
 	}
 
@@ -161,30 +161,19 @@ public class ReactNumberInputControl extends ReactFormFieldControl implements Fi
 	@Override
 	protected void applyRawClientValue(Object rawValue) {
 		FieldModel model = getFieldModel();
-
-		AbstractFieldModel abstractModel =
-			model instanceof AbstractFieldModel ? (AbstractFieldModel) model : null;
-
 		if (rawValue == null || rawValue.toString().trim().isEmpty()) {
-			if (abstractModel != null) {
-				abstractModel.setError(null);
-			}
+			model.discardRejectedInput();
 			model.setValue(null);
 			return;
 		}
 
 		Number parsed = NumberFormats.parse(_format, rawValue.toString());
 		if (parsed == null) {
-			// Set error on model so it gets displayed in chrome and as red border on input.
-			if (abstractModel != null) {
-				abstractModel.setError(
-					I18NConstants.ERROR_INVALID_NUMBER__VALUE.fill(rawValue.toString()));
-			}
+			// Shown in the chrome and as red border on the input.
+			model.rejectInput(I18NConstants.ERROR_INVALID_NUMBER__VALUE.fill(rawValue.toString()), rawValue);
 			return;
 		}
-		if (abstractModel != null) {
-			abstractModel.setError(null);
-		}
+		model.discardRejectedInput();
 		model.setValue(parsed);
 	}
 

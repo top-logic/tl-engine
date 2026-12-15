@@ -1963,7 +1963,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
      *                       false - use default way to store data and primary key.
      * @param compress       if supported by the DB compress the first part of the primary key.
      * 
-     * (e.g. for Oracle this will result in <code>ORGANISATION INDEX COMPRES compress</code>)
+     * (e.g. for Oracle this will result in <code>ORGANIZATION INDEX COMPRESS compress OVERFLOW</code>)
      */
     public final Appendable appendTableOptions(Appendable out, boolean usePKeyStorage, int compress) {
     	try {
@@ -2468,8 +2468,12 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
     /**
      * Ignore the given table name as reserved for System usage.
      * 
-     * This is a workaround for drivers not implementing {@link DatabaseMetaData#getTables(java.lang.String, java.lang.String, java.lang.String, java.lang.String[])} 
-     * correctly. (as of now MSSQL)
+     * <p>
+     * {@link DatabaseMetaData#getTables(java.lang.String, java.lang.String, java.lang.String, java.lang.String[])}
+     * also reports tables of the database system itself (e.g. system tables of MSSQL, the segments
+     * of index-organized tables in Oracle). Code enumerating the tables of a schema to process
+     * each of them (e.g. to copy, dump or drop them) must skip these tables.
+     * </p>
      */
     public boolean isSystemTable(String aTableName) {
         return false; 

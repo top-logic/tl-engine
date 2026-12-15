@@ -72,12 +72,14 @@ import com.top_logic.layout.basic.FocusHandling;
 import com.top_logic.layout.basic.Focusable;
 import com.top_logic.layout.basic.Focusable.FocusRequestedListener;
 import com.top_logic.layout.basic.PopupHandler;
+import com.top_logic.layout.basic.PopupMenuModel;
 import com.top_logic.layout.basic.ResourceText;
 import com.top_logic.layout.basic.TemplateVariable;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.basic.check.ChangeHandler;
 import com.top_logic.layout.basic.check.CheckScope;
 import com.top_logic.layout.basic.contextmenu.ContextMenuProvider;
+import com.top_logic.layout.basic.contextmenu.ElementContextMenu;
 import com.top_logic.layout.basic.contextmenu.control.ContextMenuOpener;
 import com.top_logic.layout.basic.contextmenu.control.ContextMenuOwner;
 import com.top_logic.layout.basic.contextmenu.menu.Menu;
@@ -473,16 +475,21 @@ public class TableControl extends AbstractControl implements TableModelListener,
 	 * Whether a concrete row provides a context menu.
 	 */
 	public boolean hasContextMenu(Object rowObject) {
-		return getContextMenuProvider().hasContextMenu(rowObject);
+		return getTableData().hasContextMenu(rowObject);
 	}
 
 	@Override
 	public Menu createContextMenu(String contextInfo) {
-		int rowIndex = getRowIndex(contextInfo);
-		Object directTarget = getTableData().getTableModel().getRowObject(rowIndex);
-		Set<?> selection = getTableData().getSelectionModel().getSelection();
-		Object extendedTarget = ContextMenuProvider.getContextMenuTarget(directTarget, selection);
-		return getContextMenuProvider().getContextMenu(directTarget, extendedTarget);
+		return getTableData().createContextMenu(getContextMenuRow(contextInfo));
+	}
+
+	@Override
+	public PopupMenuModel createContextMenuModel(String contextInfo, Menu menu) {
+		return new ElementContextMenu(menu, getTableData(), getContextMenuRow(contextInfo));
+	}
+
+	private Object getContextMenuRow(String contextInfo) {
+		return getTableData().getTableModel().getRowObject(getRowIndex(contextInfo));
 	}
 
 	@Override
@@ -499,6 +506,11 @@ public class TableControl extends AbstractControl implements TableModelListener,
 		} else {
 			return Collections.singletonList(dragSource.getDragObject(getTableData(), getRowIndex(dataId)));
 		}
+	}
+
+	@Override
+	public Object getDragContext() {
+		return getTableData();
 	}
 
 	@Override
@@ -2537,6 +2549,12 @@ public class TableControl extends AbstractControl implements TableModelListener,
 
 		protected abstract HandlerResult handleDropEvent(TableDropEvent event, TableControl table, String pos,
 				String refId);
+
+		/** The target of the given table that handles the given drop. */
+		protected static Optional<TableDropTarget> selectDropTarget(TableDropEvent event, TableControl table) {
+			return TableDropTarget
+				.select(table.getApplicationModel().getTableConfiguration().getDropTargets(), event);
+		}
 	}
 
 	/**
@@ -2557,17 +2575,11 @@ public class TableControl extends AbstractControl implements TableModelListener,
 
 		@Override
 		protected HandlerResult handleDropEvent(TableDropEvent event, TableControl table, String pos, String refId) {
-			List<TableDropTarget> dropTargets = table.getApplicationModel().getTableConfiguration().getDropTargets();
-
-			for (TableDropTarget dropTarget : dropTargets) {
-				if (dropTarget.getDropType().accepts(event) && dropTarget.canDrop(event)) {
-					displayDropMarker(table, refId, pos);
-
-					return HandlerResult.DEFAULT_RESULT;
-				}
+			if (selectDropTarget(event, table).isPresent()) {
+				displayDropMarker(table, refId, pos);
+			} else {
+				changeToNoDropCursor(table, refId, pos);
 			}
-
-			changeToNoDropCursor(table, refId, pos);
 			return HandlerResult.DEFAULT_RESULT;
 		}
 
@@ -2619,16 +2631,10 @@ public class TableControl extends AbstractControl implements TableModelListener,
 
 		@Override
 		protected HandlerResult handleDropEvent(TableDropEvent event, TableControl table, String pos, String refId) {
-			List<TableDropTarget> dropTargets = table.getApplicationModel().getTableConfiguration().getDropTargets();
-			for (TableDropTarget dropTarget : dropTargets) {
-				if (dropTarget.getDropType().accepts(event) && dropTarget.canDrop(event)) {
-					dropTarget.handleDrop(event);
-
-					return HandlerResult.DEFAULT_RESULT;
-				}
-			}
-
-			throw new TopLogicException(com.top_logic.layout.dnd.I18NConstants.DROP_NOT_POSSIBLE);
+			TableDropTarget dropTarget = selectDropTarget(event, table)
+				.orElseThrow(() -> new TopLogicException(com.top_logic.layout.dnd.I18NConstants.DROP_NOT_POSSIBLE));
+			dropTarget.handleDrop(event);
+			return HandlerResult.DEFAULT_RESULT;
 		}
 
 		@Override

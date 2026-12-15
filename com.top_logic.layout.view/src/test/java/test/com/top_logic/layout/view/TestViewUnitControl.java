@@ -34,14 +34,20 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.layout.ReactPanelControl;
+import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
+import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
@@ -50,6 +56,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.responsive.DisplayClass;
 import com.top_logic.layout.responsive.DisplayClassModel;
+import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.UIElement;
@@ -113,6 +120,12 @@ public class TestViewUnitControl extends BasicTestCase {
 	 */
 	static final Set<String> DENIED = new HashSet<>();
 
+	/**
+	 * Names of the {@link UnitProbe}s failing when built with a problem that has several messages
+	 * for the user.
+	 */
+	static final Set<String> REFUSED = new HashSet<>();
+
 	/** Names of the {@link UnitProbe}s built successfully, in build order. */
 	static final List<String> BUILT = new ArrayList<>();
 
@@ -131,6 +144,7 @@ public class TestViewUnitControl extends BasicTestCase {
 		super.setUp();
 		FAILING.clear();
 		DENIED.clear();
+		REFUSED.clear();
 		BUILT.clear();
 
 		_webapp = Files.createTempDirectory("tl-view-unit").toFile();
@@ -238,6 +252,20 @@ public class TestViewUnitControl extends BasicTestCase {
 		DENIED.clear();
 		retry(alert);
 		assertEquals("Trying again builds the view.", List.of(SIBLING, BROKEN), BUILT);
+	}
+
+	/**
+	 * Tests that the placeholder of a view failing with a problem the user is told about shows all
+	 * messages of that problem.
+	 */
+	public void testAllReasonsOfAProblemAreShown() {
+		REFUSED.add(BROKEN);
+
+		_root = buildAsUser(OUTER_VIEW);
+
+		ReactAlertControl alert = find(_root, ReactAlertControl.class);
+		assertNotNull("The failing view is replaced by a placeholder.", alert);
+		assertEquals("The object is incomplete. It has no owner.", alert.getMessage());
 	}
 
 	/**
@@ -442,6 +470,38 @@ public class TestViewUnitControl extends BasicTestCase {
 		});
 	}
 
+	/**
+	 * Tests that a panel included with a view reference frees the pane of the split panel it
+	 * stands in when it leaves its place, just like a panel standing in the pane itself.
+	 */
+	public void testIncludedPanelFreesItsPane() {
+		ViewContext context = new DefaultViewContext(new PageContext(_sseQueue), "unit-split");
+		ReactPanelControl panel = new ReactPanelControl(context, "Panel",
+			new ReactTextControl(context, "content"), null, null, true, false, false);
+		ReactSplitPanelControl split = new ReactSplitPanelControl(context, Orientation.VERTICAL, true);
+		split.addChild(new ViewUnitControl(context, ctx -> panel), ChildConstraint.percent(50));
+		split.addChild(new ReactTextControl(context, SIBLING), ChildConstraint.percent(50));
+		_root = split;
+		assertFalse(paneHidden(split, 0));
+
+		panel.setDetached(true);
+		assertTrue("The pane of the included panel leaves the layout.", paneHidden(split, 0));
+		assertFalse(paneHidden(split, 1));
+
+		panel.setDetached(false);
+		assertFalse("The pane comes back with the panel.", paneHidden(split, 0));
+	}
+
+	private static boolean paneHidden(ReactSplitPanelControl split, int index) {
+		try {
+			Map<?, ?> state = (Map<?, ?>) JSON.fromString(split.stateAsJSON());
+			Map<?, ?> pane = (Map<?, ?>) ((List<?>) state.get("children")).get(index);
+			return Boolean.TRUE.equals(pane.get("hidden"));
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError("The state of the split panel is not JSON.", ex);
+		}
+	}
+
 	private static void inDisplayClass(DisplayClass displayClass, Runnable test) {
 		DisplayClassModel display = DisplayClassModel.forCurrentSubSession();
 		DisplayClass displayBefore = display.getDisplayClass();
@@ -559,6 +619,10 @@ public class TestViewUnitControl extends BasicTestCase {
 			}
 			if (DENIED.contains(_name)) {
 				throw ReadDenied.INSTANCE;
+			}
+			if (REFUSED.contains(_name)) {
+				throw CommandErrors.error(ResKey.text("The object is incomplete."),
+					List.of(ResKey.text("It has no owner.")));
 			}
 			BUILT.add(_name);
 			return new ReactStackControl(context, List.of());

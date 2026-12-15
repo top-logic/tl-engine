@@ -8,11 +8,11 @@ import type {
   AutocompleteChangeReason, AutocompleteInputChangeReason, FilterOptionsState,
 } from '@mui/material/useAutocomplete';
 import TextField from '@mui/material/TextField';
-import { ARG_TEXT, CMD_ENTER_TEXT, OptionContent, useChoice } from './choice';
+import { OptionContent, useChoice } from './choice';
 import type { OptionDescriptor } from './choice';
 import { FIELD_ROOT_STYLE, fieldAriaProps, fieldColor, showsValueOnly } from './field';
 
-const { useRef, useState } = React;
+const { useEffect, useRef, useState } = React;
 
 /** Command asking the server for the options, answered by a state with optionsLoaded set. */
 const CMD_LOAD_OPTIONS = 'loadOptions';
@@ -38,6 +38,9 @@ interface ListOption extends OptionDescriptor {
   entryText?: string;
 }
 
+/** The style of a field showing the chosen options in a single line: its input stays beside them. */
+const SINGLE_LINE_SX = { '& .MuiAutocomplete-inputRoot': { flexWrap: 'nowrap' } } as const;
+
 /** MUI's filter of the options by the typed text, as the adapter uses it without free entry. */
 const defaultFilter = createFilterOptions<ListOption>();
 
@@ -59,6 +62,10 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * sends nothing; a field choosing several shows them as chips drawn by the part `Chip`, each with
  * a button removing it, a new one appended at the end.</p>
  *
+ * <p>A field choosing several in little room (compact), in a table cell for instance, shows the chosen
+ * options as one line of text ending with an ellipsis ({@link OptionValues}). Its list holds them as
+ * well, marked by MUI as chosen, and choosing one of them again removes it.</p>
+ *
  * <p>A field that is not mandatory offers MUI's clear button, which sends the empty choice; while
  * nothing is chosen, emptyOptionLabel is the placeholder. An option → its icon and label, the
  * part `Chip` of its color role where it has one ({@link OptionContent}); a chip of a chosen option
@@ -78,8 +85,9 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * highlighted option takes, the entry taking the text (`Use "xyz"`, offered at the end of the list
  * while the text names no option and no chosen value, see labelMatches), and leaving the field with
  * a typed text send `enterText` with the trimmed text; Escape drops the typed text. The server
- * chooses the option the text names, or the value it makes of the text, and reports a text it
- * refuses in the window's snackbar. Without free entry, typing only filters.</p>
+ * chooses the option the text names, or the value it makes of the text. A text it refuses
+ * (rejectedText) stays in the input until the user corrects or empties it, chooses an option or
+ * presses the clear button. Without free entry, typing only filters.</p>
  *
  * <p>Not reproduced: reordering the chosen options by drag and drop (customOrder) - the MUI chips
  * cannot be dragged, the order is the one in which the options were chosen -, and a list without
@@ -87,16 +95,31 @@ function sameOption(option: ListOption, value: ListOption | string): boolean {
  * Not used: label, errorMessage, tooltip, placeholder, nullable, submitOnEnter, orientation.</p>
  */
 const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
-  const { state, value, options, send, goto } = useChoice();
+  const { state, value, options, choose, rejectedText, enterText, goto } = useChoice();
   const sendCommand = useTLCommand();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
   const [open, setOpen] = useState(false);
-  // The text in the input, and the part of it the user typed and has not taken yet.
+  // The text in the input, and the one the user typed and has not taken yet, null while there is none.
   const [inputText, setInputText] = useState<string | undefined>(undefined);
-  const typedRef = useRef('');
+  const typedRef = useRef<string | null>(null);
   const i18n = useI18N(I18N_KEYS);
   const Chip = usePart('Chip');
+
+  const multiSelect = state.multiSelect === true;
+
+  /**
+   * The text shown in the input while nothing is typed: the refused text, else the label of a single
+   * chosen option.
+   */
+  const valueText = rejectedText ?? (multiSelect ? '' : value[0]?.label ?? '');
+  const valueTextRef = useRef(valueText);
+  valueTextRef.current = valueText;
+
+  // The refused text arrives after the input was left, and goes with the answer to its correction.
+  useEffect(() => {
+    if (typedRef.current === null) setInputText(valueTextRef.current);
+  }, [rejectedText]);
 
   if (state.hidden === true) {
     return null;
@@ -105,36 +128,35 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     return <OptionValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />;
   }
 
-  const multiSelect = state.multiSelect === true;
+  const singleLine = multiSelect && state.compact === true;
   const optionsLoaded = state.optionsLoaded === true;
   const hasError = state.hasError === true;
   const freeEntry = state.freeEntry === true;
 
-  /** Sends the given text as a free entry; a blank one is not sent. */
+  /** Sends the given text as a free entry; a blank one only withdraws a refused text. */
   const sendText = (text: string) => {
-    typedRef.current = '';
-    const entered = text.trim();
-    if (entered !== '') {
-      sendCommand(CMD_ENTER_TEXT, { [ARG_TEXT]: entered });
-    }
+    typedRef.current = null;
+    enterText(text);
   };
 
-  /** The text shown in the input while nothing is typed: the label of a single chosen option. */
-  const valueText = multiSelect ? '' : value[0]?.label ?? '';
-
   const handleInputChange = (_event: React.SyntheticEvent, text: string, reason: AutocompleteInputChangeReason) => {
-    setInputText(text);
+    // Leaving the field and a value set by the server bring back the text of the field.
+    setInputText(rejectedText !== null && (reason === 'blur' || reason === 'reset') ? rejectedText : text);
     if (reason === 'input') {
       typedRef.current = text;
     } else if (reason !== 'blur') {
       // The input shows a chosen value or is cleared: nothing typed is pending.
-      typedRef.current = '';
+      typedRef.current = null;
+      if (reason === 'clear' && value.length === 0) {
+        // There is no choice to empty, which MUI would report as a change.
+        enterText('');
+      }
     }
   };
 
   /** Leaving the field takes a pending typed text as free entry. */
   const handleBlur = () => {
-    if (freeEntry) {
+    if (freeEntry && typedRef.current !== null) {
       sendText(typedRef.current);
     }
   };
@@ -142,7 +164,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const handleClose = (_event: React.SyntheticEvent, reason: string) => {
     setOpen(false);
     if (reason === 'escape' && freeEntry) {
-      typedRef.current = '';
+      typedRef.current = null;
       setInputText(valueText);
     }
   };
@@ -185,9 +207,14 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
       setInputText(valueText);
       return;
     }
-    typedRef.current = '';
-    send(chosen as OptionDescriptor[]);
+    typedRef.current = null;
+    choose(chosen as OptionDescriptor[]);
   };
+
+  // The list of a single-line field holds every chosen option, also one the server no longer offers.
+  const listed = singleLine
+    ? [...value.filter(chosen => !options.some(option => sameOption(option, chosen))), ...options]
+    : options;
 
   return (
     <span id={controlId} style={FIELD_ROOT_STYLE} onBlur={handleBlur}>
@@ -195,7 +222,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         id={inputId}
         multiple={multiSelect}
         value={multiSelect ? value : value[0] ?? null}
-        options={optionsLoaded ? options : []}
+        options={optionsLoaded ? listed : []}
         open={open}
         onOpen={handleOpen}
         onClose={handleClose}
@@ -206,7 +233,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         inputValue={freeEntry ? inputText ?? valueText : undefined}
         onInputChange={handleInputChange}
         filterOptions={filterOptions}
-        filterSelectedOptions={multiSelect}
+        filterSelectedOptions={multiSelect && !singleLine}
         disableClearable={state.mandatory === true}
         disabled={state.disabled === true}
         isOptionEqualToValue={sameOption}
@@ -217,7 +244,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
             <OptionContent option={option} />
           </li>
         )}
-        renderValue={multiSelect
+        renderValue={singleLine ? chosen => <OptionValues value={chosen as OptionDescriptor[]} singleLine /> : multiSelect
           ? (chosen, getItemProps) => (chosen as OptionDescriptor[]).map((option, index) => {
             const { className, disabled, tabIndex, onDelete, 'data-item-index': itemIndex } = getItemProps({ index });
             return (
@@ -230,6 +257,7 @@ const MuiDropdownSelectAdapter: React.FC<TLCellProps> = ({ controlId }) => {
             );
           })
           : undefined}
+        sx={singleLine ? SINGLE_LINE_SX : undefined}
         size="small"
         fullWidth
         className={rootClassName(state)}

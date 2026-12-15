@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<securityLayout name="sl">
+	<flowChart name="chart"
+		securityObject="model"
+	>
+		<modelBuilder class="com.top_logic.graphic.flow.server.control.AbstractFlowChartRecordingTest$TestBuilder">
+			<handlers>
+				<handler class="com.top_logic.graphic.flow.server.control.TestFlowChartDropRecording$TestHandler"
+					name="first"
+				/>
+				<handler class="com.top_logic.graphic.flow.server.control.TestFlowChartDropRecording$TestHandler"
+					name="second"
+				/>
+				<handler class="com.top_logic.graphic.flow.server.ui.handler.ScriptedDropHandler"
+					name="secured"
+					script="node -> dragged -> source -> throw('drop executed')"
+					transaction="false"
+				/>
+			</handlers>
+		</modelBuilder>
+	</flowChart>
+	<tableView name="table">
+		<modelBuilder class="com.top_logic.model.search.providers.ListModelByExpression"
+			elements="model -> all(`tl.accounts:Person`)"
+			supportsElement="element -> true"
+			supportsModel="model -> true"
+		/>
+		<table>
+			<dragSource class="com.top_logic.model.search.providers.TableDragSourceByExpression"/>
+		</table>
+	</tableView>
+	<treeView name="tree">
+		<modelBuilder class="com.top_logic.model.search.providers.TreeModelByExpression"
+			children="node -> []"
+			finite="true"
+			modelPredicate="model -> true"
+			nodePredicate="node -> true"
+			parents="node -> []"
+			rootNode="model -> 'root'"
+		/>
+		<dragSource class="com.top_logic.model.search.providers.TreeDragSourceByExpression"/>
+	</treeView>
+</securityLayout>

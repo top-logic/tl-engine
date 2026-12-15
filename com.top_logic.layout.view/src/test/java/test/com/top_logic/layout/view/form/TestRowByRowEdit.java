@@ -12,7 +12,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -29,14 +31,19 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
+import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.component.WithCommitMessage;
+import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -78,6 +85,7 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Row;
 import com.top_logic.table.TableView;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -97,6 +105,10 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	/** The channel holding the step whose items a table shows. */
 	private static final String STEP_CHANNEL = "step";
 
+	/** The message configured for the {@link #messageTable()}. */
+	private static final ResKey1 MESSAGE =
+		com.top_logic.layout.form.component.I18NConstants.PERFORMED__OPERATION;
+
 	/** The command a button is pressed with. */
 	private static final String CLICK = "click";
 
@@ -105,6 +117,10 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	/** Name of the project composition of {@link #REPORT}s. */
 	private static final String REPORTS = "reports";
+
+	/** The error of an input the control of a field rejects. */
+	private static final ResKey REJECTED =
+		com.top_logic.layout.react.I18NConstants.ERROR_COMMAND_FAILED;
 
 	private TLObject _step;
 
@@ -297,6 +313,68 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		assertNull(request.get("col"));
 	}
 
+	/**
+	 * A row saved by the table carries the message configured for the table, filled with the label
+	 * the row has before the change.
+	 */
+	public void testConfiguredCommitMessage() throws Exception {
+		Window w1 = new Window(messageTable());
+
+		w1.click(_x);
+		w1.type(_x, "x1");
+		w1.commit(_x);
+
+		assertEquals("x1", name(_x));
+		assertLastMessage(MESSAGE.fill("x"));
+	}
+
+	/**
+	 * Without a configured message, saving a row names the updated row.
+	 */
+	public void testDefaultCommitMessage() throws Exception {
+		Window w1 = new Window(itemTable("SELECTED"));
+
+		w1.click(_x);
+		w1.type(_x, "x1");
+		w1.commit(_x);
+
+		assertEquals("x1", name(_x));
+		assertLastMessage(com.top_logic.layout.form.component.I18NConstants.UPDATED__MODEL.fill("x"));
+	}
+
+	/**
+	 * The message of saving a new row names it by the entered values.
+	 */
+	public void testCommitMessageOfNewRow() throws Exception {
+		Window w1 = new Window(messageTable());
+
+		TLObject added = w1.add();
+		w1.type(added, "added");
+		w1.commit(added);
+
+		assertTrue(allItems().stream().anyMatch(item -> "added".equals(name(item))));
+		assertLastMessage(MESSAGE.fill("added"));
+	}
+
+	/**
+	 * Deleting a row is no storing of a row: it keeps the message telling the number of rows.
+	 */
+	public void testCommitMessageOfDeletion() throws Exception {
+		Window w1 = new Window(messageTable());
+
+		w1.interaction(() -> w1.edit().deleteNow(List.of(w1.row(_x))));
+
+		assertFalse(_x.tValid());
+		assertLastMessage(com.top_logic.layout.view.I18NConstants.TABLE_ROWS_DELETED__ROWS.fill(1));
+	}
+
+	private static void assertLastMessage(ResKey expected) {
+		HistoryManager history = kb().getHistoryManager();
+		Resources resources = Resources.getInstance(Locale.ENGLISH);
+		assertEquals(resources.getString(expected),
+			resources.getString(history.getRevision(history.getLastRevision()).getLog()));
+	}
+
 	private static void assertFocus(Window window, TLObject stored, String column) throws Exception {
 		Map<?, ?> request = focusRequest(window);
 		assertNotNull("No focus requested.", request);
@@ -336,6 +414,58 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		assertTrue(w1.edit().isDirty());
 		TestFormLocking.assertLocked(_x);
 		assertEquals("x", name(_x));
+	}
+
+	/**
+	 * An input that was rejected is an input in the row like a value: the row is locked and cannot
+	 * be left or saved, until the input is corrected or discarded.
+	 */
+	public void testRejectedInputIsNotLeft() throws Exception {
+		Window w1 = new Window(itemTable("ALL"));
+
+		w1.click(_x);
+		w1.reject(_x);
+		TestFormLocking.assertLocked(_x);
+		assertTrue(w1.edit().isDirty());
+		for (Runnable leave : List.<Runnable> of(() -> w1.click(_y), () -> w1.commit(_x))) {
+			try {
+				leave.run();
+				fail("A row with a rejected input must not be left.");
+			} catch (TopLogicException ex) {
+				// Expected.
+			}
+			TestFormLocking.assertLocked(_x);
+			assertNotNull(((AbstractFieldModel) w1.nameCell(w1.row(_x))).getInputError());
+		}
+
+		w1.discard(_x);
+		TestFormLocking.assertNotLocked(_x);
+		assertFalse(w1.edit().isDirty());
+		assertNull(((AbstractFieldModel) w1.nameCell(w1.row(_x))).getInputError());
+	}
+
+	/**
+	 * The input of a cell names the objects it holds by the name entered for them in another row,
+	 * also without a form.
+	 */
+	public void testLabelsFollowOtherRow() throws Exception {
+		TLObject category;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			category = named(CATEGORY, "crimson");
+			_project.tUpdateByName(CATEGORIES, Set.of(category));
+			tx.commit();
+		}
+		String types = qualified(PROJECT) + "," + qualified(CATEGORY);
+		Window w1 = new Window(table("all(`" + qualified(PROJECT) + "`).union(all(`" + qualified(CATEGORY) + "`))",
+			types, "ALL", "<column attribute='" + NAME + "'/><column attribute='" + CATEGORIES + "'/>"));
+		ReactControl categories = w1.cellControl(_project, CATEGORIES);
+		categories.attach();
+		assertTrue(categories.stateAsJSON().contains("crimson"));
+
+		w1.type(category, "azure");
+		assertTrue(categories.stateAsJSON(), categories.stateAsJSON().contains("azure"));
+		assertFalse(categories.stateAsJSON().contains("crimson"));
+		w1.discard(category);
 	}
 
 	/**
@@ -661,11 +791,25 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		return table(rows, type, policy, columns, null);
 	}
 
+	/** An {@link #itemTable(String)} with a commit message of its own. */
+	private static TableElement messageTable() throws ConfigurationException {
+		return table("all(`" + qualified(ITEM) + "`)", qualified(ITEM), "SELECTED",
+			"<column attribute='" + NAME + "'/>", null, MESSAGE);
+	}
+
 	private static TableElement table(String rows, String type, String policy, String columns, String input)
 			throws ConfigurationException {
-		String xml = "<table" + (input == null ? "" : " inputs='" + input + "'") + " rows='" + rows + "'"
+		return table(rows, type, policy, columns, input, null);
+	}
+
+	private static TableElement table(String rows, String type, String policy, String columns, String input,
+			ResKey1 commitMessage) throws ConfigurationException {
+		String xml = "<table"
+			+ (commitMessage == null ? ""
+				: " " + WithCommitMessage.COMMIT_MESSAGE + "='" + commitMessage.getKey() + "'")
+			+ (input == null ? "" : " inputs='" + input + "'") + " rows='" + rows + "'"
 			+ " types='" + type + "' observed-types='" + type + "' row-edit='" + policy + "'"
-			+ " create-type='" + type + "' on-remove='DELETE'>"
+			+ (type.contains(",") ? "" : " create-type='" + type + "'") + " on-remove='DELETE'>"
 			+ "<columns>" + columns + "</columns></table>";
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestRowByRowEdit.class);
 		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(TableElement.Config.class);
@@ -764,6 +908,12 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			TLObject rowObject = rowOf(rowOrStored);
 			FieldModel cell = nameCell(rowObject);
 			interaction(() -> cell.setValue(value));
+		}
+
+		/** Enters something in the name cell of the given row that its input does not accept. */
+		void reject(TLObject rowOrStored) {
+			AbstractFieldModel cell = (AbstractFieldModel) nameCell(rowOf(rowOrStored));
+			interaction(() -> cell.setError(REJECTED));
 		}
 
 		/** Presses Enter in an editor of the given row. */

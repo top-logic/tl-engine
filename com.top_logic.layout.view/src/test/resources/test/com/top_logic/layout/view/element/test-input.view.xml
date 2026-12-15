@@ -265,6 +265,41 @@
 					<en>Words</en>
 				</placeholder>
 			</value-input>
+			<value-input
+				mandatory="true"
+				value="term"
+			>
+				<on-submit>
+					<write-channel
+						clear="true"
+						name="term"
+					/>
+				</on-submit>
+			</value-input>
+			<value-input
+				mandatory="true"
+				submit-on="change"
+				value="term"
+			>
+				<on-submit>
+					<write-channel
+						clear="true"
+						name="term"
+					/>
+				</on-submit>
+			</value-input>
+			<value-input
+				mandatory="true"
+				type="tl.core:Boolean"
+				value="flag"
+			>
+				<on-submit>
+					<write-channel
+						clear="true"
+						name="flag"
+					/>
+				</on-submit>
+			</value-input>
 		</children>
 	</panel>
 </view>

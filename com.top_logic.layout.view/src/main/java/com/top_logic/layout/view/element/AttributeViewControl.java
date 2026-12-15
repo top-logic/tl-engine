@@ -22,10 +22,12 @@ import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.layout.view.form.AttributeOptions;
+import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
 import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
+import com.top_logic.layout.view.form.SwitchableFormModel;
 import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -65,6 +67,8 @@ import com.top_logic.util.Resources;
  * that cannot be edited while the form is edited - read-only by its mode, not writable by the
  * current user, or shown read-only by the place of use - shows its view over a
  * {@link ViewOnlyFormModel}: the content displays the values the form holds without editing them.
+ * When this changes while the form is edited, the content stays with the changes entered in it. It
+ * also stays, without being displayed, while the user may not read the attribute during the edit.
  * </p>
  */
 public class AttributeViewControl extends ReactContentSwapControl implements FormModelListener {
@@ -121,8 +125,13 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	/** The view file shown, {@code null} if no view is shown. */
 	private String _shownView;
 
-	/** Whether the shown view or table is built over a {@link ViewOnlyFormModel}. */
+	/** Whether the shown view or table displays the values only. */
 	private boolean _shownViewOnly;
+
+	/**
+	 * The form model the shown view or table is built over, {@code null} if it can never be edited.
+	 */
+	private SwitchableFormModel _contentModel;
 
 	/**
 	 * Creates a {@link AttributeViewControl}.
@@ -163,10 +172,12 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 		_viewCssClass = viewCssClass;
 		_readOnly = readOnly;
 		_partsTable = partsTable;
-		_modeTracker = new AttributeModeTracker(formModel.getFormControl(), this::update);
+		FormControl formControl = formModel.getFormControl();
+		_modeTracker = new AttributeModeTracker(formControl, () -> update(false));
+		_modeTracker.followCommits(this, formControl);
 		formModel.addFormModelListener(this);
 		addCleanupAction(this::dispose);
-		update();
+		update(false);
 	}
 
 	/**
@@ -234,10 +245,16 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 
 	@Override
 	public void onFormStateChanged(FormModel source) {
-		update();
+		update(true);
 	}
 
-	private void update() {
+	/**
+	 * Shows what the attribute of the current object is displayed with.
+	 *
+	 * @param formChanged
+	 *        Whether the form notifies a change of its state, also to the content shown.
+	 */
+	private void update(boolean formChanged) {
 		if (isDisposed()) {
 			// A form notifies a snapshot of its listeners.
 			return;
@@ -249,6 +266,7 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 		boolean parts = attributeView == null && _partsTable && showsPartsTable(part);
 		if (attributeView == null && !parts) {
 			_modeTracker.detach();
+			_modeTracker.forgetRights();
 			// The default content follows the mode of the attribute itself.
 			setHidden(false);
 			if (_shownKind != Kind.DEFAULT) {
@@ -257,10 +275,14 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 			return;
 		}
 
-		if (!AttributeModeTracker.isDisplayable(object, part)) {
+		if (!_modeTracker.checkDisplayable(object, part)) {
 			// No content of the view reaches the client.
 			_modeTracker.detach();
-			if (_shownKind != Kind.NONE) {
+			if (_shownPart != null && _shownPart == part && _formModel.getFormControl().isEditMode()) {
+				// The changes entered in the content are saved, as far as the user may write them.
+				withholdContent();
+				setViewOnly(true, formChanged);
+			} else if (_shownKind != Kind.NONE) {
 				show(Kind.NONE, null, null, List.of(), getViewContext().childContext(ATTRIBUTE_VIEW_SEGMENT));
 			}
 			return;
@@ -276,8 +298,12 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 		// Outside edit mode, the content displays the values anyway: whether it may edit them is
 		// decided when the form is edited.
 		boolean viewOnly = editMode ? !mode.editable() : sameView ? _shownViewOnly : _readOnly;
-		if (!sameView || viewOnly != _shownViewOnly) {
-			FormModel contentModel = viewOnly ? new ViewOnlyFormModel(_formModel) : _formModel;
+		if (sameView) {
+			restoreContent();
+			setViewOnly(viewOnly, formChanged);
+		} else {
+			_contentModel = _readOnly ? null : new SwitchableFormModel(_formModel, viewOnly);
+			FormModel contentModel = _readOnly ? new ViewOnlyFormModel(_formModel) : _contentModel;
 			ViewContext viewContext = markInsideAttributeView(getViewContext().childContext(ATTRIBUTE_VIEW_SEGMENT),
 				contentModel, _attribute);
 			viewContext.setFormModel(contentModel);
@@ -286,6 +312,17 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 			show(kind, part, viewPath, List.of(content), viewContext);
 		}
 		setHidden(!mode.visible());
+	}
+
+	private void setViewOnly(boolean viewOnly, boolean formChanged) {
+		if (_contentModel == null || viewOnly == _shownViewOnly) {
+			return;
+		}
+		_shownViewOnly = viewOnly;
+		_contentModel.setViewOnly(viewOnly);
+		if (!formChanged) {
+			_contentModel.fireFormStateChanged();
+		}
 	}
 
 	private void show(Kind kind, TLStructuredTypePart part, String view, List<UIElement> content,

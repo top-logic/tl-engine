@@ -22,14 +22,35 @@
 assemblies = $model.get(`test.flowchart:Product#buildInstructions`)
     .filter(p -> !$p.get(`test.flowchart:FlowNode#inputs`).isEmpty());
 
-nodes = $assemblies.map(p -> flowSelection(
+// The marker of an assembly, followed by an element that removes the marker when clicked.
+displayMarker = p -> flowHorizontal(gap: 4, contents: [
+    flowBorder(stroke: "red", dashes: [5, 5],
+        content: flowPadding(all: 4,
+        content: flowText($p.get(`test.flowchart:FlowNode#marker`)))),
+    flowClickTarget(
+        userObject: $p,
+        clickHandler: $removeMarker,
+        content: flowTooltip(
+            text: #'demo.flowchart.assemblies.removeMarker'.localize(),
+            content: flowPadding(all: 4,
+            content: flowText(text: "×", fontWeight: "bold"))))
+]);
+
+// A part of the table can be dropped onto each assembly.
+nodes = $assemblies.map(p -> flowDropRegion(
     userObject: $p,
-    content: flowBorder(stroke: "#eccf33", thickness: 2, cssClass: "tlSelectionMarker",
-    content: flowFill(fill: "#ffee95", cssClass: "tlSelectionMarker",
-    content: flowPadding(all: 8,
-    content: flowText(
-        fontWeight: "bold",
-        text: $p.get(`test.flowchart:FlowNode#name`)))))));
+    dropHandler: $setMarker,
+    content: flowSelection(
+        userObject: $p,
+        content: flowBorder(stroke: "#eccf33", thickness: 2, cssClass: "tlSelectionMarker",
+        content: flowFill(fill: "#ffee95", cssClass: "tlSelectionMarker",
+        content: flowPadding(all: 8,
+        content: flowVertical(gap: 4, contents: [
+            flowText(
+                fontWeight: "bold",
+                text: $p.get(`test.flowchart:FlowNode#name`)),
+            $p.get(`test.flowchart:FlowNode#marker`).isEmpty() ? flowEmpty() : $displayMarker($p)
+        ])))))));
 
 nodeByPart = $nodes.indexBy(n -> $n["userObject"]);
 
@@ -50,6 +71,22 @@ flowChart(
 );
 
 }]]></create-chart>
+			<handlers>
+				<handler class="com.top_logic.graphic.flow.server.ui.handler.ScriptedDropHandler"
+					name="setMarker"
+				>
+					<script><![CDATA[region -> parts -> source -> $region["userObject"].set(
+    `test.flowchart:FlowNode#marker`,
+    $parts.map(p -> $p.get(`test.flowchart:FlowNode#name`)).join(", "))]]></script>
+				</handler>
+				<handler class="com.top_logic.graphic.flow.server.ui.handler.ScriptedClickHandler"
+					name="removeMarker"
+				>
+					<postCreateActions>
+						<execute-script operation="assembly -> $assembly.set(`test.flowchart:FlowNode#marker`, null)"/>
+					</postCreateActions>
+				</handler>
+			</handlers>
 		</modelBuilder>
 		<buttons>
 			<button id="ID_046f0ca8_f7e9_43b6_a679_d0f2fe9eccdc"

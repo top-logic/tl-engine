@@ -14,6 +14,7 @@
 					<declaration file="/WEB-INF/model/TestViewTypeFields.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewValueTransfer.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewAttributeView.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewComputedField.model.xml"/>
 				</declarations>
 			</instance>
 		</config>
@@ -88,7 +89,11 @@
 						/>
 					</class>
 					<class name="TestViewModelAccess:Task">
-						<!-- The responsible of a project may do everything with its tasks. -->
+						<!-- The responsible of a project may do everything with its tasks, the viewer may read the open ones. -->
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Viewer"
+						/>
 						<grant
 							operation="Read"
 							roles="TestViewModelAccess.Responsible"
@@ -272,6 +277,24 @@
 							roles="TestViewModelAccess.Reader"
 						/>
 					</part>
+					<part name="TestViewModelAccess:Category#valuation">
+						<!-- The reader of a category may write its valuation without reading it. -->
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Viewer"
+						/>
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Reader"
+						/>
+					</part>
+					<part name="TestViewModelAccess:Category#attachments">
+						<!-- The reader of a category may also change the set of its attachments. -->
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Reader"
+						/>
+					</part>
 					<part name="TestViewModelAccess:Project#secret">
 						<!--
 							Present grant with no roles: writing this attribute is denied for every
@@ -302,6 +325,46 @@
 						<grant
 							operation="Read"
 							roles="TestViewModelAccess.Responsible"
+						/>
+					</part>
+					<part name="TestViewModelAccess:Project#estimate">
+						<!-- The viewer of the project may estimate it without reading the estimate. -->
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Responsible"
+						/>
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Responsible,TestViewModelAccess.Viewer"
+						/>
+					</part>
+					<part name="TestViewModelAccess:Project#estimatedCategories">
+						<!-- The same rights as on the estimate, on a set of objects. -->
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Responsible"
+						/>
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Responsible,TestViewModelAccess.Viewer"
+						/>
+					</part>
+					<part name="TestViewModelAccess:Project#openTasks">
+						<!-- The viewer of the project may change the set of open tasks, but neither create nor delete one. -->
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Responsible,TestViewModelAccess.Viewer"
+						/>
+					</part>
+					<part name="TestViewModelAccess:Project#closedTasks">
+						<!-- The same rights as on the open tasks, but the viewer does not see them. -->
+						<grant
+							operation="Read"
+							roles="TestViewModelAccess.Responsible"
+						/>
+						<grant
+							operation="Write"
+							roles="TestViewModelAccess.Responsible,TestViewModelAccess.Viewer"
 						/>
 					</part>
 					<part name="TestViewModelAccess:Project#rating">
@@ -447,6 +510,40 @@
 							<path>
 								<step
 									attribute="TestViewModelAccess:Project#tasks"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="TestViewModelAccess_OpenTask_Responsible"
+							meta-element="TestViewModelAccess:Task"
+							role="TestViewModelAccess.Responsible"
+						>
+							<path>
+								<step
+									attribute="TestViewModelAccess:Project#openTasks"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="TestViewModelAccess_ClosedTask_Responsible"
+							meta-element="TestViewModelAccess:Task"
+							role="TestViewModelAccess.Responsible"
+						>
+							<path>
+								<step
+									attribute="TestViewModelAccess:Project#closedTasks"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<!-- The viewer of a project is viewer of its open tasks, which he may read. -->
+						<inheritance-rule id="TestViewModelAccess_OpenTask_Viewer"
+							meta-element="TestViewModelAccess:Task"
+							role="TestViewModelAccess.Viewer"
+						>
+							<path>
+								<step
+									attribute="TestViewModelAccess:Project#openTasks"
 									inverse="true"
 								/>
 							</path>

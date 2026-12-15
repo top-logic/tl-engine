@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.form;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,8 @@ import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
@@ -87,6 +90,12 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 	/** Name of the {@link #TASK} composition of {@link #TASK}s. */
 	private static final String SUBTASKS = "subtasks";
 
+	/** Name of the {@link #STEP} attribute naming the mode of {@link #REMARK_ATTR}. */
+	private static final String STATE = "state";
+
+	/** Name of the {@link #STEP} attribute whose dynamic visibility is its {@link #STATE}. */
+	private static final String REMARK_ATTR = "remark";
+
 	private RecordingDialogManager _dialogs;
 
 	private ReactContext _context;
@@ -102,6 +111,9 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 	private PartsControl _steps;
 
 	private TLObject _stepRow;
+
+	/** The cell of {@link #REMARK_ATTR} of the {@link #_stepRow}, see {@link #editSteps()}. */
+	private BoundFieldModel _remark;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -207,6 +219,115 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 		TLObject created = (TLObject) saved.get(1);
 		assertFalse(created.tTransient());
 		assertEquals(NEW_ITEM, created.tValueByName(NAME));
+	}
+
+	/**
+	 * The confirmed dialog of a cell is an edit of this cell, the cancelled one is not. Another
+	 * cell of the row, which takes over a value stored in the meantime when the dialog is
+	 * confirmed, is not touched by it.
+	 */
+	public void testOkRevealsEditedCellOnly() {
+		ReactCompactFieldControl cell = cell(ITEMS);
+		BoundFieldModel items = (BoundFieldModel) cell.getFieldModel();
+		BoundFieldModel name = cellModel(_steps.session(), _stepRow, STEP, NAME);
+
+		open(cell);
+		press(dialogActions().get(0));
+		assertFalse(items.isRevealed());
+
+		open(cell);
+		assertNotNull(rowsOfTopDialog().addRow(row -> row.tUpdateByName(NAME, NEW_ITEM)));
+		List<Object> shown = recordChanges(name);
+		store(_step, NAME, RENAMED);
+		press(dialogActions().get(1));
+
+		assertTrue("The confirmed value is an edit.", items.isRevealed());
+		assertEquals("The other cell shows the stored value.", List.of(RENAMED), shown);
+		assertFalse("...which the user did not enter.", name.isRevealed());
+	}
+
+	/**
+	 * A mandatory cell takes over an empty stored value without reporting it. The attempt to save
+	 * reports it.
+	 */
+	public void testStoredEmptyValueIsNotReportedBeforeSave() {
+		FormControl form = editSteps();
+		BoundFieldModel remark = _remark;
+		List<Object> shown = recordChanges(remark);
+
+		store(_step, REMARK_ATTR, null);
+		// As after closing a dialog over the row.
+		_steps.session().findRowModel(_stepRow).refreshColumnModels();
+
+		assertEquals("The cell shows the stored value.", Collections.singletonList(null), shown);
+		assertNull(remark.getValue());
+		assertFalse("The user did not touch the cell.", remark.isRevealed());
+		assertFalse(remark.hasError());
+
+		cellModel(_steps.session(), _stepRow, STEP, NAME).setValue(RENAMED);
+		assertFalse("Editing another cell does not touch this one.", remark.hasError());
+		try {
+			form.executeSave();
+			fail("A missing mandatory value refuses the save.");
+		} catch (TopLogicException ex) {
+			// Expected.
+		}
+		assertTrue("The attempt to save reports the missing value.", remark.hasError());
+	}
+
+	/** A mandatory cell the user empties reports the missing value at once. */
+	public void testCellEmptiedByUserIsReported() {
+		editSteps();
+
+		_remark.setValue(null);
+
+		assertTrue(_remark.hasError());
+	}
+
+	/**
+	 * Edits the steps in a new form, the {@link #_remark} of the step holding a value and being
+	 * mandatory by its mode: the form requires it, while a transaction may store an empty one.
+	 */
+	private FormControl editSteps() {
+		store(_step, STATE, "mandatory");
+		store(_step, REMARK_ATTR, "noted");
+		FormControl form = new FormControl(_context, _project, "no model", NoTokenHandling.INSTANCE);
+		_steps = new PartsControl(form, STEPS);
+		_steps.init();
+		assertTrue(form.enterEditMode());
+		_stepRow = single(_steps.session().currentRows());
+		_remark = cellModel(_steps.session(), _stepRow, STEP, REMARK_ATTR);
+		return form;
+	}
+
+	/** Stores a value in a transaction of its own. */
+	private void store(TLObject object, String attribute, Object value) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			object.tUpdateByName(attribute, value);
+			tx.commit();
+		}
+	}
+
+	/** The values the given field reports from now on. */
+	private static List<Object> recordChanges(BoundFieldModel field) {
+		List<Object> result = new ArrayList<>();
+		field.addListener(new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				result.add(newValue);
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// Not recorded.
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				// Not recorded.
+			}
+		});
+		return result;
 	}
 
 	/**
@@ -506,16 +627,32 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 	 */
 	private ReactCompactFieldControl cell(RowSetEditSession session, TLObject row, String rowType,
 			String composition) {
-		// Whether the column is offered at all is decided for the type, which is not under test.
-		becomeUser(_root);
-		ColumnSetup column = single(AttributeColumn.derived(type(rowType).getPartOrFail(composition))
-			.resolve(new ColumnResolution(type(rowType), null)));
-		becomeUser(_responsible);
+		ColumnSetup column = column(rowType, composition);
 		BoundFieldModel model = session.cellModel(row, column);
 		assertNotNull(model);
 		ReactControl control = column.editing().createControl(_context, row, model);
 		assertTrue(control instanceof ReactCompactFieldControl);
 		return (ReactCompactFieldControl) control;
+	}
+
+	/**
+	 * The field of the cell of the given attribute of the given row.
+	 */
+	private BoundFieldModel cellModel(RowSetEditSession session, TLObject row, String rowType, String attribute) {
+		BoundFieldModel result = session.cellModel(row, column(rowType, attribute));
+		assertNotNull(result);
+		return result;
+	}
+
+	private ColumnSetup column(String rowType, String attribute) {
+		// Whether the column is offered at all is decided for the type, which is not under test.
+		becomeUser(_root);
+		try {
+			return single(AttributeColumn.derived(type(rowType).getPartOrFail(attribute))
+				.resolve(new ColumnResolution(type(rowType), null)));
+		} finally {
+			becomeUser(_responsible);
+		}
 	}
 
 	/**

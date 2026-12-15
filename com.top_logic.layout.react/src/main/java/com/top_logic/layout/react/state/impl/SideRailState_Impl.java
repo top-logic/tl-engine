@@ -23,6 +23,8 @@ public class SideRailState_Impl extends com.top_logic.layout.react.state.impl.Co
 
 		private boolean _headless = false;
 
+		private int _maxHeight = 0;
+
 		private com.top_logic.layout.react.state.ChildControl _content = null;
 
 		/**
@@ -152,6 +154,22 @@ public class SideRailState_Impl extends com.top_logic.layout.react.state.impl.Co
 		}
 
 		@Override
+		public final int getMaxHeight() {
+			return _maxHeight;
+		}
+
+		@Override
+		public com.top_logic.layout.react.state.SideRailState.Section setMaxHeight(int value) {
+			internalSetMaxHeight(value);
+			return this;
+		}
+
+		/** Internal setter for {@link #getMaxHeight()} without chain call utility. */
+		protected final void internalSetMaxHeight(int value) {
+			_maxHeight = value;
+		}
+
+		@Override
 		public final com.top_logic.layout.react.state.ChildControl getContent() {
 			return _content;
 		}
@@ -196,6 +214,8 @@ public class SideRailState_Impl extends com.top_logic.layout.react.state.impl.Co
 			}
 			out.name(HEADLESS__PROP);
 			out.value(isHeadless());
+			out.name(MAX_HEIGHT__PROP);
+			out.value(getMaxHeight());
 			if (hasContent()) {
 				out.name(CONTENT__PROP);
 				getContent().writeTo(out);
@@ -212,6 +232,7 @@ public class SideRailState_Impl extends com.top_logic.layout.react.state.impl.Co
 				case HIDDEN__PROP: setHidden(in.nextBoolean()); break;
 				case BADGE__PROP: setBadge(com.top_logic.layout.react.state.Badge.readBadge(in)); break;
 				case HEADLESS__PROP: setHeadless(in.nextBoolean()); break;
+				case MAX_HEIGHT__PROP: setMaxHeight(in.nextInt()); break;
 				case CONTENT__PROP: setContent(com.top_logic.layout.react.state.ChildControl.readChildControl(in)); break;
 				default: super.readField(in, field);
 			}

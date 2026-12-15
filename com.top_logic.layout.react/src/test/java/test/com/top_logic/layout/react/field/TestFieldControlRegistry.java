@@ -262,6 +262,19 @@ public class TestFieldControlRegistry extends TestCase {
 	}
 
 	/**
+	 * A value without a label, such as an object that has no name yet, is left out together with its
+	 * separator.
+	 */
+	public void testValuesWithoutLabelAreLeftOut() {
+		FieldSpec field = FieldSpec.of(Formatted.class, "Type").setMultiple(true);
+		ReactControl control = _registry.createControl(context(), field, new AbstractFieldModel(
+			List.of(new Formatted(""), new Formatted("a"), new Formatted(""), new Formatted("b"))),
+			FieldControlRegistry.LABEL);
+
+		assertEquals("a, b", control.scriptingScalarState().get(FieldState.VALUE__PROP));
+	}
+
+	/**
 	 * A text and a value of unknown type are still edited as text.
 	 */
 	public void testTextFallback() {

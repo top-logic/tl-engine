@@ -7,10 +7,7 @@ package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
@@ -24,8 +21,6 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.DisplayAnnotations;
-import com.top_logic.model.annotate.DynamicVisibility;
-import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.annotate.Visibility;
 import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.listen.ModelChangeEvent;
@@ -61,6 +56,12 @@ import com.top_logic.model.listen.ModelScope;
  * </p>
  *
  * <p>
+ * A reference that becomes hidden or read-only while the form is edited keeps the changes entered
+ * in the fields of the referenced object: they are saved with the form as far as the user may write
+ * the attributes, and displayed again with the reference.
+ * </p>
+ *
+ * <p>
  * Without a referenced object, the control is hidden. It follows the referenced object: when the
  * form displays another object, or when the reference points to another object after a change
  * stored outside the form (e.g. a command creating or deleting the referenced object), the fields
@@ -83,23 +84,34 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	private final List<FormModelListener> _listeners = new ArrayList<>();
 
-	private final FormControl.FieldChangeListener _fieldListener = this::onFieldChanged;
-
-	private boolean _fieldListenerRegistered;
-
-	/** The attributes the dynamic mode of the reference was last computed from. */
-	private Set<TLStructuredTypePart> _modeDependencies = Collections.emptySet();
+	/** Computes the dynamic mode of the reference. */
+	private final AttributeModeTracker _modeTracker;
 
 	/** The reference on the type of the form's current object, {@code null} if it has none. */
 	private TLStructuredTypePart _reference;
 
-	/** The object the reference points to, {@code null} for none. */
+	/**
+	 * The object the reference points to, {@code null} for none, and for a hidden reference without
+	 * an {@link #_overlay}.
+	 */
 	private TLObject _base;
+
+	/** The controls displaying the fields of the referenced object. */
+	private List<? extends ReactControl> _content = List.of();
+
+	/**
+	 * Whether the {@link #_content} is kept without being displayed, because the reference was hidden
+	 * while its object is edited.
+	 */
+	private boolean _withheld;
 
 	/** Whether the {@link #_base referenced object} is edited. */
 	private boolean _editMode;
 
-	/** The overlay editing {@link #_base}, {@code null} outside editing. */
+	/**
+	 * The overlay editing {@link #_base}, {@code null} outside editing. It is kept until the edit
+	 * session of the form ends, also while the object is displayed only or hidden.
+	 */
 	private TLObjectOverlay _overlay;
 
 	/** The validation model of the edit session {@link #_overlay} is registered in. */
@@ -136,6 +148,8 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		_attribute = attribute;
 		_readOnly = readOnly;
 		_modelScope = modelScope;
+		_modeTracker = new AttributeModeTracker(_form, this::onModeDependencyChanged);
+		_modeTracker.followCommits(this, _form);
 
 		_parent.addFormModelListener(this);
 		addAttachListener(this::onDisplayed);
@@ -153,7 +167,21 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 * </p>
 	 */
 	public void setContent(List<? extends ReactControl> children) {
-		replaceChildren(children);
+		_content = List.copyOf(children);
+		if (!_withheld) {
+			replaceChildren(_content);
+		}
+	}
+
+	/**
+	 * Takes the content from the client, or shows it again. The content keeps its state.
+	 */
+	private void setWithheld(boolean withheld) {
+		if (withheld == _withheld) {
+			return;
+		}
+		_withheld = withheld;
+		replaceChildren(withheld ? List.of() : _content);
 	}
 
 	/**
@@ -161,15 +189,12 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 * hidden.
 	 */
 	public TLObject getReferencedObject() {
-		return _base;
+		return _withheld ? null : _base;
 	}
 
 	@Override
 	public TLObject getCurrentObject() {
-		if (_editMode && _overlay != null) {
-			return _overlay;
-		}
-		return _base;
+		return _overlay != null ? _overlay : _base;
 	}
 
 	@Override
@@ -212,11 +237,8 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		}
 	}
 
-	private void onFieldChanged(TLStructuredTypePart changedPart) {
-		if (_disposed || changedPart == _reference) {
-			return;
-		}
-		if (_modeDependencies.contains(changedPart)) {
+	private void onModeDependencyChanged() {
+		if (!_disposed) {
 			update();
 		}
 	}
@@ -228,18 +250,24 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	private void update() {
 		TLObject owner = _parent.getCurrentObject();
 		TLStructuredTypePart reference = owner == null || !owner.tValid() ? null : owner.tType().getPart(_attribute);
-		FormVisibility mode = reference == null ? FormVisibility.HIDDEN : mode(owner, reference);
-
-		TLObject target = mode == FormVisibility.HIDDEN ? null : referenced(owner, reference);
-		boolean editing = target != null && _parent.isEditMode() && !_readOnly && mode != FormVisibility.READ_ONLY;
-		FormValidationModel session = editing ? _form.getValidationModel() : null;
-		if (session == null) {
-			editing = false;
+		FormVisibility mode;
+		if (reference == null) {
+			_modeTracker.detach();
+			_modeTracker.forgetRights();
+			mode = FormVisibility.HIDDEN;
+		} else {
+			mode = mode(owner, reference);
 		}
 
-		if (target != _base || session != _session) {
+		boolean hidden = mode == FormVisibility.HIDDEN;
+		TLObject target = reference == null ? null : referenced(owner, reference);
+		FormValidationModel session = _form.getValidationModel();
+		boolean editing = target != null && !hidden && session != null && _parent.isEditMode() && !_readOnly
+			&& mode != FormVisibility.READ_ONLY;
+
+		if (_overlay == null || target != _base || session != _session) {
 			dropOverlay();
-			_base = target;
+			_base = hidden ? null : target;
 			if (editing) {
 				EditLevel level = _form.editLevel();
 				// A form editing on top of the level of its object commits the overlay into that
@@ -250,17 +278,25 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			}
 		}
 		_editMode = editing;
-		if (editing) {
+		if (_overlay != null) {
 			// The form forgets its participants with every new edit session.
 			_form.registerParticipant(this);
 		}
 
 		_reference = reference;
 		observe(reference);
-		setHidden(target == null);
+		setHidden(hidden || target == null);
 
+		boolean withheld = hidden && _overlay != null;
+		if (withheld) {
+			setWithheld(true);
+		}
 		for (FormModelListener listener : new ArrayList<>(_listeners)) {
 			listener.onFormStateChanged(this);
+		}
+		if (!withheld) {
+			// Only now that the content shows the current values.
+			setWithheld(false);
 		}
 	}
 
@@ -269,24 +305,13 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 * {@link FormVisibility#READ_ONLY}, or {@link FormVisibility#EDITABLE}.
 	 */
 	private FormVisibility mode(TLObject owner, TLStructuredTypePart reference) {
-		if (!AttributeModeTracker.isDisplayable(owner, reference)) {
-			trackModeDependencies(Collections.emptySet());
+		if (!_modeTracker.checkDisplayable(owner, reference)) {
+			_modeTracker.detach();
 			return FormVisibility.HIDDEN;
 		}
 
-		FormVisibility dynamic = FormVisibility.DEFAULT;
-		ModeSelector selector = DynamicVisibility.modeSelector(reference);
-		Set<TLStructuredTypePart> dependencies = new HashSet<>();
-		if (selector != null) {
-			FormValidationModel overlays = _form.getValidationModel();
-			dynamic = selector.getMode(owner, reference, _parent.isEditMode());
-			selector.traceDependencies(owner, reference, _parent.isEditMode(),
-				pointer -> dependencies.add(pointer.attribute()),
-				overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);
-		}
-		trackModeDependencies(dependencies);
-
-		switch (dynamic) {
+		_modeTracker.attach(reference);
+		switch (_modeTracker.computeDynamicMode(owner, _parent.isEditMode())) {
 			case HIDDEN:
 				return FormVisibility.HIDDEN;
 			case READ_ONLY:
@@ -308,18 +333,6 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 					default:
 						return FormVisibility.EDITABLE;
 				}
-		}
-	}
-
-	private void trackModeDependencies(Set<TLStructuredTypePart> dependencies) {
-		_modeDependencies = dependencies;
-		boolean listen = !dependencies.isEmpty();
-		if (listen && !_fieldListenerRegistered) {
-			_form.addFieldChangeListener(_fieldListener);
-			_fieldListenerRegistered = true;
-		} else if (!listen && _fieldListenerRegistered) {
-			_form.removeFieldChangeListener(_fieldListener);
-			_fieldListenerRegistered = false;
 		}
 	}
 
@@ -395,7 +408,12 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			update();
 			return;
 		}
-		if (_base == null || event.getChange(_base) != ModelChangeEvent.ChangeType.UPDATED) {
+		if (_base == null) {
+			return;
+		}
+		ModelChangeEvent.ChangeType change = event.getChange(_base);
+		// An object displayed before its creation was delivered may have changed since.
+		if (change != ModelChangeEvent.ChangeType.UPDATED && change != ModelChangeEvent.ChangeType.CREATED) {
 			return;
 		}
 		if (_editMode) {
@@ -405,7 +423,6 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 					participant.onObjectChanged();
 				}
 			}
-			_form.updateDirtyState();
 			_form.fireValidityChanged();
 		} else {
 			for (FormModelListener listener : new ArrayList<>(_listeners)) {
@@ -494,17 +511,23 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	@Override
 	public boolean isDirty() {
-		return _editMode && _overlay != null && _base != null && _base.tValid() && _overlay.isDirty();
+		return _overlay != null && _base != null && _base.tValid() && _overlay.isDirty();
 	}
 
 	@Override
 	protected void onCleanup() {
 		_disposed = true;
 		stopObserving();
-		trackModeDependencies(Collections.emptySet());
+		_modeTracker.detach();
 		_parent.removeFormModelListener(this);
 		_form.unregisterParticipant(this);
 		dropOverlay();
+		if (_withheld) {
+			// Content that is displayed is disposed as part of the state.
+			for (ReactControl child : _content) {
+				child.cleanupTree();
+			}
+		}
 		super.onCleanup();
 	}
 

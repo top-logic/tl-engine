@@ -1,5 +1,5 @@
 ---
-description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), ReactViewComponent in classic layouts, ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and the routes /html/{id}, /screenshot/{id} and /archived-page/{handle}.
+description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, which conversation a <chat-conversation> shows (its input channel, chatStart, <follow-chat>), ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and how the chat shows screenshots and archived web pages (data keys screenshot/<id> and archived-page/<handle>).
 order: 67
 ---
 
@@ -11,7 +11,7 @@ The chat's browser component talks to the server only through its chat controls 
 
 `ChatSessionManager` keeps the per-session state (chat, `ConversationMemory`, `ConversationLog`) in an LRU cache, and `ChatHistoryService` persists the chat sessions with their per-user history in the knowledge base. The chat conversation's control state lists the agents, models and MCP servers the account may use, and the `send` and `regenerate` commands of the chat controls (`ChatControl`) refuse with a sentence what [run access](doc:ai/security/run-access) refuses.
 
-**Approval.** A tool call that needs approval is decided by `SecurityContext.checkApproval` (`Allowed`, `Denied`, `NeedsApproval`); a `NeedsApproval` goes to the `ApprovalCallback`, which in the chat parks the call and asks the user, with session-level caching of an approval. The `respond` command answers a pending approval or `askUser` question, from any window of the account; it names no tool, and "approve for this chat" approves the tool of the request. An application answers the same requests by a way of its own through `AccountRuns.respond` ([the application's own way to the person](doc:ai/script-and-scheduled-runs#the-applications-own-way-to-the-person)); the first answer counts, whatever way it comes. Every chat window of the account closes the card of an approval or a question as soon as the request ends: after an answer in any window or through the application, after the timeout and after a stop of the run. The run's own window is told too (frame `interaction_resolved`, sent by `ChatWindowsInteractionListener` from the end in the `UserInteractionStore`). An approval that a stop ended shows in the transcript as stopped (`CANCELLED`), not as timed out. A `STRUCTURAL` tool is refused in production mode (`ExecutionMode`, `ToolPermissionFilter`). An application can decide approval from the call rather than from the tool's mode, see [approval from the call](doc:ai/security/administration#approval-decided-from-the-call).
+**Approval.** A tool call that needs approval is decided by `SecurityContext.checkApproval` (`Allowed`, `Denied`, `NeedsApproval`); a `NeedsApproval` goes to the `ApprovalCallback`, which in the chat parks the call and asks the user, with session-level caching of an approval. The card says what the call changes: the tool's commit message (`Tool#commitMessage`, `ToolCatalog.approvalSummary`), resolved in the user's language with the context the call runs with, so it names objects by their labels; the reason and the raw arguments stay behind *Details*. Only a message that carries values of the call stands in for the arguments: a message the same for every call (the fixed text of `changeData`, the label of a script tool) leaves the reason and the arguments on the card, so that the person approving `changeData` reads the script that runs. The `respond` command answers a pending approval or `askUser` question, from any window of the account; it names no tool, and "approve for this chat" approves the tool of the request. An application answers the same requests by a way of its own through `AccountRuns.respond` ([the application's own way to the person](doc:ai/script-and-scheduled-runs#the-applications-own-way-to-the-person)); the first answer counts, whatever way it comes. Every chat window of the account closes the card of an approval or a question as soon as the request ends: after an answer in any window or through the application, after the timeout and after a stop of the run. The run's own window is told too (frame `interaction_resolved`, sent by `ChatWindowsInteractionListener` from the end in the `UserInteractionStore`). An approval that a stop ended shows in the transcript as stopped (`CANCELLED`), not as timed out. A card that no run waits for any more takes no answer, also when the window missed the end: the browser closes it when its run ends, when its deadline has passed and when the chat's `run_state` no longer lists it, and opens it again when a later `run_state` lists it as waiting and the user has not answered it; a transcript read while no run of the chat is running shows its waiting approvals as interrupted (`ChatTranscripts.sessionDetail`). A `STRUCTURAL` tool is refused in production mode (`ExecutionMode`, `ToolPermissionFilter`). An application can decide approval from the call rather than from the tool's mode, see [approval from the call](doc:ai/security/administration#approval-decided-from-the-call).
 
 ### Page commands an agent may run
 
@@ -177,12 +177,12 @@ A page on which every conversation has an object of its own that comes into bein
 
 `subject-factory` is a TL-Script function of the text of the first message and the list of its files (as binary data) that returns the subject, or the name of a Java class implementing `ChatConversationElement.Config.SubjectFactory`; it returns the created object as its last expression, since `set` returns nothing. `subject-type` is required with it. An empty chat offers what a conversation about an object of `subject-type` offers (`featuresFor`). The factory only works for the send that creates a conversation, and only while the `subject` channel holds no object - one standing there is the subject as without a factory. The first message then goes like this:
 
-1. **Checks without a session.** Everything decidable before anything exists: the features for `subject-type` - when a resolver answers the type, the message is checked against its `featuresFor` (e.g. files); only when none answers does the agent policy apply (`SendRefusal.forRun`), as for every conversation the framework's own agent answers - and the room for the run. A refusal creates nothing.
+1. **Checks without a session.** Everything decidable before anything exists: the element's `writable` function (below), asked without a subject; the features for `subject-type` - when a resolver answers the type, the message is checked against its `featuresFor` (e.g. files); only when none answers does the agent policy apply (`SendRefusal.forRun`), as for every conversation the framework's own agent answers - and the room for the run. A refusal creates nothing.
 2. **The factory**, in a transaction of its own, as the signed-in account: what it may create is what that account may create. A `TopLogicException` it throws refuses the message with its text (`forbidden`); a result that is `null` or no object of `subject-type` refuses it with a sentence naming the type. Either way the transaction is rolled back, nothing exists, and the text stays in the composer.
 3. **The session** is created about the new object; a bound `subject` channel shows it.
 4. **A failure afterwards** - e.g. another run took the last place meanwhile - keeps the session with its subject: no subject is left without its conversation. The answer names the session, the browser opens it, the text stays in the composer and the message's files move to that session, so sending again goes into it.
 
-A draft that is never sent creates nothing. Without `subject-factory`, a first message that is refused - by the policy, the backend's features or the room - is refused before its session is created, so it leaves nothing behind either.
+A draft that is never sent creates nothing. Without `subject-factory`, a first message that is refused - by the `writable` function, the policy, the backend's features or the room - is refused before its session is created, so it leaves nothing behind either.
 
 - `send(turn, sink, cancel)` runs on the chat's worker thread and blocks until the run has ended. The backend reports its work as `AgentEvent`s into `sink`, from `RunStarted` to `RunCompleted`, and `RunRecording` records them as the conversation's execution with its transcript, tokens and cost, recorded under `agentName()`.
 - **Events only on that thread.** The thread carries the run's frame - the user's sub-session, the bound `ConversationLogListener`, the processing state - and the recording takes its events one at a time in run order. A backend that reads its process on a thread of its own queues what it reads and drains the queue inside `send`; the sink refuses an event from another thread, one after `send` returned and every event after a refused one, and the run then ends in an error.
@@ -191,6 +191,21 @@ A draft that is never sent creates nothing. Without `subject-factory`, a first m
 - **No agent policy for such a conversation.** `send` and `regenerate` do not ask the agent security policy about the account's agents, model or MCP choice there - no agent of this application runs, and an account that may run none can still talk to the backend. Ownership, the busy refusal, the send lock and the installation's room and budget are checked as for every chat.
 - A lead turn for subagents' news is never started for such a conversation: only the framework's agent spawns subagents.
 - **Context and cost.** The context gauge of such a conversation measures against `contextWindow()` of the backend - the window its process reported, zero while unknown, and then no gauge is shown -, never the window of the framework's agent. The cost a run reports in `RunCompleted` is shown after the run's duration line, live from the `run_completed` frame and after a reload from the recorded execution (`runs` of the conversation's transcript), the same as for a run of the framework's agent. The duration line after a reload is measured from the recorded execution as well - from its start, which is the run's `RunStarted`, to its end - so the time the backend took to start its process before the run is left out, as it is live.
+
+### Who may write a conversation
+
+Who may write a conversation is decided by the model-based security: Read on the session shows it, Write lets the account send into it and change it ([chat sessions](doc:ai/security/administration)). The `writable` function of the element decides what is no question of rights, in its application's own terms about its own subject. It gets two arguments, the session and the subject:
+
+```xml
+<chat-conversation input="chatSession" subject="project"
+    writable="session -> subject -> $subject.get(`my.module:Project#closed`) != true
+        and ($session != null or $subject.get(`my.module:Project#owner`) == currentUser())"/>
+```
+
+- **An existing conversation** gets its session and the session's subject. The account writes it where it has Write and the function answers `true`; otherwise the conversation is shown read-only - the transcript without the input line and without the actions that change it - and the server refuses such commands. Here: a conversation about a closed project.
+- **A new conversation** gets no session and the object it would be created about - what stands in the `subject` channel, nothing while a `subject-factory` would create it. The account may begin it where the function answers `true`; otherwise the empty chat shows no input line, and the server refuses its first message with a reason and the upload of a file, before a session or a run comes into being. Here: a closed project, a project of another account, and no project at all. The decision follows the `subject` channel.
+
+Without `writable`, Write alone decides an existing conversation, and everybody the page shows the chat may begin a new one. A function of one argument (`s -> ...`) is called with both and ignores the subject; for a new conversation its argument is empty.
 
 ### Attachments
 
@@ -235,15 +250,66 @@ One front end consumes that API: the React chat in `tl-chat/ui/` (TypeScript, Vi
 - **React pages** (`/view/`), where the view elements stand in a `.view.xml`.
 - **Classic LayoutServlet pages**, through `tl-chat-classic`: `ReactViewComponent` writes a React view into a classic tab, with the classic window as the React window. A host gets the chat tab by depending on `tl-chat-classic` and chooses the view it shows. The bridge works around gaps of the classic layout, each marked in the code; `tl-chat-classic/CLAUDE.md` lists them.
 
+#### Which conversation the element shows
+
+`<chat-conversation>` shows the conversation of its `input` channel and no other one. The attribute is mandatory, and the channel is the only selection:
+
+```xml
+<channels>
+    <channel name="chatSession"/>
+</channels>
+...
+<chat-conversation input="chatSession"/>
+```
+
+- **An empty channel** is a new conversation. Its first message creates the session, and the element writes the session to the channel. A chat list of the view has the same channel as its `selection`.
+- **An element that is built again** - the frame of a tile stack, a tab - shows what the channel holds at that time, not the conversation that the window showed last under the same `chat-id`.
+- **A command of a React view that calls `chatStart`** writes the result to the channel, with a `<write-channel>` in the `<with-result>` of its `<execute-script>` ([example](doc:ai/environment#turn-it-on)).
+- **A command of the classic user interface** has no channel of the view. There, the `ReactViewComponent` that embeds the view connects the two with the view binding `<follow-chat>`:
+
+```xml
+<component class="com.top_logic.ai.chat.classic.ReactViewComponent"
+    name="MyChat"
+    view="my-app/chat.view.xml"
+>
+    <view-bindings>
+        <follow-chat
+            channel="chatSession"
+            chat-id="classic"
+        />
+    </view-bindings>
+</component>
+```
+
+`chat-id` is the one of the `<chat>` in the view and the first argument of `chatStart`; `channel` is the `input` of the `<chat-conversation>`. The binding writes each conversation that the server starts to the channel at once, also while the tab is hidden, and the conversation that was started before the first display of the tab when it is displayed. The chat tab of `tl-chat-classic` is configured this way.
+
 The answer text is model output and is rendered through an allow-list on both sides - [rendering the answer](doc:ai/security/output-guard-and-audit#rendering-the-answer) is a security boundary.
 
-## Served content
+### Documents of a chat
 
-`tl-ai-core` serves content on three routes, and they are deliberately not alike:
+A document the agent writes for the user - a report, a letter, slides - is a `tl.ai.execution:GeneratedDocument`: a source (`source`, Markdown, HTML or a TL-Script) with `title`, `kind` (enumeration `tl.ai.execution:DocumentKind`: `markdown`, `html`, `script`) and `createdAt`, part of the chat it was written in (`AgentSession#documents`). A PDF of a text is an export the user takes from the shown document; only a document of kind `script` stores a file (`file`), the result of its script, made again on every change of the source.
 
-- **`/html/{id}`** (`GeneratedHtmlPageServlet`) answers **anonymously**. A page `publishPage` stored is meant to be handed around, so its unguessable 128-bit id is the capability, and the answer carries a sandbox CSP so that HTML a model wrote cannot act in the application's origin.
-- **`/screenshot/{id}`** (`ScreenshotServlet`) requires a **login** and then asks `ScreenshotService.mayRead` - the owner, or an administrator. A screenshot is a picture of a page somebody drove a browser to on their own account; the id is defence in depth, not the rule. A foreign id and an unknown id both answer 404, so the route says nothing about which ids exist. `browserScreenshot` returns `ScreenshotService.viewUrl(...)` and tells the model to write it as a Markdown image, which both rendering paths keep; see [screenshots](#screenshots).
-- **`/archived-page/{handle}`** (`ArchivedPageServlet`) follows the screenshot rule: it shows the copy of a web page an agent run read - login, then the reading account or an administrator, 404 for unknown and foreign handles alike - rendered through `Converters.markdownToHtmlString` under a CSP that loads nothing.
+- **Written, shown and exported** by `GeneratedDocuments` (`com.top_logic.ai.core.document`), a switch over the kind: `writeSource` (for `script`: run the script read-only with the writer's rights, store source and file in the caller's transaction, or refuse and store nothing), `view` (a complete HTML page for a frame that runs no script: Markdown rendered with its HTML escaped, HTML as written, a `script` document as a card naming its file), `formats` / `format` / `export` (`markdown`: Markdown, HTML, PDF; `html`: HTML, PDF; `script`: its stored file, the script is not run again). Views use the TL-Script functions `aiDocumentExport(doc, format)`, `aiDocumentFormats(doc)` and `aiDocumentFormatLabel(doc, format)` (`DocumentFunctions`). `TestGeneratedDocuments` pins the kinds and the PDF export.
+
+- **Created** by the tool `documents.createDocument` (see [tools and skills](doc:ai/tools-and-skills#documents)), which shows the new document at once. **Changed** by the agent with `text-edit.readText` / `editText` on its `source`, by the user in the edit mode of the document view.
+- **Private.** The rule `tl.ai.execution.document.owner` of `tl-ai-core.chatSecurity.config.xml` gives the owner (role `AiChatOwner`) Read and Write; nobody else gets a grant. `aiDocumentDelete(doc)` deletes one and refuses a document the acting account may not write. `TestChatSessionAccessPolicy` pins both.
+- **Shown** through `PresentationPlace` (tl-ai-core): `createDocument` hands the object to it, and `tl-chat` installs the implementation that writes it to the page's `present` channel, like `present` does. Without a chat page (headless runs, TL-Script) nothing is installed, and the tool is not offered. The `<presentation-pane>` shows a `GeneratedDocument` in the document view of `tl-chat` (`DocumentViewControl`, package `com.top_logic.ai.chat.view.document`) in place of a form; the pane's header names it. The view shows the page of `GeneratedDocuments.view` in a frame that runs no script, a `script` document whose file is a PDF in the PDF viewer. It offers the download: for a sole format one button that names the format, for several formats the menu of the clique `download` with one entry per format. For an account that may write `source`, it offers an edit mode with the source in a Markdown or HTML code editor, saved by the form's own save (`SourceWritableRule`). A `script` document has no edit mode: the view shows its file, not its script.
+- **Bound to its chat.** When the conversation opens another chat (a pick in the list, "new chat"), a part of another chat - a document - leaves the channels named in `present`, and with them the pane and the `<selection>` the agent is told (`ChatConversationControl.allowPresenting`).
+- **Listed** in the rail section `documents` of both shipped chat pages: `tl-chat/chat-documents.view.xml`, a `<data-list>` over the documents of the open chat, which both pages embed with `<view-ref>`. A row opens the document in the pane; its row commands download the default export and delete the document after a confirmation. The section gives way to what the pane shows, like the other sections.
+- **Never a subject.** The derived channel `paneItem` of `albert.view.xml` leaves a `GeneratedDocument` out: a chat started while the pane shows a document would carry the document as its subject, and so pass a private object on to the next conversation.
+
+## Screenshots and archived pages in the chat
+
+A screenshot and the archived copy of a web page are shown only in the chat window. No servlet serves them: the chat control reads them as data of its own (`ChatControl.getDownloadData`, data endpoint `/react-api/data` of the window), and checks every request against the signed-in account. A page an agent writes is no data of this kind either: it is a [document of the chat](#documents-of-a-chat), shown in the document frame, which runs no script.
+
+| Data key | Answer | Who may read |
+|---|---|---|
+| `screenshot/<id>` | the image, only for a stored type `image/*` | `ScreenshotService.mayRead`: the owner, or an administrator |
+| `archived-page/<handle>` | the copy as an HTML page (`ArchivedPageView`), rendered through `Converters.markdownToHtmlString` | `PageArchive.mayRead`: the account whose run read the page, or an administrator |
+
+A foreign id, an unknown id and a type that is no image all answer "not found", so the answer says nothing about which ids exist. The data endpoint sends an HTML answer with its document policy (`ReactServlet.DOCUMENT_POLICY`); the archived page declares a stricter one of its own in the page, which loads nothing and sends no referrer.
+
+What a tool writes is a reference, not an address: `/screenshot/<id>` (`ScreenshotService.reference`) and `/archived-page/<handle>` (`PageArchive.reference`, carried by the citation as `archiveUrl`). The React chat turns them into addresses of its own control (`screenshotHref` and `archivedPageHref` in `tl-chat/ui/src/api.ts`): an image whose address ends in `/screenshot/<id>` is read from the chat element, and the "archived copy" link of a footnote opens the handle of `archiveUrl`; a link in the text of an answer to either reference is read from the chat element too. The absolute addresses an older answer carries (`https://host/app/screenshot/<id>`) are matched the same way. Outside the chat window a reference opens nothing.
 
 The model-level read policy for screenshots and cookie pools is described under [perceivable binaries](doc:ai/security/administration#the-shipped-read-policy-for-perceivable-binaries).
 
@@ -253,29 +319,18 @@ The model-level read policy for screenshots and cookie pools is described under 
 
 **A screenshot is a part of the conversation it was taken in**: the composition `tl.ai.execution:AgentSession#screenshots`. Deleting a chat (`AgentExecutionStore.deleteSession`) deletes its screenshots with it; a screenshot of an unattended run belongs to that run's background session and lives as long as it. The tool stores the capture through `AgentExecutionStore.createScreenshot`, which resolves the run's session on the store's writer thread and commits in a transaction of its own - the screenshot is not rolled back with the turn, which is why the tool is `USER_SCOPED` and not `DATA_WRITE`. Its `owner` is the session's owner. A run that is not recorded has no session, and `browserScreenshot` refuses there before it captures anything.
 
-`ScreenshotServlet`, mapped to `/screenshot/*` by the `web-fragment.xml` of `tl-ai-core`, answers `GET /screenshot/{id}` with the image:
-
-- **`{id}` is the screenshot's own handle**, not its TID: 16 bytes from `SecureRandom`, base64url, assigned by `ScreenshotService.createScreenshot`. `ScreenshotService.viewUrl(screenshot)` builds the URL, absolute when the deployment declares `%HOST%`, root-relative otherwise (`ApplicationUrl`).
-- The **content type** comes from `Screenshot#contentType`, but only within `image/*`; anything else is served as `application/octet-stream`, with `X-Content-Type-Options: nosniff`, so a stored non-image is never rendered as a document in the application's origin.
-- **Caching** is `private, max-age=31536000, immutable`: the bytes never change for the life of an id, and `private` keeps the answer out of shared caches.
-
-| Request | Answer |
-|---|---|
-| an anonymous session | 401 - a session an application gives a visitor is no login |
-| no cookie at all | 302 to the start page (the cookie probe of `TopLogicServlet`, as on every route of that base); a request that comes back still without a session gets 401 |
-| signed in, own screenshot (or an administrator) | 200 with the image |
-| signed in, somebody else's screenshot, or an unknown id | 404 |
-
-Neither refusal delivers the image or a login page in its place. A screenshot captured by an unattended run belongs to a session without an owner, has no owner itself, and is readable by administrators only. `TestScreenshotServlet` pins the answers, `TestScreenshotService` the rule. An installation that widens the model-level policy (another role on the `AiBinaryOwner` grants) widens `viewDocument`, not `/screenshot/{id}`, which keeps asking `ScreenshotService.mayRead`.
+- **`<id>` is the screenshot's own handle**, not its TID: 16 bytes from `SecureRandom`, base64url, assigned by `ScreenshotService.createScreenshot`.
+- A screenshot captured by an unattended run belongs to a session without an owner, has no owner itself, and is readable by administrators only. `TestScreenshotService` pins the rule. An installation that widens the model-level policy (another role on the `AiBinaryOwner` grants) widens `viewDocument`, not what the chat window shows, which keeps asking `ScreenshotService.mayRead`.
 
 The tool result tells the model to write the image into its answer:
 
 ```
 Saved screenshot "example.com-20260919-104500.png" (48213 bytes) from https://example.com/.
-View it at: /screenshot/a7f3b2... - show it to the user by writing exactly this markdown image
-into your answer: ![example.com-20260919-104500.png](/screenshot/a7f3b2...).
+Show it to the user by writing exactly this markdown image into your answer:
+![example.com-20260919-104500.png](/screenshot/a7f3b2...) - the chat shows the picture there;
+the reference is no address to open in a browser.
 ```
 
-Both rendering paths keep it: the React chat parses with `marked` and filters with `DOMPurify` (`tl-chat/ui/src/markdown.tsx`), and the Java path renders with flexmark and filters with `HtmlSanitizer`, whose allow-list keeps `img` with an `http`, `https` or relative `src` and drops `javascript:` and `data:`.
+Both rendering paths keep it: the React chat parses with `marked`, filters with `DOMPurify` and then points the image at its control (`tl-chat/ui/src/markdown.tsx`), and the Java path renders with `CommonMark` and filters with `HtmlSanitizer`, whose allow-list keeps `img` with an `http`, `https` or relative `src` and drops `javascript:` and `data:`.
 
 In the React chat every picture of a message - a screenshot, a chart, a web image, written as Markdown or as HTML - is drawn as a thumbnail (`tl-chat/ui/src/image-preview.tsx`): at most `--chat-thumbnail-width` by `--chat-thumbnail-height` (`styles.css`, overridable by a theme), its aspect ratio kept. The thumbnail is a button - a click, Enter or Space opens the picture in full size in the browser's modal `<dialog>`; Escape, the close button or a click beside the picture closes it, and the focus goes back to the thumbnail. A picture inside a link is left to the link. The classic chat (`tl-chat-classic`) hosts the same React chat and shows the same thumbnails.

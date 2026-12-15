@@ -198,6 +198,21 @@
 						ordered="true"
 						type="Comment"
 					/>
+					<!--
+						Computed from the comments of the ticket, so the field in the form of the ticket follows a
+						comment that is added, deleted, or changed and saved in a form of its own.
+					-->
+					<property name="latestComment"
+						type="tl.model.wysiwyg:Html"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[t -> $t.get(`demo.tickets:Ticket#comments`).lastElement().get(`demo.tickets:Comment#content`)]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
 					<property name="category"
 						type="tl.core:String"
 					>

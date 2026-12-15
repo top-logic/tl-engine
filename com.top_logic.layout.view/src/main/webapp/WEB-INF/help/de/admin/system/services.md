@@ -1,7 +1,7 @@
 ---
 description: Der Reiter Dienste - die Dienste der Anwendung starten, stoppen und neu starten und ihre Konfiguration ändern.
 order: 10
-translated-from: bd94b7a2414bbaf6d7be1351ae42ec253be2306bb1fabe63f435accc80c0e9ef
+translated-from: f4b1f8e3d1258c01eb9b3635622784afd1387c31c7e0285ec1b9aa0d8a960dc0
 ---
 
 # Dienste
@@ -26,6 +26,8 @@ Starten, Stoppen und Neustarten wirken nur auf den Server, an dem Sie angemeldet
 ## Die Konfiguration eines Dienstes
 
 Ein Doppelklick auf einen Dienst (oder sein Pfeil-Knopf) öffnet seine Konfiguration; *Zurück* führt zur Liste zurück. Das Formular ist schreibgeschützt, bis Sie *Bearbeiten* drücken; *Speichern* legt Ihre Änderungen in der Anwendung ab. Eine gespeicherte Konfiguration ändert den laufenden Dienst nicht – ein Hinweis sagt das, und *Neustart* übernimmt sie. *Änderungen verwerfen* in diesem Hinweis verwirft alles, was seit dem Start des Dienstes gespeichert wurde, ohne Neustart.
+
+Eine Konfiguration, die den Start des Dienstes verhindern würde, wird nicht gespeichert. Eine Meldung nennt die Gründe, und das Formular bleibt geöffnet, damit Sie es korrigieren können.
 
 *In-App-Konfiguration entfernen* erscheint, sobald hier eine Konfiguration gespeichert wurde. Es entfernt sie, sodass nach dem nächsten Neustart des Dienstes wieder die mit der Anwendung ausgelieferte Konfiguration gilt. Ein Dienst ohne Einstellungen sagt das, statt ein leeres Formular zu zeigen.
 

@@ -92,8 +92,7 @@ public final class PaneLayouts {
 
 	/**
 	 * Whether a form shows the attribute as a table of its own: a composition, or a computed list of
-	 * objects - a selection of the object's parts, such as the sources a research run cites out of
-	 * all it read.
+	 * objects - a selection of the object's parts, such as the cited ones among all its sources.
 	 */
 	public static boolean isTable(TLStructuredTypePart part) {
 		return isComposition(part)

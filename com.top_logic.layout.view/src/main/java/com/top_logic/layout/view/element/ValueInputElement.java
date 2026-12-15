@@ -12,6 +12,7 @@ import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -754,19 +755,26 @@ public class ValueInputElement implements UIElement {
 
 		// Bound before the control is built, so that the control is built over the value the
 		// channel already holds instead of over an empty field it has to be told about afterwards.
-		ChannelFieldBinding binding = ChannelFieldBinding.bind(context.resolveChannel(_valueRef), field,
-			options != null, _multiple);
+		ViewChannel valueChannel = context.resolveChannel(_valueRef);
+		ChannelFieldBinding binding = options == null
+			? ChannelFieldBinding.bind(valueChannel, field, false, _multiple)
+			: ChannelFieldBinding.bindSelection(valueChannel, field, type, _multiple);
 		// Set after binding: the value the channel holds is shown as it is, only an entered value is
 		// normalized.
 		field.setNormalizer(_normalizer);
-		FieldModelListener valueCheck = _mandatory || _valueCount != null ? checkValue(field) : null;
+		FieldModelListener valueCheck = _mandatory || _valueCount != null ? checkValue(field, binding) : null;
 
 		Resources resources = Resources.getInstance();
 		String label = _label == null ? null : resources.getString(_label);
 		FieldSpec spec = FieldControlService.fieldSpec(type, _annotations, label, _multiple, field);
 		spec.setOrdered(_ordered);
 		if (_optionOrder != null) {
-			spec.setOptionOrder(AttributeOptions.comparator(_optionOrder));
+			Comparator<?> statedOrder = AttributeOptions.comparator(_optionOrder);
+			spec.setOptionOrder(statedOrder);
+			if (statedOrder != null) {
+				// An explicit order of the options also applies to the chosen values.
+				spec.setValueOrder(statedOrder);
+			}
 		} else if (_options != null) {
 			// The options expression computes the order the options are offered in.
 			spec.setOptionOrder(null);
@@ -937,19 +945,26 @@ public class ValueInputElement implements UIElement {
 	 * number of values}, now and on every change.
 	 *
 	 * <p>
-	 * The check reports at the field only once the field is revealed, which a change of its value
-	 * does: an input that appears empty does not complain before the user touched it.
+	 * The check reports at the field only once the field is revealed, which a value the user enters
+	 * does: an input that appears empty does not complain before the user touched it. A value the
+	 * field receives from the channel leaves it untouched: an input that is emptied by the command
+	 * processing its value does not complain before the user enters the next one.
 	 * </p>
+	 *
+	 * @param binding
+	 *        The binding of the field to its channel, which must have been established before, so
+	 *        that it knows the origin of a value when the check is told about it.
 	 *
 	 * @return The registered listener, to be removed when the input goes away.
 	 */
-	private FieldModelListener checkValue(AbstractFieldModel field) {
+	private FieldModelListener checkValue(AbstractFieldModel field, ChannelFieldBinding binding) {
 		field.setModelValidationError(invalidValue(field.getValue()));
 		FieldModelListener listener = new FieldModelListener() {
 			@Override
 			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-				field.setModelValidationError(invalidValue(newValue));
-				field.setRevealed(true);
+				// The submit command may have replaced the reported value through the channel already.
+				field.setModelValidationError(invalidValue(field.getValue()));
+				field.setRevealed(!binding.isChannelValue());
 			}
 
 			@Override

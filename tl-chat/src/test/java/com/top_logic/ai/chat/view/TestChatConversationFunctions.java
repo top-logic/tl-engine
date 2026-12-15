@@ -38,7 +38,8 @@ public class TestChatConversationFunctions extends AbstractConfiguredFunctionTes
 
 	private static final String TAG = "chat-conversation";
 
-	private static final String WRITABLE_SCRIPT = "s -> $s.get(`tl.accounts:Person#name`) == \"root\"";
+	private static final String WRITABLE_SCRIPT =
+		"session -> subject -> $session == null or $subject.get(`tl.accounts:Person#name`) == \"root\"";
 
 	private static final String FACTORY_SCRIPT =
 		"text -> attachments -> ifElse($attachments.size() == 1, $text, null)";
@@ -56,7 +57,7 @@ public class TestChatConversationFunctions extends AbstractConfiguredFunctionTes
 	 */
 	public static class NeverWritable implements Config.Writable {
 		@Override
-		public boolean writable(TLObject session) {
+		public boolean writable(TLObject session, TLObject subject) {
 			return false;
 		}
 	}
@@ -98,12 +99,28 @@ public class TestChatConversationFunctions extends AbstractConfiguredFunctionTes
 		// Not a function.
 	}
 
-	/** The attribute form of {@code writable}, as {@code TestChatReadAccess} writes it. */
+	/**
+	 * The attribute form of {@code writable}, as {@code TestChatReadAccess} writes it: a function of
+	 * the session and its subject.
+	 */
 	public void testWritable() throws ConfigurationException {
-		assertTrue(instance(readConversation(attribute(Config.WRITABLE, WRITABLE_SCRIPT), "").getWritable())
-			.writable(root()));
-		assertFalse(instance(readConversation(attribute(Config.WRITABLE, "s -> false"), "").getWritable())
-			.writable(root()));
+		Config.Writable writable =
+			instance(readConversation(attribute(Config.WRITABLE, WRITABLE_SCRIPT), "").getWritable());
+		assertTrue("A new conversation.", writable.writable(null, null));
+		assertTrue(writable.writable(root(), root()));
+		assertFalse("A session without subject.", writable.writable(root(), null));
+		assertFalse(instance(readConversation(attribute(Config.WRITABLE, "s -> subject -> false"), "").getWritable())
+			.writable(root(), root()));
+	}
+
+	/**
+	 * A function of the session alone gets the subject as a further argument, which it ignores.
+	 */
+	public void testWritableOfTheSessionAlone() throws ConfigurationException {
+		Config.Writable writable =
+			instance(readConversation(attribute(Config.WRITABLE, "s -> $s != null"), "").getWritable());
+		assertTrue(writable.writable(root(), root()));
+		assertFalse(writable.writable(null, root()));
 	}
 
 	public void testSubjectFactory() throws ConfigurationException {
@@ -134,7 +151,7 @@ public class TestChatConversationFunctions extends AbstractConfiguredFunctionTes
 		Config config = readConversation(attribute(Config.WRITABLE, WRITABLE_SCRIPT),
 			selection(SELECTION_LABEL_SCRIPT) + mention(true));
 		Functions functions = Functions.instantiate(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
-		assertTrue(functions.writable().writable(root()));
+		assertTrue(functions.writable().writable(root(), root()));
 		assertNull(functions.subjectFactory());
 		assertEquals("Account root", functions.selectionLabel().getLabel(root()));
 		assertTrue(functions.mentionRows().rows().contains(root()));
@@ -180,7 +197,7 @@ public class TestChatConversationFunctions extends AbstractConfiguredFunctionTes
 				+ "' text='" + Fixed.class.getName() + "'/>");
 		Config copy = read(TAG, Config.class, toXML(TAG, Config.class, config));
 		for (Config c : List.of(config, copy)) {
-			assertFalse(instance(c.getWritable()).writable(root()));
+			assertFalse(instance(c.getWritable()).writable(root(), root()));
 			assertEquals(root(), instance(c.getSubjectFactory()).create("x", List.of()));
 			assertEquals("fixed", instance(c.getSelection().getLabel()).getLabel(root()));
 			assertEquals(List.of(root()), instance(c.getMention().getRows()).rows());
@@ -209,7 +226,7 @@ public class TestChatConversationFunctions extends AbstractConfiguredFunctionTes
 	}
 
 	private static Config readConversation(String attributes, String content) throws ConfigurationException {
-		return read(TAG, Config.class, "<" + TAG + attributes + ">" + content + "</" + TAG + ">");
+		return read(TAG, Config.class, "<" + TAG + attribute(Config.INPUT, "chatSession") + attributes + ">" + content + "</" + TAG + ">");
 	}
 
 	private static String selection(String label) {

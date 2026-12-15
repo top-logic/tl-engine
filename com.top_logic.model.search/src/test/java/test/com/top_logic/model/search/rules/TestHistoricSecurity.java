@@ -5,11 +5,13 @@
  */
 package test.com.top_logic.model.search.rules;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,12 +31,14 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.boundsec.manager.ElementAccessManager;
 import com.top_logic.element.boundsec.manager.RoleRulesImporter;
+import com.top_logic.element.boundsec.manager.RuleAnalysis;
 import com.top_logic.element.boundsec.manager.coverage.CoverageFinding;
 import com.top_logic.element.boundsec.manager.coverage.FindingKind;
 import com.top_logic.element.boundsec.manager.coverage.SecurityCoverageAnalysis;
 import com.top_logic.element.boundsec.manager.rule.PathElement;
 import com.top_logic.element.boundsec.manager.rule.RoleProvider;
 import com.top_logic.element.boundsec.manager.rule.config.HistoryMode;
+import com.top_logic.element.boundsec.manager.rule.config.InheritanceRule;
 import com.top_logic.element.boundsec.manager.rule.config.PathElementConfig;
 import com.top_logic.element.boundsec.manager.rule.config.RoleRuleConfig;
 import com.top_logic.element.boundsec.manager.rule.config.RoleRulesConfig;
@@ -83,6 +87,12 @@ import com.top_logic.util.model.ModelService;
 public class TestHistoricSecurity extends BasicTestCase {
 
 	private static final String MODULE = "TestHistoricSecurity";
+
+	private static final String RELEASE_EDITOR = "releaseEditor";
+
+	private static final String DOCUMENT_READER = "documentReader";
+
+	private static final String SECTION_READER = "sectionReader";
 
 	private KnowledgeBase _kb;
 
@@ -539,6 +549,112 @@ public class TestHistoricSecurity extends BasicTestCase {
 		assertFalse(notStored.contains("histsec-E"));
 	}
 
+	public void testRuleInheritingFromRuleNotStored() {
+		Map<String, RoleProvider> rules = new HashMap<>();
+		for (RuleAnalysis analysis : analyses(rules, releaseEditor(), documentReader())) {
+			RoleProvider source = rules.get(RELEASE_EDITOR);
+			RoleProvider heir = rules.get(DOCUMENT_READER);
+
+			assertEquals(set(source, heir), analysis.getNotStoredRules());
+			assertNull("Not stored for its own path.", analysis.getNotStoredCause(source));
+			assertSame(source, analysis.getNotStoredCause(heir));
+
+			assertTrue(analysis.hasNotStoredRule(type("Release"), list(role("Editor"))));
+			assertTrue(analysis.hasNotStoredRule(type("Document"), list(role("PartnerReader"))));
+			assertFalse(analysis.hasNotStoredRule(type("Document"), list(role("Editor"))));
+			assertTrue(analysis.isBeyondStorage(role("PartnerReader")));
+		}
+	}
+
+	public void testRuleInheritingIndirectlyFromRuleNotStored() {
+		Map<String, RoleProvider> rules = new HashMap<>();
+		for (RuleAnalysis analysis : analyses(rules, releaseEditor(), documentReader(), sectionReader())) {
+			RoleProvider intermediate = rules.get(DOCUMENT_READER);
+			RoleProvider heir = rules.get(SECTION_READER);
+
+			assertEquals(new HashSet<>(rules.values()), analysis.getNotStoredRules());
+			assertFalse(analysis.isStored(heir));
+			assertSame(intermediate, analysis.getNotStoredCause(heir));
+			assertTrue(analysis.hasNotStoredRule(type("Section"), list(role("AreaReader"))));
+		}
+	}
+
+	public void testRuleInheritingSameRoleFromOtherTypeIsStored() {
+		RoleRuleConfig documentEditor = rule("documentEditor", "Document", "Editor",
+			step("Document#editors", false));
+		RoleRuleConfig sectionEditor = inheritanceRule("sectionEditor", "Section", "PartnerReader", "Editor",
+			step("Document#sections", true));
+
+		Map<String, RoleProvider> rules = new HashMap<>();
+		for (RuleAnalysis analysis : analyses(rules, releaseEditor(), documentEditor, sectionEditor)) {
+			RoleProvider heir = rules.get("sectionEditor");
+
+			assertEquals(set(rules.get(RELEASE_EDITOR)), analysis.getNotStoredRules());
+			assertTrue("Only releases have a rule that is not stored for this role.", analysis.isStored(heir));
+			assertNull(analysis.getNotStoredCause(heir));
+			assertFalse(analysis.hasNotStoredRule(type("Section")));
+		}
+	}
+
+	/** A rule over a historic reference. */
+	private static RoleRuleConfig releaseEditor() {
+		return inheritanceRule(RELEASE_EDITOR, "Release", "Editor", "Editor", step("Release#snapshot", false));
+	}
+
+	/** A rule inheriting from {@link #releaseEditor()}. */
+	private static RoleRuleConfig documentReader() {
+		return inheritanceRule(DOCUMENT_READER, "Document", "PartnerReader", "Editor",
+			step("Release#snapshot", true));
+	}
+
+	/** A rule inheriting from {@link #documentReader()}. */
+	private static RoleRuleConfig sectionReader() {
+		return inheritanceRule(SECTION_READER, "Section", "AreaReader", "PartnerReader",
+			step("Document#sections", true));
+	}
+
+	/**
+	 * Analyzes the given rules in the given and in the reverse order, since the result must not
+	 * depend on the order of the rules.
+	 *
+	 * @param rulesById
+	 *        Filled with the created rules by the ID of their configuration.
+	 */
+	private static List<RuleAnalysis> analyses(Map<String, RoleProvider> rulesById, RoleRuleConfig... configs) {
+		RoleRulesConfig rules = TypedConfiguration.newConfigItem(RoleRulesConfig.class);
+		rules.getRules().addAll(Arrays.asList(configs));
+		RoleRulesImporter importer = RoleRulesImporter.loadRules(rules);
+		assertEquals(Collections.emptyList(), importer.getProblems());
+
+		List<TLClass> types = new ArrayList<>();
+		for (RoleRuleConfig config : configs) {
+			types.add((TLClass) TLModelUtil.findType(config.getMetaElement()));
+		}
+		List<RuleAnalysis> result = new ArrayList<>();
+		for (int order = 0; order < 2; order++) {
+			Map<TLClass, Collection<RoleProvider>> rulesByType = new LinkedHashMap<>();
+			for (TLClass type : types) {
+				rulesByType.put(type, importer.getRules().get(type));
+			}
+			result.add(new RuleAnalysis(rulesByType, Collections.emptyMap()));
+			Collections.reverse(types);
+		}
+		for (Collection<RoleProvider> rulesOfType : importer.getRules().values()) {
+			for (RoleProvider rule : rulesOfType) {
+				rulesById.put(rule.getConfigId(), rule);
+			}
+		}
+		return result;
+	}
+
+	private static TLClass type(String className) {
+		return (TLClass) TLModelUtil.findType(MODULE + ":" + className);
+	}
+
+	private static BoundedRole role(String name) {
+		return BoundedRole.getRoleByName(MODULE + "." + name);
+	}
+
 	/**
 	 * Releases of an area and of a part of it: the path to the anchor uses an ordinary reference
 	 * and parent chapters, navigated as role parents in the checked version.
@@ -654,17 +770,40 @@ public class TestHistoricSecurity extends BasicTestCase {
 	@SafeVarargs
 	private static RoleRuleConfig rule(HistoryMode history, String anchor,
 			PolymorphicConfiguration<? extends PathElement>... steps) {
-		RoleRuleConfig rule = TypedConfiguration.newConfigItem(RoleRuleConfig.class);
-		rule.setId("histsec-test");
-		rule.setMetaElement(MODULE + ":Section");
-		rule.update(rule.descriptor().getProperty(RoleRuleConfig.XML_ATTRIBUTE_ROLE),
-			Collections.singletonList(MODULE + ".PartnerReader"));
+		RoleRuleConfig rule = rule("histsec-test", "Section", "PartnerReader", steps);
 		rule.setHistory(history);
 		if (anchor != null) {
 			rule.setAnchors(Collections.singletonList(MODULE + ":" + anchor));
 		}
+		return rule;
+	}
+
+	@SafeVarargs
+	private static RoleRuleConfig inheritanceRule(String id, String className, String role, String sourceRole,
+			PolymorphicConfiguration<? extends PathElement>... steps) {
+		return init(TypedConfiguration.newConfigItem(InheritanceRule.class), id, className, role, sourceRole, steps);
+	}
+
+	@SafeVarargs
+	private static RoleRuleConfig rule(String id, String className, String role,
+			PolymorphicConfiguration<? extends PathElement>... steps) {
+		return init(TypedConfiguration.newConfigItem(RoleRuleConfig.class), id, className, role, null, steps);
+	}
+
+	private static RoleRuleConfig init(RoleRuleConfig rule, String id, String className, String role,
+			String sourceRole, PolymorphicConfiguration<? extends PathElement>[] steps) {
+		rule.setId(id);
+		rule.setMetaElement(MODULE + ":" + className);
+		setRole(rule, RoleRuleConfig.XML_ATTRIBUTE_ROLE, role);
+		if (sourceRole != null) {
+			setRole(rule, RoleRuleConfig.XML_ATTRIBUTE_SOURCE_ROLE, sourceRole);
+		}
 		rule.getPathElements().addAll(Arrays.asList(steps));
 		return rule;
+	}
+
+	private static void setRole(RoleRuleConfig rule, String property, String role) {
+		rule.update(rule.descriptor().getProperty(property), Collections.singletonList(MODULE + "." + role));
 	}
 
 	private static PolymorphicConfiguration<? extends PathElement> step(String reference, boolean inverse) {

@@ -118,6 +118,12 @@ public class TreeRowArrangement implements RowArrangement {
 	 */
 	private final Map<DefaultTreeUINode, Set<Pointer>> _dependencies = new IdentityHashMap<>();
 
+	/**
+	 * For each node whose children were computed without some rows removed in the {@link #_followed
+	 * session}, the stored objects of these rows.
+	 */
+	private final Map<DefaultTreeUINode, List<TLObject>> _leftOut = new IdentityHashMap<>();
+
 	/** The nodes whose children are computed again when the current interaction has completed. */
 	private final Set<DefaultTreeUINode> _stale = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -214,6 +220,7 @@ public class TreeRowArrangement implements RowArrangement {
 		}
 		_ended = _followed;
 		_dependencies.clear();
+		_leftOut.clear();
 		_stale.clear();
 		_followed = session;
 		if (session != null) {
@@ -248,13 +255,20 @@ public class TreeRowArrangement implements RowArrangement {
 		}
 		_dependencies.put(node, dependencies);
 
+		List<TLObject> leftOut = new ArrayList<>();
 		List<Object> result = new ArrayList<>(children.size());
 		for (Object child : children) {
 			Object object = storedObject(child);
 			if (object instanceof TLObject childObject && session.isRemoved(childObject)) {
+				leftOut.add(childObject);
 				continue;
 			}
 			result.add(object);
+		}
+		if (leftOut.isEmpty()) {
+			_leftOut.remove(node);
+		} else {
+			_leftOut.put(node, leftOut);
 		}
 		return result;
 	}
@@ -489,9 +503,13 @@ public class TreeRowArrangement implements RowArrangement {
 	public void setRows(List<? extends TLObject> rows) {
 		RowSetEditSession session = _followed;
 		if (session != null) {
-			// A removed row leaves its parent.
+			// A removed row leaves its parent, one that is not removed any longer comes back to it.
 			List<DefaultTreeUINode> holders = new ArrayList<>();
 			for (DefaultTreeUINode node : _tree.computedNodes()) {
+				if (_leftOut.getOrDefault(node, List.of()).stream().anyMatch(object -> !session.isRemoved(object))) {
+					holders.add(node);
+					continue;
+				}
 				for (DefaultTreeUINode child : node.getChildren()) {
 					if (child.getBusinessObject() instanceof TLObject object && session.isRemoved(object)) {
 						holders.add(node);

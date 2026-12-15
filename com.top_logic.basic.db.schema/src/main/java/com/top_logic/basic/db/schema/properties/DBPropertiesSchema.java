@@ -33,4 +33,14 @@ public interface DBPropertiesSchema {
 	 */
 	String NODE_COLUMN_NAME = "node";
 
+	/**
+	 * Size of the column {@link #NODE_COLUMN_NAME}.
+	 */
+	int NODE_COLUMN_SIZE = 63;
+
+	/**
+	 * Size of the column {@link #PROP_KEY_COLUMN_NAME}.
+	 */
+	int PROP_KEY_COLUMN_SIZE = 255;
+
 }

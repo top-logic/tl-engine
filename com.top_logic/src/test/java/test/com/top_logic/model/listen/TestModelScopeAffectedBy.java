@@ -152,8 +152,8 @@ public class TestModelScopeAffectedBy extends AbstractDBKnowledgeBaseTest {
 	}
 
 	/**
-	 * An object listener is affected by the deletion of its object, a creation affects no object
-	 * listener.
+	 * An object listener is affected by the deletion of its object, and by its creation if it was
+	 * registered before the creation is reported. The creation of another object does not affect it.
 	 */
 	public void testObjectDeletionAndCreation() throws Exception {
 		BObj b1 = create("b1");
@@ -161,6 +161,13 @@ public class TestModelScopeAffectedBy extends AbstractDBKnowledgeBaseTest {
 
 		assertFalse("A creation of another object does not affect the scope.",
 			_scope.isAffectedBy(commit(() -> BObj.newBObj("b2"))));
+		BObj[] created = new BObj[1];
+		ModelChangeSummary creation = commit(() -> created[0] = BObj.newBObj("b3"));
+		assertFalse("Nobody observes the created object.", _scope.isAffectedBy(creation));
+		Registration registration = _scope.addModelListener(created[0], LISTENER);
+		assertTrue("The creation of an object that is observed already.", _scope.isAffectedBy(creation));
+		registration.dispose();
+
 		assertTrue("A deletion of the observed object affects the scope.",
 			_scope.isAffectedBy(commit(() -> b1.tDelete())));
 	}

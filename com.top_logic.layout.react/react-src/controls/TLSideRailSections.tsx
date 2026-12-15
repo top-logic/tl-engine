@@ -18,6 +18,15 @@ function idFragment(name: string): string {
 }
 
 /**
+ * The style of a section with a `maxHeight`: it takes the height of its content up to that height
+ * instead of a share of the column, which the other expanded sections divide among themselves
+ * (side-rail.css). `undefined` for a section without one.
+ */
+function sectionStyle(maxHeight: number | undefined): React.CSSProperties | undefined {
+  return maxHeight && maxHeight > 0 ? { flex: '0 1 auto', maxHeight: `${maxHeight}px` } : undefined;
+}
+
+/**
  * The column of a side rail: its sections stacked, each with a header that expands and collapses
  * it (design system: tl-side-rail). The state is described by SideRailSectionsStateJson.
  *
@@ -37,10 +46,17 @@ const TLSideRailSections: React.FC<TLCellProps> = ({ controlId }) => {
         const headless = section.headless === true;
         const expanded = headless || section.expanded === true;
         const id = `${controlId}-${idFragment(section.name ?? '')}`;
+        const style = sectionStyle(section.maxHeight);
         if (headless) {
           // The content brings a title bar of its own; the section is always expanded.
           return (
-            <section key={section.name} className="tl-side-rail__section" data-tl-state="headless" aria-label={section.label}>
+            <section
+              key={section.name}
+              className="tl-side-rail__section"
+              data-tl-state="headless"
+              aria-label={section.label}
+              style={style}
+            >
               <div id={`${id}-body`} className="tl-side-rail__body tl-region">
                 {section.content ? (
                   <FillBarrier>
@@ -52,7 +68,7 @@ const TLSideRailSections: React.FC<TLCellProps> = ({ controlId }) => {
           );
         }
         return (
-          <section key={section.name} className="tl-side-rail__section">
+          <section key={section.name} className="tl-side-rail__section" style={style}>
             <button
               type="button"
               id={`${id}-header`}

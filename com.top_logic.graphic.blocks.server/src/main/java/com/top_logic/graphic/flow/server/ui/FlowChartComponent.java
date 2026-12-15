@@ -79,7 +79,7 @@ public class FlowChartComponent extends BuilderComponent
 			Selectable.MODEL_AND_SELECTION_CHANNEL,
 			DiagramChannel.INSTANCE);
 
-	private DiagramControl _control = new DiagramControl();
+	private DiagramControl _control = new DiagramControl(this);
 
 	/**
 	 * User object of {@link SelectableBox} nodes mapped the box for updating the UI selection, if

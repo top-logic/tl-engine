@@ -7,6 +7,7 @@ package com.top_logic.ai.chat.view;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -30,20 +31,27 @@ import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.form.model.utility.MaskedValues;
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
@@ -66,18 +74,31 @@ public class TestChatReadAccess extends BasicTestCase {
 
 	private static final String WINDOW = "readAccessWindow";
 
+	/** The channel whose object the composer makes a reference of. */
+	private static final String REFERENCE_CHANNEL = "referenced";
+
+	/** The state holding the reference the composer inserts. */
+	private static final String REFERENCE_WRITE = "referenceWrite";
+
 	/** The title of a subject that is in use. */
 	private static final String ACTIVE = "Aktiv";
 
 	/** The title of a subject that is archived: a chat about it is read-only. */
 	private static final String ARCHIVED = "Archiviert";
 
+	/** The channel the conversation's subject stands in. */
+	private static final String SUBJECT = "readAccessSubject";
+
 	/**
-	 * A {@code writable} function making a chat read-only whose subject is {@link #ARCHIVED}.
+	 * A {@code writable} function making a chat read-only whose subject is {@link #ARCHIVED}, and
+	 * refusing to begin one about such a subject.
 	 */
 	private static final String WRITABLE_UNLESS_ARCHIVED = ChatConversationElement.Config.WRITABLE
-		+ "='s -> $s.get(`tl.ai.execution:AgentSession#subject`).get(`tl.ai.execution:AgentSession#title`) != \""
-		+ ARCHIVED + "\"'";
+		+ "='session -> subject -> $subject.get(`tl.ai.execution:AgentSession#title`) != \"" + ARCHIVED + "\"'";
+
+	/** {@link #WRITABLE_UNLESS_ARCHIVED} of a conversation whose subject is in {@link #SUBJECT}. */
+	private static final String ABOUT_SUBJECT_UNLESS_ARCHIVED =
+		ChatConversationElement.Config.SUBJECT + "='" + SUBJECT + "' " + WRITABLE_UNLESS_ARCHIVED;
 
 	/** The accounts and the chat, made once: no test here changes the chat but in its metadata. */
 	private static Person anna;
@@ -213,6 +234,43 @@ public class TestChatReadAccess extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * An object the account may not discover is named neither to the agent nor in the message being
+	 * written: as selection of the page it is marked as hidden, as text of the draft it is the
+	 * placeholder, and it makes no reference.
+	 */
+	public void testAnObjectWithoutRightsIsNotNamed() throws Exception {
+		assertNamed(carl, false);
+		assertNamed(anna, true);
+	}
+
+	private void assertNamed(Person person, boolean named) throws Exception {
+		ChatCommandDriver driver = driver();
+		ViewChannel reference = new DefaultViewChannel(REFERENCE_CHANNEL);
+		driver.registerChannel(REFERENCE_CHANNEL, reference);
+		ChatCommandDriver.Conversation conversation = driver.conversation(person,
+			ChatConversationElement.Config.REFERENCE + "='" + REFERENCE_CHANNEL + "'", "");
+		try {
+			String selection = driver.inWindow(() -> ChatSelection.describe(annasChat, null));
+			String text = driver.inWindow(() -> ChatQuotes.text(annasChat));
+			driver.inWindow(() -> reference.set(annasChat));
+			Object written = conversation.state(REFERENCE_WRITE);
+
+			if (named) {
+				assertTrue(selection, selection.contains(ReadFilter.idOf(annasChat)));
+				assertEquals(MetaLabelProvider.INSTANCE.getLabel(annasChat), text);
+				assertEquals(ReadFilter.idOf(annasChat), ((Map<?, ?>) written).get("id"));
+			} else {
+				assertEquals(ReadFilter.json(Map.of(ReadFilter.HIDDEN, Boolean.TRUE)), selection);
+				assertEquals(MaskedValues.placeholder(), text);
+				assertNull(written);
+			}
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
 	/** The owner writes the chat, and the conversation offers it for writing. */
 	public void testTheOwnerWrites() throws Exception {
 		ChatCommandDriver driver = driver();
@@ -231,14 +289,14 @@ public class TestChatReadAccess extends BasicTestCase {
 
 	/**
 	 * A {@code writable} function that refuses the chat makes it read-only for its owner too, while a
-	 * new conversation, which has no chat yet, can still be started.
+	 * new conversation the function admits can still be started.
 	 */
 	public void testWritableNarrowsTheOwnersWrite() throws Exception {
 		ChatCommandDriver driver = driver();
-		ChatCommandDriver.Conversation conversation =
-			driver.conversation(anna, ChatConversationElement.Config.WRITABLE + "='s -> false'", "");
+		ChatCommandDriver.Conversation conversation = driver.conversation(anna,
+			ChatConversationElement.Config.WRITABLE + "='session -> subject -> $session == null'", "");
 		try {
-			assertEquals("A new conversation is never read-only.", Boolean.FALSE,
+			assertEquals("The function admits a new conversation.", Boolean.FALSE,
 				conversation.state(ChatConversationControl.STATE_READ_ONLY));
 			Map<String, Object> first = driver.command(conversation, ChatControl.CMD_SEND,
 				Map.of(ChatControl.ARG_TEXT, "Ein neuer Anfang", ChatControl.ARG_TITLE, "Neu " + getName()));
@@ -332,6 +390,190 @@ public class TestChatReadAccess extends BasicTestCase {
 			conversation.cleanupTree();
 			driver.close();
 		}
+	}
+
+	/**
+	 * A {@code writable} function that refuses a new conversation about the subject the page shows:
+	 * the conversation shows no input line, and its first message is refused with a reason before a
+	 * chat comes into being - no chat about the subject, no run, no file attached.
+	 */
+	public void testWritableRefusesTheFirstMessageAboutASubject() throws Exception {
+		TLObject subject = archivedChat();
+		ChatCommandDriver driver = driver();
+		ViewChannel channel = subjectChannel(driver);
+		channel.set(subject);
+		ChatCommandDriver.Conversation conversation = driver.conversation(anna, ABOUT_SUBJECT_UNLESS_ARCHIVED, "");
+		try {
+			assertEquals(Boolean.TRUE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+
+			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND,
+				Map.of(ChatControl.ARG_TEXT, "Darf ich anfangen?", ChatControl.ARG_TITLE, "Neu " + getName()));
+			assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, status(reply));
+			assertEquals(Resources.getInstance().getString(I18NConstants.ERROR_NEW_CONVERSATION_NOT_WRITABLE),
+				reply.get(ChatSendReply.REASON__PROP));
+			assertNull("No chat: " + reply, reply.get(ChatSendReply.SESSION_ID__PROP));
+			assertNull("No run.", ChatCommandDriver.tracker(conversation).getActiveSessionId());
+
+			assertEquals(Map.of(), driver.upload(conversation, "plan.png", "image/png", new byte[] { 1 }));
+			assertEquals("No file is attached.", List.of(),
+				ChatCommandDriver.attachments(conversation, null).entries());
+			HistoryUtils.updateSessionRevision();
+			assertEquals("No chat about the subject.", Set.of(), chatsAbout(subject));
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/**
+	 * A {@code writable} function that admits a new conversation about the subject the page shows:
+	 * the first message creates the chat about it, as without a function.
+	 */
+	public void testWritableAdmitsTheFirstMessageAboutASubject() throws Exception {
+		TLObject subject = newChat(ACTIVE + " " + getName());
+		ChatCommandDriver driver = driver();
+		ViewChannel channel = subjectChannel(driver);
+		channel.set(subject);
+		ChatCommandDriver.Conversation conversation = driver.conversation(anna, ABOUT_SUBJECT_UNLESS_ARCHIVED, "");
+		try {
+			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+			assertFirstMessageCreatesTheChatAbout(driver, conversation, subject);
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/** Without a {@code writable} function, the first message creates the chat about the subject. */
+	public void testWithoutWritableTheFirstMessageCreatesTheChat() throws Exception {
+		TLObject subject = archivedChat();
+		ChatCommandDriver driver = driver();
+		ViewChannel channel = subjectChannel(driver);
+		channel.set(subject);
+		ChatCommandDriver.Conversation conversation =
+			driver.conversation(anna, ChatConversationElement.Config.SUBJECT + "='" + SUBJECT + "'", "");
+		try {
+			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+			assertFirstMessageCreatesTheChatAbout(driver, conversation, subject);
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/**
+	 * Whether a new conversation may be begun is decided again when the subject channel changes, and
+	 * when a commit changes what the function read of the subject.
+	 */
+	public void testTheSubjectDecidesTheNewConversationAgain() throws Exception {
+		TLObject subject = newChat(ACTIVE + " " + getName());
+		TLObject archived = archivedChat();
+		ChatCommandDriver driver = driver();
+		ViewChannel channel = subjectChannel(driver);
+		channel.set(subject);
+		ChatCommandDriver.Conversation conversation = driver.conversation(anna, ABOUT_SUBJECT_UNLESS_ARCHIVED, "");
+		try {
+			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+
+			conversation.clearWritten();
+			channel.set(archived);
+			assertEquals("Another subject in the channel.", List.of(Boolean.TRUE),
+				conversation.written(ChatConversationControl.STATE_READ_ONLY));
+
+			conversation.clearWritten();
+			channel.set(subject);
+			assertEquals(List.of(Boolean.FALSE), conversation.written(ChatConversationControl.STATE_READ_ONLY));
+
+			conversation.clearWritten();
+			ChatHistoryService.updateTitle(subject, ARCHIVED);
+			driver.deliverCommits();
+			assertEquals("Archiving the subject in the channel.", List.of(Boolean.TRUE),
+				conversation.written(ChatConversationControl.STATE_READ_ONLY));
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/**
+	 * A new conversation without subject: the function gets two empty arguments.
+	 */
+	public void testWithoutSubjectTheFunctionGetsNothing() throws Exception {
+		ChatCommandDriver driver = driver();
+		subjectChannel(driver);
+		ChatCommandDriver.Conversation conversation = driver.conversation(anna,
+			ChatConversationElement.Config.SUBJECT + "='" + SUBJECT + "' " + ChatConversationElement.Config.WRITABLE
+				+ "='session -> subject -> $session != null or $subject != null'",
+			"");
+		try {
+			assertEquals(Boolean.TRUE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND,
+				Map.of(ChatControl.ARG_TEXT, "Über nichts", ChatControl.ARG_TITLE, "Neu " + getName()));
+			assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, status(reply));
+			assertNull(ChatCommandDriver.tracker(conversation).getActiveSessionId());
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/**
+	 * An existing chat: the function gets the session and the session's subject.
+	 */
+	public void testTheFunctionGetsTheSubjectOfTheSession() throws Exception {
+		TLObject subject = newChat(ACTIVE + " " + getName());
+		TLObject chat = chatAbout(subject);
+		ChatCommandDriver driver = driver();
+		ChatCommandDriver.Conversation conversation = driver.conversation(anna,
+			ChatConversationElement.Config.WRITABLE + "='session -> subject -> $session.get(`"
+				+ "tl.ai.execution:AgentSession#subject`) == $subject and $subject != null'",
+			"");
+		try {
+			open(driver, conversation, chat);
+			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+			open(driver, conversation, annasChat);
+			assertEquals("A chat without subject.", Boolean.TRUE,
+				conversation.state(ChatConversationControl.STATE_READ_ONLY));
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/**
+	 * Sends the first message of a new conversation and checks that it created a chat about the
+	 * given subject.
+	 */
+	private void assertFirstMessageCreatesTheChatAbout(ChatCommandDriver driver,
+			ChatCommandDriver.Conversation conversation, TLObject subject) {
+		Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND,
+			Map.of(ChatControl.ARG_TEXT, "Ich fange an", ChatControl.ARG_TITLE, "Neu " + getName()));
+		assertEquals(reply.toString(), ChatControl.STATUS_PROCESSING, status(reply));
+		HistoryUtils.updateSessionRevision();
+		Set<? extends TLObject> chats = chatsAbout(subject);
+		assertEquals(chats.toString(), 1, chats.size());
+		assertEquals(ChatSessionIds.idOf(chats.iterator().next()),
+			ChatCommandDriver.tracker(conversation).getActiveSessionId());
+	}
+
+	/** The chats about the given subject. */
+	private static Set<? extends TLObject> chatsAbout(TLObject subject) {
+		return subject.tReferers(TlAiExecutionFactory.getSubjectAgentSessionAttr());
+	}
+
+	/** A new chat of {@link #anna} titled {@link #ARCHIVED}, committed. */
+	private static TLObject archivedChat() {
+		TLObject chat = newChat(ACTIVE);
+		ChatHistoryService.updateTitle(chat, ARCHIVED);
+		HistoryUtils.updateSessionRevision();
+		return chat;
+	}
+
+	/** Registers the {@link #SUBJECT} channel in the view of the given driver. */
+	private static ViewChannel subjectChannel(ChatCommandDriver driver) {
+		ViewChannel channel = new DefaultViewChannel(SUBJECT);
+		driver.registerChannel(SUBJECT, channel);
+		return channel;
 	}
 
 	/**

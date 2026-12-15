@@ -20,7 +20,6 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.form.model.utility.MaskedValues;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.common.ScrollLinkControl;
 import com.top_logic.layout.view.UIElement;
@@ -142,7 +141,7 @@ public class ScrollLinkElement implements UIElement {
 				MaskedValues::placeholder);
 			return result == null ? "" : result.toString();
 		}
-		return MetaLabelProvider.INSTANCE.getLabel(target);
+		return ValueLabel.label(target);
 	}
 
 }

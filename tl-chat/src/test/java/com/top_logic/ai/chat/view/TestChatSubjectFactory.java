@@ -250,6 +250,25 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 		assertEquals("The files stay on the message.", List.of("plan.png"), shownNames(ChatViewBinding.NEW_CONVERSATION));
 	}
 
+	/**
+	 * The {@code writable} function is asked before the factory, with no subject: a refusal creates
+	 * nothing.
+	 */
+	public void testWritableAskedBeforeTheFactory() throws Exception {
+		open(PersonManager.getManager().getRoot(), CREATE,
+			ChatConversationElement.Config.WRITABLE + "='session -> subject -> $subject != null'");
+		assertEquals(Boolean.TRUE, _conversation.state(ChatConversationControl.STATE_READ_ONLY));
+		long before = lastRevision();
+
+		Map<String, Object> reply = send(null, "Plan the trip");
+
+		assertEquals(reply.toString(), ChatControl.STATUS_FORBIDDEN, reply.get(ChatSendReply.STATUS__PROP));
+		assertEquals(Resources.getInstance().getString(I18NConstants.ERROR_NEW_CONVERSATION_NOT_WRITABLE),
+			reply.get(ChatSendReply.REASON__PROP));
+		assertEquals("The factory was not called.", before, lastRevision());
+		assertNull(_subject.get());
+	}
+
 	/** A chat that is shown and never sent into creates nothing. */
 	public void testNoSendCreatesNothing() throws Exception {
 		long before = lastRevision();
@@ -321,8 +340,16 @@ public class TestChatSubjectFactory extends SecurityCheckedTestCase {
 	}
 
 	private void open(Person person, String factory) throws Exception {
+		open(person, factory, "");
+	}
+
+	/**
+	 * @param attributes
+	 *        Further attributes of the {@code <chat-conversation>}.
+	 */
+	private void open(Person person, String factory, String attributes) throws Exception {
 		_conversation = _driver.conversation(person, "subject='" + SUBJECT + "' subject-type='" + SUBJECT_TYPE
-			+ "' subject-factory='" + factory.replace("'", "&apos;") + "'", "");
+			+ "' subject-factory='" + factory.replace("'", "&apos;") + "' " + attributes, "");
 		_window = ChatCommandDriver.tracker(_conversation);
 	}
 

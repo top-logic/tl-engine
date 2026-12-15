@@ -13,8 +13,6 @@ import com.top_logic.graphic.flow.data.EdgeDecoration;
 import com.top_logic.graphic.flow.data.OffsetPosition;
 import com.top_logic.graphic.flow.data.TreeConnection;
 import com.top_logic.graphic.flow.data.TreeConnector;
-import com.top_logic.graphic.flow.data.TreeLayout;
-import com.top_logic.graphic.flow.operations.util.DiagramUtil;
 
 /**
  * Custom operations for {@link TreeConnection}s.
@@ -52,51 +50,17 @@ public interface TreeConnectionOperations extends Drawable {
 
 	@Override
 	default void draw(SvgWriter out) {
-		TreeConnector parent = self().getParent();
+		// The line is computed in the logical frame of the layout and mapped to the direction of the
+		// layout by the orientation.
+		TreeConnectionLine line = TreeConnectionLine.create(self());
+		line.drawLine(out);
+		line.drawSymbols(out);
+
 		TreeConnector child = self().getChild();
-
-		// Determine whether the parent is in grid mode. In grid mode the central bus structure
-		// (parent → primary bus, primary bus, bottom bridge, follow-up sub-column buses) is drawn
-		// once per parent by TreeLayoutOperations.drawGridBuses; the per-connection draw then only
-		// adds the stub from the relevant sub-column bus into the child's anchor.
-		TreeLayout owner = self().getOwner();
-		TreeRenderInfo info = owner.treeInfo();
-		TreeNode parentNode = info.getNodeForAnchor(parent.getAnchor());
-		boolean grid = info.getGridInfo(parentNode) != null;
-
-		// The path is computed in the logical frame of the layout and mapped to the direction of
-		// the layout by the orientation.
-		TreeOrientation orientation = info.getOrientation();
-		double fromX = parent.getLogicalX();
-		double fromY = parent.getLogicalY();
+		TreeOrientation orientation = self().getOwner().treeInfo().getOrientation();
 		double barX = orientation.main(self().getBarPosition());
-		double scale = actualThickness() / 2;
-		double childX = child.getLogicalX() - inset(child.getSymbol()) * scale;
+		double childX = child.getLogicalX() - symbolLength(child);
 		double childY = child.getLogicalY();
-
-		out.beginPath();
-		setStroke(out);
-		if (!self().getDashes().isEmpty()) {
-			out.setStrokeDasharray(DiagramUtil.doubleArray(self().getDashes()));
-		}
-
-		out.setFill("none");
-		out.beginData();
-		{
-			orientation.moveTo(out, childX, childY);
-			orientation.lineToX(out, barX);
-			if (!grid) {
-				orientation.lineToY(out, fromY);
-				orientation.lineToX(out, fromX + inset(parent.getSymbol()) * scale);
-			}
-		}
-		out.endData();
-		out.endPath();
-
-		drawSymbol(out, orientation, child.getLogicalX(), childY, 1, child.getSymbol(), scale);
-		if (!grid) {
-			drawSymbol(out, orientation, fromX, fromY, -1, parent.getSymbol(), scale);
-		}
 
 		// Edge decorations are drawn logically above the entry stub (bar → child). The stub Y is
 		// the child connector Y; the decoration is centered on the stub midpoint and sits with its
@@ -164,14 +128,51 @@ public interface TreeConnectionOperations extends Drawable {
 		throw new IllegalArgumentException("No such position: " + offsetPosition);
 	}
 
-	/** 
-	 * The space to reserve for the symbol along the main axis of the layout.
+	/**
+	 * The length of the drawn symbol of the given connector in front of the anchor, measured along
+	 * the line.
+	 *
+	 * <p>
+	 * At least {@link #symbolLength(TreeConnector)}; longer, if the line is drawn into the symbol.
+	 * </p>
+	 */
+	default double symbolExtent(TreeConnector connector) {
+		return extent(connector.getSymbol()) * (actualThickness() / 2);
+	}
+
+	/**
+	 * The length by which the line of this connection ends before the anchor of the given
+	 * connector, to leave space for the connector's symbol.
+	 */
+	default double symbolLength(TreeConnector connector) {
+		return inset(connector.getSymbol()) * (actualThickness() / 2);
+	}
+
+	/**
+	 * The space to reserve for the symbol along the main axis of the layout, for a connection of
+	 * thickness {@code 2}.
+	 *
+	 * <p>
+	 * The line is drawn up to the tip of an open {@link ConnectorSymbol#ARROW}, no space is
+	 * reserved for it.
+	 * </p>
+	 *
+	 * @see #extent(ConnectorSymbol)
 	 */
 	default double inset(ConnectorSymbol symbol) {
+		return symbol == ConnectorSymbol.ARROW ? 0 : extent(symbol);
+	}
+
+	/**
+	 * The length of the given symbol along the line, as drawn by
+	 * {@link #drawSymbol(SvgWriter, double, double, double, double, ConnectorSymbol, double)} for a
+	 * connection of thickness {@code 2}.
+	 */
+	default double extent(ConnectorSymbol symbol) {
 		switch (symbol) {
 			case NONE:
-			case ARROW:
 				return 0;
+			case ARROW:
 			case CLOSED_ARROW:
 			case FILLED_ARROW:
 				return ARROW_LENGTH;
@@ -298,12 +299,15 @@ public interface TreeConnectionOperations extends Drawable {
 	default void setStroke(SvgWriter out) {
 		double actualThickness = actualThickness();
 		out.setStrokeWidth(actualThickness);
+		out.setStroke(strokeStyle());
+	}
+
+	/**
+	 * The stroke style to use.
+	 */
+	default String strokeStyle() {
 		String strokeStyle = self().getStrokeStyle();
-		if (strokeStyle != null) {
-			out.setStroke(strokeStyle);
-		} else {
-			out.setStroke(self().getOwner().getStrokeStyle());
-		}
+		return (strokeStyle != null) ? strokeStyle : self().getOwner().getStrokeStyle();
 	}
 
 	/**

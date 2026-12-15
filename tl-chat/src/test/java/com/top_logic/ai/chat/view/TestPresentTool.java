@@ -197,7 +197,7 @@ public class TestPresentTool extends BasicTestCase {
 			TypedConfiguration.parse(CharacterContents.newContent(
 				"<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 					+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
-					+ " present='" + PANE + "'/>")));
+					+ " present='" + PANE + "' " + ChatCommandDriver.ownInput(view) + "/>")));
 		Tool tool = toolOf(_tool);
 		ToolContext run = context(ModelSecurity.UNCHECKED);
 		try {

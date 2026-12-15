@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import com.top_logic.ai.chat.api.AccountRuns;
@@ -48,6 +49,7 @@ import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -65,8 +67,14 @@ import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.citation.ArchivedPageView;
+import com.top_logic.ai.core.citation.PageArchive;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.memory.ConversationMemory;
+import com.top_logic.ai.core.screenshots.ScreenshotService;
+import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
@@ -106,11 +114,11 @@ import com.top_logic.util.TLContextManager;
  * {@link #CMD_CANCEL}, {@link #CMD_MESSAGE_SUBAGENT}, {@link #CMD_CANCEL_SUBAGENT}), the
  * auto-approve switch ({@link #CMD_SET_APPROVAL_MODE}), ratings ({@link #CMD_RATE}) and the prompt
  * improver ({@link #CMD_IMPROVE_PROMPT}); and it serves
- * the transcripts the
- * browser reads ({@link #getDownloadData(String)}): a chat's transcript is read from the
- * {@code /react-api/data} endpoint of the control, under a key {@link #DATA_SESSION} or
- * {@link #DATA_SUBAGENT}. Every one of them is checked against the acting account: a chat of
- * another account and an id that names nothing are answered alike.
+ * what the browser reads ({@link #getDownloadData(String)}) from the {@code /react-api/data}
+ * endpoint of the control: a chat's transcript under a key {@link #DATA_SESSION} or
+ * {@link #DATA_SUBAGENT}, a screenshot under {@link #DATA_SCREENSHOT} and an archived web page
+ * under {@link #DATA_ARCHIVED_PAGE}. Every one of them is checked against the acting account: a
+ * chat of another account and an id that names nothing are answered alike.
  * </p>
  */
 public abstract class ChatControl extends ReactControl implements DataProvider, UploadHandler {
@@ -191,6 +199,33 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * @see ChatTranscripts#subagentTranscript(TaskProgressTracker, Person, String, String)
 	 */
 	public static final String DATA_SUBAGENT = "subagent";
+
+	/**
+	 * First part of the data key of a screenshot: {@code screenshot/<screenshot id>}.
+	 *
+	 * <p>
+	 * The chat shows a Markdown image whose address ends in a
+	 * {@link ScreenshotService#reference(String) screenshot reference} with the picture read under
+	 * this key.
+	 * </p>
+	 *
+	 * @see #getDownloadData(String)
+	 */
+	public static final String DATA_SCREENSHOT = "screenshot";
+
+	/**
+	 * First part of the data key of the copy of a web page an agent run read:
+	 * {@code archived-page/<handle>}.
+	 *
+	 * <p>
+	 * The footnote of a web source opens it from the handle its
+	 * {@link PageArchive#reference(String) reference} names.
+	 * </p>
+	 *
+	 * @see #getDownloadData(String)
+	 * @see ArchivedPageView
+	 */
+	public static final String DATA_ARCHIVED_PAGE = "archived-page";
 
 	/**
 	 * Separator of the parts of a data key; each part after the first is URL-encoded.
@@ -800,7 +835,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			TLObject subject = _binding.subject();
 			ChatSubjectFactory factory = subject == null ? _binding.subjectFactory() : null;
 			// What refuses the first message without the chat is asked before the chat exists, so that
-			// a refused first message leaves nothing behind.
+			// a refused first message leaves nothing behind. A subject the factory would create does not
+			// exist yet: whether the conversation may be begun is asked without one.
+			if (newConversationRefusal() != null) {
+				return status(STATUS_FORBIDDEN)
+					.setReason(Resources.getInstance().getString(I18NConstants.ERROR_NEW_CONVERSATION_NOT_WRITABLE));
+			}
 			BackendFeatures features = newChatFeatures(subject, factory);
 			ChatSendReply refusal = firstSendRefusal(tracker, person, features,
 				runOptions(args, blankToNull(stringArg(args, ARG_EFFORT))), attached, spendReading);
@@ -1074,7 +1114,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		String id = stringArg(args, ARG_ATTACHMENT_ID);
 		String sessionId = blankToNull(stringArg(args, ARG_SESSION_ID));
 		Person person = actingPerson();
-		if (id == null || person == null || writeRefusal(sessionId, person) != null) {
+		if (id == null || person == null || changeRefusal(sessionId, person) != null) {
 			return;
 		}
 		_binding.attachments(sessionId).remove(id);
@@ -1370,19 +1410,19 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * <p>
 	 * The files are attached in the chat session the form part {@link #UPLOAD_SESSION_PART} names -
 	 * in the conversation the next send creates when it names none - and only when the account may
-	 * write that session. A file the message cannot carry - of a type, a size or one file more than
-	 * the {@link AttachmentPolicy} of that chat's answerer allows, see
-	 * {@link #attachmentPolicy(String, Person)} - is not attached; the {@link AttachmentUploadReply}
-	 * says why, one sentence per file. The files attached are in this
-	 * control's state ({@link #STATE_DRAFT_ATTACHMENTS}), and in that of every other displayed chat
-	 * control of the conversation.
+	 * write that session, or begin that conversation ({@link #changeRefusal(String, Person)}). A file
+	 * the message cannot carry - of a type, a size or one file more than the {@link AttachmentPolicy}
+	 * of that chat's answerer allows, see {@link #attachmentPolicy(String, Person)} - is not
+	 * attached; the {@link AttachmentUploadReply} says why, one sentence per file. The files attached
+	 * are in this control's state ({@link #STATE_DRAFT_ATTACHMENTS}), and in that of every other
+	 * displayed chat control of the conversation.
 	 * </p>
 	 */
 	@Override
 	public AttachmentUploadReply handleUpload(DisplayContext context, Collection<jakarta.servlet.http.Part> parts) {
 		Person person = actingPerson();
 		String sessionId = blankToNull(uploadSession(parts));
-		if (person == null || writeRefusal(sessionId, person) != null) {
+		if (person == null || changeRefusal(sessionId, person) != null) {
 			return null;
 		}
 		ChatAttachments attachments = _binding.attachments(sessionId);
@@ -1562,13 +1602,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
-	 * The transcript a data key names, as JSON ({@link ChatSessionDetailResponse}), or
-	 * <code>null</code> - answered as not found - for a key that names nothing of the acting
-	 * account.
+	 * What a data key names, or <code>null</code> - answered as not found - for a key that names
+	 * nothing the acting account may read.
 	 *
 	 * <p>
-	 * A key is {@link #DATA_SESSION} or {@link #DATA_SUBAGENT}, followed by the ids it names, each
-	 * after a {@link #DATA_KEY_SEPARATOR}.
+	 * A key is {@link #DATA_SESSION} or {@link #DATA_SUBAGENT}, answered with the transcript as
+	 * JSON ({@link ChatSessionDetailResponse}), {@link #DATA_SCREENSHOT}, answered with the
+	 * picture, or {@link #DATA_ARCHIVED_PAGE}, answered with the copy as an HTML page; each is
+	 * followed by the ids it names, each URL-encoded after a {@link #DATA_KEY_SEPARATOR}. An id that
+	 * is not encoded correctly names nothing.
 	 * </p>
 	 */
 	@Override
@@ -1577,16 +1619,29 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return null;
 		}
 		String[] parts = key.split(DATA_KEY_SEPARATOR, -1);
+		String[] ids = new String[parts.length - 1];
+		for (int n = 0; n < ids.length; n++) {
+			ids[n] = decode(parts[n + 1]);
+			if (ids[n] == null) {
+				return null;
+			}
+		}
 		advanceSessionRevision();
 		Person person = currentPerson();
+		if (DATA_SCREENSHOT.equals(parts[0]) && ids.length == 1) {
+			return screenshot(person, ids[0]);
+		}
+		if (DATA_ARCHIVED_PAGE.equals(parts[0]) && ids.length == 1) {
+			return archivedPage(person, ids[0]);
+		}
 		TaskProgressTracker tracker = _binding.tracker();
 		ChatSessionDetailResponse data;
 		try {
-			if (DATA_SESSION.equals(parts[0]) && parts.length == 2) {
-				data = ChatTranscripts.sessionDetail(tracker, person, decode(parts[1]));
-			} else if (DATA_SUBAGENT.equals(parts[0]) && (parts.length == 2 || parts.length == 3)) {
-				data = ChatTranscripts.subagentTranscript(tracker, person, decode(parts[1]),
-					parts.length == 3 ? decode(parts[2]) : null);
+			if (DATA_SESSION.equals(parts[0]) && ids.length == 1) {
+				data = ChatTranscripts.sessionDetail(tracker, person, ids[0]);
+			} else if (DATA_SUBAGENT.equals(parts[0]) && (ids.length == 1 || ids.length == 2)) {
+				data = ChatTranscripts.subagentTranscript(tracker, person, ids[0],
+					ids.length == 2 ? ids[1] : null);
 			} else {
 				data = null;
 			}
@@ -1599,6 +1654,50 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		return BinaryDataFactory.createBinaryData(DtoMapper.toJson(data).getBytes(StandardCharsets.UTF_8),
 			CONTENT_TYPE_JSON);
+	}
+
+	/**
+	 * The picture of the screenshot with the given id, or <code>null</code> when there is none the
+	 * account may see.
+	 *
+	 * <p>
+	 * One answer for "no such screenshot" and for "not yours": the difference would tell a caller
+	 * which ids exist. A stored type that is no image is not served either, so that bytes a browser
+	 * would render as a document never reach this application's origin.
+	 * </p>
+	 */
+	private static BinaryData screenshot(Person person, String id) {
+		if (!ScreenshotService.Module.INSTANCE.isActive()) {
+			return null;
+		}
+		Screenshot screenshot = ScreenshotService.getInstance().findById(id).orElse(null);
+		if (!ScreenshotService.mayRead(screenshot, person)) {
+			return null;
+		}
+		BinaryDataSource image = screenshot.getImage();
+		if (image == null) {
+			return null;
+		}
+		String contentType = image.getContentType();
+		if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("image/")) {
+			return null;
+		}
+		return image.toData();
+	}
+
+	/**
+	 * The copy kept under the given handle as an HTML page, or <code>null</code> when there is none
+	 * the account may see; unknown and foreign handles are answered alike.
+	 */
+	private static BinaryData archivedPage(Person person, String handle) {
+		if (!PageArchive.Module.INSTANCE.isActive()) {
+			return null;
+		}
+		ArchivedPage page = PageArchive.getInstance().findByHandle(handle).orElse(null);
+		if (!PageArchive.mayRead(page, person)) {
+			return null;
+		}
+		return ArchivedPageView.file(page);
 	}
 
 	/**
@@ -1623,31 +1722,70 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 	}
 
+	/** The decoded id, or <code>null</code> for one that is not URL-encoded correctly. */
 	private static String decode(String part) {
-		return URLDecoder.decode(part, StandardCharsets.UTF_8);
+		try {
+			return URLDecoder.decode(part, StandardCharsets.UTF_8);
+		} catch (IllegalArgumentException ex) {
+			return null;
+		}
 	}
 
 	/**
-	 * Whether the given session may be written in this control, apart from the rights of the acting
-	 * account.
+	 * Whether the given conversation may be written in this control, apart from the rights of the
+	 * acting account.
 	 *
 	 * <p>
-	 * The rights are decided by the model-based security; this narrows them for reasons that are
-	 * none of the rights, e.g. a conversation about an object that has been archived. A control
-	 * that offers no such setting writes every session the account may write.
+	 * For an existing session, the rights are decided by the model-based security; this narrows them
+	 * for reasons that are none of the rights, e.g. a conversation about an object that has been
+	 * archived. For a new conversation, it decides whether the account may begin one about the given
+	 * subject. A control that offers no such setting writes every session the account may write and
+	 * begins every new conversation.
 	 * </p>
 	 *
 	 * @param session
-	 *        The session; never <code>null</code>.
+	 *        The session; <code>null</code> for a new conversation.
+	 * @param subject
+	 *        What the conversation is about: the subject of the session, for a new conversation the
+	 *        object it would be created about; <code>null</code> for none.
 	 */
-	protected boolean isWritable(TLObject session) {
+	protected boolean isWritable(TLObject session, TLObject subject) {
 		return true;
 	}
 
 	/**
+	 * Whether the given existing session may be written in this control, apart from the rights of the
+	 * acting account, see {@link #isWritable(TLObject, TLObject)}.
+	 */
+	private boolean isWritable(TLObject session) {
+		return isWritable(session, subjectOf(session));
+	}
+
+	/**
+	 * The object the given session is about, <code>null</code> for none.
+	 */
+	private static TLObject subjectOf(TLObject session) {
+		return session instanceof AgentSession agentSession ? agentSession.getSubject() : null;
+	}
+
+	/**
+	 * What a command that changes the conversation the next send creates answers,
+	 * <code>null</code> when it may go ahead.
+	 *
+	 * <p>
+	 * {@link #STATUS_FORBIDDEN} when the conversation may not be
+	 * {@link #isWritable(TLObject, TLObject) begun} here about the object the chat offers as its
+	 * subject ({@link ChatViewBinding#subject()}).
+	 * </p>
+	 */
+	private String newConversationRefusal() {
+		return isWritable(null, _binding.subject()) ? null : STATUS_FORBIDDEN;
+	}
+
+	/**
 	 * Whether the given account may change the given session in this control: it has
-	 * {@link SimpleBoundCommandGroup#WRITE} on it and the session {@link #isWritable(TLObject) is
-	 * writable} here.
+	 * {@link SimpleBoundCommandGroup#WRITE} on it and the session {@link #isWritable(TLObject, TLObject)
+	 * is writable} here.
 	 */
 	protected final boolean mayWrite(Person person, TLObject session) {
 		return ChatHistoryService.isAllowed(person, session, SimpleBoundCommandGroup.WRITE) && isWritable(session);
@@ -1660,7 +1798,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * {@link #STATUS_NOT_FOUND} for a chat the account may not even read, exactly as for an id that
 	 * names nothing, so that the answer says nothing about which ids exist; {@link #STATUS_FORBIDDEN}
 	 * for a chat it may read but not {@link #mayWrite(Person, TLObject) write} here. A command that
-	 * names no chat - a new conversation - may go ahead.
+	 * names no chat may go ahead; whether the conversation the next send creates may be changed is
+	 * {@link #newConversationRefusal()}.
 	 * </p>
 	 *
 	 * @param sessionId
@@ -1682,7 +1821,23 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		return STATUS_NOT_FOUND;
 	}
 
-	/** Whether the given session, if there is one, may be written in this control. */
+	/**
+	 * What a command that changes the given chat, or the conversation the next send creates, answers;
+	 * <code>null</code> when it may go ahead.
+	 *
+	 * @param sessionId
+	 *        The chat the command changes, <code>null</code> for the conversation the next send
+	 *        creates.
+	 * @param person
+	 *        The acting account.
+	 * @see #writeRefusal(String, Person)
+	 * @see #newConversationRefusal()
+	 */
+	private String changeRefusal(String sessionId, Person person) {
+		return sessionId == null ? newConversationRefusal() : writeRefusal(sessionId, person);
+	}
+
+	/** Whether the given existing session, if there is one, may be written in this control. */
 	private boolean isWritable(String sessionId) {
 		TLObject session = sessionId == null ? null : ChatHistoryService.findAnySessionById(sessionId);
 		return session == null || isWritable(session);

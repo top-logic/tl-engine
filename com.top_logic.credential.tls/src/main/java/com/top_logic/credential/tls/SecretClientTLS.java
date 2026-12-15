@@ -60,6 +60,7 @@ import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
 
 /**
@@ -553,12 +554,11 @@ public class SecretClientTLS extends AbstractConfiguredInstance<SecretClientTLS.
 		 */
 		String read() throws ClientTLSException {
 			try {
-				if (!ThreadContextManager.Module.INSTANCE.isActive()
-					|| ThreadContextManager.getInteraction() != null) {
-					return _source.lookup();
+				ComputationEx2<String, RuntimeException, RuntimeException> lookup = _source::lookup;
+				if (!ThreadContextManager.Module.INSTANCE.isActive()) {
+					return lookup.run();
 				}
-				return ThreadContext.<String, RuntimeException, RuntimeException> inSystemContext(
-					SecretClientTLS.class, _source::lookup);
+				return ThreadContext.inContextOrSystem(SecretClientTLS.class, lookup);
 			} catch (I18NRuntimeException ex) {
 				throw new ClientTLSException(
 					I18NConstants.ERROR_TLS_SECRET_UNREADABLE__SECRET_PROBLEM.fill(label(), ex.getErrorKey()));

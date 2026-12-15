@@ -42,7 +42,7 @@ export type ChatAction =
   | { type: 'ADD_TOOL_RESULT'; toolUseId: string; output: string; isError?: boolean }
   | { type: 'APPEND_THINKING'; delta: string }
   | { type: 'ADD_ERROR'; message: string; code?: string }
-  | { type: 'ADD_NOTICE'; kind: NoticeKind; detail: string; woken?: WokenSubagent[] }
+  | { type: 'ADD_NOTICE'; id?: string; kind: NoticeKind; detail: string; woken?: WokenSubagent[] }
   | {
       type: 'ADD_APPROVAL'
       approvalRequestId: string
@@ -51,8 +51,11 @@ export type ChatAction =
       argsJson: string
       displayReason: string
       toolMode?: string
+      summary?: string
       remainingMs?: number
       askedBy?: Asker
+      /** See {@link reopened}. */
+      keepEnded?: boolean
     }
   | { type: 'RESOLVE_APPROVAL'; approvalRequestId: string; outcome: ApprovalOutcome }
   | {
@@ -66,13 +69,57 @@ export type ChatAction =
       multiSelect?: boolean
       remainingMs?: number
       askedBy?: Asker
+      /** See {@link reopened}. */
+      keepEnded?: boolean
     }
   | { type: 'RESOLVE_INTERACTION'; requestId: string; end: InteractionEnd }
+  /** Closes approvals and questions nobody can answer any more, by request id. */
+  | { type: 'END_PROMPTS'; ended: Record<string, 'TIMED_OUT' | 'INTERRUPTED'> }
   | { type: 'START_RUN'; runId: string }
   | { type: 'END_RUN'; runId: string }
   | { type: 'RESUME_RUN'; runId: string }
   | { type: 'REPLACE'; messages: ChatMessage[] }
   | { type: 'RESET' }
+
+/**
+ * When the answer to a card is due, by the local clock; zero for a card that carries no deadline.
+ *
+ * The deadline is the server's: the event says how much was left when it was written, and the local
+ * clock only measures the time since.
+ */
+export function deadlineOf(item: { remainingMs?: number; receivedAt?: number }): number {
+  return item.remainingMs && item.receivedAt ? item.receivedAt + item.remainingMs : 0
+}
+
+/** A card the user answers: an approval or a question. */
+export type Prompt = ApprovalRequest | InteractionRequest
+
+/** Whether the message is a card that still waits for its answer. */
+export function isOpenPrompt(message: ChatMessage): message is Prompt {
+  if (message.type === 'approval_request') return message.outcome === 'pending'
+  return message.type === 'interaction_request' && !message.end
+}
+
+/**
+ * The outcome of an approval card that a run announces as waiting: a card closed on screen because
+ * nobody seemed to wait for it any more (its run ended, its deadline passed by the local clock, a run
+ * state did not list it) is open again, since the run says it waits. A card the user answered stays
+ * answered. With `keepEnded` the news is older than what is on screen - the run state the open of a
+ * chat answers with is read before its transcript - and a closed card stays closed.
+ */
+function reopened(outcome: ApprovalOutcome, keepEnded: boolean | undefined): ApprovalOutcome {
+  return !keepEnded && (outcome === 'TIMED_OUT' || outcome === 'INTERRUPTED') ? 'pending' : outcome
+}
+
+/** How a question that a run announces as waiting ended, for the reason {@link reopened} gives. */
+function reopenedEnd(end: InteractionEnd | undefined, keepEnded: boolean | undefined): InteractionEnd | undefined {
+  return !keepEnded && (end === 'TIMED_OUT' || end === 'INTERRUPTED') ? undefined : end
+}
+
+/** The id a card is answered by. */
+export function promptId(prompt: Prompt): string {
+  return prompt.type === 'approval_request' ? prompt.approvalRequestId : prompt.requestId
+}
 
 export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMessage[] {
   switch (action.type) {
@@ -193,7 +240,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
     case 'ADD_NOTICE': {
       const msg: NoticeMessage = {
         type: 'notice',
-        id: genId(),
+        id: action.id ?? genId(),
         kind: action.kind,
         detail: action.detail,
         timestamp: Date.now(),
@@ -219,9 +266,11 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           argsJson: shown.argsJson || action.argsJson,
           displayReason: shown.displayReason || action.displayReason,
           toolMode: shown.toolMode ?? action.toolMode,
+          summary: shown.summary ?? action.summary,
           remainingMs: action.remainingMs,
           receivedAt: Date.now(),
           askedBy: shown.askedBy ?? action.askedBy,
+          outcome: reopened(shown.outcome, action.keepEnded),
         }
         return messages.map((m) => (m === shown ? completed : m))
       }
@@ -236,6 +285,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           argsJson: action.argsJson,
           displayReason: action.displayReason,
           toolMode: action.toolMode,
+          summary: action.summary,
           outcome: 'pending',
           timestamp: Date.now(),
           remainingMs: action.remainingMs,
@@ -271,6 +321,8 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           remainingMs: action.remainingMs,
           receivedAt: Date.now(),
           askedBy: asked.askedBy ?? action.askedBy,
+          // Open again for the reason reopened() gives; an answered question stays answered.
+          end: reopenedEnd(asked.end, action.keepEnded),
         }
         return messages.map((m) => (m === asked ? completed : m))
       }
@@ -301,6 +353,13 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
       if (!open) return messages
       return messages.map((m) => (m === open ? { ...open, end: action.end } : m))
     }
+    case 'END_PROMPTS':
+      return messages.map((m) => {
+        const ended = isOpenPrompt(m) ? action.ended[promptId(m)] : undefined
+        if (ended && m.type === 'approval_request') return { ...m, outcome: ended }
+        if (ended && m.type === 'interaction_request') return { ...m, end: ended }
+        return m
+      })
     case 'START_RUN': {
       if (messages.some((m) => m.type === 'run_meta' && m.runId === action.runId)) {
         return messages

@@ -70,11 +70,12 @@ public class LeaveEditModeAction implements ViewAction {
 		}
 
 		FormModel formModel = ((ViewContext) context).getFormModel();
-		if (!(formModel instanceof FormControl)) {
+		FormControl form = formModel == null ? null : formModel.getCommandForm();
+		if (form == null) {
 			return input;
 		}
 
-		((FormControl) formModel).leaveEditMode();
+		form.leaveEditMode();
 		return input;
 	}
 

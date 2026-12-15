@@ -840,7 +840,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 * @param clickHandler
 	 *        The handler to execute when the mouse click event occurs.
 	 * @param buttons
-	 *        The buttons to react on.
+	 *        The buttons to react on. Default are all buttons.
 	 * @param doubleClick
 	 *        Whether to only react on double clicks.
 	 * @param cssClass
@@ -861,7 +861,7 @@ public class FlowFactory extends TLScriptFunctions {
 		return ClickTarget.create()
 			.setContent(nonNull(content))
 			.setClickHandler(clickHandler)
-			.setButtons(buttons)
+			.setButtons(buttons == null ? Collections.emptyList() : buttons)
 			.setDoubleClick(doubleClick)
 			.setCssClass(cssClass)
 			.setUserObject(userObject);
@@ -936,10 +936,11 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        {@code topdown} and {@code bottomup}.
 	 * @param sibblingGapY
 	 *        Gap between children across the {@code direction} of the tree if they belong to the
-	 *        same parent.
+	 *        same parent. The decorations of the connection to a node count as a part of the node.
 	 * @param subtreeGapY
 	 *        Gap between children across the {@code direction} of the tree if they belong to
-	 *        different subtrees.
+	 *        different subtrees. The decorations of the connection to a node count as a part of the
+	 *        node.
 	 * @param stroke
 	 *        The stroke style for connections.
 	 * @param strokeWidth

@@ -635,7 +635,12 @@ class ServletUnitHttpResponse implements HttpServletResponse {
 
 	@Override
 	public Collection<String> getHeaders(String name) {
-		return new ArrayList<String>(Arrays.asList(getHeaderFields(name)));
+		// The headers set so far, as a container answers: completing them here would freeze the
+		// cookie header before the session cookie of a session the servlet created is added.
+		synchronized (_headers) {
+			ArrayList<String> values = _headers.get(name.toUpperCase());
+			return values == null ? new ArrayList<String>() : new ArrayList<String>(values);
+		}
 	}
 
 

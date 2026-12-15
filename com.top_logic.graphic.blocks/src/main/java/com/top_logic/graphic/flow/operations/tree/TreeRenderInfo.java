@@ -8,6 +8,7 @@ package com.top_logic.graphic.flow.operations.tree;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -18,6 +19,7 @@ import java.util.TreeSet;
 import com.top_logic.graphic.blocks.svg.RenderContext;
 import com.top_logic.graphic.flow.data.Box;
 import com.top_logic.graphic.flow.data.ColumnAlign;
+import com.top_logic.graphic.flow.data.ConnectorSymbol;
 import com.top_logic.graphic.flow.data.DiagramDirection;
 import com.top_logic.graphic.flow.data.EdgeDecoration;
 import com.top_logic.graphic.flow.data.TreeConnection;
@@ -38,6 +40,14 @@ import com.top_logic.graphic.flow.data.Widget;
  * {@link TreeOrientation}, as for a layout from left to right: X runs from a parent to its children,
  * Y across the siblings. The {@link #getOrientation() orientation} maps the result to the direction
  * of the layout.
+ * </p>
+ *
+ * <p>
+ * The decorations of a connection are drawn above its entry stub (bus → child), stacked upwards from
+ * the line. They count as a part of the child: the height by which the stack rises above the top
+ * edge of the child's box ({@link #overhang(TreeNode)}) is reserved above the box, so that all gaps
+ * across the siblings apply between nodes including their decorations. The stub is long enough for
+ * the widest decoration between the bus and the symbol at the child ({@link #stubDemand(TreeNode, double)}).
  * </p>
  *
  * <p>
@@ -103,8 +113,8 @@ public class TreeRenderInfo {
 		private double _postGridX;
 
 		/** X coordinate of the bus that sub-grid children with subtrees use for their outgoing
-		 * connections; only meaningful for {@link Kind#ROW_WISE}. Equals {@code postGridX − gapX/2}
-		 * by construction. */
+		 * connections; only meaningful for {@link Kind#ROW_WISE}. At least {@code gapX/2} left of
+		 * {@code postGridX}, further if the decorations of the connections need more space. */
 		private double _childBusX;
 
 		private GridInfo(Kind kind, List<List<TreeNode>> cols, double[] colX, double[] colW,
@@ -274,6 +284,195 @@ public class TreeRenderInfo {
 	}
 
 	/**
+	 * Measures of the connection into a child and of the stack of decorations drawn above its entry
+	 * stub (bus → child).
+	 *
+	 * @see TreeConnectionOperations#draw(com.top_logic.graphic.blocks.svg.SvgWriter)
+	 */
+	private static final class EntryConnection {
+
+		/** The connection into the child. */
+		final TreeConnection _connection;
+
+		/** Largest extent of a decoration along the stub, 0 without decorations. */
+		final double _width;
+
+		/** Height of the complete stack of decorations above the line, 0 without decorations. */
+		final double _height;
+
+		/** Distance of the line to the top edge of the child's box. */
+		final double _lineOffset;
+
+		/**
+		 * Length a stub that ends at the start edge of the child's box needs in addition to
+		 * {@link #_width}.
+		 *
+		 * <p>
+		 * The decorations are centered on the drawn line. A decoration as wide as the stub sticks
+		 * out over the bus, if the line ends before the box to leave space for the symbol in front
+		 * of the child's anchor. It sticks out over the box, if the line ends at an anchor within
+		 * the box. It covers a symbol that the line is drawn into, e.g.
+		 * {@link ConnectorSymbol#ARROW}.
+		 * </p>
+		 */
+		final double _inset;
+
+		EntryConnection(TreeConnection connection, TreeNode child, TreeOrientation orientation) {
+			double width = 0;
+			double height = 0;
+			for (EdgeDecoration decoration : connection.getDecorations()) {
+				width = Math.max(width, orientation.width(decoration.getContent()));
+				height += orientation.height(decoration.getContent());
+			}
+			TreeConnector connector = connection.getChild();
+			_connection = connection;
+			_width = width;
+			_height = height;
+			_lineOffset = child.getAnchorY() + connector.getConnectPosition() * child.getAnchorHeight();
+			double anchorX = child.getAnchorX();
+			double symbolLength = connection.symbolLength(connector);
+			double symbolExtent = connection.symbolExtent(connector);
+			_inset = Math.max(Math.abs(anchorX - symbolLength), 2 * symbolExtent - symbolLength - anchorX);
+		}
+	}
+
+	/**
+	 * A rectangle that compact packing keeps free of the contents of other subtrees, in the current
+	 * coordinate frame.
+	 *
+	 * <p>
+	 * A connection line is a rectangle of width or height 0.
+	 * </p>
+	 */
+	private static final class Obstacle {
+
+		/** The role of an {@link Obstacle}. */
+		enum Kind {
+			/** A node or a connection line that crosses the columns of other nodes. */
+			CONTENT,
+
+			/** The decorations of a connection. */
+			DECORATION,
+
+			/**
+			 * A connection line between a node and the bus beside its column. It keeps no distance
+			 * to the nodes of other subtrees, since the boxes and the bus at its ends do. It must
+			 * not run through a node, see {@link Obstacle#crosses(Obstacle, double, double)}.
+			 */
+			INNER_LINE
+		}
+
+		final Kind _kind;
+
+		final double _x;
+
+		final double _y;
+
+		final double _w;
+
+		final double _h;
+
+		/**
+		 * Height of the upper part of a node's rectangle that is not covered by the node but
+		 * reserved for its decorations.
+		 */
+		final double _overhang;
+
+		Obstacle(Kind kind, double x, double y, double w, double h, double overhang) {
+			_kind = kind;
+			_x = x;
+			_y = y;
+			_w = w;
+			_h = h;
+			_overhang = overhang;
+		}
+
+		/** An obstacle without space reserved for decorations. */
+		Obstacle(Kind kind, double x, double y, double w, double h) {
+			this(kind, x, y, w, h, 0);
+		}
+
+		/** An obstacle of kind {@link Kind#CONTENT}. */
+		Obstacle(double x, double y, double w, double h) {
+			this(Kind.CONTENT, x, y, w, h);
+		}
+
+		/** Copy shifted by {@code dy} in Y. */
+		Obstacle shifted(double dy) {
+			return new Obstacle(_kind, _x, _y + dy, _w, _h, _overhang);
+		}
+
+		/** The Y coordinate of the lower edge. */
+		double bottom() {
+			return _y + _h;
+		}
+
+		/** Whether this is the rectangle of a node. */
+		private boolean isNode() {
+			return _kind == Kind.CONTENT && _w > 0 && _h > _overhang;
+		}
+
+		/**
+		 * Whether one of the two obstacles is an {@link Kind#INNER_LINE} and the other one a node in
+		 * the space the line passes.
+		 */
+		boolean mayCross(Obstacle other) {
+			boolean lineAndNode =
+				_kind == Kind.INNER_LINE && other.isNode() || other._kind == Kind.INNER_LINE && isNode();
+			return lineAndNode && overlapsX(other, -ROUNDING_TOLERANCE);
+		}
+
+		/**
+		 * Whether one of the two obstacles is an {@link Kind#INNER_LINE} that runs through the node
+		 * that is the other one.
+		 *
+		 * @param dy
+		 *        Vertical shift to apply to the other obstacle.
+		 * @param gapY
+		 *        Vertical distance the line must keep to the node, {@code 0} to accept any line that
+		 *        does not enter the node.
+		 */
+		boolean crosses(Obstacle other, double dy, double gapY) {
+			return mayCross(other) && _y + _overhang < other.bottom() + dy + gapY - ROUNDING_TOLERANCE
+				&& other._y + other._overhang + dy < bottom() + gapY - ROUNDING_TOLERANCE;
+		}
+
+		/**
+		 * Whether the two obstacles must keep a vertical distance: they overlap in X, and neither
+		 * is a {@link Kind#INNER_LINE} that the other one cannot be placed onto.
+		 *
+		 * <p>
+		 * Two boxes overlap when their open X ranges intersect: boxes that merely touch at an
+		 * edge are disjoint. A rect of width 0 is a vertical connection line (bus); it overlaps
+		 * when the closed X ranges intersect. Sibling subtrees put their buses of one depth at the
+		 * same X, so two collinear buses (and a bus touching the edge of a horizontal stub)
+		 * overlap and must be separated vertically.
+		 * </p>
+		 */
+		boolean affects(Obstacle other) {
+			if (_kind == Kind.INNER_LINE && other._kind != Kind.DECORATION
+				|| other._kind == Kind.INNER_LINE && _kind != Kind.DECORATION) {
+				return false;
+			}
+			if (_w == 0 || other._w == 0) {
+				return overlapsX(other, ROUNDING_TOLERANCE);
+			}
+			return overlapsX(other, -ROUNDING_TOLERANCE);
+		}
+
+		/**
+		 * Whether the X ranges of the two obstacles overlap.
+		 *
+		 * @param tolerance
+		 *        Distance up to which two separate ranges count as overlapping. If negative, the
+		 *        ranges must overlap by more than this length.
+		 */
+		private boolean overlapsX(Obstacle other, double tolerance) {
+			return _x < other._x + other._w + tolerance && other._x < _x + _w + tolerance;
+		}
+	}
+
+	/**
 	 * Index of the largest extent of the boxes of a column before its alignment line in a column
 	 * measure of {@link #measureColumns(TreeNode, int, List)}.
 	 */
@@ -292,9 +491,22 @@ public class TreeRenderInfo {
 	private static final int COL_DECO = 2;
 
 	/**
+	 * Index of the largest distance from the bus to the alignment line of the column that a
+	 * decoration with a {@link EntryConnection#_inset} requires in a column measure of
+	 * {@link #measureColumns(TreeNode, int, List)}.
+	 */
+	private static final int COL_DECO_LINE = 3;
+
+	/**
 	 * Size of a column measure of {@link #measureColumns(TreeNode, int, List)}.
 	 */
-	private static final int COL_SIZE = 3;
+	private static final int COL_SIZE = 4;
+
+	/**
+	 * Difference up to which two coordinates count as equal, since computed coordinates contain
+	 * rounding errors.
+	 */
+	private static final double ROUNDING_TOLERANCE = 1e-6;
 
 	/**
 	 * Mapping between the logical frame the layout is computed in and the physical coordinates.
@@ -304,6 +516,9 @@ public class TreeRenderInfo {
 	private final Map<Box, TreeNode> _nodeForBox;
 
 	private final Map<Box, TreeNode> _nodeForAnchor;
+
+	/** The connections by their parent node. */
+	private final Map<TreeNode, List<TreeConnection>> _connectionsByParent = new HashMap<>();
 
 	private final List<TreeNode> _roots;
 
@@ -342,18 +557,9 @@ public class TreeRenderInfo {
 	private final Map<TreeNode, GridInfo> _gridInfos = new HashMap<>();
 
 	/**
-	 * Maximum width of any decoration on a connection that targets the given child node. Used to
-	 * reserve enough horizontal space along the entry stub (bus → child) to draw the decoration
-	 * above it.
+	 * The incoming connection of each child node.
 	 */
-	private final Map<TreeNode, Double> _maxDecoWidth = new HashMap<>();
-
-	/**
-	 * The incoming connection of a child node, if it has decorations.
-	 *
-	 * @see #addStub(double, TreeNode, List)
-	 */
-	private final Map<TreeNode, TreeConnection> _decorated = new HashMap<>();
+	private final Map<TreeNode, EntryConnection> _entries = new HashMap<>();
 
 	private double _width;
 
@@ -402,6 +608,7 @@ public class TreeRenderInfo {
 			childNode.setParent(parentNode);
 			childNode.setColumnOffset(Math.max(0, connection.getColumnOffset()));
 			parentNode.addChild(childNode);
+			_connectionsByParent.computeIfAbsent(parentNode, x -> new ArrayList<>()).add(connection);
 		}
 
 		// Find root nodes.
@@ -494,6 +701,13 @@ public class TreeRenderInfo {
 	}
 
 	/**
+	 * The connections from the given parent node to its children, in drawing order.
+	 */
+	public List<TreeConnection> getConnections(TreeNode parent) {
+		return _connectionsByParent.getOrDefault(parent, Collections.emptyList());
+	}
+
+	/**
 	 * Returns grid metadata for the given parent node, or <code>null</code> if it is not a
 	 * grid-mode parent (i.e. its children fit into a single sub-column).
 	 */
@@ -519,26 +733,15 @@ public class TreeRenderInfo {
 			node.getBox().distributeSize(context, 0, 0, node.getBox().getWidth(), node.getBox().getHeight());
 		}
 
-		// Precompute per-child max decoration width across all incoming connections. The packing
-		// step uses this to widen the entry-stub side of the column gap so a decoration drawn
-		// above the stub does not overflow into the parent or a sibling subtree.
-		_maxDecoWidth.clear();
-		_decorated.clear();
+		// Measure each connection with its decorations. The packing uses their width to make the
+		// entry stub long enough and their height to reserve space above the child.
+		_entries.clear();
 		for (TreeConnection conn : _connections) {
 			TreeNode child = _nodeForAnchor.get(conn.getChild().getAnchor());
 			if (child == null) {
 				continue;
 			}
-			double w = 0;
-			for (EdgeDecoration deco : conn.getDecorations()) {
-				w = Math.max(w, _orientation.width(deco.getContent()));
-			}
-			if (w > 0) {
-				_maxDecoWidth.merge(child, w, Math::max);
-			}
-			if (!conn.getDecorations().isEmpty()) {
-				_decorated.put(child, conn);
-			}
+			_entries.put(child, new EntryConnection(conn, child, _orientation));
 		}
 
 		// Bottom-up layout per root subtree (positions are relative to subtree origin).
@@ -550,7 +753,7 @@ public class TreeRenderInfo {
 		// position of each root is determined by a per-box collision check against already-placed
 		// roots (with _subtreeGapY clearance), so a shallow root can slide up alongside a deep
 		// root's grandchildren subtree if their X-ranges do not conflict.
-		List<double[]> placed = _compact ? new ArrayList<>() : null;
+		List<Obstacle> placed = _compact ? new ArrayList<>() : null;
 		double curY = 0;
 		double maxRight = 0;
 		boolean firstRoot = true;
@@ -559,18 +762,21 @@ public class TreeRenderInfo {
 			double dx = -minX;
 			if (_compact) {
 				shiftSubtree(root, dx, 0);
-				List<double[]> candidate = new ArrayList<>();
+				List<Obstacle> candidate = new ArrayList<>();
 				collectBoxes(root, candidate);
 				double dy;
 				if (firstRoot) {
 					dy = -subtreeMinY(root);
 					firstRoot = false;
 				} else {
-					dy = minCompactDy(placed, candidate, _subtreeGapY);
+					// A subtree that rises above its root beside everything placed so far must
+					// not rise above the start of the layout.
+					dy = Math.max(minCompactDy(placed, candidate, _subtreeGapY), -subtreeMinY(root));
+					dy = moveBelowCrossings(placed, candidate, dy, _subtreeGapY);
 				}
 				shiftSubtree(root, 0, dy);
-				for (double[] cb : candidate) {
-					placed.add(new double[] { cb[0], cb[1] + dy, cb[2], cb[3] });
+				for (Obstacle cb : candidate) {
+					placed.add(cb.shifted(dy));
 				}
 			} else {
 				double minY = subtreeMinY(root);
@@ -627,8 +833,8 @@ public class TreeRenderInfo {
 	 *
 	 * <p>
 	 * Layout rule for the column gap: the bus sits at <code>parent.right + gapX/2</code>, the
-	 * stub from bus to child has length <code>max(gapX/2, maxDecoWidth)</code> so a decoration
-	 * drawn above the stub fits without overflowing.
+	 * stub from bus to child is at least <code>gapX/2</code> long, and long enough for the widest
+	 * decoration drawn above it ({@link #stubLength(List)}).
 	 * </p>
 	 *
 	 * <p>
@@ -655,46 +861,16 @@ public class TreeRenderInfo {
 	 */
 	private void packLinear(TreeNode node) {
 		List<TreeNode> children = node.getChildren();
-		double maxDeco = maxDecoWidth(children);
-		double stub = Math.max(_gapX / 2, maxDeco);
+		double stub = stubLength(children);
 		double childOriginX = node.getWidth() + _gapX / 2 + stub;
 
 		if (_compact) {
 			rasterizeSiblingColumns(children);
 
-			// Per-child subtree boxes: the child's own box (root) vs. its descendants. Sibling
-			// roots (direct children of {@code node}) share the same direct parent, so their
-			// pairwise Y-clearance is _siblingGapY; every other pair crosses a subtree boundary
-			// (root vs. other subtree's descendant, or descendant vs. descendant) and uses
-			// _subtreeGapY.
-			List<SubtreeBoxes> placed = new ArrayList<>();
-			double prevAnchorMid = Double.NEGATIVE_INFINITY;
-			double parentBusX = node.getWidth() + _gapX / 2;
 			for (TreeNode child : children) {
 				shiftSubtree(child, childOriginX - rasterOrigin(child), 0);
-				SubtreeBoxes candidate = collectSubtree(child);
-				if (child.getColumnOffset() > 0) {
-					// The extended line from the parent's bus to the child crosses the columns the
-					// child skips; no sibling may be placed onto it.
-					addStub(parentBusX, child, candidate._descendants);
-				}
-				double topDy = -subtreeMinY(child);
-				double dy;
-				if (prevAnchorMid == Double.NEGATIVE_INFINITY) {
-					dy = topDy;
-				} else {
-					// The connections leave the parent's bus in the order they are declared in, so
-					// a child must not be packed above the one before it. Free space beside an
-					// earlier sibling's subtree is only usable as far as that order allows.
-					// Constraining the search rather than its result keeps the position it finds
-					// free of conflicts.
-					dy = topmostFitDy(placed, candidate,
-						Math.max(topDy, prevAnchorMid - anchorMid(child)));
-				}
-				shiftSubtree(child, 0, dy);
-				placed.add(candidate.shifted(dy));
-				prevAnchorMid = anchorMid(child);
 			}
+			stackCompact(node.getWidth() + _gapX / 2, children);
 		} else {
 			// Align every child's outgoing-bus column to a single X derived from the widest
 			// direct sibling. Without this each child's bus would sit greedily at its own right
@@ -721,6 +897,58 @@ public class TreeRenderInfo {
 	}
 
 	/**
+	 * Places the subtrees of the given children, whose X positions are final, one after the other
+	 * at the topmost free vertical position.
+	 *
+	 * @param parentBusX
+	 *        X coordinate of the bus the connections into the children start from.
+	 */
+	private void stackCompact(double parentBusX, List<TreeNode> children) {
+		// Per-child subtree boxes: the child's own box (root) vs. its descendants. Siblings share
+		// the same direct parent, so their pairwise Y-clearance is _siblingGapY; every other pair
+		// crosses a subtree boundary (root vs. other subtree's descendant, or descendant vs.
+		// descendant) and uses _subtreeGapY.
+		List<SubtreeBoxes> placed = new ArrayList<>();
+		double prevAnchorMid = Double.NEGATIVE_INFINITY;
+		for (TreeNode child : children) {
+			SubtreeBoxes candidate = collectChild(parentBusX, child);
+			double topDy = -subtreeMinY(child);
+			double dy;
+			if (prevAnchorMid == Double.NEGATIVE_INFINITY) {
+				dy = topDy;
+			} else {
+				// The connections leave the parent's bus in the order they are declared in, so
+				// a child must not be packed above the one before it. Free space beside an
+				// earlier sibling's subtree is only usable as far as that order allows.
+				// Constraining the search rather than its result keeps the position it finds
+				// free of conflicts.
+				dy = topmostFitDy(placed, candidate,
+					Math.max(topDy, prevAnchorMid - anchorMid(child)));
+			}
+			shiftSubtree(child, 0, dy);
+			placed.add(candidate.shifted(dy));
+			prevAnchorMid = anchorMid(child);
+		}
+	}
+
+	/**
+	 * The {@link #collectSubtree(TreeNode) obstacles} of the given child's subtree, including its
+	 * extended connection line.
+	 *
+	 * @param parentBusX
+	 *        X coordinate of the bus the connection into the child starts from.
+	 */
+	private SubtreeBoxes collectChild(double parentBusX, TreeNode child) {
+		SubtreeBoxes result = collectSubtree(child);
+		if (child.getColumnOffset() > 0) {
+			// The extended line from the parent's bus to the child crosses the columns the
+			// child skips; no sibling may be placed onto it.
+			addStub(parentBusX, child, result._descendants);
+		}
+		return result;
+	}
+
+	/**
 	 * Aligns the children's subtrees on a shared depth-column raster.
 	 *
 	 * <p>
@@ -740,6 +968,12 @@ public class TreeRenderInfo {
 	 * complete grid block) moves to the shared bus position of its depth; measurement does not
 	 * descend into the grid.
 	 * </p>
+	 *
+	 * <p>
+	 * Widening the columns therefore moves the nodes beside a sub-grid relative to the nodes within
+	 * it. In {@link #_compact compact} mode, the vertical distances are checked in the widened
+	 * columns, see {@link #restoreClearance(TreeNode)}.
+	 * </p>
 	 */
 	private void rasterizeSiblingColumns(List<TreeNode> children) {
 		List<double[]> cols = new ArrayList<>();
@@ -755,6 +989,64 @@ public class TreeRenderInfo {
 		for (TreeNode child : children) {
 			applyRaster(child, child.getColumnOffset(), lineX, busX);
 		}
+
+		if (_compact) {
+			for (TreeNode child : children) {
+				restoreClearance(child);
+			}
+		}
+	}
+
+	/**
+	 * Packs the children of the given node and of its descendants again, if moving them to other
+	 * columns made them violate the vertical distances.
+	 *
+	 * <p>
+	 * Only a sub-grid, which keeps its interior geometry, can come into conflict with the subtrees
+	 * beside it; all other nodes of a column move together. Children without a conflict keep their
+	 * positions, even if a higher position is free in the widened columns. The node itself keeps its
+	 * position in any case.
+	 * </p>
+	 *
+	 * @return Whether the subtree of the given node contains a sub-grid.
+	 */
+	private boolean restoreClearance(TreeNode node) {
+		if (_gridInfos.containsKey(node)) {
+			return true;
+		}
+		List<TreeNode> children = node.getChildren();
+		boolean hasGrid = false;
+		for (TreeNode child : children) {
+			hasGrid |= restoreClearance(child);
+		}
+		if (hasGrid && !isClear(node.getBusXOverride(), children)) {
+			double x = node.getX();
+			double y = node.getY();
+			stackCompact(node.getBusXOverride(), children);
+			placeParent(node, children.get(0), children.get(children.size() - 1));
+			node.setX(x);
+			shiftSubtree(node, 0, y - node.getY());
+		}
+		return hasGrid;
+	}
+
+	/**
+	 * Whether the subtrees of the given children keep the vertical distances of compact packing at
+	 * their current positions.
+	 *
+	 * @param parentBusX
+	 *        X coordinate of the bus the connections into the children start from.
+	 */
+	private boolean isClear(double parentBusX, List<TreeNode> children) {
+		List<SubtreeBoxes> placed = new ArrayList<>();
+		for (TreeNode child : children) {
+			SubtreeBoxes candidate = collectChild(parentBusX, child);
+			if (!fits(placed, candidate, 0)) {
+				return false;
+			}
+			placed.add(candidate);
+		}
+		return true;
 	}
 
 	/**
@@ -765,7 +1057,7 @@ public class TreeRenderInfo {
 	private void computeRaster(List<double[]> cols, double[] colX, double[] lineX, double[] busX) {
 		for (int d = 0; d < cols.size(); d++) {
 			double[] col = cols.get(d);
-			colX[d] = d == 0 ? 0 : busX[d - 1] + Math.max(_gapX / 2, col[COL_DECO]);
+			colX[d] = d == 0 ? 0 : busX[d - 1] + Math.max(_gapX / 2, columnDemand(col));
 			lineX[d] = colX[d] + col[COL_BEFORE];
 			busX[d] = lineX[d] + col[COL_AFTER] + _gapX / 2;
 		}
@@ -773,7 +1065,7 @@ public class TreeRenderInfo {
 
 	/**
 	 * A new column measure for {@link #measureColumns(TreeNode, int, List)}, see
-	 * {@link #COL_BEFORE}, {@link #COL_AFTER} and {@link #COL_DECO}.
+	 * {@link #COL_BEFORE}, {@link #COL_AFTER}, {@link #COL_DECO} and {@link #COL_DECO_LINE}.
 	 */
 	private static double[] newColumn() {
 		return new double[COL_SIZE];
@@ -829,39 +1121,168 @@ public class TreeRenderInfo {
 	/**
 	 * Adds the extended connection line from the bus at {@code busX} to the anchor of
 	 * {@code child} to the obstacle list of compact packing: the line as phantom rectangle
-	 * {@code [x, y, w, 0]}, and the box of the decorations drawn above it.
+	 * {@code [x, y, w, 0]}, and the box of the decorations drawn above it
+	 * ({@link #addDecorations(double, TreeNode, List)}).
+	 */
+	private void addStub(double busX, TreeNode child, List<Obstacle> result) {
+		result.add(new Obstacle(busX, lineY(child), child.getX() - busX, 0));
+		addDecorations(busX, child, result);
+	}
+
+	/**
+	 * Adds the box of the decorations drawn above the connection line from the bus at
+	 * {@code busX} to {@code child} to the obstacle list of compact packing, if there are any.
 	 *
 	 * <p>
 	 * The decorations are placed as
 	 * {@link TreeConnectionOperations#draw(com.top_logic.graphic.blocks.svg.SvgWriter)} does:
-	 * centered on the middle of the line, stacked upwards from the line.
+	 * centered on the middle of the line, stacked upwards from the line. The line into a child
+	 * with a {@link TreeNode#getColumnOffset() column offset} becomes longer, and its middle
+	 * moves across the skipped columns, if the siblings of a parent node widen these columns.
+	 * Therefore the space above the complete line is reserved for its decorations.
 	 * </p>
 	 */
-	private void addStub(double busX, TreeNode child, List<double[]> result) {
-		result.add(new double[] { busX, anchorMid(child), child.getX() - busX, 0 });
-
-		TreeConnection connection = _decorated.get(child);
-		if (connection == null) {
+	private void addDecorations(double busX, TreeNode child, List<Obstacle> result) {
+		EntryConnection entry = _entries.get(child);
+		if (entry._height == 0) {
 			return;
 		}
-		double width = 0;
-		double height = 0;
-		for (EdgeDecoration decoration : connection.getDecorations()) {
-			width = Math.max(width, _orientation.width(decoration.getContent()));
-			height += _orientation.height(decoration.getContent());
+		double x;
+		double width;
+		if (child.getColumnOffset() > 0) {
+			x = busX;
+			width = child.getX() - busX;
+		} else {
+			TreeConnection connection = entry._connection;
+			double lineEndX = child.getX() + child.getAnchorX() - connection.symbolLength(connection.getChild());
+			x = (busX + lineEndX) / 2 - entry._width / 2;
+			width = entry._width;
 		}
-		TreeConnector connector = connection.getChild();
-		double scale = connection.actualThickness() / 2;
-		double lineEndX = child.getX() + child.getAnchorX() - connection.inset(connector.getSymbol()) * scale;
-		double lineY = child.getY() + child.getAnchorY() + connector.getConnectPosition() * child.getAnchorHeight();
-		double midX = (busX + lineEndX) / 2;
-		result.add(new double[] { midX - width / 2, lineY - height, width, height });
+		result.add(new Obstacle(Obstacle.Kind.DECORATION, x, lineY(child) - entry._height, width,
+			entry._height));
+	}
+
+	/**
+	 * Y coordinate of the connection line into the given child.
+	 */
+	private double lineY(TreeNode child) {
+		TreeConnector connector = _entries.get(child)._connection.getChild();
+		return child.getY() + child.getAnchorY() + connector.getConnectPosition() * child.getAnchorHeight();
+	}
+
+	/**
+	 * Distance of the connection line from the given node to the given child to the top edge of
+	 * the node's box.
+	 */
+	private double exitOffset(TreeNode node, TreeNode child) {
+		TreeConnector connector = _entries.get(child)._connection.getParent();
+		return node.getAnchorY() + connector.getConnectPosition() * node.getAnchorHeight();
+	}
+
+	/**
+	 * Y coordinate of the connection line leaving the given node to the given child, see
+	 * {@link #exitOffset(TreeNode, TreeNode)}.
+	 */
+	private double exitY(TreeNode node, TreeNode child) {
+		TreeConnector connector = _entries.get(child)._connection.getParent();
+		return node.getY() + node.getAnchorY() + connector.getConnectPosition() * node.getAnchorHeight();
+	}
+
+	/**
+	 * Y coordinate of the upper end of a bus of a sub-grid.
+	 *
+	 * <p>
+	 * A bus reaches to the lines into all children it feeds. The primary bus also reaches to all
+	 * lines leaving the parent.
+	 * </p>
+	 *
+	 * @param parent
+	 *        The parent of the nodes in the sub-grid.
+	 * @param index
+	 *        Index of the bus in {@link GridInfo#getBusX()}, {@code 0} for the primary bus.
+	 *
+	 * @see #getGridBusBottom(TreeNode, int)
+	 */
+	public double getGridBusTop(TreeNode parent, int index) {
+		double result = Double.POSITIVE_INFINITY;
+		for (TreeNode child : fedChildren(parent, index)) {
+			result = Math.min(result, lineY(child));
+		}
+		if (index == 0) {
+			for (TreeNode child : parent.getChildren()) {
+				result = Math.min(result, exitY(parent, child));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Y coordinate of the lower end of a bus of a sub-grid.
+	 *
+	 * <p>
+	 * In addition to the lines described at {@link #getGridBusTop(TreeNode, int)}, the buses of a
+	 * {@link GridInfo.Kind#COLUMN_WISE} sub-grid reach to the {@link GridInfo#getBridgeY() bridge}
+	 * connecting them.
+	 * </p>
+	 */
+	public double getGridBusBottom(TreeNode parent, int index) {
+		GridInfo gi = _gridInfos.get(parent);
+		double result =
+			gi.getKind() == GridInfo.Kind.COLUMN_WISE ? gi.getBridgeY() : Double.NEGATIVE_INFINITY;
+		for (TreeNode child : fedChildren(parent, index)) {
+			result = Math.max(result, lineY(child));
+		}
+		if (index == 0) {
+			for (TreeNode child : parent.getChildren()) {
+				result = Math.max(result, exitY(parent, child));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The nodes in the sub-grid of the given parent whose lines start at the bus with the given
+	 * index.
+	 */
+	private List<TreeNode> fedChildren(TreeNode parent, int index) {
+		GridInfo gi = _gridInfos.get(parent);
+		return gi.getKind() == GridInfo.Kind.COLUMN_WISE ? gi.getCols().get(index) : parent.getChildren();
+	}
+
+	/**
+	 * Height by which the decorations of the connection into the given node rise above the top
+	 * edge of the node's box.
+	 *
+	 * <p>
+	 * This space is reserved above the box. It does not move the anchor of the node: a parent is
+	 * placed relative to the anchors of its children.
+	 * </p>
+	 */
+	private double overhang(TreeNode node) {
+		EntryConnection entry = _entries.get(node);
+		return entry == null ? 0 : Math.max(0, entry._height - entry._lineOffset);
+	}
+
+	/**
+	 * Y coordinate of the top edge of the space reserved for the given node: the node's box
+	 * including the {@link #overhang(TreeNode)} of its decorations.
+	 */
+	private double reservedTop(TreeNode node) {
+		return node.getY() - overhang(node);
+	}
+
+	/**
+	 * The space reserved for the given node, see {@link #reservedTop(TreeNode)}.
+	 */
+	private Obstacle reservedBox(TreeNode node) {
+		return new Obstacle(Obstacle.Kind.CONTENT, node.getX(), reservedTop(node), node.getWidth(),
+			node.getHeight() + overhang(node), overhang(node));
 	}
 
 	/**
 	 * Records the maximum extent of the boxes before ({@link #COL_BEFORE}) and after
 	 * ({@link #COL_AFTER}) the column's alignment line ({@link #alignOffset(TreeNode)}) and the
-	 * maximum incoming-decoration width ({@link #COL_DECO}) per depth for
+	 * space required by incoming decorations ({@link #columnDemand(double[])}) per depth for
 	 * {@link #rasterizeSiblingColumns(List)}. Does not descend into sub-grid parents — their
 	 * interior keeps its own geometry.
 	 */
@@ -873,9 +1294,13 @@ public class TreeRenderInfo {
 		double before = alignOffset(node);
 		col[COL_BEFORE] = Math.max(col[COL_BEFORE], before);
 		col[COL_AFTER] = Math.max(col[COL_AFTER], node.getWidth() - before);
-		Double deco = _maxDecoWidth.get(node);
-		if (deco != null) {
-			col[COL_DECO] = Math.max(col[COL_DECO], deco);
+		EntryConnection entry = _entries.get(node);
+		if (entry != null) {
+			col[COL_DECO] = Math.max(col[COL_DECO], entry._width);
+			double inset = entry._inset - skippedLength(node);
+			if (entry._width > 0 && inset > 0) {
+				col[COL_DECO_LINE] = Math.max(col[COL_DECO_LINE], entry._width + inset + before);
+			}
 		}
 		if (_gridInfos.containsKey(node)) {
 			return;
@@ -922,37 +1347,36 @@ public class TreeRenderInfo {
 	 * cross-subtree pairs when computing the minimum vertical shift.
 	 */
 	private static final class SubtreeBoxes {
-		/** {@code [x, y, w, h]} of the subtree's root node. */
-		final double[] _root;
+		/** {@link TreeRenderInfo#reservedBox(TreeNode)} of the subtree's root node. */
+		final Obstacle _root;
 
-		/** {@code [x, y, w, h]} of every descendant (children, grandchildren, ...). */
-		final List<double[]> _descendants;
+		/** Obstacles of every descendant (children, grandchildren, ...). */
+		final List<Obstacle> _descendants;
 
-		SubtreeBoxes(double[] root, List<double[]> descendants) {
+		SubtreeBoxes(Obstacle root, List<Obstacle> descendants) {
 			_root = root;
 			_descendants = descendants;
 		}
 
 		/** Returns a copy with every box shifted by {@code dy} in Y. */
 		SubtreeBoxes shifted(double dy) {
-			double[] root = new double[] { _root[0], _root[1] + dy, _root[2], _root[3] };
-			List<double[]> desc = new ArrayList<>(_descendants.size());
-			for (double[] b : _descendants) {
-				desc.add(new double[] { b[0], b[1] + dy, b[2], b[3] });
+			List<Obstacle> desc = new ArrayList<>(_descendants.size());
+			for (Obstacle descendant : _descendants) {
+				desc.add(descendant.shifted(dy));
 			}
-			return new SubtreeBoxes(root, desc);
+			return new SubtreeBoxes(_root.shifted(dy), desc);
 		}
 	}
 
 	/**
 	 * Recursively collects every visual obstacle of the subtree rooted at {@code node}: each
-	 * node's box, plus phantom rectangles for every internal node's connection graphics
-	 * ({@link #addBus(TreeNode, List)}), so that compact placement never puts a sibling box
-	 * onto a bus or stub line. Each entry is {@code [x, y, w, h]} in the current coordinate
-	 * frame.
+	 * node's box with the space reserved above it ({@link #reservedBox(TreeNode)}), plus phantom
+	 * rectangles for every internal node's connection graphics ({@link #addBus(TreeNode, List)}),
+	 * so that compact placement never puts a sibling box onto a bus or stub line, nor decorations
+	 * onto a box or line.
 	 */
-	private void collectBoxes(TreeNode node, List<double[]> result) {
-		result.add(new double[] { node.getX(), node.getY(), node.getWidth(), node.getHeight() });
+	private void collectBoxes(TreeNode node, List<Obstacle> result) {
+		result.add(reservedBox(node));
 		addBus(node, result);
 		for (TreeNode child : node.getChildren()) {
 			collectBoxes(child, result);
@@ -961,8 +1385,8 @@ public class TreeRenderInfo {
 
 	/** Collects {@code node}'s subtree into a {@link SubtreeBoxes} (root + descendants). */
 	private SubtreeBoxes collectSubtree(TreeNode node) {
-		double[] root = new double[] { node.getX(), node.getY(), node.getWidth(), node.getHeight() };
-		List<double[]> desc = new ArrayList<>();
+		Obstacle root = reservedBox(node);
+		List<Obstacle> desc = new ArrayList<>();
 		addBus(node, desc);
 		for (TreeNode child : node.getChildren()) {
 			collectBoxes(child, desc);
@@ -1032,15 +1456,18 @@ public class TreeRenderInfo {
 	 * <p>
 	 * For a linear parent this is the vertical bus alone (at the {@link
 	 * TreeNode#getBusXOverride() bus-X override} or {@code node.right + _gapX/2}, spanning the
-	 * anchor mid-Ys of {@code node} and its direct children): the parent stem and the stubs
+	 * lines at the anchors of {@code node} and its direct children): the parent stem and the stubs
 	 * into the children stay between the bus and the adjacent column strips and cannot cross
-	 * sibling boxes. Only the extended stub into a child with a {@link TreeNode#getColumnOffset()
-	 * column offset} crosses the skipped columns and is added as well. A sub-grid parent's
-	 * stubs, in contrast, cross its sub-column strips, so
+	 * sibling boxes, they are only kept free of decorations ({@link Obstacle.Kind#INNER_LINE}).
+	 * Only the extended stub into a child with a {@link TreeNode#getColumnOffset() column offset}
+	 * crosses the skipped columns and is added as well. The decorations of every
+	 * connection are added, since the columns of another subtree may lie elsewhere: the subtrees
+	 * of different roots and the interior of a sub-grid are not aligned on a common raster. A
+	 * sub-grid parent's stubs, in contrast, cross its sub-column strips, so
 	 * {@link #addGridBus(TreeNode, GridInfo, List)} contributes the complete line set.
 	 * </p>
 	 */
-	private void addBus(TreeNode node, List<double[]> result) {
+	private void addBus(TreeNode node, List<Obstacle> result) {
 		List<TreeNode> children = node.getChildren();
 		if (children.isEmpty()) {
 			return;
@@ -1053,93 +1480,75 @@ public class TreeRenderInfo {
 		double busX = node.hasBusXOverride()
 			? node.getBusXOverride()
 			: node.getX() + node.getWidth() + _gapX / 2;
-		double topY = anchorMid(node);
-		double botY = topY;
+		double parentRight = node.getX() + node.getAnchorX() + node.getAnchorWidth();
+		double topY = Double.POSITIVE_INFINITY;
+		double botY = Double.NEGATIVE_INFINITY;
 		for (TreeNode child : children) {
-			double midY = anchorMid(child);
-			if (midY < topY) {
-				topY = midY;
-			}
-			if (midY > botY) {
-				botY = midY;
-			}
+			double exitY = exitY(node, child);
+			double childY = lineY(child);
+			topY = Math.min(topY, Math.min(exitY, childY));
+			botY = Math.max(botY, Math.max(exitY, childY));
+			result.add(new Obstacle(Obstacle.Kind.INNER_LINE, parentRight, exitY, busX - parentRight, 0));
 		}
-		result.add(new double[] { busX, topY, 0, botY - topY });
+		result.add(new Obstacle(busX, topY, 0, botY - topY));
 		for (TreeNode child : children) {
 			if (child.getColumnOffset() > 0) {
 				addStub(busX, child, result);
+			} else {
+				result.add(new Obstacle(Obstacle.Kind.INNER_LINE, busX, lineY(child), child.getX() - busX, 0));
+				addDecorations(busX, child, result);
 			}
 		}
 	}
 
 	/**
-	 * Grid variant of {@link #addBus(TreeNode, List)}: the parent stem, the vertical buses, the
-	 * stubs from the bus across the sub-columns into each child, the bottom bridge of a
-	 * column-wise grid, and the stems and shared child bus of subtree-bearing row-wise sub-grid
-	 * children. These lines cross sub-column strips, so compact packing must not place a
-	 * sibling box into the seemingly free space they run through.
+	 * Grid variant of {@link #addBus(TreeNode, List)}: the lines from the parent to the primary
+	 * bus, the vertical buses, the stubs from the bus across the sub-columns into each child, the
+	 * bottom bridge of a column-wise grid, and the stems and shared child bus of subtree-bearing
+	 * row-wise sub-grid children, together with the decorations of the stubs. These lines cross
+	 * sub-column strips, so compact packing must not place a sibling box into the seemingly free
+	 * space they run through.
 	 */
-	private void addGridBus(TreeNode node, GridInfo gi, List<double[]> result) {
-		double parentMid = anchorMid(node);
+	private void addGridBus(TreeNode node, GridInfo gi, List<Obstacle> result) {
+		double[] busX = gi.getBusX();
 		double parentRight = node.getX() + node.getAnchorX() + node.getAnchorWidth();
+		for (TreeNode child : node.getChildren()) {
+			result.add(new Obstacle(parentRight, exitY(node, child), busX[0] - parentRight, 0));
 
-		if (gi.getKind() == GridInfo.Kind.ROW_WISE) {
-			double mainBusX = gi.getBusX()[0];
-			result.add(new double[] { parentRight, parentMid, mainBusX - parentRight, 0 });
+			double childBusX = gi.getBarPositionFor(child);
+			double childLeft = child.getX();
+			result.add(new Obstacle(Math.min(childBusX, childLeft), lineY(child),
+				Math.abs(childLeft - childBusX), 0));
+			addDecorations(childBusX, child, result);
+		}
+		for (int index = 0; index < busX.length; index++) {
+			double topY = getGridBusTop(node, index);
+			result.add(new Obstacle(busX[index], topY, 0, getGridBusBottom(node, index) - topY));
+		}
 
-			double topY = parentMid;
-			double botY = parentMid;
-			double childBusTop = Double.POSITIVE_INFINITY;
-			double childBusBot = Double.NEGATIVE_INFINITY;
-			for (TreeNode child : node.getChildren()) {
-				double midY = anchorMid(child);
-				topY = Math.min(topY, midY);
-				botY = Math.max(botY, midY);
+		if (gi.getKind() == GridInfo.Kind.COLUMN_WISE) {
+			result.add(new Obstacle(busX[0], gi.getBridgeY(), busX[busX.length - 1] - busX[0], 0));
+			return;
+		}
 
-				double childLeft = child.getX();
-				result.add(new double[] { Math.min(mainBusX, childLeft), midY,
-					Math.abs(childLeft - mainBusX), 0 });
-
-				if (!child.getChildren().isEmpty()) {
-					double childRight = child.getX() + child.getAnchorX() + child.getAnchorWidth();
-					result.add(new double[] { childRight, midY, gi.getChildBusX() - childRight, 0 });
-					childBusTop = Math.min(childBusTop, midY);
-					childBusBot = Math.max(childBusBot, midY);
-					for (TreeNode grand : child.getChildren()) {
-						double grandMid = anchorMid(grand);
-						childBusTop = Math.min(childBusTop, grandMid);
-						childBusBot = Math.max(childBusBot, grandMid);
-						if (child.getColumnOffset() > 0) {
-							// The extended stub crosses the post-grid columns skipped by the offset.
-							addStub(gi.getChildBusX(), grand, result);
-						}
-					}
+		double childBusTop = Double.POSITIVE_INFINITY;
+		double childBusBot = Double.NEGATIVE_INFINITY;
+		for (TreeNode child : node.getChildren()) {
+			double childRight = child.getX() + child.getAnchorX() + child.getAnchorWidth();
+			for (TreeNode grand : child.getChildren()) {
+				double exitY = exitY(child, grand);
+				double grandY = lineY(grand);
+				result.add(new Obstacle(childRight, exitY, gi.getChildBusX() - childRight, 0));
+				childBusTop = Math.min(childBusTop, Math.min(exitY, grandY));
+				childBusBot = Math.max(childBusBot, Math.max(exitY, grandY));
+				if (child.getColumnOffset() > 0) {
+					// The extended stub crosses the post-grid columns skipped by the offset.
+					addStub(gi.getChildBusX(), grand, result);
 				}
 			}
-			result.add(new double[] { mainBusX, topY, 0, botY - topY });
-			if (childBusTop <= childBusBot) {
-				result.add(
-					new double[] { gi.getChildBusX(), childBusTop, 0, childBusBot - childBusTop });
-			}
-		} else {
-			double[] busX = gi.getBusX();
-			double bridgeY = gi.getBridgeY();
-			List<List<TreeNode>> cols = gi.getCols();
-			result.add(new double[] { parentRight, parentMid, busX[0] - parentRight, 0 });
-			for (int c = 0; c < gi.getColCount(); c++) {
-				List<TreeNode> col = cols.get(c);
-				double topY = c == 0 ? Math.min(parentMid, anchorMid(col.get(0))) : anchorMid(col.get(0));
-				result.add(new double[] { busX[c], topY, 0, bridgeY - topY });
-				for (TreeNode child : col) {
-					double midY = anchorMid(child);
-					double childLeft = child.getX();
-					result.add(new double[] { Math.min(busX[c], childLeft), midY,
-						Math.abs(childLeft - busX[c]), 0 });
-				}
-			}
-			if (gi.getColCount() > 1) {
-				result.add(new double[] { busX[0], bridgeY, busX[gi.getColCount() - 1] - busX[0], 0 });
-			}
+		}
+		if (childBusTop <= childBusBot) {
+			result.add(new Obstacle(gi.getChildBusX(), childBusTop, 0, childBusBot - childBusTop));
 		}
 	}
 
@@ -1171,12 +1580,12 @@ public class TreeRenderInfo {
 		double below = Double.NEGATIVE_INFINITY;
 		for (SubtreeBoxes pst : placed) {
 			below = Math.max(below, enterTry(tries, pst._root, candidate._root, _siblingGapY, topDy));
-			for (double[] cd : candidate._descendants) {
+			for (Obstacle cd : candidate._descendants) {
 				below = Math.max(below, enterTry(tries, pst._root, cd, _subtreeGapY, topDy));
 			}
-			for (double[] pd : pst._descendants) {
+			for (Obstacle pd : pst._descendants) {
 				below = Math.max(below, enterTry(tries, pd, candidate._root, _subtreeGapY, topDy));
-				for (double[] cd : candidate._descendants) {
+				for (Obstacle cd : candidate._descendants) {
 					below = Math.max(below, enterTry(tries, pd, cd, _subtreeGapY, topDy));
 				}
 			}
@@ -1197,15 +1606,15 @@ public class TreeRenderInfo {
 	/**
 	 * Registers the position that places the candidate box {@code cb} directly below the placed
 	 * box {@code pb} as a try position for {@link #topmostFitDy(List, SubtreeBoxes, double)} —
-	 * provided the two boxes share X range (see {@link #overlapsX(double[], double[])}) and the
-	 * position is not above {@code topDy} — and returns it as this pair's contribution to the
-	 * below-everything fallback.
+	 * provided the two boxes share X range (see {@link Obstacle#affects(Obstacle)} and
+	 * {@link Obstacle#mayCross(Obstacle)}) and the position is not above {@code topDy} — and
+	 * returns it as this pair's contribution to the below-everything fallback.
 	 */
-	private double enterTry(TreeSet<Double> tries, double[] pb, double[] cb, double gapY, double topDy) {
-		if (!overlapsX(pb, cb)) {
+	private double enterTry(TreeSet<Double> tries, Obstacle pb, Obstacle cb, double gapY, double topDy) {
+		if (!pb.affects(cb) && !pb.mayCross(cb)) {
 			return Double.NEGATIVE_INFINITY;
 		}
-		double dy = pb[1] + pb[3] + gapY - cb[1];
+		double dy = pb.bottom() + gapY - cb._y;
 		if (dy >= topDy) {
 			tries.add(dy);
 		}
@@ -1217,21 +1626,23 @@ public class TreeRenderInfo {
 	 * subtrees.
 	 */
 	private boolean fits(List<SubtreeBoxes> placed, SubtreeBoxes candidate, double dy) {
+		double siblingGapY = _siblingGapY - ROUNDING_TOLERANCE;
+		double subtreeGapY = _subtreeGapY - ROUNDING_TOLERANCE;
 		for (SubtreeBoxes pst : placed) {
-			if (conflicts(pst._root, candidate._root, dy, _siblingGapY)) {
+			if (conflicts(pst._root, candidate._root, dy, siblingGapY)) {
 				return false;
 			}
-			for (double[] cd : candidate._descendants) {
-				if (conflicts(pst._root, cd, dy, _subtreeGapY)) {
+			for (Obstacle cd : candidate._descendants) {
+				if (conflicts(pst._root, cd, dy, subtreeGapY)) {
 					return false;
 				}
 			}
-			for (double[] pd : pst._descendants) {
-				if (conflicts(pd, candidate._root, dy, _subtreeGapY)) {
+			for (Obstacle pd : pst._descendants) {
+				if (conflicts(pd, candidate._root, dy, subtreeGapY)) {
 					return false;
 				}
-				for (double[] cd : candidate._descendants) {
-					if (conflicts(pd, cd, dy, _subtreeGapY)) {
+				for (Obstacle cd : candidate._descendants) {
+					if (conflicts(pd, cd, dy, subtreeGapY)) {
 						return false;
 					}
 				}
@@ -1242,15 +1653,47 @@ public class TreeRenderInfo {
 
 	/**
 	 * Whether the placed box {@code pb} and the candidate box {@code cb}, shifted by
-	 * {@code dy}, share X range (see {@link #overlapsX(double[], double[])}) and violate the
-	 * vertical clearance {@code gapY}.
+	 * {@code dy}, share X range (see {@link Obstacle#affects(Obstacle)}) and violate the
+	 * vertical clearance {@code gapY}, or one of them is a line running through the other one.
 	 */
-	private boolean conflicts(double[] pb, double[] cb, double dy, double gapY) {
-		if (!overlapsX(pb, cb)) {
+	private boolean conflicts(Obstacle pb, Obstacle cb, double dy, double gapY) {
+		if (pb.crosses(cb, dy, 0)) {
+			return true;
+		}
+		if (!pb.affects(cb)) {
 			return false;
 		}
-		double top = cb[1] + dy;
-		return top < pb[1] + pb[3] + gapY && top + cb[3] + gapY > pb[1];
+		double top = cb._y + dy;
+		return top < pb.bottom() + gapY && top + cb._h + gapY > pb._y;
+	}
+
+	/**
+	 * The topmost vertical shift of at least {@code dy} to apply to {@code candidate} so that no
+	 * line runs through a node ({@link Obstacle#crosses(Obstacle, double, double)}).
+	 *
+	 * <p>
+	 * A candidate that has to be moved keeps the distance {@code gapY} between lines and nodes.
+	 * </p>
+	 */
+	private static double moveBelowCrossings(List<Obstacle> placed, List<Obstacle> candidate, double dy,
+			double gapY) {
+		double result = dy;
+		double gap = 0;
+		while (true) {
+			double next = result;
+			for (Obstacle pb : placed) {
+				for (Obstacle cb : candidate) {
+					if (pb.crosses(cb, result, gap)) {
+						next = Math.max(next, pb.bottom() + gapY - cb._y - cb._overhang);
+					}
+				}
+			}
+			if (next == result) {
+				return result;
+			}
+			result = next;
+			gap = gapY;
+		}
 	}
 
 	/**
@@ -1259,10 +1702,10 @@ public class TreeRenderInfo {
 	 * {@code _gapX} horizontal and {@code gapY} vertical clearance. Used when every pair crosses
 	 * a subtree boundary (e.g. root-level stacking of independent root subtrees).
 	 */
-	private double minCompactDy(List<double[]> placed, List<double[]> candidate, double gapY) {
+	private double minCompactDy(List<Obstacle> placed, List<Obstacle> candidate, double gapY) {
 		double dy = Double.NEGATIVE_INFINITY;
-		for (double[] pb : placed) {
-			for (double[] cb : candidate) {
+		for (Obstacle pb : placed) {
+			for (Obstacle cb : candidate) {
 				dy = Math.max(dy, yClearance(pb, cb, gapY));
 			}
 		}
@@ -1272,7 +1715,7 @@ public class TreeRenderInfo {
 	/**
 	 * Y-shift the candidate {@code cb} must receive so that it clears the placed box {@code pb}
 	 * by {@code gapY} vertically — provided the two boxes overlap in X (see
-	 * {@link #overlapsX(double[], double[])}). Returns {@link Double#NEGATIVE_INFINITY} when
+	 * {@link Obstacle#affects(Obstacle)}). Returns {@link Double#NEGATIVE_INFINITY} when
 	 * the X extents are disjoint and no Y constraint applies.
 	 *
 	 * <p>
@@ -1284,44 +1727,63 @@ public class TreeRenderInfo {
 	 * grandchildren down even though they sit in the next column over).
 	 * </p>
 	 */
-	private double yClearance(double[] pb, double[] cb, double gapY) {
-		if (!overlapsX(pb, cb)) {
+	private double yClearance(Obstacle pb, Obstacle cb, double gapY) {
+		if (!pb.affects(cb)) {
 			return Double.NEGATIVE_INFINITY;
 		}
-		return pb[1] + pb[3] + gapY - cb[1];
+		return pb.bottom() + gapY - cb._y;
 	}
 
 	/**
-	 * Whether the two rects {@code a} and {@code b} (each <code>[x, y, w, h]</code>) overlap
-	 * in X.
-	 *
-	 * <p>
-	 * Two boxes overlap when their open X ranges intersect: boxes that merely touch at an edge
-	 * are disjoint. A rect of width 0 is a vertical connection line (bus); it overlaps when the
-	 * closed X ranges intersect. Sibling subtrees put their buses of one depth at the same X,
-	 * so two collinear buses (and a bus touching the edge of a horizontal stub) overlap and
-	 * must be separated vertically.
-	 * </p>
+	 * Length of the stub from the bus to the start of the column of the given children: at least
+	 * {@code gapX/2}, and long enough for the decorations of all children.
 	 */
-	private static boolean overlapsX(double[] a, double[] b) {
-		if (a[2] == 0 || b[2] == 0) {
-			return a[0] <= b[0] + b[2] && b[0] <= a[0] + a[2];
-		}
-		return a[0] < b[0] + b[2] && b[0] < a[0] + a[2];
-	}
-
-	/**
-	 * Maximum decoration width across the given children's incoming connections.
-	 */
-	private double maxDecoWidth(List<TreeNode> children) {
-		double m = 0;
-		for (TreeNode ch : children) {
-			Double w = _maxDecoWidth.get(ch);
-			if (w != null && w > m) {
-				m = w;
+	private double stubLength(List<TreeNode> children) {
+		double before = 0;
+		for (TreeNode child : children) {
+			if (child.getColumnOffset() == 0) {
+				before = Math.max(before, alignOffset(child));
 			}
 		}
-		return m;
+		double result = _gapX / 2;
+		for (TreeNode child : children) {
+			double extension = child.getColumnOffset() > 0 ? skippedLength(child) : before - alignOffset(child);
+			result = Math.max(result, stubDemand(child, extension));
+		}
+		return result;
+	}
+
+	/**
+	 * Length of the stub from the bus to the start of the given node's column that is required
+	 * for the decorations to fit between the bus and the symbol at the node, without covering
+	 * the node.
+	 *
+	 * @param extension
+	 *        Distance from the start of the column to the start of the node's box; the line into
+	 *        the node is longer than the stub by this length.
+	 */
+	private double stubDemand(TreeNode node, double extension) {
+		EntryConnection entry = _entries.get(node);
+		if (entry == null || entry._width == 0) {
+			return 0;
+		}
+		return entry._width + Math.max(0, entry._inset - extension);
+	}
+
+	/**
+	 * Length that the line into the given node has at least in the columns skipped by its
+	 * {@link TreeNode#getColumnOffset() column offset}.
+	 */
+	private double skippedLength(TreeNode node) {
+		return node.getColumnOffset() * _gapX;
+	}
+
+	/**
+	 * Length of the stubs into the column with the given measure required for the decorations,
+	 * see {@link #stubDemand(TreeNode, double)}.
+	 */
+	private static double columnDemand(double[] col) {
+		return Math.max(col[COL_DECO], col[COL_DECO_LINE] - col[COL_BEFORE]);
 	}
 
 	/**
@@ -1380,16 +1842,13 @@ public class TreeRenderInfo {
 
 		// X positions per sub-column. Each bus sits gapX/2 to the right of the previous column's
 		// right edge (or the parent's right edge for column 0); the stub from the bus into the
-		// child column has length max(gapX/2, maxDecoWidth_of_column) so decorations drawn above
-		// the stub fit.
+		// child column is long enough for the decorations drawn above it, see stubLength().
 		double[] colX = new double[C];
 		double[] busX = new double[C];
 		double prevRight = node.getWidth();
 		for (int c = 0; c < C; c++) {
-			double maxDeco = maxDecoWidth(cols.get(c));
-			double stub = Math.max(_gapX / 2, maxDeco);
 			busX[c] = prevRight + _gapX / 2;
-			colX[c] = busX[c] + stub;
+			colX[c] = busX[c] + stubLength(cols.get(c));
 			prevRight = colX[c] + colW[c];
 		}
 
@@ -1419,13 +1878,15 @@ public class TreeRenderInfo {
 	 * over <code>C = childSplitThreshold</code> sub-columns. The subtrees of those direct children
 	 * are routed to a single post-grid column to the right of the sub-grid (so depth↔X
 	 * correspondence is preserved for grandchildren and deeper). One vertical bus is routed just
-	 * outside the sub-grid (at {@code childBusX = postGridX − gapX/2}) — both the parent's
-	 * fan-out to the direct children and any sub-grid-child→subtree connection use this bus.
+	 * outside the sub-grid (at {@code childBusX}, {@code gapX/2} right of the last sub-column) —
+	 * both the parent's fan-out to the direct children and any sub-grid-child→subtree connection use this bus.
 	 *
 	 * <p>Sub-grid Y-positions are computed adaptively. The tightest possible step between
 	 * consecutive children is {@code stepMin = h/2 + sibblingGapY} (so a bus stub passes by the
 	 * next-column siblings exactly {@code sibblingGapY} away from their box edge — the minimum
-	 * node-to-node distance). Three constraints can push a child further down:</p>
+	 * node-to-node distance). The decorations above a stub keep the same distance to the boxes the
+	 * stub passes by, and the space they need above the child's box ({@link #overhang(TreeNode)})
+	 * is a part of the child's cell. Three constraints can push a child further down:</p>
 	 * <ol>
 	 * <li>Bus-stub clearance from siblings in earlier sub-columns of the same row.</li>
 	 * <li>Box clearance to the previous child in the same sub-column (across rows).</li>
@@ -1472,28 +1933,22 @@ public class TreeRenderInfo {
 			colW[c] = colBefore[c] + colAfter[c];
 		}
 
-		// Decoration width for stubs into sub-column 0 (the closest sub-column to the parent
-		// bus); subsequent sub-columns get arbitrarily wide stubs from the parent bus, plenty of
-		// room for decorations.
-		double maxDecoCol0 = 0;
+		// Length of the stubs from the parent bus into each sub-column required for decorations.
+		double[] colDemand = new double[C];
 		for (int i = 0; i < M; i++) {
-			if (((i + startCol) % C) == 0) {
-				Double d = _maxDecoWidth.get(children.get(i));
-				if (d != null && d > maxDecoCol0) {
-					maxDecoCol0 = d;
-				}
-			}
+			int c = (i + startCol) % C;
+			TreeNode child = children.get(i);
+			colDemand[c] = Math.max(colDemand[c], stubDemand(child, colBefore[c] - alignOffset(child)));
 		}
 
-		// X positions: parent bus, sub-columns, post-grid column, child bus.
+		// X positions: parent bus and sub-columns. The stubs into a follow-up sub-column pass the
+		// sub-columns before and are mostly long enough for their decorations.
 		double busX = node.getWidth() + _gapX / 2;
 		double[] colX = new double[C];
-		colX[0] = busX + Math.max(_gapX / 2, maxDecoCol0);
+		colX[0] = busX + Math.max(_gapX / 2, colDemand[0]);
 		for (int c = 1; c < C; c++) {
-			colX[c] = colX[c - 1] + colW[c - 1] + _gapX;
+			colX[c] = Math.max(colX[c - 1] + colW[c - 1] + _gapX, busX + colDemand[c]);
 		}
-		double postGridX = colX[C - 1] + colW[C - 1] + _gapX;
-		double childBusX = postGridX - _gapX / 2;
 
 		// Start of the raster columns of the post-grid area, relative to postGridX. A sub-grid
 		// child with a column offset n keeps its cell; its descendant block starts in raster
@@ -1503,6 +1958,25 @@ public class TreeRenderInfo {
 		// Alignment line of the grandchildren in each raster column of the post-grid area,
 		// relative to the start of a descendant block, see blockLine().
 		double[] postLine = _anchorAlign ? postGridLines(children) : null;
+
+		// X positions: post-grid column and child bus. The natural start of the post-grid column
+		// is gapX/2 right of the child bus; it moves outwards, if the decorations of the
+		// grandchildren need longer stubs.
+		double naturalPostGridX = colX[C - 1] + colW[C - 1] + _gapX;
+		double childBusX = naturalPostGridX - _gapX / 2;
+		double postGridX = naturalPostGridX;
+		for (TreeNode child : children) {
+			if (_gridInfos.containsKey(child)) {
+				// The sub-grid of the child contains the stubs from its own bus.
+				continue;
+			}
+			double blockStart = blockStart(child, 0, postColX, postLine);
+			double blockMinX = blockMinX(child);
+			for (TreeNode grand : child.getChildren()) {
+				double extension = blockStart + grand.getX() - blockMinX;
+				postGridX = Math.max(postGridX, childBusX + stubDemand(grand, extension));
+			}
+		}
 
 		// Adaptive Y stack with per-column bottom, per-column "max past stub Y crossing this col"
 		// (from past children whose own col is > this col), and bus-bottom tracking. curYPost is
@@ -1515,26 +1989,39 @@ public class TreeRenderInfo {
 		Arrays.fill(prevStubsCrossingCol, Double.NEGATIVE_INFINITY);
 		double prevBusBottom = Double.NEGATIVE_INFINITY;
 		double curYPost = Double.NEGATIVE_INFINITY;
+		// Lower edge of the decorations in all descendant blocks placed so far.
+		double decorationsBottom = Double.NEGATIVE_INFINITY;
+		// All nodes placed so far.
+		List<Obstacle> placedNodes = new ArrayList<>();
 
 		for (int i = 0; i < M; i++) {
 			TreeNode ch = children.get(i);
 			int c = (i + startCol) % C;
-			double h = ch.getHeight();
-			// Offset of the anchor mid-Y within the box (where the bus stub actually meets the
-			// child). For nodes with anchor == box this equals h/2; for nodes with the anchor
-			// only covering part of the box (e.g. a label rendered above a smaller "anchor"
-			// content area) this is the y of the anchor's vertical centre relative to the box's
-			// top edge.
-			double anchorMid = ch.getAnchorY() + 0.5 * ch.getAnchorHeight();
+			// The cell of the child: its box and the space its decorations need above the box.
+			double overhang = overhang(ch);
+			double h = ch.getHeight() + overhang;
+			// Offset of the stub within the cell, and of its topmost point: the line, or the top
+			// edge of the decorations stacked on it.
+			EntryConnection entry = _entries.get(ch);
+			double stubOffset = entry._lineOffset + overhang;
+			double stubTop = stubOffset - entry._height;
 			boolean hasSubtree = !ch.getChildren().isEmpty();
+			// Offsets of the topmost and lowest line from ch to its children within the cell.
+			double stemTop = Double.POSITIVE_INFINITY;
+			double stemBottom = Double.NEGATIVE_INFINITY;
+			for (TreeNode grand : ch.getChildren()) {
+				double stem = exitOffset(ch, grand) + overhang;
+				stemTop = Math.min(stemTop, stem);
+				stemBottom = Math.max(stemBottom, stem);
+			}
 
 			double yi = 0;
-			// (1) Bus-stub clearance: stub.midY = yi + anchorMid must clear (by sibblingGapY) the
-			// boxes of all previously placed children in earlier sub-columns of the same row —
-			// my stub passes through their column at this Y, so it must sit below their box
-			// bottom plus sibblingGapY.
+			// (1) Bus-stub clearance: the stub at yi + stubOffset with its decorations, which start
+			// at yi + stubTop, must clear (by sibblingGapY) the boxes of all previously placed
+			// children in earlier sub-columns of the same row — my stub passes through their
+			// column at this Y, so it must sit below their box bottom plus sibblingGapY.
 			for (int cprev = 0; cprev < c; cprev++) {
-				double bound = prevColBottom[cprev] + _siblingGapY - anchorMid;
+				double bound = prevColBottom[cprev] + _siblingGapY - stubTop;
 				if (bound > yi) {
 					yi = bound;
 				}
@@ -1548,10 +2035,17 @@ public class TreeRenderInfo {
 			}
 			// (3) Bus non-overlap for subtree-bearing children.
 			if (hasSubtree && prevBusBottom > Double.NEGATIVE_INFINITY) {
-				double bound = prevBusBottom + _siblingGapY - anchorMid;
+				double bound = prevBusBottom + _siblingGapY - stemTop;
 				if (bound > yi) {
 					yi = bound;
 				}
+			}
+			// The bus of a child with a sub-grid of its own and a column offset does not run at
+			// childBusX but right in front of its descendant block. The line to this bus and the
+			// bus itself pass the earlier descendant blocks in the space where their decorations
+			// are, so they start below these decorations.
+			if (ch.getColumnOffset() > 0 && _gridInfos.containsKey(ch)) {
+				yi = Math.max(yi, decorationsBottom + _siblingGapY - stemTop);
 			}
 			// (4) Past-stub clearance for my BOX: any stub from a previously placed child in a
 			// later sub-column (c_past > c) crosses my column at that stub's Y; my box must not
@@ -1564,69 +2058,59 @@ public class TreeRenderInfo {
 				}
 			}
 
+			double childX = colX[c] + colBefore[c] - alignOffset(ch);
+			GridInfo chGrid = _gridInfos.get(ch);
+			if (hasSubtree) {
+				// (5) The lines from ch to its own children pass the later sub-columns up to the bus
+				// feeding the children. They and the bus, which leads down to the descendant block
+				// below all earlier ones, must not run through a node placed before.
+				double childBusXForCh = chGrid == null ? childBusX
+					: chGrid.getBusX()[0]
+						+ descendantShift(ch, postGridX, naturalPostGridX, childBusX, postColX, postLine);
+				double childRight = childX + ch.getAnchorX() + ch.getAnchorWidth();
+				List<Obstacle> lines = new ArrayList<>();
+				for (TreeNode grand : ch.getChildren()) {
+					lines.add(new Obstacle(Obstacle.Kind.INNER_LINE, childRight, exitOffset(ch, grand) + overhang,
+						childBusXForCh - childRight, 0));
+				}
+				lines.add(new Obstacle(Obstacle.Kind.INNER_LINE, childBusXForCh, stemTop, 0,
+					Double.POSITIVE_INFINITY));
+				yi = moveBelowCrossings(placedNodes, lines, yi, _siblingGapY);
+			}
+
 			// 1. Place ch's whole subtree at the sub-grid slot (colX[c], yi), with ch's alignment
 			// line on the sub-column's line.
-			double dxAll = colX[c] + colBefore[c] - alignOffset(ch) - ch.getX();
-			double dyAll = yi - ch.getY();
+			double dxAll = childX - ch.getX();
+			double dyAll = yi + overhang - ch.getY();
 			shiftSubtree(ch, dxAll, dyAll);
 
 			if (hasSubtree) {
 				// 2. Shift only the descendants to the post-grid: shift the entire ch-subtree
 				// (so ch's _gridInfo, if any, follows) and unshift ch alone, leaving ch in the
-				// sub-grid slot but its children in the post-grid column. The X-shift anchors
-				// on the descendant block's minimum extent — NOT on the first child: with a
-				// nested sub-grid whose subGridStartCol places the first child in a follow-up
-				// column, the first child is not the leftmost descendant, and anchoring on it
-				// would drag the nested left column back into this sub-grid and the nested main
-				// bus left of ch's own box. Anchoring the block extent keeps the leftmost
-				// nested column at postGridX and — by construction — the nested main bus at
-				// childBusX.
-				double grandMinX = Double.POSITIVE_INFINITY;
+				// sub-grid slot but its children in the post-grid column.
 				double grandMinY = Double.POSITIVE_INFINITY;
-				double grandMinAnchorMid = Double.POSITIVE_INFINITY;
+				double grandMinLineY = Double.POSITIVE_INFINITY;
 				for (TreeNode grand : ch.getChildren()) {
-					grandMinX = Math.min(grandMinX, subtreeMinX(grand));
 					grandMinY = Math.min(grandMinY, subtreeMinY(grand));
-					grandMinAnchorMid = Math.min(grandMinAnchorMid, anchorMid(grand));
+					grandMinLineY = Math.min(grandMinLineY, lineY(grand));
 				}
 
 				// (3b) Bus non-overlap at childBusX, second half: my bus.top is
-				// min(ch.anchorMidY, topmost grandchild anchorMidY). Constraint (3) above only
-				// handles the ch.anchorMidY half (by pushing yi up). For the grandchild half we
-				// push curYPost up so that the topmost grandchild's anchor midY lands
+				// min(line leaving ch, topmost line into a grandchild). Constraint (3) above only
+				// handles the half at ch (by pushing yi up). For the grandchild half we
+				// push curYPost up so that the topmost line into a grandchild lands
 				// sibblingGapY below the deepest past bus bottom. Without this, a parent with a
 				// shallow subtree (few/short post-grid descendants) following a parent with a
-				// deep anchor (long label above the anchor → big anchorMidY) would have its
+				// deep anchor (long label above the anchor → big offset of the line) would have its
 				// bus.top at the grandchild side overlap with the past bus at childBusX.
 				if (prevBusBottom > Double.NEGATIVE_INFINITY) {
-					double curYPostMin = prevBusBottom + _siblingGapY - (grandMinAnchorMid - grandMinY);
+					double curYPostMin = prevBusBottom + _siblingGapY - (grandMinLineY - grandMinY);
 					if (curYPost < curYPostMin) {
 						curYPost = curYPostMin;
 					}
 				}
 
-				// Anchoring the descendant block at postGridX positions the block, not the bus
-				// that feeds it. When ch has a sub-grid of its own, its main bus sits left of its
-				// leftmost descendant column (by ch's own parent-stub distance), so anchoring on
-				// the block alone can pull that bus left of postGridX — and, when the block was
-				// already right of postGridX and the shift is negative, left of ch's own right
-				// edge, drawing ch's outgoing bus through ch's box and through the siblings below
-				// it. Keep the nested bus at childBusX in that case; the block then starts right
-				// of postGridX, which is where it has to be anyway to stay clear of the bus.
-				double dxDesc = postGridX - grandMinX;
-				GridInfo chGrid = _gridInfos.get(ch);
-				if (chGrid != null) {
-					dxDesc = Math.max(dxDesc, childBusX - chGrid.getMinBusX());
-				}
-				if (ch.getColumnOffset() > 0) {
-					dxDesc += postColX[ch.getColumnOffset()];
-				}
-				if (postLine != null) {
-					double line = blockLine(ch);
-					if (!Double.isNaN(line)) {
-						dxDesc += postLine[ch.getColumnOffset()] - line;
-					}
-				}
+				double dxDesc = descendantShift(ch, postGridX, naturalPostGridX, childBusX, postColX, postLine);
 				// Y: the subtree packing already placed ch relative to its children according to
 				// parentAlign/parentOffset (placeParent), and the slot shift above moved that
 				// geometry rigidly — so the preferred Y-shift is zero. Push the block down to
@@ -1643,14 +2127,11 @@ public class TreeRenderInfo {
 				ch.setBusXOverride(childBusX);
 
 				// Track this parent's bus bottom for constraint (3) on subsequent children. The
-				// bus extends from min(ch.anchor.midY, all grandchild anchor midYs) to max(...);
+				// bus extends from min(line leaving ch, all lines into grandchildren) to max(...);
 				// only max matters here.
-				double busBot = yi + anchorMid;
+				double busBot = yi + stemBottom;
 				for (TreeNode grand : ch.getChildren()) {
-					double mid = anchorMid(grand);
-					if (mid > busBot) {
-						busBot = mid;
-					}
+					busBot = Math.max(busBot, lineY(grand));
 				}
 				if (busBot > prevBusBottom) {
 					prevBusBottom = busBot;
@@ -1659,33 +2140,41 @@ public class TreeRenderInfo {
 				// Advance post-grid contour: deepest descendant bottom + sibblingGapY.
 				double grandBottom = Double.NEGATIVE_INFINITY;
 				for (TreeNode grand : ch.getChildren()) {
+					decorationsBottom = Math.max(decorationsBottom, decorationsBottom(grand));
 					double b = subtreeMaxY(grand);
 					if (b > grandBottom) {
 						grandBottom = b;
 					}
 				}
+				if (ch.getColumnOffset() > 0 && chGrid != null) {
+					// The bus does not run at childBusX but within the post-grid area, and so
+					// does the line leading to it.
+					grandBottom = Math.max(grandBottom, busBot);
+				}
 				curYPost = grandBottom + _siblingGapY;
 			}
+			collectNodes(ch, placedNodes);
 
 			prevColBottom[c] = yi + h;
 
 			// Update the per-column "max past stub Y crossing this col" with my own stub:
-			// (a) The main-bus → me stub crosses cols 0..c-1 at y = yi + anchorMid.
+			// (a) The main-bus → me stub crosses cols 0..c-1 at y = yi + stubOffset.
 			// (b) If me has a subtree, the long horizontal stem from me's anchor right edge to
-			//     childBusX crosses cols c+1..C-1 at the same Y (= my anchor mid). Without (b)
+			//     childBusX crosses cols c+1..C-1 at its own Y (yi + stemBottom). Without (b)
 			//     the box of a later sub-grid child in a higher col could contain this stem at
 			//     its label-Y range — particularly when that later child has a tall box (label
 			//     above a smaller anchor), so its box.top is well above its anchor.
-			double myStubY = yi + anchorMid;
+			double myStubY = yi + stubOffset;
 			for (int cprev = 0; cprev < c; cprev++) {
 				if (myStubY > prevStubsCrossingCol[cprev]) {
 					prevStubsCrossingCol[cprev] = myStubY;
 				}
 			}
 			if (hasSubtree) {
+				double myStemY = yi + stemBottom;
 				for (int cnext = c + 1; cnext < C; cnext++) {
-					if (myStubY > prevStubsCrossingCol[cnext]) {
-						prevStubsCrossingCol[cnext] = myStubY;
+					if (myStemY > prevStubsCrossingCol[cnext]) {
+						prevStubsCrossingCol[cnext] = myStemY;
 					}
 				}
 			}
@@ -1695,6 +2184,60 @@ public class TreeRenderInfo {
 
 		// Center parent against the first / last sub-grid child.
 		placeParent(node, children.get(0), children.get(M - 1));
+	}
+
+	/**
+	 * Horizontal shift that moves the descendants of the sub-grid child {@code ch} from their
+	 * current position to the post-grid area.
+	 *
+	 * <p>
+	 * The shift anchors on the descendant block's minimum extent — NOT on the first child: with a
+	 * nested sub-grid whose subGridStartCol places the first child in a follow-up column, the first
+	 * child is not the leftmost descendant, and anchoring on it would drag the nested left column
+	 * back into the sub-grid and the nested main bus left of ch's own box. Anchoring the block extent
+	 * keeps the leftmost nested column at {@code postGridX} and — by construction — the nested main
+	 * bus at {@code childBusX}.
+	 * </p>
+	 *
+	 * <p>
+	 * Anchoring the descendant block at {@code postGridX} positions the block, not the bus that
+	 * feeds it. When ch has a sub-grid of its own, its main bus sits left of its leftmost descendant
+	 * column (by ch's own parent-stub distance), so anchoring on the block alone can pull that bus
+	 * left of {@code postGridX} — and, when the block was already right of {@code postGridX} and the
+	 * shift is negative, left of ch's own right edge, drawing ch's outgoing bus through ch's box and
+	 * through the siblings below it. The nested bus is kept at {@code childBusX} in that case; the
+	 * block then starts right of {@code postGridX}, which is where it has to be anyway to stay clear
+	 * of the bus.
+	 * </p>
+	 *
+	 * @param postGridX
+	 *        Start of the post-grid area.
+	 * @param naturalPostGridX
+	 *        Start of the post-grid area without the space for decorations.
+	 * @param childBusX
+	 *        Position of the bus feeding the descendants of the sub-grid children.
+	 * @param postColX
+	 *        See {@link #blockStart(TreeNode, double, double[], double[])}.
+	 * @param postLine
+	 *        See {@link #blockStart(TreeNode, double, double[], double[])}.
+	 */
+	private double descendantShift(TreeNode ch, double postGridX, double naturalPostGridX, double childBusX,
+			double[] postColX, double[] postLine) {
+		double blockMinX = blockMinX(ch);
+		GridInfo chGrid = _gridInfos.get(ch);
+		double shift = chGrid == null ? postGridX - blockMinX
+			: Math.max(naturalPostGridX - blockMinX, childBusX - chGrid.getMinBusX());
+		return blockStart(ch, shift, postColX, postLine);
+	}
+
+	/**
+	 * Collects the boxes of all nodes of the subtree.
+	 */
+	private static void collectNodes(TreeNode node, List<Obstacle> result) {
+		result.add(new Obstacle(node.getX(), node.getY(), node.getWidth(), node.getHeight()));
+		for (TreeNode child : node.getChildren()) {
+			collectNodes(child, result);
+		}
 	}
 
 	/**
@@ -1767,15 +2310,50 @@ public class TreeRenderInfo {
 		if (_gridInfos.containsKey(ch)) {
 			return Double.NaN;
 		}
-		double minX = Double.POSITIVE_INFINITY;
 		double line = Double.NaN;
 		for (TreeNode grand : ch.getChildren()) {
-			minX = Math.min(minX, subtreeMinX(grand));
 			if (Double.isNaN(line) && grand.getColumnOffset() == 0) {
 				line = grand.getX() + alignOffset(grand);
 			}
 		}
-		return Double.isNaN(line) ? Double.NaN : line - minX;
+		return Double.isNaN(line) ? Double.NaN : line - blockMinX(ch);
+	}
+
+	/**
+	 * X coordinate of the start of the descendant block of {@code ch}: the leftmost extent of the
+	 * subtrees of its children.
+	 */
+	private double blockMinX(TreeNode ch) {
+		double result = Double.POSITIVE_INFINITY;
+		for (TreeNode grand : ch.getChildren()) {
+			result = Math.min(result, subtreeMinX(grand));
+		}
+		return result;
+	}
+
+	/**
+	 * Start of the descendant block of the sub-grid child {@code ch} in a post-grid area that
+	 * starts at {@code start}.
+	 *
+	 * @param postColX
+	 *        See {@link #postGridRaster(List)}, {@code null} if no sub-grid child has a column
+	 *        offset.
+	 * @param postLine
+	 *        See {@link #postGridLines(List)}, {@code null} if the nodes of a column are not
+	 *        aligned at their anchors.
+	 */
+	private double blockStart(TreeNode ch, double start, double[] postColX, double[] postLine) {
+		double result = start;
+		if (ch.getColumnOffset() > 0) {
+			result += postColX[ch.getColumnOffset()];
+		}
+		if (postLine != null) {
+			double line = blockLine(ch);
+			if (!Double.isNaN(line)) {
+				result += postLine[ch.getColumnOffset()] - line;
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -1826,10 +2404,26 @@ public class TreeRenderInfo {
 		return m;
 	}
 
+	/**
+	 * Top edge of the space reserved for the subtree, see {@link #reservedTop(TreeNode)}.
+	 */
 	private double subtreeMinY(TreeNode node) {
-		double m = node.getY();
+		double m = reservedTop(node);
 		for (TreeNode c : node.getChildren()) {
 			m = Math.min(m, subtreeMinY(c));
+		}
+		return m;
+	}
+
+	/**
+	 * Lower edge of the lowest decoration in the subtree including the connection into its root,
+	 * {@link Double#NEGATIVE_INFINITY} if there is none.
+	 */
+	private double decorationsBottom(TreeNode node) {
+		EntryConnection entry = _entries.get(node);
+		double m = entry != null && entry._height > 0 ? lineY(node) : Double.NEGATIVE_INFINITY;
+		for (TreeNode c : node.getChildren()) {
+			m = Math.max(m, decorationsBottom(c));
 		}
 		return m;
 	}

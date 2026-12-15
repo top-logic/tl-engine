@@ -33,7 +33,6 @@ import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.image.util.ImageUtils;
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -362,7 +361,8 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 		_dataUrlBase = DataProvider.dataUrlBase(context);
 
 		initShadowCopy();
-		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
+		showValue();
+		showRejectedInput();
 
 		_insertChannel = insertChannel == null ? null : new DefaultViewChannel(insertChannel);
 		if (_insertChannel != null) {
@@ -497,7 +497,8 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 *
 	 * <p>
 	 * A text the check rejects is not stored: the field reports the problem the check finds and
-	 * keeps its last accepted value, while the editor still shows the rejected text.
+	 * keeps its last accepted value, while the editor still shows the rejected text. An editor created
+	 * anew for the field shows its characters as plain text.
 	 * </p>
 	 *
 	 * <p>
@@ -514,7 +515,8 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			return;
 		}
 		_checkHtml = checkHtml;
-		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
+		showValue();
+		showRejectedInput();
 	}
 
 	/**
@@ -645,7 +647,20 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			_maskedLinks.forget();
 		}
 		_shadowCopy = toStructuredText(newValue);
-		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
+		showValue();
+	}
+
+	private void showValue() {
+		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy), true));
+	}
+
+	/**
+	 * Shows a text the HTML safety check has rejected like a stored text the check refuses: as plain
+	 * text.
+	 */
+	@Override
+	protected void displayRejectedInput(Object input) {
+		putState(FieldState.VALUE__PROP, clientValue(input.toString(), false));
 	}
 
 	/**
@@ -858,9 +873,13 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * see {@link TLObjectLinkUtil#maskLinksInText(String, java.util.function.Predicate)}.
 	 * </p>
 	 *
+	 * @param stored
+	 *        Whether the text is the stored one, whose refusal is logged, or an input that was
+	 *        rejected.
+	 *
 	 * @see #toClientHtml(String)
 	 */
-	private String clientValue(String html) {
+	private String clientValue(String html, boolean stored) {
 		String clientHtml = toClientHtml(html);
 		if (!_checkHtml) {
 			return clientHtml;
@@ -869,7 +888,9 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			SafeHTML.getInstance().check(clientHtml);
 			return clientHtml;
 		} catch (I18NException ex) {
-			reportRefusal();
+			if (stored) {
+				reportRefusal();
+			}
 			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinksInText(html, object -> true));
 		}
 	}
@@ -1019,9 +1040,11 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 		String storedHtml = toStoredHtml(rawValue != null ? rawValue.toString() : "");
 		if (_checkHtml) {
 			ResKey problem = rawValue == null ? null : htmlProblem(storedHtml);
-			setInputError(problem);
 			if (problem == null) {
+				getFieldModel().discardRejectedInput();
 				applyClientText(storedHtml);
+			} else {
+				getFieldModel().rejectInput(problem, storedHtml);
 			}
 		} else {
 			applyClientText(storedHtml);
@@ -1055,20 +1078,6 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			return null;
 		} catch (I18NException ex) {
 			return I18NConstants.ERROR_UNSAFE_HTML__PROBLEM.fill(ex.getErrorKey());
-		}
-	}
-
-	/**
-	 * Reports the given problem with the text received from the client on the model, so that the
-	 * field shows it, or clears a reported problem.
-	 */
-	private void setInputError(ResKey problem) {
-		FieldModel model = getFieldModel();
-		if (model instanceof I18NLocalizedFieldModel localized) {
-			model = localized.getDelegate();
-		}
-		if (model instanceof AbstractFieldModel abstractModel) {
-			abstractModel.setError(problem);
 		}
 	}
 

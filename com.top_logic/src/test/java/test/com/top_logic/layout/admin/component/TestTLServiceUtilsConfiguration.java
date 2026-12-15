@@ -37,6 +37,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.I18NConstants;
 import com.top_logic.basic.config.constraint.impl.NonNegative;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.module.BasicRuntimeModule;
@@ -45,8 +46,10 @@ import com.top_logic.basic.module.ModuleException;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.admin.component.TLServiceUtils;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
+import com.top_logic.util.autoconf.ServiceConfigurationCheck;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -65,6 +68,9 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 	 * Service with a configuration to edit.
 	 */
 	public static class ConfiguredService extends ManagedClass {
+
+		/** One of the reasons the {@link Module} refuses a configuration with. */
+		static final ResKey REFUSAL = I18NConstants.POSITIVE_VALUE_EXPECTED;
 
 		/**
 		 * Configuration of {@link ConfiguredService}.
@@ -104,9 +110,9 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 		}
 
 		/**
-		 * Module of {@link ConfiguredService}.
+		 * Module of {@link ConfiguredService}, refusing a {@link Config#getCount()} of zero.
 		 */
-		public static final class Module extends TestModule<ConfiguredService> {
+		public static final class Module extends TestModule<ConfiguredService> implements ServiceConfigurationCheck {
 
 			/** Singleton {@link Module} instance. */
 			public static final Module INSTANCE = new Module();
@@ -118,6 +124,13 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 			@Override
 			protected ConfiguredService newImplementationInstance() throws ModuleException {
 				return new ConfiguredService();
+			}
+
+			@Override
+			public List<ResKey> getConfigurationProblems(ServiceConfiguration<?> config) {
+				return ((Config<?>) config).getCount() == 0
+					? List.of(REFUSAL, I18NConstants.MUST_NOT_BE_EMPTY__PROPERTY.fill(Config.COUNT))
+					: List.of();
 			}
 		}
 
@@ -477,6 +490,53 @@ public class TestTLServiceUtilsConfiguration extends BasicTestCase {
 		assertFalse(TLServiceUtils.hasInAppConfiguration(module));
 		assertEquals(1, effectiveCount(module));
 		assertFalse("A failed store is no change.", module.isConfigurationChanged());
+	}
+
+	/**
+	 * A configuration the service refuses is not stored and is no change, whether the service is
+	 * running or not; the message names every reason. A configuration it accepts is stored.
+	 */
+	public void testStoreRefusedByService() throws ModuleException {
+		ConfiguredService.Module module = ConfiguredService.Module.INSTANCE;
+		assertFalse(module.isActive());
+		assertRefused(module);
+		ModuleUtil.INSTANCE.startUp(module);
+		assertRefused(module);
+
+		storeCount(module, 2);
+		assertTrue(TLServiceUtils.hasInAppConfiguration(module));
+		assertEquals(2, effectiveCount(module));
+		assertTrue(module.isConfigurationChanged());
+
+		try {
+			storeCount(module, 0);
+			fail("Configuration refused by the service was stored.");
+		} catch (TopLogicException ex) {
+			// Expected.
+		}
+		assertEquals("The configuration stored before is kept.", 2, effectiveCount(module));
+	}
+
+	private static void assertRefused(ConfiguredService.Module module) {
+		try {
+			storeCount(module, 0);
+			fail("Configuration refused by the service was stored.");
+		} catch (TopLogicException ex) {
+			List<ResKey> reasons = module.getConfigurationProblems(zeroCount(module));
+			ResKey message = ex.getErrorKey();
+			assertEquals(com.top_logic.basic.I18NConstants.JOIN__A_B.fill(reasons.get(0), reasons.get(1)),
+				message.arguments()[1]);
+		}
+		assertFalse(storedFile(module).exists());
+		assertEquals(1, effectiveCount(module));
+		assertNull(module.getConfigurationBaseline());
+		assertFalse("A refused configuration is no change.", module.isConfigurationChanged());
+	}
+
+	private static ConfiguredService.Config<?> zeroCount(ConfiguredService.Module module) {
+		ConfiguredService.Config<?> config = editableConfig(module);
+		config.setCount(0);
+		return config;
 	}
 
 	/**

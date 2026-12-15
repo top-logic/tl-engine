@@ -518,10 +518,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_PANEL_RESTORE;
 
 	/**
-	 * @en Pop out
+	 * @en Open in a window of its own
 	 */
 	@CustomKey("js.panel.popOut")
 	public static ResKey JS_PANEL_POP_OUT;
+
+	/**
+	 * @en Bring back to the main window
+	 */
+	@CustomKey("js.panel.dock")
+	public static ResKey JS_PANEL_DOCK;
 
 	// -- Split panel client-side i18n keys --
 
@@ -1528,6 +1534,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.snackbar.dismiss")
 	public static ResKey JS_SNACKBAR_DISMISS;
+
+	/**
+	 * @en Message
+	 */
+	@CustomKey("js.snackbar.message")
+	public static ResKey JS_SNACKBAR_MESSAGE;
 
 	// -- Wizard client-side i18n keys --
 

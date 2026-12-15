@@ -588,6 +588,8 @@ public class TestChatSignIn extends BasicTestCase {
 						return null;
 					case "getWriter":
 						return new PrintWriter(body, true);
+					case "getHeaders":
+						return List.of();
 					default:
 						return null;
 				}

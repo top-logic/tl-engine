@@ -42,6 +42,6 @@ The authenticator that accepts a credential reports what it grants through `Gran
 - Remote answers reach a local model inside `UntrustedEnvelope.A2A_RESULT`, cut short, with artifacts as `tl-artifact://<app>/<kind>/<id>` references that `fetchArtifact` reads section by section.
 - A served context is a `tl.ai.a2a:ServedContext` of its session, with its tasks as `tl.ai.a2a:ServedTask` (the latest 100 per context), and survives a restart together with the turns of its runs. Deleting the session deletes the context and its tasks; both have no rights of their own, reading them is reading the session.
 - An `A2AObserver` (`<observers>` on `A2AService`) learns of every exchange in both directions with context, task and message ids, through the same `ObserverQueue` as the run observers.
-- *Administration > A2A* (`tl-ai-a2a/admin/a2a.view.xml`) lists the conversations of both directions from persisted data: served contexts from their sessions, outgoing calls from the run transcripts.
+- *Administration > AI > A2A* (`tl-ai-a2a/admin/a2a.view.xml`) lists the conversations of both directions from persisted data: served contexts from their sessions, outgoing calls from the run transcripts.
 
 `tl-ai-a2a/README.md` describes the configuration.

@@ -21,8 +21,8 @@ import com.top_logic.layout.form.model.FieldModelListener;
  * long as the two can be converted into each other: {@link #getValue()} converts the value of the
  * underlying model, {@link #setValue(Object)} converts the given value back before storing it in
  * the underlying model, and a change of the underlying value is reported in the converted form.
- * Everything else - editability, validation, and mandatory state - is the one of the underlying
- * model.
+ * Everything else - editability, validation, mandatory state, and a {@link #getRejectedInput()
+ * rejected input}, which is no value to convert - is the one of the underlying model.
  * </p>
  */
 public class MappedFieldModel implements FieldModel, FieldModelListener {
@@ -71,6 +71,26 @@ public class MappedFieldModel implements FieldModel, FieldModelListener {
 	@Override
 	public boolean isDirty() {
 		return _delegate.isDirty();
+	}
+
+	@Override
+	public ResKey getInputError() {
+		return _delegate.getInputError();
+	}
+
+	@Override
+	public Object getRejectedInput() {
+		return _delegate.getRejectedInput();
+	}
+
+	@Override
+	public void rejectInput(ResKey error, Object input) {
+		_delegate.rejectInput(error, input);
+	}
+
+	@Override
+	public void discardRejectedInput() {
+		_delegate.discardRejectedInput();
 	}
 
 	@Override

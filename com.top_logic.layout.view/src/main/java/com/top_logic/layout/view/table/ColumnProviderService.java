@@ -1437,14 +1437,17 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * <p>
 	 * The base of every column this service builds: a column the search examines adds its text,
 	 * see {@link #valueColumn(String, ResKey, ColumnType, int, Function)}, a column over
-	 * {@link #isComputedContent(ColumnType) computed content} takes no part in the search.
+	 * {@link #isComputedContent(ColumnType) computed content} takes no part in the search. An export
+	 * writes the values of a cell holding several in the order the cell displays them in.
 	 * </p>
 	 */
 	private static <V> DefaultColumn.Builder<Object, V> displayColumn(String name, ResKey label, ColumnType type,
 			int width, Function<Object, V> value) {
+		CellValueOrder order = new CellValueOrder(type, null);
 		return DefaultColumn.<Object, V> builder(name, value)
 			.label(label)
 			.width(width)
+			.exportValue(order::arranged)
 			.renderer(cellValue -> displayContent(type, cellValue))
 			.rowRenderer((row, cellValue) -> displayContent(type, type.ownerOf(row), cellValue));
 	}
@@ -1466,8 +1469,8 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 *
 	 * <p>
 	 * A cell holding several values writes each of them as {@link #elementText(ColumnType) one
-	 * value} is written and joins them with {@value #VALUE_SEPARATOR}, exactly as the value list
-	 * displaying them does. A {@code null} row has no object owning the values.
+	 * value} is written and joins them with {@value #VALUE_SEPARATOR}, in the order the cell displays
+	 * them in, see {@link CellValueOrder}. A {@code null} row has no object owning the values.
 	 * </p>
 	 */
 	static BiFunction<Object, Object, String> cellText(ColumnType type) {
@@ -1475,13 +1478,14 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		if (!type.multiple()) {
 			return (row, value) -> elementText.apply(type.ownerOf(row), value);
 		}
+		CellValueOrder order = new CellValueOrder(type, null);
 		return (row, value) -> {
 			Object owner = type.ownerOf(row);
 			if (!(value instanceof Collection<?>)) {
 				return elementText.apply(owner, value);
 			}
 			return new CollectionLabelProvider(element -> elementText.apply(owner, element), VALUE_SEPARATOR)
-				.getLabel(value);
+				.getLabel(order.arranged(value));
 		};
 	}
 
@@ -1705,12 +1709,36 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	}
 
 	/**
+	 * The given cell value, with the placeholder text {@link #label(Object)} writes in place of each
+	 * value the user may not see: the value itself, or the elements of a collection of values.
+	 *
+	 * <p>
+	 * For a consumer that labels the values itself, an export for instance. Every other value is
+	 * kept, so a collection without such elements is returned as it is.
+	 * </p>
+	 */
+	static Object maskedValue(Object value) {
+		if (isPlaceholder(value)) {
+			return MaskedValues.placeholder();
+		}
+		if (value instanceof Collection<?> collection
+			&& collection.stream().anyMatch(ColumnProviderService::isPlaceholder)) {
+			List<Object> result = new ArrayList<>(collection.size());
+			for (Object element : collection) {
+				result.add(maskedValue(element));
+			}
+			return result;
+		}
+		return value;
+	}
+
+	/**
 	 * Whether the given value is shown by the placeholder
 	 * {@link com.top_logic.model.security.I18NConstants#MASKED_VALUE}: a value the user may not read
 	 * ({@link #UNREADABLE}) or an object the user may not discover
 	 * ({@link ReactDropdownSelectControl#isMasked(Object) masked}).
 	 */
-	private static boolean isPlaceholder(Object value) {
+	public static boolean isPlaceholder(Object value) {
 		return isUnreadable(value) || ReactDropdownSelectControl.isMasked(value);
 	}
 

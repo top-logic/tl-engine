@@ -8,6 +8,7 @@ package com.top_logic.layout.dnd;
 import java.util.Collection;
 import java.util.function.Function;
 
+import com.top_logic.basic.col.Maybe;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 
@@ -24,7 +25,7 @@ public class DndData {
 
 	private final Collection<?> _dragData;
 
-	private final Function<Object, ModelName> _dragDataName;
+	private final Function<Object, Maybe<? extends ModelName>> _dragDataName;
 
 	/**
 	 * Creates a {@link DndData}.
@@ -36,7 +37,8 @@ public class DndData {
 	 * @param dragDataName
 	 *        See {@link #getDragDataName()}.
 	 */
-	public DndData(DragSourceSPI source, Collection<?> data, Function<Object, ModelName> dragDataName) {
+	public DndData(DragSourceSPI source, Collection<?> data,
+			Function<Object, Maybe<? extends ModelName>> dragDataName) {
 		_source = source;
 		_dragData = data;
 		_dragDataName = dragDataName;
@@ -60,15 +62,15 @@ public class DndData {
 	 * A {@link Function} determining a scripting name for the drag data.
 	 * 
 	 * <p>
-	 * The input argument for the function must be the dragged data to create a {@link ModelName}
-	 * for.
+	 * The input argument for the function is the value context in which the name is resolved. The
+	 * result is empty, if the drag data has no name in this context.
 	 * </p>
 	 * 
 	 * <p>
 	 * Must only be used when {@link ScriptingRecorder#isRecordingActive() recording is enabled}.
 	 * </p>
 	 */
-	public Function<Object, ModelName> getDragDataName() {
+	public Function<Object, Maybe<? extends ModelName>> getDragDataName() {
 		return _dragDataName;
 	}
 

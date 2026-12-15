@@ -116,7 +116,7 @@ public class TestEmptySecrets extends TestCase {
 
 	public void testAPIKeyEmptyKeyRejectedAtRequest() {
 		Authenticator authenticator = new APIKeyAuthenticator(APIKeyPosition.HEADER, HEADER,
-			List.of(new AllowedKey(() -> "", "")));
+			List.of(new AllowedKey(phase -> "", "")));
 
 		assertFails(authenticator, apiKeyRequest(""), invalidAPIKey());
 	}

@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view;
 
+import java.util.List;
+
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.util.ResKey;
@@ -51,11 +53,13 @@ public class ViewMessages {
 	 * Reports that something the user asked for did not happen, and what stood in the way.
 	 *
 	 * @param details
-	 *        What went wrong underneath - typically the message of an exception, which says
-	 *        something to whoever reports the problem even when it says little to the user.
+	 *        Listed below the message: what went wrong underneath - typically the message of an
+	 *        exception, which says something to whoever reports the problem even when it says little
+	 *        to the user.
 	 */
 	public static void error(ReactContext context, ResKey message, ResKey details) {
-		error(context, ResKey.message(message, details));
+		CommandErrors.show(context == null ? null : context.getErrorSink(),
+			CommandErrors.error(message, List.of(details)));
 	}
 
 	/**

@@ -407,7 +407,7 @@ describe('the value list (spec §7: tl-value-list)', () => {
     await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
     await settle();
 
-    expect(sent).toHaveBeenCalledWith(CMD_MOVE_ELEMENT, { index: 0, targetIndex: 1 });
+    expect(sent).toHaveBeenCalledWith(CMD_MOVE_ELEMENT, { key: 'v1', targetIndex: 1 });
   });
 });
 

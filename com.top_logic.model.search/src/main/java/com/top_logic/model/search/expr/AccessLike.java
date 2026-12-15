@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr;
 
 
 import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.WithSecurityCheck;
@@ -64,6 +65,13 @@ public interface AccessLike extends WithFlatMapSemantics<TLStructuredTypePart>, 
 	 * </p>
 	 *
 	 * <p>
+	 * For an object being edited in a form, the right on the
+	 * {@link TLFormObjectBase#editedObject(TLObject) edited object} decides, while the value is the
+	 * one of the form. The attributes of an object being created can be read: there is no stored
+	 * object yet whose data could be protected.
+	 * </p>
+	 *
+	 * <p>
 	 * A secured lookup delivers only the objects the user may discover (R4 of the Discover
 	 * specification), see {@link SearchExpression#discoverable(Object, boolean)}. A discoverable
 	 * object can be shown by its label; reading its attributes is denied by the access check of that
@@ -88,8 +96,8 @@ public interface AccessLike extends WithFlatMapSemantics<TLStructuredTypePart>, 
 			return TLModelUtil.getEmptyValue(part);
 		}
 		if (withSecurity) {
-			boolean hasReadRights = ModelAccessRights.getInstance().isReadAllowed(self, part);
-			if (!hasReadRights) {
+			TLObject checked = TLFormObjectBase.editedObject(self);
+			if (!ModelAccessRights.getInstance().isReadAllowed(checked, part)) {
 				throw ReadDenied.INSTANCE;
 			}
 		}

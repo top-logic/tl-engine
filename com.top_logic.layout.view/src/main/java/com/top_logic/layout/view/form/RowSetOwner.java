@@ -124,12 +124,20 @@ public interface RowSetOwner {
 	 *        {@link FormControl#getOverlay() overlay} is the editing buffer of the owner, or a model
 	 *        nested into a form, such as an {@link ObjectFieldsControl}, whose
 	 *        {@link FormModel#getCurrentObject() current object} is the editing buffer while it is
-	 *        {@link FormModel#isEditMode() edited}. The rows take part in the edit session of the
+	 *        {@link FormModel#isEditMode() edited}, and stays it until the edit session of the form
+	 *        ends, also while the model displays the object only. The rows take part in the edit session of the
 	 *        {@link FormModel#getFormControl() form} of the model.
 	 */
 	static RowSetOwner ofForm(FormModel model) {
 		FormControl form = model.getFormControl();
 		return new RowSetOwner() {
+
+			/** The object the nested model edited last. */
+			private TLObject _edited;
+
+			/** The edit session of the form {@link #_edited} is edited in. */
+			private FormValidationModel _editSession;
+
 			@Override
 			public FormControl form() {
 				return form;
@@ -140,7 +148,12 @@ public interface RowSetOwner {
 				if (model == form) {
 					return form.getOverlay();
 				}
-				return model.isEditMode() ? model.getCurrentObject() : null;
+				FormValidationModel editSession = form.getValidationModel();
+				if (model.isEditMode()) {
+					_edited = model.getCurrentObject();
+					_editSession = editSession;
+				}
+				return editSession != null && editSession == _editSession ? _edited : null;
 			}
 
 			@Override

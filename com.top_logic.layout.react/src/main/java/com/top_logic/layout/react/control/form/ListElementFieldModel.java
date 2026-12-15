@@ -27,7 +27,7 @@ import com.top_logic.layout.form.model.FieldModel;
  * <p>
  * The error state is the element's own, so an input rejecting what was typed into it - an
  * unreadable number, a text that is no web address - reports the problem on the element it
- * happened in.
+ * happened in. The {@link ReactValueListControl} reports it on the collection-valued field as well.
  * </p>
  *
  * <p>
@@ -35,7 +35,7 @@ import com.top_logic.layout.form.model.FieldModel;
  * collection, which makes the collection-valued model fire; no element listens to that model, so a
  * collection holding many values costs no listener per element. The other direction is the owner's
  * work: whoever created the elements reconciles them with the collection through
- * {@link #syncValue(Object)}, which takes a value over without writing it back. See
+ * {@link #syncValue(int, Object)}, which takes a value over without writing it back. See
  * {@link ReactValueListControl}.
  * </p>
  */
@@ -43,7 +43,9 @@ public class ListElementFieldModel extends AbstractFieldModel {
 
 	private final FieldModel _listModel;
 
-	private final int _index;
+	private int _index;
+
+	private boolean _writing;
 
 	/**
 	 * Creates a {@link ListElementFieldModel}.
@@ -101,11 +103,22 @@ public class ListElementFieldModel extends AbstractFieldModel {
 	 * element follows it.
 	 * </p>
 	 *
+	 * @param index
+	 *        The {@link #getIndex() position} in the collection this element addresses from here on.
 	 * @param value
-	 *        The value the collection holds at {@link #getIndex() this position}.
+	 *        The value the collection holds at that position.
 	 */
-	void syncValue(Object value) {
+	void syncValue(int index, Object value) {
+		_index = index;
 		super.setValue(value);
+	}
+
+	/**
+	 * Whether this element is being written to the {@link #getListModel() collection}, so that a
+	 * change the collection announces meanwhile is the one of this element.
+	 */
+	boolean isWriting() {
+		return _writing;
 	}
 
 	/**
@@ -124,7 +137,12 @@ public class ListElementFieldModel extends AbstractFieldModel {
 			values.add(null);
 		}
 		values.set(_index, value);
-		_listModel.setValue(values);
+		_writing = true;
+		try {
+			_listModel.setValue(values);
+		} finally {
+			_writing = false;
+		}
 	}
 
 	/**

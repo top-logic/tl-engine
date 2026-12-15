@@ -191,6 +191,17 @@ public class AttributeCellEditing implements CellEditing {
 	}
 
 	/**
+	 * The dialog of a value that is displayed wherever the user may read it edits the value only
+	 * where the user may write it.
+	 */
+	@Override
+	public void updateRights(Object row, BoundFieldModel model) {
+		if (model instanceof DialogCellModel dialogModel) {
+			dialogModel.setValueEditable(canChange((TLObject) row, dialogModel.getPart()));
+		}
+	}
+
+	/**
 	 * Creates the control of the cell, which shows nothing while the field is not
 	 * {@link BoundFieldModel#isVisible() shown}.
 	 */

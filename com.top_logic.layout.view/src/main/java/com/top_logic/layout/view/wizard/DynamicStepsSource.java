@@ -32,7 +32,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
@@ -47,6 +46,7 @@ import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ContentControls;
+import com.top_logic.layout.view.element.ValueLabel;
 import com.top_logic.model.search.expr.ReadDenied;
 
 /**
@@ -331,7 +331,7 @@ public class DynamicStepsSource implements WizardStepSource {
 		if (value instanceof ResKey key) {
 			return key;
 		}
-		String text = MetaLabelProvider.INSTANCE.getLabel(value);
+		String text = ValueLabel.labelOrNone(value);
 		return StringServices.isEmpty(text) ? null : ResKey.text(text);
 	}
 

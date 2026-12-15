@@ -8,7 +8,6 @@ package com.top_logic.layout.react.control.form;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.layout.react.control.ReactCommand;
 
 /**
  * Typed arguments of the {@link ReactValueListControl#CMD_MOVE_ELEMENT} command: which of the values
@@ -20,20 +19,10 @@ import com.top_logic.layout.react.control.ReactCommand;
  * </p>
  */
 @Label("Move value {index} of '{target}' to position {targetIndex}")
-public interface MoveElementArguments extends ReactCommand {
-
-	/** @see #getIndex() */
-	String INDEX = "index";
+public interface MoveElementArguments extends ListedValueArguments {
 
 	/** @see #getTargetIndex() */
 	String TARGET_INDEX = "targetIndex";
-
-	/**
-	 * The position of the value to move, counted from {@code 0}.
-	 */
-	@Name(INDEX)
-	@Mandatory
-	int getIndex();
 
 	/**
 	 * The position the moved value ends up at, counted from {@code 0}.

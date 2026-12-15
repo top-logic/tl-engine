@@ -59,7 +59,7 @@ import com.top_logic.model.annotate.AnnotationLookup;
  *
  * <p>
  * The preview shows the labels of the parts of a composition (see
- * {@link CompositionEditing#previewText(Object)}), any other value as a read-only cell of the
+ * {@link CompositionEditing#previewText(TLStructuredTypePart, Object)}), any other value as a read-only cell of the
  * attribute previews it for the object of the row, see
  * {@link FieldControlService#previewText(TLStructuredTypePart, AnnotationLookup, boolean, Object, Object)}.
  * </p>
@@ -154,7 +154,8 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 	private static ReactControl compactControl(ReactContext context, FieldModel model, TLStructuredTypePart part,
 			AnnotationLookup annotations, boolean multiple, Object owner, TLAttributeView attributeView,
 			ReactCompactFieldControl.Editing editing) {
-		Function<Object, String> preview = AttributeOptions.isComposition(part) ? CompositionEditing::previewText
+		Function<Object, String> preview = AttributeOptions.isComposition(part)
+			? value -> CompositionEditing.previewText(part, value)
 			: value -> FieldControlService.getInstance().previewText(part, annotations, multiple, owner, value);
 		// The view may show more than the value, so it is offered also for an empty value.
 		ReactCompactFieldControl result = new ReactCompactFieldControl(context, model,
@@ -192,6 +193,7 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 		// The edit of the dialog is held by the level it edits on, it locks nothing itself.
 		FormControl form = new FormControl(dialogContext, object, null, NoTokenHandling.INSTANCE);
 		form.setLayout(FORM_COLUMNS, LabelPosition.AUTO);
+		form.setModelScope(dialogContext.getModelScope());
 		setup.accept(form);
 
 		ViewContext formContext =
@@ -221,6 +223,8 @@ public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 			_form = createForm(context, (TLObject) model.getObject(), model.getPart(), _attributeView, form -> {
 				if (isEditable()) {
 					form.setParentLevel(model.getLevel());
+					// The cell offers the edit to a user who may write the attribute.
+					form.setEditedAttribute(model.getPart());
 				}
 			});
 			if (isEditable()) {

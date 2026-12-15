@@ -2,16 +2,26 @@
 
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, cleanup } from '@testing-library/react';
+import { act, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { register, replacePart, useFieldLabelProps, fieldInputId, TOOLTIP_ATTR } from 'tl-react-bridge';
 import type { TLCellProps, FormFieldStateJson, ChildControlJson, FormLayout } from 'tl-react-bridge';
 import MuiFormFieldAdapter from './MuiFormFieldAdapter';
 import MuiButtonAdapter from './MuiButtonAdapter';
-import { CONTROL_ID, mountAdapter, patchState, settle } from './wire-test-support';
+import MuiCheckboxAdapter from './MuiCheckboxAdapter';
+import MuiChipAdapter from './MuiChipAdapter';
+import MuiDatePickerAdapter from './MuiDatePickerAdapter';
+import MuiDropdownSelectAdapter from './MuiDropdownSelectAdapter';
+import MuiFieldValueAdapter from './MuiFieldValueAdapter';
+import MuiSegmentedChoiceAdapter from './MuiSegmentedChoiceAdapter';
+import MuiSelectAdapter from './MuiSelectAdapter';
+import MuiTextInputAdapter from './MuiTextInputAdapter';
+import { CONTROL_ID, matchDesktopPointer, mountAdapter, patchState, settle, styleRules } from './wire-test-support';
 
 // The field draws its help button through the part Button, which the MUI module draws as well.
 replacePart('Button', MuiButtonAdapter);
+replacePart('FieldValue', MuiFieldValueAdapter);
+replacePart('Chip', MuiChipAdapter);
 
 /** The component name of the stand-in for the input control of the field. */
 const TEST_INPUT = 'MuiFormFieldTestInput';
@@ -81,6 +91,17 @@ describe('TLFormField as MUI FormControl', () => {
     const labelPart = field.querySelector(':scope > .tl-form-field__label')!;
     expect(labelPart.querySelector('label.MuiFormLabel-root')!.textContent).toBe('Name');
     expect(field.querySelector(':scope > .tl-form-field__input > #' + INPUT_CONTROL_ID)).not.toBeNull();
+  });
+
+  it('shows nothing of an invisible field, keeping its input mounted', () => {
+    mountField({ visible: false });
+    expect(getComputedStyle(root()).display).toBe('none');
+    expect(document.getElementById(INPUT_ID)).not.toBeNull();
+
+    patchState({ visible: true });
+    expect(getComputedStyle(root()).display).toBe('grid');
+    patchState({ visible: false });
+    expect(getComputedStyle(root()).display).toBe('none');
   });
 
   it('associates the label with the focusable element of the input', () => {
@@ -261,6 +282,16 @@ describe('TLFormField as MUI FormControl', () => {
     expect(sent.mock.calls).toEqual([['resetValue', {}]]);
   });
 
+  it('hands the focus of the vanishing reset button to the input', async () => {
+    mountField({ resetLabel: 'Zurücksetzen' }, EDIT_FORM_TOP);
+    await userEvent.click(screen.getByRole('button', { name: 'Zurücksetzen' }));
+    patchState({ resetLabel: null });
+    await settle();
+
+    expect(screen.queryByRole('button', { name: 'Zurücksetzen' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+  });
+
   it('offers no reset without an entered value or in a read-only form', () => {
     mountField({}, EDIT_FORM_TOP);
     expect(screen.queryByRole('button', { name: 'Zurücksetzen' })).toBeNull();
@@ -268,5 +299,188 @@ describe('TLFormField as MUI FormControl', () => {
 
     mountField({ resetLabel: 'Zurücksetzen' }, READ_ONLY_FORM);
     expect(screen.queryByRole('button', { name: 'Zurücksetzen' })).toBeNull();
+  });
+});
+
+describe('A compact TLFormField as MUI FormControl', () => {
+  const ERROR = 'Keine Zahl';
+
+  function marker(): HTMLButtonElement | null {
+    return root().querySelector<HTMLButtonElement>(':scope > .tl-form-field__marker');
+  }
+
+  /** Mounts the field with an element of the tab order behind it, which is returned. */
+  function mountBeforeInput(state: Partial<FormFieldStateJson>): HTMLInputElement {
+    // jsdom lays nothing out: every element is visible.
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+    mountField(state, EDIT_FORM_TOP);
+    const after = document.createElement('input');
+    after.setAttribute('aria-label', 'after');
+    root().after(after);
+    return after;
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows the error as a marker describing the input, without a row in the field', async () => {
+    mountField({ compact: true, error: ERROR, errorIcon: IMAGE_ERROR, warnings: ['Ungewöhnlich'] }, EDIT_FORM_TOP);
+    await settle();
+
+    expect(root().classList).toContain('tl-form-field--compact');
+    expect(root().classList).toContain('tl-form-field--hidden');
+    expect(root().querySelector('.tl-form-field__message')).toBeNull();
+    const button = marker()!;
+    expect(button.classList).toContain('MuiIconButton-root');
+    expect(button.getAttribute('aria-label')).toBe('js.formField.showError');
+    expect(button.getAttribute(TOOLTIP_ATTR)).toBe('text:' + ERROR);
+    expect(button.tabIndex).toBe(0);
+    expect(getComputedStyle(button).position).toBe('absolute');
+    const message = screen.getByRole('alert');
+    expect(message.classList).toContain('tl-visually-hidden');
+    expect(message.textContent).toBe(ERROR);
+    expect(document.getElementById(INPUT_ID)!.getAttribute('aria-describedby')).toBe(message.id);
+  });
+
+  it('shows the warnings as a marker while there is no error', () => {
+    mountField({ compact: true, warnings: ['Eins', 'Zwei'] }, EDIT_FORM_TOP);
+
+    expect(marker()!.getAttribute('data-tl-state')).toBe('warning');
+    expect(marker()!.getAttribute(TOOLTIP_ATTR)).toBe('text:Eins\nZwei');
+    expect(document.getElementById(INPUT_ID)!.getAttribute('aria-describedby')!.split(' ')).toHaveLength(2);
+  });
+
+  it('opens the messages with a press of the marker and closes them with Escape', async () => {
+    mountField({ compact: true, error: ERROR, errorIcon: IMAGE_ERROR }, EDIT_FORM_TOP);
+
+    await userEvent.click(marker()!);
+    const messages = document.querySelector('.tl-form-field__messages')!;
+    expect(messages.textContent).toBe(ERROR);
+    expect(marker()!.getAttribute('aria-controls')).toBe(messages.id);
+    await userEvent.keyboard('{Escape}');
+    expect(document.querySelector('.tl-form-field__messages')).toBeNull();
+  });
+
+  it('shows neither label, marks nor help, and no marker without a message or in a read-only form', () => {
+    mountField({ compact: true, required: true, dirty: true, helpText: 'Hilfe' }, EDIT_FORM_TOP);
+    expect(root().querySelector('.tl-form-field__label')).toBeNull();
+    expect(root().querySelector('.tl-form-field__help')).toBeNull();
+    expect(root().querySelector('.tl-form-field__help-text')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Name' })).not.toBeNull();
+    expect(marker()).toBeNull();
+    cleanup();
+
+    mountField({ compact: true, error: ERROR }, READ_ONLY_FORM);
+    expect(marker()).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('hands the focus on to what follows the field when the marker vanishes after Tab', async () => {
+    const after = mountBeforeInput({ compact: true, error: ERROR, errorIcon: IMAGE_ERROR });
+    await userEvent.click(document.getElementById(INPUT_ID)!);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(marker());
+    patchState({ error: null });
+    await settle();
+
+    expect(marker()).toBeNull();
+    expect(document.activeElement).toBe(after);
+  });
+
+  it('hands the focus to the input when it came to the marker from behind', async () => {
+    const after = mountBeforeInput({ compact: true, error: ERROR, errorIcon: IMAGE_ERROR });
+    act(() => after.focus());
+    await userEvent.tab({ shift: true });
+    expect(document.activeElement).toBe(marker());
+    patchState({ error: null });
+    await settle();
+
+    expect(document.activeElement).toBe(document.getElementById(INPUT_ID));
+  });
+
+  it('keeps the message row of a field that is not compact, without a marker', () => {
+    mountField({ error: ERROR, errorIcon: IMAGE_ERROR }, EDIT_FORM_TOP);
+
+    expect(root().classList).not.toContain('tl-form-field--compact');
+    expect(marker()).toBeNull();
+    expect(screen.getByRole('alert').closest('.tl-form-field__message')).not.toBeNull();
+  });
+});
+
+describe('The input of a compact TLFormField', () => {
+  /** The height of a field in a table cell, as the design system states it (table.css). */
+  const CELL_HEIGHT = 'calc(var(--tl-size-row) - 2 * var(--tl-space-2xs))';
+
+  const NO_PADDING = { 'padding-top': expect.stringMatching(/^0(px)?$/), 'padding-bottom': expect.stringMatching(/^0(px)?$/) };
+
+  const OPTION = { value: 'a', label: 'Alpha' };
+
+  /** The components drawing a part, as controls of their own. */
+  register('CellText', () => <MuiTextInputAdapter value="10,00" action={<MuiButtonAdapter label="x" appearance="ghost" small display="icon-only" image="css:fa-solid fa-x" />} />);
+  register('CellTextArea', () => <MuiTextInputAdapter value="a" multiline />);
+  register('CellCheckbox', () => <MuiCheckboxAdapter checked />);
+  register('CellSwitch', () => <MuiCheckboxAdapter checked display="switch" />);
+  register('CellDate', MuiDatePickerAdapter);
+  register('CellDropdown', MuiDropdownSelectAdapter);
+  register('CellSelect', MuiSelectAdapter);
+  register('CellSegments', MuiSegmentedChoiceAdapter);
+
+  /**
+   * What the compact field sets on the given element in its input. The rules are read themselves:
+   * jsdom lets the later rule win, not the more specific one.
+   */
+  function compactStyle(selector: string): Record<string, string> {
+    const element = root().querySelector(selector)!;
+    const result: Record<string, string> = {};
+    for (const rule of styleRules()) {
+      if (rule.selectorText.includes('.tl-form-field--compact') && element.matches(rule.selectorText)) {
+        for (const property of ['height', 'max-height', 'padding-top', 'padding-bottom']) {
+          const value = rule.style.getPropertyValue(property)
+            || (property.startsWith('padding') ? rule.style.getPropertyValue('padding') : '');
+          if (value !== '') {
+            result[property] = value;
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  function mountInput(module: string, state: Record<string, unknown>, compact: boolean) {
+    matchDesktopPointer();
+    mountField({ compact, field: { controlId: INPUT_CONTROL_ID, module, state } as ChildControlJson }, EDIT_FORM_TOP);
+  }
+
+  const INPUTS: [string, Record<string, unknown>, string][] = [
+    ['CellText', {}, '.MuiInputBase-root'],
+    ['CellDate', { value: '2026-06-01', inputType: 'date' }, '.MuiPickersInputBase-root'],
+    ['CellDropdown', { value: [OPTION], options: [OPTION], optionsLoaded: true, editable: true }, '.MuiInputBase-root'],
+    ['CellSelect', { value: 'a', options: [OPTION] }, '.MuiInputBase-root'],
+    ['CellSegments', { value: [OPTION], options: [OPTION], optionsLoaded: true }, '.MuiToggleButton-root'],
+    ['CellCheckbox', {}, '.MuiCheckbox-root'],
+    ['CellSwitch', {}, '.MuiSwitch-root'],
+  ];
+
+  it.each(INPUTS)('%s has the height of a field in a table cell', (module, state, box) => {
+    mountInput(module, state, true);
+    expect(compactStyle(box).height).toBe(CELL_HEIGHT);
+    expect(compactStyle(box)).toMatchObject(NO_PADDING);
+    const inner = '.MuiInputBase-input, .MuiPickersInputBase-sectionsContainer';
+    if (root().querySelector(inner) !== null) {
+      expect(compactStyle(inner)).toMatchObject(NO_PADDING);
+    }
+    cleanup();
+
+    mountInput(module, state, false);
+    expect(compactStyle(box)).toEqual({});
+  });
+
+  it('keeps the buttons in a box off its border', () => {
+    mountInput('CellText', {}, true);
+    expect(compactStyle('.MuiIconButton-root')['max-height']).toContain('var(--tl-border-width-sm)');
+  });
+
+  it('keeps the lines of a text area', () => {
+    mountInput('CellTextArea', {}, true);
+    expect(compactStyle('.MuiInputBase-root')).toEqual({});
   });
 });

@@ -60,6 +60,8 @@ import com.top_logic.util.error.TopLogicException;
  * Reading {@value #BUDGET} and the boolean {@value #APPROVED} are granted to
  * {@value #ROLE_RESPONSIBLE} only, reading {@value #CLASSIFIED} to no role, reading the reference
  * {@value #SPONSOR} to {@value #ROLE_RESPONSIBLE} only. Writing {@value #RATING} is granted to {@value #ROLE_VIEWER} only.
+ * Reading {@value #ESTIMATE} and the reference {@value #ESTIMATED_CATEGORIES} is granted to
+ * {@value #ROLE_RESPONSIBLE} only, writing them to {@value #ROLE_VIEWER} as well.
  * The attribute {@value #CODE} is read-only by its display annotation, and writing it is granted to
  * {@value #ROLE_VIEWER} only.</li>
  * <li>{@value #TASK}: the type of the composition {@value #TASKS} of a project and of the composition
@@ -78,14 +80,23 @@ import com.top_logic.util.error.TopLogicException;
  * <li>{@value #CATEGORY}: the type of the references {@value #CATEGORY_REF} and {@value #CATEGORIES}
  * (multiple, unordered) of a project. The account in {@value #READER} holds the role
  * {@value #ROLE_READER}, which grants read on the category and, by a grant of the attribute, writing
- * its {@value #NAME}. The {@value #VIEWER} of a project referencing a category in {@value #CATEGORY_REF}
- * holds {@value #ROLE_VIEWER} on the category, which grants Discover only.</li>
+ * its {@value #NAME} and its composition <code>attachments</code>. The {@value #VIEWER} of a project referencing a category in {@value #CATEGORY_REF}
+ * holds {@value #ROLE_VIEWER} on the category, which grants Discover, and by a grant of the attribute
+ * reading its <code>valuation</code>. The {@value #READER} may only write the <code>valuation</code>, and
+ * reads the attribute <code>valuationSummary</code> derived from it.</li>
  * <li>{@value #MILESTONE}: the type of the composition {@value #MILESTONES} of a project,
  * {@value #NOTE}: the type of the composition {@value #NOTES} of a category. Both are decided by
  * their container, configured as their access parent. Further compositions of milestones of a project carry display annotations:
  * <code>hiddenMilestones</code> is hidden, <code>fixedMilestones</code> read-only,
  * <code>laterMilestones</code> hidden on creation, and <code>approvedMilestones</code> is hidden by
  * a dynamic visibility while the project is not {@value #APPROVED}.</li>
+ * <li>The set of the tasks in the compositions <code>openTasks</code> and <code>closedTasks</code>
+ * of a project may be changed by {@value #ROLE_RESPONSIBLE} and {@value #ROLE_VIEWER}, while only
+ * {@value #ROLE_RESPONSIBLE} may create and delete a task; <code>closedTasks</code> are read by
+ * {@value #ROLE_RESPONSIBLE} only. The compositions <code>ownCategories</code> and
+ * <code>viewedCategories</code> (with an attribute view) have the rights of the project, and the
+ * reference <code>approvedSponsor</code> has the dynamic visibility of
+ * <code>approvedMilestones</code>.</li>
  * <li>{@value #REMARK}: a type whose access parent is computed by a script, so that the types of its
  * access parents are not known statically.</li>
  * <li><code>Report</code>: the type of the compositions <code>reports</code> of a project and of a
@@ -141,6 +152,18 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 
 	/** Name of the {@link #PROJECT} reference to a {@link #CATEGORY} only {@link #ROLE_RESPONSIBLE} may read. */
 	protected static final String SPONSOR = "sponsor";
+
+	/**
+	 * Name of the {@link #PROJECT} attribute {@link #ROLE_RESPONSIBLE} may read and write, and
+	 * {@link #ROLE_VIEWER} may only write.
+	 */
+	protected static final String ESTIMATE = "estimate";
+
+	/**
+	 * Name of the {@link #PROJECT} reference to several {@link #CATEGORY categories} with the rights
+	 * of the {@link #ESTIMATE}.
+	 */
+	protected static final String ESTIMATED_CATEGORIES = "estimatedCategories";
 
 	/** Name of the {@link #PROJECT} attribute only {@link #ROLE_VIEWER} may write. */
 	protected static final String RATING = "rating";
@@ -210,6 +233,12 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 
 	/** Name of the unordered {@link #PROJECT} reference to several {@link #CATEGORY}s. */
 	protected static final String CATEGORIES = "categories";
+
+	/**
+	 * Name of the unordered {@link #PROJECT} reference to several {@link #CATEGORY}s that inherits
+	 * the value of {@link #CATEGORIES} while it has none of its own.
+	 */
+	protected static final String INHERITED_CATEGORIES = "inheritedCategories";
 
 	/** Name of the {@link #PROJECT} composition of {@link #TASK}s. */
 	protected static final String TASKS = "tasks";

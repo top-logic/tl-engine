@@ -5,22 +5,14 @@
  */
 package com.top_logic.ai.chat.view;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
@@ -29,7 +21,6 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.script.ScriptImplementations;
-import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.chartjs.ChartElement;
@@ -57,8 +48,6 @@ import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.element.FormLayoutOptions;
 import com.top_logic.layout.view.element.GroupElement;
-import com.top_logic.layout.view.element.HtmlDisplay;
-import com.top_logic.layout.view.element.HtmlElement;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TreeStructureConfig;
 import com.top_logic.layout.view.element.TreeTableElement;
@@ -75,8 +64,10 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.ai.chat.view.document.DocumentViewControl;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.ai.core.display.CollapsedDisplay;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.tools.present.ChartData;
 import com.top_logic.ai.core.tools.present.PresentAs;
 import com.top_logic.ai.core.tools.present.Presentation;
@@ -100,13 +91,14 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * <b>What the model says about a form.</b> A composition and a computed list of objects are each a
- * table below the fields ({@link PaneLayouts#isTable}). Two annotations of the model change a form,
+ * table below the fields ({@link PaneLayouts#isTable}). One annotation of the model changes a form,
  * and nothing else does: such a table annotated {@code <collapsed/>} ({@link CollapsedDisplay}) is
- * shown in a group of its own, closed, and a binary attribute whose value is an HTML document is
- * shown below its field - read in place, in the pane's typography, and still downloadable from the
- * field. A research run is shown this way: its report, then its cited sources and findings, and
- * what it read and did not cite folded away - two computed selections of its one composition of
- * sources.
+ * shown in a group of its own, closed.
+ * </p>
+ *
+ * <p>
+ * <b>A document.</b> A {@link GeneratedDocument} - a document an agent wrote for the user - is shown
+ * by the {@link DocumentViewControl document view} instead of its form.
  * </p>
  *
  * <p>
@@ -164,17 +156,6 @@ final class PresentationPane {
 	/** The step's own channel holding the object a form shows. */
 	private static final String OBJECT = "chatPaneObject";
 
-	/** The prefix of the step's own channels holding an HTML document a form shows. */
-	private static final String DOCUMENT = "chatPaneDocument";
-
-	/** The content type of a binary value the pane shows as a document. */
-	private static final String HTML_TYPE = "text/html";
-
-	/**
-	 * The class of an element of an HTML document that is in the download only, not in the pane.
-	 */
-	public static final String DOWNLOAD_ONLY = "download-only";
-
 	/** The class of a composition's table in a group that already names the composition. */
 	private static final String GROUPED_TABLE = "tl-chat-pane__grouped-table";
 
@@ -203,6 +184,12 @@ final class PresentationPane {
 	private static final int MAX_NUMBER_WIDTH = 140;
 
 	/**
+	 * The kind of a step showing a document an agent wrote, as the browser names it. The other steps
+	 * are named by the {@link PresentAs way} their presentation is shown.
+	 */
+	static final String KIND_DOCUMENT = "document";
+
+	/**
 	 * One step of the history: what stood on the channel, and the control showing it.
 	 */
 	final class Step {
@@ -211,7 +198,7 @@ final class PresentationPane {
 
 		private final Object _value;
 
-		private final PresentAs _kind;
+		private final String _kind;
 
 		private final String _title;
 
@@ -232,6 +219,11 @@ final class PresentationPane {
 		}
 
 		Step(int id, Object value, PresentAs kind, String title, ReactControl control, ReactControl toolbar,
+				ViewChannel open) {
+			this(id, value, kind.name().toLowerCase(), title, control, toolbar, open);
+		}
+
+		Step(int id, Object value, String kind, String title, ReactControl control, ReactControl toolbar,
 				ViewChannel open) {
 			_id = id;
 			_value = value;
@@ -280,7 +272,7 @@ final class PresentationPane {
 		Map<String, Object> state() {
 			Map<String, Object> state = new LinkedHashMap<>();
 			state.put("id", Integer.valueOf(_id));
-			state.put("kind", _kind.name().toLowerCase());
+			state.put("kind", _kind);
 			state.put("title", _title);
 			state.put("control", _control);
 			if (_toolbar != null) {
@@ -468,6 +460,9 @@ final class PresentationPane {
 						: table(value, presentation.objects(), presentation.title());
 			}
 		}
+		if (value instanceof GeneratedDocument document) {
+			return document(value, document);
+		}
 		if (value instanceof TLObject object) {
 			return form(value, object);
 		}
@@ -488,7 +483,6 @@ final class PresentationPane {
 		ViewChannel shown = new DefaultViewChannel(OBJECT);
 		shown.set(object);
 		ViewContext context = stepContext(id).withLocalChannel(OBJECT, shown);
-		int documents = 0;
 
 		FormElement.Config form = TypedConfiguration.newConfigItem(FormElement.Config.class);
 		set(form, FormElement.Config.INPUT, new ChannelRef(OBJECT));
@@ -503,20 +497,6 @@ final class PresentationPane {
 				FieldElement.Config field = TypedConfiguration.newConfigItem(FieldElement.Config.class);
 				set(field, FieldElement.Config.ATTRIBUTE, part.getName());
 				fields.add(field);
-				String html = htmlDocument(object, part);
-				if (html != null) {
-					// A document is read, not downloaded first: its content is shown below its
-					// field, which keeps the download, in the pane's own typography - so it
-					// follows the theme and scrolls with the pane rather than in a frame of its own.
-					String channel = DOCUMENT + documents++;
-					ViewChannel document = new DefaultViewChannel(channel);
-					document.set(html);
-					context = context.withLocalChannel(channel, document);
-					HtmlElement.Config view = TypedConfiguration.newConfigItem(HtmlElement.Config.class);
-					set(view, HtmlElement.Config.INPUT, new ChannelRef(channel));
-					set(view, HtmlElement.Config.DISPLAY, HtmlDisplay.INLINE);
-					fields.add(view);
-				}
 			}
 		}
 		// The fields first, the parts below them: a composition is a table of its own.
@@ -556,59 +536,6 @@ final class PresentationPane {
 		set(group, GroupElement.Config.COLLAPSED, Boolean.TRUE);
 		set(group, GroupElement.Config.CHILDREN, List.of(table));
 		return group;
-	}
-
-	/**
-	 * The content of a binary attribute's value when it is an HTML document - the inside of its
-	 * {@code <body>}, which the pane shows in place; {@code null} for every other attribute and value.
-	 *
-	 * <p>
-	 * Only the body: the document's own styles would apply to the whole page, and the pane gives the
-	 * content its own typography. What the content may contain is decided where it is shown, by the
-	 * application's HTML safety check.
-	 * </p>
-	 *
-	 * <p>
-	 * An element of class {@value #DOWNLOAD_ONLY} is left out: it is in the document for the reader of
-	 * the download, and the form already shows what it says as fields - the title and the date of a
-	 * report, for example.
-	 * </p>
-	 */
-	static String htmlDocument(TLObject object, TLStructuredTypePart part) {
-		Object value = object.tValue(part);
-		if (!(value instanceof BinaryDataSource binary)) {
-			return null;
-		}
-		String type = binary.getContentType();
-		if (type == null || !type.toLowerCase(Locale.ROOT).startsWith(HTML_TYPE)) {
-			return null;
-		}
-		try (InputStream in = binary.toData().getStream()) {
-			return inPlace(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-		} catch (IOException ex) {
-			Logger.error("Cannot read the HTML document of " + part.getName() + ".", ex, PresentationPane.class);
-			return null;
-		}
-	}
-
-	/**
-	 * What the pane shows of an HTML document: its body, without what is for the download only.
-	 *
-	 * <p>
-	 * The language the document declares on its {@code <html>} element goes with the body, on an
-	 * element around it: the pane hyphenates a long word, and a browser hyphenates by the language
-	 * an element is in. Without it, the body would be in the language of the page.
-	 * </p>
-	 */
-	static String inPlace(String document) {
-		Document parsed = Jsoup.parse(document);
-		Element body = parsed.body();
-		body.select("." + DOWNLOAD_ONLY).remove();
-		String lang = parsed.selectFirst("html").attr("lang").strip();
-		if (lang.isEmpty()) {
-			return body.html();
-		}
-		return new Element("div").attr("lang", lang).html(body.html()).outerHtml();
 	}
 
 	private Step table(Object value, List<TLObject> rows, String title) {
@@ -928,6 +855,18 @@ final class PresentationPane {
 		}
 		set(columns, ColumnsConfig.COLUMNS, declared);
 		return columns;
+	}
+
+	/**
+	 * A document an agent wrote: the {@link DocumentViewControl document view}, which renders it by
+	 * its kind, offers its exports and edits its source. The header of the pane names it.
+	 */
+	private Step document(Object value, GeneratedDocument document) {
+		int id = _nextId++;
+		ViewChannel shown = new DefaultViewChannel(OBJECT);
+		shown.set(document);
+		ReactControl control = new DocumentViewControl(stepContext(id), shown);
+		return new Step(id, value, KIND_DOCUMENT, MetaLabelProvider.INSTANCE.getLabel(document), control, null, null);
 	}
 
 	private ViewContext stepContext(int id) {

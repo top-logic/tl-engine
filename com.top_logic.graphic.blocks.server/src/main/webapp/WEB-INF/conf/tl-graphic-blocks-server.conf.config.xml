@@ -21,6 +21,16 @@
 				</additional-files>
 			</instance>
 		</config>
+		<config service-class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
+			<instance>
+				<schemes>
+					<!-- Must override the preferred naming scheme for maps, since each diagram element is also a map of its properties. -->
+					<scheme class="com.top_logic.graphic.flow.server.scripting.DiagramElementNaming"
+						priority="preferred"
+					/>
+				</schemes>
+			</instance>
+		</config>
 	</services>
 
 	<configs>

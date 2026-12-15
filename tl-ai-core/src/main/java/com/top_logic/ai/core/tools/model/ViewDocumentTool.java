@@ -105,11 +105,14 @@ public class ViewDocumentTool {
 	 *         perceive it, or an explanation why it could not be shown.
 	 */
 	@ToolMethod(
-		description = "Load the content stored on a model object into your context so you can "
-			+ "actually perceive it. Images and PDFs are shown to you directly as part of this "
-			+ "result, text documents are returned inline. Use it to see a saved screenshot, a "
-			+ "stored image or an attached document. Pass the object's TID; pass 'attribute' only "
-			+ "when the object stores more than one binary and the tool asks for it.",
+		description = "Load a file stored in a binary attribute of a model object into your context "
+			+ "so you can actually perceive it. Images and PDFs are shown to you directly as part of "
+			+ "this result, text files are returned inline. It is the way to look at an existing "
+			+ "file: a saved screenshot, a stored image, an uploaded or attached PDF. It only reads: "
+			+ "it does not make a document for the user (that is createDocument), and a document you "
+			+ "made with createDocument is read through its source with readText, not with this tool. "
+			+ "Pass the object's TID; pass 'attribute' only when the object stores more than one "
+			+ "binary and the tool asks for it.",
 		mode = ToolMode.READ,
 		group = ToolGroups.DATA_READ,
 		marking = AnswerMarking.TOOL)

@@ -5,13 +5,17 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.model.TLType;
 
 /**
  * Two-way binding between a {@link ViewChannel} and the {@link FieldModel} of an input control.
@@ -35,11 +39,14 @@ public class ChannelFieldBinding {
 
 	private final AbstractFieldModel _field;
 
-	private final boolean _selection;
+	private final UnaryOperator<List<Object>> _toOptions;
 
 	private final boolean _multiple;
 
 	private boolean _transferring;
+
+	/** Whether the current value of the {@link #_field} was received from the {@link #_channel}. */
+	private boolean _channelValue = true;
 
 	private Consumer<Object> _commitListener;
 
@@ -64,11 +71,11 @@ public class ChannelFieldBinding {
 		}
 	};
 
-	private ChannelFieldBinding(ViewChannel channel, AbstractFieldModel field, boolean selection,
-			boolean multiple) {
+	private ChannelFieldBinding(ViewChannel channel, AbstractFieldModel field,
+			UnaryOperator<List<Object>> toOptions, boolean multiple) {
 		_channel = channel;
 		_field = field;
-		_selection = selection;
+		_toOptions = toOptions;
 		_multiple = multiple;
 	}
 
@@ -92,9 +99,37 @@ public class ChannelFieldBinding {
 	 */
 	public static ChannelFieldBinding bind(ViewChannel channel, AbstractFieldModel field, boolean selection,
 			boolean multiple) {
-		ChannelFieldBinding result = new ChannelFieldBinding(channel, field, selection, multiple);
-		result.start();
-		return result;
+		return start(new ChannelFieldBinding(channel, field, selection ? UnaryOperator.identity() : null, multiple));
+	}
+
+	/**
+	 * Binds the given channel to the given field model choosing a value of the given type from
+	 * options.
+	 *
+	 * <p>
+	 * A number the channel holds is shown as the option of the same value, whatever Java type the
+	 * expression producing it gave it, see {@link AttributeOptions#numbersOfType(TLType, Collection)}.
+	 * </p>
+	 *
+	 * @param channel
+	 *        The channel holding the edited value.
+	 * @param field
+	 *        The field model of the control editing it.
+	 * @param type
+	 *        The model type of the options.
+	 * @param multiple
+	 *        Whether the channel holds a collection of values rather than a single one.
+	 * @return The binding, to be {@link #dispose() disposed} when the control goes away.
+	 */
+	public static ChannelFieldBinding bindSelection(ViewChannel channel, AbstractFieldModel field, TLType type,
+			boolean multiple) {
+		return start(new ChannelFieldBinding(channel, field,
+			values -> AttributeOptions.numbersOfType(type, values), multiple));
+	}
+
+	private static ChannelFieldBinding start(ChannelFieldBinding binding) {
+		binding.start();
+		return binding;
 	}
 
 	private void start() {
@@ -126,6 +161,21 @@ public class ChannelFieldBinding {
 	}
 
 	/**
+	 * Whether the current value of the field was received from the channel, rather than entered by
+	 * the user.
+	 *
+	 * <p>
+	 * A value the user enters may be replaced by one from the channel while the listeners of the
+	 * field are still being told about the entered one: the {@link #setCommitListener(Consumer)
+	 * commit listener} may write to the channel. The answer is about the value the field holds at
+	 * the time of the call, not about the value a listener is being told about.
+	 * </p>
+	 */
+	public boolean isChannelValue() {
+		return _channelValue;
+	}
+
+	/**
 	 * Detaches this binding from the channel and the field.
 	 */
 	public void dispose() {
@@ -141,6 +191,7 @@ public class ChannelFieldBinding {
 			return;
 		}
 		_transferring = true;
+		_channelValue = true;
 		try {
 			_field.setValue(fieldValue(channelValue));
 		} finally {
@@ -157,6 +208,7 @@ public class ChannelFieldBinding {
 		}
 		Object value = channelValue(fieldValue);
 		_transferring = true;
+		_channelValue = false;
 		try {
 			_channel.set(value);
 		} finally {
@@ -172,17 +224,17 @@ public class ChannelFieldBinding {
 	 * The given channel value in the representation the control expects.
 	 */
 	private Object fieldValue(Object channelValue) {
-		if (!_selection) {
+		if (_toOptions == null) {
 			return channelValue;
 		}
-		return SelectionValues.selection(channelValue);
+		return _toOptions.apply(SelectionValues.selection(channelValue));
 	}
 
 	/**
 	 * The given field value in the representation the channel carries.
 	 */
 	private Object channelValue(Object fieldValue) {
-		if (!_selection) {
+		if (_toOptions == null) {
 			return fieldValue;
 		}
 		return SelectionValues.value(fieldValue, _multiple);

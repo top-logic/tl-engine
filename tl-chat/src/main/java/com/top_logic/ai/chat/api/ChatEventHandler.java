@@ -80,6 +80,49 @@ public interface ChatEventHandler extends AgentEventListener {
 	}
 
 	/**
+	 * Delivers the start of a run, together with the message of the user it answers.
+	 *
+	 * <p>
+	 * The window the message was sent from shows the message already; every other window showing the
+	 * conversation learns of it only here, and needs it to show the answer as a turn of its own.
+	 * </p>
+	 *
+	 * <p>
+	 * Default: the start as an ordinary event, for a chat UI that shows only the runs it started.
+	 * </p>
+	 *
+	 * @param started
+	 *        The start of the run.
+	 * @param turnId
+	 *        The {@link com.top_logic.ai.core.session.Turn#id() id} of the turn the run writes, by
+	 *        which a window recognizes a turn its transcript contains already; empty if the run writes
+	 *        none.
+	 * @param userText
+	 *        What the user said in the message the run answers; empty for a run no message of the
+	 *        user started.
+	 */
+	default void onRunStarted(AgentEvent.RunStarted started, String turnId, String userText) {
+		onEvent(started);
+	}
+
+	/**
+	 * Delivers the start of a lead turn no message of the user started, but the news of subagents.
+	 *
+	 * <p>
+	 * Default: an ordinary event, for a chat UI that shows only the runs it started.
+	 * </p>
+	 *
+	 * @param woken
+	 *        Which subagents reported back.
+	 * @param turnId
+	 *        The {@link com.top_logic.ai.core.session.Turn#id() id} of the turn, by which a window
+	 *        recognizes a turn its transcript contains already.
+	 */
+	default void onLeadWoken(AgentEvent.LeadWoken woken, String turnId) {
+		onEvent(woken);
+	}
+
+	/**
 	 * Delivers the final assistant message of a completed run, already rendered to HTML.
 	 *
 	 * <p>

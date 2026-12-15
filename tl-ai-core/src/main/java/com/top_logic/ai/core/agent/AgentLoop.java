@@ -1163,7 +1163,7 @@ public class AgentLoop {
 
 			injectBetweenTurns(conversation, context, listener, runId, turn);
 
-			compactIfOverBudget(memory, listener, runId, turn);
+			compactIfOverBudget(memory, context, listener, runId, turn);
 
 			boolean lastTurn = announceFinalTurn(conversation, turn, maxTurns, listener, runId);
 
@@ -1271,7 +1271,7 @@ public class AgentLoop {
 	 * {@link #callProviderWithReactiveCompaction}.
 	 * </p>
 	 */
-	private void compactIfOverBudget(ConversationMemory memory, AgentEventListener listener,
+	private void compactIfOverBudget(ConversationMemory memory, ToolContext context, AgentEventListener listener,
 			String runId, int turn) {
 		if (!memory.shouldCompact()) {
 			return;
@@ -1282,7 +1282,7 @@ public class AgentLoop {
 		// CompactionStarted already reported - memory.compact()'s "auto" default is never read by
 		// anything that persists or displays it.
 		CompactionResult result = memory.compact("proactive");
-		_registry.historyCompacted();
+		historyCompacted(context);
 		emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
 	}
 
@@ -1305,11 +1305,21 @@ public class AgentLoop {
 				int tokensBefore = memory.estimateTokens();
 				emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "reactive"));
 				CompactionResult result = memory.compact("reactive");
-				_registry.historyCompacted();
+				historyCompacted(context);
 				emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
 			}
 		}
 		throw new IllegalStateException("Unreachable");
+	}
+
+	/**
+	 * Tells what handed text into the conversation once that a compaction may have summarized it
+	 * away, so that it is handed again when asked: the instructions of a loaded skill, and the
+	 * reading help of the query language.
+	 */
+	private void historyCompacted(ToolContext context) {
+		_registry.historyCompacted();
+		context.readingHelp().historyCompacted();
 	}
 
 	/**
@@ -2001,6 +2011,7 @@ public class AgentLoop {
 						tool.name(), toolCall.id(),
 						parsedArgs, callMode,
 						needsApproval.displayReason(),
+						ToolCatalog.approvalSummary(tool, toolCall, context.withToolCallId(toolCall.id())),
 						InteractionTimeoutService.approvalTimeout());
 					String interactionId;
 					ApprovalResult approvalResult;
@@ -2009,7 +2020,8 @@ public class AgentLoop {
 					try (ApprovalCallback.ApprovalWait wait = context.approval().open(request)) {
 						emit(listener, new AgentEvent.ApprovalRequired(runId, turn, now(),
 							toolCall.id(), approvalRequestId, toolCall.name(),
-							toolCall.arguments(), request.displayReason(), callMode, request.timeout()));
+							toolCall.arguments(), request.displayReason(), callMode, request.summary(),
+							request.timeout()));
 						// Durable record of the pending approval, carrying the tool call's actual
 						// argument JSON (not the possibly-empty parsed copy shown above).
 						interactionId = InteractionRecorder.begin(

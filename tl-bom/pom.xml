@@ -79,7 +79,7 @@
 		<zookeeper.version>3.10.0</zookeeper.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<log4j.version>2.26.1</log4j.version>
-		<fasterxml.version>2.23.0</fasterxml.version>
+		<fasterxml.version>2.23.1</fasterxml.version>
 		<!-- Jackson 3 (tools.jackson), used by the MCP SDK; managed apart from Jackson 2 (com.fasterxml). -->
 		<tools.jackson.version>3.3.0</tools.jackson.version>
 		<!-- Also the version of the msgbuf generator plugin of the modules. -->
@@ -698,6 +698,13 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-chat</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-chat-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -1155,7 +1162,7 @@
 			<dependency>
 				<groupId>com.github.librepdf</groupId>
 				<artifactId>openpdf</artifactId>
-				<version>1.4.3</version>
+				<version>1.4.4</version>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
@@ -1215,7 +1222,7 @@
 			<dependency>
 			    <groupId>org.apache.httpcomponents.client5</groupId>
 			    <artifactId>httpclient5</artifactId>
-			    <version>5.6.5</version>
+			    <version>5.6.6</version>
 			</dependency>
 			<dependency>
 			    <groupId>org.apache.commons</groupId>
@@ -1266,7 +1273,7 @@
 			    <!-- Note: Overrides the vulnerable version requested by kafka-clients. -->
 			    <groupId>com.github.luben</groupId>
 			    <artifactId>zstd-jni</artifactId>
-			    <version>1.6.0-1</version>
+			    <version>1.6.0-2</version>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.zookeeper</groupId>
@@ -1455,12 +1462,6 @@
 
 			<!-- Libraries of the AI modules -->
 			<dependency>
-				<!-- HTML to Markdown for the web tools of tl-ai-core. -->
-				<groupId>com.vladsch.flexmark</groupId>
-				<artifactId>flexmark-html2md-converter</artifactId>
-				<version>0.64.8</version>
-			</dependency>
-			<dependency>
 				<!-- Model Context Protocol SDK: the MCP client of tl-ai-core and the server of tl-ai-mcp-server. -->
 				<groupId>io.modelcontextprotocol.sdk</groupId>
 				<artifactId>mcp-core</artifactId>
@@ -1499,7 +1500,7 @@
 				<!-- Qdrant vector store client of tl-ai-vector-index. -->
 				<groupId>io.qdrant</groupId>
 				<artifactId>client</artifactId>
-				<version>1.20.0</version>
+				<version>1.20.1</version>
 			</dependency>
 			<dependency>
 				<groupId>com.googlecode.json-simple</groupId>
@@ -1774,6 +1775,21 @@
 			<dependency>
 				<groupId>org.commonmark</groupId>
 				<artifactId>commonmark-ext-heading-anchor</artifactId>
+				<version>${commonmark.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.commonmark</groupId>
+				<artifactId>commonmark-ext-task-list-items</artifactId>
+				<version>${commonmark.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.commonmark</groupId>
+				<artifactId>commonmark-ext-gfm-strikethrough</artifactId>
+				<version>${commonmark.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.commonmark</groupId>
+				<artifactId>commonmark-ext-ins</artifactId>
 				<version>${commonmark.version}</version>
 			</dependency>
 			<dependency>

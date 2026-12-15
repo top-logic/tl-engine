@@ -1,5 +1,5 @@
 ---
-description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), and where the classic agent activity monitor shows them.
+description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs over a period (aiActivityRuns, aiActivityPeriodFigures, the charts aiActivity...Chart), and where the administration of the React UI (Administration > AI > Activity) and of the classic UI show the records.
 order: 67
 ---
 
@@ -63,9 +63,24 @@ The task list an agent keeps with its task tools is stored as `tl.ai.execution:A
 
 `AgentTaskMirror` writes every change of the plan through to these objects (`AgentExecutionStore.syncTasks`), in one transaction: it creates and updates the tasks, then sets their dependencies, then deletes the tasks the plan no longer has. Deleting a task removes it from the `blockedBy` of the others. When a conversation is opened again, `AgentTaskMirror.restore` rebuilds the plan from the objects, and the chat shows it as before.
 
-## In the agent activity monitor
+## Evaluating runs
 
-The agent activity monitor of the classic UI (`tl-ai-classic`) shows these records read-only:
+The TL-Script functions `aiActivity...` (`AgentActivityFunctions`, module `tl-ai-core`) evaluate the recorded runs of a period: the runs, sessions and questions of the period, the key figures with tokens and cost (`aiActivityPeriodFigures`), and charts as Chart.js configurations for a classic `<chartjs>` as well as a React `<chart>`. In a script with access checks, the access rights on the runs, sessions and questions decide: a list contains only those the acting account may read, and figures and charts leave out every run the account may not read all values the result is computed from. An administrator and a script without access checks see all. The number of failed runs of the last 7 days:
 
-- *Sessions*: the settings are columns of the table (`approvalMode`, `lastEffort`, `approvedTools`, `loadedSkills`, `newsSeen`, not shown by default) and a group *Settings* of the session's detail.
-- *Runs*: below the detail of a run, the table of its turns with number, start, model, tokens, rating and rating note; the transcript of the run stays in the detail.
+```
+aiActivityPeriodFigures(aiActivityPeriod(7))["failures"]
+```
+
+What belongs to one object is a derived attribute of it, e.g. `AgentExecution#durationSeconds`, `AgentExecution#tokenCount`, `AgentSession#costTotal` or `InteractionRequest#waitingMinutes`.
+
+## In the administration
+
+The React administration shows these records under *Administration > AI > Activity*, read-only but for the request to cancel a running run. One selection of the period applies to all tabs:
+
+- *Overview*: what is running and what waits for an answer now, and the failures, runs and tokens of the period, each figure with the list behind it.
+- *Sessions*: the sessions of the period; the details hold the data of the session, its settings and its runs.
+- *Runs*: the runs of the period; the details hold the data of the run with its [environment](doc:ai/environment#what-an-administrator-sees), its transcript, its turns with tokens, rating and rating note, and its sub-agents.
+- *Questions*: the questions the agents asked, with the person who is to answer and the waiting time.
+- *Consumption*: the runs, tokens and costs of the period as charts.
+
+[The AI administration](doc:ai/administration-views) describes the section and how an application extends it. The agent activity monitor of the classic UI (`tl-ai-classic`) shows the same records with the same functions.

@@ -10,7 +10,9 @@ import java.util.Collection;
 import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.util.WithEmptiness;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.CollectionLabelProvider;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
@@ -197,8 +199,10 @@ public interface ReactFieldControlProvider {
 	 *
 	 * <p>
 	 * By default the label of the value, the labels of its elements separated by commas for a
-	 * collection, and of a text spanning several lines only the first one. Nothing is displayed for
-	 * no value.
+	 * collection, {@link FieldSpec#inDisplayOrder(Collection) in the order} the field displays them
+	 * in, and of a text spanning several lines only the first one. An object the current
+	 * user may not discover is named by the {@link MaskedValues#placeholder()}. Nothing is
+	 * displayed for no value.
 	 * </p>
 	 *
 	 * @param field
@@ -211,13 +215,11 @@ public interface ReactFieldControlProvider {
 		if (value == null) {
 			return "";
 		}
-		String label;
-		if (value instanceof Collection<?>) {
-			label = new CollectionLabelProvider(MetaLabelProvider.INSTANCE, ", ").getLabel(value);
-		} else {
-			label = MetaLabelProvider.INSTANCE.getLabel(value);
+		LabelProvider labels = MaskedValues.labels(MetaLabelProvider.INSTANCE);
+		if (value instanceof Collection<?> values) {
+			return firstLine(new CollectionLabelProvider(labels, ", ").getLabel(field.inDisplayOrder(values)));
 		}
-		return firstLine(label);
+		return firstLine(labels.getLabel(value));
 	}
 
 	/**

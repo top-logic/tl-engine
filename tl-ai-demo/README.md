@@ -54,7 +54,7 @@ The start page is `/view/` - the React view layer. `WEB-INF/views/app.view.xml` 
 | **Aufgaben** | The task page of the process engine, `bpe/tasks.view.xml` of `tl-bpe-view`: the user's own tasks, the task screen of the selected one, and *Start process* for a released workflow; every account that logged in starts processes and works on its tasks (role `processParticipant`, see [Roles](#roles)). The workflows themselves are edited in the section *Workflows* of the Administration. |
 | **Einstellungen - Assistent** (user menu) | What this account tells every agent about itself: one free-text field (`tl.accounts:Person#aiPreferences`, added by `tl-ai-core`), on the tab *Assistent* that `tl-ai-core` adds to the settings dialog. The harness renders it into the environment block of every run this user triggers, below what the application itself states; a text above the configured cap is refused there. |
 | **Gedächtnis** (rail section on the Albert page) | What Albert has kept about this account across conversations (#439): a `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`, newest first, with a count badge and a Forget command per row. Albert writes one only when the user asked it to in that turn, or after it asked with `askUser` and the user agreed - the `remember` tool refuses anything else, which is a Java check and not a line in its prompt. A new memory appears in this list at once and in Albert's system prompt in the *next* conversation, because that prompt has to stay byte-identical across the turns of one. |
-| **Administration** | The framework's own administration view; visible to accounts holding the `administration` scope. Its "Agent activity" run detail shows the filled environment block of each run, beside the transcript. The section *Entwicklung* holds the *Skript-Konsole* of `tl-model-search-react`: a TL-Script expression evaluated as the logged-in account, e.g. ``agentRepresentation(all(`demo.events:Event`).firstElement(), "full")`` for the representation an agent gets of an event. |
+| **Administration** | The framework's own administration view; visible to accounts holding the `administration` scope. The section *KI* (*AI*) holds the agents and skills, the agent activity, the tool catalog with the effective rights of an account, the AI models, the MCP sign-ins and the A2A conversations ([the AI administration](../tl-ai-core/src/main/java/META-INF/tl-docs/ai/administration-views.md)); the details of a run in *Aktivität* > *Läufe* show its filled environment block and its transcript. The section *Entwicklung* holds the *Skript-Konsole* of `tl-model-search-react`: a TL-Script expression evaluated as the logged-in account, e.g. ``agentRepresentation(all(`demo.events:Event`).firstElement(), "full")`` for the representation an agent gets of an event. |
 | **Albert**, the dock (bottom right, on every page but the Albert page) | The Albert page's conversation, reachable without leaving the page: a `<chat-dock>` in the shell's `<footer>` whose launcher opens a card holding the same chat page, `<view-ref view="tl-chat/albert.view.xml">` with the demo's overlay. It is declared in `app.view.xml`, not in the chat page, because the footer is where a shell-wide element belongs. The `<view-ref>` binds the shell's `chatDraft`, so "Dazu fragen" on the page behind it puts its question here (#440), and the shell's `pageSelection`. |
 
 **The dock is a second place for one conversation, not a second conversation.** It names no
@@ -79,8 +79,8 @@ the overlay `tl-chat/albert.view.xml`): the application, which holds for the who
 rendered into the run's system prompt, and the event open in the rail's pane, which follows the
 user's clicks and is therefore not. Neither changes the message text - that is the point of the seam
 (#437; see the developer article `ai/environment`). The value of the application fact has two lines
-on purpose: each fact value is one line in the block, so the run detail of **Administration** →
-"Agent activity" shows `- Application: Event management demo (tl-ai-demo)` in the environment.
+on purpose: each fact value is one line in the block, so the details of a run in **Administration** →
+*KI* → *Aktivität* → *Läufe* show `- Application: Event management demo (tl-ai-demo)` in the environment.
 
 The open object is stated by a `<selection>` of the shipped page rather than by a `<fact>`, which is
 the one-line way to say which object the user has selected: the agent gets its label, its type and
@@ -215,8 +215,9 @@ subject is an event, whichever way the run starts:
   run is about the next event: in the React UI, open **Administration → System → Scheduler**
   ("Steuerprogramm"), select `NextEventBriefing` and press "Run now" ("Jetzt ausführen").
 
-Each run shows the fact and the rule in the classic UI, **Administration → Monitor → AI agents →
-Runs** (German UI: *KI-Agenten → Läufe*): select the run and open the group *Environment*
+Each run shows the fact and the rule in the administration, in the React UI under **Administration →
+AI → Activity → Runs** (*KI → Aktivität → Läufe*), in the classic UI under **Administration →
+Monitor → AI agents → Runs** (*KI-Agenten → Läufe*): select the run and open the group *Environment*
 (*Umgebung*) of its detail.
 
 ## Web research
@@ -293,7 +294,7 @@ the four invoices of the demo data, an account outside the group `accounting` se
    Personen › Neue Person* with *Login erlauben* and no group. Log in as it, sign in with a token of
    its own and ask the same question: no invoices.
 
-*Administration › MCP-Anmeldungen* lists the sign-ins of all persons and removes one; it shows no
+*Administration › KI › MCP-Anmeldungen* lists the sign-ins of all persons and removes one; it shows no
 token.
 
 ## Layout of the module

@@ -11,9 +11,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.model.FormFieldAdapter;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
@@ -25,6 +28,7 @@ import com.top_logic.layout.react.state.ClearableFieldState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.state.TextInputState;
 import com.top_logic.layout.react.state.TypingFieldState;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -97,6 +101,21 @@ public class ReactFormFieldControl extends ReactControl {
 	private boolean _applyingClientValue;
 
 	/**
+	 * The value the {@link #getFieldModel() field model} held when the control last took over its
+	 * value, see {@link #handleValueNotification(FieldModel, Object, Object)}.
+	 */
+	private Object _knownValue;
+
+	/** The {@link #rejectedInput() rejected input} the control shows, {@code null} for none. */
+	private Object _shownRejectedInput;
+
+	/** Whether an input of the client is being {@link #applyInput(Object) applied}. */
+	private boolean _applyingInput;
+
+	/** Whether the client was told the value of the field while its input was being applied. */
+	private boolean _valueSent;
+
+	/**
 	 * Creates a new {@link ReactFormFieldControl}.
 	 *
 	 * @param context
@@ -130,7 +149,10 @@ public class ReactFormFieldControl extends ReactControl {
 	 * </p>
 	 */
 	private void initFieldState() {
-		putState(FieldState.VALUE__PROP, _fieldModel.getValue());
+		_knownValue = _fieldModel.getValue();
+		// A subclass showing the input in another way is not constructed yet, it shows it itself.
+		_shownRejectedInput = rejectedInput();
+		putState(FieldState.VALUE__PROP, _shownRejectedInput == null ? _knownValue : _shownRejectedInput);
 		setEditable(_fieldModel.isEditable());
 		setDisabled(_fieldModel.isDisabled());
 		setMandatory(_fieldModel.isMandatory());
@@ -157,17 +179,7 @@ public class ReactFormFieldControl extends ReactControl {
 		_modelListener = new FieldModelListener() {
 			@Override
 			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-				if (_applyingClientValue && Objects.equals(newValue, _clientValue)) {
-					// The client already holds exactly this value (it updated optimistically before
-					// sending). Echoing it back races with continued typing and corrupts the input
-					// (a late echo of an earlier keystroke overwrites newer characters). A server
-					// coercion or a dependent change (newValue != the sent value) is still echoed.
-					// The server-side state is still updated so later renders and agent
-					// observations see the current value — only the patch event is skipped.
-					updateStateSilently(() -> handleModelValueChanged(source, oldValue, newValue));
-					return;
-				}
-				handleModelValueChanged(source, oldValue, newValue);
+				handleValueNotification(source, oldValue, newValue);
 			}
 
 			@Override
@@ -179,8 +191,8 @@ public class ReactFormFieldControl extends ReactControl {
 				// switch the client re-renders the field from its state. Re-send the value
 				// (through the subclass's transformation) so the re-render shows the model's
 				// current value.
-				Object value = source.getValue();
-				handleModelValueChanged(source, value, value);
+				_knownValue = source.getValue();
+				showModelValue(source, _knownValue, _knownValue);
 			}
 
 			@Override
@@ -198,9 +210,157 @@ public class ReactFormFieldControl extends ReactControl {
 					setErrorMessage(null);
 				}
 				setMandatory(source.isMandatory());
+				followRejectedInput();
 			}
 		};
 		_fieldModel.addListener(_modelListener);
+	}
+
+	/**
+	 * Takes over the value of the field model when it reports a change.
+	 *
+	 * <p>
+	 * A listener that is told about a change before this control may change the value again. The
+	 * control then learns about that nested change first, and about the change it replaced
+	 * afterwards. Such an outdated report is recognized by the model still holding the value the
+	 * control took over last; the control then shows this value instead of the reported one.
+	 * </p>
+	 *
+	 * <p>
+	 * The values the model holds at the two times are compared, not the held value with the reported
+	 * one: a model may report a value in another representation than the one it answers, e.g. a set
+	 * of chosen objects it answers as a list.
+	 * </p>
+	 *
+	 * <p>
+	 * The held value is sent to the client even if the client has sent the reported one: the client
+	 * displays what it sent, which is not what the field holds.
+	 * </p>
+	 *
+	 * <p>
+	 * As long as the field holds a {@link FieldModel#getRejectedInput() rejected input}, the control
+	 * goes on showing this input.
+	 * </p>
+	 */
+	private void handleValueNotification(FieldModel source, Object oldValue, Object newValue) {
+		Object currentValue = source.getValue();
+		boolean outdated = Objects.equals(currentValue, _knownValue);
+		_knownValue = currentValue;
+		if (outdated) {
+			_valueSent = true;
+			showModelValue(source, currentValue, currentValue);
+			return;
+		}
+		if (_applyingClientValue && Objects.equals(newValue, _clientValue)) {
+			// The client already holds exactly this value (it updated optimistically before
+			// sending). Echoing it back races with continued typing and corrupts the input
+			// (a late echo of an earlier keystroke overwrites newer characters). A server
+			// coercion or a dependent change (newValue != the sent value) is still echoed.
+			// The server-side state is still updated so later renders and agent
+			// observations see the current value — only the patch event is skipped.
+			updateStateSilently(() -> showModelValue(source, oldValue, newValue));
+			return;
+		}
+		_valueSent = true;
+		showModelValue(source, oldValue, newValue);
+	}
+
+	/**
+	 * Shows the given value of the field, or the {@link #rejectedInput() rejected input} in its
+	 * place.
+	 */
+	private void showModelValue(FieldModel source, Object oldValue, Object newValue) {
+		Object tx = beginUpdate();
+		handleModelValueChanged(source, oldValue, newValue);
+		if (rejectedInput() != null) {
+			showRejectedInput();
+		} else if (_shownRejectedInput != null) {
+			_shownRejectedInput = null;
+			withdrawRejectedInput();
+		}
+		commitUpdate(tx);
+	}
+
+	/**
+	 * Shows the input the field has rejected, if there is one, in place of the value.
+	 *
+	 * <p>
+	 * A control that writes the value of the field into its state in a form of its own calls this
+	 * method at the end of its constructor. Like that, a control created for a field whose input is
+	 * rejected - because the table cell displaying the field is built again, for instance - shows what
+	 * the user entered together with the error. After the construction, the control follows the field by
+	 * itself.
+	 * </p>
+	 */
+	protected final void showRejectedInput() {
+		Object input = rejectedInput();
+		_shownRejectedInput = input;
+		if (input != null) {
+			displayRejectedInput(input);
+		}
+	}
+
+	/**
+	 * Shows the given input, which the field has rejected.
+	 *
+	 * <p>
+	 * By default, the input is shown as {@link FieldState#VALUE__PROP value}: the client displays what
+	 * it has sent. When the field no longer holds the rejected input, the control is told the value
+	 * of the field anew in {@link #handleModelValueChanged(FieldModel, Object, Object)}. A control
+	 * whose value is not what the user enters overrides this method and
+	 * {@link #withdrawRejectedInput()}.
+	 * </p>
+	 *
+	 * @param input
+	 *        The rejected input, see {@link FieldModel#getRejectedInput()}.
+	 */
+	protected void displayRejectedInput(Object input) {
+		putState(FieldState.VALUE__PROP, input);
+	}
+
+	/**
+	 * Shows the value of the field again, which no longer holds the
+	 * {@link #displayRejectedInput(Object) displayed} rejected input.
+	 */
+	protected void withdrawRejectedInput() {
+		Object value = _fieldModel.getValue();
+		handleModelValueChanged(_fieldModel, value, value);
+	}
+
+	/**
+	 * The rejected input to show: the one the {@link #getFieldModel() field model} holds, as long as
+	 * the user can correct it.
+	 *
+	 * <p>
+	 * An input that is none of a client's values is held by a control editing the field in another
+	 * way, and not shown.
+	 * </p>
+	 */
+	private Object rejectedInput() {
+		if (!_fieldModel.isEditable()) {
+			return null;
+		}
+		Object input = _fieldModel.getRejectedInput();
+		boolean clientValue = input instanceof String || input instanceof Number || input instanceof Boolean
+			|| input instanceof Collection<?> || input instanceof Map<?, ?>;
+		return clientValue ? input : null;
+	}
+
+	/**
+	 * Brings the display in line with the {@link #rejectedInput() rejected input}, unless the
+	 * client's input is being applied: what the client has entered decides at the end, see
+	 * {@link #applyInput(Object)}.
+	 */
+	private void followRejectedInput() {
+		if (_applyingInput || Objects.equals(rejectedInput(), _shownRejectedInput)) {
+			return;
+		}
+		if (rejectedInput() != null) {
+			showRejectedInput();
+		} else {
+			_shownRejectedInput = null;
+			withdrawRejectedInput();
+		}
 	}
 
 	/**
@@ -338,6 +498,12 @@ public class ReactFormFieldControl extends ReactControl {
 	 * collection is formatted by {@link #formatElement(Object)}, the texts are separated by commas.
 	 * </p>
 	 *
+	 * <p>
+	 * An object the current user may not discover is written as the
+	 * {@link MaskedValues#placeholder() placeholder} of a masked value, see
+	 * {@link DiscoverRight#isMasked(Object)}.
+	 * </p>
+	 *
 	 * @param value
 	 *        The value to format, may be {@code null}.
 	 * @return The text, {@code null} for an empty value.
@@ -349,7 +515,7 @@ public class ReactFormFieldControl extends ReactControl {
 			}
 			StringBuilder result = new StringBuilder();
 			for (Object element : values) {
-				String text = formatElement(element);
+				String text = maskedElement(element);
 				if (text == null || text.isEmpty()) {
 					continue;
 				}
@@ -360,11 +526,16 @@ public class ReactFormFieldControl extends ReactControl {
 			}
 			return result.length() == 0 ? null : result.toString();
 		}
-		return formatElement(value);
+		return maskedElement(value);
+	}
+
+	private String maskedElement(Object value) {
+		return DiscoverRight.isMasked(value) ? MaskedValues.placeholder() : formatElement(value);
 	}
 
 	/**
-	 * The text by which this control displays a single value, see {@link #formatValue(Object)}.
+	 * The text by which this control displays a single value, see {@link #formatValue(Object)},
+	 * which calls this method only for a value the current user may discover.
 	 *
 	 * <p>
 	 * By default the label of the value, see {@link MetaLabelProvider}.
@@ -388,7 +559,8 @@ public class ReactFormFieldControl extends ReactControl {
 	 * Set from the {@link com.top_logic.layout.react.field.FieldSpec#isCompact() compact} flag of
 	 * the specification describing the field. A compact field keeps to the height of a single line
 	 * of text where its value allows and reduces its spacing; a control drawing several parts - the
-	 * chips of several files, for instance - lets them wrap within the room it has. A control that
+	 * chips of several files, for instance - lets them wrap within the room it has, and a list choosing
+	 * several options shows them as one line of text and their chips where it opens. A control that
 	 * needs more room than that is not created compact but opened from a preview, see
 	 * {@link ReactCompactFieldControl}.
 	 * </p>
@@ -715,7 +887,7 @@ public class ReactFormFieldControl extends ReactControl {
 			refuseInput();
 			return;
 		}
-		applyRawClientValue(args.getValue());
+		applyInput(args.getValue());
 		Consumer<Object> listener = _submitListener;
 		if (listener == null) {
 			return;
@@ -742,7 +914,69 @@ public class ReactFormFieldControl extends ReactControl {
 			refuseInput();
 			return;
 		}
-		applyRawClientValue(rawValue);
+		applyInput(rawValue);
+	}
+
+	/**
+	 * Applies an {@link #acceptsClientValue() accepted} input through
+	 * {@link #applyRawClientValue(Object)}.
+	 *
+	 * <p>
+	 * An input the control or the field model rejects is held by the model as the client has sent it,
+	 * see {@link FieldModel#getRejectedInput()}, even where only the error was set.
+	 * </p>
+	 *
+	 * <p>
+	 * The client shows what it has sent, so the rejected input, or the value accepted after one, is
+	 * recorded in the state without sending it back, see {@link #applyClientValue(Object)}. An
+	 * exception is a text the field shows in another form, see {@link #sendRewrittenText(Object)}.
+	 * </p>
+	 */
+	private void applyInput(Object rawValue) {
+		boolean before = _applyingInput;
+		_valueSent = false;
+		ResKey formerError = _fieldModel.getRejectedInput() == null ? _fieldModel.getInputError() : null;
+		_applyingInput = true;
+		try {
+			applyRawClientValue(rawValue);
+
+			ResKey error = _fieldModel.getInputError();
+			if (error != null && !error.equals(formerError) && _fieldModel.getRejectedInput() == null) {
+				_fieldModel.rejectInput(error, rawValue);
+			}
+		} finally {
+			_applyingInput = before;
+			updateStateSilently(this::followRejectedInput);
+		}
+		sendRewrittenText(rawValue);
+	}
+
+	/**
+	 * Sends the text the field shows to the client that has entered the same value in another form,
+	 * e.g. {@code 10} for {@code 10,00}.
+	 *
+	 * <p>
+	 * The value of the field does not change by such an input, so the field model reports nothing.
+	 * Only a field that {@link #setSendValueOnBlur(boolean) holds a typed value back} until it is left
+	 * is told: in any other one, the user may still be typing the text that would be replaced.
+	 * </p>
+	 *
+	 * @param rawValue
+	 *        The input as the client has sent it.
+	 */
+	private void sendRewrittenText(Object rawValue) {
+		if (_valueSent || !Boolean.TRUE.equals(getState(TypingFieldState.SEND_VALUE_ON_BLUR__PROP))) {
+			return;
+		}
+		Object shown = getState(FieldState.VALUE__PROP);
+		if (isText(rawValue) && isText(shown)
+			&& !StringServices.nonNull((String) rawValue).equals(StringServices.nonNull((String) shown))) {
+			putState(FieldState.VALUE__PROP, shown);
+		}
+	}
+
+	private static boolean isText(Object value) {
+		return value == null || value instanceof String;
 	}
 
 	/**
@@ -797,9 +1031,11 @@ public class ReactFormFieldControl extends ReactControl {
 	 * {@link #parseClientValue(Object)}.
 	 *
 	 * <p>
-	 * The hook for a field that does more than parse and set — reporting a parse error on the
-	 * model, say. It runs below the acceptance check, so an override cannot write the model of a
-	 * field that takes no client input.
+	 * The hook for a field that does more than parse and set. An input that is no value is
+	 * {@link FieldModel#rejectInput(ResKey, Object) rejected}, an accepted one
+	 * {@link FieldModel#discardRejectedInput() discards} a rejected input before its value is set. It
+	 * runs below the acceptance check, so an override cannot write the model of a field that takes no
+	 * client input.
 	 * </p>
 	 *
 	 * @param rawValue

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import com.top_logic.element.model.copy.CopyOperation;
@@ -34,7 +35,7 @@ public class DialogCellModel extends AttributeFieldModel {
 
 	private final EditLevel _level;
 
-	private final boolean _valueEditable;
+	private boolean _valueEditable;
 
 	/**
 	 * Creates a {@link DialogCellModel}.
@@ -56,6 +57,10 @@ public class DialogCellModel extends AttributeFieldModel {
 		_owner = owner;
 		_level = level;
 		_valueEditable = editable;
+		FormControl form = owner == null ? null : owner.form();
+		if (form != null) {
+			followLabels(AttributeChanges.of(form));
+		}
 	}
 
 	/**
@@ -83,6 +88,24 @@ public class DialogCellModel extends AttributeFieldModel {
 	}
 
 	/**
+	 * Sets whether the user is allowed to change the attribute.
+	 *
+	 * <p>
+	 * A dialog that is open goes on with the edit it was opened for, which follows the rights of the
+	 * user itself.
+	 * </p>
+	 */
+	public void setValueEditable(boolean editable) {
+		boolean before = isEditable();
+		_valueEditable = editable;
+		boolean after = isEditable();
+		if (after != before) {
+			fireEditabilityChanged(after);
+			fireValidationChanged();
+		}
+	}
+
+	/**
 	 * The value the buffer of the row holds, each object in it as it is
 	 * {@link EditLevel#current(TLObject) edited} on the level of the row: a part that is a row of
 	 * the same table shows the values entered in its cells, and the dialog edits on top of them.
@@ -93,6 +116,14 @@ public class DialogCellModel extends AttributeFieldModel {
 		// The value of a computed attribute is read while the model is created, before the level is
 		// known; it holds the row's own value then, as the value of any other attribute does.
 		return _level == null ? value : _level.current(value);
+	}
+
+	/**
+	 * Objects shown as they are edited in their buffers are no stored value.
+	 */
+	@Override
+	protected boolean holdsStoredValue() {
+		return super.holdsStoredValue() && Objects.equals(super.readValue(), readValue());
 	}
 
 	/**

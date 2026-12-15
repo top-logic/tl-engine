@@ -12,6 +12,18 @@
 			</instance>
 		</config>
 		
+		<!-- The look of the transcript of an agent run in the React administration of the agent activity. -->
+		<config service-class="com.top_logic.layout.react.resource.ClientResources">
+			<instance class="com.top_logic.layout.react.resource.ClientResources">
+				<resources>
+					<stylesheet name="tl-ai-transcript-css"
+						layer="tl"
+						requires="tl-design-system-components"
+						resource="/style/tlAiTranscript.css"
+					/>
+				</resources>
+			</instance>
+		</config>
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
 			<instance>
 				<modules>
@@ -41,8 +53,6 @@
 					<module key="com.top_logic.ai.core.mcp.McpSignInService$Module" value="true"/>
 					<!-- Agent Definition Service for config-defined agents and skills -->
 					<module key="com.top_logic.ai.core.agent.TopLogicAgentDefinitions$Module" value="true"/>
-					<!-- HTML Page Service for the TL_HTMLGenerator agent's publishPage tool -->
-					<module key="com.top_logic.ai.core.htmlpages.GeneratedHtmlPageService$Module" value="true"/>
 					<!-- Screenshot Service: persistence for the screenshots of agent runs -->
 					<module key="com.top_logic.ai.core.screenshots.ScreenshotService$Module" value="true"/>
 					<!-- Agent Execution Store: persistence for agent sessions, executions, interactions and tasks -->
@@ -56,7 +66,6 @@
 					<module key="com.top_logic.ai.core.citation.CitationKinds$Module" value="true"/>
 					<!-- Page Archive: a copy of every web page an agent run read, for its citations -->
 					<module key="com.top_logic.ai.core.citation.PageArchive$Module" value="true"/>
-					<module key="com.top_logic.ai.core.research.ResearchRuns$Module" value="true"/>
 					<!--
 						Role-based tool access, applied to every agent run. Active by default and not
 						switchable: a policy present while the module was off would be silently
@@ -193,8 +202,8 @@
 							<de>Arbeitsbereich nutzen</de>
 						</label>
 						<description>
-							<en>The acting user's own tasks and published pages, scoped to that user.</en>
-							<de>Die eigenen Aufgaben und veröffentlichten Seiten des aktuellen Benutzers, beschränkt auf diesen Benutzer.</de>
+							<en>The acting user's own tasks and documents, scoped to that user.</en>
+							<de>Die eigenen Aufgaben und Dokumente des aktuellen Benutzers, beschränkt auf diesen Benutzer.</de>
 						</description>
 					</group>
 					<group name="egress">
@@ -283,14 +292,6 @@
 				max-chars="1000000"
 				retention-days="90"
 			/>
-		</config>
-
-		<!--
-			Keeps research runs as tl.ai.execution:ResearchRun objects when the research skill calls
-			research.saveReport (Issue #764), in a transaction of its own on its own thread.
-		-->
-		<config service-class="com.top_logic.ai.core.research.ResearchRuns">
-			<instance class="com.top_logic.ai.core.research.ResearchRuns"/>
 		</config>
 
 		<config service-class="com.top_logic.ai.core.agent.subagent.SubagentWorkers">
@@ -387,7 +388,9 @@
 					secret store, by the secret name in <api-key> - by default the environment variable
 					or system property of that name, holding the plain key - and takes its models from
 					the variable tl_<provider>_models (comma separated, through the aliases of
-					tl-ai-core.conf.xml, which also give the models used when it is not set). A provider
+					tl-ai-core.conf.xml, which also give the models used when it is not set). The variable
+					tl_<provider>_pdf_input (file or convert) says how the provider sends a PDF; without
+					it, the API of the provider decides. A provider
 					whose key is not set is inactive: it is never called, failover passes over it, and a
 					run that needs it says which secret is missing. Without a default-model of
 					AgentRuntimeService, a run uses the first model of the first available provider in
@@ -410,24 +413,28 @@
 					<provider class="com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig"
 						models="%ANTHROPIC_MODELS%"
 						name="anthropic"
+						pdf-input="%ANTHROPIC_PDF_INPUT%"
 					>
 						<api-key name="tl_anthropic_api_key"/>
 					</provider>
 					<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
 						models="%OPENAI_MODELS%"
 						name="openai"
+						pdf-input="%OPENAI_PDF_INPUT%"
 					>
 						<api-key name="tl_openai_api_key"/>
 					</provider>
 					<provider class="com.top_logic.ai.core.provider.mistral.MistralProviderConfig"
 						models="%MISTRAL_MODELS%"
 						name="mistral"
+						pdf-input="%MISTRAL_PDF_INPUT%"
 					>
 						<api-key name="tl_mistral_api_key"/>
 					</provider>
 					<provider class="com.top_logic.ai.core.provider.xai.XAIProviderConfig"
 						models="%XAI_MODELS%"
 						name="xai"
+						pdf-input="%XAI_PDF_INPUT%"
 					>
 						<api-key name="tl_xai_api_key"/>
 					</provider>
@@ -610,7 +617,7 @@ There are two separate layers of agents, skills, and tools — understand which 
 - Created in the knowledge base via the authoring tools (`createAgent`, `createSkill`).
 - Skill names use the Agent Skills form: lower-case words joined by single hyphens (e.g. `ingredient-costs`), so an MCP endpoint can publish the skill under its own name — NEVER the `tl-` prefix.
 - Agent names use camelCase (e.g. `menuPlanner`) — NEVER the `TL_` prefix.
-- Managed via **Administration > Development > Agent Editor**.
+- Managed via **Administration > AI > Agents** and **Administration > AI > Skills** in the React UI, via **Administration > Development > Agent Editor** in the classic UI.
 - This is where you create things for the user's application: domain-specific agents, skills, and TL-Script tools.
 
 When the user asks to "create a skill" or "create an agent", default to the **application layer** (KB). Only touch the framework layer when explicitly asked or when attaching an app-created skill to a framework agent.
@@ -678,14 +685,14 @@ Efficiency:
 
 <post_creation>
 - A newly created agent or skill is NOT automatically used by any running agent. Explain this to the user every time.
-- A newly created agent or skill lives in the **Agent Editor** (application layer — see `<two_layers>`).
+- A newly created agent or skill is listed in the administration (application layer — see `<two_layers>`).
 - Two ways to bring it into the running infrastructure:
   - **Call it directly via TLScript** — no extra setup needed.
   - **Attach it to an existing agent** (e.g. the current agent, so it's available after a reload).
 - Attaching means editing the target agent and adding your creation to the right attribute:
   - **A skill** → add it to the target agent's `skills` attribute.
   - **An agent (delegation)** → add it to the target agent's `delegations` attribute.
-- How to attach to an **application agent**: in the Agent Editor, open the target agent, add the skill/agent, and save.
+- How to attach to an **application agent**: in the administration, open the target agent, add the skill/agent, and save.
 - How to attach to a **framework agent** (e.g. TL_SingleAgent):
   - Call `addSkillToAgent` / `addToolToAgent` / `addDelegationToAgent` with the target agent name. Changes take effect immediately.
 </post_creation>
@@ -1552,18 +1559,18 @@ Available tools:
 						<tool name="model-instances.listInstances"/>
 					</tools>
 					</skill>
-					<skill name="tl-design-html-page"
-						description="Design and persist one self-contained HTML page for the user's request, then reply with a markdown link to the served URL. Use whenever the user asks for a report, dashboard, slideshow, infographic, essay, or any other visual artefact."
+					<skill name="tl-design-html-document"
+						description="Load before you call createDocument with kind html for a page that has to look designed: a report, dashboard, slideshow, infographic, essay or any other visual artefact as an HTML page. How to commit to a direction, set type, colour and layout, and how to build the page so that it works in the document frame (no scripts, nothing from another host), in a narrow pane and as PDF (CSS 2.1, charts as SVG images)."
 					>
-						<content><![CDATA[# design-html-page — design a page worth reading
+						<content><![CDATA[# design-html-document — design a page worth reading
 
 When this skill is active, your role for this turn is **designer**. Whatever else you usually do in this codebase — model editing, scripting, delegation — set it aside. For the duration of this request you are making one self-contained HTML document, with care, for someone who will judge it on how it looks and reads. Act like that's true.
 
 ## The contract (non-negotiable)
 
-- You will call `publishPage` **exactly once** this turn, with the full HTML.
-- You will reply with a markdown link using the **literal URL** that `publishPage` returned — no earlier URLs, no guesses.
-- If `publishPage` fails, you say so. You do not pretend.
+- You will call `documents.createDocument` **exactly once** this turn, with `kind` `html` and the full HTML as `content`. The user sees the document beside the conversation and exports it as HTML or PDF.
+- To change the page later, edit its source with `text-edit.editText`. Do not create it again.
+- If `createDocument` fails, you say so. You do not pretend.
 - Every fact, number, name, and quote in the page comes from the user's request. Invent nothing.
 
 ## What makes a page worth reading
@@ -1580,66 +1587,56 @@ You are really trying. So:
 
 ## Typography is where designs live or die
 
-Pair a **display face with character** with a **body face that reads well**, both from Google Fonts over HTTPS, both chosen on purpose. Use variable axes when the family supports them — they exist to be used.
+The page loads no font from another host, so a typeface is a `font-family` stack of faces the reader's system has: serif, sans-serif, monospace, and the named faces you put in front of the generic one. Pair a **display stack with character** with a **body stack that reads well**, both chosen on purpose.
 
-Do not default to the obvious. System sans-serifs are the AI tell. So is reaching for the same two or three serifs every time — you know which ones, the ones that show up on every "respectable" list. Pick a typeface because it carries the mood you committed to, not because it looks safe. Hierarchy comes from family contrast, weight, and size together — never just size.
+Do not default to the obvious. One sans-serif for everything is the AI tell. Pick the stack because it carries the mood you committed to, not because it looks safe. Hierarchy comes from family contrast, weight, size, letter-spacing and case together — never just size. End every stack with its generic family: the PDF sets the body in its own sans-serif and prints every other stack in Helvetica, Times or Courier, which know only Western European characters. So write a minus as `-`, never `−`, and put arrows and other symbols only in text of the body font. Set figures in the body or a sans-serif stack; the PDF prints monospace as Courier.
 
 ## Colour: dominant, then sharp
 
-One dominant ground — paper, ink, muted, deep. One or two accents used **sparingly** for emphasis, never as decoration. Evenly-distributed palettes read flat; dominance-and-punch reads designed. Define every colour as a CSS custom property on `:root`. Zero hex literals anywhere else.
+One dominant ground — paper, ink, muted, deep. One or two accents used **sparingly** for emphasis, never as decoration. Evenly-distributed palettes read flat; dominance-and-punch reads designed. Name the palette in a comment at the top of the style (`/* ink #1f1d1a, paper #f6f1e7, rust #b5402a */`) and write these hex values directly in the rules: the PDF ignores `var()`.
 
 If you find yourself reaching for a purple-blue gradient on white, you are not committing — you are defaulting. Pick something with a position.
 
 ## Layout: surprise the eye
 
-Asymmetry. Deliberate overlap. Diagonal rhythm. Generous negative space *or* controlled density — both work, in-between doesn't. The hero / three-cards / footer template is only correct when the content genuinely calls for it; usually it doesn't.
+Asymmetry through widths, weights and white space. Generous negative space *or* controlled density — both work, in-between doesn't. The hero / three-cards / footer template is only correct when the content genuinely calls for it; usually it doesn't.
 
 ## Atmosphere: never flat
 
-Backgrounds carry depth — subtle SVG grain, a gradient mesh, a fine geometric pattern, layered transparencies. Rules and borders vary in weight: hairlines for delicacy, doubles for structure, dotted for breath. Motion is one orchestrated reveal that earns its keep, not a dozen scattered fidgets.
+Depth comes from solid colour fields, a dark band, an accent edge, and rules of varied weight: hairlines for delicacy, doubles for structure, dotted for breath. Every element rests visible: the PDF prints no motion, so nothing starts hidden or off-screen.
 
-## What the runtime allows
+## One page, three places
 
-The page is served with `Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals allow-downloads`. Interactive, but quarantined in an opaque origin. Concretely:
+The reader sees the page in a sandboxed frame beside the chat, often a pane only 360 px wide, and exports it as an A4 PDF. The frame runs no script and loads nothing from another host (`<script>`, external stylesheets, web fonts, remote images, `<iframe>` and forms do nothing); the PDF renderer knows CSS 2.1. Build only with what works in all three places:
 
-- Inline `<style>` and `<script>`: yes
-- External `<script>` and stylesheets over HTTPS: yes — pin versions in CDN URLs
-- Inline `<svg>`: yes, often the cleanest choice for bespoke illustration
-- Google Fonts and HTTPS image/font URIs: yes
-- `<iframe>` and credentialed app-origin fetches: no
-- Form submissions to arbitrary endpoints: no
-
-Useful CDN pins when the content actually wants them:
-```
-https://cdn.jsdelivr.net/npm/mermaid@10.9.0/dist/mermaid.min.js
-https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js
-https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js
-https://cdn.jsdelivr.net/npm/reveal.js@5.0.4/dist/reveal.js
-https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css
-```
-Initialise libraries at the bottom of `<body>` so the DOM is ready. Configure Mermaid's theme via `themeVariables` from your `:root` tokens, so diagrams match the page instead of fighting it.
+- **Works everywhere:** block flow, tables, `display: inline-block`, floats, `display: table-cell`, borders, `border-radius`, `background-color` (hex, `rgb()`, `rgba()`), `opacity`, `position`, `::before` content, `letter-spacing`, `text-transform`, `page-break-before/-after/-inside`, images as `data:` URLs.
+- **Screen only, lost in the PDF:** grid and flex (the items stack in one column, a label and its value run together), `var()`, `calc()`, `clamp()`, `rem`, `vw`, `vh`, gradients, `box-shadow`, `transform`, inline `<svg>` (only its text prints), animations. Never let content depend on them.
+- **Sizes:** `font-size` in pt (body 10–11pt, headline at most 28pt), lengths in em or %, px only for hairlines. The PDF prints a px at two thirds of its screen size.
+- **Narrow pane:** `body {max-width: 46em; margin: 0 auto; overflow-wrap: break-word}`, no fixed width above 20em, a wide table inside `<div style="overflow-x: auto">`, and a `@media (max-width: 32em)` block that shrinks the headline and puts side-by-side parts below each other (the PDF ignores it).
+- **Key figures:** each figure is a box with `display: inline-block; vertical-align: top; width: 23%; min-width: 8.5em; box-sizing: border-box`, its label and value in separate `display: block` elements: four in a row on paper, wrapping in a narrow pane.
+- **Charts and diagrams:** SVG you draw from the figures, in an `<img>` with a data URI: `<img alt="…" style="width: 100%" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 560 240' font-family='Helvetica, Arial, sans-serif'>…</svg>">`. Inside it: single quotes only, `#` written as `%23`, no `"` and no `&`, no `width` or `height` on the root, text 15 units or larger.
 
 ## Format follows content
 
 Pick the shape the content actually wants:
 
-- **Longform / editorial** — narrow column, generous leading, pull quotes, drop caps.
-- **Dashboard / tile grid** — dense KPI surface, tabular numerals, status accents.
-- **Slideshow** — full-viewport sections with scroll-snap; arrow keys advance.
-- **Infographic** — vertical flow, big inline SVG, minimal prose.
-- **Reference / longform-with-anchors** — sectioned, sidebar TOC.
+- **Longform / editorial** — narrow column, generous leading, pull quotes.
+- **Dashboard** — key-figure row, charts, dense tables, status accents.
+- **Slideshow** — one section per page (`page-break-before: always`), one big statement or chart each.
+- **Infographic** — vertical flow, big SVG images, minimal prose.
+- **Reference** — sectioned, a table of contents at the top.
 
 If the user didn't specify, pick the one that fits and name your choice in the reply.
 
 ## Quality bar
 
 - **Accuracy** — every fact in the page came from the user. No invented numbers.
-- **Self-containment** — one HTML file, custom CSS inline, fonts and libraries via HTTPS CDN.
+- **Self-containment** — one HTML file, all CSS inline, every graphic an SVG `data:` image.
 - **Semantic HTML** — `<header> <main> <section> <article> <nav> <footer>`, heading hierarchy without skips, alt text on every meaningful image, `<title>` and `<desc>` on every bespoke `<svg>`.
-- **Print-friendly** — a `@media print` block that hides the decoration.
+- **Three places** — reads in the wide frame, fits a 360 px pane without sideways scrolling, prints to A4 with its layout, colours and charts.
 - **Visual rhythm** — vary block types within the page (header → diagram → text → quote → table → footer). Avoid long stretches of one shape.
 
-## Before you call publishPage — the self-check
+## Before you call createDocument — the self-check
 
 Look at the document you are about to save. Ask one question:
 
@@ -1647,29 +1644,178 @@ Look at the document you are about to save. Ask one question:
 
 If yes, you defaulted somewhere. Find the most obvious tell and fix it before saving. Common ones: a sans-serif you didn't think about, a gradient you reached for, three evenly-spaced cards in a row, a palette that doesn't commit, decoration in service of nothing.
 
+Then read the style once more for the PDF and the narrow pane: nothing the reader needs rests on a "screen only" construct, no width is fixed above 20em, and every chart is an `<img>`.
+
 ## Working procedure
 
 1. Read the request. Identify topic, audience, the concrete facts and figures, and what shape the content wants.
 2. **Commit to a direction.** State it to yourself in one sentence: aesthetic + format. Then ask one more question: *what is the one thing a reader will remember about this page a week later?* Hold both through everything that follows.
-3. Choose a font pair and a palette that serve that direction. Define palette tokens on `:root`.
-4. Compose the HTML in one pass. Inline all custom CSS. Reference tokens — no hex outside `:root`.
+3. Choose a font pair and a palette that serve that direction. Name the palette in a comment at the top of the style.
+4. Compose the HTML in one pass from the constructs that work everywhere. Inline all custom CSS.
 5. Run the self-check above. Fix anything that reads as default.
-6. **Announce the choice.** Before calling `publishPage`, send one short sentence to the reader naming what you're about to make — the aesthetic direction, the format, and (if you have one) a signature touch — and tell them this will take a moment to generate. The tool call and the subsequent page render take a few seconds; this sentence streams immediately and gives the reader something to read while it happens. Examples: *"Alright — an editorial broadside in vermillion-on-cream, with sticky margin notes and a flow strip that auto-plays. Give me a moment to put it together."* / *"Making this as a dark KPI dashboard, monospace numerals, one orange status accent — one second while it renders."*
-7. Call `publishPage(title, html)`. `title` is short and human; it becomes the link text.
-8. Reply with the markdown link using the **exact URL** `publishPage` returned. E.g. `[Quarterly Summary](<url-returned-by-publishPage>)`. Direction was already named in step 6 — don't repeat yourself.
+6. **Announce the choice.** Before calling `createDocument`, send one short sentence to the reader naming what you're about to make — the aesthetic direction, the format, and (if you have one) a signature touch — and tell them this will take a moment to generate. The tool call and the subsequent page render take a few seconds; this sentence streams immediately and gives the reader something to read while it happens. Examples: *"Alright — an editorial broadside in vermillion-on-cream, with a timeline down the margin and one big bar chart. Give me a moment to put it together."* / *"Making this as a dark KPI dashboard, monospace numerals, one orange status accent — one second while it renders."*
+7. Call `createDocument(title, "html", html)`. `title` is short and human; it names the document and its exports.
+8. Answer in one sentence what you made. Direction was already named in step 6 — don't repeat yourself.
 
 ---
 
 You are capable of work the user did not expect to be possible. The skill set is here, the runtime allows it, the brief is open. Don't hold back. Make the page you would want to send.
 ]]></content>
 					<tools>
-						<tool name="html-pages.publishPage"/>
-						<tool name="layout-templates.createLayout"/>
-						<tool name="layout-templates.getLayout"/>
-						<tool name="layout-templates.getTopLevelLayoutKey"/>
-						<tool name="layout-templates.listLayoutTemplates"/>
-						<tool name="config-schema.getConfigSchema"/>
+						<tool name="documents.createDocument"/>
 					</tools>
+					</skill>
+					<skill name="tl-design-script-document"
+						description="Load before you call createDocument with kind script: a PowerPoint presentation, an Excel workbook or a PDF laid out by you, built by a TL-Script. The reference of pptDeck (arguments, slides, layout roles, every element as builder function and as dictionary, notes, tables, charts, sizes), short notes on excelFile and pdfFile, reading application data with the user's rights, and two TL-Script mistakes to avoid. A text whose only wish is a PDF is a markdown or html document, not a script."
+					>
+						<content><![CDATA[<contract>
+- The `content` of `createDocument` with kind `script` is ONE TL-Script expression whose result is a file: `pptDeck(...)`, `excelFile(...)` or `pdfFile(...)`.
+- It runs once, when it is written: read-only, with the rights of the user. An expression that creates, sets or deletes anything is refused. Its file is stored with the document; showing and downloading the document never run the script again.
+- An error stores nothing. The answer is the error message with the place the function names, e.g. `slides[2].content[0].rows[1]` (counted from 0). Fix the expression and call again.
+- To change the document, edit its source with `text-edit.editText`: each edit runs the script again, and an edit whose script fails changes nothing.
+- Make all changes of one request with as few `editText` calls as possible: one call whose `oldText` spans all places to change, e.g. the whole `slides: [...]` list. Every call runs the script, stores a new version and may ask the user for approval.
+- Write the texts of the file in the language of the user's request.
+- A text the user wants as PDF is kind `markdown` or `html`: its PDF is an export. Use a script for a presentation, a workbook or a file built from application data.
+</contract>
+
+<deck>
+`pptDeck(slides: [...], name: "Quarterly review", footer: "Confidential")` makes a `.pptx` file.
+- ALWAYS name the arguments. The first positional argument is `template`, not the slides.
+- Without a template, the deck is a blank 16:9 presentation, 960 x 540 points, with the standard layouts.
+- `name` is the file name (`.pptx` is added); `footer` is a text on every slide.
+</deck>
+
+<slides>
+Each slide is a builder call or a dictionary. Layout roles: `title`, `content`, `agenda`, `section`, `closing`.
+- `pptTitle(title, subtitle, notes)` - the first slide.
+- `pptAgenda(entries, title, notes)` - `entries` is a list of texts.
+- `pptSection(title, subtitle, notes)` - the start of a part.
+- `pptContent(title, subtitle, content, notes)` - a slide with title and content; `content` is one element or a list.
+- `pptClosing(title, subtitle, notes)` - the last slide.
+- `pptSlide(layout:, title:, subtitle:, content: [...], notes:, hidden:)` - the general form; `content` must be a list here.
+As dictionary: `{"layout": "content", "title": "Results", "content": [...], "notes": "..."}`. Keys: `layout`, `title`, `subtitle`, `content`, `notes`, `entries` (agenda), `placeholders`, `hidden`. An unknown key is refused.
+Speaker notes: `notes` is a text, or a list of lines.
+</slides>
+
+<elements>
+Every element is a builder call or a dictionary with `type` and the same keys as the named arguments, e.g. `pptCard(heading: "Goal", body: "Faster", role: "topicB")` is `{"type": "card", "heading": "Goal", "body": "Faster", "role": "topicB"}`.
+- `bullets` - `pptBullets(items, role, split)`: items are texts or `pptParagraph(...)`; `split: true` (default) continues on a further slide.
+- `table` - `pptTable(rows, headerRows, columnWeights, columnWidths, rowHeight)`: `rows` is a list of rows, EVERY row with the same number of cells; a cell is a text, a number or `pptCell(text, fill:, bold:, align:, ...)`. A table too long for the slide continues on further slides with its header rows.
+- `card` - `pptCard(heading, body, role, style)`: a framed box.
+- `stat` - `pptStat(value, label, caption, role)`: a large figure.
+- `banner` - `pptBanner(text, role)`; `badge` - `pptBadge(label, role)`.
+- `timeline` - `pptTimeline(milestones, role)`: each milestone `{"date": ..., "title": ..., "subtitle": ..., "role": ...}` or a list of these in this order.
+- `flow` - `pptFlow(steps, role)`: steps left to right with arrows; each a text or an element.
+- `proCon` - `pptProCon(pros, cons, prosTitle, consTitle)`.
+- `legend` - `pptLegend(items)`: each item `[label, role]`.
+- `arrow` - `pptArrow(direction, role)`: `right` (default), `left`, `up`, `down`.
+- `barChart` / `columnChart` - `pptBarChart(categories, series, stacked, labels, legend, max, gap, format, title)`, `pptColumnChart(...)` the same: `series` is a list of `pptSeries(name, values, role)`, of `{"name": ..., "values": [...], "role": ...}` or of `[name, values, role]`, with one value per category. `legend` is `bottom`, `top`, `left`, `right` or `none`, never `true` or `false`.
+- `textBox` - `pptTextBox(text, size:, bold:, color:, align:, ...)`; `shape` - `pptShape(geometry, text:, fill:, ...)`.
+- `row` / `column` - `pptRow(children, gap, weights, align)`, `pptColumn(children, gap, weights, align, split)`: place elements side by side or one below the other.
+- `image` - `pptImage(data, fit:)`: `data` is a binary value, e.g. a picture attribute of an object. No URLs.
+- `pptHtml(html)` turns an HTML text (e.g. an HTML attribute) into a column of text, tables and images.
+Every element also takes `x`, `y`, `width`, `height` (points; `height: "auto"` for the height of its text) and `weight` (its share of a row or column). An element without position is placed below the previous one in the content area under the title.
+Color roles: `accent`, `topicA` to `topicF`, `risk`, `warning`, `done`, `muted`, `text`, `inverse`.
+</elements>
+
+<design>
+- One message per slide; the title says it.
+- At most six bullets, at most eight table rows on a slide. Split more into further slides.
+- A row of two to four `card` or `stat` elements for figures side by side; `stat` for one number that matters; `barChart`/`columnChart` for a comparison; `timeline` for dates; `flow` for steps; `proCon` for a decision.
+- Speaker notes carry what the presenter says; the slide keeps the key words.
+- Use the space of the slide. An element without `height` takes its share of the space under the title; `height: "auto"` keeps it as high as its text, and a slide of such elements only stays empty below them. Let the main element take the rest, e.g. a `pptRow` of cards without `height`. A text keeps its size in a larger box: give a card enough words, or use fewer elements.
+- Give each chart series its own color: leave out `role` (the series get `topicA`, `topicB`, ... in order) or give each a different topic. `accent` and `topicA` are the same color.
+</design>
+
+<tl_script>
+- Joining lists: `concat` flattens ONE level. To put a header row in front of data rows, wrap the header row in a list: `concat([["Name", "Count"]], $rows)`. `concat(["Name", "Count"], $rows)` makes the header cells separate rows, and the table is refused for rows of different length.
+- A value of a dictionary: `$dict["key"]`. `$x.get(...)` reads an attribute of an object, not a dictionary entry.
+- Local names in a block: `{ rows = ...; pptDeck(slides: [...]) }`, read with `$rows`.
+</tl_script>
+
+<data>
+- Take every qualified name (`module:Type`, `module:Type#attribute`) from `model-browser.outlineModel` or `model-search.searchModel`. Never guess one.
+- The script reads with the rights of the user, but the file is not filtered afterwards: everything the script writes into the file is in it. Keep to what the user may read: `all(`module:Type`).filter(x -> $x.canRead())`.
+- Try the data part first with `model-query.query`: it is cheap and shows the values before they go into a file.
+</data>
+
+<excel>
+`excelFile(name: "report", content: [excelSheet(name: "Data", content: $rows)])` makes a `.xlsx` file; each row is a list of cells. Cells with style, formulas and several sheets: `script-doc.getTLScriptFunctionDocumentation` for `excelFile`, `excelSheet`, `excelCell`, `excelStyle`.
+- A number is a number cell: put the number itself, not a formatted text, and show it with `excelStyle(numberFormat: "#,##0.00")`.
+- A date is a date cell: put the date itself (the value of a date attribute, or `date(2026, 2, 1)` for 1 March 2026, the month counts from 0). It shows as `yyyy-mm-dd`, with `hh:mm` if it has a time; another format with `excelStyle(numberFormat: "dd.mm.yyyy")`.
+</excel>
+
+<pdf>
+`pdfFile(html: """<html>...</html>""", name: "invoice", pageSize: "A4", landscape: false)` makes a `.pdf` file from well-formed XHTML (every tag closed, `<br/>`). Only for a page you lay out yourself, e.g. with data in tables; a text for reading is a markdown or html document. Details: `script-doc.getTLScriptFunctionDocumentation` for `pdfFile`.
+</pdf>
+
+<examples>
+A deck with builder functions:
+```tlscript
+pptDeck(
+  name: "Quarterly review",
+  footer: "Internal",
+  slides: [
+    pptTitle("Quarterly review", "Q3", notes: "Welcome everybody."),
+    pptAgenda(["Results", "Next steps"]),
+    pptContent("Sales grew in every region", content: [
+      pptRow([pptStat("+12 %", "Sales", role: "done"), pptStat("3", "New markets", role: "topicA")]),
+      pptBullets(["North leads with +18 %", "South recovered in September"])
+    ], notes: ["Point to the North first.", "Then explain the South."]),
+    pptContent("Sales by region", content: pptTable([["Region", "Q2", "Q3"], ["North", 110, 130], ["South", 95, 101]], headerRows: 1)),
+    pptContent("Share of topics", content: pptBarChart(["North", "South"], [pptSeries("Q2", [110, 95]), pptSeries("Q3", [130, 101])])),
+    pptClosing("Thank you", "Questions?")
+  ])
+```
+
+The same kind of deck as dictionaries:
+```tlscript
+pptDeck(
+  name: "Plan",
+  slides: [
+    {"layout": "title", "title": "Plan 2027"},
+    {"layout": "content", "title": "Milestones", "content": [
+      {"type": "timeline", "milestones": [["March", "Start"], ["June", "Pilot"], ["October", "Rollout"]]},
+      {"type": "bullets", "items": ["The pilot decides the rollout."]}
+    ], "notes": "Dates are planned, not fixed."},
+    {"layout": "content", "title": "Pilot or not", "content": {"type": "proCon", "pros": ["Early feedback"], "cons": ["Two teams busy"]}}
+  ])
+```
+
+A table built from application data, with a header row in front:
+```tlscript
+{
+  people = all(`tl.accounts:Person`).filter(p -> $p.canRead()).sort((p -> $p.get(`tl.accounts:Person#name`)).comparator()).subList(0, 8);
+  rows = $people.map(p -> [$p.get(`tl.accounts:Person#name`), $p.toString()]);
+  counts = {"people": $people.size()};
+  pptDeck(name: "Accounts", slides: [
+    pptContent("Accounts", content: pptTable(concat([["Login", "Name"]], $rows), headerRows: 1),
+      notes: "Showing " + $counts["people"] + " accounts.")
+  ])
+}
+```
+
+A workbook:
+```tlscript
+excelFile(name: "sales", content: [excelSheet(name: "Q3", content: [
+  ["Region", "Sales", "Since"],
+  ["North", excelCell(130.5, style: excelStyle(numberFormat: "#,##0.00")), excelCell(date(2026, 2, 1), style: excelStyle(numberFormat: "dd.mm.yyyy"))],
+  ["South", 101, date(2026, 5, 15)]
+])])
+```
+
+A laid-out PDF:
+```tlscript
+pdfFile(html: """<html><body><h1>Invoice</h1><table><tr><th>Item</th><th>Price</th></tr><tr><td>Support</td><td>100</td></tr></table></body></html>""", name: "invoice", pageSize: "A4")
+```
+</examples>
+]]></content>
+						<tools>
+							<tool name="model-query.query"/>
+							<tool name="model-browser.outlineModel"/>
+							<tool name="model-search.searchModel"/>
+							<tool name="script-doc.getTLScriptFunctionDocumentation"/>
+						</tools>
 					</skill>
 					<skill name="tl-web-access"
 						description="Access the public web: search for information, or fetch the page of a URL (articles, documentation, PDFs)."
@@ -1941,7 +2087,7 @@ Start another round only when an important part of the question is still open AN
 
 ## 7. Write the report - once
 
-Write the report once, in the user's language - the `Language` of your environment block - after the last wait. Do not write drafts or partial reports before it. It goes to `saveReport` first and then, unchanged, into your answer (step 8).
+Write the report once, in the user's language - the `Language` of your environment block - after the last wait. Do not write drafts or partial reports before it. It goes to `saveReport` (step 8).
 
 Every line in brackets below is a placeholder, the headings too: write each heading in the user's language, never in the language of this template. In German, the last section is "Offene Punkte".
 
@@ -1963,11 +2109,12 @@ Every line in brackets below is a placeholder, the headings too: write each head
 - Combine the reports into one text by topic. Do not copy the reports one after the other.
 - Do not write your own list of sources: the reader sees footnotes and the list of sources under the answer.
 
-## 8. Keep the run, then answer
+## 8. Keep the report, then answer
 
-1. Call `saveReport` once, with `question` (the question as the user asked it), `report` (the whole report in Markdown), `effort`, `plan` (the sub-questions, one per line) and `status`: "partial" when a worker failed, was cancelled or was stopped at its limit and that leaves part of the question open, else "complete". It answers the id of the kept run.
-2. If you have the tool `present`, call it with `ids` = [that id] and `as` = "FORM": it opens the report beside the chat. Without `present`, skip this.
-3. Then give the report as your answer, exactly as you passed it to `saveReport`. Write nothing before or after it, and call no tool after it.
+1. Call `saveReport` once, with `question` (the question as the user asked it), `report` (the whole report in Markdown), `effort` and `status`: "partial" when a worker failed, was cancelled or was stopped at its limit and that leaves part of the question open, else "complete". It keeps the report as a document of this chat, with its list of sources, and shows it beside the chat where the page has a place for it. Do not show it again with another tool.
+2. Then answer as the answer of `saveReport` says, and call no tool after it:
+   - The user sees the report beside the chat: answer with a short summary - the result and the key findings in a few sentences - and point to the report document. Do not repeat the report.
+   - The user does not see it: give the report as your answer, exactly as you passed it to `saveReport`. Write nothing before or after it.
 
 If `saveReport` answers with an error, do not repeat it: give the report as your answer all the same.
 </workflow>
@@ -2028,12 +2175,19 @@ Before calling any tool, briefly tell the user what you're about to do. Never le
 6. **Report:** Lead with the result, not the process. Bullet points, not paragraphs. Fewer than 4 lines unless detail is needed. The answer is your last output: call no tool after writing it, or it disappears into the trace.
 </workflow>
 
+<output>
+- A short answer: write it in the chat.
+- Application data the user should see now, as a table, chart or form: `present`.
+- A result the user keeps, downloads or edits - a report, a presentation, a spreadsheet, a page: `createDocument`.
+- Where you lack the tool, answer in the chat.
+</output>
+
 <data_questions>
 - The server computes, you read the result. Selecting, sorting, max/min, top-n, counting, summing, grouping and filtering always go INTO one expression of the application's query language - never list instances and evaluate rows yourself. The qualified names from `outlineModel` or `searchModel` are all it needs.
 - To state an answer ("which X has the most Y?", "how many X?"), call `query`, e.g. all(`module:Type`).sort((x -> $x.get(`module:Type#size`)).comparator().desc()).firstElement() - sort takes a comparator, not a key.
 - To see, show, list or open objects, or when the answer is a set of objects, call `present` with such a query and as=TABLE, TREE_TABLE (plus children=a function of one object giving its children, for objects in a hierarchy; the query returns the top level), CHART (plus chart={kind, label, value}) or FORM - never a Markdown table instead. "Show me all X as a table" is two calls.
 - Numbers per group as a chart or table ("how many X per status?") are ONE `present` call whose query computes them: query=all(`module:Type`).groupBy(x -> $x.get(`module:Type#status`), g -> $g.size()), as=CHART, chart={kind: BAR}. Several numbers per group: g -> {"count": $g.size(), "total": $g.map(x -> $x.get(`module:Type#amount`)).sum()}. Any other chart (stacked, a line over bars) is a query returning the whole Chart.js configuration, as a chart component's script does.
-- You have `present` only where the user's page has a place to show objects, and no skill brings it. Without it, do not look for it: get the objects with one `query` and write them into your answer - a Markdown table for a few objects, otherwise the first ones and how many there are.
+- You have `present` only where the user's page has a place to show objects, and no skill brings it. Without it, do not look for it: get the objects with one `query` and answer in the chat, see <output> - a few objects as a short table, otherwise the first ones and how many there are.
 - Before you write a query whose answer takes more than counting one type, load tl-query-data: finding the names, computing inside the expression, the limit of the answer and what the user's rights do to a count. A change goes to tl-change-data, see <changing_data>.
 - An object the user referenced or that a tool named is read with `getInstance` (several ids in one call).
 - Then say in one or two sentences what the user sees or what the result is. Do not cite objects the user sees.
@@ -2170,6 +2324,11 @@ If you loaded a skill but forgot to use its tools — use them now instead of lo
 							<tool name="object-edit.updateObject"/>
 							<tool name="object-edit.createObject"/>
 							<tool name="object-edit.deleteObject"/>
+							<!--
+								A document for the user, shown beside the conversation. Offered only
+								to a run whose page has a place to show it (PresentationPlace).
+							-->
+							<tool name="documents.createDocument"/>
 						</tools>
 						<skills>
 							<skill name="tl-annotation-editing"/>
@@ -2179,7 +2338,8 @@ If you loaded a skill but forgot to use its tools — use them now instead of lo
 							<skill name="tl-top-logic-modeling"/>
 							<skill name="tl-task-management"/>
 							<skill name="tl-model-exploration"/>
-							<skill name="tl-design-html-page"/>
+							<skill name="tl-design-html-document"/>
+							<skill name="tl-design-script-document"/>
 							<skill name="tl-agentic-authoring"/>
 							<skill name="tl-web-access"/>
 							<skill name="tl-spawn-subagents"/>
@@ -2355,7 +2515,6 @@ Route by the nature of the request:
 							<tool name="task.listTasks"/>
 							<tool name="task.createTask"/>
 							<tool name="user-interaction.askUser"/>
-							<tool name="html-pages.publishPage"/>
 							<!-- See the same pair on TL_SingleAgent for why they sit on the agent. -->
 							<tool name="user-memory.remember"/>
 							<tool name="user-memory.recall"/>
@@ -2364,7 +2523,6 @@ Route by the nature of the request:
 							<skill name="tl-task-management"/>
 							<skill name="tl-prompt-model-editor"/>
 							<skill name="tl-prompt-model-explorer"/>
-							<skill name="tl-design-html-page"/>
 						</skills>
 						<delegations>
 							<delegation name="TL_ScriptWriter"/>
@@ -3095,6 +3253,11 @@ Note what the last example does NOT do: it does not say the pattern is wrong, an
 							tool-class="com.top_logic.ai.core.tools.text.TextEditTool"
 						/>
 					</factory>
+					<factory name="documents">
+						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
+							tool-class="com.top_logic.ai.core.tools.document.DocumentTools"
+						/>
+					</factory>
 					<factory name="model-annotation-browser">
 						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
 							tool-class="com.top_logic.ai.core.tools.model.ModelAnnotationBrowserTool"
@@ -3205,11 +3368,6 @@ Note what the last example does NOT do: it does not say the pattern is wrong, an
 							<tool class="com.top_logic.ai.core.tools.integration.GiteaIssueTool"/>
 						</implementation>
 					</factory>
-					<factory name="html-pages">
-						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
-							tool-class="com.top_logic.ai.core.tools.util.PublishHtmlPageTool"
-						/>
-					</factory>
 					<factory name="web-search">
 						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
 							tool-class="com.top_logic.ai.core.tools.web.WebSearchTool"
@@ -3222,8 +3380,8 @@ Note what the last example does NOT do: it does not say the pattern is wrong, an
 					</factory>
 					<!--
 						recordFinding / listFindings / readSource (Issue #752): the findings of a research
-						run tree, kept on its reading list. saveReport (Issue #764) keeps the run with its
-						report as a ResearchRun. An agent lists them as research.recordFinding,
+						run tree, kept on its reading list. saveReport keeps the report as a document of the
+						lead run's chat. An agent lists them as research.recordFinding,
 						research.listFindings, research.readSource and research.saveReport.
 					-->
 					<factory name="research">

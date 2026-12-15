@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The list behind the tile "Waiting for a human" (see figures.view.xml): the questions and approvals nobody
+	has answered yet, the oldest first, whatever the period is.
+	
+	Activating a row shows its object in the view of all of its kind, with its details.
+	
+	A same-path overlay addresses the panel "panel" and the table "table" by their ids, and the commands by
+	their names.
+-->
+<view>
+	<channels>
+		<channel name="period"/>
+		<channel name="navPath"/>
+		<derived-channel name="depth"
+			expr="$navPath.size()"
+			inputs="navPath"
+		/>
+		<channel name="request"
+			type="tl.ai.execution:InteractionRequest"
+		/>
+	</channels>
+	<panel id="panel"
+		fill="true"
+	>
+		<title>
+			<en>Open questions and approvals</en>
+			<de>Offene Rückfragen und Freigaben</de>
+		</title>
+		<commands>
+			<generic-command name="back"
+				image="css:bi bi-arrow-left"
+				inputs="depth"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Back</en>
+					<de>Zurück</de>
+				</label>
+				<executability>
+					<visible-if expr="$depth > 0"/>
+				</executability>
+				<navigate-pop/>
+			</generic-command>
+			<generic-command name="show-request"
+				image="css:bi bi-question-circle"
+				inputs="request"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Show question</en>
+					<de>Rückfrage anzeigen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<show-view view="tl-ai-core/admin/activity/requests.view.xml">
+					<bind channel="request"/>
+				</show-view>
+			</generic-command>
+		</commands>
+		<table id="table"
+			filter-bar="true"
+			fixed-columns="1"
+			observed-types="tl.ai.execution:InteractionRequest"
+			personalization-key="admin-ai-activity-waiting"
+			selection="request"
+			types="tl.ai.execution:InteractionRequest"
+		>
+			<columns>
+				<column
+					attribute="displayName"
+					width="260"
+				/>
+				<column
+					attribute="type"
+					width="120"
+				/>
+				<column
+					attribute="execution"
+					width="200"
+				/>
+				<column
+					attribute="responder"
+					width="130"
+				/>
+				<column
+					attribute="createdAt"
+					sort="ASC"
+					width="145"
+				/>
+				<column
+					attribute="waitingMinutes"
+					width="120"
+				/>
+				<column
+					attribute="state"
+					visible="false"
+					width="140"
+				/>
+				<column
+					attribute="session"
+					visible="false"
+					width="160"
+				/>
+				<column
+					attribute="header"
+					visible="false"
+					width="200"
+				/>
+				<column
+					attribute="resolvedAt"
+					visible="false"
+					width="145"
+				/>
+				<column
+					attribute="requestId"
+					visible="false"
+					width="260"
+				/>
+			</columns>
+			<rows>aiActivityWaitingRequests()</rows>
+			<export download-name="#('Open questions and approvals'@en, 'Offene Rückfragen und Freigaben'@de)"/>
+			<on-activate class="com.top_logic.layout.view.command.GenericViewCommand"
+				image="css:bi bi-question-circle"
+			>
+				<label>
+					<en>Show question</en>
+					<de>Rückfrage anzeigen</de>
+				</label>
+				<show-view view="tl-ai-core/admin/activity/requests.view.xml">
+					<bind channel="request"/>
+				</show-view>
+			</on-activate>
+		</table>
+	</panel>
+</view>

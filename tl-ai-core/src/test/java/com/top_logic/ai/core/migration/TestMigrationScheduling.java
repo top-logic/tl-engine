@@ -86,6 +86,17 @@ public class TestMigrationScheduling extends BasicTestCase {
 	/** The migration that records the turns of a conversation as objects and deletes the recorded sessions. */
 	private static final String TICKET_30801 = "Ticket_30801_turn_objects";
 
+	private static final String AGENT_DOCUMENTS ="Ticket_30783_create_generated_document";
+
+	private static final String REMOVE_HTML_PAGES = "Ticket_30783_remove_generated_html_pages";
+
+	private static final String REMOVE_RESEARCH_RUNS = "Ticket_30783_remove_research_runs";
+
+	private static final String RENAME_HTML_SKILL = "Ticket_30783_rename_html_skill";
+
+	/** The migration of the model of the AI administration. */
+	private static final String TICKET_30831 = "Ticket_30831_ai_administration";
+
 	/**
 	 * The engine versions a database created or last started by tl-ai 2.0.4 stores - the heads of
 	 * 8.0.0-alpha8, read from such a database.
@@ -115,7 +126,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testApplicationMigrationOnIssue230() throws Exception {
 		List<String> pending = pending(ISSUE_230, ISSUE_230);
 
-		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801), pending);
+		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801, AGENT_DOCUMENTS, REMOVE_HTML_PAGES, REMOVE_RESEARCH_RUNS, RENAME_HTML_SKILL, TICKET_30831), pending);
 	}
 
 	/**
@@ -127,7 +138,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testApplicationMovedToIssue487() throws Exception {
 		List<String> pending = pending(ISSUE_230, ISSUE_487);
 
-		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801), pending);
+		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801, AGENT_DOCUMENTS, REMOVE_HTML_PAGES, REMOVE_RESEARCH_RUNS, RENAME_HTML_SKILL, TICKET_30831), pending);
 	}
 
 	/**
@@ -137,7 +148,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testNoApplicationMigration() throws Exception {
 		List<String> pending = pending(ISSUE_230, null);
 
-		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801), pending);
+		assertEquals(List.of(ISSUE_487, ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801, AGENT_DOCUMENTS, REMOVE_HTML_PAGES, REMOVE_RESEARCH_RUNS, RENAME_HTML_SKILL, TICKET_30831), pending);
 	}
 
 	/**
@@ -147,7 +158,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testIssue487Applied() throws Exception {
 		List<String> pending = pending(ISSUE_487, ISSUE_487);
 
-		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801), pending);
+		assertEquals(List.of(ISSUE_594, TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801, AGENT_DOCUMENTS, REMOVE_HTML_PAGES, REMOVE_RESEARCH_RUNS, RENAME_HTML_SKILL, TICKET_30831), pending);
 	}
 
 	/**
@@ -159,8 +170,8 @@ public class TestMigrationScheduling extends BasicTestCase {
 	 * migration written on alpha8.
 	 */
 	public void testAlpha8DatabaseOnAlpha9() throws Exception {
-		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801), pending(ISSUE_594, null));
-		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801),
+		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801, AGENT_DOCUMENTS, REMOVE_HTML_PAGES, REMOVE_RESEARCH_RUNS, RENAME_HTML_SKILL, TICKET_30831), pending(ISSUE_594, null));
+		assertEquals(List.of(TICKET_30054, TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801, AGENT_DOCUMENTS, REMOVE_HTML_PAGES, REMOVE_RESEARCH_RUNS, RENAME_HTML_SKILL, TICKET_30831),
 			pending(ISSUE_594, ISSUE_594));
 	}
 
@@ -177,7 +188,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 	 * </p>
 	 */
 	public void testTicket30054Applied() throws Exception {
-		assertEquals(List.of(TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801), pending(TICKET_30054, null));
+		assertEquals(List.of(TICKET_30357, TICKET_30367, TICKET_30375, TICKET_30419, TICKET_30617, TICKET_30618, TICKET_30084, TICKET_30681, TICKET_30681_SIGN_IN, TICKET_30801, AGENT_DOCUMENTS, REMOVE_HTML_PAGES, REMOVE_RESEARCH_RUNS, RENAME_HTML_SKILL, TICKET_30831), pending(TICKET_30054, null));
 	}
 
 	/**

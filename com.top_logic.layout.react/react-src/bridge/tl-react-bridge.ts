@@ -10,7 +10,7 @@ import { createScope, registerScope, addBinding, pageScope, isCompositionKey, ty
 import { pushTrap, firstFocusable } from './focus-trap';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
 import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, parseResponse, registerPendingFlush, unregisterPendingFlush } from './command-channel';
-import type { CommandOptions, CommandResponse } from './command-channel';
+import type { CommandArguments, CommandOptions, CommandResponse } from './command-channel';
 import type { ChildControlJson } from '../state/control-state';
 
 /**
@@ -583,7 +583,7 @@ export function useTLState<T extends object = Record<string, unknown>>(): T {
  */
 export function useTLCommand(): (
   command: string,
-  args?: Record<string, unknown>,
+  args?: CommandArguments,
   options?: CommandOptions,
 ) => Promise<CommandResponse | undefined> {
   const ctx = useContext(TLControlContext);
@@ -594,7 +594,7 @@ export function useTLCommand(): (
   const windowName = ctx.windowName;
 
   return useCallback(
-    (command: string, args?: Record<string, unknown>, options?: CommandOptions) => {
+    (command: string, args?: CommandArguments, options?: CommandOptions) => {
       return enqueueCommand(getApiBase() + 'react-api/command', {
         controlId,
         command,
@@ -791,6 +791,9 @@ export interface TLFieldValueOptions {
  * <p>`revert` drops a pending value instead of sending it: the local store gets back the value it
  * held before the first change that is still pending - the value the server holds - and `revert`
  * returns it. Without a pending value it returns the current value and changes nothing.</p>
+ *
+ * <p>A value the server sends while another one is pending - the answer to the edit before, for
+ * instance - does not replace what the user is typing: the pending value stays shown, and is sent.</p>
  */
 export function useTLFieldValue(
   options?: TLFieldValueOptions
@@ -828,10 +831,14 @@ export function useTLFieldValue(
     const pending = pendingRef.current;
     if (pending !== null) {
       pendingRef.current = null;
+      if (ctx !== null && ctx.store.getSnapshot().value !== pending.value) {
+        // The server has sent another value meanwhile: the one sent now stays shown.
+        ctx.store.applyPatch({ value: pending.value });
+      }
       return send(pending.value);
     }
     return Promise.resolve();
-  }, [send]);
+  }, [send, ctx]);
 
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -880,8 +887,10 @@ export function useTLFieldValue(
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    const current = ctx?.store.getSnapshot().value;
+    const sentMeanwhile = current !== pendingRef.current.value;
     pendingRef.current = null;
-    const base = baseRef.current;
+    const base = sentMeanwhile ? current : baseRef.current;
     ctx?.store.applyPatch({ value: base });
     return base;
   }, [ctx]);
@@ -889,7 +898,9 @@ export function useTLFieldValue(
   // Flush a pending value if the field is unmounted mid-edit (e.g. a dialog closes before blur).
   useEffect(() => () => { void flushRef.current(); }, []);
 
-  return [state.value, setValue, flush, revert];
+  // A field that is not edited any longer shows the value of the server.
+  const pending = state.editable === false ? null : pendingRef.current;
+  return [pending !== null ? pending.value : state.value, setValue, flush, revert];
 }
 
 /**

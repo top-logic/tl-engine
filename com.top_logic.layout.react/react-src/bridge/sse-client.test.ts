@@ -357,3 +357,38 @@ describe('a poll refused by a proxy', () => {
     }
   });
 });
+
+describe('the wait for the events of an answer', () => {
+  /** A state event with the given number. */
+  function event(source: FakeEventSource, seq: number): void {
+    source.onmessage?.(new MessageEvent('message', {
+      data: JSON.stringify(['PatchEvent', { controlId: 'c', patch: '{"value":1}' }]), lastEventId: String(seq),
+    }));
+  }
+
+  it('ends once the event with the given number has reached the controls', async () => {
+    const { connect, subscribe, eventsDelivered } = await load();
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+    const order: string[] = [];
+    subscribe('c', () => order.push('state'));
+    const waited = eventsDelivered(3).then(() => order.push('delivered'));
+
+    event(sources[0], 2);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(order).toEqual(['state']);
+
+    event(sources[0], 3);
+    await waited;
+    expect(order).toEqual(['state', 'state', 'delivered']);
+  });
+
+  it('is none for an event received before, and on a page that receives no events', async () => {
+    const { connect, eventsDelivered } = await load();
+    await eventsDelivered(7);
+    connect('/ctx/react-api/events?windowName=v1a2b');
+    heartbeat(sources[0]);
+    await eventsDelivered(1);
+  });
+});

@@ -60,7 +60,7 @@ public interface TreeLayoutOperations extends FloatingLayoutOperations {
 				self().isCompact(), self().getGapX(), self().getSibblingGapY(), self().getSubtreeGapY(),
 				self().getParentAlign(), self().getParentOffset(), self().getChildSplitThreshold(),
 				self().isRowWise(), self().getSubGridCols(), self().getSubGridStartCol(),
-				self().getBridgeGapY(),
+				self().getBridgeGapY(), self().getColumnAlign(),
 				self().getNodes(), self().getConnections());
 		self().setRenderInfo(renderInfo);
 

@@ -51,6 +51,9 @@ public interface TreeLayout extends com.top_logic.react.flow.data.FloatingLayout
 	/** @see #getBridgeGapY() */
 	String BRIDGE_GAP_Y__PROP = "bridgeGapY";
 
+	/** @see #getColumnAlign() */
+	String COLUMN_ALIGN__PROP = "columnAlign";
+
 	/** @see #getStrokeStyle() */
 	String STROKE_STYLE__PROP = "strokeStyle";
 
@@ -233,6 +236,25 @@ public interface TreeLayout extends com.top_logic.react.flow.data.FloatingLayout
 	 * @see #getBridgeGapY()
 	 */
 	com.top_logic.react.flow.data.TreeLayout setBridgeGapY(double value);
+
+	/**
+	 * How the nodes of a tree column are aligned to each other across the column.
+	 *
+	 * <p>
+	 * A column consists of the nodes the layout places one below the other: the children of a
+	 * node, in a {@link #isCompact()} tree all nodes of the same depth below a common parent, and in a
+	 * sub-grid (see {@link #getChildSplitThreshold()}) each sub-column on its own. In a row-wise
+	 * sub-grid (see {@link #isRowWise()}), the children of the sub-grid's nodes, placed one below the
+	 * other to the right of the sub-grid, form a column as well. The parent of a column is not
+	 * aligned with it.
+	 * </p>
+	 */
+	com.top_logic.react.flow.data.ColumnAlign getColumnAlign();
+
+	/**
+	 * @see #getColumnAlign()
+	 */
+	com.top_logic.react.flow.data.TreeLayout setColumnAlign(com.top_logic.react.flow.data.ColumnAlign value);
 
 	/**
 	 * Stroke style of tree connections.

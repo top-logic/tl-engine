@@ -7,7 +7,6 @@ package test.com.top_logic.knowledge.service.db2;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.Collection;
 import java.util.Set;
 
@@ -42,6 +41,12 @@ import com.top_logic.knowledge.service.db2.FlexVersionedDataManager;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class TestFlexVersionedDataManager extends AbstractFlexDataManagerTest {
+
+	/**
+	 * Name of the dynamic attribute that holds the text in {@link #testTextStorageByLength()} and
+	 * {@link #testMultiByteTextOfMaximumLength()}.
+	 */
+	protected static final String TEXT_ATTRIBUTE = "attr1";
 
 	@Override
 	protected FlexDataManager createFlexDataManager() {
@@ -111,7 +116,7 @@ public class TestFlexVersionedDataManager extends AbstractFlexDataManagerTest {
 	 * A text is stored in the {@link AbstractFlexDataManager#VARCHAR_DATA} column up to the limit
 	 * of 1333 characters, and in the {@link AbstractFlexDataManager#CLOB_DATA} column beyond.
 	 */
-	public void testTextStorageByLength() throws DataObjectException, SQLException {
+	public void testTextStorageByLength() throws Exception {
 		assertTextStorage("a", AbstractFlexDataManager.STRING_TYPE);
 		assertTextStorage(filledWith(300, 'a'), AbstractFlexDataManager.STRING_TYPE);
 		assertTextStorage(filledWith(1332, 'a'), AbstractFlexDataManager.STRING_TYPE);
@@ -123,7 +128,7 @@ public class TestFlexVersionedDataManager extends AbstractFlexDataManagerTest {
 	 * A text of maximum length for the {@link AbstractFlexDataManager#VARCHAR_DATA} column can be
 	 * stored, independent of the number of bytes its characters occupy in the database.
 	 */
-	public void testMultiByteTextOfMaximumLength() throws DataObjectException, SQLException {
+	public void testMultiByteTextOfMaximumLength() throws Exception {
 		// Umlaut: 2 bytes in UTF-8.
 		assertTextStorage(filledWith(1333, '\u00c4'), AbstractFlexDataManager.STRING_TYPE);
 		// Euro sign: 3 bytes in UTF-8.
@@ -142,7 +147,7 @@ public class TestFlexVersionedDataManager extends AbstractFlexDataManagerTest {
 	 * Stores the given text, replaces it with another value, and checks the storage of the text and
 	 * its value read from the current and from the historic revision.
 	 */
-	private void assertTextStorage(String text, byte expectedType) throws DataObjectException, SQLException {
+	private void assertTextStorage(String text, byte expectedType) throws Exception {
 		KnowledgeObject b1;
 		FlexData data;
 		Revision textRevision;
@@ -150,28 +155,41 @@ public class TestFlexVersionedDataManager extends AbstractFlexDataManagerTest {
 			Transaction tx = begin();
 			b1 = newB("b1");
 			data = loadData(b1, true);
-			data.setAttributeValue("attr1", text);
+			data.setAttributeValue(TEXT_ATTRIBUTE, text);
 			storeData(b1, data);
 			commit(tx);
 			textRevision = tx.getCommitRevision();
 		}
-		assertEquals(text, loadData(b1, false).getAttributeValue("attr1"));
+		assertEquals(text, loadData(b1, false).getAttributeValue(TEXT_ATTRIBUTE));
 		assertTextRow(b1, textRevision, text, expectedType);
 
 		{
 			Transaction tx = begin();
-			data.setAttributeValue("attr1", "replaced");
+			data.setAttributeValue(TEXT_ATTRIBUTE, "replaced");
 			storeData(b1, data);
 			commit(tx);
 		}
-		assertEquals("replaced", loadData(b1, false).getAttributeValue("attr1"));
+		assertEquals("replaced", loadData(b1, false).getAttributeValue(TEXT_ATTRIBUTE));
 		assertEquals(text,
-			loadData(HistoryUtils.getKnowledgeItem(textRevision, b1), false).getAttributeValue("attr1"));
+			loadData(HistoryUtils.getKnowledgeItem(textRevision, b1), false).getAttributeValue(TEXT_ATTRIBUTE));
 		assertTextRow(b1, textRevision, text, expectedType);
 	}
 
-	private void assertTextRow(KnowledgeObject object, Revision revision, String text, byte expectedType)
-			throws SQLException {
+	/**
+	 * Checks the rows in the database that store the given text.
+	 *
+	 * @param object
+	 *        The object with the text as value of its only dynamic attribute {@link #TEXT_ATTRIBUTE}.
+	 * @param revision
+	 *        The revision in which the text was stored.
+	 * @param text
+	 *        The stored text.
+	 * @param expectedType
+	 *        The type code expected for a text of this length in the table
+	 *        {@link AbstractFlexDataManager#FLEX_DATA}.
+	 */
+	protected void assertTextRow(KnowledgeObject object, Revision revision, String text, byte expectedType)
+			throws Exception {
 		PooledConnection connection = kb().getConnectionPool().borrowReadConnection();
 		try {
 			DBHelper sql = connection.getSQLDialect();

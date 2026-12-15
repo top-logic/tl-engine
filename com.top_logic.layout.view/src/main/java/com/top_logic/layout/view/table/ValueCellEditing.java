@@ -269,7 +269,7 @@ public class ValueCellEditing implements CellEditing {
 	 *
 	 * @param model
 	 *        The model created by
-	 *        {@link #createInPlaceModel(ReactContext, Object, LockHandler, Runnable)} for the row, or
+	 *        {@link #createInPlaceModel(ReactContext, Object, LockHandler, WithCommitMessage, Runnable)} for the row, or
 	 *        for another object that was the same row.
 	 * @param row
 	 *        The row as it is now.

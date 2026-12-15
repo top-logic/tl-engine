@@ -229,7 +229,7 @@ public class TestInPlaceRejection extends AbstractModelAccessTest {
 			new ColumnSetup(TEXT, I18NConstants.CELL_VALUE_NOT_SAVED, type, row -> "stored", null,
 				ColumnBinding.TYPE_DERIVED, 0, editing, null, null, false)
 					.buildInPlaceColumn(row -> fail("Nothing was written."),
-						DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION), new CellRejections(null))
+						DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION), null, new CellRejections(null))
 					.renderCell(_entry));
 		assertTrue(cell.getField() instanceof ReactStackControl);
 		assertHeldBack(descendants(cell, ReactTextInputControl.class).get(0));
@@ -501,7 +501,7 @@ public class TestInPlaceRejection extends AbstractModelAccessTest {
 			row -> true, options);
 		return new ColumnSetup(TEXT, I18NConstants.CELL_VALUE_NOT_SAVED, type, value, null,
 			ColumnBinding.TYPE_DERIVED, 0, editing, null, null, false)
-				.buildInPlaceColumn(written, DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION), rejections);
+				.buildInPlaceColumn(written, DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION), null, rejections);
 	}
 
 	/** A rejected input the object holds by now is no longer rejected. */
@@ -785,7 +785,7 @@ public class TestInPlaceRejection extends AbstractModelAccessTest {
 		Column<Object, ?> column = new ColumnSetup(TEXT, I18NConstants.CELL_VALUE_NOT_SAVED, type, row -> value[0],
 			null, ColumnBinding.TYPE_DERIVED, 0, editing, null, null, false)
 				.buildInPlaceColumn(row -> fail("Nothing was written."),
-					DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION), rejections);
+					DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION), null, rejections);
 		enter(input(create(column.renderCell(_entry))), "rejected");
 		assertEquals("rejected", state(input(create(column.renderCell(_entry)))).get(FieldState.VALUE__PROP));
 
@@ -829,7 +829,7 @@ public class TestInPlaceRejection extends AbstractModelAccessTest {
 			throw "rejected".equals(value) ? rejection : internalError;
 		}, row -> true);
 		BoundFieldModel model = editing.createInPlaceModel(_context, _entry,
-			DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION), () -> fail("Nothing was written."));
+			DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION), null, () -> fail("Nothing was written."));
 
 		assertThrown(internalError, model);
 

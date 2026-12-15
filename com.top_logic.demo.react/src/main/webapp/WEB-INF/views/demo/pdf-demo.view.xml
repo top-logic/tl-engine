@@ -12,10 +12,12 @@
 	preview spans the right. The preview needs at least 560 pixels beside the list. The panels of the
 	list, of the properties and of the preview can be maximized over the content area beside the
 	sidebar (maximizable="true"); list and properties can be minimized to their title bars
-	(minimizable="true"), which shrinks their pane, and opened in a browser window of their own
-	(detachable="true"), which frees their pane: the list in its window still selects the document
-	the preview in the main window shows. The list uploads documents, the properties edit and delete
-	the selected one.
+	(minimizable="true"), which shrinks their pane. The left column - the panel "Document library"
+	around list and properties - and the preview can each be opened in a browser window of their own
+	(detachable="true"), which frees their pane, so that the other one takes the whole width: the
+	list in its window still selects the document the preview in the main window shows, and the
+	preview in its window follows the selection in the main window. The list uploads documents, the
+	properties edit and delete the selected one.
 	
 	- In a narrow window (<compact>), a <tile-stack> shows the list alone. Selecting a document opens
 	its frame: the frame "document" follows the "document" channel (follow="document"), so it is put
@@ -51,35 +53,41 @@
 						size="30"
 						unit="%"
 					>
-						<split-panel
-							orientation="vertical"
-							resizable="true"
-						>
-							<panes>
-								<pane
-									size="65"
-									unit="%"
-								>
-									<view-ref view="demo/pdf-demo/documents.view.xml">
-										<bind
-											channel="selection"
-											to="document"
-										/>
-									</view-ref>
-								</pane>
-								<pane
-									size="35"
-									unit="%"
-								>
-									<view-ref view="demo/pdf-demo/properties.view.xml">
-										<bind
-											channel="document"
-											to="document"
-										/>
-									</view-ref>
-								</pane>
-							</panes>
-						</split-panel>
+						<panel detachable="true">
+							<title>
+								<en>Document library</en>
+								<de>Dokumentablage</de>
+							</title>
+							<split-panel
+								orientation="vertical"
+								resizable="true"
+							>
+								<panes>
+									<pane
+										size="65"
+										unit="%"
+									>
+										<view-ref view="demo/pdf-demo/documents.view.xml">
+											<bind
+												channel="selection"
+												to="document"
+											/>
+										</view-ref>
+									</pane>
+									<pane
+										size="35"
+										unit="%"
+									>
+										<view-ref view="demo/pdf-demo/properties.view.xml">
+											<bind
+												channel="document"
+												to="document"
+											/>
+										</view-ref>
+									</pane>
+								</panes>
+							</split-panel>
+						</panel>
 					</pane>
 					<pane
 						min-size="560"

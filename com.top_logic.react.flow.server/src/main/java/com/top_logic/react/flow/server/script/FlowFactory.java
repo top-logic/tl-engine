@@ -1060,10 +1060,11 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        {@code topdown} and {@code bottomup}.
 	 * @param sibblingGapY
 	 *        Gap between children across the {@code direction} of the tree if they belong to the
-	 *        same parent.
+	 *        same parent. The decorations of the connection to a node count as a part of the node.
 	 * @param subtreeGapY
 	 *        Gap between children across the {@code direction} of the tree if they belong to
-	 *        different subtrees.
+	 *        different subtrees. The decorations of the connection to a node count as a part of the
+	 *        node.
 	 * @param stroke
 	 *        The stroke style for connections.
 	 * @param strokeWidth

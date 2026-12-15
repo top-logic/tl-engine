@@ -188,7 +188,8 @@ message TreeLayout extends FloatingLayout {
 	 * Gap between nodes in a tree column if they belong to the same parent, across the
 	 * {@link #direction} of the tree: vertical for {@link DiagramDirection#LTR} and
 	 * {@link DiagramDirection#RTL}, horizontal for {@link DiagramDirection#TOPDOWN} and
-	 * {@link DiagramDirection#BOTTOMUP}.
+	 * {@link DiagramDirection#BOTTOMUP}. The {@link TreeConnection#decorations} of the connection
+	 * to a node count as a part of the node.
 	 */
 	double sibblingGapY = 20;
 

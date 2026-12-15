@@ -812,9 +812,8 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			FieldModel model, ReactFieldControlProvider fieldControl) {
 		FieldSpec spec =
 			fieldSpec(part.getType(), annotations, MetaLabelProvider.INSTANCE.getLabel(part), multiple, model);
-		StorageWithFallback fallback = FallbackPlaceholder.storage(part);
 		return spec
-			.setTriState(spec.isTriState() || isBoolean(part.getType()) && fallback != null && fallback.canInherit())
+			.setTriState(spec.isTriState() || isInheritingBoolean(part))
 			.setOrdered(multiple && part.isOrdered())
 			.setOptionOrder(optionOrder(part, fieldControl))
 			.setValueOrder(valueOrder(part, fieldControl))
@@ -1254,6 +1253,22 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			annotation = type.getAnnotation(annotationType);
 		}
 		return annotation;
+	}
+
+	/**
+	 * Whether the given attribute is a {@link #isBoolean(TLType) boolean} that can
+	 * {@link StorageWithFallback#canInherit() inherit} a value.
+	 *
+	 * <p>
+	 * Only a boolean attribute is asked for its storage.
+	 * </p>
+	 */
+	private static boolean isInheritingBoolean(TLStructuredTypePart part) {
+		if (!isBoolean(part.getType())) {
+			return false;
+		}
+		StorageWithFallback fallback = FallbackPlaceholder.storage(part);
+		return fallback != null && fallback.canInherit();
 	}
 
 	/**

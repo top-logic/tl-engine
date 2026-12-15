@@ -1469,7 +1469,7 @@ export class ChatStore {
         const turnId = data.turnId ?? ''
         // The turn is recorded before its run starts: a window that opened the chat in between has it
         // from the transcript, and has joined the run already.
-        const joined = this.watching && this.showsTurn(turnId)
+        const joined = this.watching && this.openingOf(turnId) !== undefined
         const sentHere = this.sentAwaitingRun
         this.sentAwaitingRun = false
         this.patch({ busy: true })
@@ -1779,7 +1779,7 @@ export class ChatStore {
         const data = frameData<{ subagents?: WokenSubagent[]; turnId?: string }>(e.data, {})
         // A window that opened the chat after the turn was recorded has the line from the transcript.
         const turnId = data.turnId ?? ''
-        if (this.showsTurn(turnId)) return
+        if (this.openingOf(turnId)) return
         this.dispatch({
           type: 'ADD_NOTICE',
           ...(turnId ? { id: wokenNoticeId(turnId) } : {}),
@@ -2047,11 +2047,11 @@ export class ChatStore {
     this.dispatch({ type: 'APPEND_TEXT', id: this.assistantId, delta: piece })
   }
 
-  /** Whether the transcript on screen contains the turn of the given id. */
-  private showsTurn(turnId: string): boolean {
-    if (!turnId) return false
+  /** The message on screen that opens the turn of the given id - the user's bubble or the line of a woken lead. */
+  private openingOf(turnId: string): ChatMessage | undefined {
+    if (!turnId) return undefined
     const opens = [userMessageId(turnId), wokenNoticeId(turnId)]
-    return this.state.messages.some((m) => opens.includes(m.id))
+    return this.state.messages.find((m) => opens.includes(m.id))
   }
 
   /**
@@ -2060,8 +2060,8 @@ export class ChatStore {
    *
    * A turn of that number this window shows already, and every turn after it, is gone: its message
    * was sent in another wording or is answered again - or it is the turn of this very run, read with
-   * the transcript, whose frames all follow. What opened it stays when it is the message the run
-   * answers, or when no message opens the turn (a woken lead).
+   * the transcript, whose frames all follow. The message that opens the turn of this run stays if it
+   * is on screen: from the transcript, or as the line of a woken lead, which arrives ahead of the run.
    *
    * @param turnId The id of the turn, which the message opening it is named by; empty where the server
    *   does not know the turn.
@@ -2071,32 +2071,22 @@ export class ChatStore {
    */
   private openTurn(turnId: string, userText: string, turnNumber: number, edited: boolean): void {
     const messages = this.state.messages
+    const opening = this.openingOf(turnId)
     // While another chat is being opened, the messages are still those of the chat before.
-    const shown =
+    const replaced =
       turnNumber > 0 && !this.opening ? groupTurns(messages).find((turn) => turn.index === turnNumber - 1) : undefined
-    // The line of a woken lead arrives ahead of the run and stands at the end.
-    const isWake = (message: ChatMessage | undefined) => message?.type === 'notice' && message.kind === 'lead_woken'
-    const last = messages[messages.length - 1]
-    let opened = !userText && (turnNumber === 0 || isWake(last))
-    if (shown) {
-      const first: ChatMessage = shown.user ?? shown.events[0]
-      const kept = messages.slice(0, messages.indexOf(first))
-      if (opened) {
-        kept.push(last)
-      } else if (userText ? shown.user?.text === userText && Boolean(shown.user.edited) === edited : isWake(first)) {
-        kept.push(first)
-        opened = true
-      }
-      this.dispatch({ type: 'REPLACE', messages: kept })
-      this.patch({ feedback: this.state.feedback.filter((entry) => entry.turnIndex < shown.index) })
+    if (replaced) {
+      const kept = messages.slice(0, messages.indexOf(replaced.user ?? replaced.events[0]))
+      this.dispatch({ type: 'REPLACE', messages: opening ? [...kept, opening] : kept })
+      this.patch({ feedback: this.state.feedback.filter((entry) => entry.turnIndex < replaced.index) })
       this.setRun((snapshot) => ({ ...snapshot, measuredTokens: 0 }))
     }
-    if (opened) return
+    if (opening) return
     if (userText) {
       const id = turnId ? userMessageId(turnId) : randomId()
       this.dispatch({ type: 'ADD_USER', id, text: userText, edited: edited || undefined })
-    } else {
-      this.dispatch({ type: 'ADD_NOTICE', ...(turnId ? { id: wokenNoticeId(turnId) } : {}), kind: 'lead_woken', detail: '' })
+    } else if (turnId) {
+      this.dispatch({ type: 'ADD_NOTICE', id: wokenNoticeId(turnId), kind: 'lead_woken', detail: '' })
     }
   }
 

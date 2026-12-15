@@ -5,6 +5,9 @@
  */
 package test.com.top_logic.knowledge.service.db2;
 
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.Collection;
 import java.util.Set;
 
@@ -16,10 +19,13 @@ import test.com.top_logic.basic.SingleTestFactory;
 import test.com.top_logic.basic.io.binary.TestFileBasedBinaryData;
 import test.com.top_logic.knowledge.wrap.TestFlexWrapperCluster;
 
+import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.DataObjectException;
+import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.Branch;
 import com.top_logic.knowledge.service.FlexDataManager;
@@ -76,15 +82,15 @@ public class TestFlexVersionedDataManager extends AbstractFlexDataManagerTest {
 			b1 = newB("b1");
 			data = loadData(b1, true);
 			
-			StringBuffer unicode = new StringBuffer(254);
+			StringBuffer unicode = new StringBuffer(AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN);
 			unicode.append(TestFlexWrapperCluster.randomString(8, false, true, false, false));
-			unicode.append(TestFlexWrapperCluster.randomString(253 - 8, false, false, true, false));
+			unicode.append(TestFlexWrapperCluster.randomString(AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN - 1 - 8, false, false, true, false));
 			
 			uc1 = unicode.toString();
 			unicode.append(unicode.append(TestFlexWrapperCluster.randomString(32, true, true, true, false)));
 			uc2 = unicode.toString();
-			assert uc1.length() < 254;
-			assert uc2.length() > 255;
+			assert uc1.length() < AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN;
+			assert uc2.length() > AbstractFlexDataManager.VARCHAR_DATA_ATTR_LEN;
 			
 			data.setAttributeValue("attr1", uc1);
 			data.setAttributeValue("attr2", uc2);
@@ -101,6 +107,97 @@ public class TestFlexVersionedDataManager extends AbstractFlexDataManagerTest {
         assertNull(persistentData2.getAttributeValue("attr3"));
     }
     
+	/**
+	 * A text is stored in the {@link AbstractFlexDataManager#VARCHAR_DATA} column up to the limit
+	 * of 1333 characters, and in the {@link AbstractFlexDataManager#CLOB_DATA} column beyond.
+	 */
+	public void testTextStorageByLength() throws DataObjectException, SQLException {
+		assertTextStorage("a", AbstractFlexDataManager.STRING_TYPE);
+		assertTextStorage(filledWith(300, 'a'), AbstractFlexDataManager.STRING_TYPE);
+		assertTextStorage(filledWith(1332, 'a'), AbstractFlexDataManager.STRING_TYPE);
+		assertTextStorage(filledWith(1333, 'a'), AbstractFlexDataManager.STRING_TYPE);
+		assertTextStorage(filledWith(1334, 'a'), AbstractFlexDataManager.CLOB_TYPE);
+	}
+
+	/**
+	 * A text of maximum length for the {@link AbstractFlexDataManager#VARCHAR_DATA} column can be
+	 * stored, independent of the number of bytes its characters occupy in the database.
+	 */
+	public void testMultiByteTextOfMaximumLength() throws DataObjectException, SQLException {
+		// Umlaut: 2 bytes in UTF-8.
+		assertTextStorage(filledWith(1333, '\u00c4'), AbstractFlexDataManager.STRING_TYPE);
+		// Euro sign: 3 bytes in UTF-8.
+		assertTextStorage(filledWith(1333, '\u20ac'), AbstractFlexDataManager.STRING_TYPE);
+		assertTextStorage(filledWith(1334, '\u20ac'), AbstractFlexDataManager.CLOB_TYPE);
+
+		if (kb().getConnectionPool().getSQLDialect().supportsUnicodeSupplementaryCharacters()) {
+			// Two Java characters, 4 bytes in UTF-8.
+			String supplementary = "\uD83D\uDE00";
+			assertTextStorage(supplementary.repeat(666) + "\u20ac", AbstractFlexDataManager.STRING_TYPE);
+			assertTextStorage(supplementary.repeat(667), AbstractFlexDataManager.CLOB_TYPE);
+		}
+	}
+
+	/**
+	 * Stores the given text, replaces it with another value, and checks the storage of the text and
+	 * its value read from the current and from the historic revision.
+	 */
+	private void assertTextStorage(String text, byte expectedType) throws DataObjectException, SQLException {
+		KnowledgeObject b1;
+		FlexData data;
+		Revision textRevision;
+		{
+			Transaction tx = begin();
+			b1 = newB("b1");
+			data = loadData(b1, true);
+			data.setAttributeValue("attr1", text);
+			storeData(b1, data);
+			commit(tx);
+			textRevision = tx.getCommitRevision();
+		}
+		assertEquals(text, loadData(b1, false).getAttributeValue("attr1"));
+		assertTextRow(b1, textRevision, text, expectedType);
+
+		{
+			Transaction tx = begin();
+			data.setAttributeValue("attr1", "replaced");
+			storeData(b1, data);
+			commit(tx);
+		}
+		assertEquals("replaced", loadData(b1, false).getAttributeValue("attr1"));
+		assertEquals(text,
+			loadData(HistoryUtils.getKnowledgeItem(textRevision, b1), false).getAttributeValue("attr1"));
+		assertTextRow(b1, textRevision, text, expectedType);
+	}
+
+	private void assertTextRow(KnowledgeObject object, Revision revision, String text, byte expectedType)
+			throws SQLException {
+		PooledConnection connection = kb().getConnectionPool().borrowReadConnection();
+		try {
+			DBHelper sql = connection.getSQLDialect();
+			String query = "SELECT " + sql.columnRef(AbstractFlexDataManager.DATA_TYPE_DBNAME)
+				+ ", " + sql.columnRef(AbstractFlexDataManager.VARCHAR_DATA_DBNAME)
+				+ ", " + sql.columnRef(AbstractFlexDataManager.CLOB_DATA_DBNAME)
+				+ " FROM " + sql.tableRef(AbstractFlexDataManager.FLEX_DATA_DB_NAME)
+				+ " WHERE " + sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + " = ?"
+				+ " AND " + sql.columnRef(BasicTypes.REV_MIN_DB_NAME) + " = ?";
+			try (PreparedStatement statement = connection.prepareStatement(query)) {
+				IdentifierUtil.setId(statement, 1, object.getObjectName());
+				statement.setLong(2, revision.getCommitNumber());
+				try (ResultSet row = statement.executeQuery()) {
+					assertTrue(row.next());
+					boolean inVarchar = expectedType == AbstractFlexDataManager.STRING_TYPE;
+					assertEquals("Type of text of length " + text.length(), expectedType, row.getByte(1));
+					assertEquals(inVarchar ? text : null, row.getString(2));
+					assertEquals(inVarchar ? null : text, sql.getClobValue(row, 3));
+					assertFalse(row.next());
+				}
+			}
+		} finally {
+			kb().getConnectionPool().releaseReadConnection(connection);
+		}
+	}
+
 	public void testHistoricData() throws DataObjectException {
 		final KnowledgeObject b1;
 		final FlexData data;

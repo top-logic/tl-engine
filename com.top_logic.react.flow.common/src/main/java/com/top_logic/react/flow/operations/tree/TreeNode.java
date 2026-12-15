@@ -40,6 +40,14 @@ public class TreeNode {
 	private double _busXOverride = Double.NaN;
 
 	/**
+	 * Number of raster columns this node's subtree starts further out than its siblings without
+	 * an offset.
+	 *
+	 * @see #getColumnOffset()
+	 */
+	private int _columnOffset;
+
+	/**
 	 * Creates a {@link TreeNode}.
 	 *
 	 * @param node
@@ -160,6 +168,27 @@ public class TreeNode {
 	 */
 	public void setBusXOverride(double busXOverride) {
 		_busXOverride = busXOverride;
+	}
+
+	/**
+	 * Number of raster columns this node (and its subtree) starts further out than a sibling
+	 * without an offset.
+	 *
+	 * <p>
+	 * Taken from {@link com.top_logic.react.flow.data.TreeConnection#getColumnOffset()} of the
+	 * connection from the parent to this node. The connection line from the parent's bus to this
+	 * node is extended accordingly.
+	 * </p>
+	 */
+	public int getColumnOffset() {
+		return _columnOffset;
+	}
+
+	/**
+	 * @see #getColumnOffset()
+	 */
+	public void setColumnOffset(int columnOffset) {
+		_columnOffset = columnOffset;
 	}
 
 }

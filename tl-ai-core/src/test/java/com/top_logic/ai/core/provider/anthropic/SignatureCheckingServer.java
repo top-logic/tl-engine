@@ -1,0 +1,361 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.provider.anthropic;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import com.top_logic.ai.core.junit.TestResources;
+
+import de.haumacher.msgbuf.io.StringW;
+import de.haumacher.msgbuf.json.JsonUtil;
+import de.haumacher.msgbuf.json.JsonWriter;
+
+/**
+ * A local HTTP server that signs thinking and checks the signatures it gets back as the Anthropic
+ * Messages API does.
+ *
+ * <p>
+ * The signature of a thinking block binds it to everything that precedes it: the system prompt, the
+ * tools, all earlier messages and the earlier blocks of the same answer. A request that contains a
+ * thinking block whose signature does not fit what precedes it <em>in that request</em> is answered
+ * with status 400. Both sides are computed from the JSON the server receives. Ignored are
+ * {@value #CACHE_CONTROL} marks and tools with {@value #DEFER_LOADING}, and every other field of the
+ * request, such as the tool choice or the effort.
+ * </p>
+ *
+ * <p>
+ * A test queues the {@link #answer(Block...) answers}; each accepted request takes the next one.
+ * </p>
+ */
+public final class SignatureCheckingServer implements AutoCloseable {
+
+	private static final String CACHE_CONTROL = "cache_control";
+
+	private static final String DEFER_LOADING = "defer_loading";
+
+	private static final String TYPE = "type";
+
+	private static final String THINKING = "thinking";
+
+	private static final String SIGNATURE = "signature";
+
+	private static final String TEXT = "text";
+
+	private static final String TOOL_USE = "tool_use";
+
+	private static final String SYSTEM = "system";
+
+	private static final String TOOLS = "tools";
+
+	private static final String MESSAGES = "messages";
+
+	private static final String CONTENT = "content";
+
+	private final HttpServer _server;
+
+	private final Deque<List<Block>> _answers = new ArrayDeque<>();
+
+	private final List<Received> _requests = new ArrayList<>();
+
+	private int _answerCount;
+
+	/**
+	 * A content block of an answer, without its signature.
+	 */
+	public static final class Block {
+
+		private final Map<String, Object> _json;
+
+		private Block(Map<String, Object> json) {
+			_json = json;
+		}
+
+		/** A thinking block, which the server signs. */
+		public static Block thinking(String text) {
+			return new Block(Map.of(TYPE, THINKING, THINKING, text));
+		}
+
+		/** A text block. */
+		public static Block text(String text) {
+			return new Block(Map.of(TYPE, TEXT, TEXT, text));
+		}
+
+		/** A tool call. */
+		public static Block toolUse(String id, String name, Map<String, Object> input) {
+			return new Block(Map.of(TYPE, TOOL_USE, "id", id, "name", name, "input", input));
+		}
+	}
+
+	/**
+	 * A request the server received.
+	 *
+	 * @param body
+	 *        The parsed JSON.
+	 * @param thinking
+	 *        The texts of the thinking blocks in its messages, in their order.
+	 * @param error
+	 *        The message the request was refused with, <code>null</code> if it was answered.
+	 */
+	public record Received(Map<String, Object> body, List<String> thinking, String error) {
+		// Values only.
+	}
+
+	private SignatureCheckingServer() throws IOException {
+		_server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		_server.createContext("/", this::handle);
+		_server.start();
+	}
+
+	/**
+	 * Starts a server that runs until {@link TestResources#closeAll()}.
+	 */
+	public static SignatureCheckingServer start() throws IOException {
+		return TestResources.closeAfterTest(new SignatureCheckingServer());
+	}
+
+	/** The base URL for an {@link AnthropicMessagesProvider}. */
+	public String baseUrl() {
+		return "http://127.0.0.1:" + _server.getAddress().getPort();
+	}
+
+	/**
+	 * Queues the answer to a further request.
+	 */
+	public synchronized void answer(Block... blocks) {
+		_answers.add(List.of(blocks));
+	}
+
+	/** The requests received so far, the refused ones included. */
+	public synchronized List<Received> requests() {
+		return List.copyOf(_requests);
+	}
+
+	/** The last request. */
+	public synchronized Received lastRequest() {
+		return _requests.get(_requests.size() - 1);
+	}
+
+	@Override
+	public void close() {
+		_server.stop(0);
+	}
+
+	private void handle(HttpExchange exchange) throws IOException {
+		String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+		int status;
+		String response;
+		try {
+			Map<String, Object> body = map(JsonUtil.parseJsonValue(request));
+			synchronized (this) {
+				String error = check(body);
+				if (error == null && _answers.isEmpty()) {
+					error = "The test queued no further answer.";
+				}
+				_requests.add(new Received(body, thinkingOf(body), error));
+				status = error == null ? 200 : 400;
+				response = error == null ? stream(body, _answers.remove()) : json(Map.of(TYPE, "error",
+					"error", Map.of(TYPE, "invalid_request_error", "message", error)));
+			}
+		} catch (RuntimeException ex) {
+			status = 500;
+			response = ex.toString();
+		}
+		byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
+		exchange.getResponseHeaders().set("Content-Type", status == 200 ? "text/event-stream" : "application/json");
+		exchange.sendResponseHeaders(status, bytes.length);
+		try (OutputStream out = exchange.getResponseBody()) {
+			out.write(bytes);
+		}
+	}
+
+	/** Why the API refuses the request, <code>null</code> if it accepts it. */
+	private static String check(Map<String, Object> request) {
+		List<Object> messages = list(request.get(MESSAGES));
+		for (int m = 0; m < messages.size(); m++) {
+			if (!(map(messages.get(m)).get(CONTENT) instanceof List<?>)) {
+				continue;
+			}
+			List<Object> content = list(map(messages.get(m)).get(CONTENT));
+			for (int c = 0; c < content.size(); c++) {
+				Map<String, Object> block = map(content.get(c));
+				if (!THINKING.equals(block.get(TYPE))) {
+					continue;
+				}
+				String position = "messages." + m + ".content." + c;
+				if (block.get(SIGNATURE) == null) {
+					return position + ".thinking.signature: Field required";
+				}
+				String expected =
+					signature(request, messages.subList(0, m), content.subList(0, c), (String) block.get(THINKING));
+				if (!expected.equals(block.get(SIGNATURE))) {
+					return position + ": Invalid `signature` in `thinking` block";
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The signature of a thinking block.
+	 *
+	 * @param request
+	 *        The request the system prompt and the tools are taken from.
+	 * @param messages
+	 *        The messages before the answer with the block.
+	 * @param answer
+	 *        The blocks before it in the same answer.
+	 * @param text
+	 *        The text of the block.
+	 */
+	private static String signature(Map<String, Object> request, List<Object> messages, List<Object> answer,
+			String text) {
+		List<Object> tools = new ArrayList<>();
+		if (request.get(TOOLS) != null) {
+			for (Object tool : list(request.get(TOOLS))) {
+				if (!Boolean.TRUE.equals(map(tool).get(DEFER_LOADING))) {
+					tools.add(tool);
+				}
+			}
+		}
+		StringBuilder covered = new StringBuilder();
+		appendCanonical(covered, request.get(SYSTEM));
+		appendCanonical(covered, tools);
+		appendCanonical(covered, messages);
+		appendCanonical(covered, answer);
+		appendCanonical(covered, text);
+		try {
+			return "sig-" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+				.digest(covered.toString().getBytes(StandardCharsets.UTF_8)));
+		} catch (NoSuchAlgorithmException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	/** Writes the value independent of the order of its fields, without cache marks. */
+	private static void appendCanonical(StringBuilder out, Object value) {
+		if (value instanceof Map<?, ?>) {
+			out.append('{');
+			new TreeMap<>(map(value)).forEach((name, content) -> {
+				if (!CACHE_CONTROL.equals(name)) {
+					out.append(json(name)).append(':');
+					appendCanonical(out, content);
+					out.append(',');
+				}
+			});
+			out.append('}');
+		} else if (value instanceof List<?> elements) {
+			out.append('[');
+			for (Object element : elements) {
+				appendCanonical(out, element);
+				out.append(',');
+			}
+			out.append(']');
+		} else if (value instanceof String string) {
+			out.append(json(string));
+		} else if (value instanceof Number number) {
+			out.append(number.doubleValue());
+		} else {
+			out.append(value);
+		}
+	}
+
+	private static List<String> thinkingOf(Map<String, Object> request) {
+		List<String> result = new ArrayList<>();
+		for (Object message : list(request.get(MESSAGES))) {
+			if (map(message).get(CONTENT) instanceof List<?> content) {
+				for (Object block : content) {
+					if (THINKING.equals(map(block).get(TYPE))) {
+						result.add((String) map(block).get(THINKING));
+					}
+				}
+			}
+		}
+		return result;
+	}
+
+	/** The answer to the given request as event stream, its thinking signed. */
+	private String stream(Map<String, Object> request, List<Block> blocks) {
+		StringBuilder out = new StringBuilder();
+		event(out, "message_start", Map.of("message", Map.of("id", "msg_" + ++_answerCount, TYPE, "message",
+			"role", "assistant", "model", "claude", "usage", Map.of("input_tokens", 10, "output_tokens", 0))));
+		List<Object> answer = new ArrayList<>();
+		boolean callsTool = false;
+		for (int index = 0; index < blocks.size(); index++) {
+			Map<String, Object> block = new LinkedHashMap<>(blocks.get(index)._json);
+			String type = (String) block.get(TYPE);
+			Map<String, Object> start = new LinkedHashMap<>(Map.of(TYPE, type));
+			List<Map<String, Object>> deltas = new ArrayList<>();
+			switch (type) {
+				case THINKING -> {
+					String text = (String) block.get(THINKING);
+					block.put(SIGNATURE, signature(request, list(request.get(MESSAGES)), answer, text));
+					deltas.add(Map.of(TYPE, "thinking_delta", THINKING, text));
+					deltas.add(Map.of(TYPE, "signature_delta", SIGNATURE, block.get(SIGNATURE)));
+				}
+				case TEXT -> deltas.add(Map.of(TYPE, "text_delta", TEXT, block.get(TEXT)));
+				default -> {
+					callsTool = true;
+					start.put("id", block.get("id"));
+					start.put("name", block.get("name"));
+					deltas.add(Map.of(TYPE, "input_json_delta", "partial_json", json(block.get("input"))));
+				}
+			}
+			event(out, "content_block_start", Map.of("index", index, "content_block", start));
+			for (Map<String, Object> delta : deltas) {
+				event(out, "content_block_delta", Map.of("index", index, "delta", delta));
+			}
+			event(out, "content_block_stop", Map.of("index", index));
+			answer.add(block);
+		}
+		event(out, "message_delta", Map.of("delta", Map.of("stop_reason", callsTool ? TOOL_USE : "end_turn"),
+			"usage", Map.of("output_tokens", 20)));
+		event(out, "message_stop", Map.of());
+		return out.toString();
+	}
+
+	private static void event(StringBuilder out, String type, Map<String, Object> fields) {
+		Map<String, Object> data = new LinkedHashMap<>();
+		data.put(TYPE, type);
+		data.putAll(fields);
+		out.append("event: ").append(type).append("\ndata: ").append(json(data)).append("\n\n");
+	}
+
+	private static String json(Object value) {
+		StringW out = new StringW();
+		try (JsonWriter json = new JsonWriter(out)) {
+			JsonUtil.writeJsonValue(json, value);
+		} catch (IOException ex) {
+			throw new IllegalStateException(ex);
+		}
+		return out.toString();
+	}
+
+	@SuppressWarnings("unchecked")
+	private static Map<String, Object> map(Object value) {
+		return (Map<String, Object>) value;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Object> list(Object value) {
+		return (List<Object>) value;
+	}
+}

@@ -332,6 +332,16 @@ message ThinkingPartDto {
 	 * </p>
 	 */
 	string provider;
+
+	/**
+	 * Fingerprint of the request the block answers: its system prompt, tools and messages.
+	 *
+	 * <p>
+	 * Some providers bind the continuity token to everything that precedes the block, so it is given
+	 * back only behind the same prefix. Empty when it was not recorded.
+	 * </p>
+	 */
+	string prefixFingerprint;
 }
 
 /** Tool call part with invocation details and result. */
@@ -583,6 +593,16 @@ message PersistedContent {
 	 * </p>
 	 */
 	string provider;
+
+	/**
+	 * Fingerprint of the request the block answers: its system prompt, tools and messages.
+	 *
+	 * <p>
+	 * Some providers bind the continuity token to everything that precedes the block, so it is given
+	 * back only behind the same prefix. Empty when it was not recorded.
+	 * </p>
+	 */
+	string prefixFingerprint;
 
 	/** ID of the tool call, for tool call content. */
 	string toolCallId;

@@ -181,6 +181,12 @@ public final class MessageSerializer {
 			if (thinking.continuityToken() != null) {
 				dto.setContinuityToken(thinking.continuityToken());
 			}
+			if (thinking.provider() != null) {
+				dto.setProvider(thinking.provider());
+			}
+			if (thinking.prefixFingerprint() != null) {
+				dto.setPrefixFingerprint(thinking.prefixFingerprint());
+			}
 		} else if (part instanceof ToolCall call) {
 			dto.setType(CONTENT_TOOL_CALL);
 			dto.setToolCallId(call.id());
@@ -211,7 +217,8 @@ public final class MessageSerializer {
 			case CONTENT_TEXT:
 				return new TextContent(dto.getText());
 			case CONTENT_THINKING:
-				return new ThinkingContent(dto.getText(), emptyToNull(dto.getContinuityToken()));
+				return new ThinkingContent(dto.getText(), emptyToNull(dto.getContinuityToken()),
+					emptyToNull(dto.getProvider()), emptyToNull(dto.getPrefixFingerprint()));
 			case CONTENT_TOOL_CALL:
 				return new ToolCall(dto.getToolCallId(), dto.getToolName(), dto.getArguments());
 			case CONTENT_IMAGE:

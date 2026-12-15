@@ -370,7 +370,8 @@ public class ConversationLogListener implements AgentEventListener {
 				// The origin travels with the token: a signature says nothing about which provider
 				// will accept it back unless it is recorded next to it.
 				Part part = new Part.ThinkingPart(UUID.randomUUID().toString(), e.timestamp(),
-					StringServices.nonNull(thinking.text()), thinking.continuityToken(), thinking.provider());
+					StringServices.nonNull(thinking.text()), thinking.continuityToken(), thinking.provider(),
+					thinking.prefixFingerprint());
 				turn.addAssistantPart(part);
 				partIds.add(part.id());
 			} else if (content instanceof TextContent text) {

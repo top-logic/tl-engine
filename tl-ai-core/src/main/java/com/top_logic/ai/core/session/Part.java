@@ -81,13 +81,17 @@ public sealed interface Part {
 	 * @param provider
 	 *        catalog ID of the provider that produced it, or {@code null} when unrecorded. A token
 	 *        means nothing to any other provider, so replaying a block needs both.
+	 * @param prefixFingerprint
+	 *        {@link com.top_logic.ai.core.provider.PrefixFingerprint} of the request the block answers,
+	 *        or {@code null} when unrecorded
 	 */
-	record ThinkingPart(String id, Instant timestamp, String text, String continuityToken, String provider)
+	record ThinkingPart(String id, Instant timestamp, String text, String continuityToken, String provider,
+			String prefixFingerprint)
 			implements Part {
 
 		/** A thinking part whose origin is not recorded. */
 		public ThinkingPart(String id, Instant timestamp, String text, String continuityToken) {
-			this(id, timestamp, text, continuityToken, null);
+			this(id, timestamp, text, continuityToken, null, null);
 		}
 	}
 

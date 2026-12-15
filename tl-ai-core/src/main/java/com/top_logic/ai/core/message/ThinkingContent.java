@@ -24,10 +24,15 @@ import java.util.Objects;
  *        block whose origin is unknown to anyone, is what makes a conversation unusable after a
  *        model switch. Read by
  *        {@link com.top_logic.ai.core.provider.MessageHistorySanitizer}.
+ * @param prefixFingerprint
+ *        {@link com.top_logic.ai.core.provider.PrefixFingerprint} of the request this block answers,
+ *        or {@code null} when it is not known. Anthropic binds the signature of a block to everything
+ *        that precedes it, so the block is given back only behind the same prefix.
  *
  * @see ContentPart
  */
-public record ThinkingContent(String text, String continuityToken, String provider) implements ContentPart {
+public record ThinkingContent(String text, String continuityToken, String provider, String prefixFingerprint)
+		implements ContentPart {
 
 	/**
 	 * Creates a {@link ThinkingContent}.
@@ -39,5 +44,19 @@ public record ThinkingContent(String text, String continuityToken, String provid
 	/** A thinking block whose origin is not recorded. */
 	public ThinkingContent(String text, String continuityToken) {
 		this(text, continuityToken, null);
+	}
+
+	/** A thinking block that is not stamped with the request it answers. */
+	public ThinkingContent(String text, String continuityToken, String provider) {
+		this(text, continuityToken, provider, null);
+	}
+
+	/**
+	 * This block, stamped with the fingerprint of the request it answers.
+	 *
+	 * @see #prefixFingerprint()
+	 */
+	public ThinkingContent withPrefixFingerprint(String fingerprint) {
+		return new ThinkingContent(text, continuityToken, provider, fingerprint);
 	}
 }

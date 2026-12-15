@@ -276,7 +276,7 @@ public class TestReplayEqualsLive extends TestCase {
 	public void testLogWithoutAnswers() {
 		Turn turn = _log.startTurn();
 		turn.setUserParts(List.of(new Part.TextPart("u1", Instant.now(), "Compare.")));
-		turn.addAssistantPart(new Part.ThinkingPart("t1", Instant.now(), "Both.", "sig-1", PROVIDER));
+		turn.addAssistantPart(new Part.ThinkingPart("t1", Instant.now(), "Both.", "sig-1", PROVIDER, null));
 		turn.addAssistantPart(Part.ToolCallPart.started("c1", Instant.now(), "read", "{\"id\":1}", ToolMode.READ)
 			.completed("one", Duration.ZERO));
 		turn.addAssistantPart(Part.ToolCallPart.started("c2", Instant.now(), "read", "{\"id\":2}", ToolMode.READ)

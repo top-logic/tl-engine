@@ -281,6 +281,9 @@ public final class ConversationLogSerializer {
 			if (tp.provider() != null) {
 				data.setProvider(tp.provider());
 			}
+			if (tp.prefixFingerprint() != null) {
+				data.setPrefixFingerprint(tp.prefixFingerprint());
+			}
 			if (tp.continuityToken() != null) {
 				data.setContinuityToken(tp.continuityToken());
 			}
@@ -409,7 +412,8 @@ public final class ConversationLogSerializer {
 			case TYPE_THINKING: {
 				ThinkingPartDto data = dto.getThinkingData();
 				return new Part.ThinkingPart(id, timestamp, data.getText(),
-					emptyToNull(data.getContinuityToken()), emptyToNull(data.getProvider()));
+					emptyToNull(data.getContinuityToken()), emptyToNull(data.getProvider()),
+					emptyToNull(data.getPrefixFingerprint()));
 			}
 			case TYPE_TOOL_CALL: {
 				ToolCallPartDto data = dto.getToolCallData();

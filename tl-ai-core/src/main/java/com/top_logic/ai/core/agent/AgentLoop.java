@@ -258,6 +258,9 @@ public class AgentLoop {
 	 */
 	private boolean _finalTurn;
 
+	/** Ids of the messages {@link #logChangedPrefixes} has reported on info level. */
+	private final Set<String> _reportedChangedPrefixes = ConcurrentHashMap.newKeySet();
+
 	/** Maximum consecutive times the same tool+args combination may be called before being blocked. */
 	private static final int MAX_DUPLICATE_TOOL_CALLS = AgentTuning.MAX_DUPLICATE_TOOL_CALLS;
 
@@ -758,6 +761,24 @@ public class AgentLoop {
 		LLMProviderService service = LLMProviderService.getInstance();
 		return _activeProviderName == null ? service.getProviderId(_config.model())
 			: service.getProviderId(new ModelRef(_activeProviderName, _config.model()));
+	}
+
+	/**
+	 * The {@link LLMProviderService#getApiFamily(ModelRef) API family} of the model this run currently
+	 * calls, or <code>null</code> if that is not known.
+	 *
+	 * <p>
+	 * Known whenever {@link #providerId()} is, and asked for the same model: the one a failover moved
+	 * the run to, if it did.
+	 * </p>
+	 */
+	private String apiFamily() {
+		if (!LLMProviderService.Module.INSTANCE.isActive()) {
+			return null;
+		}
+		LLMProviderService service = LLMProviderService.getInstance();
+		return _activeProviderName == null ? service.getApiFamily(_config.model())
+			: service.getApiFamily(new ModelRef(_activeProviderName, _config.model()));
 	}
 
 	/**
@@ -2845,10 +2866,15 @@ public class AgentLoop {
 		}
 
 		String systemPrompt = systemPrompt();
-		// What this provider may actually be given: a thinking block another provider minted, or one
-		// whose signature never arrived, is dropped here rather than rejected by the API - a request
-		// refused over a replayed block fails every later one too, because the block stays in memory.
-		List<Message> history = MessageHistorySanitizer.forProvider(conversation.messages(), providerId());
+		// What this provider may actually be given: a thinking block another provider minted, one
+		// whose signature never arrived, or one whose signature does not fit what now precedes it, is
+		// dropped here rather than rejected by the API - a request refused over a replayed block fails
+		// every later one too, because the block stays in memory.
+		List<Message> messages = conversation.messages();
+		MessageHistorySanitizer.Sanitized sanitized = MessageHistorySanitizer.sanitize(messages,
+			providerId(), apiFamily(), systemPrompt, filteredTools);
+		logChangedPrefixes(messages, sanitized.changedPrefixes(), runId, turn);
+		List<Message> history = sanitized.messages();
 		emit(listener, contextComposition(runId, turn, systemPrompt, filteredTools, history, loadedSkills));
 
 		ProviderRequest request = new ProviderRequest(
@@ -2876,7 +2902,35 @@ public class AgentLoop {
 					+ (System.nanoTime() - startNanos) / 1_000_000L, AgentLoop.class);
 			}
 		}
-		return collector.toAssistantMessage();
+		return sanitized.stamp(collector.toAssistantMessage());
+	}
+
+	/**
+	 * Logs that thinking was left out of a request because something before it changed.
+	 *
+	 * <p>
+	 * The same thinking is left out of every further request, so only a message that was not reported
+	 * yet is worth an entry on info level.
+	 * </p>
+	 *
+	 * @param indexes
+	 *        Indexes of the messages concerned.
+	 */
+	private void logChangedPrefixes(List<Message> messages, List<Integer> indexes, String runId, int turn) {
+		boolean unreported = false;
+		for (Integer index : indexes) {
+			unreported |= _reportedChangedPrefixes.add(messages.get(index.intValue()).id());
+		}
+		if (!unreported && (indexes.isEmpty() || !Logger.isDebugEnabled(AgentLoop.class))) {
+			return;
+		}
+		String line = "run=" + runId + " turn=" + turn + " THINKING_LEFT_OUT messages=" + indexes
+			+ " reason=prefix_changed";
+		if (unreported) {
+			Logger.info(line, AgentLoop.class);
+		} else {
+			Logger.debug(line, AgentLoop.class);
+		}
 	}
 
 	/**

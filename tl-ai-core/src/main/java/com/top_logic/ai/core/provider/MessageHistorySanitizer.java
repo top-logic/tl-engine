@@ -8,11 +8,14 @@ package com.top_logic.ai.core.provider;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.ThinkingContent;
+import com.top_logic.ai.tool.api.ToolSchema;
 
 /**
  * Removes from a conversation what the provider about to receive it cannot accept.
@@ -27,12 +30,22 @@ import com.top_logic.ai.core.message.ThinkingContent;
  * </p>
  *
  * <p>
+ * Anthropic's signature also binds a block to everything the request contains before it - the system
+ * prompt, the tools and all earlier messages including their thinking. Behind a changed prefix the
+ * API refuses the block ({@code Invalid signature in thinking block}). Each answer is therefore
+ * {@link Sanitized#stamp(AssistantMessage) stamped} with the {@link PrefixFingerprint} of its request,
+ * and a model of the family {@link ApiFamilies#ANTHROPIC} gets its thinking back only where the
+ * fingerprint is the same.
+ * </p>
+ *
+ * <p>
  * Blocks are therefore dropped rather than repaired. Thinking is the model's own scratchpad; losing
  * it from the replayed history costs continuity of reasoning, which is a far smaller price than a
  * conversation that can no longer be continued.
  * </p>
  *
  * @see ThinkingContent#provider()
+ * @see ThinkingContent#prefixFingerprint()
  */
 public final class MessageHistorySanitizer {
 
@@ -41,29 +54,97 @@ public final class MessageHistorySanitizer {
 	}
 
 	/**
+	 * The conversation as a provider may receive it.
+	 *
+	 * @param messages
+	 *        The messages to send; the given list itself when nothing had to go.
+	 * @param fingerprint
+	 *        {@link PrefixFingerprint} of the request with these messages, which is what precedes the
+	 *        answer to it.
+	 * @param changedPrefixes
+	 *        Indexes, in the given conversation, of the messages whose thinking was left out because
+	 *        something before them differs from what the model was sent when it answered, or because
+	 *        it is not recorded what that was.
+	 */
+	public record Sanitized(List<Message> messages, String fingerprint, List<Integer> changedPrefixes) {
+
+		/**
+		 * The given answer to the request, its thinking stamped with the {@link #fingerprint()}.
+		 */
+		public AssistantMessage stamp(AssistantMessage answer) {
+			if (!hasThinking(answer)) {
+				return answer;
+			}
+			List<ContentPart> content = new ArrayList<>(answer.content().size());
+			for (ContentPart part : answer.content()) {
+				content.add(part instanceof ThinkingContent thinking
+					? thinking.withPrefixFingerprint(fingerprint) : part);
+			}
+			return withContent(answer, content);
+		}
+	}
+
+	/**
 	 * The conversation as the given provider may receive it.
 	 *
 	 * <p>
-	 * Returns the input unchanged when nothing has to go, so the common case allocates nothing.
+	 * A model of the family {@link ApiFamilies#ANTHROPIC} gets the thinking of an answer completely or
+	 * not at all, because each block also depends on the blocks before it in the same answer.
 	 * </p>
 	 *
 	 * @param messages
 	 *        the conversation to send
 	 * @param providerId
 	 *        catalog ID of the provider that will receive it, e.g. {@code "anthropic"}
+	 * @param apiFamily
+	 *        {@link LLMProviderConfig#getApiFamily(String) API family} of the model that will receive
+	 *        it, {@code null} if it is not known
+	 * @param systemPrompt
+	 *        the system prompt of the request
+	 * @param tools
+	 *        the tools of the request
 	 * @return a conversation the provider accepts
 	 */
-	public static List<Message> forProvider(List<Message> messages, String providerId) {
-		for (Message message : messages) {
-			if (message instanceof AssistantMessage assistant && needsSanitizing(assistant, providerId)) {
-				return sanitize(messages, providerId);
+	public static Sanitized sanitize(List<Message> messages, String providerId, String apiFamily,
+			String systemPrompt, List<ToolSchema> tools) {
+		boolean prefixBound = ApiFamilies.ANTHROPIC.equals(apiFamily);
+		// Covers exactly what is let through, so an answer given after thinking was left out matches
+		// as long as the same thinking is left out again.
+		PrefixFingerprint prefix = new PrefixFingerprint(systemPrompt, tools);
+		List<Integer> changedPrefixes = new ArrayList<>();
+		List<Message> result = null;
+		for (int index = 0; index < messages.size(); index++) {
+			Message message = messages.get(index);
+			Message sent = message;
+			if (message instanceof AssistantMessage assistant && hasThinking(assistant)) {
+				Predicate<ThinkingContent> kept = thinking -> isReplayable(thinking, providerId);
+				if (prefixBound) {
+					boolean replayable = thinkingOf(assistant).allMatch(kept);
+					if (replayable && !isStampedWith(assistant, prefix.value())) {
+						changedPrefixes.add(Integer.valueOf(index));
+						replayable = false;
+					}
+					boolean keepAll = replayable;
+					kept = thinking -> keepAll;
+				}
+				sent = withThinking(assistant, kept);
 			}
+			if (sent != message && result == null) {
+				result = new ArrayList<>(messages.subList(0, index));
+			}
+			if (sent == null) {
+				continue;
+			}
+			if (result != null) {
+				result.add(sent);
+			}
+			prefix.add(sent);
 		}
-		return messages;
+		return new Sanitized(result == null ? messages : result, prefix.value(), changedPrefixes);
 	}
 
 	/**
-	 * Whether this block may be replayed to the given provider.
+	 * Whether this block means something to the given provider.
 	 *
 	 * <p>
 	 * Two conditions, and both are necessary: the block must come from that same provider, and it
@@ -80,37 +161,36 @@ public final class MessageHistorySanitizer {
 			&& origin.toLowerCase(Locale.ROOT).equals(providerId.toLowerCase(Locale.ROOT));
 	}
 
-	private static boolean needsSanitizing(AssistantMessage message, String providerId) {
-		for (ContentPart part : message.content()) {
-			if (part instanceof ThinkingContent thinking && !isReplayable(thinking, providerId)) {
-				return true;
-			}
-		}
-		return false;
+	private static boolean isStampedWith(AssistantMessage message, String fingerprint) {
+		return thinkingOf(message).allMatch(thinking -> fingerprint.equals(thinking.prefixFingerprint()));
 	}
 
-	private static List<Message> sanitize(List<Message> messages, String providerId) {
-		List<Message> result = new ArrayList<>(messages.size());
-		for (Message message : messages) {
-			if (!(message instanceof AssistantMessage assistant)) {
-				result.add(message);
-				continue;
-			}
-			List<ContentPart> kept = new ArrayList<>(assistant.content().size());
-			for (ContentPart part : assistant.content()) {
-				if (part instanceof ThinkingContent thinking && !isReplayable(thinking, providerId)) {
-					continue;
-				}
-				kept.add(part);
-			}
-			// An assistant turn whose only content was unusable thinking has nothing left to say;
-			// the providers reject an empty assistant message, so it goes with its content.
-			if (kept.isEmpty()) {
-				continue;
-			}
-			result.add(new AssistantMessage(assistant.id(), assistant.timestamp(), kept,
-				assistant.usage(), assistant.finishReason()));
+	private static boolean hasThinking(AssistantMessage message) {
+		return thinkingOf(message).findAny().isPresent();
+	}
+
+	private static Stream<ThinkingContent> thinkingOf(AssistantMessage message) {
+		return message.content().stream().filter(ThinkingContent.class::isInstance).map(ThinkingContent.class::cast);
+	}
+
+	/**
+	 * The message with only the accepted thinking, the given message itself if all is accepted.
+	 *
+	 * @return <code>null</code> for a message whose only content was thinking that is not accepted:
+	 *         it has nothing left to say, and the providers reject an empty assistant message.
+	 */
+	private static AssistantMessage withThinking(AssistantMessage message, Predicate<ThinkingContent> accepted) {
+		List<ContentPart> content = message.content().stream()
+			.filter(part -> !(part instanceof ThinkingContent thinking) || accepted.test(thinking))
+			.toList();
+		if (content.size() == message.content().size()) {
+			return message;
 		}
-		return result;
+		return content.isEmpty() ? null : withContent(message, content);
+	}
+
+	private static AssistantMessage withContent(AssistantMessage message, List<ContentPart> content) {
+		return new AssistantMessage(message.id(), message.timestamp(), content, message.usage(),
+			message.finishReason());
 	}
 }

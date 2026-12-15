@@ -44,6 +44,8 @@ Which vendor-specific options a model is given is decided by its **API family** 
 
 A provider stamps the thinking blocks it produces with its configured `catalog-provider-id`; `MessageHistorySanitizer` replays a block to a provider of the same ID only, because its signature means nothing elsewhere.
 
+Anthropic also binds the signature to everything the request contained before the block: the system prompt, the tools, all earlier messages and their thinking. `AgentLoop` therefore stamps the thinking of each answer with the `PrefixFingerprint` of its request (`ThinkingContent#prefixFingerprint`, stored in the conversation log), and `MessageHistorySanitizer` gives a model of the family `anthropic` the thinking of an answer only where the fingerprint is the same. Thinking behind a changed tool list, system prompt or message is left out, and the conversation continues without it; the thinking of answers given since is kept. The log names the messages (`THINKING_LEFT_OUT`, see [logging](doc:ai/logging)).
+
 ### Restricted tool choice
 
 `LLMProviderConfig#getToolChoices(String)` says which tool choices a provider accepts, all of them by default. A request with another one is restricted before it is sent (`ToolChoice.restrict`): `none` becomes `auto` - the tools stay in the request and the model decides -, `required` fails with `INVALID_REQUEST` without a request. The final turn of a run, which asks for `none`, is therefore sent with `auto` to such a provider. The agent settings (`tool-choice` of an agent override) warn when an agent forces a tool call on a model whose provider does not accept that (`ModelToolChoiceConstraint`). `vertex` takes the accepted tool choices from its attribute `tool-choice`.

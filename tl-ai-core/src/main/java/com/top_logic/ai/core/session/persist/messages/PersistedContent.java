@@ -27,6 +27,9 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	/** @see #getProvider() */
 	public static final String PROVIDER__PROP = "provider";
 
+	/** @see #getPrefixFingerprint() */
+	public static final String PREFIX_FINGERPRINT__PROP = "prefixFingerprint";
+
 	/** @see #getToolCallId() */
 	public static final String TOOL_CALL_ID__PROP = "toolCallId";
 
@@ -52,6 +55,8 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	private String _continuityToken = "";
 
 	private String _provider = "";
+
+	private String _prefixFingerprint = "";
 
 	private String _toolCallId = "";
 
@@ -158,6 +163,31 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 	/** Internal setter for {@link #getProvider()} without chain call utility. */
 	protected final void internalSetProvider(String value) {
 		_provider = value;
+	}
+
+	/**
+	 * Fingerprint of the request the block answers: its system prompt, tools and messages.
+	 *
+	 * <p>
+	 * Some providers bind the continuity token to everything that precedes the block, so it is given
+	 * back only behind the same prefix. Empty when it was not recorded.
+	 * </p>
+	 */
+	public final String getPrefixFingerprint() {
+		return _prefixFingerprint;
+	}
+
+	/**
+	 * @see #getPrefixFingerprint()
+	 */
+	public com.top_logic.ai.core.session.persist.messages.PersistedContent setPrefixFingerprint(String value) {
+		internalSetPrefixFingerprint(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getPrefixFingerprint()} without chain call utility. */
+	protected final void internalSetPrefixFingerprint(String value) {
+		_prefixFingerprint = value;
 	}
 
 	/**
@@ -292,6 +322,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			TEXT__PROP, 
 			CONTINUITY_TOKEN__PROP, 
 			PROVIDER__PROP, 
+			PREFIX_FINGERPRINT__PROP, 
 			TOOL_CALL_ID__PROP, 
 			TOOL_NAME__PROP, 
 			ARGUMENTS__PROP, 
@@ -326,6 +357,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case TEXT__PROP: return getText();
 			case CONTINUITY_TOKEN__PROP: return getContinuityToken();
 			case PROVIDER__PROP: return getProvider();
+			case PREFIX_FINGERPRINT__PROP: return getPrefixFingerprint();
 			case TOOL_CALL_ID__PROP: return getToolCallId();
 			case TOOL_NAME__PROP: return getToolName();
 			case ARGUMENTS__PROP: return getArguments();
@@ -343,6 +375,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case TEXT__PROP: internalSetText((String) value); break;
 			case CONTINUITY_TOKEN__PROP: internalSetContinuityToken((String) value); break;
 			case PROVIDER__PROP: internalSetProvider((String) value); break;
+			case PREFIX_FINGERPRINT__PROP: internalSetPrefixFingerprint((String) value); break;
 			case TOOL_CALL_ID__PROP: internalSetToolCallId((String) value); break;
 			case TOOL_NAME__PROP: internalSetToolName((String) value); break;
 			case ARGUMENTS__PROP: internalSetArguments((String) value); break;
@@ -375,6 +408,8 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 		out.value(getContinuityToken());
 		out.name(PROVIDER__PROP);
 		out.value(getProvider());
+		out.name(PREFIX_FINGERPRINT__PROP);
+		out.value(getPrefixFingerprint());
 		out.name(TOOL_CALL_ID__PROP);
 		out.value(getToolCallId());
 		out.name(TOOL_NAME__PROP);
@@ -396,6 +431,7 @@ public class PersistedContent extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case TEXT__PROP: setText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case CONTINUITY_TOKEN__PROP: setContinuityToken(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case PROVIDER__PROP: setProvider(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case PREFIX_FINGERPRINT__PROP: setPrefixFingerprint(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case TOOL_CALL_ID__PROP: setToolCallId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case TOOL_NAME__PROP: setToolName(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case ARGUMENTS__PROP: setArguments(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;

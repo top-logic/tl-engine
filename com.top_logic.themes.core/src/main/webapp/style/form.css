@@ -2873,6 +2873,12 @@ button.input-image.tristate.tBoolean {
 	text-overflow: ellipsis;
 }
 
+/* The surrounding element displays the tooltip. */
+.cCheckbox > input[disabled],
+.ddwttContainer > .ddwttDropBtn[disabled] {
+	pointer-events: none;
+}
+
 span.disabled .ddwttDropBtn {
 	background: var(--field);
 	color: var(--text-disabled);

@@ -26,8 +26,9 @@ import com.top_logic.util.Utils;
  * Server-side {@link Control} implementation for checkbox fields.
  * 
  * <p>
- * The box offers the tooltip of the field. While the field has no value of its own, the tooltip and
- * the accessible description of the box also name the inherited value, in view mode, too.
+ * The box offers the tooltip of the field, a disabled box through its surrounding element. While the
+ * field has no value of its own, the tooltip and the accessible description of the box also name the
+ * inherited value, in view mode, too.
  * </p>
  * 
  * @see CheckboxInputTag for the mechanism of creating controls of this type on
@@ -50,7 +51,8 @@ public class CheckboxControl extends AbstractFormFieldControl {
 	@Override
 	public void internalHandleDisabledEvent(FormMember sender, Boolean oldValue, Boolean newValue) {
 		if (getModel().isVisible()) {
-			addDisabledUpdate(newValue.booleanValue());
+			// Moves the tooltip between the box and its surrounding element.
+			requestRepaint();
 		}
 	}
 
@@ -91,11 +93,16 @@ public class CheckboxControl extends AbstractFormFieldControl {
 	@Override
 	protected void writeEditable(DisplayContext context, TagWriter out) throws IOException {
 		FormField field = getFieldModel();
+		Boolean value = (Boolean) field.getValue();
+		boolean disabled = !field.isActive();
 
 		// The surrounding span element is required for compatibility with IE 6,
 		// because it cannot directly exchange input elements in its DOM model.
 		out.beginBeginTag(SPAN);
 		writeControlAttributes(context, out);
+		if (disabled) {
+			writeTooltip(context, out, value == null);
+		}
 		out.endBeginTag();
 		
 		out.beginBeginTag(INPUT);
@@ -110,16 +117,17 @@ public class CheckboxControl extends AbstractFormFieldControl {
 		}
 		
 		// TODO BHU: Replace disabled input field with checked or unchecked image (in immutable mode)?
-		if (!field.isActive()) {
+		if (disabled) {
 			out.writeAttribute(DISABLED_ATTR, DISABLED_DISABLED_VALUE);
 		}
 
 		// Content attributes
-		Boolean value = (Boolean) field.getValue();
 		if (value != null && value) {
 			out.writeAttribute(CHECKED_ATTR, CHECKED_CHECKED_VALUE);
 		}
-		writeTooltip(context, out, value == null);
+		if (!disabled) {
+			writeTooltip(context, out, value == null);
+		}
 		
 		// Visual attributes.
 		out.endEmptyTag();

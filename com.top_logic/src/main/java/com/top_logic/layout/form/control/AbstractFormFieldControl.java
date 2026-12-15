@@ -118,6 +118,10 @@ public abstract class AbstractFormFieldControl extends AbstractFormFieldControlB
 	 *        of the tag, too. The same holds for a tag displaying a value that is
 	 *        {@link FormField#isValueInherited() inherited}.
 	 *
+	 * @implNote A disabled input element does not reliably receive mouse events. While the input
+	 *           element is disabled, a control must therefore write the tooltip to its top-level
+	 *           element. An update that does not repaint the control does not change that element.
+	 *
 	 * @see #displaysTooltip()
 	 */
 	protected final void writeTooltip(DisplayContext context, TagWriter out, boolean noValue) throws IOException {

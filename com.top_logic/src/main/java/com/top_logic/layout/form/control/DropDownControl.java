@@ -55,7 +55,8 @@ import com.top_logic.util.css.CssUtil;
  * 
  * <p>
  * While nothing is selected, the dropdown displays the inherited value of the field. The tooltip and
- * the accessible description of the button and of the empty entry then name it as inherited.
+ * the accessible description of the button and of the empty entry then name it as inherited. While
+ * the button is disabled, its surrounding element offers both.
  * </p>
  *
  * @author <a href="mailto:sha@top-logic.com">Simon Haneke</a>
@@ -183,6 +184,9 @@ public class DropDownControl extends AbstractSelectControl {
 
 		out.beginBeginTag(SPAN);
 		writeControlAttributes(context, out);
+		if (dropdown.isDisabled()) {
+			writeButtonTooltip(context, out, dropdown);
+		}
 		out.endBeginTag();
 		{
 			if (isMultiple()) {
@@ -209,13 +213,9 @@ public class DropDownControl extends AbstractSelectControl {
 		out.writeAttribute(ID, getButtonID());
 		if (!isMultiple()) {
 			_selection = SelectFieldUtils.getSelectionList(dropdown);
-			if (_selection.size() > 0) {
-				Object item = _selection.get(0);
-				renderTooltip(context, out, dropdown, item);
-			}
 		}
-		if (displaysInheritedValue(dropdown)) {
-			writeTooltip(context, out, true);
+		if (!dropdown.isDisabled()) {
+			writeButtonTooltip(context, out, dropdown);
 		}
 		out.endBeginTag();
 		{
@@ -226,6 +226,20 @@ public class DropDownControl extends AbstractSelectControl {
 			}
 		}
 		out.endTag(BUTTON);
+	}
+
+	/**
+	 * Writes the tooltip describing the value displayed by the button.
+	 */
+	private void writeButtonTooltip(DisplayContext context, TagWriter out, FormField dropdown) throws IOException {
+		if (dropdown.isValueInherited() || displaysInheritedValue(dropdown)) {
+			writeTooltip(context, out, true);
+		} else if (!isMultiple()) {
+			List<?> selection = SelectFieldUtils.getSelectionList(dropdown);
+			if (!selection.isEmpty()) {
+				renderTooltip(context, out, dropdown, selection.get(0));
+			}
+		}
 	}
 
 	private void addButtonEvents(TagWriter out) throws IOException {
@@ -533,13 +547,15 @@ public class DropDownControl extends AbstractSelectControl {
 
 	@Override
 	protected void internalHandleDisabledEvent(FormMember sender, Boolean oldValue, Boolean newValue) {
-		addDisabledUpdate(newValue.booleanValue());
+		// Moves the tooltip between the button and its surrounding element.
+		requestRepaint();
 	}
 
 	@Override
 	public void valueChanged(FormField field, Object oldValue, Object newValue) {
 		if (!skipEvent(field) && isAttached()) {
-			if (field.isImmutable()) {
+			if (!field.isActive()) {
+				// Also updates the tooltip of the top-level element.
 				requestRepaint();
 				return;
 			}

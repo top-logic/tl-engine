@@ -142,6 +142,61 @@ public class TestDropDownControl extends TestControl {
 		assertNotDescribed(button());
 	}
 
+	public void testTooltipWhileDisabled() {
+		_field.setTooltip(FIELD_TOOLTIP);
+		_field.setAsSingleSelection(A);
+		assertContains("Label a", tooltip(button()));
+		assertNoTooltip(root());
+
+		_field.setDisabled(true);
+		assertRepainted();
+		assertNotDescribed(root());
+		assertContains("Label a", tooltip(root()));
+		assertNoTooltip(button());
+
+		_field.setValueInherited(true);
+		assertRepainted();
+		assertDescribed("Label a", root());
+		assertContains(FIELD_TOOLTIP, tooltip(root()));
+		assertNoTooltip(button());
+
+		_field.setAsSingleSelection(B);
+		assertRepainted();
+		assertDescribed("Label b", root());
+
+		_field.setTooltip((String) null);
+		assertRepainted();
+		assertFalse(tooltip(root()).contains(FIELD_TOOLTIP));
+
+		_field.setValueInherited(false);
+		_field.setDisabled(false);
+		assertRepainted();
+		assertNoTooltip(root());
+		assertContains("Label b", tooltip(button()));
+	}
+
+	public void testTooltipOfInheritedValuesWhileDisabled() {
+		display(true);
+		_field.setAsSelection(List.of(A, B));
+		_field.setDisabled(true);
+		assertNoTooltip(root());
+
+		_field.setValueInherited(true);
+		assertRepainted();
+		assertDescribed(SelectFieldUtils.getValueLabel(_field, List.of(A, B)), root());
+		assertNoTooltip(button());
+	}
+
+	/** A partial update does not change the attributes of the top-level element. */
+	private void assertRepainted() {
+		assertTrue("Top-level element is not updated.", _control.isRepaintRequested());
+	}
+
+	private static void assertNoTooltip(Element element) {
+		assertNotDescribed(element);
+		assertFalse(element.hasAttribute(HTMLConstants.TL_TOOLTIP_ATTR));
+	}
+
 	private static void assertDescribed(String label, Element element) {
 		String inherited = Resources.getInstance().getString(I18NConstants.VALUE_INHERITED__VALUE.fill(label));
 		assertEquals(inherited, element.getAttribute(HTMLConstants.ARIA_DESCRIPTION_ATTR));
@@ -221,6 +276,11 @@ public class TestDropDownControl extends TestControl {
 
 	private Element button() {
 		return (Element) document().getElementsByTagName("button").item(0);
+	}
+
+	/** The element surrounding the button, which receives the mouse while the button is disabled. */
+	private Element root() {
+		return (Element) button().getParentNode();
 	}
 
 	private String firstItemId() {

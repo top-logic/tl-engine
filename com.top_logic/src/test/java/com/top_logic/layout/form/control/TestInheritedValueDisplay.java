@@ -9,6 +9,7 @@ import java.io.StringWriter;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import junit.framework.Test;
 
@@ -140,47 +141,86 @@ public class TestInheritedValueDisplay extends TestControl {
 
 	/** In view mode, the inherited value is the value of the field. */
 	public void testCheckboxViewMode() {
+		checkCheckboxNotActive(field -> field.setImmutable(true));
+	}
+
+	public void testCheckboxDisabled() {
+		checkCheckboxNotActive(field -> field.setDisabled(true));
+	}
+
+	private void checkCheckboxNotActive(Consumer<FormField> deactivate) {
 		BooleanField field = booleanField();
-		field.setImmutable(true);
 		field.setTooltip(FIELD_TOOLTIP);
 		field.setValue(true);
 		CheckboxControl control = new CheckboxControl(field);
-		assertNotDescribed(checkbox(control));
+		assertContains(FIELD_TOOLTIP, tooltip(checkbox(control)));
+		assertNoTooltip(root(control));
+
+		deactivate.accept(field);
+		assertRepainted(control);
+		assertNotDescribed(root(control));
+		assertContains(FIELD_TOOLTIP, tooltip(root(control)));
+		assertNoTooltip(checkbox(control));
 
 		field.setValueInherited(true);
-		assertUpdated(control);
-		assertDescribed(yes(), checkbox(control));
-		assertContains(FIELD_TOOLTIP, tooltip(checkbox(control)));
+		assertRepainted(control);
+		assertDescribed(yes(), root(control));
+		assertContains(FIELD_TOOLTIP, tooltip(root(control)));
+		assertNoTooltip(checkbox(control));
 		assertTrue(checkbox(control).hasAttribute("checked"));
 
 		field.setValue(false);
-		assertUpdated(control);
-		assertDescribed(no(), checkbox(control));
+		assertRepainted(control);
+		assertDescribed(no(), root(control));
+
+		field.setTooltip((String) null);
+		assertRepainted(control);
+		assertNotContains(FIELD_TOOLTIP, tooltip(root(control)));
 
 		field.setValueInherited(false);
-		assertUpdated(control);
-		assertNotDescribed(checkbox(control));
-		assertContains(FIELD_TOOLTIP, tooltip(checkbox(control)));
+		assertRepainted(control);
+		assertNoTooltip(root(control));
 	}
 
 	public void testIconSelectViewMode() {
+		checkIconSelectNotActive(field -> field.setImmutable(true));
+	}
+
+	public void testIconSelectDisabled() {
+		checkIconSelectNotActive(field -> field.setDisabled(true));
+	}
+
+	private void checkIconSelectNotActive(Consumer<FormField> deactivate) {
 		BooleanField field = booleanField();
-		field.setImmutable(true);
 		field.setTooltip(FIELD_TOOLTIP);
 		field.setValue(true);
 		IconSelectControl control =
 			new IconSelectControl(field, DefaultBooleanTristateResourceProvider.INSTANCE);
-		assertNotDescribed(viewIcon(control));
+		assertNoTooltip(root(control));
+
+		deactivate.accept(field);
+		assertRepainted(control);
+		assertNotDescribed(root(control));
+		assertContains(FIELD_TOOLTIP, tooltip(root(control)));
+		assertNoInnerTooltip(control);
 
 		field.setValueInherited(true);
-		assertUpdated(control);
-		assertDescribed(yes(), viewIcon(control));
-		assertContains(FIELD_TOOLTIP, tooltip(viewIcon(control)));
+		assertRepainted(control);
+		assertDescribed(yes(), root(control));
+		assertContains(FIELD_TOOLTIP, tooltip(root(control)));
+		assertNoInnerTooltip(control);
+
+		field.setValue(false);
+		assertRepainted(control);
+		assertDescribed(no(), root(control));
+
+		field.setTooltip((String) null);
+		assertRepainted(control);
+		assertNotContains(FIELD_TOOLTIP, tooltip(root(control)));
 
 		field.setValueInherited(false);
-		assertUpdated(control);
-		assertNotDescribed(viewIcon(control));
-		assertContains(FIELD_TOOLTIP, tooltip(viewIcon(control)));
+		assertRepainted(control);
+		assertNoTooltip(root(control));
 	}
 
 	/**
@@ -213,15 +253,22 @@ public class TestInheritedValueDisplay extends TestControl {
 			for (String tooltip : new String[] { null, FIELD_TOOLTIP }) {
 				CheckboxControl checkbox =
 					new CheckboxControl(inheriting(FormFactory.newBooleanField("field"), true, immutable, tooltip));
-				assertDescribed(yes(), checkbox(checkbox));
-				assertTooltip(tooltip, checkbox(checkbox));
+				Element describedBox = immutable ? root(checkbox) : checkbox(checkbox);
+				assertDescribed(yes(), describedBox);
+				assertTooltip(tooltip, describedBox);
+				assertNoTooltip(immutable ? checkbox(checkbox) : root(checkbox));
 
 				IconSelectControl icon =
 					new IconSelectControl(inheriting(FormFactory.newBooleanField("field"), true, immutable, tooltip),
 						DefaultBooleanTristateResourceProvider.INSTANCE);
-				Element displayed = immutable ? viewIcon(icon) : icon(icon, 0);
-				assertDescribed(yes(), displayed);
-				assertTooltip(tooltip, displayed);
+				Element describedIcon = immutable ? root(icon) : icon(icon, 0);
+				assertDescribed(yes(), describedIcon);
+				assertTooltip(tooltip, describedIcon);
+				if (immutable) {
+					assertNoInnerTooltip(icon);
+				} else {
+					assertNoTooltip(root(icon));
+				}
 
 				assertContains(yes(), text(new BooleanChoiceControl(
 					inheriting(FormFactory.newBooleanField("field"), true, immutable, tooltip))));
@@ -342,6 +389,24 @@ public class TestInheritedValueDisplay extends TestControl {
 		assertNotContains(inherited(""), tooltip(element));
 	}
 
+	private static void assertNoTooltip(Element element) {
+		assertFalse(element.hasAttribute(HTMLConstants.ARIA_DESCRIPTION_ATTR));
+		assertFalse(element.hasAttribute(HTMLConstants.TL_TOOLTIP_ATTR));
+	}
+
+	private void assertNoInnerTooltip(AbstractControlBase control) {
+		NodeList inner = root(control).getElementsByTagName("*");
+		assertTrue(inner.getLength() > 0);
+		for (int n = 0; n < inner.getLength(); n++) {
+			assertNoTooltip((Element) inner.item(n));
+		}
+	}
+
+	/** A partial update does not change the attributes of the top-level element. */
+	private void assertRepainted(AbstractControlBase control) {
+		assertTrue("Top-level element is not updated.", control.isRepaintRequested());
+	}
+
 	private void assertVisible(boolean expected, Element icon) {
 		assertEquals(expected, ((Element) icon.getParentNode()).getAttribute("style").contains("inline"));
 	}
@@ -372,9 +437,9 @@ public class TestInheritedValueDisplay extends TestControl {
 		throw fail("No such icon: " + index, null);
 	}
 
-	/** The only icon displayed in view mode. */
-	private Element viewIcon(IconSelectControl control) {
-		return firstChild(firstChild(document(control)));
+	/** The top-level element of the control, which receives the mouse while the input is disabled. */
+	private Element root(AbstractControlBase control) {
+		return firstChild(document(control));
 	}
 
 	private static Element firstChild(Element parent) {
@@ -388,7 +453,7 @@ public class TestInheritedValueDisplay extends TestControl {
 	}
 
 	private List<String> classes(AbstractControlBase control) {
-		return List.of(firstChild(document(control)).getAttribute(HTMLConstants.CLASS_ATTR).split(" "));
+		return List.of(root(control).getAttribute(HTMLConstants.CLASS_ATTR).split(" "));
 	}
 
 	private String text(AbstractControlBase control) {

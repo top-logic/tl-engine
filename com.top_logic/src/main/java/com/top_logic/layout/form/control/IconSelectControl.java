@@ -53,8 +53,8 @@ import com.top_logic.util.css.CssUtil;
  * 
  * <p>
  * Each icon offers the tooltip of the field. The tooltip and the accessible description of the icon
- * for no value also name the inherited value, as does the icon displaying an inherited value in view
- * mode.
+ * for no value also name the inherited value. While the field is not active, the element surrounding
+ * the only icon offers both, also for an inherited value.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -176,6 +176,9 @@ public class IconSelectControl extends AbstractFormFieldControl {
 		writeControlAttributes(context, out);
 		out.writeAttribute(TL_POSITIVE_ATTR, this.positive);
 		out.writeAttribute(TL_RESETABLE_ATTR, clientResettable);
+		if (disabled) {
+			writeTooltip(context, out, !hasValue);
+		}
 		out.endBeginTag();
 
 		Flavor imageFlavor;
@@ -269,8 +272,9 @@ public class IconSelectControl extends AbstractFormFieldControl {
 
 		if (disabled) {
 			out.writeAttribute(DISABLED_ATTR, DISABLED_DISABLED_VALUE);
+		} else {
+			writeTooltip(context, out, fieldValue == null);
 		}
-		writeTooltip(context, out, fieldValue == null);
 		icon.endEmptyTag(context, out);
 
 		out.endTag(SPAN);
@@ -283,6 +287,7 @@ public class IconSelectControl extends AbstractFormFieldControl {
 		
 		out.beginBeginTag(SPAN);
 		writeControlAttributes(context, out);
+		writeTooltip(context, out, fieldValue == null);
 		out.endBeginTag();
 
 		XMLTag icon = resourceProvider.getImage(fieldValue, Flavor.IMMUTABLE).toButton();
@@ -294,7 +299,6 @@ public class IconSelectControl extends AbstractFormFieldControl {
 		out.writeAttribute(DISABLED_ATTR, DISABLED_DISABLED_VALUE);
 
 		out.writeAttribute(ALT_ATTR, "");
-		writeTooltip(context, out, fieldValue == null);
 		icon.endEmptyTag(context, out);
 
 		out.endTag(SPAN);

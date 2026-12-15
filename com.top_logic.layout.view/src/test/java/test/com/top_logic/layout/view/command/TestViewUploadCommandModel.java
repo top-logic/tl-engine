@@ -25,6 +25,7 @@ import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.exception.ErrorSeverity;
+import com.top_logic.basic.i18n.log.BufferingI18NLog;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -52,6 +53,7 @@ import com.top_logic.layout.view.command.ViewExecutabilityRules;
 import com.top_logic.layout.view.command.ViewUploadCommandModel;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -201,6 +203,26 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Tests that all messages of a failure reach the user, each once: the problems a processing
+	 * collects are chained as causes of the exception it fails with.
+	 */
+	public void testAllReasonsAreShownToTheUser() throws IOException {
+		BufferingI18NLog problems = new BufferingI18NLog();
+		problems.error(ResKey.text("Line 17: Unknown type."));
+		problems.error(ResKey.text("Line 96: Unknown role."));
+		problems.error(ResKey.text("Line 17: Unknown type."));
+		upload(reactContext(sink()), failingWith(problems.asException(ResKey.text("The import failed."))));
+
+		assertEquals("Exactly the failed file is reported.", 1, _shown.size());
+		String message = render(_shown.get(0));
+		for (String expected : List.of(FAILING_FILE, "The import failed.", "Line 17: Unknown type.",
+			"Line 96: Unknown role.")) {
+			assertEquals("'" + expected + "' is shown once: " + message, 2, message.split(expected, -1).length);
+		}
+		assertEquals("The upload continues with the files after the failed one.", List.of(OTHER_FILE), _uploaded);
+	}
+
+	/**
 	 * Tests that a failure without a message of its own is reported with the text of the exception.
 	 */
 	public void testPlainFailureIsShownToTheUser() throws IOException {
@@ -210,6 +232,9 @@ public class TestViewUploadCommandModel extends AbstractModelAccessTest {
 		String message = render(_shown.get(0));
 		assertTrue("The message names the file that failed: " + message, message.contains(FAILING_FILE));
 		assertTrue("The message gives the text of the exception: " + message, message.contains("No space left."));
+		assertFalse("The summary naming the file is the only general message: " + message,
+			message.contains(Resources.getInstance().getString(
+				com.top_logic.layout.react.I18NConstants.ERROR_COMMAND_FAILED)));
 		assertEquals("The upload continues with the files after the failed one.", List.of(OTHER_FILE), _uploaded);
 	}
 

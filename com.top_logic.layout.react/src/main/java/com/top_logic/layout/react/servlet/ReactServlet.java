@@ -917,7 +917,7 @@ public class ReactServlet extends TopLogicServlet {
 
 					RefusedNavigation.askAndResume(queue, veto, RouteResumeEvent.create().setUrl(url));
 				} catch (Exception ex) {
-					Logger.info("Route navigation failed for url '" + url + "': " + ex.getMessage(),
+					Logger.info("Route navigation failed for url '" + url + "': " + CommandErrors.logText(ex),
 						ReactServlet.class);
 
 					sendRefused(response, RefusedNavigation.restoreUrl(routeManager));

@@ -8,12 +8,12 @@ package com.top_logic.layout.view.recorder;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommand;
 import com.top_logic.layout.react.scripting.ReactWindowReplay;
@@ -21,7 +21,6 @@ import com.top_logic.layout.react.scripting.ScriptRecorder;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.WithResultActions;
-import com.top_logic.util.error.TopLogicException;
 
 /**
  * {@link ViewAction} replaying the currently selected recorded step on the opener window — the "step"
@@ -82,11 +81,10 @@ public class StepReplayAction implements ViewAction {
 		ReactWindowRegistry registry = context.getWindowRegistry();
 		try {
 			ReactWindowReplay.act(registry, openerWindowId, step);
-		} catch (TopLogicException ex) {
-			ViewMessages.error(context, I18NConstants.ERROR_REPLAY_FAILED__MSG.fill(String.valueOf(step.getAddress())));
-			return input;
 		} catch (RuntimeException ex) {
-			ViewMessages.error(context, I18NConstants.ERROR_REPLAY_FAILED__MSG.fill(ExceptionUtil.reasonKey(ex)));
+			String address = String.valueOf(step.getAddress());
+			CommandErrors.report(context.getErrorSink(), I18NConstants.ERROR_REPLAY_FAILED__MSG.fill(address), ex,
+				"Replay of a step on '" + address + "'", StepReplayAction.class);
 			return input;
 		}
 

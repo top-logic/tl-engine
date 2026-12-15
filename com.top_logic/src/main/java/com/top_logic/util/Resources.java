@@ -27,7 +27,9 @@ import com.top_logic.html.i18n.HtmlResKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.visit.LabelKeyVisitor;
 
 /**
  * This is a class for providing language specific translations for words.
@@ -149,6 +151,11 @@ public class Resources extends DefaultBundle {
 
 	@Override
 	public Object transformMessageArgument(Object obj) {
+		if (obj instanceof TLModelPart part) {
+			// The label has translations: the one in the language of this bundle is needed, not in the one of the
+			// session, which the label provider uses.
+			return getString(LabelKeyVisitor.labelKey(part));
+		}
 		if (obj instanceof TLObject || obj instanceof KnowledgeItem) {
 			return MetaLabelProvider.INSTANCE.getLabel(obj);
 		}

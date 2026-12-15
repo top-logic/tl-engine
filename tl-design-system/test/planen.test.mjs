@@ -82,9 +82,31 @@ test('calendar: das Anlegen-Feld ist nicht blass', () => {
   assert.match(kalenderRegel('.tl-calendar__event[data-tl-state~="preview"]:has(.tl-calendar__create)'), /opacity:\s*1\b/);
 });
 
+test('calendar: das Anlegen-Feld bricht um und wächst, der Titel im Zeitraster bricht um', () => {
+  const feld = kalenderRegel('.tl-calendar__event .tl-calendar__create');
+  assert.match(feld, /(^|[\s;])flex:\s*1\b/);
+  assert.match(feld, /field-sizing:\s*content/);
+  assert.match(feld, /max-block-size:\s*100%/);
+  assert.match(feld, /resize:\s*none/);
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event-title'), /white-space:\s*normal/);
+  // An Wortgrenzen und nach Silben, nicht an jeder Stelle (anywhere brach „Quartalsplanun/g“).
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event-title'), /overflow-wrap:\s*break-word/);
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event-title'), /hyphens:\s*auto/);
+  assert.doesNotMatch(kalenderRegel('.tl-calendar__event .tl-calendar__create'), /overflow-wrap:\s*anywhere/);
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event-time'), /flex:\s*none/);
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title'), /white-space:\s*nowrap/);
+});
+
+test('calendar: der Ring des Anlegen-Felds liegt im Innenabstand, nicht auf der Schrift', () => {
+  // Der Ring liegt nach innen (outline-offset negativ, Liste der schneidenden Behälter); den Abstand zur Schrift trägt
+  // darum das Feld selbst, der Platzhalter keinen.
+  assert.match(kalenderRegel('.tl-calendar__event:has(> .tl-calendar__create)'), /padding:\s*0\b/);
+  assert.match(kalenderRegel('.tl-calendar__event .tl-calendar__create'), /padding:\s*var\(--tl-space-2xs\) var\(--tl-space-xs\)/);
+});
+
 test('calendar: heute überall derselbe Kreis', () => {
   for (const sel of ['.tl-calendar__day-head[aria-current="date"] .tl-calendar__day-number',
-    '.tl-calendar__day[aria-current="date"] .tl-calendar__day-number',
+    '.tl-calendar__day > .tl-calendar__day-number[aria-current="date"]',
     '.tl-calendar__mini-day[aria-current="date"]']) {
     const d = kalenderRegel(sel);
     assert.match(d, /background:\s*var\(--tl-surface-brand\)/, sel);

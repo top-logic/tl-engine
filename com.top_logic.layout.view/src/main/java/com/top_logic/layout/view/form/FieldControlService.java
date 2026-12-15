@@ -412,11 +412,9 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @return A React control for the cell input widget.
 	 */
 	public ReactControl createCellControl(ReactContext context, TLStructuredTypePart part, FieldModel model) {
+		// The description names the object of the row as owner: the dialog of a compact cell edits a
+		// copy of the value, which knows nothing of the row.
 		FieldSpec field = cellSpec(fieldSpec(part, model));
-		if (model instanceof AttributeFieldModel attributeField) {
-			// The dialog of a compact cell edits a copy of the value, which knows nothing of the row.
-			field.setOwner(attributeField.getObject());
-		}
 		return createFieldControl(context, part, field, model, null);
 	}
 
@@ -571,27 +569,36 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 */
 	private ReactControl resolveControl(ReactContext context, TLType type, AnnotationLookup annotations,
 			FieldSpec field, FieldModel model, ReactFieldControlProvider control) {
+		return createControl(context, field, model, resolveProvider(type, annotations, field, model, control));
+	}
+
+	/**
+	 * The provider creating the control of the given field, see
+	 * {@link #resolveControl(ReactContext, TLType, AnnotationLookup, FieldSpec, FieldModel, ReactFieldControlProvider)}.
+	 */
+	private ReactFieldControlProvider resolveProvider(TLType type, AnnotationLookup annotations, FieldSpec field,
+			FieldModel model, ReactFieldControlProvider control) {
 		// 0. The control the display asks for.
 		if (control != null) {
-			return createControl(context, field, model, control);
+			return control;
 		}
 
 		// 1. The control annotated at the value, or at its type.
 		TLInputControl annotation =
 			annotations == null ? null : annotation(annotations, type, TLInputControl.class);
 		if (annotation != null) {
-			return createControl(context, field, model, _context.getInstance(annotation.getImpl()));
+			return _context.getInstance(annotation.getImpl());
 		}
 
 		// 2. Option-based values use a select control.
 		if (model instanceof SelectFieldModel) {
-			return createControl(context, field, model, _selectProvider);
+			return _selectProvider;
 		}
 
 		// 3. Configured control by type.
 		ReactFieldControlProvider mapped = byType(type, field);
 		if (mapped != null) {
-			return createControl(context, field, model, mapped);
+			return mapped;
 		}
 
 		// 4. Files displayed as the binary display asks: images as previews, a list of one file field
@@ -599,16 +606,21 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		if (isBinary(type)) {
 			BinaryPresentation presentation = binaryPresentation(annotations, type);
 			if (presentation == BinaryPresentation.IMAGE_UPLOAD) {
-				return createControl(context, field, model, FieldControlRegistry.IMAGE);
+				return FieldControlRegistry.IMAGE;
 			}
 			if (field.isMultiple() && presentation == BinaryPresentation.LIST) {
-				return createControl(context, field, model, FieldControlRegistry.BINARY);
+				return FieldControlRegistry.BINARY;
 			}
 		}
 
 		// 5. The control registered for the kind of value the type holds. The same registry
 		// serves configuration properties, so both are edited alike.
-		return FieldControlRegistry.getInstance().createControl(context, field, model);
+		if (!(type instanceof TLPrimitive)) {
+			throw new IllegalArgumentException("No input edits a value of type '" + TLModelUtil.qualifiedName(type)
+				+ "' held by a plain field: an object is chosen from options (a select field), the parts of a"
+				+ " composition are edited in the table of the parts.");
+		}
+		return FieldControlRegistry.getInstance().providerFor(field);
 	}
 
 	/**
@@ -817,7 +829,8 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 *        Whether the value is a collection of values rather than a single one.
 	 * @param model
 	 *        The field model holding the value. The object it is {@link BoundFieldModel#getObject()
-	 *        bound to} is the object a {@link TLUnit unit} function is computed for.
+	 *        bound to} is the object a {@link TLUnit unit} function is computed for, and the
+	 *        {@link FieldSpec#getOwner() owner} of the described value.
 	 * @return The description to pass to {@link ReactFieldControlProvider#createControl}. Its values
 	 *         are not {@link FieldSpec#isOrdered() ordered}: with no attribute holding them, the type
 	 *         states no order the user could arrange; a caller whose values carry an order states it
@@ -850,7 +863,8 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 			.setWidth(dimension(annotations, TLDimensions::getWidth))
 			.setHeight(dimension(annotations, TLDimensions::getHeight))
 			.setSendValueOnBlur(ValueNormalizer.isAnnotated(annotations))
-			.setAnnotations(annotations);
+			.setAnnotations(annotations)
+			.setOwner(ownerOf(model));
 	}
 
 	/**
@@ -1396,6 +1410,43 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	}
 
 	/**
+	 * The single line of text a read-only table cell shows for the given value of the given
+	 * attribute where its display has no room.
+	 *
+	 * <p>
+	 * The preview the control displaying the value in a cell gives, see
+	 * {@link #createDisplayControl(ReactContext, ColumnType, Object, Object)} and
+	 * {@link FieldControlRegistry#previewText(FieldSpec, ReactFieldControlProvider, Object)}: a value
+	 * whose display is computed for the object owning it - the HTML of a macro, for instance - is
+	 * previewed by what it shows for the given owner, never by its label.
+	 * </p>
+	 *
+	 * @param part
+	 *        The attribute holding the value.
+	 * @param annotations
+	 *        Where the display annotations are read from: the attribute itself, or a column's
+	 *        annotations layered over it.
+	 * @param multiple
+	 *        Whether the value is a collection of the attribute's values.
+	 * @param owner
+	 *        The object owning the value, {@code null} for none.
+	 * @param value
+	 *        The value to preview, may be {@code null}.
+	 * @return The preview text, never {@code null}.
+	 */
+	public String previewText(TLStructuredTypePart part, AnnotationLookup annotations, boolean multiple,
+			Object owner, Object value) {
+		if (ColumnProviderService.hasUnreadable(value)) {
+			return ColumnProviderService.label(value);
+		}
+		AbstractFieldModel model = displayModel(part, multiple, value);
+		FieldSpec field = ownedBy(cellSpec(fieldSpec(part, annotations, multiple, model)), annotations,
+			part.getType(), owner);
+		ReactFieldControlProvider provider = resolveProvider(part.getType(), part, field, model, null);
+		return FieldControlRegistry.previewText(field, provider, value);
+	}
+
+	/**
 	 * The given description of a displayed value, {@link FieldSpec#getOwner() owned by} the given
 	 * object, with the unit computed for it.
 	 *
@@ -1405,10 +1456,20 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * </p>
 	 */
 	private static FieldSpec ownedBy(FieldSpec field, ColumnType columnType, Object owner) {
+		return ownedBy(field, columnType.annotations(), columnType.type(), owner);
+	}
+
+	/**
+	 * The given description of a displayed value of the given type, {@link FieldSpec#getOwner()
+	 * owned by} the given object, with the unit computed for it.
+	 *
+	 * @see #ownedBy(FieldSpec, ColumnType, Object)
+	 */
+	private static FieldSpec ownedBy(FieldSpec field, AnnotationLookup annotations, TLType type, Object owner) {
 		if (owner == null) {
 			return field;
 		}
-		return field.setOwner(owner).setUnit(unit(columnType.annotations(), columnType.type(), owner));
+		return field.setOwner(owner).setUnit(unit(annotations, type, owner));
 	}
 
 	/**

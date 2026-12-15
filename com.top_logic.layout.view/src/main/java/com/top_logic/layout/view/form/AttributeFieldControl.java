@@ -26,6 +26,7 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.LabelDescription;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.form.OwnerDependentDisplay;
 import com.top_logic.layout.react.control.form.PendingInput;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
@@ -274,6 +275,9 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		_chrome = new ReactFormFieldChromeControl(_context, label, part.isMandatory(),
 			dirty, null, description, null, fullLine, true, _innerControl);
 		initChrome();
+		// The chrome draws the error of the field's model, also for an input composed of several
+		// controls, in which it cannot find the model itself.
+		_chrome.setFieldModel(_model);
 		_chrome.setTooltipText(description);
 
 		setupMode(part);
@@ -349,6 +353,9 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			_chrome.setHelpText(description);
 			_chrome.setTooltipText(description);
 			_chrome.setFullLine(resolveFullLine(part));
+			// The chrome draws the error of the field's model, also for an input composed of
+			// several controls, in which it cannot find the model itself.
+			_chrome.setFieldModel(_model);
 			_chrome.setField(_innerControl);
 			_chrome.setDirty(false);
 
@@ -362,7 +369,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 		// Rebind existing model to the current object.
 		_model.setObject(current);
-		applyUnit();
+		applyObjectState();
 		_formControl.registerParticipant(this);
 		_chrome.setDirty(_model.isDirty());
 
@@ -464,6 +471,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		applyCssClass();
 		if (hadModel) {
 			_innerControl = newPlaceholder();
+			_chrome.setFieldModel(null);
 			_chrome.setField(_innerControl);
 			_chrome.setDirty(false);
 		}
@@ -537,6 +545,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	public void onObjectChanged() {
 		if (_model != null) {
 			_model.followObject();
+			applyObjectState();
 			_fallback.update();
 			applyCssClass();
 		}
@@ -706,6 +715,23 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			return;
 		}
 		applyMode(_formModel.isEditMode());
+	}
+
+	/**
+	 * Tells the input control what it displays for the object the field is bound to beside the
+	 * value: the {@link TLUnit unit} of the value, and the object itself for a display depending on
+	 * it, see {@link OwnerDependentDisplay}.
+	 *
+	 * <p>
+	 * Called after the field was bound to another object, or to the same object again after it
+	 * changed, and after a change stored to the object while it is edited: what is displayed for
+	 * the object may have changed without the value changing. Neither reveals nor changes the
+	 * validation state of the field.
+	 * </p>
+	 */
+	private void applyObjectState() {
+		applyUnit();
+		OwnerDependentDisplay.notifyOwner(_innerControl, _model.getObject());
 	}
 
 	/**

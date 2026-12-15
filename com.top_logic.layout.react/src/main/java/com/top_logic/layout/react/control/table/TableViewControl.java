@@ -1423,12 +1423,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		Resources resources = Resources.getInstance();
 		// Grouping buckets rows by a column's value, which is meaningful for the columns the user
 		// may choose at all - an action column carries the row itself, and would yield one group
-		// per row. A tree is structured by its nodes already and is not grouped at all.
+		// per row - that are groupable. A tree is structured by its nodes already and is not grouped
+		// at all.
 		Set<String> groupable = new HashSet<>();
 		Set<String> arrangeable = new HashSet<>();
 		for (ColumnOption option : _view.columnOptions()) {
 			arrangeable.add(option.name());
-			if (!_treeMode) {
+			if (!_treeMode && option.groupable()) {
 				groupable.add(option.name());
 			}
 		}

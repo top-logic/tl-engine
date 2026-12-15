@@ -134,8 +134,8 @@ public class TestFilterEditors extends TestCase {
 			new Option("blue", ResKey.text("Blue")),
 			new Option("green", ResKey.text("Green"))));
 		FilterEditor editor = FilterEditors.create(filter, null, MatchCounts.NONE);
-		// Three options plus the appended invert checkbox.
-		assertEquals(4, editor.fields().size());
+		// Three options, "no value", plus the appended invert checkbox.
+		assertEquals(5, editor.fields().size());
 
 		field(editor, 0).setValue(Boolean.TRUE);    // red
 		field(editor, 2).setValue(Boolean.TRUE);    // green

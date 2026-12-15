@@ -40,7 +40,6 @@ import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -779,11 +778,10 @@ public class TestPresentTool extends BasicTestCase {
 			assertEquals("tree_table", pane.state().get(pane.state().size() - 1).get("kind"));
 			assertEquals(2, pane.state().size());
 
-			PaneTreeChildren children = new PaneTreeChildren();
-			InputValues inputs = InputValues.of(List.of(PaneTreeChildren.PRESENTATION), new Object[] { presented });
-			assertEquals(List.of(first), children.apply(inputs, presented));
-			assertEquals(List.of(user), children.apply(inputs, first));
-			assertEquals("A row that is no chat has no children.", List.of(), children.apply(inputs, user));
+			assertEquals(List.of(first), PaneTreeChildren.treeChildren(presented, presented));
+			assertEquals(List.of(user), PaneTreeChildren.treeChildren(presented, first));
+			assertEquals("A row that is no chat has no children.", List.of(),
+				PaneTreeChildren.treeChildren(presented, user));
 
 			// The levels differ in type - a chat, its owner -, so the column carrying the tree shows
 			// what the application calls each row, whatever its type.

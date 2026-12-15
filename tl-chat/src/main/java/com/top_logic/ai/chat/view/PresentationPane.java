@@ -58,6 +58,7 @@ import com.top_logic.layout.view.element.FormLayoutOptions;
 import com.top_logic.layout.view.element.GroupElement;
 import com.top_logic.layout.view.element.HtmlDisplay;
 import com.top_logic.layout.view.element.HtmlElement;
+import com.top_logic.layout.view.element.NodeAsConfig;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.element.TreeStructureConfig;
 import com.top_logic.layout.view.element.TreeTableElement;
@@ -656,8 +657,9 @@ final class PresentationPane {
 		TreeTableElement.Config table = TypedConfiguration.newConfigItem(TreeTableElement.Config.class);
 		set(table, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(TREE), PaneTreeChildren.PRESENTATION)));
 		set(table, TreeStructureConfig.ROOT,
-			function(table, TreeStructureConfig.ROOT, "$" + PaneTreeChildren.PRESENTATION));
-		set(table, TreeStructureConfig.CHILDREN, childrenFunction());
+			expr(TreeStructureConfig.ROOT, "$" + PaneTreeChildren.PRESENTATION));
+		set(table, TreeStructureConfig.CHILDREN, expr(TreeStructureConfig.CHILDREN,
+			"chatPaneTreeChildren($" + PaneTreeChildren.PRESENTATION + ", $" + NodeAsConfig.DEFAULT_NODE_AS + ")"));
 		set(table, TreeTableElement.Config.SELECTION, new ChannelRef(OPEN));
 		set(table, TreeTableElement.Config.COLUMNS, treeColumns(type, sample));
 		if (!types.isEmpty()) {
@@ -704,7 +706,7 @@ final class PresentationPane {
 		set(label, ComputedColumn.Config.NAME, TREE_LABEL);
 		set(label, ComputedColumn.Config.LABEL, I18NConstants.PANE_COLUMN_LABEL);
 		set(label, ComputedColumn.Config.VALUE,
-			function(label, ComputedColumn.Config.VALUE, "$" + RowAsConfig.DEFAULT_ROW_AS));
+			expr(ComputedColumn.Config.VALUE, "$" + RowAsConfig.DEFAULT_ROW_AS));
 		set(label, ComputedColumn.Config.DISPLAY, display);
 		List<PolymorphicConfiguration<? extends ColumnDeclaration>> declared = new ArrayList<>();
 		declared.add(label);
@@ -738,14 +740,6 @@ final class PresentationPane {
 			}
 		}
 		return true;
-	}
-
-	private static PolymorphicConfiguration<PaneTreeChildren> childrenFunction() {
-		try {
-			return TypedConfiguration.createConfigItemForImplementationClass(PaneTreeChildren.class);
-		} catch (ConfigurationException ex) {
-			throw new IllegalStateException("The pane's own children function cannot be configured.", ex);
-		}
 	}
 
 	/**
@@ -917,7 +911,7 @@ final class PresentationPane {
 			CommandScope commands) {
 		TableExportCommand.Config export = TypedConfiguration.newConfigItem(TableExportCommand.Config.class);
 		set(export, TableExportCommand.Config.DOWNLOAD_NAME,
-			function(export, TableExportCommand.Config.DOWNLOAD_NAME, literal(fileName(heading))));
+			expr(TableExportCommand.Config.DOWNLOAD_NAME, literal(fileName(heading))));
 		set(export, TableExportCommand.Config.SHEET_NAME, ResKey.text(heading));
 		set(table, AbstractTableElement.Config.EXPORT, export);
 		return context.withScope(CommandScope.class, commands);

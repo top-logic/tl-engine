@@ -25,6 +25,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.provider.DefaultProvider;
 import com.top_logic.model.search.expr.Update;
+import com.top_logic.model.security.DeleteRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
@@ -59,10 +60,11 @@ import com.top_logic.util.error.TopLogicException;
  * The current user needs the right to write each changed attribute of an existing object and the
  * right to create each new object in the context it is created in, which for an object without
  * context is the global security root; the values of a new object are not checked attribute by
- * attribute, they were entered through fields following the rights of the attributes. A refusal of
- * a write is reported before anything is written, a refusal of a creation aborts the store; either
- * way the enclosing transaction is to be rolled back. The store must run within a transaction; the
- * buffers themselves are left as they are.
+ * attribute, they were entered through fields following the rights of the attributes. The user
+ * also needs the right to delete each part taken out of a composition, which the store deletes. A
+ * refusal of a write or a delete is reported before anything is written, a refusal of a creation
+ * aborts the store; either way the enclosing transaction is to be rolled back. The store must run
+ * within a transaction; the buffers themselves are left as they are.
  * </p>
  */
 public class BufferSave {
@@ -167,6 +169,7 @@ public class BufferSave {
 		}
 		save.createNewObjects();
 		save.checkWrite();
+		save.checkDelete();
 		save.write();
 		List<TLObject> result = new ArrayList<>(buffers.size());
 		for (TLObject buffer : buffers) {
@@ -176,6 +179,79 @@ public class BufferSave {
 			save.updateHolder(holder);
 		}
 		return result;
+	}
+
+	/**
+	 * Checks every change that a {@link #save(List) save} of the given buffers makes, before
+	 * anything is written: {@link TLObjectOverlay#checkApply()} of each overlay that the save
+	 * reaches, and the right to delete each part that the save deletes.
+	 *
+	 * <p>
+	 * The save reaches the buffers in the compositions of the given ones: also a buffer that a
+	 * confirmed dialog left in a composition of another buffer without making it one of the given
+	 * buffers. An overlay over a transient object needs no right to write its attributes and takes
+	 * out no stored part; its check makes sure that its references get no object the user may not
+	 * discover.
+	 * </p>
+	 *
+	 * @param buffers
+	 *        The buffers to save, as given to the save.
+	 * @throws TopLogicException
+	 *         If the current user may not make one of the changes, see
+	 *         {@link TLObjectOverlay#checkApply()}, or may not delete a part that the save deletes,
+	 *         see {@link DeleteRight#checkRemovedParts(TLObject, TLStructuredTypePart, Object)}.
+	 */
+	static void checkApply(List<? extends TLObject> buffers) {
+		BufferSave save = new BufferSave();
+		for (TLObject buffer : buffers) {
+			save.visit(buffer, null, null);
+		}
+		for (TLObjectOverlay overlay : save._overlays) {
+			overlay.checkApply();
+		}
+		save.checkDelete();
+	}
+
+	/**
+	 * Ensures that the current user may delete each part that {@link #write()} deletes: each part
+	 * that a changed composition of an existing object no longer holds.
+	 *
+	 * <p>
+	 * The save deletes such a part. A remove from a composition in TL-Script keeps the part and
+	 * needs no right to delete it; the delete is a decision of the user interface.
+	 * </p>
+	 */
+	private void checkDelete() {
+		for (TLObjectOverlay overlay : _overlays) {
+			TLObject target = (TLObject) storedObjects(overlay);
+			if (target.tTransient()) {
+				// A new object holds no stored part.
+				continue;
+			}
+			for (TLStructuredTypePart part : overlay.getChangedParts()) {
+				if (overlay.isModified(part)) {
+					DeleteRight.checkRemovedParts(target, part, storedObjects(overlay.tValue(part)));
+				}
+			}
+		}
+	}
+
+	/**
+	 * The given value with each buffer replaced by the object it edits. Other than
+	 * {@link #resolve(Object)}, this keeps a new object, which is not created yet.
+	 */
+	private static Object storedObjects(Object value) {
+		if (value instanceof Collection<?> collection) {
+			List<Object> result = new ArrayList<>(collection.size());
+			for (Object element : collection) {
+				result.add(storedObjects(element));
+			}
+			return result;
+		}
+		if (value instanceof TLObjectOverlay overlay) {
+			return storedObjects(overlay.getBase());
+		}
+		return value;
 	}
 
 	/**
@@ -399,28 +475,13 @@ public class BufferSave {
 					continue;
 				}
 				Object value = resolve(overlay.tValue(part));
-				if (part instanceof TLReference reference && reference.isComposite()) {
-					collectRemoved(target.tValue(part), value, removed);
-				}
+				removed.addAll(DeleteRight.removedParts(target, part, value));
 				target.tUpdate(part, value);
 			}
 		}
 		for (TLObject part : removed) {
 			if (part.tValid()) {
 				part.tDelete();
-			}
-		}
-	}
-
-	/**
-	 * Collects the parts of the old value of a composition that the new value does not hold.
-	 */
-	private static void collectRemoved(Object oldValue, Object newValue, List<TLObject> removed) {
-		Set<Object> kept = Collections.newSetFromMap(new IdentityHashMap<>());
-		kept.addAll(asCollection(newValue));
-		for (Object part : asCollection(oldValue)) {
-			if (part instanceof TLObject object && !kept.contains(object)) {
-				removed.add(object);
 			}
 		}
 	}

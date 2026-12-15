@@ -416,7 +416,8 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	@Override
 	public void checkApplyState() {
 		if (_overlay != null) {
-			_overlay.checkApply();
+			// The store deletes each part taken out of a composition, see BufferSave.
+			BufferSave.checkApply(List.of(_overlay));
 		}
 	}
 

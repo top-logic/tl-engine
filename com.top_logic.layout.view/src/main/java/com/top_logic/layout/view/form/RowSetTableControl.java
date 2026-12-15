@@ -893,16 +893,21 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
-	 * Whether the given row can be removed from the table while it is edited.
-	 *
-	 * <p>
-	 * The {@link #setRowEditable(Predicate) row condition} must accept the row. A table editing its
-	 * rows itself deletes a removed row at once, which additionally needs the user's right to
-	 * delete it, see {@link RowByRowEdit#mayDelete(Object)}.
-	 * </p>
+	 * Whether the given row can be removed from the table while it is edited: the
+	 * {@link #setRowEditable(Predicate) row condition} accepts it, and the current user may remove
+	 * it. A table editing its rows itself deletes a removed row at once, see
+	 * {@link RowByRowEdit#mayDelete(Object)}; in a form, the remove semantics of the binding decide,
+	 * see {@link RowSetEditSession#mayRemove(TLObject)}.
 	 */
 	public boolean isRemovable(Object row) {
-		return (_rowEditable == null || _rowEditable.test(row)) && (_rowEdit == null || _rowEdit.mayDelete(row));
+		if (_rowEditable != null && !_rowEditable.test(row)) {
+			return false;
+		}
+		if (_rowEdit != null) {
+			return _rowEdit.mayDelete(row);
+		}
+		RowSetEditSession session = session();
+		return session == null || !(row instanceof TLObject rowObject) || session.mayRemove(rowObject);
 	}
 
 	/**

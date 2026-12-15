@@ -107,12 +107,6 @@ public class UploadSupport {
 	 */
 	public static final String ACCEPT = "accept";
 
-	/** File pattern accepting every file. */
-	private static final String ACCEPT_ALL_FILES = "*.*";
-
-	/** MIME type accepting every file. */
-	private static final String ACCEPT_ALL_TYPES = "*/*";
-
 	/**
 	 * The value of the HTML <code>accept</code> attribute of a file input for the given accepted
 	 * file types.
@@ -122,8 +116,8 @@ public class UploadSupport {
 	 * <code>image/*</code> or <code>image/jpeg</code> and file patterns like <code>*.xml</code>, the
 	 * form the <code>accepted-types</code> annotation of a binary attribute uses. A file input
 	 * expects a file extension as <code>.xml</code>, so a pattern loses its wildcard. A pattern
-	 * accepting every file (<code>*.*</code> or <code>*&#47;*</code>) filters nothing. The MIME
-	 * types come first, as the {@link AcceptedTypesChecker} of an upload field lists them.
+	 * accepting every file (see {@link AcceptedTypesChecker#acceptsAll(Collection)}) filters
+	 * nothing. The MIME types come first, as the {@link AcceptedTypesChecker} of an upload field lists them.
 	 * </p>
 	 *
 	 * @param acceptedTypes
@@ -143,7 +137,7 @@ public class UploadSupport {
 			if (type.isEmpty()) {
 				continue;
 			}
-			if (ACCEPT_ALL_FILES.equals(type) || ACCEPT_ALL_TYPES.equals(type)) {
+			if (AcceptedTypesChecker.acceptsAll(List.of(type))) {
 				return null;
 			}
 			if (type.indexOf('/') >= 0) {

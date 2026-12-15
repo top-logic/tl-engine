@@ -33,6 +33,9 @@ public class AcceptedTypesChecker implements FileNameStrategy {
 	/** MIME type accepting every file. */
 	private static final String ALL_TYPES = "*/*";
 
+	/** Bare wildcard, the file pattern every file name ends with. */
+	private static final String ANY_NAME = "*";
+
 	private Set<String> _acceptedMimeTypes = new HashSet<>();
 
 	private List<String> _acceptedFilePattern = new ArrayList<>();
@@ -145,8 +148,17 @@ public class AcceptedTypesChecker implements FileNameStrategy {
 		return new ArrayList<>(result);
 	}
 
-	private static boolean acceptsAll(Collection<String> acceptedTypes) {
-		return acceptedTypes.contains(ALL_FILES) || acceptedTypes.contains(ALL_TYPES);
+	/**
+	 * Whether one of the given accepted types is a wildcard accepting every file: <code>*.*</code>,
+	 * <code>*&#47;*</code>, or a bare <code>*</code>.
+	 * 
+	 * @param acceptedTypes
+	 *        Allowed MIME types, MIME patterns and file patterns, see
+	 *        {@link #AcceptedTypesChecker(Set)}.
+	 */
+	public static boolean acceptsAll(Collection<String> acceptedTypes) {
+		return acceptedTypes.contains(ALL_FILES) || acceptedTypes.contains(ALL_TYPES)
+			|| acceptedTypes.contains(ANY_NAME);
 	}
 
 	private static String mimeTypeName(String mimeType) {

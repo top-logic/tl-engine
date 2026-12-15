@@ -80,9 +80,15 @@ message AttachmentPolicyDto {
 	/**
 	 * The allowed file types one by one: MIME types like <code>text/csv</code>, MIME patterns like
 	 * <code>text/*</code> and file patterns like <code>*.zip</code>. Empty, or holding
-	 * <code>*&#47;*</code> or <code>*.*</code>, when every type is allowed.
+	 * <code>*&#47;*</code>, <code>*.*</code> or <code>*</code>, when every type is allowed.
 	 */
 	repeated string types;
+
+	/**
+	 * The names of the {@link #types} in the user's language, for telling the user what they may
+	 * attach: in the order of the types, each name once. Empty when every type is allowed.
+	 */
+	repeated string typeNames;
 
 	/** How many files one message may carry; <code>0</code> when it may carry none. */
 	int maxFiles;

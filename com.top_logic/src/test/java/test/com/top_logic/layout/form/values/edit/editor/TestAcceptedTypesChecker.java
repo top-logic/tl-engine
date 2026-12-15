@@ -104,6 +104,8 @@ public class TestAcceptedTypesChecker extends BasicTestCase {
 	public void testNoTypeNamesIfAllAccepted() throws Exception {
 		assertTypeNames(Locale.ENGLISH, List.of(), "*/*");
 		assertTypeNames(Locale.ENGLISH, List.of(), "*.*");
+		assertTypeNames(Locale.ENGLISH, List.of(), "*");
+		assertNull(new AcceptedTypesChecker(Collections.singleton("*")).checkFileName("foo.myext"));
 		assertTypeNames(Locale.ENGLISH, List.of(), "application/pdf", "*/*");
 		assertTypeNames(Locale.ENGLISH, List.of());
 	}

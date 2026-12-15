@@ -67,7 +67,11 @@ const EN = {
   feedbackNoteSkip: 'Skip',
 
   uploadFile: 'Upload file',
-  uploadFileHint: 'Images or PDF, up to 5 files',
+  /** Which files a message may carry: the names of their types, none where every type is allowed, and their number. */
+  uploadFileHint: (typeNames: string[], maxFiles: number) => {
+    const files = maxFiles === 1 ? '1 file' : `up to ${maxFiles} files`
+    return typeNames.length ? `${typeNames.join(', ')}, ${files}` : files.charAt(0).toUpperCase() + files.slice(1)
+  },
   agent: 'Agent',
   agentHint: 'Who answers and which tools it has',
   model: 'Model',
@@ -127,7 +131,7 @@ const EN = {
   typeNotAllowed: (types: string) => `this file type cannot be attached; allowed: ${types}`,
   largerThan: (limit: string) => `larger than ${limit}`,
   messageLargerThan: (limit: string) => `the files of one message may be at most ${limit} in all`,
-  atMostFiles: (max: number) => `at most ${max} files`,
+  atMostFiles: (max: number) => `at most ${max} ${max === 1 ? 'file' : 'files'}`,
   removeFile: (name: string) => `Remove ${name}`,
 
   contextUsage: 'Context usage',
@@ -419,7 +423,10 @@ const DE: Bundle = {
   feedbackNoteSkip: 'Überspringen',
 
   uploadFile: 'Datei hochladen',
-  uploadFileHint: 'Bilder oder PDF, bis zu 5 Dateien',
+  uploadFileHint: (typeNames: string[], maxFiles: number) => {
+    const files = maxFiles === 1 ? '1 Datei' : `bis zu ${maxFiles} Dateien`
+    return typeNames.length ? `${typeNames.join(', ')}, ${files}` : files.charAt(0).toUpperCase() + files.slice(1)
+  },
   agent: 'Agent',
   agentHint: 'Wer antwortet und welche Tools er hat',
   model: 'Modell',
@@ -474,7 +481,7 @@ const DE: Bundle = {
   typeNotAllowed: (types: string) => `dieser Dateityp kann nicht angehängt werden; erlaubt: ${types}`,
   largerThan: (limit: string) => `größer als ${limit}`,
   messageLargerThan: (limit: string) => `die Dateien einer Nachricht dürfen zusammen höchstens ${limit} groß sein`,
-  atMostFiles: (max: number) => `höchstens ${max} Dateien`,
+  atMostFiles: (max: number) => `höchstens ${max} ${max === 1 ? 'Datei' : 'Dateien'}`,
   removeFile: (name: string) => `${name} entfernen`,
 
   contextUsage: 'Kontextnutzung',

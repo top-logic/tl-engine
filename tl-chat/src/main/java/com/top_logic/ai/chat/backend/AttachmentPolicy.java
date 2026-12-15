@@ -44,7 +44,7 @@ import com.top_logic.layout.react.control.upload.UploadSupport;
  *        The file types a message may carry, as a comma separated list in the syntax of
  *        {@link AcceptedFileTypesConfig#getAcceptedTypes()}: MIME types like
  *        <code>text/csv</code>, MIME patterns like <code>text/*</code> and file patterns like
- *        <code>*.zip</code>. <code>*&#47;*</code>, <code>*.*</code> and an empty list allow every
+ *        <code>*.zip</code>. <code>*&#47;*</code>, <code>*.*</code>, <code>*</code> and an empty list allow every
  *        type. A file's type is checked by its name, see {@link AcceptedTypesChecker}.
  * @param maxFiles
  *        How many files one message may carry; <code>0</code> for none.
@@ -156,10 +156,21 @@ public record AttachmentPolicy(String acceptedTypes, int maxFiles, long maxFileS
 	}
 
 	/**
-	 * The {@link #acceptedTypes()} for a sentence telling the user what they may attach.
+	 * The names of the {@link #types()} in the language of the current user, each name once; empty
+	 * when every type is allowed.
+	 *
+	 * @see AcceptedTypesChecker#typeNames(java.util.Collection)
+	 */
+	public List<String> typeNames() {
+		return AcceptedTypesChecker.typeNames(types());
+	}
+
+	/**
+	 * The {@link #typeNames()} for a sentence telling the user what they may attach; empty when every
+	 * type is allowed, where no file is refused for its type.
 	 */
 	public String typesLabel() {
-		return String.join(", ", types());
+		return String.join(", ", typeNames());
 	}
 
 	private Set<String> typeSet() {

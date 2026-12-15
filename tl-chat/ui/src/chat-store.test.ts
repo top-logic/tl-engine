@@ -587,6 +587,7 @@ describe('sending', () => {
   const IMAGES_AND_PDF = {
     accept: 'image/png,image/jpeg,application/pdf',
     types: ['image/png', 'image/jpeg', 'application/pdf'],
+    typeNames: ['PNG', 'JPEG', 'PDF'],
     maxFiles: 5,
     maxFileSize: 10 * 1024 * 1024,
     maxMessageSize: 50 * 1024 * 1024,
@@ -745,7 +746,7 @@ describe('sending', () => {
 
     expect(uploads.map((files) => files.map((f) => f.name))).toEqual([['eins.png', 'zwei.png']])
     expect(refused).toBe(
-      `notiz.txt: ${bundle('de').typeNotAllowed('image/png, image/jpeg, application/pdf')} · zwei.png: zu viele`,
+      `notiz.txt: ${bundle('de').typeNotAllowed('PNG, JPEG, PDF')} · zwei.png: zu viele`,
     )
 
     await settle()
@@ -806,6 +807,21 @@ describe('sending', () => {
     expect(refused).toBe(
       `gross.png: ${labels.largerThan('100 B')} · zuviel.png: ${labels.messageLargerThan('150 B')}`,
     )
+    release()
+  })
+
+  it('uploads a file whose type only the server can tell, and shows its refusal', async () => {
+    const sentence = 'bericht: Dieser Dateityp kann nicht angehängt werden. Erlaubte Typen: PNG, JPEG, PDF.'
+    answerUploads(async () => ({ success: true, [FIELD_REASON]: [sentence] }))
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
+    store.takeSubjectFeatures({ attachments: IMAGES_AND_PDF })
+
+    // The chat is not created yet.
+    expect(store.getState().sessionId).toBeNull()
+    expect(await store.actions.attach([file('bericht', '')])).toBe(sentence)
+    expect(uploads.map((files) => files.map((f) => f.name))).toEqual([['bericht']])
+
     release()
   })
 
@@ -3797,7 +3813,7 @@ describe('the features of a new conversation', () => {
     modelPicker: false,
     effortPicker: false,
     mcpPicker: false,
-    attachments: { accept: 'text/csv', types: ['text/csv'], maxFiles: 2, maxFileSize: 1024, maxMessageSize: 2048 },
+    attachments: { accept: 'text/csv', types: ['text/csv'], typeNames: ['CSV'], maxFiles: 2, maxFileSize: 1024, maxMessageSize: 2048 },
     approvals: false,
   }
 

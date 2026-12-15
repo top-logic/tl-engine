@@ -20,6 +20,21 @@
 							type="tl.core:String"
 						/>
 						<field
+							attribute="defaultContext"
+							fullQualifiedName="test.fallback:A#defaultContext"
+							type="test.fallback:A"
+						/>
+						<field
+							attribute="defaultContexts"
+							fullQualifiedName="test.fallback:A#defaultContexts"
+							type="test.fallback:A"
+						/>
+						<field
+							attribute="defaultSwitch"
+							fullQualifiedName="test.fallback:A#defaultSwitch"
+							type="tl.core:Tristate"
+						/>
+						<field
 							attribute="contents"
 							fullQualifiedName="test.fallback:A#contents"
 							type="test.fallback:B"
@@ -39,6 +54,35 @@
 					navigate="true"
 					type="B"
 				/>
+				<reference name="displays"
+					composite="true"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="C"
+				/>
+				<reference name="defaultContext"
+					kind="forwards"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<reference-display value="drop-down"/>
+					</annotations>
+				</reference>
+				<reference name="defaultContexts"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="A"
+				/>
+				<property name="defaultSwitch"
+					type="tl.core:Tristate"
+				>
+					<annotations>
+						<boolean-display presentation="select"/>
+					</annotations>
+				</property>
 			</attributes>
 		</class>
 		<class name="B">
@@ -232,6 +276,261 @@
 				/>
 				<property name="datetimeStorage"
 					type="tl.core:DateTime"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</property>
+			</attributes>
+		</class>
+		<class name="C">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+			<annotations>
+				<id-column value="id"/>
+			</annotations>
+			<attributes>
+				<property name="id"
+					type="tl.core:Integer"
+				>
+					<annotations>
+						<default-value>
+							<provider class="com.top_logic.element.structured.util.SequenceDefaultProvider"
+								sequence-name="fallback_id"
+							>
+								<dynamic-sequence-name class="com.top_logic.element.structured.util.ContextAwareSequenceName"/>
+							</provider>
+						</default-value>
+						<create-visibility value="hidden"/>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<reference name="contextFallback"
+					kind="forwards"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<storage-algorithm>
+							<query>
+								<expr><![CDATA[x -> $x.container().get(`test.fallback:A#defaultContext`)]]></expr>
+							</query>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="contextsFallback"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<storage-algorithm>
+							<query>
+								<expr><![CDATA[x -> $x.container().get(`test.fallback:A#defaultContexts`)]]></expr>
+							</query>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<property name="switchFallback"
+					type="tl.core:Tristate"
+				>
+					<annotations>
+						<storage-algorithm>
+							<query>
+								<expr><![CDATA[x -> $x.container().get(`test.fallback:A#defaultSwitch`)]]></expr>
+							</query>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<reference name="contextRadio"
+					kind="forwards"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<reference-display value="radio"/>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="contextFallback"
+								storage-attribute="contextRadioStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="contextRadioStorage"
+					kind="forwards"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</reference>
+				<reference name="contextRadioInline"
+					kind="forwards"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<reference-display value="radio-inline"/>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="contextFallback"
+								storage-attribute="contextRadioInlineStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="contextRadioInlineStorage"
+					kind="forwards"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</reference>
+				<reference name="contextDropDown"
+					kind="forwards"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<reference-display value="drop-down"/>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="contextFallback"
+								storage-attribute="contextDropDownStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="contextDropDownStorage"
+					kind="forwards"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</reference>
+				<reference name="contextRadioMandatory"
+					kind="forwards"
+					mandatory="true"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<reference-display value="radio"/>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="contextFallback"
+								storage-attribute="contextRadioMandatoryStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="contextRadioMandatoryStorage"
+					kind="forwards"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</reference>
+				<reference name="contextsTable"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<reference-display value="table"/>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="contextsFallback"
+								storage-attribute="contextsTableStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="contextsTableStorage"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</reference>
+				<reference name="contextRadioPlain"
+					kind="forwards"
+					navigate="true"
+					type="A"
+				>
+					<annotations>
+						<reference-display value="radio"/>
+					</annotations>
+				</reference>
+				<property name="switchRadio"
+					type="tl.core:Tristate"
+				>
+					<annotations>
+						<boolean-display presentation="radio"/>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="switchFallback"
+								storage-attribute="switchRadioStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="switchRadioStorage"
+					type="tl.core:Tristate"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</property>
+				<property name="switchCheckbox"
+					type="tl.core:Tristate"
+				>
+					<annotations>
+						<boolean-display presentation="checkbox"/>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="switchFallback"
+								storage-attribute="switchCheckboxStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="switchCheckboxStorage"
+					type="tl.core:Tristate"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</property>
+				<property name="switchDropDown"
+					type="tl.core:Tristate"
+				>
+					<annotations>
+						<boolean-display presentation="select"/>
+						<storage-algorithm>
+							<fallback-storage
+								fallback-attribute="switchFallback"
+								storage-attribute="switchDropDownStorage"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="switchDropDownStorage"
+					type="tl.core:Tristate"
 				>
 					<annotations>
 						<visibility value="hidden"/>

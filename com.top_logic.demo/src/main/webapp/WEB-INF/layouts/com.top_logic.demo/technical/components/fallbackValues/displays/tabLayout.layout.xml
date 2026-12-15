@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<config:template-call
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+	template="com.top_logic/tab.template.xml"
+>
+	<arguments helpID="">
+		<tabLabel key="dynamic.5b0c6f0e-6f0b-4d0a-9a53-0a1f9a7f2c11">
+			<en>Displays</en>
+			<de>Darstellungen</de>
+		</tabLabel>
+		<components>
+			<layout-reference resource="com.top_logic.demo/technical/components/fallbackValues/displays/innerLayout.layout.xml"/>
+		</components>
+	</arguments>
+</config:template-call>

@@ -423,6 +423,13 @@
 				<commandGroup name="Read"/>
 				<commandGroup name="Write"/>
 			</view>
+			<view name="com.top_logic.demo/technical/components/fallbackValues/displays/tabLayout.layout.xml#TabLayout">
+				<commandGroup name="Create"/>
+				<commandGroup name="Delete"/>
+				<commandGroup name="Export"/>
+				<commandGroup name="Read"/>
+				<commandGroup name="Write"/>
+			</view>
 			<view name="com.top_logic.demo/technical/components/fallbackValues/grid/tabLayout.layout.xml#TabLayout">
 				<commandGroup name="Create"/>
 				<commandGroup name="Delete"/>

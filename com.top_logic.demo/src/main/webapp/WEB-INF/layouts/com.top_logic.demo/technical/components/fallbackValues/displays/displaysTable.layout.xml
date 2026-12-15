@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<config:template-call
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+	template="com.top_logic/table.template.xml"
+>
+	<arguments
+		defaultColumns="id,contextRadio,contextDropDown,contextsTable,switchRadio,switchCheckbox"
+		model="selection(com.top_logic.demo/technical/components/fallbackValues/contextGrid.layout.xml#Grid)"
+		type="test.fallback:C"
+	>
+		<dialogs>
+			<layout-reference resource="com.top_logic.demo/technical/components/fallbackValues/displays/createObject/dialog.layout.xml"/>
+		</dialogs>
+		<name key="dynamic.c1a7c7de-3a43-4f0c-8f7e-6b2f6f0f5d22">
+			<en>Displays</en>
+			<de>Darstellungen</de>
+		</name>
+		<modelBuilder class="com.top_logic.model.search.providers.ListModelByExpression"
+			elements="model->$model.get(`test.fallback:A#displays`)"
+		/>
+		<buttons>
+			<button id="exportExcel"
+				class="com.top_logic.layout.table.export.ExcelExportHandler"
+			/>
+			<button id="deleteRow"
+				class="com.top_logic.layout.component.GenericDeleteCommandHandler"
+				target="selection(self())"
+			/>
+		</buttons>
+	</arguments>
+</config:template-call>

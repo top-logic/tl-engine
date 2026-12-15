@@ -7,6 +7,7 @@ package com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.top_logic.layout.form.values.edit.annotation.Options;
@@ -35,7 +36,6 @@ import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.util.Resources;
 
 /**
@@ -56,8 +56,9 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * With {@link Config#getDetachable()}, the panel opens in a browser window of its own, see
- * {@link PanelDetachment}. Only a panel within an {@code <app-shell>} offers it, whose app bar lists
- * the {@link DetachedPanels detached panels}.
+ * {@link ViewDetachment}. Only a panel within an {@code <app-shell>} offers it, whose app bar lists
+ * the {@link DetachedPanels detached panels}, or within a page that allows it without such a list,
+ * like a React view in a tab of the classic layout.
  * </p>
  *
  * <p>
@@ -253,7 +254,8 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		 * </p>
 		 *
 		 * <p>
-		 * Only a panel within an {@code <app-shell>} offers it, and not on a small screen. A detached
+		 * Only a panel within an {@code <app-shell>} or in a tab of the classic layout offers it, and
+		 * not on a small screen. A detached
 		 * panel is never stored; a newly built view (new tab, new login) shows all panels in place.
 		 * </p>
 		 */
@@ -340,20 +342,7 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		if (!_detachable) {
 			return super.createControl(context);
 		}
-		PanelDetachment shownIn = context.getScope(PanelDetachment.class);
-		if (shownIn != null && shownIn.getElement() != this) {
-			shownIn = null;
-		}
-		DetachedPanels panels = context.getScope(DetachedPanels.class);
-		if (shownIn == null && panels == null) {
-			// Neither in a window of its own, nor in a place where it could leave for one.
-			return super.createControl(context);
-		}
-		ViewContext panelContext = context
-			.withScope(DetachSite.class, new DetachSite(this, context, panels, shownIn))
-			// A panel of the same element in the content of the panel is not the one in the window.
-			.withScope(PanelDetachment.class, null);
-		panelContext.setDirtyChannel(new DirtyChannel(context.getDirtyChannel()));
+		ViewContext panelContext = ViewDetachment.context(this, context);
 		return super.createControl(panelContext);
 	}
 
@@ -367,18 +356,18 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 			_minimizable, maximizeRoot != null, false);
 		panel.setMaximizeRoot(maximizeRoot);
 		panel.setFill(_fill);
-		DetachSite site = context.getScope(DetachSite.class);
-		if (site != null && site.element() == this) {
-			if (site.shownIn() != null) {
-				// In a window of its own, the panel fills it and offers to go back.
-				PanelDetachment detachment = site.shownIn();
-				panel.setFill(Boolean.TRUE);
-				panel.setDockHandler(detachment::dock);
-				detachment.windowPanelBuilt(context.getDirtyChannel());
-			} else {
-				new PanelDetachment(this, site.origin(), site.panels(), panel, title,
-					() -> InsetOptions.insetIfRequested(context, _insetOptions, createContent(context)),
-					context.getDirtyChannel());
+		ViewDetachment shownIn = ViewDetachment.shownIn(this, context);
+		if (shownIn != null) {
+			// In a window of its own, the panel fills it and offers to go back.
+			panel.setFill(Boolean.TRUE);
+			panel.setDockHandler(shownIn::dock);
+		} else {
+			ViewDetachment detachment = ViewDetachment.inPlace(this, context, () -> title,
+				new PanelPlace(panel,
+					() -> InsetOptions.insetIfRequested(context, _insetOptions, createContent(context))));
+			if (detachment != null) {
+				panel.setPopOutHandler(detachment::detach);
+				panel.addCleanupAction(detachment::dispose);
 			}
 		}
 		panel.setHoverActions(_hoverActions);
@@ -407,19 +396,34 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 	}
 
 	/**
-	 * Where a {@link Config#getDetachable() detachable} panel is built.
+	 * The place of a {@link Config#getDetachable() detachable} panel: detached, the panel keeps its
+	 * control, hidden and without its body, so that the layout around it frees its room.
 	 *
-	 * @param element
-	 *        The panel element the site is meant for; a panel in its content ignores it.
-	 * @param origin
-	 *        The context the panel is built in.
-	 * @param panels
-	 *        The detached panels of the application shell, {@code null} in a window of its own.
-	 * @param shownIn
-	 *        The detachment whose window the panel is built in, {@code null} in its place.
+	 * @param panel
+	 *        The panel control in the main window.
+	 * @param body
+	 *        Builds the body of the panel anew.
 	 */
-	private record DetachSite(PanelElement element, ViewContext origin, DetachedPanels panels,
-			PanelDetachment shownIn) {
-		// Pure data.
+	private record PanelPlace(ReactPanelControl panel, Supplier<ReactControl> body) implements ViewDetachment.Place {
+
+		@Override
+		public void leave() {
+			// Hidden first, so that the client never shows the panel without its content.
+			panel.setDetached(true);
+			ReactControl content = panel.getChild();
+			panel.setChild(null);
+			if (content != null) {
+				ContentControls.retire(content);
+			}
+		}
+
+		@Override
+		public void comeBack() {
+			if (!panel.isDetached()) {
+				return;
+			}
+			panel.setChild(body.get());
+			panel.setDetached(false);
+		}
 	}
 }

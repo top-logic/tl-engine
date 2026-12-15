@@ -17,6 +17,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
 import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
+import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.ui.BooleanPresentation;
 
 /**
@@ -97,6 +98,8 @@ public final class FieldSpec {
 	private String _width;
 
 	private String _height;
+
+	private AnnotationLookup _annotations;
 
 	private FieldSpec(Class<?> valueType, String label) {
 		_valueType = valueType;
@@ -787,6 +790,30 @@ public final class FieldSpec {
 	}
 
 	/**
+	 * The annotations of the edited value, or {@code null} if it carries none.
+	 *
+	 * <p>
+	 * The annotations of the attribute holding the value - or of the declaration of a value no
+	 * attribute holds - where a {@link ReactFieldControlProvider} reads what the display hints of
+	 * this specification do not cover: an annotation that only the provider it is meant for
+	 * understands, such as the language a code editor highlights.
+	 * </p>
+	 */
+	public AnnotationLookup getAnnotations() {
+		return _annotations;
+	}
+
+	/**
+	 * Sets the {@link #getAnnotations() annotations} of the edited value.
+	 *
+	 * @return This specification for call chaining.
+	 */
+	public FieldSpec setAnnotations(AnnotationLookup annotations) {
+		_annotations = annotations;
+		return this;
+	}
+
+	/**
 	 * This specification describing a single one of the values of a
 	 * {@link #isMultiple() multi-valued} field.
 	 *
@@ -849,6 +876,7 @@ public final class FieldSpec {
 		result._maxCount = _maxCount;
 		result._width = _width;
 		result._height = _height;
+		result._annotations = _annotations;
 		return result;
 	}
 

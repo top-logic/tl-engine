@@ -176,7 +176,7 @@ public class TLScriptFieldControlProvider implements ReactFieldControlProvider {
 	 * @param error
 	 *        The error, or {@code null} to clear it.
 	 */
-	private static void setInputError(FieldModel model, ResKey error) {
+	static void setInputError(FieldModel model, ResKey error) {
 		if (model instanceof AbstractFieldModel abstractModel) {
 			abstractModel.setError(error);
 		} else {

@@ -29,6 +29,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_SCRIPT_EVALUATION__MSG;
 
+	/**
+	 * @en The text cannot be read at position {0}.
+	 */
+	public static ResKey1 ERROR_UNREADABLE_TEXT__POSITION;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

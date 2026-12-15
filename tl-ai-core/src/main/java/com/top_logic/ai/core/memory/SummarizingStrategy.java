@@ -92,8 +92,8 @@ public class SummarizingStrategy implements CompactionStrategy {
 	 *
 	 * <p>Half the budget is kept for recent messages verbatim; the other half has to
 	 * absorb three things. First, the summary this compaction adds - its size is bounded
-	 * by the summarizer's own {@code maxOutputTokens}, normally a small fraction of a real
-	 * context budget (2048 against ~95K usable of a 128K window), so this is generous.
+	 * by the {@link #SUMMARIZATION_PROMPT}, normally a small fraction of a real context budget
+	 * (about 2K tokens against ~95K usable of a 128K window), so this is generous.
 	 * Second, the system prompt and tool schemas of a conversation none of whose requests was
 	 * measured yet: {@link ConversationMemory} takes them out of the budget only once it knows
 	 * their size, and the {@link TokenEstimator} only ever sees the message list. Third, headroom for
@@ -122,7 +122,8 @@ public class SummarizingStrategy implements CompactionStrategy {
 		+ "6. Work completed so far\n"
 		+ "7. Pending tasks and next steps\n\n"
 		+ "Be precise. Include type names, object identifiers, tool names, and specific values.\n"
-		+ "Do not include meta-commentary about the summarization process.";
+		+ "Do not include meta-commentary about the summarization process.\n"
+		+ "Write at most 1000 words. Shorten what is done rather than what is still to do.";
 
 	/**
 	 * The last message of the summarizer request.

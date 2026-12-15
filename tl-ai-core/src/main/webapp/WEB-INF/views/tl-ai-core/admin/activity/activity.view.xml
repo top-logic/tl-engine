@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	What the agents of the application have done and are doing: the key figures, the sessions, the runs,
+	the questions they asked, and what they consumed, each in a view of its own (the other files of this
+	directory).
+	
+	All of them count in the period selected above the tabs. The channel "period" holds it, a transient
+	tl.ai.monitor:Period created by the function aiActivityPeriod, and every view takes it from there, so it
+	is kept when another tab is opened. The channel "preset" is the selected preset of it; "Custom" (-1) adds
+	the two fields for its first and last day, whose channels build a new period from the entered day.
+	What is running or waiting now is shown whatever the period is.
+	
+	A same-path overlay addresses the selection of the period by the id "period" and the tab bar by
+	"ai-activity-views".
+-->
+<view help="admin/ai-activity">
+	<channels>
+		<channel name="period"
+			init="aiActivityPeriod()"
+			type="tl.ai.monitor:Period"
+		/>
+		<derived-channel name="preset"
+			expr="$period.get(`tl.ai.monitor:Period#preset`)"
+			inputs="period"
+			reverse="aiActivityPeriod($value, $period)"
+		/>
+		<derived-channel name="firstDay"
+			expr="$period.get(`tl.ai.monitor:Period#fromDay`)"
+			inputs="period"
+			reverse="aiActivityPeriodFrom($period, $value)"
+		/>
+		<derived-channel name="lastDay"
+			expr="$period.get(`tl.ai.monitor:Period#toDay`)"
+			inputs="period"
+			reverse="aiActivityPeriodUntil($period, $value)"
+		/>
+	</channels>
+	<stack
+		fill="true"
+		gap="compact"
+	>
+		<panel id="period-panel"
+			with-inset="true"
+		>
+			<stack id="period"
+				direction="row"
+				gap="default"
+				wrap="true"
+			>
+				<fields
+					label-position="top"
+					max-columns="1"
+				>
+					<value-input
+						mandatory="true"
+						options="aiActivityPeriodPresets()"
+						type="tl.core:Integer"
+						value="preset"
+					>
+						<label>
+							<en>Period</en>
+							<de>Zeitraum</de>
+						</label>
+						<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+							display="segmented"
+						>
+							<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
+								label="preset -> aiActivityPeriodPresetLabel($preset)"
+							/>
+						</input-control>
+					</value-input>
+				</fields>
+				<visible-if
+					expr="$preset == -1"
+					input="preset"
+				>
+					<fields
+						label-position="top"
+						max-columns="1"
+					>
+						<value-input
+							mandatory="true"
+							type="tl.core:Date"
+							value="firstDay"
+						>
+							<label>
+								<en>First day</en>
+								<de>Erster Tag</de>
+							</label>
+						</value-input>
+					</fields>
+				</visible-if>
+				<visible-if
+					expr="$preset == -1"
+					input="preset"
+				>
+					<fields
+						label-position="top"
+						max-columns="1"
+					>
+						<value-input
+							mandatory="true"
+							type="tl.core:Date"
+							value="lastDay"
+						>
+							<label>
+								<en>Last day</en>
+								<de>Letzter Tag</de>
+							</label>
+						</value-input>
+					</fields>
+				</visible-if>
+			</stack>
+		</panel>
+		<tab-bar id="ai-activity-views"
+			active-tab="overview"
+		>
+			<tabs>
+				<tab id="overview">
+					<label>
+						<en>Overview</en>
+						<de>Überblick</de>
+					</label>
+					<access-control operation="Administration"/>
+					<view-ref view="tl-ai-core/admin/activity/overview.view.xml">
+						<bind
+							channel="period"
+							to="period"
+						/>
+					</view-ref>
+				</tab>
+				<tab id="sessions">
+					<label>
+						<en>Sessions</en>
+						<de>Sitzungen</de>
+					</label>
+					<access-control operation="Administration"/>
+					<view-ref view="tl-ai-core/admin/activity/sessions.view.xml">
+						<bind
+							channel="period"
+							to="period"
+						/>
+					</view-ref>
+				</tab>
+				<tab id="runs">
+					<label>
+						<en>Runs</en>
+						<de>Läufe</de>
+					</label>
+					<access-control operation="Administration"/>
+					<view-ref view="tl-ai-core/admin/activity/runs.view.xml">
+						<bind
+							channel="period"
+							to="period"
+						/>
+					</view-ref>
+				</tab>
+				<tab id="requests">
+					<label>
+						<en>Questions</en>
+						<de>Rückfragen</de>
+					</label>
+					<access-control operation="Administration"/>
+					<view-ref view="tl-ai-core/admin/activity/requests.view.xml">
+						<bind
+							channel="period"
+							to="period"
+						/>
+					</view-ref>
+				</tab>
+				<tab id="usage">
+					<label>
+						<en>Consumption</en>
+						<de>Verbrauch</de>
+					</label>
+					<access-control operation="Administration"/>
+					<view-ref view="tl-ai-core/admin/activity/usage.view.xml">
+						<bind
+							channel="period"
+							to="period"
+						/>
+					</view-ref>
+				</tab>
+			</tabs>
+		</tab-bar>
+	</stack>
+</view>

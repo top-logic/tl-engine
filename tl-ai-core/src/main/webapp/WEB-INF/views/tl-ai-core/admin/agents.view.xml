@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The agents stored in the application (tl.ai.core:Agent), with the form of the selected one. The
+	agents configured in the XML files of the application are not listed.
+	
+	The table selects several rows: Delete works on all of them (channel "selection"), the form shows
+	the selected agent while it is a single one (channel "selectedAgent"; leaving the form on a narrow
+	screen writes it back to the selection). The form takes its fields from the <form-view> of the
+	type, agent-form.view.xml, as the create dialog does.
+	
+	The two commands exchanging the agents with the file agents.objects.xml in the source tree are
+	offered during development only. A reset deletes and creates the agents of the file anew, so it
+	clears the selection before, which asks for unsaved changes of the form.
+	
+	A same-path overlay addresses the master-detail "main", the panels "list-panel" and "detail-panel",
+	the table "table" and the form "form" by their ids, and the commands of the list panel by their
+	names.
+-->
+<view help="admin/ai-agents">
+	<channels>
+		<channel name="selection"
+			type="tl.ai.core:Agent"
+		/>
+		<derived-channel name="selectedAgent"
+			expr="if($selection.size() == 1, $selection.singleElement(), null)"
+			inputs="selection"
+			reverse="$value"
+			type="tl.ai.core:Agent"
+		/>
+	</channels>
+	<adaptive-detail id="main"
+		selection="selectedAgent"
+	>
+		<home-label>
+			<en>Agents</en>
+			<de>Agenten</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="50"
+		>
+			<panel id="list-panel">
+				<title>
+					<en>Agents</en>
+					<de>Agenten</de>
+				</title>
+				<commands>
+					<generic-command name="new-agent"
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New</en>
+							<de>Neu</de>
+						</label>
+						<create-transient
+							include-specializations="true"
+							type="tl.ai.core:Agent"
+						>
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="tl-ai-core/admin/create-agent.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="selection"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+					<generic-command name="delete-agents"
+						clique="more"
+						image="css:bi bi-trash"
+						inputs="selection as agents"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm>
+							<expr><![CDATA[if($agents.size() == 1,
+	#('Delete agent {0}?'@en, 'Agenten {0} löschen?'@de).fill($agents.singleElement().get(`tl.ai.core:Agent#name`)),
+	#('Delete {0} agents: {1}?'@en, '{0} Agenten löschen: {1}?'@de).fill($agents.size(), $agents.map(x -> $x.get(`tl.ai.core:Agent#name`)).sort().join(', ')))]]></expr>
+						</confirm>
+						<delete-object/>
+						<write-channel name="selection"
+							clear="true"
+						/>
+					</generic-command>
+					<generic-command name="export-to-development"
+						clique="more"
+						image="css:bi bi-terminal"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Apply to development environment</en>
+							<de>In Entwicklungsumgebung übernehmen</de>
+						</label>
+						<action class="com.top_logic.ai.core.agent.ExportToDataFolderAction"
+							file-name="agents.objects.xml"
+							type="tl.ai.core:Agent"
+						/>
+					</generic-command>
+					<generic-command name="import-from-development"
+						clique="more"
+						image="css:bi bi-arrow-counterclockwise"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Reset from development environment</en>
+							<de>Aus Entwicklungsumgebung zurücksetzen</de>
+						</label>
+						<confirm expr="#('Reset all agents to the values committed in agents.objects.xml? Any runtime edits to existing agents will be discarded.'@en, 'Alle Agenten auf die in agents.objects.xml festgehaltenen Werte zurücksetzen? Zur Laufzeit vorgenommene Änderungen an bestehenden Agenten gehen verloren.'@de)"/>
+						<write-channel name="selection"
+							clear="true"
+						/>
+						<action class="com.top_logic.ai.core.agent.ImportFromDataFolderAction"
+							file-name="agents.objects.xml"
+						/>
+					</generic-command>
+				</commands>
+				<table id="table"
+					filter-bar="true"
+					observed-types="tl.ai.core:Agent"
+					personalization-key="admin-ai-agents"
+					selection="selection"
+					selection-mode="multi"
+					types="tl.ai.core:Agent"
+				>
+					<columns>
+						<column
+							attribute="name"
+							sort="ASC"
+							width="220"
+						/>
+						<column
+							attribute="displayName"
+							width="200"
+						/>
+						<column
+							attribute="description"
+							width="360"
+						/>
+						<column
+							attribute="summary"
+							visible="false"
+							width="260"
+						/>
+						<column
+							attribute="infrastructure"
+							visible="false"
+							width="140"
+						/>
+						<column
+							attribute="systemPrompt"
+							visible="false"
+							width="360"
+						/>
+						<column
+							attribute="tools"
+							visible="false"
+							width="260"
+						/>
+						<column
+							attribute="mcpServers"
+							visible="false"
+							width="200"
+						/>
+						<column
+							attribute="skills"
+							visible="false"
+							width="260"
+						/>
+						<column
+							attribute="delegations"
+							visible="false"
+							width="260"
+						/>
+					</columns>
+					<rows>all(`tl.ai.core:Agent`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail size="50">
+			<panel id="detail-panel">
+				<title>
+					<en>Agent</en>
+					<de>Agent</de>
+				</title>
+				<form id="form"
+					input="selectedAgent"
+					with-inset="true"
+				>
+					<type-fields/>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

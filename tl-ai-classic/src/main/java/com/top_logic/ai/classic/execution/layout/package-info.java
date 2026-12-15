@@ -8,9 +8,9 @@
  * UI support for the agent activity monitor.
  *
  * <p>
- * The views themselves are layout XML plus TL-Script; this package holds the one operation that
- * cannot be expressed declaratively - cancelling a running agent run has to go through
- * {@link com.top_logic.ai.core.execution.AgentExecutionStore}, not through a UI transaction.
+ * The views themselves are layout XML calling the TL-Script functions of
+ * {@link com.top_logic.ai.core.activity.AgentActivityFunctions}; this package holds the command of
+ * the layouts that cancels a running agent run.
  * </p>
  */
 package com.top_logic.ai.classic.execution.layout;

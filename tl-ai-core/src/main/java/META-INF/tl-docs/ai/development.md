@@ -12,7 +12,7 @@ The modules follow the engine's layout. Package roots:
 | Module | Base package |
 |---|---|
 | `tl-ai-tool-api` | `com.top_logic.ai.tool.api` (+ `.registry`) |
-| `tl-ai-core` | `com.top_logic.ai.core.*` (`agent`, `provider`, `tools`, `message`, `memory`, `mcp`, `session`, `scripting`, `security`, `citation`, `limits`, `cost`, `observe`, `access`, ...) |
+| `tl-ai-core` | `com.top_logic.ai.core.*` (`agent`, `provider`, `tools`, `message`, `memory`, `mcp`, `session`, `scripting`, `security`, `citation`, `limits`, `cost`, `observe`, `access`, `activity`, ...) |
 | `tl-ai-classic` | `com.top_logic.ai.classic.*` (`agent`, `execution.layout`, `security.layout`) |
 | `tl-ai-browser` | `com.top_logic.ai.browser.*` |
 | `tl-chat` | `com.top_logic.ai.chat.*` (`api`, `layout`, `history`, `sched`) |

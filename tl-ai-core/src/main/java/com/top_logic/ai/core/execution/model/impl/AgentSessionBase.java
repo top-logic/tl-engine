@@ -36,6 +36,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String APPROVED_TOOLS_ATTR = "approvedTools";
 
 	/**
+	 * Part <code>costTotal</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String COST_TOTAL_ATTR = "costTotal";
+
+	/**
 	 * Part <code>createdAt</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -61,6 +70,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String DOCUMENTS_ATTR = "documents";
+
+	/**
+	 * Part <code>errorCount</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Integer</code> in configuration.
+	 * </p>
+	 */
+	String ERROR_COUNT_ATTR = "errorCount";
 
 	/**
 	 * Part <code>kind</code> of <code>AgentSession</code>
@@ -126,6 +144,24 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String OWNER_ATTR = "owner";
 
 	/**
+	 * Part <code>pendingCount</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Integer</code> in configuration.
+	 * </p>
+	 */
+	String PENDING_COUNT_ATTR = "pendingCount";
+
+	/**
+	 * Part <code>runCount</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Integer</code> in configuration.
+	 * </p>
+	 */
+	String RUN_COUNT_ATTR = "runCount";
+
+	/**
 	 * Part <code>screenshots</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -160,6 +196,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String TITLE_ATTR = "title";
+
+	/**
+	 * Part <code>tokenCount</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Long</code> in configuration.
+	 * </p>
+	 */
+	String TOKEN_COUNT_ATTR = "tokenCount";
 
 	/**
 	 * Name of the table storing {@link #AGENT_SESSION_TYPE} objects.
@@ -207,6 +252,13 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void removeApprovedTool(String oldValue) {
 		tRemoveByName(APPROVED_TOOLS_ATTR, oldValue);
+	}
+
+	/**
+	 * Getter for part {@link #COST_TOTAL_ATTR}.
+	 */
+	default String getCostTotal() {
+		return (String) tValueByName(COST_TOTAL_ATTR);
 	}
 
 	/**
@@ -271,6 +323,13 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void removeDocument(com.top_logic.ai.core.execution.model.GeneratedDocument oldValue) {
 		tRemoveByName(DOCUMENTS_ATTR, oldValue);
+	}
+
+	/**
+	 * Getter for part {@link #ERROR_COUNT_ATTR}.
+	 */
+	default Integer getErrorCount() {
+		return (Integer) tValueByName(ERROR_COUNT_ATTR);
 	}
 
 	/**
@@ -387,6 +446,20 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
+	 * Getter for part {@link #PENDING_COUNT_ATTR}.
+	 */
+	default Integer getPendingCount() {
+		return (Integer) tValueByName(PENDING_COUNT_ATTR);
+	}
+
+	/**
+	 * Getter for part {@link #RUN_COUNT_ATTR}.
+	 */
+	default Integer getRunCount() {
+		return (Integer) tValueByName(RUN_COUNT_ATTR);
+	}
+
+	/**
 	 * Getter for part {@link #SCREENSHOTS_ATTR}.
 	 */
 	@SuppressWarnings("unchecked")
@@ -469,6 +542,13 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setTitle(String newValue) {
 		tUpdateByName(TITLE_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #TOKEN_COUNT_ATTR}.
+	 */
+	default Long getTokenCount() {
+		return (Long) tValueByName(TOKEN_COUNT_ATTR);
 	}
 
 }

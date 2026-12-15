@@ -18,7 +18,6 @@ import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.core.security.ToolAccessExplanation;
-import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentDefault;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentGrant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentRoleAccess;
@@ -1122,26 +1121,6 @@ public class PolicyDraft {
 	public static PolicyDraft ofSavedPolicy() {
 		AiToolAccessService.Config<?> saved = AiToolAccessService.savedPolicy();
 		return saved == null ? null : new PolicyDraft(saved);
-	}
-
-	/**
-	 * Whether the saved policy differs from the one the running service applies.
-	 *
-	 * <p>
-	 * Computed rather than remembered, so that the "saved but not yet in effect" banner is right after a
-	 * page reload, in a second session, and after somebody restarted the service elsewhere. A flag set
-	 * when this editor saved would be wrong in all three cases.
-	 * </p>
-	 *
-	 * @param saved
-	 *        The saved policy, may be <code>null</code> - in which case nothing can be said and
-	 *        <code>false</code> is the honest answer.
-	 */
-	public static boolean differsFromRunningService(ToolAccessPolicy saved) {
-		if (saved == null || !AiToolAccessService.Module.INSTANCE.isActive()) {
-			return false;
-		}
-		return !ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(AiToolAccessService.policy(), saved);
 	}
 
 }

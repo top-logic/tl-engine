@@ -34,6 +34,7 @@ import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.model.annotate.ui.ValueColor;
 
 /**
  * {@link UIElement} that renders a Chart.js chart via the React control layer.
@@ -83,6 +84,13 @@ public class ChartElement implements UIElement {
 		 * their channels, or by their {@code as} names. It must return a map with keys {@code type}, {@code data}, and optionally {@code options}.
 		 * Datasets may contain {@code metadata} arrays with TL objects, and {@code onClick},
 		 * {@code onLegendClick}, {@code tooltip} string keys referencing configured handlers.
+		 * </p>
+		 *
+		 * <p>
+		 * A dataset without a color of its own is displayed in a color of the active theme: one of the
+		 * eight categories, by the position of the dataset. A dataset whose color has a meaning names
+		 * the {@link ValueColor role} in its field {@code colorRole} instead, e.g.
+		 * {@code 'colorRole': 'error'} for the failed runs among others.
 		 * </p>
 		 *
 		 * <p>

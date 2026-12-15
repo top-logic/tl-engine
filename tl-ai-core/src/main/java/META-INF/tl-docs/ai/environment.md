@@ -189,7 +189,7 @@ public class ProjectSubjectResolver implements A2ASubjectResolver {
 
 ### See it
 
-The run detail of the agent activity shows the filled environment block of each run ([what an administrator sees](#what-an-administrator-sees)). In the classic user interface, open *Administration > Monitor > AI agents > Runs* (German: *KI-Agenten > Läufe*), select the run, and open the group *Environment* (German: *Umgebung*). A run with a subject has the line `- Subject: {...}` as the first line of the application context, before the facts. When an entry point stated a subject and the run has no line, the account of the run may not read the object, and the log has one INFO line of `RunSecurity` that says so ([the read check](#the-read-check)).
+The run detail of the agent activity shows the filled environment block of each run ([what an administrator sees](#what-an-administrator-sees)). In the React user interface, open *Administration > AI > Activity > Runs* (German: *KI > Aktivität > Läufe*), in the classic one *Administration > Monitor > AI agents > Runs* (German: *KI-Agenten > Läufe*). Select the run, and open the group *Environment* (German: *Umgebung*). A run with a subject has the line `- Subject: {...}` as the first line of the application context, before the facts. When an entry point stated a subject and the run has no line, the account of the run may not read the object, and the log has one INFO line of `RunSecurity` that says so ([the read check](#the-read-check)).
 
 ### The read check
 
@@ -344,7 +344,7 @@ A section of `AgentPolicyService` (*Agent policy* in the service editor). `enabl
 
 ## What an administrator sees
 
-The filled block, with the [instructions by subject type](#instructions) in front of it, is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. The agent activity monitor shows it as a collapsed *Environment* group in the run detail.
+The filled block, with the [instructions by subject type](#instructions) in front of it, is written onto the run as `tl.ai.execution:AgentExecution#environment` when the run starts (`AgentEvent.EnvironmentComposed`, recorded by `ExecutionRecorder`), so it is there for a run still going and for one that never finished. The details of a run show it in the group *Environment*, in the [AI administration](doc:ai/administration-views) of the React UI and in the agent activity monitor of the classic UI.
 
 ## Where the code is
 

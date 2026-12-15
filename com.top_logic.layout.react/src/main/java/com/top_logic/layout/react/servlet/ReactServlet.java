@@ -1520,7 +1520,7 @@ public class ReactServlet extends TopLogicServlet {
 	 * rendering to after revalidation would cause an "already attached to another scope" crash.
 	 * </p>
 	 */
-	private static class SSEForwardingUpdateWriter extends UpdateWriter {
+	static class SSEForwardingUpdateWriter extends UpdateWriter {
 
 		private final SSEUpdateQueue _queue;
 
@@ -1590,15 +1590,15 @@ public class ReactServlet extends TopLogicServlet {
 			// CssClassUpdate: evaluate CSS class content to string.
 			if (action instanceof AbstractCssClassUpdate) {
 				AbstractCssClassUpdate cssUpdate = (AbstractCssClassUpdate) action;
-				StringBuilder sb = new StringBuilder();
+				String cssClasses = "";
 				try {
-					cssUpdate.writeCssClassContent(context, sb);
+					cssClasses = cssUpdate.getCssClasses(context);
 				} catch (IOException ex) {
 					Logger.error("Failed to evaluate CSS class update.", ex, ReactServlet.class);
 				}
 				return com.top_logic.layout.react.protocol.CssClassUpdate.create()
 					.setElementId(cssUpdate.getElementID())
-					.setCssClass(sb.toString());
+					.setCssClass(cssClasses);
 			}
 
 			// JSFunctionCall: extract fields and serialize arguments as JSON.

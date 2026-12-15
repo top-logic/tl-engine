@@ -797,6 +797,16 @@ public class SelectFieldUtils {
 		return getSorted(field, getSelectionList(field));
 	}
 
+	/**
+	 * The options of the {@link FormField#getPlaceholder() placeholder} of the given field in the
+	 * order of its {@link #getSelectionListSorted(FormField) selection}.
+	 *
+	 * @return An empty list, if the field has no placeholder.
+	 */
+	public static List<?> getPlaceholderListSorted(FormField field) {
+		return getSorted(field, toList(field.getPlaceholder()));
+	}
+
 	private static List<?> getSorted(FormField field, List<?> unsortedList) {
 		if (hasCustomOrder(field)) {
 			return unsortedList;

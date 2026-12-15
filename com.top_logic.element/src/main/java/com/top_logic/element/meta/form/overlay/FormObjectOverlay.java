@@ -30,13 +30,10 @@ import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.mig.html.Media;
-import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.TLType;
 import com.top_logic.model.TransientObject;
 import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.annotate.AnnotationLookup;
@@ -281,9 +278,8 @@ public abstract class FormObjectOverlay extends TransientObject implements TLFor
 	 */
 	private Object toModelValue(TLStructuredTypePart part, AttributeUpdate update, Object attributeValue) {
 		Object uiValue = update.convertValue(attributeValue);
-		TLType type = part.getType();
-		if (type.getModelKind() == ModelKind.DATATYPE) {
-			StorageMapping<?> storageMapping = ((TLPrimitive) type).getStorageMapping();
+		StorageMapping<?> storageMapping = part.getStorageImplementation().getValueMapping(part);
+		if (storageMapping != null) {
 			if (part.isMultiple()) {
 				return toDBValues(part, storageMapping, uiValue);
 			} else {

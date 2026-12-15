@@ -60,9 +60,25 @@ public interface StorageDetail {
 		if (attribute.isMultiple()) {
 			return true;
 		}
-		StorageMapping<?> mapping =
-			attribute.getType() instanceof TLPrimitive primitive ? primitive.getStorageMapping() : null;
+		StorageMapping<?> mapping = getValueMapping(attribute);
 		return mapping == null || mapping.canHoldNoValue();
+	}
+
+	/**
+	 * The {@link StorageMapping} converting the values of the given attribute, for an attribute with
+	 * multiple values each of its elements.
+	 *
+	 * <p>
+	 * This is the mapping of the {@link TLPrimitive} type of the attribute, unless the storage
+	 * defines one of its own.
+	 * </p>
+	 *
+	 * @param attribute
+	 *        The attribute with this storage.
+	 * @return <code>null</code>, if the values are not converted.
+	 */
+	default StorageMapping<?> getValueMapping(TLStructuredTypePart attribute) {
+		return attribute.getType() instanceof TLPrimitive primitive ? primitive.getStorageMapping() : null;
 	}
 
 	/**

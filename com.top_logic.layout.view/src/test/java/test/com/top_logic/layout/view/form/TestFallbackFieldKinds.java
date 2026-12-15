@@ -337,6 +337,24 @@ public class TestFallbackFieldKinds extends AbstractTicketFormTest {
 		assertEquals(Boolean.TRUE, _ticket.tValueByName(ARCHIVED));
 	}
 
+	/**
+	 * In a form, the value of a boolean attribute with a boolean storage is the value that is going to
+	 * be stored, also while nothing is entered: the fallback never applies to the stored object.
+	 */
+	public void testValueOfStorageNeverEmpty() {
+		_ticket.tUpdateByName(fallback(ARCHIVED), Boolean.TRUE);
+		_ticket.tUpdateByName(fallback(URGENT), Boolean.TRUE);
+		AttributeFieldControl field = field(ARCHIVED);
+		_form.enterEditMode();
+		assertEquals(Boolean.FALSE, _form.getOverlay().tValueByName(ARCHIVED));
+		assertEquals(Boolean.TRUE, _form.getOverlay().tValueByName(URGENT));
+
+		model(field).setValue(Boolean.TRUE);
+		assertEquals(Boolean.TRUE, _form.getOverlay().tValueByName(ARCHIVED));
+		model(field).setValue(null);
+		assertEquals(Boolean.FALSE, _form.getOverlay().tValueByName(ARCHIVED));
+	}
+
 	private static String custom(String name) {
 		return CUSTOM + Character.toUpperCase(name.charAt(0)) + name.substring(1);
 	}

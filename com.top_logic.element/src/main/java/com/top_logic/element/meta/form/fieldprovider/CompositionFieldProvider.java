@@ -42,6 +42,7 @@ import com.top_logic.element.meta.form.FieldProvider;
 import com.top_logic.element.meta.form.MetaControlProvider;
 import com.top_logic.element.meta.form.controlprovider.CompositionControlProvider;
 import com.top_logic.element.meta.form.overlay.DefaultObjectConstructor;
+import com.top_logic.element.meta.form.overlay.FormValueAccessor;
 import com.top_logic.element.meta.form.overlay.ObjectConstructor;
 import com.top_logic.element.meta.form.overlay.ObjectCreation;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
@@ -50,10 +51,8 @@ import com.top_logic.element.model.copy.CopyOperation;
 import com.top_logic.knowledge.gui.layout.SizeInfo;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.event.Modification;
-import com.top_logic.layout.Accessor;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.ReadOnlyAccessor;
 import com.top_logic.layout.Renderer;
 import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.ResourceView;
@@ -610,24 +609,6 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 	private static final class FieldAccessProvider implements TableConfigurationProvider {
 		final AttributeUpdateContainer _updateContainer;
 
-		final Accessor<TLFormObject> _formContextAccessor = new ReadOnlyAccessor<>() {
-			@Override
-			public Object getValue(TLFormObject row, String property) {
-				TLStructuredTypePart part = resolvePart(row, property);
-				if (part == null) {
-					// e.g. select column.
-					return null;
-				}
-
-				TLFormObject overlay = _updateContainer.getOverlay(row, null);
-				if (overlay != null) {
-					return overlay.getFieldValue(part);
-				} else {
-					return row.tValueByName(property);
-				}
-			}
-		};
-
 		public class CompositionFieldCellRenderer extends AbstractCellRenderer {
 
 			private Renderer<Object> _renderer;
@@ -724,7 +705,7 @@ public class CompositionFieldProvider extends AbstractWrapperFieldProvider {
 
 			col.setCellRenderer(
 				new CompositionFieldCellRenderer(col.finalRenderer(), col.getEditControlProvider()));
-			col.setAccessor(_formContextAccessor);
+			col.setAccessor(new FormValueAccessor(_updateContainer));
 			col.setPreloadContribution(null);
 			CellExistenceTester tester = col.getCellExistenceTester();
 			if (tester != null && tester != AllCellsExist.INSTANCE && !(tester instanceof UnwrapFormTester)) {

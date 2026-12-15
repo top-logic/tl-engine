@@ -307,12 +307,9 @@ public class PrimitiveStorage<C extends PrimitiveStorage.Config<?>> extends Abst
 	}
 
 	@Override
-	public boolean canHoldNoValue(TLStructuredTypePart attribute) {
+	public StorageMapping<?> getValueMapping(TLStructuredTypePart attribute) {
 		StorageMapping<?> mapping = getStorageMapping();
-		if (mapping == null || attribute.isMultiple()) {
-			return super.canHoldNoValue(attribute);
-		}
-		return mapping.canHoldNoValue();
+		return mapping == null ? super.getValueMapping(attribute) : mapping;
 	}
 
 	@Override

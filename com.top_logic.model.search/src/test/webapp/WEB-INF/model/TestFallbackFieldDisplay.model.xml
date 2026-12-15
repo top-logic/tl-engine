@@ -79,6 +79,56 @@
 						<property name="filledFlagStorage"
 							type="tl.core:Boolean"
 						/>
+						<property name="filledFlagDependent"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[x -> $x.get(`TestFallbackFieldDisplay:Item#filledFlag`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="nullableFlag"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<fallback-storage
+										fallback-attribute="flagFallback"
+										storage-attribute="nullableFlagStorage"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="nullableFlagStorage"
+							type="tl.core:Boolean"
+						>
+							<annotations>
+								<storage-algorithm>
+									<primitive-storage>
+										<storage-mapping class="com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping"
+											application-type="java.lang.Boolean"
+										/>
+									</primitive-storage>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="Container">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="items"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							navigate="true"
+							type="Item"
+						/>
 					</attributes>
 				</class>
 			</types>

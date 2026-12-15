@@ -6,6 +6,7 @@
 package test.com.top_logic.model.search.providers;
 
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -20,6 +21,7 @@ import com.top_logic.element.meta.form.AttributeFormContext;
 import com.top_logic.element.meta.form.AttributeFormFactory;
 import com.top_logic.element.meta.form.FallbackFieldDisplay;
 import com.top_logic.element.meta.form.FieldModeObserver;
+import com.top_logic.element.meta.form.fieldprovider.CompositionFieldProvider;
 import com.top_logic.element.meta.form.overlay.TLFormObject;
 import com.top_logic.element.meta.form.tag.BooleanTagProvider;
 import com.top_logic.element.model.copy.CopyOperation;
@@ -27,12 +29,15 @@ import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.ResPrefix;
+import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.control.IconSelectControl;
+import com.top_logic.layout.form.model.TableField;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.definition.FormVisibility;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
@@ -77,6 +82,22 @@ public class TestFallbackFieldDisplay extends AbstractSearchExpressionTest {
 	private static final String FILLED_FLAG = "filledFlag";
 
 	private static final String FILLED_FLAG_STORAGE = "filledFlagStorage";
+
+	/** An attribute computed from {@link #FILLED_FLAG}. */
+	private static final String FILLED_FLAG_DEPENDENT = "filledFlagDependent";
+
+	/**
+	 * A boolean attribute storing its explicit value as boolean with a storage mapping of its own,
+	 * which keeps an empty value.
+	 */
+	private static final String NULLABLE_FLAG = "nullableFlag";
+
+	private static final String NULLABLE_FLAG_STORAGE = "nullableFlagStorage";
+
+	/** A type holding objects of the type {@link #TYPE} in its {@link #ITEMS}. */
+	private static final String CONTAINER_TYPE = "TestFallbackFieldDisplay:Container";
+
+	private static final String ITEMS = "items";
 
 	private static final String CSS_EXPLICIT = "tl-info";
 
@@ -382,6 +403,127 @@ public class TestFallbackFieldDisplay extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * While an object is created, a computed value sees the value that is going to be stored, not the
+	 * fallback, which never applies to the stored object.
+	 */
+	public void testCreateStorageNeverEmpty() {
+		field(FLAG_FALLBACK).setValue(Boolean.TRUE);
+
+		assertEquals("Without a field for the attribute.", Boolean.FALSE, _item.tValue(part(FILLED_FLAG)));
+		assertEquals(Boolean.FALSE, _item.tValue(part(FILLED_FLAG_DEPENDENT)));
+		assertEquals("The fallback applies to an attribute that can inherit.", Boolean.TRUE,
+			_item.tValue(part(FLAG)));
+
+		FormField filledField = field(FILLED_FLAG);
+		assertEquals(Boolean.FALSE, _item.tValue(part(FILLED_FLAG_DEPENDENT)));
+		filledField.setValue(Boolean.TRUE);
+		assertEquals(Boolean.TRUE, _item.tValue(part(FILLED_FLAG_DEPENDENT)));
+	}
+
+	/**
+	 * A transient object has the values that are going to be stored.
+	 */
+	public void testTransientObject() {
+		TLObject item = TransientObjectFactory.INSTANCE.createObject(type());
+		item.tUpdate(part(FLAG_FALLBACK), Boolean.TRUE);
+
+		assertEquals(Boolean.TRUE, item.tValue(part(FLAG)));
+		assertEquals(Boolean.FALSE, item.tValue(part(FILLED_FLAG)));
+		assertEquals(Boolean.FALSE, item.tValue(part(FILLED_FLAG_DEPENDENT)));
+
+		assertNull(item.tValue(part(NULLABLE_FLAG_STORAGE)));
+		assertEquals(Boolean.TRUE, item.tValue(part(NULLABLE_FLAG)));
+		item.tUpdate(part(NULLABLE_FLAG), Boolean.FALSE);
+		assertEquals(Boolean.FALSE, item.tValue(part(NULLABLE_FLAG)));
+		item.tUpdate(part(NULLABLE_FLAG), null);
+		assertEquals(Boolean.TRUE, item.tValue(part(NULLABLE_FLAG)));
+	}
+
+	/**
+	 * The storage mapping of the storage attribute decides whether the attribute inherits a value,
+	 * also if it differs from the one of its type.
+	 */
+	public void testOwnStorageMapping() {
+		FormField fallbackField = field(FLAG_FALLBACK);
+		FormField nullableField = field(NULLABLE_FLAG);
+		fallbackField.setValue(Boolean.TRUE);
+
+		assertNull(nullableField.getValue());
+		assertEquals(Boolean.TRUE, nullableField.getPlaceholder());
+		assertNull(_item.tValue(part(NULLABLE_FLAG_STORAGE)));
+		assertEquals(Boolean.TRUE, _item.tValue(part(NULLABLE_FLAG)));
+
+		nullableField.setValue(Boolean.FALSE);
+		assertEquals(Boolean.FALSE, _item.tValue(part(NULLABLE_FLAG)));
+
+		TLObject item = newObject(TYPE, "nullable");
+		editFlag(item, FLAG_FALLBACK, Boolean.TRUE);
+		assertEquals(Boolean.TRUE, item.tValue(part(NULLABLE_FLAG)));
+		editFlag(item, NULLABLE_FLAG, Boolean.FALSE);
+		assertEquals(Boolean.FALSE, item.tValue(part(NULLABLE_FLAG)));
+		editFlag(item, NULLABLE_FLAG, null);
+		assertEquals(Boolean.TRUE, item.tValue(part(NULLABLE_FLAG)));
+	}
+
+	/**
+	 * A table of edited objects sorts and filters by the value its cells display, which is the
+	 * inherited value while there is no explicit one.
+	 */
+	public void testCompositionTable() {
+		TableFieldRows.installLayoutContext();
+		TLObject inheriting = newObject(TYPE, "m");
+		TLObject first = newObject(TYPE, "x");
+		TLObject last = newObject(TYPE, "y");
+		TLObject container = newObject(CONTAINER_TYPE, "container");
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			first.tUpdate(part(VALUE), "a");
+			last.tUpdate(part(VALUE), "z");
+			inheriting.tUpdate(part(FLAG_FALLBACK), Boolean.TRUE);
+			first.tUpdate(part(FLAG), Boolean.FALSE);
+			last.tUpdate(part(FLAG), Boolean.TRUE);
+			container.tUpdateByName(ITEMS, List.of(inheriting, last, first));
+			tx.commit();
+		}
+
+		TableField table = compositionTable(container);
+		assertEquals(List.of(first, inheriting, last), edited(TableFieldRows.sorted(table, VALUE)));
+		assertEquals(List.of(inheriting), edited(TableFieldRows.filtered(table, VALUE, "m")));
+
+		table = compositionTable(container);
+		assertEquals(Set.of(inheriting, last), Set.copyOf(edited(TableFieldRows.filtered(table, FLAG, Boolean.TRUE))));
+
+		table = compositionTable(container);
+		((FormField) overlay(table, inheriting).getField(part(NAME))).setValue("zz");
+		assertEquals("The inherited value follows the edits in the row.", List.of(first, last, inheriting),
+			edited(TableFieldRows.sorted(table, VALUE)));
+	}
+
+	/**
+	 * The table of a form editing the {@link #ITEMS} of the given object.
+	 */
+	private static TableField compositionTable(TLObject container) {
+		AttributeFormContext form = new AttributeFormContext(RES_PREFIX);
+		AttributeUpdate update =
+			form.editObject(container).newEditUpdateCustom(container.tType().getPart(ITEMS), false, false);
+		FormContainer field = (FormContainer) AttributeFormFactory.getInstance().toFormMember(update,
+			form.getAttributeUpdateContainer());
+		return (TableField) field.getMember(CompositionFieldProvider.TABLE_FIELD_NAME);
+	}
+
+	private static TLFormObject overlay(TableField table, TLObject item) {
+		for (Object row : table.getTableModel().getAllRows()) {
+			if (((TLFormObject) row).getEditedObject() == item) {
+				return (TLFormObject) row;
+			}
+		}
+		throw new IllegalArgumentException("No row for " + item);
+	}
+
+	private static List<TLObject> edited(List<?> rows) {
+		return rows.stream().map(row -> ((TLFormObject) row).getEditedObject()).toList();
+	}
+
+	/**
 	 * Stores the given value with a form editing the given attribute.
 	 */
 	private void editFlag(TLObject item, String attribute, Boolean value) {
@@ -457,7 +599,7 @@ public class TestFallbackFieldDisplay extends AbstractSearchExpressionTest {
 	}
 
 	public static Test suite() {
-		return suite(TestFallbackFieldDisplay.class);
+		return suite(TestFallbackFieldDisplay.class, TableFieldRows.MODULES);
 	}
 
 }

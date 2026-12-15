@@ -403,11 +403,24 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 
 	@Override
 	public Object getAttributeValue(TLObject object, TLStructuredTypePart attribute) {
-		Object explicitValue = getExplicitValue(object, attribute);
+		return valueInForce(object, attribute, getExplicitValue(object, attribute));
+	}
+
+	/**
+	 * The given explicit value, or the fallback value if the explicit value is empty.
+	 *
+	 * <p>
+	 * If this attribute {@link #canInherit() cannot inherit} its value, an object that is not yet
+	 * stored has the value that its storage attribute gets when the object is stored.
+	 * </p>
+	 */
+	private Object valueInForce(TLObject object, TLStructuredTypePart attribute, Object explicitValue) {
 		if (!Utils.isEmpty(explicitValue)) {
 			return explicitValue;
 		}
-
+		if (!canInherit()) {
+			return TLModelUtil.getEmptyValue(_storageAttr);
+		}
 		return getFallbackValue(object, attribute);
 	}
 
@@ -428,12 +441,7 @@ public class AttributeWithFallbackStorage extends AbstractStorageBase<AttributeW
 
 	@Override
 	public Object getFormValue(TLFormObjectBase object, TLStructuredTypePart attribute) {
-		Object explicitValue = object.getFieldValue(attribute);
-		if (!Utils.isEmpty(explicitValue)) {
-			return explicitValue;
-		}
-
-		return object.getFieldValue(_fallbackAttr);
+		return valueInForce(object, attribute, object.getFieldValue(attribute));
 	}
 
 	@Override

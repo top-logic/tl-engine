@@ -39,6 +39,15 @@ public class TestCssClassUpdate extends ActionTestcase {
 		assertContains(update, "foo bar");
 	}
 
+	/**
+	 * The classes evaluated outside of a {@link TagWriter} are separated like the rendered ones.
+	 */
+	public void testCssClasses() throws Exception {
+		assertEquals("foo bar", new CssClassUpdate(ID, "foo", null, "", " ", "bar").getCssClasses(null));
+		assertEquals("foo bar baz", new CssClassUpdate(ID, "foo bar", "baz").getCssClasses(null));
+		assertEquals("", new CssClassUpdate(ID, "", null).getCssClasses(null));
+	}
+
 	public void testEmptyClassUpdate() throws Exception {
 		AbstractCssClassUpdate update = new CssClassUpdate(ID, "", null);
 		assertContains(update, "");

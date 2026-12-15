@@ -131,14 +131,13 @@ const TLJobStatus: React.FC<TLCellProps> = ({ controlId }) => {
   // The live line says what is worth announcing: the state and the step the job is at, with the message. The
   // message says what the job is doing, so it is shown only while the job runs: once it has ended, the result
   // or the error says what came of it, and the last message would describe work that is over. The
-  // name of the step stands visible; the state and the word "Step" before it are only read, since the header
-  // shows the state and the list the step. The elapsed time, the list and the bar stay outside: the time
-  // changes every second and would be announced every second.
+  // state and the step are only read, since the header shows the state and the list marks the step: visible,
+  // the step would stand twice. The elapsed time, the list and the bar stay outside: the time changes every
+  // second and would be announced every second.
   const currentStep = phases.find(phase => phase.status === 'active') ?? null;
   const stepTemplate = i18n['js.jobStatus.currentStep'];
-  const argument = stepTemplate.indexOf('{0}');
-  const stepBefore = argument < 0 ? stepTemplate + ' ' : stepTemplate.substring(0, argument);
-  const stepAfter = argument < 0 ? '' : stepTemplate.substring(argument + '{0}'.length);
+  const stepText = currentStep == null ? null
+    : stepTemplate.includes('{0}') ? stepTemplate.replace('{0}', currentStep.label) : stepTemplate + ' ' + currentStep.label;
 
   return (
     <div id={controlId} className={rootClassName(state, 'tl-job-status')}>
@@ -171,15 +170,7 @@ const TLJobStatus: React.FC<TLCellProps> = ({ controlId }) => {
         )}
       </div>
       <div className="tl-job-status__live tl-type-body" role="status">
-        {currentStep == null
-          ? <span className="tl-visually-hidden">{stateText + '.'}</span>
-          : (
-            <>
-              <span className="tl-visually-hidden">{stateText + '. ' + stepBefore}</span>
-              {currentStep.label}
-              {stepAfter !== '' && <span className="tl-visually-hidden">{stepAfter}</span>}
-            </>
-          )}
+        <span className="tl-visually-hidden">{stepText == null ? stateText + '.' : stateText + '. ' + stepText}</span>
         {running && message !== null && message !== '' && <div className="tl-job-status__message tl-type-body">{message}</div>}
       </div>
       {phases.length > 0 && (

@@ -88,8 +88,8 @@ public class TestWebToolsServiceShutdown extends TestCase {
 	}
 
 	/**
-	 * After a use, shutting the service down ends the accept thread of the proxy, closes its port
-	 * and ends the selector thread of its client.
+	 * After a use, shutting the service down ends the accept thread of the proxy, closes its
+	 * listening socket and ends the selector thread of its client.
 	 */
 	public void testShutdownEndsProxyAndClient() throws Exception {
 		WebToolsService service = WebToolsService.getInstance();
@@ -117,7 +117,7 @@ public class TestWebToolsServiceShutdown extends TestCase {
 			_acceptorsBefore);
 		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the service",
 			_selectorsBefore);
-		assertFalse("The port of the proxy is closed.", accepts(port));
+		assertTrue("The proxy no longer listens.", egress.proxy().isClosed());
 		assertNull("A stopped service starts no proxy.", service.egress());
 		assertNull(service.startedEgress());
 	}
@@ -165,7 +165,7 @@ public class TestWebToolsServiceShutdown extends TestCase {
 	public void testProxyOfTheRunningService() throws Exception {
 		WebToolsService first = WebToolsService.getInstance();
 		WebToolsService.Egress firstEgress = first.egress();
-		int firstPort = firstEgress.proxy().port();
+		assertTrue(accepts(firstEgress.proxy().port()));
 
 		ModuleUtil.INSTANCE.shutDown(WebToolsService.Module.INSTANCE);
 		ModuleUtil.INSTANCE.startUp(WebToolsService.Module.INSTANCE);
@@ -173,7 +173,9 @@ public class TestWebToolsServiceShutdown extends TestCase {
 		WebToolsService second = WebToolsService.getInstance();
 		assertNotSame(first, second);
 		assertNull("The proxy is not carried over a restart.", second.startedEgress());
-		assertFalse(accepts(firstPort));
+		assertTrue("The proxy of the stopped service no longer listens.", firstEgress.proxy().isClosed());
+		LiveThreads.named(ACCEPT_THREAD).assertNoneStartedSince("The proxy ends with its service",
+			_acceptorsBefore);
 
 		WebToolsService.Egress secondEgress = second.egress();
 		assertNotSame(firstEgress.proxy(), secondEgress.proxy());
@@ -246,8 +248,7 @@ public class TestWebToolsServiceShutdown extends TestCase {
 			new WebToolsService(new DefaultInstantiationContext(TestWebToolsServiceShutdown.class), config);
 		service.startUp();
 		WebToolsService.Egress egress = service.egress();
-		int port = egress.proxy().port();
-		assertTrue(accepts(port));
+		assertTrue(accepts(egress.proxy().port()));
 		try {
 			service.shutDown();
 			fail("The failure of the search engine is reported.");
@@ -256,7 +257,9 @@ public class TestWebToolsServiceShutdown extends TestCase {
 		}
 
 		assertTrue("The client of the proxy ends.", egress.client().awaitTermination(PATIENCE));
-		assertFalse("The port of the proxy is closed.", accepts(port));
+		assertTrue("The proxy no longer listens.", egress.proxy().isClosed());
+		LiveThreads.named(ACCEPT_THREAD).assertNoneStartedSince("The proxy ends with the service",
+			_acceptorsBefore);
 		assertNull(WebToolsService.getInstance());
 	}
 
@@ -291,6 +294,10 @@ public class TestWebToolsServiceShutdown extends TestCase {
 		config.update(config.descriptor().getProperty(property), value);
 	}
 
+	/**
+	 * Whether a connection to the given port is accepted. Only meaningful for the port of a running
+	 * proxy: the port of a closed one is free to be bound again by anyone.
+	 */
 	private static boolean accepts(int port) {
 		try (Socket socket = new Socket()) {
 			socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), CONNECT_TIMEOUT_MILLIS);

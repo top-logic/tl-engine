@@ -119,6 +119,27 @@ public class TestPresentationPaneDetach extends BasicTestCase {
 		}
 	}
 
+	/** The window learns the title of every step the pane shows. */
+	public void testTheTitleFollowsTheStepShown() {
+		Person first = run("first");
+		_input.set(first);
+		PresentationPaneControl pane = new PresentationPaneControl(_context, _input, null);
+		List<String> titles = new ArrayList<>();
+		pane.setTitleListener(titles::add);
+		try {
+			Person second = run("second");
+			_input.set(second);
+			assertEquals(pane.getTitle(), titles.get(titles.size() - 1));
+			assertTrue("the title names what is shown: " + titles,
+				titles.get(titles.size() - 1).contains(second.getName()));
+
+			pane.close();
+			assertNull("an empty pane has no title", titles.get(titles.size() - 1));
+		} finally {
+			pane.cleanupTree();
+		}
+	}
+
 	/** In the main window, the close button only empties the channel. */
 	public void testClosingThePaneInItsPlaceStays() {
 		_input.set(run("shown"));

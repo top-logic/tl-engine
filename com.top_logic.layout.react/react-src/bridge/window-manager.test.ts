@@ -165,3 +165,28 @@ describe('the notification of an unloaded page', () => {
     expect(sendBeacon).toHaveBeenCalledOnce();
   });
 });
+
+describe('the title of a window opened by the server', () => {
+  afterEach(() => {
+    delete document.body.dataset.contextPath;
+    document.title = '';
+  });
+
+  it('follows the title its content announces', async () => {
+    const { handleWindowTitle } = await load();
+    document.title = 'Events';
+
+    handleWindowTitle({ targetWindowId: WINDOW_ID, title: 'Summer party' });
+
+    expect(document.title).toBe('Summer party');
+  });
+
+  it('is kept for an empty title', async () => {
+    const { handleWindowTitle } = await load();
+    document.title = 'Events';
+
+    handleWindowTitle({ targetWindowId: WINDOW_ID, title: '' });
+
+    expect(document.title).toBe('Events');
+  });
+});

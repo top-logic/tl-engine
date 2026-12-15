@@ -16,9 +16,11 @@ import {
   handleWindowOpen,
   handleWindowClose,
   handleWindowFocus,
+  handleWindowTitle,
   type WindowOpenEventData,
   type WindowCloseEventData,
   type WindowFocusEventData,
+  type WindowTitleEventData,
 } from './window-manager';
 import {
   handleRouteChangeEvent,
@@ -592,6 +594,9 @@ function dispatch(data: unknown): void {
       break;
     case 'WindowFocusEvent':
       handleWindowFocus(payload as unknown as WindowFocusEventData);
+      break;
+    case 'WindowTitleEvent':
+      handleWindowTitle(payload as unknown as WindowTitleEventData);
       break;
     case 'RouteChangeEvent':
       handleRouteChangeEvent(payload as unknown as RouteChangeEventData);

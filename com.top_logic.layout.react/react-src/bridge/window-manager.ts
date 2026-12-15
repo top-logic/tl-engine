@@ -1,7 +1,7 @@
 /**
  * Manages browser windows opened via server SSE events.
  *
- * Listens for WindowOpenEvent, WindowCloseEvent, WindowFocusEvent from the SSE stream.
+ * Listens for WindowOpenEvent, WindowCloseEvent, WindowFocusEvent, WindowTitleEvent from the SSE stream.
  * Only acts on events where targetWindowId matches the current page's window name.
  */
 
@@ -87,6 +87,11 @@ export interface WindowFocusEventData {
   windowId: string;
 }
 
+export interface WindowTitleEventData {
+  targetWindowId: string;
+  title: string;
+}
+
 /**
  * The URL a window opened by the server is loaded under: the view application, with the window
  * name passed as {@link WINDOW_PARAM}, so that the page is rendered for the window the server
@@ -160,6 +165,13 @@ export function handleWindowFocus(event: WindowFocusEventData): void {
   const ref = windowRef(event.windowId);
   if (ref) {
     ref.focus();
+  }
+}
+
+/** Handle a WindowTitleEvent from SSE: the window shows a new title. */
+export function handleWindowTitle(event: WindowTitleEventData): void {
+  if (event.title) {
+    document.title = event.title;
   }
 }
 

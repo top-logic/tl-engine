@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.Objects;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.Logger;
@@ -89,8 +90,9 @@ public class ViewDetachment {
 	private final Supplier<String> _title;
 
 	/**
-	 * The title of the element when it left its place: an element that left may not know it any
-	 * more.
+	 * The title of the element while it is shown in its window, {@code null} for none: taken when
+	 * it leaves its place, which it may not know any more afterwards, and {@link #titleChanged(String)
+	 * changed} by the element in the window.
 	 */
 	private String _detachedTitle;
 
@@ -209,6 +211,10 @@ public class ViewDetachment {
 		return new ViewDetachment(element, site.origin(), site.panels(), place, title, context.getDirtyChannel());
 	}
 
+	private static String nonBlank(String title) {
+		return title == null || title.isBlank() ? null : title;
+	}
+
 	private static Site site(UIElement element, ViewContext context) {
 		Site site = context.getScope(Site.class);
 		return site != null && site.element() == element ? site : null;
@@ -218,9 +224,32 @@ public class ViewDetachment {
 	 * The title of the element, in the language of the current user.
 	 */
 	public String getTitle() {
-		String title = _windowId != null && _detachedTitle != null ? _detachedTitle : _title.get();
+		String title = _windowId != null ? _detachedTitle : _title.get();
 		return title != null && !title.isBlank() ? title
 			: Resources.getInstance().getString(I18NConstants.DETACHED_PANEL_UNTITLED);
+	}
+
+	/**
+	 * Called by the element in the window when its title changed: the window and the entries of the
+	 * {@link DetachedPanels app-bar menu} show the new one.
+	 *
+	 * @param title
+	 *        The new title in the language of the current user; {@code null} or empty for none.
+	 */
+	public void titleChanged(String title) {
+		String windowId = _windowId;
+		if (windowId == null) {
+			return;
+		}
+		String newTitle = nonBlank(title);
+		if (Objects.equals(newTitle, _detachedTitle)) {
+			return;
+		}
+		_detachedTitle = newTitle;
+		ReactWindowRegistry registry = _origin.getWindowRegistry();
+		if (registry != null) {
+			registry.setWindowTitle(windowId, getTitle());
+		}
 	}
 
 	/**
@@ -257,7 +286,7 @@ public class ViewDetachment {
 		if (registry == null) {
 			return;
 		}
-		_detachedTitle = _title.get();
+		_detachedTitle = nonBlank(_title.get());
 		WindowOptions options = new WindowOptions()
 			.setTitle(getTitle())
 			.setCloseWithOpener(true);

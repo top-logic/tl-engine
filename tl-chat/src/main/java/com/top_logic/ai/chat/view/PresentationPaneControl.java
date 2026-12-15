@@ -7,6 +7,7 @@ package com.top_logic.ai.chat.view;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
@@ -105,6 +106,8 @@ public class PresentationPaneControl extends ReactControl implements ViewDetachm
 
 	private Runnable _dockHandler;
 
+	private Consumer<String> _titleListener;
+
 	/**
 	 * Creates a {@link PresentationPaneControl}.
 	 *
@@ -147,6 +150,18 @@ public class PresentationPaneControl extends ReactControl implements ViewDetachm
 	public void setDockHandler(Runnable handler) {
 		_dockHandler = handler;
 		putState(SHOW_DOCK, Boolean.TRUE);
+	}
+
+	/**
+	 * Sets what learns of the title of the step shown whenever the pane shows another one, e.g. the
+	 * browser window the pane is shown in.
+	 *
+	 * @param listener
+	 *        Called with the new title, {@code null} while the pane shows nothing; {@code null} for
+	 *        none.
+	 */
+	public void setTitleListener(Consumer<String> listener) {
+		_titleListener = listener;
 	}
 
 	/**
@@ -261,5 +276,8 @@ public class PresentationPaneControl extends ReactControl implements ViewDetachm
 			return;
 		}
 		putState(STEPS, _pane.state());
+		if (_titleListener != null) {
+			_titleListener.accept(_pane.title());
+		}
 	}
 }

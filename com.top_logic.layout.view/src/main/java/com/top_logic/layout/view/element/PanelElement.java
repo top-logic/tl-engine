@@ -361,6 +361,7 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 			// In a window of its own, the panel fills it and offers to go back.
 			panel.setFill(Boolean.TRUE);
 			panel.setDockHandler(shownIn::dock);
+			panel.setTitleListener(shownIn::titleChanged);
 		} else {
 			ViewDetachment detachment = ViewDetachment.inPlace(this, context, () -> title,
 				new PanelPlace(panel,

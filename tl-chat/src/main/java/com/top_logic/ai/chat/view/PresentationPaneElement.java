@@ -148,6 +148,7 @@ public class PresentationPaneElement implements UIElement {
 		control.setCssClass(_config.getCssClass());
 		if (shownIn != null) {
 			control.setDockHandler(shownIn::dock);
+			control.setTitleListener(shownIn::titleChanged);
 		} else if (_config.getDetachable()) {
 			ViewDetachment detachment = ViewDetachment.inPlace(this, paneContext, control::getTitle, control);
 			if (detachment != null) {

@@ -277,6 +277,11 @@ public class TestModelDigestBudget extends BasicTestCase {
 		accessible.remove(excluded);
 		return new ModelSecurity() {
 			@Override
+			public boolean canDiscover(TLObject obj) {
+				return true;
+			}
+
+			@Override
 			public boolean canRead(TLObject obj) {
 				return true;
 			}

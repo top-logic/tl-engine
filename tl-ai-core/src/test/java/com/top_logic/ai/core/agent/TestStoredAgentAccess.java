@@ -473,6 +473,11 @@ public class TestStoredAgentAccess extends BasicTestCase {
 		}
 
 		@Override
+		public boolean canDiscover(TLObject obj) {
+			return _base.canDiscover(obj);
+		}
+
+		@Override
 		public boolean canRead(TLObject obj) {
 			return _base.canRead(obj);
 		}

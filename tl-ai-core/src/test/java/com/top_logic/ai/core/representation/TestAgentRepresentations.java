@@ -280,6 +280,11 @@ public class TestAgentRepresentations extends BasicTestCase {
 	private record DenyRead(TLObject hidden) implements ModelSecurity {
 
 		@Override
+		public boolean canDiscover(TLObject obj) {
+			return canRead(obj);
+		}
+
+		@Override
 		public boolean canRead(TLObject obj) {
 			return !obj.equals(hidden);
 		}

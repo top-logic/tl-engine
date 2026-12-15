@@ -44,6 +44,7 @@ import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.tools.DiscoverScenario;
 import com.top_logic.ai.core.security.ToolChangeSet;
 import com.top_logic.ai.core.tools.refusal.messages.ApplicationRefusal;
 import com.top_logic.ai.core.tools.refusal.messages.Reason;
@@ -264,6 +265,25 @@ public class TestChangeDataTool extends BasicTestCase {
 		assertContains("session", made.text());
 		assertFalse("The session is gone.", session.tValid());
 		assertNull(memory.tValue(memory.tType().getPart("session")));
+	}
+
+	/**
+	 * (k) The report names a changed object the run may discover but not read by its identity, with
+	 * the attribute it may read, and a changed object it may not discover without any sign of it.
+	 */
+	public void testTheReportNamesADiscoverableObjectAndHidesAnUndiscoverableOne() {
+		DiscoverScenario s = new DiscoverScenario();
+		String note = DiscoverScenario.attribute(DiscoverScenario.PART, DiscoverScenario.NOTE);
+
+		ToolResult result = _tool.changeData("{ d = " + resolve(s._discovered) + ".set(" + note
+			+ ", 'changed'); h = " + resolve(s._hidden) + ".set(" + note + ", 'changed') }", true, s.context());
+
+		assertContains("changed 2 objects", result.text());
+		assertContains(ReadFilter.identityJson(s._discovered) + ": " + DiscoverScenario.NOTE + " \""
+			+ DiscoverScenario.VISIBLE_NOTE + "\" -> \"changed\"", result.text());
+		assertContains("changed an object your account may not see", result.text());
+		assertFalse(result.text(), result.text().contains(ReadFilter.idOf(s._hidden)));
+		assertFalse(result.text(), result.text().contains(DiscoverScenario.SECRET));
 	}
 
 	/** A violated constraint is named by the dry run, before anybody is asked to approve the change. */

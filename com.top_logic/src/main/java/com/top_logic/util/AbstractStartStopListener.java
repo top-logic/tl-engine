@@ -52,6 +52,7 @@ import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.migration.MigrationService;
+import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.mig.html.ContainerDetector;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.license.InvalidLicenceException;
@@ -66,6 +67,18 @@ import com.top_logic.util.license.LicenseTool;
  * @author    <a href=mailto:kha@top-logic.com>Klaus Halfmann</a>
  */
 public abstract class AbstractStartStopListener implements ServletContextListener {
+
+	/** The character the frame of {@link #frameStartupNotice(String)} is drawn with. */
+	static final char FRAME_CHAR = '*';
+
+	/** Separator of the lines of {@link #frameStartupNotice(String)}. */
+	static final char LINE_SEPARATOR = '\n';
+
+	/** Number of {@link #FRAME_CHAR} characters at each side of a framed line. */
+	private static final int FRAME_EDGE_WIDTH = 3;
+
+	/** Number of spaces between the frame and the framed text. */
+	private static final int FRAME_PADDING_WIDTH = 2;
 
 	private static Date STARTUP_DATE = null;
 
@@ -251,9 +264,56 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 					}
 				}
 
+				logInitialPasswordNotice();
+
 				return null;
 			}
 		});
+	}
+
+	/**
+	 * Announces the password the {@link PersonManager} has generated during this start, if any.
+	 *
+	 * @see PersonManager#takeInitialPasswordNotice()
+	 */
+	private void logInitialPasswordNotice() {
+		if (!PersonManager.Module.INSTANCE.isActive()) {
+			return;
+		}
+		String notice = PersonManager.getManager().takeInitialPasswordNotice();
+		if (notice != null) {
+			Logger.info(frameStartupNotice(notice), AbstractStartStopListener.class);
+		}
+	}
+
+	/**
+	 * Formats a one-line notice as a block that stands out in the startup log.
+	 *
+	 * <p>
+	 * The block starts and ends with an empty line. In between, the notice is surrounded by a
+	 * frame of {@link #FRAME_CHAR} characters, all lines of the frame having the same length.
+	 * </p>
+	 *
+	 * @param notice
+	 *        The single line of text to frame.
+	 * @return The multi-line text to log as one message.
+	 */
+	static String frameStartupNotice(String notice) {
+		String edge = String.valueOf(FRAME_CHAR).repeat(FRAME_EDGE_WIDTH);
+		String padding = " ".repeat(FRAME_PADDING_WIDTH);
+		int innerWidth = notice.length() + 2 * FRAME_PADDING_WIDTH;
+
+		String border = edge + String.valueOf(FRAME_CHAR).repeat(innerWidth) + edge;
+		String spacer = edge + " ".repeat(innerWidth) + edge;
+
+		StringBuilder block = new StringBuilder();
+		block.append(LINE_SEPARATOR);
+		block.append(border).append(LINE_SEPARATOR);
+		block.append(spacer).append(LINE_SEPARATOR);
+		block.append(edge).append(padding).append(notice).append(padding).append(edge).append(LINE_SEPARATOR);
+		block.append(spacer).append(LINE_SEPARATOR);
+		block.append(border).append(LINE_SEPARATOR);
+		return block.toString();
 	}
 
 	/**

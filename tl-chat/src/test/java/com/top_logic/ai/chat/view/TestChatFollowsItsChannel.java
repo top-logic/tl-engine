@@ -55,15 +55,18 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.model.ModelService;
 
 /**
- * A {@code <chat-conversation>} opens a chat the window switches to on the server - one started by
- * {@code chatStart} - by writing it onto its {@code input} channel, while the browser's own picks
- * and sends are reported by the browser and not written by the server (#30445).
+ * A {@code <chat-conversation>} shows the chat its {@code input} channel holds, whichever chat is
+ * the active one of the window's {@link TaskProgressTracker}: neither a chat activated on the server
+ * nor one an element shown before left active is written onto the channel.
  */
-public class TestChatFollowsActiveSession extends SecurityCheckedTestCase {
+public class TestChatFollowsItsChannel extends SecurityCheckedTestCase {
 
 	private static final String SELECTION = "chatSession";
 
-	private static final String WITH_INPUT = "input='" + SELECTION + "'";
+	private static final String WITH_INPUT = input(SELECTION);
+
+	/** The {@link #SELECTION} of another view of the window. */
+	private static final String OTHER_SELECTION = "otherChatSession";
 
 	private static final String SUBJECT = "chatSubject";
 
@@ -77,7 +80,7 @@ public class TestChatFollowsActiveSession extends SecurityCheckedTestCase {
 
 	private ViewChannel _channel;
 
-	/** How often {@link #_channel} told its listeners of a write. */
+	/** How often a channel of the test told its listeners of a write. */
 	private final AtomicInteger _writes = new AtomicInteger();
 
 	private TaskProgressTracker _sending;
@@ -105,123 +108,97 @@ public class TestChatFollowsActiveSession extends SecurityCheckedTestCase {
 		super.tearDown();
 	}
 
-	/** A switch on the server writes the configured channel, and the browser is told to open it. */
-	public void testServerSwitchWritesTheConfiguredChannel() throws Exception {
-		TLObject started = chat(anna, "started by a command");
-		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
+	/**
+	 * An element built while the channel of its view holds another chat than the one an element shown
+	 * before left active in the window: it shows the chat of its channel, and writes nothing.
+	 */
+	public void testARebuiltConversationShowsTheChatOfItsChannel() throws Exception {
+		TLObject before = chat(anna, "shown before");
+		TLObject chosen = chat(anna, "chosen by the view");
+		TaskProgressTracker window = showAndLeave(before);
+
+		ViewChannel other = otherChannel();
+		other.set(chosen);
+		_writes.set(0);
+		Conversation rebuilt = _driver.conversation(anna, input(OTHER_SELECTION), "");
 		try {
-			assertTrue(tracker(conversation).setActiveSessionId(idOf(started), anna));
+			assertSame("Both elements belong to the same chat.", window, tracker(rebuilt));
+			assertEquals(idOf(before), window.getActiveSessionId());
 
-			assertSame(started, _channel.get());
-			assertEquals(idOf(started), conversation.state(SessionSelection.SELECTED));
-		} finally {
-			conversation.cleanupTree();
-		}
-	}
-
-	/** Without a configured {@code input}, the conversation's own channel follows the switch. */
-	public void testServerSwitchWritesTheInternalChannel() throws Exception {
-		TLObject started = chat(anna, "started without a channel");
-		Conversation conversation = _driver.conversation(anna);
-		try {
-			assertEquals("", conversation.state(SessionSelection.SELECTED));
-
-			assertTrue(tracker(conversation).setActiveSessionId(idOf(started), anna));
-
-			assertEquals(idOf(started), conversation.state(SessionSelection.SELECTED));
-		} finally {
-			conversation.cleanupTree();
-		}
-	}
-
-	/** A switch to the session the channel already holds writes nothing again. */
-	public void testTheSameSessionIsNotWrittenAgain() throws Exception {
-		TLObject open = chat(anna, "already open");
-		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
-		try {
-			_channel.set(open);
-			assertEquals(1, _writes.get());
-
-			assertTrue(tracker(conversation).setActiveSessionId(idOf(open), anna));
-			assertTrue(tracker(conversation).setActiveSessionId(idOf(open), anna));
-
-			assertEquals("No further write of the channel.", 1, _writes.get());
-			assertSame(open, _channel.get());
-		} finally {
-			conversation.cleanupTree();
-		}
-	}
-
-	/** A session of another account is not written, although the tracker was switched to it. */
-	public void testAnotherAccountsSessionIsNotWritten() throws Exception {
-		TLObject foreign = chat(ben, "Ben's own");
-		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
-		try {
-			tracker(conversation).setActiveSessionId(idOf(foreign), ben);
-
-			assertNull(_channel.get());
+			assertSame(chosen, other.get());
 			assertEquals(0, _writes.get());
-			assertEquals("", conversation.state(SessionSelection.SELECTED));
+			assertEquals(idOf(chosen), rebuilt.state(SessionSelection.SELECTED));
 		} finally {
-			conversation.cleanupTree();
+			rebuilt.cleanupTree();
 		}
 	}
 
-	/** A hidden conversation writes nothing, and opens the chat when it is displayed again. */
-	public void testAHiddenConversationCatchesUpWhenDisplayed() throws Exception {
-		TLObject started = chat(anna, "started while hidden");
+	/**
+	 * An element built while the channel of its view is empty is a fresh conversation, although an
+	 * element shown before left a chat active in the window.
+	 */
+	public void testARebuiltConversationWithAnEmptyChannelIsFresh() throws Exception {
+		TLObject before = chat(anna, "shown before");
+		TaskProgressTracker window = showAndLeave(before);
+
+		ViewChannel other = otherChannel();
+		_writes.set(0);
+		Conversation rebuilt = _driver.conversation(anna, input(OTHER_SELECTION), "");
+		try {
+			assertSame("Both elements belong to the same chat.", window, tracker(rebuilt));
+			assertEquals(idOf(before), window.getActiveSessionId());
+
+			assertNull(other.get());
+			assertEquals(0, _writes.get());
+			assertEquals("", rebuilt.state(SessionSelection.SELECTED));
+		} finally {
+			rebuilt.cleanupTree();
+		}
+	}
+
+	/**
+	 * A chat activated on the server is not written onto the channel: not while the conversation is
+	 * displayed, and not when it is displayed again.
+	 */
+	public void testAChatActivatedOnTheServerIsNotWritten() throws Exception {
+		TLObject open = chat(anna, "open in the view");
+		TLObject started = chat(anna, "activated while displayed");
+		TLObject startedHidden = chat(anna, "activated while hidden");
+		_channel.set(open);
+		_writes.set(0);
 		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
 		try {
-			conversation.detach();
-
 			assertTrue(tracker(conversation).setActiveSessionId(idOf(started), anna));
-			assertNull("A hidden conversation does not write.", _channel.get());
+			assertShows(open, conversation);
 
+			conversation.detach();
+			assertTrue(tracker(conversation).setActiveSessionId(idOf(startedHidden), anna));
 			conversation.attach();
-			assertSame(started, _channel.get());
-			assertEquals(idOf(started), conversation.state(SessionSelection.SELECTED));
+			assertShows(open, conversation);
 		} finally {
 			conversation.cleanupTree();
 		}
 	}
 
 	/**
-	 * A conversation displayed again, while the window did not switch, keeps what its channel holds
-	 * now - the user may have started a fresh conversation in the meantime.
+	 * A chat activated on the server before the first display is not written either, and the command
+	 * that started it opens it by writing it onto the channel.
 	 */
-	public void testADisplayWithoutSwitchKeepsTheChannel() throws Exception {
-		TLObject open = chat(anna, "open before hiding");
+	public void testAStartedChatIsOpenedByWritingTheChannel() throws Exception {
+		TLObject started = chat(anna, "started before the first display");
+		TaskProgressTracker window =
+			ChatSessionRegistry.tracker(TLContextManager.getSubSession(), _driver.chatId(anna), anna);
+		assertTrue(window.setActiveSessionId(idOf(started), anna));
+
 		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
 		try {
-			assertTrue(tracker(conversation).setActiveSessionId(idOf(open), anna));
-			_channel.set(null);
-			conversation.detach();
-
-			conversation.attach();
-
 			assertNull(_channel.get());
-		} finally {
-			conversation.cleanupTree();
-		}
-	}
+			assertEquals("", conversation.state(SessionSelection.SELECTED));
 
-	/** A host that refuses the session and writes its own wins, and the browser is told so. */
-	public void testARefusingHostWins() throws Exception {
-		TLObject started = chat(anna, "refused by the page");
-		TLObject own = chat(anna, "the page's own");
-		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
-		try {
-			_channel.addListener((sender, oldValue, newValue) -> {
-				if (newValue != null && newValue != own) {
-					sender.set(own);
-				}
-			});
+			_channel.set(started);
 
-			assertTrue(tracker(conversation).setActiveSessionId(idOf(started), anna));
-
-			assertSame(own, _channel.get());
-			assertEquals(idOf(own), conversation.state(SessionSelection.SELECTED));
-			assertEquals(Integer.valueOf(1), conversation.state(SessionSelection.CORRECTIONS));
+			assertEquals(idOf(started), conversation.state(SessionSelection.SELECTED));
+			assertSame("The run is found in the window's chat.", window, tracker(conversation));
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -265,26 +242,6 @@ public class TestChatFollowsActiveSession extends SecurityCheckedTestCase {
 			assertNull(_channel.get());
 			assertEquals(0, _writes.get());
 			assertEquals("", conversation.state(SessionSelection.SELECTED));
-		} finally {
-			conversation.cleanupTree();
-		}
-	}
-
-	/**
-	 * A conversation first displayed after the window switched to a chat - a chat started before the
-	 * tab was shown, or the page reloaded - shows that chat.
-	 */
-	public void testTheFirstDisplayShowsTheActiveChat() throws Exception {
-		TLObject started = chat(anna, "started before the first display");
-		TaskProgressTracker window =
-			ChatSessionRegistry.tracker(TLContextManager.getSubSession(), _driver.chatId(anna), anna);
-		assertTrue(window.setActiveSessionId(idOf(started), anna));
-
-		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
-		try {
-			assertSame(window, tracker(conversation));
-			assertSame(started, _channel.get());
-			assertEquals(idOf(started), conversation.state(SessionSelection.SELECTED));
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -343,6 +300,41 @@ public class TestChatFollowsActiveSession extends SecurityCheckedTestCase {
 		}
 	}
 
+	/**
+	 * Shows the given chat as the browser does - the channel holds it, and the browser opened it -
+	 * and leaves the view, so that the chat stays the active one of the returned window's chat.
+	 */
+	private TaskProgressTracker showAndLeave(TLObject chat) throws Exception {
+		_channel.set(chat);
+		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
+		try {
+			_driver.command(conversation, ChatControl.CMD_SELECT_SESSION,
+				Map.of(ChatControl.ARG_SESSION_ID, idOf(chat)));
+			return tracker(conversation);
+		} finally {
+			conversation.cleanupTree();
+		}
+	}
+
+	/** Declares the {@link #OTHER_SELECTION} channel; its writes count as {@link #_writes} as well. */
+	private ViewChannel otherChannel() {
+		ViewChannel result = new DefaultViewChannel(OTHER_SELECTION);
+		result.addListener((sender, oldValue, newValue) -> _writes.incrementAndGet());
+		_driver.registerChannel(OTHER_SELECTION, result);
+		return result;
+	}
+
+	/** Checks that the channel still holds the given chat, unwritten, and that the browser shows it. */
+	private void assertShows(TLObject chat, Conversation conversation) {
+		assertSame(chat, _channel.get());
+		assertEquals(0, _writes.get());
+		assertEquals(idOf(chat), conversation.state(SessionSelection.SELECTED));
+	}
+
+	private static String input(String channel) {
+		return ChatConversationElement.Config.INPUT + "='" + channel + "'";
+	}
+
 	private static TaskProgressTracker tracker(ChatControl control) {
 		return ChatCommandDriver.tracker(control);
 	}
@@ -361,7 +353,7 @@ public class TestChatFollowsActiveSession extends SecurityCheckedTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
-				new TestSuite(TestChatFollowsActiveSession.class),
+				new TestSuite(TestChatFollowsItsChannel.class),
 				ModelService.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,

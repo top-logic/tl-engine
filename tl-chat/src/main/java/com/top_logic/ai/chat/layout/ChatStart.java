@@ -28,9 +28,14 @@ import com.top_logic.util.error.TopLogicException;
  * button of the page. The conversation is created with its subject, so that a
  * {@link com.top_logic.ai.chat.backend.ConversationBackendResolver} deciding from the subject
  * answers the first message, and it is sent through the chat of the window the command runs in:
- * the window's chat element that shows the conversation afterwards receives the run as it is
- * written, offers the stop and shows it busy, as after a message typed into it. A chat element of
- * that name that the window has not displayed yet finds the run when it is displayed.
+ * a chat element of that name that shows the conversation receives the run as it is written, offers
+ * the stop and shows it busy, as after a message typed into it, also one that the window displays
+ * only later.
+ * </p>
+ *
+ * <p>
+ * Which conversation a {@code <chat-conversation>} shows is up to its {@code input} channel: the
+ * caller writes the started conversation there.
  * </p>
  */
 public final class ChatStart {

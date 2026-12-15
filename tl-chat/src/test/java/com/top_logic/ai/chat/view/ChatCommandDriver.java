@@ -31,6 +31,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.util.TLContext;
@@ -52,6 +53,12 @@ import de.haumacher.msgbuf.data.ReflectiveDataObject;
  * </p>
  */
 public final class ChatCommandDriver {
+
+	/** Start of the names of the channels {@link #ownInput(DefaultViewContext)} declares. */
+	private static final String OWN_INPUT = "ownInput";
+
+	/** The {@code input} attribute of a {@code <chat-conversation>}, up to the channel name. */
+	private static final String INPUT_ATTRIBUTE = ChatConversationElement.Config.INPUT + "='";
 
 	/** A conversation whose state a test reads. */
 	public static final class Conversation extends ChatConversationControl {
@@ -218,7 +225,8 @@ public final class ChatCommandDriver {
 	 *
 	 * @param attributes
 	 *        Further attributes of the {@code <chat-conversation>} element, e.g. an {@code input}
-	 *        naming a channel {@link #registerChannel(String, ViewChannel) registered} before.
+	 *        naming a channel {@link #registerChannel(String, ViewChannel) registered} before; without
+	 *        one, the conversation gets an empty channel that nothing else of the view uses.
 	 * @param content
 	 *        The content of the {@code <chat-conversation>} element, e.g. a {@code <context>}.
 	 */
@@ -231,6 +239,25 @@ public final class ChatCommandDriver {
 		_view.registerChannel(name, channel);
 	}
 
+	/**
+	 * Declares an empty channel in the given view, and returns the attribute that makes it the
+	 * {@link ChatConversationElement.Config#getInput() input} of a {@code <chat-conversation>}.
+	 *
+	 * <p>
+	 * For a test in which nothing but the conversation itself uses the channel. Each call declares
+	 * another channel, so that several conversations of one view do not share a selection.
+	 * </p>
+	 */
+	static String ownInput(DefaultViewContext view) {
+		int n = 1;
+		while (view.hasChannel(OWN_INPUT + n)) {
+			n++;
+		}
+		String name = OWN_INPUT + n;
+		view.registerChannel(name, new DefaultViewChannel(name));
+		return INPUT_ATTRIBUTE + name + "'";
+	}
+
 	/** The chat id of the driver's conversation for the given account. */
 	public String chatId(Person person) {
 		return _chatId + "-" + person.getName();
@@ -238,11 +265,12 @@ public final class ChatCommandDriver {
 
 	private Conversation render(Person person, String attributes, String content) throws Exception {
 		_subSession.setPerson(person);
+		String input = attributes.contains(INPUT_ATTRIBUTE) ? "" : ownInput(_view) + " ";
 		Conversation control = new Conversation(_view,
 			(ChatConversationElement.Config) TypedConfiguration.parse(
 				CharacterContents.newContent("<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 					+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
-					+ " chat-id='" + chatId(person) + "' " + attributes + ">" + content + "</chat-conversation>")));
+					+ " chat-id='" + chatId(person) + "' " + input + attributes + ">" + content + "</chat-conversation>")));
 		control.attach();
 		return control;
 	}
@@ -264,7 +292,7 @@ public final class ChatCommandDriver {
 			(ChatConversationElement.Config) TypedConfiguration.parse(
 				CharacterContents.newContent("<chat-conversation xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 					+ " config:interface='" + ChatConversationElement.Config.class.getName() + "'"
-					+ " chat-id='" + _chatId + "'/>")));
+					+ " chat-id='" + _chatId + "' " + ownInput(_view) + "/>")));
 		control.attach();
 		return control;
 	}

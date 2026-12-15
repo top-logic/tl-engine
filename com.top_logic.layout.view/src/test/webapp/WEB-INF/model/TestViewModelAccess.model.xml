@@ -676,6 +676,23 @@
 						<generalization type="Named"/>
 					</generalizations>
 				</class>
+				<!-- A concrete type with a specialization, see TestCreateTypeChoice. -->
+				<class name="Memo">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+				</class>
+				<class name="SignedMemo">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Memo"/>
+					</generalizations>
+				</class>
 				<!-- A Named type with discover attributes, see TestDiscoverAttributesPolicy. -->
 				<class name="DiscoverNamed">
 					<annotations>

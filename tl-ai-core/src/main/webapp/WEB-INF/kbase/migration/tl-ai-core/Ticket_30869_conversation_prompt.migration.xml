@@ -39,7 +39,7 @@
 		<dependency name="Ticket_29715_binary_inline"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_30783_rename_html_skill"
+		<dependency name="Ticket_30831_ai_administration"
 			module="tl-ai-core"
 		/>
 	</dependencies>

@@ -103,6 +103,7 @@
 					<attribute name="lang" />
 					<attribute name="longdesc" />
 					<attribute name="name" />
+					<attribute name="open" />
 					<attribute name="rel" />
 					<attribute name="rowspan" />
 					<attribute name="scope" />
@@ -139,6 +140,7 @@
 					<tag name="colgroup" />
 					<tag name="dd" />
 					<tag name="del" />
+					<tag name="details" />
 					<tag name="div" />
 					<tag name="dl" />
 					<tag name="dt" />
@@ -161,6 +163,7 @@
 					<tag name="span" />
 					<tag name="strong" />
 					<tag name="sub" />
+					<tag name="summary" />
 					<tag name="sup" />
 					<tag name="table" />
 					<tag name="tbody" />

@@ -28,6 +28,11 @@ ohnehin begrenzt ist. Die Hülle eines wiederholten Kindes füllt mit, solange i
 ihre Höhe; ist er höher, scrollt die Region (ein Panel scrollt seinen Körper). Viewport und Mount-Punkt sind der Seitenrahmen der Engine (`tlReactBase.css`), nicht
 Teil des Pakets.
 
+Ein Diagramm (`tl-chart`) füllt und behält dabei eine Mindesthöhe. Die Reihen darum (`tl-stack`, `tl-inset`, `tl-item`)
+schrumpfen nicht unter sie und ihren übrigen Inhalt: auf einer Seite, die höher ist als ihre Region, folgt der nächste
+Inhalt unter dem Diagramm, und die Region scrollt. Füllt in einer solchen Reihe noch etwas anderes (eine Tabelle, ein
+Panel), schrumpft sie wie jedes füllende Kind.
+
 ## Aktion beim Zeigen
 
 Ein Element, das erst beim Zeigen erscheint — Griff und Knöpfe der umsortierbaren Liste (`reorder-list.contract.md`),

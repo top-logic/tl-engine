@@ -76,10 +76,6 @@
 			<column name="lastTaskId"
 				visibility="excluded"
 			/>
-			<!--
-				The computed columns are declared here for their width only; their label, type and
-				accessor come from the configuration providers below.
-			-->
 			<column name="runCount"
 				columnWidth="75px"
 			/>
@@ -96,75 +92,6 @@
 				columnWidth="110px"
 			/>
 		</columns>
-		<configurationProviders>
-			<configurationProvider class="com.top_logic.model.search.providers.ComputedColumnProviderByExpression"
-				columnId="runCount"
-				columnLabel="admin.ai.agentActivity.sessions.runCount"
-				columnType="tl.core:Integer"
-			>
-				<accessor><![CDATA[
-					s -> $s.referers(`tl.ai.execution:AgentExecution#session`).size()
-				]]></accessor>
-			</configurationProvider>
-			<configurationProvider class="com.top_logic.model.search.providers.ComputedColumnProviderByExpression"
-				columnId="errorCount"
-				columnLabel="admin.ai.agentActivity.sessions.errorCount"
-				columnType="tl.core:Integer"
-			>
-				<accessor><![CDATA[
-					s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
-						.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#ERROR`)
-						.size()
-				]]></accessor>
-			</configurationProvider>
-			<configurationProvider class="com.top_logic.model.search.providers.ComputedColumnProviderByExpression"
-				columnId="pendingCount"
-				columnLabel="admin.ai.agentActivity.sessions.pendingCount"
-				columnType="tl.core:Integer"
-			>
-				<accessor><![CDATA[
-					s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
-						.flatMap(e -> $e.referers(`tl.ai.execution:InteractionRequest#execution`))
-						.filter(r -> $r.get(`tl.ai.execution:InteractionRequest#state`) == `tl.ai.execution:InteractionState#PENDING`)
-						.size()
-				]]></accessor>
-			</configurationProvider>
-			<configurationProvider class="com.top_logic.model.search.providers.ComputedColumnProviderByExpression"
-				columnId="tokenCount"
-				columnLabel="admin.ai.agentActivity.sessions.tokenCount"
-				columnType="tl.core:Long"
-			>
-				<accessor><![CDATA[
-					s -> $s.referers(`tl.ai.execution:AgentExecution#session`)
-						.map(e -> ifElse(isEmpty($e.get(`tl.ai.execution:AgentExecution#inputTokens`)), 0, $e.get(`tl.ai.execution:AgentExecution#inputTokens`))
-							+ ifElse(isEmpty($e.get(`tl.ai.execution:AgentExecution#outputTokens`)), 0, $e.get(`tl.ai.execution:AgentExecution#outputTokens`)))
-						.sum()
-				]]></accessor>
-			</configurationProvider>
-			<!--
-				Text rather than a number: the runs of one session are shown in the system currency at
-				the rate of their day, or in US dollars where no rate converts them, and two amounts in
-				two currencies are written side by side, never added. In the common case it is one
-				amount.
-			-->
-			<configurationProvider class="com.top_logic.model.search.providers.ComputedColumnProviderByExpression"
-				columnId="costTotal"
-				columnLabel="admin.ai.agentActivity.sessions.costTotal"
-				columnType="tl.core:String"
-			>
-				<accessor><![CDATA[
-					s -> {
-						priced = $s.referers(`tl.ai.execution:AgentExecution#session`)
-							.filter(e -> !isEmpty($e.get(`tl.ai.execution:AgentExecution#displayCost`)));
-						byCurrency = $priced.groupBy(e -> $e.get(`tl.ai.execution:AgentExecution#displayCurrency`));
-						$byCurrency.keySet().toList().sort()
-							.map(c -> numberFormat('#,##0.00##').format($byCurrency[$c]
-								.map(e -> $e.get(`tl.ai.execution:AgentExecution#displayCost`)).sum()) + ' ' + $c)
-							.join(' + ');
-					}
-				]]></accessor>
-			</configurationProvider>
-		</configurationProviders>
 	</table>
 	<buttons>
 		<button id="refreshSessions"

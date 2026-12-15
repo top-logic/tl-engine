@@ -54,8 +54,15 @@ public class TestModelCatalogLoad extends TestCase {
 	/** A model the bundled catalog knows. */
 	public static final String MODEL = "claude-sonnet-5-5";
 
-	/** The context window the test catalog gives {@link #MODEL}, which the bundled one does not. */
-	private static final int REMOTE_CONTEXT = 4242;
+	/**
+	 * The context window the test catalog gives {@link #MODEL}, which the bundled one does not.
+	 *
+	 * <p>
+	 * The number has more digits than a port, so that the address of the test server never contains
+	 * it.
+	 * </p>
+	 */
+	private static final int REMOTE_CONTEXT = 424242;
 
 	/** A configured model that neither catalog lists. */
 	public static final String LOCAL_MODEL = "local-test-model";

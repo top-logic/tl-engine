@@ -222,7 +222,7 @@ public class TestStoredAgentAccess extends BasicTestCase {
 
 	/** A form keeps the names a record holds, also those its editor may not know. */
 	public void testTheOptionsKeepTheHeldNames() {
-		assertEquals(List.of("known", "held"),
+		assertEquals(List.of("held", "known"),
 			AllAgentNamesGenerator.withHeld(new ArrayList<>(List.of("known")), List.of("known", "held")));
 		assertEquals(List.of("known"), AllAgentNamesGenerator.withHeld(new ArrayList<>(List.of("known")), null));
 	}

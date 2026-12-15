@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The questions and approvals the agents asked for in the period, answered or not, and those still waiting
+	for a person whatever the period is, the oldest first, and the details of the selected one. "Show run" leads to the run that asked.
+	
+	A command of another view leads to an object here by showing this view with the channel "request". The object
+	is displayed even if the period does not contain it. The address bar carries it, so that a link opens it.
+	
+	A same-path overlay addresses the master-detail "main", the panels "list-panel" and "detail-panel", the
+	table "table" and the form "form" by their ids, and the commands by their names.
+-->
+<view>
+	<channels>
+		<channel name="period"/>
+		<channel name="request"
+			type="tl.ai.execution:InteractionRequest"
+		/>
+		<derived-channel name="requestId"
+			expr="objectId($request)"
+			inputs="request"
+			reverse="$value.objectResolve(`tl.ai.execution:InteractionRequest`)"
+		/>
+	</channels>
+	<param-bindings>
+		<bind
+			channel="requestId"
+			prefix="request"
+			route-param="request"
+		/>
+	</param-bindings>
+	<adaptive-detail id="main"
+		selection="request"
+	>
+		<home-label>
+			<en>Questions</en>
+			<de>Rückfragen</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="50"
+		>
+			<panel id="list-panel">
+				<title>
+					<en>Questions</en>
+					<de>Rückfragen</de>
+				</title>
+				<table id="table"
+					filter-bar="true"
+					fixed-columns="1"
+					inputs="period"
+					observed-types="tl.ai.execution:InteractionRequest"
+					personalization-key="admin-ai-activity-requests"
+					selection="request"
+					types="tl.ai.execution:InteractionRequest"
+				>
+					<columns>
+						<column
+							attribute="displayName"
+							width="260"
+						/>
+						<column
+							attribute="state"
+							width="140"
+						/>
+						<column
+							attribute="execution"
+							width="200"
+						/>
+						<column
+							attribute="responder"
+							width="130"
+						/>
+						<column
+							attribute="waitingMinutes"
+							width="120"
+						/>
+						<column
+							attribute="createdAt"
+							sort="ASC"
+							width="145"
+						/>
+						<column
+							attribute="type"
+							visible="false"
+							width="120"
+						/>
+						<column
+							attribute="session"
+							visible="false"
+							width="160"
+						/>
+						<column
+							attribute="header"
+							visible="false"
+							width="200"
+						/>
+						<column
+							attribute="resolvedAt"
+							visible="false"
+							width="145"
+						/>
+						<column
+							attribute="requestId"
+							visible="false"
+							width="260"
+						/>
+					</columns>
+					<rows>aiActivityRequestsAndWaiting($period)</rows>
+					<export download-name="#('Questions'@en, 'Rückfragen'@de)"/>
+				</table>
+			</panel>
+		</selector>
+		<detail size="50">
+			<panel id="detail-panel">
+				<title>
+					<en>Question details</en>
+					<de>Details der Rückfrage</de>
+				</title>
+				<commands>
+					<generic-command name="show-run"
+						image="css:bi bi-play-circle"
+						inputs="request"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Show run</en>
+							<de>Lauf anzeigen</de>
+						</label>
+						<executability>
+							<visible-if expr="$request != null &amp;&amp; $request.get(`tl.ai.execution:InteractionRequest#execution`) != null"/>
+						</executability>
+						<show-view view="tl-ai-core/admin/activity/runs.view.xml">
+							<bind
+								channel="run"
+								expr="$request.get(`tl.ai.execution:InteractionRequest#execution`)"
+							/>
+						</show-view>
+					</generic-command>
+				</commands>
+				<form id="form"
+					input="request"
+					with-inset="true"
+					withEditMode="false"
+				>
+					<group>
+						<label>
+							<en>Question</en>
+							<de>Anfrage</de>
+						</label>
+						<field attribute="type"/>
+						<field attribute="state"/>
+						<field
+							attribute="header"
+							full-line="true"
+						/>
+						<field attribute="responder"/>
+						<field attribute="execution"/>
+						<field attribute="createdAt"/>
+						<field attribute="resolvedAt"/>
+						<field
+							attribute="requestId"
+							full-line="true"
+						/>
+					</group>
+					<group>
+						<label>
+							<en>Content</en>
+							<de>Inhalt</de>
+						</label>
+						<field
+							attribute="prompt"
+							full-line="true"
+						/>
+						<field
+							attribute="resolution"
+							full-line="true"
+						/>
+					</group>
+					<group
+						collapsed="true"
+						collapsible="true"
+					>
+						<label>
+							<en>Payload</en>
+							<de>Nutzdaten</de>
+						</label>
+						<field
+							attribute="payload"
+							full-line="true"
+							label-position="hide-label"
+						/>
+					</group>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

@@ -1,0 +1,58 @@
+<h2>Syntax</h2>
+
+<pre>
+	<code>createProcessInstance($startEvent, $name)
+</code>
+</pre>
+
+<h2>Description</h2>
+
+<p>Creates and initializes a new process instance based on a start event. The function initializes a new process instance with the provided StartEvent and sets its name. The process instance can be initialized with either a given name or will use a default name if none is provided.</p>
+
+<p>With security (e.g. in a view, a REST service or an AI agent), the current user must be allowed to create objects of the process type of the start event. Otherwise the function fails with an error message.</p>
+
+<h2>Parameters</h2>
+
+<table class="tlDocTable">
+	<thead>
+		<tr>
+			<th>Name</th>
+			<th>Type</th>
+			<th>Description</th>
+			<th>Mandatory</th>
+			<th>Default</th>
+		</tr>
+	</thead>
+	<tbody>
+		<tr>
+			<td>startEvent</td>
+			<td>StartEvent</td>
+			<td>The start event object used to initialize the process.</td>
+			<td>yes</td>
+			<td>-</td>
+		</tr>
+		<tr>
+			<td>name</td>
+			<td>Character string</td>
+			<td>Name for the new process instance. An empty name is replaced by the default.</td>
+			<td>no</td>
+			<td>"newProcessInstance"</td>
+		</tr>
+	</tbody>
+</table>
+
+<h2>Return value</h2>
+
+<p><strong>Type:</strong> ProcessExecution</p>
+
+<p>Returns the created and initialized process instance. If no start event is given, null is returned.</p>
+
+<h2>Examples</h2>
+
+<pre>
+	<code>// Creates a process instance for the given StartEvent
+createProcessInstance($startEvent)
+
+// Creates a process instance for the given StartEvent with a specific name
+createProcessInstance($startEvent, "Ticket-001")</code>
+</pre>

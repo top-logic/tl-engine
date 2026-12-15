@@ -20,6 +20,8 @@ const EN = {
   newChat: 'New chat',
   chatsLoadFailed: 'Chats could not be loaded.',
   chatsRefreshFailed: 'Chats could not be refreshed.',
+  /** Above the composer of the new chat shown in place of a chat that cannot be opened. */
+  chatOpenFailed: 'The chat could not be opened.',
   today: 'Today',
   recent: 'Recent',
   older: 'Older',
@@ -374,6 +376,7 @@ const DE: Bundle = {
   newChat: 'Neuer Chat',
   chatsLoadFailed: 'Die Chats konnten nicht geladen werden.',
   chatsRefreshFailed: 'Die Chats konnten nicht aktualisiert werden.',
+  chatOpenFailed: 'Der Chat konnte nicht geöffnet werden.',
   today: 'Heute',
   recent: 'Kürzlich',
   older: 'Älter',

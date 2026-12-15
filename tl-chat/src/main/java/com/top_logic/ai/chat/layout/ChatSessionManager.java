@@ -602,7 +602,7 @@ public class ChatSessionManager {
 	 *
 	 * <p>
 	 * A switch to another session is announced to the {@link #addActiveSessionListener(ActiveSessionListener)
-	 * listeners}, so that the chat elements displaying this window's chat open it.
+	 * listeners}, so that a host of the chat can open it.
 	 * </p>
 	 *
 	 * @param sessionId

@@ -12,7 +12,8 @@ const I18N_KEYS = {
   'js.panel.minimize': 'Minimize',
   'js.panel.maximize': 'Maximize',
   'js.panel.restore': 'Restore',
-  'js.panel.popOut': 'Pop out',
+  'js.panel.popOut': 'Open in a window of its own',
+  'js.panel.dock': 'Bring back to the main window',
 };
 
 /** Icon of the button minimizing the panel. */
@@ -26,6 +27,9 @@ const RESTORE_ICON = 'css:fa-solid fa-window-restore';
 
 /** Icon of the button opening the panel in a window of its own. */
 const POP_OUT_ICON = 'css:fa-solid fa-arrow-up-right-from-square';
+
+/** Icon of the button bringing the panel back from its window to the main window. */
+const DOCK_ICON = 'css:fa-solid fa-arrow-right-to-bracket';
 
 /**
  * Whether a pointer gesture on the head of a panel is the head's: not on a button or another interactive element of
@@ -52,7 +56,9 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  * - expansionState: "NORMALIZED" | "MINIMIZED" | "MAXIMIZED" | "HIDDEN"
  * - showMinimize: boolean
  * - showMaximize: boolean (not offered in the compact display class, where the panel fills the screen anyway)
- * - showPopOut: boolean
+ * - showPopOut: boolean (opens the panel in a browser window of its own; not offered in the compact display class, nor
+ *     while the panel is minimized)
+ * - showDock: boolean (brings the panel back from the browser window of its own it is shown in)
  * - fill: boolean (absent: the panel fills while its content fills, e.g. a table; true: fills even
  *     around content of its own size; false: does not pass the fill request of its content on to
  *     its container)
@@ -63,7 +69,7 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  * - appearance: "default" | "card" (card draws the panel as a card (tl-card), insets inside compact)
  * - toolbar: ChildDescriptor (a TLToolbar control, may be absent)
  * - buttonBar: ChildDescriptor (a TLToolbar control, may be absent)
- * - child: ChildDescriptor
+ * - child: ChildDescriptor (absent while the panel is shown in a browser window of its own)
  * - errorMessage: string (validation error displayed below the content, may be absent)
  * - errorIcon: string (encoded theme icon displayed in front of the error message)
  *
@@ -88,7 +94,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   // while it is maximized.
   const compact = useDisplayClass() === 'compact';
   const showMaximize = state.showMaximize === true && (!compact || isMaximized);
-  const showPopOut = state.showPopOut === true;
+  const showDock = state.showDock === true;
   const fullLine = state.fullLine === true;
   const alwaysFill = state.fill === true;
   const neverFill = state.fill === false;
@@ -103,6 +109,8 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
 
   const isMinimized = expansionState === 'MINIMIZED';
   const isHidden = expansionState === 'HIDDEN';
+  // A window of its own on a small screen would cover the application: the panel offers it only on a regular one.
+  const showPopOut = state.showPopOut === true && !compact && !isMinimized;
   // Hidden by the server (ControlState.hidden): the panel is styled away and keeps its content mounted with its local
   // state, so that showing it again restores it as it was.
   const styledAway = state.hidden === true;
@@ -121,8 +129,14 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
     sendCommand('toggleMaximize');
   }, [sendCommand]);
 
+  // The window opens as large as the panel is displayed.
   const handlePopOut = useCallback(() => {
-    sendCommand('popOut');
+    const rect = document.getElementById(controlId)?.getBoundingClientRect();
+    sendCommand('popOut', rect ? { width: Math.round(rect.width), height: Math.round(rect.height) } : {});
+  }, [sendCommand, controlId]);
+
+  const handleDock = useCallback(() => {
+    sendCommand('dock');
   }, [sendCommand]);
 
   // The head as a window's: a double click maximizes or restores, a click opens a minimized panel (ownedByHead).
@@ -174,7 +188,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   // Render the head only when it carries something: a title, a toolbar, or a button. A chrome-less panel (a fill
   // panel whose tab already labels it) then shows just its content.
   const hasTitle = !!title && title.trim() !== '';
-  const hasButtons = (showMinimize && !isMaximized) || (showMaximize && !isMinimized) || showPopOut;
+  const hasButtons = (showMinimize && !isMaximized) || (showMaximize && !isMinimized) || showPopOut || showDock;
   const hasHeader = hasTitle || !!state.titleContent || !!state.toolbar || hasButtons;
 
   // The explanation stands at the title. Without title, an info icon carries it: in the head beside the toolbar and
@@ -194,13 +208,13 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
           {neverFill ? (
             <FillBarrier>
               <FlowRegion flowing={bodyFlowing}>
-                <TLChild control={state.child} />
+                {state.child != null && <TLChild control={state.child} />}
               </FlowRegion>
             </FillBarrier>
           ) : (
             <FillProvider host={fillHost}>
               <FlowRegion flowing={bodyFlowing}>
-                <TLChild control={state.child} />
+                {state.child != null && <TLChild control={state.child} />}
               </FlowRegion>
             </FillProvider>
           )}
@@ -268,6 +282,16 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
                   appearance="ghost"
                   small
                   onClick={handlePopOut}
+                />
+              )}
+              {showDock && (
+                <Button
+                  label={i18n['js.panel.dock']}
+                  image={DOCK_ICON}
+                  display="icon-only"
+                  appearance="ghost"
+                  small
+                  onClick={handleDock}
                 />
               )}
             </div>

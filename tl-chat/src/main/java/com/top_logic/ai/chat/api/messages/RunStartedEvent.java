@@ -39,6 +39,9 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 	/** @see #isFromUser() */
 	public static final String FROM_USER__PROP = "fromUser";
 
+	/** @see #getTurnId() */
+	public static final String TURN_ID__PROP = "turnId";
+
 	private String _runId = "";
 
 	private String _model = "";
@@ -54,6 +57,8 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 	private boolean _edited = false;
 
 	private boolean _fromUser = false;
+
+	private String _turnId = "";
 
 	/**
 	 * Creates a {@link RunStartedEvent} instance.
@@ -236,6 +241,32 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 		_fromUser = value;
 	}
 
+	/**
+	 * ID of the turn the run writes, as in {@link ChatSessionDetailResponse#getTurnsJson()}; empty if the
+	 * run writes none.
+	 *
+	 * <p>
+	 * The turn is recorded before the run starts, so a window that opens the conversation in between
+	 * has the {@link #getUserText()} from the transcript already, and recognizes it by this ID.
+	 * </p>
+	 */
+	public final String getTurnId() {
+		return _turnId;
+	}
+
+	/**
+	 * @see #getTurnId()
+	 */
+	public com.top_logic.ai.chat.api.messages.RunStartedEvent setTurnId(String value) {
+		internalSetTurnId(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getTurnId()} without chain call utility. */
+	protected final void internalSetTurnId(String value) {
+		_turnId = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return RUN_STARTED_EVENT__TYPE;
@@ -251,7 +282,8 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			USER_TEXT__PROP, 
 			TURN_NUMBER__PROP, 
 			EDITED__PROP, 
-			FROM_USER__PROP);
+			FROM_USER__PROP, 
+			TURN_ID__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -284,6 +316,7 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case TURN_NUMBER__PROP: return getTurnNumber();
 			case EDITED__PROP: return isEdited();
 			case FROM_USER__PROP: return isFromUser();
+			case TURN_ID__PROP: return getTurnId();
 			default: return null;
 		}
 	}
@@ -299,6 +332,7 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case TURN_NUMBER__PROP: internalSetTurnNumber((int) value); break;
 			case EDITED__PROP: internalSetEdited((boolean) value); break;
 			case FROM_USER__PROP: internalSetFromUser((boolean) value); break;
+			case TURN_ID__PROP: internalSetTurnId((String) value); break;
 		}
 	}
 
@@ -333,6 +367,8 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 		out.value(isEdited());
 		out.name(FROM_USER__PROP);
 		out.value(isFromUser());
+		out.name(TURN_ID__PROP);
+		out.value(getTurnId());
 	}
 
 	@Override
@@ -346,6 +382,7 @@ public class RunStartedEvent extends de.haumacher.msgbuf.data.AbstractDataObject
 			case TURN_NUMBER__PROP: setTurnNumber(in.nextInt()); break;
 			case EDITED__PROP: setEdited(in.nextBoolean()); break;
 			case FROM_USER__PROP: setFromUser(in.nextBoolean()); break;
+			case TURN_ID__PROP: setTurnId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

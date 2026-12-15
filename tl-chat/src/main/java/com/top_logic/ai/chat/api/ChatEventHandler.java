@@ -83,6 +83,9 @@ public interface ChatEventHandler extends AgentEventListener {
 	/**
 	 * The turn a run answers, as it is when the run starts.
 	 *
+	 * @param turnId
+	 *        The {@link Turn#id() id} of the turn, by which a window recognizes a turn its transcript
+	 *        contains already; empty where the turn is not known.
 	 * @param userText
 	 *        What the user said in the message of the turn; empty for a message with attachments only,
 	 *        and for a turn no message of the user started.
@@ -94,10 +97,10 @@ public interface ChatEventHandler extends AgentEventListener {
 	 * @param fromUser
 	 *        Whether a message of the user started the turn.
 	 */
-	record AnsweredTurn(String userText, int turnNumber, boolean edited, boolean fromUser) {
+	record AnsweredTurn(String turnId, String userText, int turnNumber, boolean edited, boolean fromUser) {
 
 		/** The turn of a run of which no turn is known. */
-		public static final AnsweredTurn UNKNOWN = new AnsweredTurn("", 0, false, false);
+		public static final AnsweredTurn UNKNOWN = new AnsweredTurn("", "", 0, false, false);
 
 	}
 
@@ -121,6 +124,23 @@ public interface ChatEventHandler extends AgentEventListener {
 	 */
 	default void onRunStarted(AgentEvent.RunStarted started, AnsweredTurn turn) {
 		onEvent(started);
+	}
+
+	/**
+	 * Delivers the start of a lead turn no message of the user started, but the news of subagents.
+	 *
+	 * <p>
+	 * Default: an ordinary event, for a chat UI that shows only the runs it started.
+	 * </p>
+	 *
+	 * @param woken
+	 *        Which subagents reported back.
+	 * @param turnId
+	 *        The {@link com.top_logic.ai.core.session.Turn#id() id} of the turn, by which a window
+	 *        recognizes a turn its transcript contains already.
+	 */
+	default void onLeadWoken(AgentEvent.LeadWoken woken, String turnId) {
+		onEvent(woken);
 	}
 
 	/**

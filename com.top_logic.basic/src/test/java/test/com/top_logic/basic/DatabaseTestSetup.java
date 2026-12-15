@@ -224,6 +224,11 @@ public class DatabaseTestSetup extends RearrangableThreadContextSetup implements
 			String TABLE_NAME = "TABLE_NAME";
 			while (tables.next()) {
 				String tableName = tables.getString(TABLE_NAME);
+				if (writeConnection.getSQLDialect().isSystemTable(tableName)) {
+					// E.g. the overflow segment of an index-organized table in Oracle, which is
+					// dropped with its table.
+					continue;
+				}
 				if (isDebugEnabled) {
 					Logger.debug("Dropping " + type + " " + tableName, DatabaseTestSetup.class);
 				}

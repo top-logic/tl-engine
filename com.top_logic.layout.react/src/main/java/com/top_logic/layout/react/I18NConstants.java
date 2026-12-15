@@ -518,10 +518,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_PANEL_RESTORE;
 
 	/**
-	 * @en Pop out
+	 * @en Open in a window of its own
 	 */
 	@CustomKey("js.panel.popOut")
 	public static ResKey JS_PANEL_POP_OUT;
+
+	/**
+	 * @en Bring back to the main window
+	 */
+	@CustomKey("js.panel.dock")
+	public static ResKey JS_PANEL_DOCK;
 
 	// -- Split panel client-side i18n keys --
 

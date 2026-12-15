@@ -164,7 +164,20 @@ There is no switch. A run has a subject only when its entry point states one, an
 <chat-conversation input="chatSession" subject="project"/>
 ```
 
-The first message of a new conversation creates its session with the object on the channel as `AgentSession#subject`. Each run of the conversation takes the subject from its session. An older conversation that the user opens again keeps the object that it was started with. A command can start a conversation about an object on the server with `chatStart(chatId, subject, text)`:
+The first message of a new conversation creates its session with the object on the channel as `AgentSession#subject`. Each run of the conversation takes the subject from its session. An older conversation that the user opens again keeps the object that it was started with. A command can start a conversation about an object on the server with `chatStart(chatId, subject, text)`. In a React view, the command writes the result to the channel that is the `input` of the `<chat-conversation>`, because the element shows only the conversation of this channel. `default` is the `chat-id` of a `<chat>` that names none:
+
+```xml
+<execute-script
+	function="chatStart('default', $project, 'Give me a short overview of this project.')"
+	inputs="project"
+>
+	<with-result>
+		<write-channel name="chatSession"/>
+	</with-result>
+</execute-script>
+```
+
+A command of the classic user interface has no channel of a view. It only calls the function, and the chat tab of `tl-chat-classic` opens the conversation ([which conversation the element shows](doc:ai/chat-ui#which-conversation-the-element-shows)):
 
 ```
 x -> chatStart("classic", $x, "Give me a short overview of this event.")

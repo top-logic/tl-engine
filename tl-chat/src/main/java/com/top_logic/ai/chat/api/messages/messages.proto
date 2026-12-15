@@ -673,6 +673,17 @@ message RunStartedEvent {
 	 * {@link #userText} is empty.
 	 */
 	bool fromUser;
+
+	/**
+	 * ID of the turn the run writes, as in {@link ChatSessionDetailResponse#turnsJson}; empty if the
+	 * run writes none.
+	 *
+	 * <p>
+	 * The turn is recorded before the run starts, so a window that opens the conversation in between
+	 * has the {@link #userText} from the transcript already, and recognizes it by this ID.
+	 * </p>
+	 */
+	string turnId;
 }
 
 /** SSE event for run completed. */
@@ -1047,6 +1058,12 @@ message LeadWokenEvent {
 
 	/** Which subagents reported back, and why, in the order the lead is told. */
 	repeated WokenSubagent subagents;
+
+	/**
+	 * ID of the turn the subagents started, as in {@link ChatSessionDetailResponse#turnsJson}, by
+	 * which a window recognizes a turn its transcript contains already; empty if unknown.
+	 */
+	string turnId;
 }
 
 /** One subagent whose news a lead turn opens with. */

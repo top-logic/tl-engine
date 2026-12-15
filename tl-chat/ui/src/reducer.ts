@@ -42,7 +42,7 @@ export type ChatAction =
   | { type: 'ADD_TOOL_RESULT'; toolUseId: string; output: string; isError?: boolean }
   | { type: 'APPEND_THINKING'; delta: string }
   | { type: 'ADD_ERROR'; message: string; code?: string }
-  | { type: 'ADD_NOTICE'; kind: NoticeKind; detail: string; woken?: WokenSubagent[] }
+  | { type: 'ADD_NOTICE'; id?: string; kind: NoticeKind; detail: string; woken?: WokenSubagent[] }
   | {
       type: 'ADD_APPROVAL'
       approvalRequestId: string
@@ -248,7 +248,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
     case 'ADD_NOTICE': {
       const msg: NoticeMessage = {
         type: 'notice',
-        id: genId(),
+        id: action.id ?? genId(),
         kind: action.kind,
         detail: action.detail,
         timestamp: Date.now(),

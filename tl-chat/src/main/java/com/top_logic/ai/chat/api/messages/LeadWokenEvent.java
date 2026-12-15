@@ -25,11 +25,16 @@ public class LeadWokenEvent extends de.haumacher.msgbuf.data.AbstractDataObject 
 	/** @see #getSubagents() */
 	public static final String SUBAGENTS__PROP = "subagents";
 
+	/** @see #getTurnId() */
+	public static final String TURN_ID__PROP = "turnId";
+
 	private int _finished = 0;
 
 	private int _asking = 0;
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.WokenSubagent> _subagents = new java.util.ArrayList<>();
+
+	private String _turnId = "";
 
 	/**
 	 * Creates a {@link LeadWokenEvent} instance.
@@ -122,6 +127,27 @@ public class LeadWokenEvent extends de.haumacher.msgbuf.data.AbstractDataObject 
 		_subagents.remove(value);
 	}
 
+	/**
+	 * ID of the turn the subagents started, as in {@link ChatSessionDetailResponse#getTurnsJson()}, by
+	 * which a window recognizes a turn its transcript contains already; empty if unknown.
+	 */
+	public final String getTurnId() {
+		return _turnId;
+	}
+
+	/**
+	 * @see #getTurnId()
+	 */
+	public com.top_logic.ai.chat.api.messages.LeadWokenEvent setTurnId(String value) {
+		internalSetTurnId(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getTurnId()} without chain call utility. */
+	protected final void internalSetTurnId(String value) {
+		_turnId = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return LEAD_WOKEN_EVENT__TYPE;
@@ -132,7 +158,8 @@ public class LeadWokenEvent extends de.haumacher.msgbuf.data.AbstractDataObject 
 		java.util.List<String> local = java.util.Arrays.asList(
 			FINISHED__PROP, 
 			ASKING__PROP, 
-			SUBAGENTS__PROP);
+			SUBAGENTS__PROP, 
+			TURN_ID__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -160,6 +187,7 @@ public class LeadWokenEvent extends de.haumacher.msgbuf.data.AbstractDataObject 
 			case FINISHED__PROP: return getFinished();
 			case ASKING__PROP: return getAsking();
 			case SUBAGENTS__PROP: return getSubagents();
+			case TURN_ID__PROP: return getTurnId();
 			default: return null;
 		}
 	}
@@ -170,6 +198,7 @@ public class LeadWokenEvent extends de.haumacher.msgbuf.data.AbstractDataObject 
 			case FINISHED__PROP: internalSetFinished((int) value); break;
 			case ASKING__PROP: internalSetAsking((int) value); break;
 			case SUBAGENTS__PROP: internalSetSubagents(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.WokenSubagent.class, value)); break;
+			case TURN_ID__PROP: internalSetTurnId((String) value); break;
 		}
 	}
 
@@ -198,6 +227,8 @@ public class LeadWokenEvent extends de.haumacher.msgbuf.data.AbstractDataObject 
 			x.writeTo(out);
 		}
 		out.endArray();
+		out.name(TURN_ID__PROP);
+		out.value(getTurnId());
 	}
 
 	@Override
@@ -215,6 +246,7 @@ public class LeadWokenEvent extends de.haumacher.msgbuf.data.AbstractDataObject 
 				setSubagents(newValue);
 			}
 			break;
+			case TURN_ID__PROP: setTurnId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

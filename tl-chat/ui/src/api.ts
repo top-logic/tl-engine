@@ -190,15 +190,31 @@ export function archivedPageHref(dataUrl: string, archiveUrl: string | undefined
 }
 
 /**
+ * A command got no reply: its control is not displayed any more, or the server did not process it. The
+ * command channel has reported that already.
+ */
+export class NoReplyError extends Error {
+  constructor(command: string) {
+    super(`no reply to ${command}`)
+    this.name = 'NoReplyError'
+  }
+}
+
+/**
  * Opens a chat in the window's conversation: from now on its runs, approval mode, ratings and effort
  * are the conversation's.
  *
+ * Sent as a command the user waits for: to a page the server does not know any more it has to bring
+ * the page back, so it does not ignore a stale UI.
+ *
  * @returns the chat's run state, applied once its transcript is on screen.
- * @throws when the chat was not opened - it is not this account's, or does not exist.
+ * @throws NoReplyError when there was no reply, as from an element that has left the display.
+ * @throws when the server refused - the chat is not this account's, or does not exist.
  */
 export async function openSession(command: ChatCommand, id: string): Promise<RunState | undefined> {
   const answer = await command(CMD_SELECT_SESSION, { [ARG_SESSION_ID]: id })
-  if (answer?.[FIELD_OPENED] !== true) throw new Error(`chat ${id} was not opened`)
+  if (answer === undefined) throw new NoReplyError(CMD_SELECT_SESSION)
+  if (answer[FIELD_OPENED] !== true) throw new Error(`chat ${id} was not opened`)
   const run = answer[FIELD_RUN_STATE]
   return run == null ? undefined : readRunState(run)
 }
@@ -1287,6 +1303,16 @@ function restoredRunSpan(
   return lastPartAt > turn.timestamp ? { startedAt: turn.timestamp, durationMs: lastPartAt - turn.timestamp } : null
 }
 
+/** The id of the message a turn of the transcript opens with, when the user wrote it. */
+export function userMessageId(turnId: string): string {
+  return `${turnId}-u`
+}
+
+/** The id of the line a turn of the transcript opens with, when subagents' news started it. */
+export function wokenNoticeId(turnId: string): string {
+  return `${turnId}-w`
+}
+
 /**
  * The messages of a recorded conversation.
  *
@@ -1318,7 +1344,7 @@ export function turnsJsonToMessages(
     if (turn.userParts?.length) {
       msgs.push({
         type: 'user',
-        id: `${turn.id}-u`,
+        id: userMessageId(turn.id),
         text: userText || attachmentOnly,
         timestamp: turn.timestamp,
         ...(turn.edited ? { edited: true } : {}),
@@ -1332,7 +1358,7 @@ export function turnsJsonToMessages(
       const woken = wokenList(parseJsonArray(recorded?.systemData?.details))
       msgs.push({
         type: 'notice',
-        id: `${turn.id}-w`,
+        id: wokenNoticeId(turn.id),
         kind: 'lead_woken',
         detail: '',
         timestamp: turn.timestamp,

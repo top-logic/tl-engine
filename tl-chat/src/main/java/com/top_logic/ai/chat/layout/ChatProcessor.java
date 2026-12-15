@@ -1202,11 +1202,18 @@ public class ChatProcessor {
 					handler.onTextDelta(delta, log.streamedChars());
 				} else if (event instanceof AgentEvent.RunStarted started) {
 					handler.onRunStarted(started, answeredTurn(log.log()));
+				} else if (event instanceof AgentEvent.LeadWoken woken) {
+					handler.onLeadWoken(woken, turnId(log.log().currentTurn()));
 				} else {
 					handler.onEvent(event);
 				}
 			}
 		};
+	}
+
+	/** The id of the given turn, as a transcript read back names it; empty for no turn. */
+	private static String turnId(Turn turn) {
+		return turn == null ? "" : turn.id();
 	}
 
 	/**
@@ -1223,7 +1230,7 @@ public class ChatProcessor {
 			.map(part -> ((Part.TextPart) part).text())
 			.filter(text -> !text.isEmpty())
 			.collect(Collectors.joining("\n"));
-		return new ChatEventHandler.AnsweredTurn(userText, turn.turnNumber(), turn.edited(),
+		return new ChatEventHandler.AnsweredTurn(turnId(turn), userText, turn.turnNumber(), turn.edited(),
 			!turn.userParts().isEmpty());
 	}
 

@@ -282,6 +282,7 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
-				SchedulerService.Module.INSTANCE));
+				SchedulerService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

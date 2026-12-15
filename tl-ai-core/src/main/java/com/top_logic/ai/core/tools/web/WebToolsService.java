@@ -5,6 +5,11 @@
  */
 package com.top_logic.ai.core.tools.web;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.Collection;
 
 import com.top_logic.ai.tool.api.AICategory;
@@ -17,6 +22,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
@@ -35,6 +41,13 @@ import com.top_logic.knowledge.wrap.person.Person;
  * browser tool, {@code webFetch} and {@code webSearch}. It sits <em>above</em> {@link UrlSafety},
  * which answers the different question of whether an address may be connected to at all and is
  * enforced independently, unconditionally and unconfigurably.
+ * </p>
+ *
+ * <p>
+ * The service owns the {@link Egress way out} of {@link WebFetchTool}: the {@link FilteringProxy}
+ * every fetch connects through and the {@link HttpClient} sending through it. Both are started with
+ * the first fetch and closed when the service shuts down, so that none of their threads outlives
+ * the application.
  * </p>
  *
  * @see BrowsingPolicyConfig
@@ -189,9 +202,86 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 		UrlProvenanceScope getUrlProvenance();
 	}
 
+	/**
+	 * How many fetches may be connected at once through the {@link Egress#proxy() proxy}, counted in
+	 * the units {@link FilteringProxy#maxConnections(int)} takes: each unit is a browser's worth of
+	 * sockets, far more than the tool calls of one installation hold open at the same time.
+	 */
+	private static final int EGRESS_SESSIONS = 4;
+
+	private static final Duration EGRESS_CONNECT_TIMEOUT = Duration.ofSeconds(15);
+
+	/**
+	 * The filtering proxy every fetch of {@link WebFetchTool} goes through, with the client sending
+	 * through it.
+	 *
+	 * <p>
+	 * <b>Why a proxy.</b> {@link UrlSafety#validateUrl(java.net.URI)} resolves the host and checks
+	 * the addresses, but an {@link HttpClient} connected by name would resolve it a second time, and
+	 * a rebinding host answers the second query with a private address (#581). The JDK client has no
+	 * per-client resolver to pin the checked address with. The {@link FilteringProxy} the browser
+	 * already uses resolves each connection once, checks every address and connects to exactly that
+	 * one, for plain HTTP and for the {@code CONNECT} tunnel of HTTPS alike. The certificate check
+	 * stays between the client and the origin, because the tunnel is blind.
+	 * </p>
+	 *
+	 * <p>
+	 * The domain policy of the service's proxy permits everything: the role's {@link BrowsingPolicy}
+	 * is checked by the tool on every hop, and the browser's installation-wide lists do not govern
+	 * this tool. The SSRF check is not a policy the proxy can be configured out of.
+	 * </p>
+	 *
+	 * @param proxy
+	 *        The proxy the {@link #client()} connects through.
+	 * @param client
+	 *        The client that sends the requests. It follows no redirect by itself.
+	 */
+	record Egress(FilteringProxy proxy, HttpClient client) {
+
+		/**
+		 * Creates an {@link Egress} with a client of its own that connects through the given proxy.
+		 */
+		static Egress through(FilteringProxy proxy) {
+			HttpClient client = HttpClient.newBuilder()
+				.connectTimeout(EGRESS_CONNECT_TIMEOUT)
+				.followRedirects(HttpClient.Redirect.NEVER)
+				.proxy(ProxySelector.of(new InetSocketAddress(InetAddress.getLoopbackAddress(), proxy.port())))
+				.build();
+			return new Egress(proxy, client);
+		}
+
+		/**
+		 * Ends the {@link #client()} with its running requests, then the {@link #proxy()}.
+		 */
+		void close() {
+			closeClient();
+			proxy().close();
+		}
+
+		/**
+		 * Ends the {@link #client()} with its running requests and waits until its threads are
+		 * gone. The {@link #proxy()} stays open.
+		 */
+		void closeClient() {
+			HttpClients.close(client());
+		}
+	}
+
 	private static volatile WebToolsService _instance;
 
 	private final InstantiationContext _context;
+
+	private final Object _egressLock = new Object();
+
+	/**
+	 * The way out of {@link WebFetchTool}, <code>null</code> as long as nothing was fetched.
+	 */
+	private Egress _egress;
+
+	/**
+	 * Whether this service is started, so that {@link #egress()} may start the proxy.
+	 */
+	private boolean _egressAvailable;
 
 	private WebSearchEngine _searchEngine;
 
@@ -225,6 +315,9 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 			// it is reported to them as one rather than logged and worked around.
 			throw new ConfigurationError(ResKey.text(ex.getMessage()), ex);
 		}
+		synchronized (_egressLock) {
+			_egressAvailable = true;
+		}
 		_instance = this;
 		PolymorphicConfiguration<? extends WebSearchEngine> engineConfig = getConfig().getSearchEngine();
 		_searchEngine = engineConfig == null ? null : _context.getInstance(engineConfig);
@@ -238,9 +331,60 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 	@Override
 	protected void shutDown() {
 		_instance = null;
+		Egress egress;
+		synchronized (_egressLock) {
+			_egressAvailable = false;
+			egress = _egress;
+			_egress = null;
+		}
+		WebSearchEngine searchEngine = _searchEngine;
 		_searchEngine = null;
 		_browsingPolicies = BrowsingPolicies.unrestricted();
-		super.shutDown();
+		// Each step runs also when one before it fails.
+		try {
+			if (searchEngine != null) {
+				searchEngine.close();
+			}
+		} finally {
+			try {
+				if (egress != null) {
+					egress.close();
+				}
+			} finally {
+				super.shutDown();
+			}
+		}
+	}
+
+	/**
+	 * The way out of {@link WebFetchTool}. The proxy and its client are started with the first
+	 * call.
+	 *
+	 * @return The proxy and the client to fetch with, <code>null</code> if this service is not
+	 *         started.
+	 */
+	Egress egress() {
+		synchronized (_egressLock) {
+			if (!_egressAvailable) {
+				return null;
+			}
+			if (_egress == null) {
+				_egress = Egress.through(
+					FilteringProxy.start(host -> null, FilteringProxy.ssrfResolver(), EGRESS_SESSIONS));
+			}
+			return _egress;
+		}
+	}
+
+	/**
+	 * The way out of {@link WebFetchTool}, if it is started.
+	 *
+	 * @return <code>null</code>, as long as nothing was fetched through this service.
+	 */
+	Egress startedEgress() {
+		synchronized (_egressLock) {
+			return _egress;
+		}
 	}
 
 	/**
@@ -254,9 +398,9 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 	 * The browsing policy binding a run of the given account.
 	 *
 	 * <p>
-	 * Static and null-safe on purpose: every caller is a tool or a browser session that must keep
-	 * working when this service is not started, and "not started" means "nothing configured", which
-	 * means unrestricted.
+	 * Static and null-safe on purpose: the callers are tools and browser sessions that also decide
+	 * while this service is not started, and "not started" means "nothing configured", which means
+	 * unrestricted.
 	 * </p>
 	 *
 	 * @param account

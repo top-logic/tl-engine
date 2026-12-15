@@ -33,6 +33,8 @@
 					<module key="com.top_logic.ai.core.agent.AgentRuntimeService$Module" value="true"/>
 					<module key="com.top_logic.ai.core.agent.AgentApplicationService$Module" value="true"/>
 					<module key="com.top_logic.ai.core.agent.AgentPolicyService$Module" value="true"/>
+					<!-- Ends the threads of the MCP library (Project Reactor) when the application stops -->
+					<module key="com.top_logic.ai.core.mcp.ReactorRuntime$Module" value="true"/>
 					<!-- MCP Server Registry for external MCP connections -->
 					<module key="com.top_logic.ai.core.mcp.McpServerRegistry$Module" value="true"/>
 					<!-- Agent Definition Service for config-defined agents and skills -->

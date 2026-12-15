@@ -24,6 +24,7 @@ import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.history.ChatHistoryService.RecordedRun;
 import com.top_logic.ai.chat.layout.ChatProcessor;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.tool.api.CancellationToken;
@@ -209,6 +210,7 @@ public class TestBackendRunFigures extends BasicTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
-				ConversationBackendService.Module.INSTANCE));
+				ConversationBackendService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

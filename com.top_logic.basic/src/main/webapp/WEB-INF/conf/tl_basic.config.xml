@@ -8,6 +8,7 @@
 			<instance class="com.top_logic.basic.module.ModuleSystem">
 				<modules>
 					<module key="com.top_logic.basic.util.AllocationService$Module" value="true"/>
+					<module key="com.top_logic.basic.util.ResourceCleaner$Module" value="true"/>
 					<module key="com.top_logic.basic.credential.SecretStoreService$Module" value="true"/>
 					<module key="com.top_logic.basic.sql.ConnectionPoolRegistry$Module" value="true"/>
 					<module key="com.top_logic.basic.sched.SchedulerService$Module" value="true"/>

@@ -415,6 +415,17 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 	@Override
 	protected void startUp() {
 		super.startUp();
+		try {
+			start();
+		} catch (RuntimeException | Error ex) {
+			// A service whose start failed is not shut down, so nobody else ends the clients of
+			// its remote agents.
+			_remoteAgents.close();
+			throw ex;
+		}
+	}
+
+	private void start() {
 		Config<?> config = getConfig();
 		_authenticator =
 			EndpointAuthentication.build(A2AServlet.ENDPOINT + "/*", config.getAuthentications(), config.getSecrets());
@@ -435,13 +446,31 @@ public class A2AService extends ConfiguredManagedClass<A2AService.Config<?>> {
 	@Override
 	protected void shutDown() {
 		_instance = null;
+		// Each step runs also when one before it fails.
+		try {
+			stopRuns();
+		} finally {
+			try {
+				if (_observerQueue != null) {
+					_observerQueue.close();
+				}
+			} finally {
+				try {
+					_remoteAgents.close();
+				} finally {
+					super.shutDown();
+				}
+			}
+		}
+	}
+
+	/**
+	 * Stops the runs of the exposed agents. Package-visible for testing.
+	 */
+	void stopRuns() {
 		if (_backend != null) {
 			_backend.shutDown();
 		}
-		if (_observerQueue != null) {
-			_observerQueue.close();
-		}
-		super.shutDown();
 	}
 
 	/** The subject resolvers, in order. */

@@ -410,10 +410,28 @@ public final class MailSenderService extends ConfiguredManagedClass<MailSenderSe
 
 	@Override
 	protected void shutDown() {
-		ReloadableManager.getInstance().removeReloadable(this);
-		_server = null;
+		try {
+			ReloadableManager.getInstance().removeReloadable(this);
+			_server = null;
+		} finally {
+			try {
+				closeTransports();
+			} finally {
+				super.shutDown();
+			}
+		}
+	}
 
-		super.shutDown();
+	/**
+	 * Closes the pool of connections to the mail server, which ends the connections in it and its
+	 * eviction of idle connections.
+	 */
+	private void closeTransports() {
+		try {
+			_transports.close();
+		} catch (Exception ex) {
+			Logger.error("Cannot close transport connection pool", ex, MailSenderService.class);
+		}
 	}
 
     @Override

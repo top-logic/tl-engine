@@ -27,6 +27,7 @@ import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.execution.RunInfoBinding;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
@@ -52,6 +53,12 @@ import com.top_logic.ai.core.tools.web.RecordingServer.Reply;
  * </p>
  */
 public class TestUrlProvenance extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	private static final byte[] PUBLIC = { 93, (byte) 184, (byte) 216, 34 };
 
@@ -165,7 +172,7 @@ public class TestUrlProvenance extends TestCase {
 	private static Conversation runAgent(FilteringProxy egress, ToolContext context, String task,
 			ToolCall... calls) {
 		ToolCatalog catalog = new ToolCatalog();
-		catalog.register(new WebFetchTool(publicAnswer(), egress));
+		catalog.register(TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress)));
 		catalog.freeze();
 		AgentLoop loop = new AgentLoop(new AgentParams("test-model", "You research.", calls.length + 2,
 			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS), new ScriptedModel(callsThenAnswer(calls)), catalog);

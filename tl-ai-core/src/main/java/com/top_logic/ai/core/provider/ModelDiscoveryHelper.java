@@ -148,10 +148,13 @@ public final class ModelDiscoveryHelper {
 			requestBuilder.header(header.getKey(), header.getValue());
 		}
 
-		HttpClient client = HttpClients.newBuilder(tls)
-			.connectTimeout(Duration.ofSeconds(10))
-			.build();
-		return client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+		HttpClient client = HttpClients.newBuilder(tls).connectTimeout(Duration.ofSeconds(10)).build();
+		try {
+			return client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+		} finally {
+			// Ends the client without waiting for an exchange that was interrupted.
+			HttpClients.close(client);
+		}
 	}
 
 	/**

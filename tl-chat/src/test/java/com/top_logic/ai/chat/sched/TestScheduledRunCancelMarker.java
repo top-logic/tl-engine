@@ -18,6 +18,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ScriptedModel;
 import com.top_logic.ai.chat.sched.TestScheduledAgentRun.ProbeTask;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
@@ -192,6 +193,7 @@ public class TestScheduledRunCancelMarker extends BasicTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
-				SchedulerService.Module.INSTANCE));
+				SchedulerService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

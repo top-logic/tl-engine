@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ThinkingContent;
 import com.top_logic.ai.core.provider.FixedCredentials;
@@ -23,6 +24,12 @@ import com.top_logic.ai.core.provider.StreamEventContractAssertions;
  * Contract tests for {@link AnthropicMessagesProvider} stream parsing.
  */
 public class TestAnthropicStreamContract extends AbstractProviderStreamTest {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	static class TestableProvider extends AnthropicMessagesProvider {
 		TestableProvider() {
@@ -41,7 +48,7 @@ public class TestAnthropicStreamContract extends AbstractProviderStreamTest {
 		}
 	}
 
-	private final TestableProvider _provider = new TestableProvider();
+	private final TestableProvider _provider = TestResources.closeAfterTest(new TestableProvider());
 
 	@Override
 	protected List<StreamEvent> parseStream(InputStream sse) throws Exception {
@@ -153,7 +160,7 @@ public class TestAnthropicStreamContract extends AbstractProviderStreamTest {
 	 * catalog ID of the Anthropic API otherwise.
 	 */
 	public void testThinkingStampedWithCatalogId() throws Exception {
-		assertEquals("my-anthropic", thinkingOrigin(new TestableProvider("my-anthropic")));
+		assertEquals("my-anthropic", thinkingOrigin(TestResources.closeAfterTest(new TestableProvider("my-anthropic"))));
 		assertEquals(AnthropicProviderConfig.DEFAULT_CATALOG_PROVIDER_ID, thinkingOrigin(_provider));
 	}
 

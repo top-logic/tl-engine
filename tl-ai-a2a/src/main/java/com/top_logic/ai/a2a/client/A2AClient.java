@@ -50,7 +50,7 @@ import com.top_logic.ai.core.provider.SSEReader;
  * {@link RemoteAgents.RemoteAgent}, keeps it as long as it talks to that side.
  * </p>
  */
-public final class A2AClient {
+public final class A2AClient implements AutoCloseable {
 
 	/**
 	 * Receives the results of a stream.
@@ -66,9 +66,15 @@ public final class A2AClient {
 		boolean onResult(Map<String, Object> result);
 	}
 
-	/** Closes a stream whose wait ended or whose caller was cancelled. */
-	private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(job -> {
-		Thread thread = new Thread(job, "a2a-client-watchdog");
+	/** The name of the thread that watches the streams of a client. */
+	public static final String WATCHDOG_THREAD = "a2a-client-watchdog";
+
+	/**
+	 * Closes a stream whose wait ended or whose caller was cancelled. Its thread starts with the
+	 * first stream and ends with {@link #close()}.
+	 */
+	private final ScheduledExecutorService _watchdog = Executors.newSingleThreadScheduledExecutor(job -> {
+		Thread thread = new Thread(job, WATCHDOG_THREAD);
 		thread.setDaemon(true);
 		return thread;
 	});
@@ -83,6 +89,16 @@ public final class A2AClient {
 	private static final AtomicLong IDS = new AtomicLong();
 
 	/**
+	 * Ends the thread that watches the streams of this client. Called by the owner of this client,
+	 * e.g. the {@link RemoteAgents}, which also end the {@link HttpClient}s of the streams.
+	 * Afterwards, this client opens no stream.
+	 */
+	@Override
+	public void close() {
+		_watchdog.shutdownNow();
+	}
+
+	/**
 	 * Creates the {@link HttpClient} for the requests to one remote side.
 	 *
 	 * <p>
@@ -94,11 +110,23 @@ public final class A2AClient {
 	 *        the JVM.
 	 */
 	public static HttpClient newClient(ClientTLS tls) {
-		return HttpClients.newBuilder(tls)
+		return newClientBuilder(tls).build();
+	}
+
+	/**
+	 * Creates the builder of the {@link #newClient(ClientTLS) client} for the requests to one
+	 * remote side, for an owner that creates the client with its first request. The client
+	 * connects with the TLS settings of this call.
+	 *
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
+	 */
+	public static HttpClient.Builder newClientBuilder(ClientTLS tls) {
+		return HttpClients.newPinnedBuilder(tls)
 			.connectTimeout(Duration.ofSeconds(10))
 			.followRedirects(HttpClient.Redirect.NEVER)
-			.version(HttpClient.Version.HTTP_1_1)
-			.build();
+			.version(HttpClient.Version.HTTP_1_1);
 	}
 
 	/**
@@ -180,7 +208,7 @@ public final class A2AClient {
 
 		long deadline = System.currentTimeMillis() + waitMillis;
 		AtomicBoolean stopped = new AtomicBoolean();
-		ScheduledFuture<?> watchdog = WATCHDOG.scheduleWithFixedDelay(() -> {
+		ScheduledFuture<?> watchdog = _watchdog.scheduleWithFixedDelay(() -> {
 			if (cancelled.getAsBoolean() || System.currentTimeMillis() > deadline) {
 				stopped.set(true);
 				try {

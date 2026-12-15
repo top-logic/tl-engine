@@ -19,6 +19,7 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.tool.api.CancellationToken;
@@ -250,6 +251,7 @@ public class TestParallelCallContext extends BasicTestCase {
 
 	/** A knowledge base with persons, the user the calls run for. */
 	public static Test suite() {
-		return PersonManagerSetup.createPersonManagerSetup(new TestSuite(TestParallelCallContext.class));
+		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(
+			new TestSuite(TestParallelCallContext.class), AgentRuntimeService.Module.INSTANCE));
 	}
 }

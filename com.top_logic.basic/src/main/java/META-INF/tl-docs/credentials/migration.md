@@ -99,13 +99,12 @@ The store `LiteralSecretStore` (`<literal-store>` in the `<stores>` of a `ChainS
 <!-- After -->
 <store class="com.top_logic.basic.credential.ChainSecretStore">
 	<stores>
-		<env-store/>
-		<directory-store directory="/run/secrets"/>
+		<directory-store id="directory" directory="/run/secrets"/>
 	</stores>
 </store>
 ```
 
-with the file `/run/secrets/db_password` holding the plain password (or the variable `db_password`).
+with the file `/run/secrets/db_password` holding the plain password (or the variable `db_password`). The configuration changes the directory in the chain of the engine, which asks the variables first (see [changing the chain of the engine](doc:credentials/secret-stores#changing-the-chain-of-the-engine)).
 
 ### Encrypted application properties
 
@@ -163,7 +162,7 @@ A key generated in the Service Editor - the `api-key` of an `<api-key-server-sec
 </api-key-server-secret>
 ```
 
-Put the existing key into the secret store under that name (e.g. the variable `my_api_key`), so that the clients keep their key. The Service Editor generates a new key only if the installation has a writable store, e.g. a `<database-store/>` or a `<directory-store>` on a directory the application may write (see [secrets written by the application](doc:credentials/secret-stores#secrets-written-by-the-application)).
+Put the existing key into the secret store under that name (e.g. the variable `my_api_key`), so that the clients keep their key. The Service Editor generates a new key only if the installation has a writable store, e.g. a `<database-store/>` or a `<directory-store>` on a directory the application may write or create (see [secrets written by the application](doc:credentials/secret-stores#secrets-written-by-the-application)).
 
 ### The development database
 

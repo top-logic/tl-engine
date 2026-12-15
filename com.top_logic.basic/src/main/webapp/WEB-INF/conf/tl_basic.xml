@@ -13,7 +13,7 @@
         <entry name="%UPLOAD_VIRUS_SCAN_PORT%" value="${env:upload_virus_scan_port:3310}" />
         <entry name="%UPLOAD_VIRUS_SCAN_UNAVAILABLE_POLICY%" value="${env:upload_virus_scan_unavailable_policy:REJECT}" />
 
-        <!-- Directory with one file per named secret, asked after the environment variables. -->
+        <!-- Directory with one file per named secret, asked after the environment variables; created when the first secret is stored. -->
         <entry name="%SECRETS_DIR%" value="${env:tl_secrets_dir:%VAR_PATH%/secrets}" />
     </alias>
 

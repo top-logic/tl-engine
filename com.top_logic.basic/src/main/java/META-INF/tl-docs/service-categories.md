@@ -5,7 +5,7 @@ order: 50
 
 # Service categories
 
-The services administration lists every service of an application - often more than a hundred. To make a service easy to find, each service belongs to a functional category, by which the list is grouped (Administration → System → Services).
+The services administration lists every service of an application - often more than a hundred. To make a service easy to find, each service belongs to a functional category, by which the list is grouped (Administration → System → Services). How a service is written, configured and started is described in [Services](doc:services).
 
 ## Assigning a service to a category
 

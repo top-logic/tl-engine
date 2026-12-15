@@ -50,6 +50,7 @@ import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.ViewRefFormat;
+import com.top_logic.layout.view.element.DetachedPanels;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.util.Resources;
@@ -265,7 +266,10 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 		ReactControl root = windowRoot(
 			new DefaultReactContext(context.getContextPath(), windowName, queue, registry),
 			reactContext -> {
-				ViewContext viewContext = new DefaultViewContext(reactContext, viewPath);
+				// The tab has no app bar listing detached elements: a detachable element still opens
+				// in a browser window of its own, and that window is the way back.
+				ViewContext viewContext = new DefaultViewContext(reactContext, viewPath)
+					.withScope(DetachedPanels.class, DetachedPanels.unlisted());
 				contentContext.set(viewContext);
 				return createContent(viewContext, viewPath, view);
 			});

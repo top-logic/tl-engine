@@ -38,6 +38,11 @@
 			pane's close button empties it again.
 		-->
 		<channel name="paneObject"/>
+		<!--
+			Whether the pane in the rail shows what it presents in a browser window of its own: the rail
+			shows its other sections meanwhile. Written by the pane.
+		-->
+		<channel name="paneDetached"/>
 		<channel name="progressBadge"/>
 		<channel name="sourcesBadge"/>
 		<!-- Whether the rail is open, and what is new in it: the button at the head of the transcript. -->
@@ -272,10 +277,14 @@
 								<de>Angezeigt</de>
 							</label>
 							<visibility
-								expr="!isEmpty($paneObject)"
-								inputs="paneObject"
+								expr="!isEmpty($paneObject) &amp;&amp; $paneDetached != true"
+								inputs="paneObject, paneDetached"
 							/>
-							<presentation-pane input="paneObject"/>
+							<presentation-pane
+								detachable="true"
+								detached="paneDetached"
+								input="paneObject"
+							/>
 						</section>
 						<section name="progress"
 							badge="progressBadge"
@@ -286,8 +295,8 @@
 								<de>Fortschritt</de>
 							</label>
 							<visibility
-								expr="isEmpty($paneObject)"
-								inputs="paneObject"
+								expr="isEmpty($paneObject) || $paneDetached == true"
+								inputs="paneObject, paneDetached"
 							/>
 							<!-- The agent's plan: the AgentTask objects the run of the open chat writes. -->
 							<data-list
@@ -325,8 +334,8 @@
 								<de>Quellen</de>
 							</label>
 							<visibility
-								expr="isEmpty($paneObject)"
-								inputs="paneObject"
+								expr="isEmpty($paneObject) || $paneDetached == true"
+								inputs="paneObject, paneDetached"
 							/>
 							<chat-sources badge="sourcesBadge"/>
 						</section>

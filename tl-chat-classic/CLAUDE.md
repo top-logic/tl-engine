@@ -68,7 +68,10 @@ the `chat-id`, facts about the situation (`<context>`, `<selection>`), the rail 
 section of the `<side-rail>`. Without `present` the agent is not offered the `present` tool and answers
 "show me all X as a table" in text; without the pane it puts the table on a channel nothing displays
 and tells the user they see it. `<selection channel="paneObject">` belongs with them: it tells the agent which object the pane
-shows. A copy is a copy - a view overlay cannot change the `<chat-conversation>` element, because the
+shows. Since #30870 the pane is `detachable` with the channel `paneDetached`, which the rail sections
+read in their visibility; `ReactViewComponent` puts an unlisted `DetachedPanels` into the view's scope,
+so the pane (and a detachable `<panel>`) opens in a browser window of its own also in a classic tab,
+where the window is the way back. A copy is a copy - a view overlay cannot change the `<chat-conversation>` element, because the
 children of a view are an unkeyed list - so an application updates it when this file changes.
 
 ## Temporary workarounds

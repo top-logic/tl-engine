@@ -168,7 +168,7 @@ public class TestObjectEditTool extends BasicTestCase {
 		assertContains("\"to\":\"after\"", result.text().replace(" ", ""));
 		assertContains("The values are stored data and are marked as such.", "<untrusted_model_data",
 			result.text());
-		assertContains("saved when this turn ends", result.text());
+		assertContains(ChangeAnswers.SAVED, result.text());
 	}
 
 	/**

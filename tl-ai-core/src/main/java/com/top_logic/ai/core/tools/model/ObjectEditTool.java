@@ -146,9 +146,6 @@ public class ObjectEditTool {
 	/** The key the reference a created object was added to is named under in {@code in}. */
 	private static final String IN_REFERENCE = "reference";
 
-	/** How every answer that changed something ends. */
-	private static final String SAVED = "The change is saved when this turn ends.";
-
 	/**
 	 * The new value of a written attribute that the run may not read.
 	 *
@@ -337,7 +334,7 @@ public class ObjectEditTool {
 		answer.put("object", filter.disclose(target));
 		answer.put("changed", changes);
 		return ToolResult.of("Changed " + converted.size() + (converted.size() == 1 ? " attribute" : " attributes")
-			+ ". " + SAVED + "\n" + ReadFilter.marked(ReadFilter.idOf(target), json(answer)));
+			+ ". " + ChangeAnswers.SAVED + "\n" + ReadFilter.marked(ReadFilter.idOf(target), json(answer)));
 	}
 
 	// -- create --
@@ -480,7 +477,7 @@ public class ObjectEditTool {
 		TLObject root = created.of(tree);
 		int count = created.count();
 		return ToolResult.of((count == 1 ? "Created 1 object; use its id to change it further. "
-			: "Created " + count + " objects; use their ids to change them further. ") + SAVED + "\n"
+			: "Created " + count + " objects; use their ids to change them further. ") + ChangeAnswers.SAVED + "\n"
 			+ ReadFilter.marked(ReadFilter.idOf(root), json(created.shown(tree, filter, in))));
 	}
 
@@ -979,7 +976,7 @@ public class ObjectEditTool {
 		answer.put("type", typeName);
 		answer.put("containedObjectsDeleted", Integer.valueOf(parts.size()));
 		return ToolResult.of("Deleted 1 object" + (parts.isEmpty() ? "" : " and the "
-			+ parts.size() + " objects it contained") + ". " + SAVED + "\n"
+			+ parts.size() + " objects it contained") + ". " + ChangeAnswers.SAVED + "\n"
 			+ ReadFilter.marked(id, json(answer)));
 	}
 
@@ -1080,8 +1077,8 @@ public class ObjectEditTool {
 		try {
 			return write.get();
 		} catch (RuntimeException ex) {
-			throw new IllegalStateException(call + " failed while writing, so the changes of this turn are"
-				+ " rolled back: " + ex.getMessage(), ex);
+			throw new IllegalStateException(call + " failed while writing: " + ex.getMessage() + "\n"
+				+ ChangeAnswers.ROLLED_BACK, ex);
 		}
 	}
 

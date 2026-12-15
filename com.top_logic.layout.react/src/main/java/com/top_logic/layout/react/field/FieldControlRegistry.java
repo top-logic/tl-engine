@@ -202,8 +202,8 @@ public class FieldControlRegistry {
 	 */
 	public static final ReactFieldControlProvider GALLERY = new GalleryFieldControlProvider();
 
-	/** Separates the previews of the values of a multi-valued field. */
-	private static final String PREVIEW_SEPARATOR = ", ";
+	/** Separates the previews of several values in the single line of text standing for all of them. */
+	public static final String PREVIEW_SEPARATOR = ", ";
 
 	private static final FieldControlRegistry INSTANCE = new FieldControlRegistry();
 

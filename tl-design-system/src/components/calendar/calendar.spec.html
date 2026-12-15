@@ -45,6 +45,9 @@
   .spec-create { top: 19.25rem; height: 2.75rem; left: 0; width: calc(100% - 0.125rem); }
   .spec-e8 { top: 11.0rem; height: 2.75rem; left: 0.0%; width: calc(100.0% - 0.125rem); }
   .spec-e9 { top: 22.0rem; height: 2.75rem; left: 0.0%; width: calc(100.0% - 0.125rem); }
+  /* Ein Termin von einer Stunde mit langem Titel: der Titel endet auf einer ganzen Zeile mit „…“ (-webkit-line-clamp setzt TLCalendar inline). */
+  .spec-e10 { top: 16.5rem; height: 2.75rem; left: 0.0%; width: calc(100.0% - 0.125rem); }
+  .spec-clamp { -webkit-line-clamp: 1; }
   .spec-work { top: 2.75rem; height: 24.75rem; }
   .spec-now { top: 11.6875rem; }
   .spec-time-body { height: 33.0rem; }
@@ -68,7 +71,7 @@
     <label class="tl-type-label"><input type="checkbox" id="density"> kompakt</label>
   </div>
 
-  <section class="specimen__base"><p class="tl-type-heading-sm">Woche: Leiste, Ganztagszeile, Termine aller acht Kategorien und der Marke, einer ausgewählt, Jetzt-Linie, heute, Wochenende arbeitsfrei, Platzhalter beim Anlegen</p>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Woche: Leiste mit „+“, Ganztagszeile, Termine aller acht Kategorien und der Marke, einer ausgewählt, Jetzt-Linie, heute, Wochenende arbeitsfrei, Platzhalter beim Anlegen</p>
     <div class="tl-calendar spec-calendar">
       <div class="tl-toolbar tl-calendar__toolbar" role="toolbar" aria-label="Kalender">
         <div class="tl-toolbar__group">
@@ -83,6 +86,9 @@
           <button type="button" role="radio" aria-checked="true" class="tl-segmented__segment tl-type-label"><span class="tl-segmented__label">Woche</span></button>
           <button type="button" role="radio" aria-checked="false" tabindex="-1" class="tl-segmented__segment tl-type-label"><span class="tl-segmented__label">Monat</span></button>
           <button type="button" role="radio" aria-checked="false" tabindex="-1" class="tl-segmented__segment tl-type-label"><span class="tl-segmented__label">Jahr</span></button>
+        </div>
+        <div class="tl-toolbar__group">
+          <button type="button" class="tl-button tl-button--ghost tl-button--icon tl-type-body" aria-label="Neuer Termin"><i class="bi bi-plus-lg tl-icon-md tl-button__icon" aria-hidden="true"></i></button>
         </div>
       </div>
       <div class="tl-calendar__body">
@@ -148,10 +154,10 @@
                     <div class="tl-calendar__hour-line spec-h17"></div>
                     <div class="tl-calendar__hour-line spec-h18"></div>
                     <div class="tl-calendar__event tl-type-label spec-e1" role="option" aria-selected="false" tabindex="0" data-tl-role="category-1">
-                      <span class="tl-calendar__event-time tl-type-label">09:00 – 10:00</span><span class="tl-calendar__event-title tl-type-label-strong">Daily</span>
+                      <span class="tl-calendar__event-title tl-type-label-strong">Daily</span><span class="tl-calendar__event-time tl-type-label"><span class="tl-icon-glyph" aria-hidden="true"><i class="bi bi-clock"></i></span>09:00 – 10:00</span>
                     </div>
                     <div class="tl-calendar__event tl-type-label spec-e2" role="option" aria-selected="false" tabindex="-1" data-tl-role="category-2">
-                      <span class="tl-calendar__event-time tl-type-label">13:00 – 14:30</span><span class="tl-calendar__event-title tl-type-label-strong">Review</span>
+                      <span class="tl-calendar__event-title tl-type-label-strong">Review</span><span class="tl-calendar__event-time tl-type-label"><span class="tl-icon-glyph" aria-hidden="true"><i class="bi bi-clock"></i></span>13:00 – 14:30</span>
                     </div>
                   </div>
                   <div class="tl-calendar__column">
@@ -168,10 +174,10 @@
                     <div class="tl-calendar__hour-line spec-h17"></div>
                     <div class="tl-calendar__hour-line spec-h18"></div>
                     <div class="tl-calendar__event tl-type-label spec-e3" role="option" aria-selected="false" tabindex="-1" data-tl-role="category-3">
-                      <span class="tl-calendar__event-time tl-type-label">10:00 – 11:30</span><span class="tl-calendar__event-title tl-type-label-strong">Planung</span>
+                      <span class="tl-calendar__event-title tl-type-label-strong">Planung</span><span class="tl-calendar__event-time tl-type-label"><span class="tl-icon-glyph" aria-hidden="true"><i class="bi bi-clock"></i></span>10:00 – 11:30</span>
                     </div>
                     <div class="tl-calendar__event tl-type-label spec-e4" role="option" aria-selected="false" tabindex="-1" data-tl-role="category-4">
-                      <span class="tl-calendar__event-time tl-type-label">10:30 – 12:00</span><span class="tl-calendar__event-title tl-type-label-strong">Kunde A</span>
+                      <span class="tl-calendar__event-title tl-type-label-strong">Kunde A</span><span class="tl-calendar__event-time tl-type-label"><span class="tl-icon-glyph" aria-hidden="true"><i class="bi bi-clock"></i></span>10:30 – 12:00</span>
                     </div>
                   </div>
                   <div class="tl-calendar__column">
@@ -189,10 +195,10 @@
                     <div class="tl-calendar__hour-line spec-h18"></div>
                     <div class="tl-calendar__now spec-now"></div>
                     <div class="tl-calendar__event tl-type-label spec-e5" role="option" aria-selected="true" tabindex="-1" data-tl-role="category-5">
-                      <span class="tl-calendar__event-time tl-type-label">08:30 – 09:30</span><span class="tl-calendar__event-title tl-type-label-strong">Fokuszeit</span>
+                      <span class="tl-calendar__event-title tl-type-label-strong">Fokuszeit</span><span class="tl-calendar__event-time tl-type-label"><span class="tl-icon-glyph" aria-hidden="true"><i class="bi bi-clock"></i></span>08:30 – 09:30</span>
                     </div>
                     <div class="tl-calendar__event tl-type-label spec-e6" role="option" aria-selected="false" tabindex="-1" data-tl-role="category-6">
-                      <span class="tl-calendar__event-time tl-type-label">14:00 – 15:00</span><span class="tl-calendar__event-title tl-type-label-strong">Abstimmung</span>
+                      <span class="tl-calendar__event-title tl-type-label-strong">Abstimmung</span><span class="tl-calendar__event-time tl-type-label"><span class="tl-icon-glyph" aria-hidden="true"><i class="bi bi-clock"></i></span>14:00 – 15:00</span>
                     </div>
                   </div>
                   <div class="tl-calendar__column">
@@ -209,7 +215,7 @@
                     <div class="tl-calendar__hour-line spec-h17"></div>
                     <div class="tl-calendar__hour-line spec-h18"></div>
                     <div class="tl-calendar__event tl-type-label spec-e7" role="option" aria-selected="false" tabindex="-1" data-tl-role="category-7">
-                      <span class="tl-calendar__event-time tl-type-label">09:00 – 12:00</span><span class="tl-calendar__event-title tl-type-label-strong">Workshop</span>
+                      <span class="tl-calendar__event-title tl-type-label-strong">Workshop</span><span class="tl-calendar__event-time tl-type-label"><span class="tl-icon-glyph" aria-hidden="true"><i class="bi bi-clock"></i></span>09:00 – 12:00</span>
                       <span class="tl-calendar__resize"></span>
                     </div>
                   </div>
@@ -227,10 +233,13 @@
                     <div class="tl-calendar__hour-line spec-h17"></div>
                     <div class="tl-calendar__hour-line spec-h18"></div>
                     <div class="tl-calendar__event tl-type-label spec-e8" role="option" aria-selected="false" tabindex="-1" data-tl-role="category-8">
-                      <span class="tl-calendar__event-time tl-type-label">11:00 – 12:00</span><span class="tl-calendar__event-title tl-type-label-strong">Mittagstisch</span>
+                      <span class="tl-calendar__event-title tl-type-label-strong">Mittagstisch</span><span class="tl-calendar__event-time tl-type-label"><span class="tl-icon-glyph" aria-hidden="true"><i class="bi bi-clock"></i></span>11:00 – 12:00</span>
                     </div>
                     <div class="tl-calendar__event tl-type-label spec-e9" role="option" aria-selected="false" tabindex="-1">
-                      <span class="tl-calendar__event-time tl-type-label">15:00 – 16:00</span><span class="tl-calendar__event-title tl-type-label-strong">Ohne Kategorie</span>
+                      <span class="tl-calendar__event-title tl-type-label-strong">Ohne Kategorie</span><span class="tl-calendar__event-time tl-type-label"><span class="tl-icon-glyph" aria-hidden="true"><i class="bi bi-clock"></i></span>15:00 – 16:00</span>
+                    </div>
+                    <div class="tl-calendar__event tl-type-label spec-e10" role="option" aria-selected="false" tabindex="-1" data-tl-role="category-3">
+                      <span class="tl-calendar__event-title tl-type-label-strong spec-clamp">Vorbereitung der Quartalsplanung mit allen Teamleitern</span><span class="tl-calendar__event-time tl-type-label"><span class="tl-icon-glyph" aria-hidden="true"><i class="bi bi-clock"></i></span>13:00 – 14:00</span>
                     </div>
                   </div>
                   <div class="tl-calendar__column" data-tl-state="nonworking">
@@ -308,15 +317,15 @@
             <div class="tl-calendar__layer" role="listbox" aria-label="Termine">
               <div class="tl-calendar__overlay">
                 <div class="tl-calendar__event tl-type-label spec-bar-0" role="option" aria-selected="false" tabindex="0" data-tl-role="category-3">Messe</div>
-                <div class="tl-calendar__chip tl-type-label spec-chip-0-1-0" role="option" aria-selected="false" tabindex="-1"><span class="tl-calendar__chip-dot" data-tl-role="category-1"></span><span class="tl-calendar__event-time tl-type-label">09:00</span><span class="tl-calendar__event-title tl-type-label">Daily</span></div>
-                <div class="tl-calendar__chip tl-type-label spec-chip-0-4-0" role="option" aria-selected="false" tabindex="-1"><span class="tl-calendar__chip-dot" data-tl-role="category-3"></span><span class="tl-calendar__event-time tl-type-label">08:00</span><span class="tl-calendar__event-title tl-type-label">Aufbau</span></div>
-                <div class="tl-calendar__chip tl-type-label spec-chip-0-4-1" role="option" aria-selected="false" tabindex="-1"><span class="tl-calendar__chip-dot" data-tl-role="category-5"></span><span class="tl-calendar__event-time tl-type-label">12:00</span><span class="tl-calendar__event-title tl-type-label">Standdienst</span></div>
-                <div class="tl-calendar__chip tl-type-label spec-chip-0-4-2" role="option" aria-selected="false" tabindex="-1"><span class="tl-calendar__chip-dot"></span><span class="tl-calendar__event-time tl-type-label">16:00</span><span class="tl-calendar__event-title tl-type-label">Abbau</span></div>
+                <div class="tl-calendar__chip tl-type-label spec-chip-0-1-0" role="option" aria-selected="false" tabindex="-1"><span class="tl-calendar__chip-dot" data-tl-role="category-1"></span><span class="tl-calendar__event-title tl-type-label">Daily</span><span class="tl-calendar__event-time tl-type-label">09:00</span></div>
+                <div class="tl-calendar__chip tl-type-label spec-chip-0-4-0" role="option" aria-selected="false" tabindex="-1"><span class="tl-calendar__chip-dot" data-tl-role="category-3"></span><span class="tl-calendar__event-title tl-type-label">Aufbau</span><span class="tl-calendar__event-time tl-type-label">08:00</span></div>
+                <div class="tl-calendar__chip tl-type-label spec-chip-0-4-1" role="option" aria-selected="false" tabindex="-1"><span class="tl-calendar__chip-dot" data-tl-role="category-5"></span><span class="tl-calendar__event-title tl-type-label">Standdienst</span><span class="tl-calendar__event-time tl-type-label">12:00</span></div>
+                <div class="tl-calendar__chip tl-type-label spec-chip-0-4-2" role="option" aria-selected="false" tabindex="-1"><span class="tl-calendar__chip-dot"></span><span class="tl-calendar__event-title tl-type-label">Abbau</span><span class="tl-calendar__event-time tl-type-label">16:00</span></div>
               </div>
               <div class="tl-calendar__overlay">
                 <div class="tl-calendar__event tl-type-label spec-bar-1" role="option" aria-selected="false" tabindex="-1" data-tl-role="category-7">Schulung</div>
-                <div class="tl-calendar__chip tl-type-label spec-chip-1-3-0" role="option" aria-selected="true" tabindex="-1"><span class="tl-calendar__chip-dot" data-tl-role="category-4"></span><span class="tl-calendar__event-time tl-type-label">10:00</span><span class="tl-calendar__event-title tl-type-label">Kunde B</span></div>
-                <div class="tl-calendar__chip tl-type-label spec-chip-1-4-0" role="option" aria-selected="false" tabindex="-1"><span class="tl-calendar__chip-dot"></span><span class="tl-calendar__event-time tl-type-label">15:00</span><span class="tl-calendar__event-title tl-type-label">Telefonat</span></div>
+                <div class="tl-calendar__chip tl-type-label spec-chip-1-3-0" role="option" aria-selected="true" tabindex="-1"><span class="tl-calendar__chip-dot" data-tl-role="category-4"></span><span class="tl-calendar__event-title tl-type-label">Kunde B</span><span class="tl-calendar__event-time tl-type-label">10:00</span></div>
+                <div class="tl-calendar__chip tl-type-label spec-chip-1-4-0" role="option" aria-selected="false" tabindex="-1"><span class="tl-calendar__chip-dot"></span><span class="tl-calendar__event-title tl-type-label">Telefonat</span><span class="tl-calendar__event-time tl-type-label">15:00</span></div>
               </div>
             </div>
             <div class="tl-calendar__layer">
@@ -332,7 +341,7 @@
     </div>
   </section>
 
-  <section class="specimen__base"><p class="tl-type-heading-sm">Jahr (drei Mini-Monate): heute, Termintage, anderer Monat, arbeitsfrei</p>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Jahr (drei Mini-Monate): heute, Termintage, anderer Monat, Wochenende ohne Markierung</p>
     <div class="tl-calendar spec-calendar spec-calendar--year">
       <div class="tl-calendar__body">
         <div class="tl-calendar__year">
@@ -351,43 +360,43 @@
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Mittwoch, 2. September 2026">2</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Donnerstag, 3. September 2026">3</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Freitag, 4. September 2026">4</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 5. September 2026">5</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 6. September 2026">6</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 5. September 2026">5</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 6. September 2026">6</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 7. September 2026">7</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Dienstag, 8. September 2026">8</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Mittwoch, 9. September 2026">9</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Donnerstag, 10. September 2026">10</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Freitag, 11. September 2026">11</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 12. September 2026">12</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 13. September 2026">13</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 12. September 2026">12</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 13. September 2026">13</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 14. September 2026">14</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Dienstag, 15. September 2026">15</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Mittwoch, 16. September 2026">16</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Donnerstag, 17. September 2026">17</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Freitag, 18. September 2026">18</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 19. September 2026">19</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 20. September 2026">20</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 19. September 2026">19</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 20. September 2026">20</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 21. September 2026">21</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Dienstag, 22. September 2026">22</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Mittwoch, 23. September 2026">23</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Donnerstag, 24. September 2026">24</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Freitag, 25. September 2026">25</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 26. September 2026">26</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 27. September 2026">27</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 26. September 2026">26</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 27. September 2026">27</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 28. September 2026">28</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Dienstag, 29. September 2026">29</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Mittwoch, 30. September 2026">30</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Donnerstag, 1. Oktober 2026">1</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Freitag, 2. Oktober 2026">2</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other nonworking" tabindex="-1" aria-label="Samstag, 3. Oktober 2026">3</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other nonworking" tabindex="-1" aria-label="Sonntag, 4. Oktober 2026">4</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Samstag, 3. Oktober 2026">3</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Sonntag, 4. Oktober 2026">4</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Montag, 5. Oktober 2026">5</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Dienstag, 6. Oktober 2026">6</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Mittwoch, 7. Oktober 2026">7</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Donnerstag, 8. Oktober 2026">8</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Freitag, 9. Oktober 2026">9</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other nonworking" tabindex="-1" aria-label="Samstag, 10. Oktober 2026">10</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other nonworking" tabindex="-1" aria-label="Sonntag, 11. Oktober 2026">11</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Samstag, 10. Oktober 2026">10</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Sonntag, 11. Oktober 2026">11</button>
             </div>
           </div>
           <div class="tl-calendar__mini">
@@ -405,43 +414,43 @@
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Mittwoch, 30. September 2026">30</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Donnerstag, 1. Oktober 2026">1</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Freitag, 2. Oktober 2026">2</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="nonworking event" tabindex="-1" aria-label="Samstag, 3. Oktober 2026">3</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 4. Oktober 2026">4</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Samstag, 3. Oktober 2026">3</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 4. Oktober 2026">4</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 5. Oktober 2026">5</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Dienstag, 6. Oktober 2026">6</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Mittwoch, 7. Oktober 2026">7</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Donnerstag, 8. Oktober 2026">8</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Freitag, 9. Oktober 2026">9</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 10. Oktober 2026">10</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 11. Oktober 2026">11</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 10. Oktober 2026">10</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 11. Oktober 2026">11</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 12. Oktober 2026">12</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Dienstag, 13. Oktober 2026">13</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Mittwoch, 14. Oktober 2026">14</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Donnerstag, 15. Oktober 2026">15</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Freitag, 16. Oktober 2026">16</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 17. Oktober 2026">17</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 18. Oktober 2026">18</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 17. Oktober 2026">17</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 18. Oktober 2026">18</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Montag, 19. Oktober 2026">19</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Dienstag, 20. Oktober 2026">20</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" aria-current="date" data-tl-state="event" tabindex="0" aria-label="Mittwoch, 21. Oktober 2026">21</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Donnerstag, 22. Oktober 2026">22</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Freitag, 23. Oktober 2026">23</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 24. Oktober 2026">24</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 25. Oktober 2026">25</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 24. Oktober 2026">24</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 25. Oktober 2026">25</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 26. Oktober 2026">26</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Dienstag, 27. Oktober 2026">27</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Mittwoch, 28. Oktober 2026">28</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Donnerstag, 29. Oktober 2026">29</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Freitag, 30. Oktober 2026">30</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 31. Oktober 2026">31</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other nonworking" tabindex="-1" aria-label="Sonntag, 1. November 2026">1</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 31. Oktober 2026">31</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Sonntag, 1. November 2026">1</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Montag, 2. November 2026">2</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Dienstag, 3. November 2026">3</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Mittwoch, 4. November 2026">4</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Donnerstag, 5. November 2026">5</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Freitag, 6. November 2026">6</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other nonworking" tabindex="-1" aria-label="Samstag, 7. November 2026">7</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other nonworking" tabindex="-1" aria-label="Sonntag, 8. November 2026">8</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Samstag, 7. November 2026">7</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Sonntag, 8. November 2026">8</button>
             </div>
           </div>
           <div class="tl-calendar__mini">
@@ -459,43 +468,43 @@
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Mittwoch, 28. Oktober 2026">28</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Donnerstag, 29. Oktober 2026">29</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Freitag, 30. Oktober 2026">30</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other nonworking" tabindex="-1" aria-label="Samstag, 31. Oktober 2026">31</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="0" aria-label="Sonntag, 1. November 2026">1</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Samstag, 31. Oktober 2026">31</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="0" aria-label="Sonntag, 1. November 2026">1</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 2. November 2026">2</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Dienstag, 3. November 2026">3</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Mittwoch, 4. November 2026">4</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label-strong" data-tl-state="event" tabindex="-1" aria-label="Donnerstag, 5. November 2026">5</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Freitag, 6. November 2026">6</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 7. November 2026">7</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 8. November 2026">8</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 7. November 2026">7</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 8. November 2026">8</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 9. November 2026">9</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Dienstag, 10. November 2026">10</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Mittwoch, 11. November 2026">11</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Donnerstag, 12. November 2026">12</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Freitag, 13. November 2026">13</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 14. November 2026">14</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 15. November 2026">15</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 14. November 2026">14</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 15. November 2026">15</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 16. November 2026">16</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Dienstag, 17. November 2026">17</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Mittwoch, 18. November 2026">18</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Donnerstag, 19. November 2026">19</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Freitag, 20. November 2026">20</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 21. November 2026">21</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 22. November 2026">22</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 21. November 2026">21</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 22. November 2026">22</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 23. November 2026">23</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Dienstag, 24. November 2026">24</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Mittwoch, 25. November 2026">25</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Donnerstag, 26. November 2026">26</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Freitag, 27. November 2026">27</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Samstag, 28. November 2026">28</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="nonworking" tabindex="-1" aria-label="Sonntag, 29. November 2026">29</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Samstag, 28. November 2026">28</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Sonntag, 29. November 2026">29</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" tabindex="-1" aria-label="Montag, 30. November 2026">30</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Dienstag, 1. Dezember 2026">1</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Mittwoch, 2. Dezember 2026">2</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Donnerstag, 3. Dezember 2026">3</button>
               <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Freitag, 4. Dezember 2026">4</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other nonworking" tabindex="-1" aria-label="Samstag, 5. Dezember 2026">5</button>
-              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other nonworking" tabindex="-1" aria-label="Sonntag, 6. Dezember 2026">6</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Samstag, 5. Dezember 2026">5</button>
+              <button type="button" class="tl-calendar__mini-day tl-type-label" data-tl-state="other" tabindex="-1" aria-label="Sonntag, 6. Dezember 2026">6</button>
             </div>
           </div>
         </div>

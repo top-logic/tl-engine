@@ -51,15 +51,17 @@ export interface TooltipPopoverProps {
  * options - or null for an anchor standing on its own.
  *
  * A list of options laid out as a grid (an icon picker) does not count: there the neighbours of an
- * entry stand beside it, and its tooltip stays at the entry.
+ * entry stand beside it, and its tooltip stays at the entry. Nor does a list of options without a box
+ * of its own (`display: contents`, the events of a calendar): its entries stand in a layout it does
+ * not span.
  */
-function entryList(anchor: Element): Element | null {
+export function entryList(anchor: Element): Element | null {
   const list = anchor.closest('[role="menu"], [role="listbox"]');
   if (!list || list === anchor) return null;
   if (list.getAttribute('role') === 'menu') return list;
   const entry = anchor.getBoundingClientRect();
   const all = list.getBoundingClientRect();
-  return entry.width >= all.width * 0.6 ? list : null;
+  return all.width > 0 && entry.width >= all.width * 0.6 ? list : null;
 }
 
 /**

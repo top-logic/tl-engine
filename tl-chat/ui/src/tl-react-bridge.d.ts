@@ -183,13 +183,53 @@ declare module 'tl-react-bridge' {
    */
   export function useI18N<K extends string>(keys: Record<K, string>): Record<K, string>
 
+  /** The encoded theme image of a stop, e.g. of a running task. */
+  export const ICON_STOP: string
+
+  /** The encoded theme image of the edit of a sent text in place. */
+  export const ICON_EDIT: string
+
+  /** The encoded theme image of the send of a text. */
+  export const ICON_SEND: string
+
+  /** The encoded theme image rating an answer as good. */
+  export const ICON_RATE_GOOD: string
+
+  /** The encoded theme image rating an answer as bad. */
+  export const ICON_RATE_BAD: string
+
+  /** The encoded theme image of the regeneration of a result. */
+  export const ICON_REGENERATE: string
+
+  /** The encoded theme image scrolling a growing list to its newest entry. */
+  export const ICON_SCROLL_TO_END: string
+
   /** The props of the part `Button`, as far as this bundle draws buttons through it. */
   export interface ButtonPartProps {
+    /** Receives the drawn element. */
+    ref?: ((instance: HTMLElement | null) => void) | { current: HTMLElement | null } | null
+    /** The label; the accessible name, also when the button does not show it. */
     label?: string
+    /** The icon, an encoded theme image. */
     image?: string
     display: 'icon-only' | 'icon-label' | 'label-only'
-    appearance: 'primary' | 'secondary' | 'ghost' | 'link'
+    appearance: 'primary' | 'secondary' | 'ghost' | 'link' | 'menu-item'
+    /** Whether the button triggers a destructive action. */
+    danger?: boolean
+    /** Whether a button showing its icon alone is drawn small. */
+    small?: boolean
+    /** The pressed state of a toggle; absent for a button that is no toggle. */
+    checked?: boolean
+    disabled?: boolean
+    /** An explicit tooltip, shown whatever the button shows. */
+    tooltip?: string
+    /** The badge, part of the accessible name. */
+    badge?: Partial<BadgeJson> | null
+    /** Classes marking the part; they carry no layout. */
+    className?: string
     onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+    [attribute: `data-${string}`]: string | number | boolean | undefined
   }
 
   /** The props of the part `TextInput`, as far as this bundle draws text inputs through it. */
@@ -238,13 +278,193 @@ declare module 'tl-react-bridge' {
     [attribute: `aria-${string}`]: string | number | boolean | undefined
   }
 
+  /** The encoded theme image of adding an entry. */
+  export const ICON_ADD: string
+
+  /** The encoded theme image of a file, e.g. on the chip of an attached file. */
+  export const ICON_FILE: string
+
+  /** The encoded theme image undoing the last change. */
+  export const ICON_UNDO: string
+
+  /** The encoded theme image of the improvement of a text the user wrote. */
+  export const ICON_IMPROVE: string
+
+  /** The attributes giving an element the tooltip `text`; none for an empty text. */
+  export function tooltipProps(text?: string | null): Record<string, string>
+
+  /**
+   * Whether the target lies on an interactive element (a button, a link, a field, an element with such a role)
+   * within the surface, the surface itself not counted: a gesture of the surface leaves such an element alone.
+   */
+  export function isInteractiveWithin(target: EventTarget | null, surface: Element): boolean
+
+  /** Whether a click on the element ends a text selection within it: the user marked text, not pressed it. */
+  export function endsTextSelection(element: Element): boolean
+
+  /** What opening an element offers: the name it is announced under, whether it is refused, the text explaining it. */
+  export interface ActivationAction {
+    label: string
+    disabled: boolean
+    tooltip?: string | null
+  }
+
+  /** Attributes and handlers an element spreads onto itself to be opened. */
+  export interface ActivationProps {
+    className?: string
+    onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    onDoubleClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    onMouseDown?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    onKeyDown?: (event: ReactTypes.KeyboardEvent<HTMLElement>) => void
+    [tooltipAttr: string]: unknown
+  }
+
+  /**
+   * The attributes and handlers making an element openable: in mode `click` a click anywhere on it opens it, except
+   * one on interactive content in it or one that ends a text selection.
+   */
+  export function activationProps(
+    action: ActivationAction | null | undefined,
+    activate: () => void,
+    mode: 'click' | 'double',
+    enabled?: boolean,
+  ): ActivationProps
+
+  /**
+   * The name and keyboard operation of an element a click opens: a button out of sight but in the tab order, a
+   * direct child of the element, which shows the focus ring for it.
+   */
+  export const ActivationButton: ReactTypes.FC<{ action: ActivationAction; activate: () => void; enabled?: boolean }>
+
+  /** The kind of surface a menu trigger opens, the value of its `aria-haspopup`. */
+  export type MenuTriggerPopup = 'menu' | 'listbox' | 'tree' | 'grid' | 'dialog'
+
+  /** The props of the part `MenuTrigger`: the button opening a menu or another surface anchored to it. */
+  export interface MenuTriggerPartProps {
+    /** Receives the drawn element, the anchor of the surface. */
+    ref?: ((instance: HTMLButtonElement | null) => void) | { current: HTMLButtonElement | null } | null
+    appearance: 'primary' | 'secondary' | 'ghost' | 'link' | 'menu-item'
+    /** Whether the surface of the trigger is open. */
+    expanded: boolean
+    /** The kind of surface the trigger opens, `menu` if not given. */
+    haspopup?: MenuTriggerPopup
+    /** The label; the accessible name of an icon-only trigger. */
+    label?: string
+    /** The icon of an icon-only trigger, an encoded theme image. */
+    icon?: string
+    /** Whether a trigger showing its icon alone is drawn small. */
+    small?: boolean
+    /** Free content of the trigger, drawn instead of label and icon. */
+    children?: ReactTypes.ReactNode
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+    onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+    [attribute: `data-${string}`]: string | number | boolean | undefined
+  }
+
+  /** The props of the part `DisclosureToggle`: the button showing or hiding content belonging to it. */
+  export interface DisclosureTogglePartProps {
+    /** Whether the content of the toggle is shown. */
+    expanded: boolean
+    /** The accessible name and tooltip: what pressing it does. */
+    label: string
+    /** Where the content opens from the toggle; absent: `below`. */
+    opens?: 'below' | 'end'
+    disabled?: boolean
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+    onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+    [attribute: `data-${string}`]: string | number | boolean | undefined
+  }
+
+  /** The props of the part `Checkbox`: a box that is ticked, or a switch that is flipped. */
+  export interface CheckboxPartProps {
+    /** Whether the box is ticked, the switch on. */
+    checked: boolean
+    /** The shape; absent: `checkbox`. */
+    display?: 'checkbox' | 'switch'
+    /** The label beside the box, which names it. */
+    label?: ReactTypes.ReactNode
+    disabled?: boolean
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+    /** Called when the checkbox is pressed, with the state it asks for. */
+    onChange?: (checked: boolean) => void
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+    [attribute: `data-${string}`]: string | number | boolean | undefined
+  }
+
+  /** The color role of a value, e.g. of a chip. */
+  export type ColorRole = 'neutral' | 'brand' | 'error' | 'warning' | 'success' | 'info'
+    | 'category-1' | 'category-2' | 'category-3' | 'category-4'
+    | 'category-5' | 'category-6' | 'category-7' | 'category-8'
+
+  /**
+   * The props of the part `Chip`: a compact, rounded value. Without `onClick` it only shows its value;
+   * with `onClick` it is a button running an action; with `onRemove` it offers to remove its value.
+   */
+  export interface ChipPartProps {
+    /** The label: a text, or content. */
+    label: ReactTypes.ReactNode
+    /** A second, less prominent text after the label. */
+    detail?: string
+    /** The icon ahead of the label, an encoded theme image. */
+    icon?: string
+    /** The color role; absent: the plain look. */
+    colorRole?: ColorRole
+    disabled?: boolean
+    tooltip?: string
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+    /** Called when a chip running an action is pressed. */
+    onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    /** Called when the value of the chip is to be removed. */
+    onRemove?: (event: ReactTypes.SyntheticEvent<HTMLElement>) => void
+    /** The accessible name and tooltip of the means removing the value; required with `onRemove`. */
+    removeLabel?: string
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+    [attribute: `data-${string}`]: string | number | boolean | undefined
+  }
+
+  /** The props of the part `Spinner`: a turning ring showing that something is going on. */
+  export interface SpinnerPartProps {
+    /** The size; absent: `medium`. */
+    size?: 'small' | 'medium'
+    /** The accessible name; absent: the spinner is decoration. */
+    label?: string
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+  }
+
+  /** The props of the part `CopyButton`: the button copying a text to the clipboard. */
+  export interface CopyButtonPartProps {
+    /** The text copied. */
+    text: string
+    /** The name of the button. */
+    label: string
+    /** What is announced after a successful copy. */
+    copiedLabel: string
+    /** What is announced, and shown as tooltip, where the text could not be copied. */
+    failedLabel: string
+    /** Classes marking the part; they carry no layout. */
+    className?: string
+  }
+
   /** The drawing of a part, which a component library may replace. */
   export function usePart(name: 'Button'): ReactTypes.FC<ButtonPartProps>
+  export function usePart(name: 'MenuTrigger'): ReactTypes.FC<MenuTriggerPartProps>
+  export function usePart(name: 'DisclosureToggle'): ReactTypes.FC<DisclosureTogglePartProps>
+  export function usePart(name: 'Checkbox'): ReactTypes.FC<CheckboxPartProps>
+  export function usePart(name: 'Chip'): ReactTypes.FC<ChipPartProps>
+  export function usePart(name: 'Spinner'): ReactTypes.FC<SpinnerPartProps>
+  export function usePart(name: 'CopyButton'): ReactTypes.FC<CopyButtonPartProps>
   export function usePart(name: 'TextInput'): ReactTypes.FC<TextInputPartProps>
   export function usePart(name: 'Listbox'): ReactTypes.FC<ListboxPartProps>
 
   /** Renders `children` into `container`, outside the element tree around it (React's `createPortal`). */
-  export function createPortal(children: ReactTypes.ReactNode, container: Element): ReactTypes.ReactPortal
+  export function createPortal(children: ReactTypes.ReactNode, container: Element, key?: string | null): ReactTypes.ReactPortal
 
   /**
    * The mark of a surface floating at an anchor: a modal surface around the anchor accepts the focus in it, and a

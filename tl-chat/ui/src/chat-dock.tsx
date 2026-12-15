@@ -1,19 +1,18 @@
 import {
   EscapeToClose,
   FillBarrier,
+  ICON_CLOSE,
   KeyboardScopeProvider,
-  labelWithBadge,
   React,
   rootClassName,
-  StateBadge,
   TLChild,
+  usePart,
   useTLCommand,
   useTLState,
 } from 'tl-react-bridge'
 import type { BadgeJson, TLCellProps } from 'tl-react-bridge'
 import { chatIdOf, readBootstrap, useChat } from './chat-store'
 import { bundle } from './i18n'
-import { ThemeIcon } from './theme-icon'
 
 const { useCallback, useEffect, useMemo, useRef, useState } = React
 
@@ -31,7 +30,7 @@ export const DOCK_BADGE = 'badge'
 
 /** What a `<chat-dock/>` control puts into its state, as the browser reads it. */
 export interface DockState {
-  /** Encoded ThemeImage of the launcher glyph; empty for the built-in one. */
+  /** Encoded ThemeImage of the launcher glyph; empty: the launcher shows its label. */
   icon: string
   /** The dock's name, already localised; empty for the chat's own wording. */
   label: string
@@ -137,7 +136,8 @@ export function TLChatDock({ controlId }: TLCellProps) {
   const [settled, setSettled] = useState(false)
   useEffect(() => setSettled(true), [])
   const panelRef = useRef<HTMLDivElement | null>(null)
-  const launcherRef = useRef<HTMLButtonElement | null>(null)
+  const launcherRef = useRef<HTMLElement | null>(null)
+  const Button = usePart('Button')
 
   const name = dock.label || labels.dockName
   const badge = dock.badge
@@ -210,50 +210,22 @@ export function TLChatDock({ controlId }: TLCellProps) {
         </KeyboardScopeProvider>
       </div>
 
-      <button
-        type="button"
-        ref={launcherRef}
-        className="tl-chat-dock__launcher"
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-label={labelWithBadge(
-          open ? labels.dockClose(name) : labels.dockOpen(name),
-          mark === 'badge' ? badge : null,
-        )}
-        title={open ? labels.dockClose(name) : labels.dockOpen(name)}
-        onClick={toggle}
-      >
-        {mark === 'badge' && badge ? (
-          <span className="tl-icon-badge">
-            <LauncherIcon icon={dock.icon} open={open} />
-            <span className="tl-icon-badge__count">
-              <StateBadge badge={badge} alone={true} />
-            </span>
-          </span>
-        ) : (
-          <LauncherIcon icon={dock.icon} open={open} />
-        )}
+      <div className="tl-chat-dock__launcher tl-fab__main">
+        <Button
+          ref={launcherRef}
+          label={open ? labels.dockClose(name) : labels.dockOpen(name)}
+          image={open ? ICON_CLOSE : dock.icon || undefined}
+          display="icon-only"
+          appearance="primary"
+          badge={mark === 'badge' ? badge : null}
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={toggle}
+        />
         {mark === 'busy' ? (
           <span className="tl-chat-dock__busy" role="status" aria-label={labels.dockBusy} />
         ) : null}
-      </button>
+      </div>
     </div>
-  )
-}
-
-/** The configured glyph while the panel is closed, a close cross while it is open. */
-function LauncherIcon({ icon, open }: { icon: string; open: boolean }) {
-  if (open) {
-    return (
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M4 4l8 8M12 4l-8 8" />
-      </svg>
-    )
-  }
-  if (icon) return <ThemeIcon encoded={icon} />
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M13.5 8.2c0 2.6-2.5 4.7-5.5 4.7-.7 0-1.3-.1-1.9-.3L2.5 13.5l1-2.7C2.6 10 2 9.2 2 8.2 2 5.6 4.5 3.5 7.5 3.5S13.5 5.6 13.5 8.2z" />
-    </svg>
   )
 }

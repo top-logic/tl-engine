@@ -102,7 +102,7 @@ describe('the marker popover', () => {
   })
 
   it('offers the way to the source', () => {
-    expect(popover(citation())).toContain('cite-popover-open')
+    expect(popover(citation())).toMatch(new RegExp(`<button[^>]*>${bundle('de').openSource}</button>`))
   })
 
   it('offers the copy of a web page kept when the agent read it (#617)', () => {

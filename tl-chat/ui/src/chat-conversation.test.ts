@@ -230,8 +230,7 @@ describe('where the prompt cards are rendered', () => {
 
   it('renders the card as the button a click fills the composer from', () => {
     const markup = render('prompt-button-test')
-    expect(markup).toContain('Summarise')
-    expect(markup).toContain('title="Please summarise the newest invoices."')
+    expect(markup).toMatch(/<button[^>]*data-tooltip="Please summarise the newest invoices."[^>]*>Summarise<\/button>/)
   })
 
   it('writes the css-class of the element on its root, after its own classes', () => {

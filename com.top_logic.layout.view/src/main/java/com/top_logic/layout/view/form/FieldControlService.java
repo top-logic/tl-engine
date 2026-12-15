@@ -957,17 +957,9 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	}
 
 	/**
-	 * Tells the given control the unit of the given attribute for the given object, after the field
-	 * the control edits has switched to that object.
+	 * The unit of the given attribute for the given object, as a field of a form shows it, see
+	 * {@link FieldUnitDisplay}.
 	 *
-	 * <p>
-	 * A control that writes no {@link FieldUnitDisplay unit of its field}, or a unit of its own
-	 * configuration instead, is left as it is.
-	 * </p>
-	 *
-	 * @param control
-	 *        The control created by
-	 *        {@link #createFieldControl(ReactContext, TLStructuredTypePart, FieldModel, PolymorphicConfiguration)}.
 	 * <p>
 	 * The unit is computed in a {@link TracingScope} over the given overlays: a function reading
 	 * an attribute of an object the form edits reads the value entered there, and each read is
@@ -984,15 +976,12 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 *        Receives the attributes the computation of the unit reads.
 	 * @param overlays
 	 *        The overlays holding the values entered in the form.
+	 * @return See {@link #unit(AnnotationLookup, TLType, Object)}.
 	 */
-	public static void updateUnit(ReactControl control, TLStructuredTypePart part, Object object,
-			Sink<Pointer> trace, OverlayLookup overlays) {
-		if (control instanceof FieldUnitDisplay display) {
-			String unit;
-			try (TracingScope scope = TracingScope.open(trace, overlays)) {
-				unit = unit(part, part.getType(), object);
-			}
-			display.setFieldUnit(unit);
+	public static String traceUnit(TLStructuredTypePart part, Object object, Sink<Pointer> trace,
+			OverlayLookup overlays) {
+		try (TracingScope scope = TracingScope.open(trace, overlays)) {
+			return unit(part, part.getType(), object);
 		}
 	}
 

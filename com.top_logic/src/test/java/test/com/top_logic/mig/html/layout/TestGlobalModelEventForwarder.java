@@ -520,6 +520,74 @@ public class TestGlobalModelEventForwarder extends AbstractDBKnowledgeBaseCluste
 	}
 
 	/**
+	 * A listener observing an object before the creation of the object is delivered is told about the
+	 * creation, which includes the changes made to the object in the meantime. Later changes are
+	 * delivered as updates.
+	 */
+	public void testChangeOfJustCreatedObject() throws KnowledgeBaseException {
+		// The listeners are found by the changed objects or by the observed ones, whatever is less.
+		for (int others : new int[] { 0, 20 }) {
+			GlobalModelEventForwarder forwarder = newForwarder();
+			forwarder.synthesizeModelEvents();
+
+			BObj b1 = newBObj("b1");
+			for (int n = 0; n < others; n++) {
+				forwarder.addModelListener(newBObj("observed" + n), change -> {
+					// Only registered.
+				});
+			}
+			BObj notObserved = newBObj("notObserved");
+			List<ModelChangeEvent.ChangeType> changes = new ArrayList<>();
+			forwarder.addModelListener(b1, change -> changes.add(change.getChange(b1)));
+
+			setA1(b1, "changed");
+			forwarder.synthesizeModelEvents();
+			assertEquals(List.of(ModelChangeEvent.ChangeType.CREATED), changes);
+
+			setA1(notObserved, "changed");
+			forwarder.synthesizeModelEvents();
+			assertEquals("The change of another object.", 1, changes.size());
+
+			setA1(b1, "changed again");
+			forwarder.synthesizeModelEvents();
+			assertEquals(List.of(ModelChangeEvent.ChangeType.CREATED, ModelChangeEvent.ChangeType.UPDATED), changes);
+		}
+	}
+
+	/**
+	 * A listener observing an object before the creation of the object is delivered is told about its
+	 * deletion only, if the object was deleted in the meantime.
+	 */
+	public void testDeletionOfJustCreatedObject() throws KnowledgeBaseException {
+		GlobalModelEventForwarder forwarder = newForwarder();
+		forwarder.synthesizeModelEvents();
+
+		BObj b1 = newBObj("b1");
+		List<ModelChangeEvent.ChangeType> changes = new ArrayList<>();
+		forwarder.addModelListener(b1, change -> changes.add(change.getChange(b1)));
+		setA1(b1, "changed");
+		Transaction tx = begin();
+		b1.tDelete();
+		tx.commit();
+
+		forwarder.synthesizeModelEvents();
+		assertEquals(List.of(ModelChangeEvent.ChangeType.DELETED), changes);
+	}
+
+	private BObj newBObj(String name) throws KnowledgeBaseException {
+		Transaction tx = begin();
+		BObj result = BObj.newBObj(name);
+		tx.commit();
+		return result;
+	}
+
+	private void setA1(BObj object, String value) throws KnowledgeBaseException {
+		Transaction tx = begin();
+		object.setA1(value);
+		tx.commit();
+	}
+
+	/**
 	 * Removing a listener ends all its registrations for the removed object.
 	 */
 	@SuppressWarnings("deprecation")

@@ -81,6 +81,13 @@ public class CachedLabelProvider implements LabelProvider {
 		_labelByKey = new HashMap<>(initialCacheSize);
 	}
 
+	/**
+	 * The provider computing the labels, which are not cached there.
+	 */
+	LabelProvider getUncached() {
+		return _providerImpl;
+	}
+
 	@Override
 	public String getLabel(Object object) {
 		if (object == null) {

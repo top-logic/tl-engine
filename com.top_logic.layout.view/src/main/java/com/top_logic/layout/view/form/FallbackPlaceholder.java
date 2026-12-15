@@ -8,6 +8,7 @@ package com.top_logic.layout.view.form;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 import com.top_logic.basic.util.Utils;
 import com.top_logic.layout.form.model.FieldModel;
@@ -48,6 +49,11 @@ import com.top_logic.model.form.TracingScope;
  * </p>
  *
  * <p>
+ * While the field is displayed, the placeholder is also computed again when a commit changes one of
+ * the values the computation has read, of whatever object.
+ * </p>
+ *
+ * <p>
  * A field that is not editable displays the value of the attribute as it is, the explicit value or
  * the fallback, and shows no placeholder.
  * </p>
@@ -72,6 +78,8 @@ public class FallbackPlaceholder {
 	private final ReactControl _input;
 
 	private final ReactFormFieldChromeControl _chrome;
+
+	private final ObservedComputation<Fallback> _fallback;
 
 	private final FormControl.FieldChangeListener _dependencyListener = this::onFieldChanged;
 
@@ -116,13 +124,19 @@ public class FallbackPlaceholder {
 	 *        The input control displaying the model, receiving the placeholder.
 	 * @param chrome
 	 *        The container of the field, receiving the CSS class.
+	 * @param displayable
+	 *        Whether the user may still see the attribute. Asked before a fallback changed by a
+	 *        commit is displayed.
 	 */
 	public FallbackPlaceholder(FormControl form, AttributeFieldModel model, ReactControl input,
-			ReactFormFieldChromeControl chrome) {
+			ReactFormFieldChromeControl chrome, BooleanSupplier displayable) {
 		_form = form;
 		_model = model;
 		_input = input;
 		_chrome = chrome;
+		// Only an editable field shows the fallback apart from its value.
+		_fallback = new ObservedComputation<>(chrome, () -> _form == null ? null : _form.getModelScope(),
+			() -> _model.isEditable() && storage(_model.getPart()) != null, this::compute, displayable, this::show);
 		_model.addListener(_modelListener);
 		if (_form != null) {
 			_form.addFieldChangeListener(_dependencyListener);
@@ -172,12 +186,19 @@ public class FallbackPlaceholder {
 	 * </p>
 	 */
 	public void update() {
+		_fallback.update();
+	}
+
+	/**
+	 * The fallback of the displayed attribute, {@code null} if there is none to display.
+	 */
+	private Fallback compute() {
 		TLStructuredTypePart part = _model.getPart();
 		StorageWithFallback storage = storage(part);
 		TLObject object = _model.getObject();
 		if (storage == null || object == null || !object.tValid()) {
-			clear();
-			return;
+			_dependencies = Collections.emptySet();
+			return null;
 		}
 
 		boolean explicit = !Utils.isEmpty(storage.getExplicitValue(object, part));
@@ -186,14 +207,23 @@ public class FallbackPlaceholder {
 		if (_model.isEditable()) {
 			Set<TLStructuredTypePart> dependencies = new HashSet<>();
 			OverlayLookup overlays = _form == null ? null : _form.getValidationModel();
-			fallback =
-				storage.traceFallbackValue(object, part, pointer -> dependencies.add(pointer.attribute()), overlays);
+			fallback = storage.traceFallbackValue(object, part, ObservedComputation.recordAttributes(dependencies),
+				overlays);
 			_dependencies = dependencies;
 		} else {
 			_dependencies = Collections.emptySet();
 		}
+		return new Fallback(storage, explicit, fallback);
+	}
 
-		setFallbackValue(fallback);
+	private void show(Fallback fallback) {
+		if (fallback == null) {
+			clear();
+			return;
+		}
+		boolean explicit = fallback.explicit();
+		StorageWithFallback storage = fallback.storage();
+		setFallbackValue(fallback.value());
 		_chrome.setStateCssClass(explicit ? storage.getCssExplicit() : storage.getCssFallback());
 		_chrome.setResetAction(explicit && _model.isEditable() ? this::reset : null);
 		_applied = true;
@@ -216,7 +246,6 @@ public class FallbackPlaceholder {
 	 * Removes the inherited value, the CSS class and the reset action this instance has set.
 	 */
 	private void clear() {
-		_dependencies = Collections.emptySet();
 		if (_applied) {
 			setFallbackValue(null);
 			_chrome.setStateCssClass(null);
@@ -238,10 +267,26 @@ public class FallbackPlaceholder {
 	 * Detaches from the field model and the form's field-change notifications.
 	 */
 	public void dispose() {
+		_fallback.dispose();
 		_model.removeListener(_modelListener);
 		if (_form != null) {
 			_form.removeFieldChangeListener(_dependencyListener);
 		}
+	}
+
+	/**
+	 * What the field displays of an attribute with a fallback beside its value.
+	 *
+	 * @param storage
+	 *        The storage of the attribute.
+	 * @param explicit
+	 *        Whether the attribute has an explicit value.
+	 * @param value
+	 *        The inherited value an editable field shows, {@code null} for a field that is not
+	 *        editable.
+	 */
+	private record Fallback(StorageWithFallback storage, boolean explicit, Object value) {
+		// Pure data.
 	}
 
 }

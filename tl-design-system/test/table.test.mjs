@@ -58,7 +58,7 @@ test('#30383: ein bearbeitbares Feld in der Zelle hat Fläche und Rahmen wie im 
   assert.match(zelle, /padding:\s*calc\(var\(--tl-space-2xs\) - var\(--tl-border-width-sm\)\) var\(--tl-space-2xs\) 0/);
   assert.match(zelle, /align-items:\s*flex-start/);
   assert.match(declarationsOf(css, '.tl-table__cell:has(.tl-field) > :not([hidden])') ?? '',
-    /height:\s*calc\(var\(--tl-size-control\) - var\(--tl-space-2xs\)\)/);
+    /height:\s*calc\(var\(--tl-size-row\) - 2 \* var\(--tl-space-2xs\)\)/);
   // Innenabstand an (0,2,0), damit field.css Platz für Endknopf und Icon behält (Plan-Review B1).
   assert.match(declarationsOf(css, '.tl-table__cell .tl-field') ?? '',
     /padding-inline:\s*calc\(var\(--tl-space-control-x\) - var\(--tl-space-2xs\)\)/);

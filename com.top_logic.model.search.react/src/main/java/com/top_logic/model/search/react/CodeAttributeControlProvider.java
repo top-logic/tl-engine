@@ -235,8 +235,10 @@ public class CodeAttributeControlProvider
 		public void setValue(Object value) {
 			String source = value == null ? "" : value.toString();
 			ResKey error = _conversion.read(source);
-			TLScriptFieldControlProvider.setInputError(getDelegate(), error);
-			if (error == null) {
+			if (error != null) {
+				rejectInput(error, source);
+			} else {
+				discardRejectedInput();
 				super.setValue(_conversion.lastValue());
 			}
 		}
@@ -244,7 +246,7 @@ public class CodeAttributeControlProvider
 		@Override
 		public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
 			// The editor now shows the new value, so no input of the user is pending any more.
-			TLScriptFieldControlProvider.setInputError(getDelegate(), null);
+			discardRejectedInput();
 			super.onValueChanged(source, oldValue, newValue);
 		}
 	}

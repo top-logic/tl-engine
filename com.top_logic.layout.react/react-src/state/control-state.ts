@@ -96,7 +96,8 @@ export interface ControlStateJson {
 export interface FieldStateJson extends ControlStateJson {
 	/**
 	 * The value of the field. Its JSON form depends on the kind of the field, see the state of the
-	 * concrete field component.
+	 * concrete field component. While the field refuses an input it cannot read (e.g. a text that is
+	 * no number), the value is this input as the component has sent it.
 	 */
 	value?: unknown;
 
@@ -856,6 +857,14 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	 * `'dropdown'` reads it.
 	 */
 	freeEntry: boolean;
+
+	/**
+	 * The text the user has entered as {@link DropdownSelectStateJson.freeEntry free entry} last, if the field refuses it;
+	 * absent or `null` otherwise. The field shows it beside its error in place of the value -
+	 * in a field choosing several options in addition to it -, and offers it for correction. An empty
+	 * text sent with the command `enterText` withdraws it.
+	 */
+	rejectedText: string;
 
 	/**
 	 * The label of the choice of no object: the option of its own a group of radio buttons offers

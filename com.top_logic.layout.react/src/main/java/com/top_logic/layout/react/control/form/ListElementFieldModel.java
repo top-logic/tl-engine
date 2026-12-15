@@ -27,7 +27,7 @@ import com.top_logic.layout.form.model.FieldModel;
  * <p>
  * The error state is the element's own, so an input rejecting what was typed into it - an
  * unreadable number, a text that is no web address - reports the problem on the element it
- * happened in.
+ * happened in. The {@link ReactValueListControl} reports it on the collection-valued field as well.
  * </p>
  *
  * <p>

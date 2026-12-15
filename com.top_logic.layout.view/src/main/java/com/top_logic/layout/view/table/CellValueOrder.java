@@ -9,7 +9,6 @@ import java.util.Collection;
 import java.util.Comparator;
 
 import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.SelectControlProvider;
@@ -68,20 +67,12 @@ class CellValueOrder {
 	}
 
 	private Comparator<?> order() {
-		if (_orderKnown) {
-			return _order;
-		}
-		Comparator<?> order = FieldControlService.valueOrder(_type);
-		if (_labels != null) {
-			order = SelectControlProvider.withLabels(order, _labels);
-		}
-		if (!(order instanceof LabelComparator)) {
-			// A LabelComparator may remember the labels it compared, which may change while the
-			// column is displayed.
-			_order = order;
+		if (!_orderKnown) {
+			Comparator<?> order = FieldControlService.valueOrder(_type);
+			_order = _labels == null ? order : SelectControlProvider.withLabels(order, _labels);
 			_orderKnown = true;
 		}
-		return order;
+		return _order;
 	}
 
 }

@@ -1738,7 +1738,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * ({@link #UNREADABLE}) or an object the user may not discover
 	 * ({@link ReactDropdownSelectControl#isMasked(Object) masked}).
 	 */
-	private static boolean isPlaceholder(Object value) {
+	public static boolean isPlaceholder(Object value) {
 		return isUnreadable(value) || ReactDropdownSelectControl.isMasked(value);
 	}
 

@@ -500,7 +500,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 *        The attribute holding the values. {@code null} for values without attribute, whose order
 	 *        counts.
 	 */
-	static boolean isChange(TLStructuredTypePart part, Object stored, Object baseValue) {
+	public static boolean isChange(TLStructuredTypePart part, Object stored, Object baseValue) {
 		if (stored instanceof Collection<?> storedValues && baseValue instanceof Collection<?> baseValues) {
 			List<Object> storedObjects = resolveAll(storedValues);
 			List<Object> baseObjects = resolveAll(baseValues);

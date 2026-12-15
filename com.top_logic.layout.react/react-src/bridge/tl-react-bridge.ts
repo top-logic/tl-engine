@@ -791,6 +791,9 @@ export interface TLFieldValueOptions {
  * <p>`revert` drops a pending value instead of sending it: the local store gets back the value it
  * held before the first change that is still pending - the value the server holds - and `revert`
  * returns it. Without a pending value it returns the current value and changes nothing.</p>
+ *
+ * <p>A value the server sends while another one is pending - the answer to the edit before, for
+ * instance - does not replace what the user is typing: the pending value stays shown, and is sent.</p>
  */
 export function useTLFieldValue(
   options?: TLFieldValueOptions
@@ -828,10 +831,14 @@ export function useTLFieldValue(
     const pending = pendingRef.current;
     if (pending !== null) {
       pendingRef.current = null;
+      if (ctx !== null && ctx.store.getSnapshot().value !== pending.value) {
+        // The server has sent another value meanwhile: the one sent now stays shown.
+        ctx.store.applyPatch({ value: pending.value });
+      }
       return send(pending.value);
     }
     return Promise.resolve();
-  }, [send]);
+  }, [send, ctx]);
 
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -880,8 +887,10 @@ export function useTLFieldValue(
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    const current = ctx?.store.getSnapshot().value;
+    const sentMeanwhile = current !== pendingRef.current.value;
     pendingRef.current = null;
-    const base = baseRef.current;
+    const base = sentMeanwhile ? current : baseRef.current;
     ctx?.store.applyPatch({ value: base });
     return base;
   }, [ctx]);
@@ -889,7 +898,9 @@ export function useTLFieldValue(
   // Flush a pending value if the field is unmounted mid-edit (e.g. a dialog closes before blur).
   useEffect(() => () => { void flushRef.current(); }, []);
 
-  return [state.value, setValue, flush, revert];
+  // A field that is not edited any longer shows the value of the server.
+  const pending = state.editable === false ? null : pendingRef.current;
+  return [pending !== null ? pending.value : state.value, setValue, flush, revert];
 }
 
 /**

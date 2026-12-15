@@ -234,11 +234,15 @@ public class TestSelectFreeEntry extends AbstractModelAccessTest {
 		assertSuccess(enter(control, "ALPHA"));
 		assertEquals(List.of("alpha", "beta"), value(control));
 
-		TopLogicException result = enter(control, "gamma, delta");
-		assertRefused(I18NConstants.ERROR_ENTRY_CONTAINS_SEPARATOR__TEXT, result);
+		assertSuccess(enter(control, "gamma, delta"));
+		assertRejected(I18NConstants.ERROR_ENTRY_CONTAINS_SEPARATOR__TEXT, "gamma, delta", control);
 		assertEquals(List.of("alpha", "beta"), value(control));
 
+		assertNotNull("A form with a refused text is not stored.", CommandFailures.outcome(_form::executeSave));
+
+		assertSuccess(enter(control, ""));
 		_form.executeSave();
+		assertFalse(_form.isEditMode());
 		assertEquals(Set.of("alpha", "beta"), new HashSet<>((Collection<?>) _project.tValueByName(KEYWORDS)));
 	}
 
@@ -422,7 +426,7 @@ public class TestSelectFreeEntry extends AbstractModelAccessTest {
 
 	/**
 	 * A whole number attribute reads the entered text as number, and refuses a text that is no
-	 * whole number.
+	 * whole number: the text stays in the field with the error, as in a number field.
 	 */
 	public void testNumberFromText() throws Exception {
 		becomeUser(_root);
@@ -434,8 +438,25 @@ public class TestSelectFreeEntry extends AbstractModelAccessTest {
 		assertSuccess(enter(control, "42"));
 		assertEquals(Long.valueOf(42), single(control));
 
-		assertRefused(com.top_logic.layout.react.I18NConstants.ERROR_INVALID_NUMBER__VALUE, enter(control, "abc"));
+		_form.executeSave();
+		assertFalse(_form.isEditMode());
+		assertTrue(_form.enterEditMode());
+		control = input();
+		assertFalse(_form.isDirty());
+
+		assertSuccess(enter(control, "abc"));
+		assertRejected(com.top_logic.layout.react.I18NConstants.ERROR_INVALID_NUMBER__VALUE, "abc", control);
 		assertEquals(Long.valueOf(42), single(control));
+		assertTrue("Leaving the form asks about the refused text.", _form.isDirty());
+
+		assertNotNull("A form with a refused text is not stored.", CommandFailures.outcome(_form::executeSave));
+		assertTrue(_form.isEditMode());
+
+		_form.executeCancel();
+		assertFalse(_form.isDirty());
+		assertTrue(_form.enterEditMode());
+		assertNull(input().scriptingScalarState().get(DropdownSelectState.REJECTED_TEXT__PROP));
+		assertEquals(Long.valueOf(42), single(input()));
 	}
 
 	/**
@@ -528,6 +549,14 @@ public class TestSelectFreeEntry extends AbstractModelAccessTest {
 
 	private static void assertSuccess(TopLogicException result) {
 		assertNull(String.valueOf(result), result);
+	}
+
+	/** Checks that the field holds the given text as rejected input and shows it with its error. */
+	private static void assertRejected(ResKeyTemplate expected, String text, ReactDropdownSelectControl control) {
+		assertEquals(expected.getKey(), control.getFieldModel().getInputError().getKey());
+		Map<String, Object> state = control.scriptingScalarState();
+		assertEquals(text, state.get(DropdownSelectState.REJECTED_TEXT__PROP));
+		assertEquals(Boolean.TRUE, state.get(FieldState.HAS_ERROR__PROP));
 	}
 
 	private static void assertRefused(ResKey expected, TopLogicException result) {

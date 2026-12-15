@@ -122,6 +122,11 @@ public class ValueOrder implements Comparator<Object> {
 	 * position. Entries without a value, {@code null}, stand at the very end.
 	 * </p>
 	 *
+	 * <p>
+	 * An order by label compares the labels the values have now, see
+	 * {@link #withCurrentLabels(Comparator)}.
+	 * </p>
+	 *
 	 * @param values
 	 *        The values, which are left as they are.
 	 * @param order
@@ -139,10 +144,25 @@ public class ValueOrder implements Comparator<Object> {
 		for (Object value : values) {
 			(value == null ? empty : ReactDropdownSelectControl.isMasked(value) ? masked : result).add(value);
 		}
-		result.sort(((Comparator<Object>) order).thenComparing(BY_IDENTIFIER));
+		result.sort(((Comparator<Object>) withCurrentLabels(order)).thenComparing(BY_IDENTIFIER));
 		result.addAll(masked);
 		result.addAll(empty);
 		return result;
+	}
+
+	/**
+	 * The given order for a single sort: an order by label compares the labels the objects have now.
+	 *
+	 * <p>
+	 * A display keeps its order as long as it is displayed, while the objects compared by label may
+	 * be renamed, see {@link LabelComparator#withCurrentLabels()}.
+	 * </p>
+	 *
+	 * @param order
+	 *        The order to apply, {@code null} for none.
+	 */
+	public static Comparator<?> withCurrentLabels(Comparator<?> order) {
+		return order instanceof LabelComparator byLabel ? byLabel.withCurrentLabels() : order;
 	}
 
 }

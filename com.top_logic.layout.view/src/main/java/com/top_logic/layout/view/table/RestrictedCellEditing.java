@@ -60,6 +60,11 @@ final class RestrictedCellEditing implements CellEditing {
 	}
 
 	@Override
+	public void updateRights(Object row, BoundFieldModel model) {
+		_editing.updateRights(row, model);
+	}
+
+	@Override
 	public boolean required() {
 		return _editing.required();
 	}

@@ -67,6 +67,17 @@ public interface FormModel {
 	FormControl getFormControl();
 
 	/**
+	 * The form a command works on that is offered by content built on this model: a command saving
+	 * the form or starting its edit, say.
+	 *
+	 * @return {@code null} if such a command finds no form, as in content that only displays an
+	 *         object.
+	 */
+	default FormControl getCommandForm() {
+		return null;
+	}
+
+	/**
 	 * Registers a listener that is notified when the form state changes.
 	 *
 	 * @param listener

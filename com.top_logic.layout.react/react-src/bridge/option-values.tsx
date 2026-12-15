@@ -52,7 +52,8 @@ const SEPARATOR_CLASS = 'tl-select__separator';
  * of its label, a value with a color role as a pill of that role. A value the application displays
  * somewhere (`link`) is a link leading there. Two values shown as plain text are separated by a
  * comma, which follows the value before it, so that they do not run into each other; a pill is set
- * apart by its own outline. An empty choice shows an empty list - the label of the
+ * apart by its own outline. A value with nothing to show, neither a label nor an image (e.g. an
+ * object that has no name yet), is left out together with its separator. An empty choice shows an empty list - the label of the
  * empty option is an affordance of editing and would mislead here.</p>
  *
  * <p>Every control showing the chosen values of a choice field draws them through this list, also
@@ -83,13 +84,14 @@ export function OptionValues({
   singleLine?: boolean;
 }) {
   const FieldValue = usePart('FieldValue');
+  const shown = value.filter(option => option.label || option.image);
   return (
     <span id={id} className={[VALUES_CLASS, singleLine && SINGLE_LINE_CLASS, className].filter(Boolean).join(' ')}>
-      {value.map((option, n) => {
+      {shown.map((option, n) => {
         const goto = option.link && onGoto ? () => onGoto(option.value) : undefined;
         return (
           <React.Fragment key={option.value}>
-            {n > 0 && !value[n - 1].colorRole && !option.colorRole
+            {n > 0 && !shown[n - 1].colorRole && !option.colorRole
               && <span className={SEPARATOR_CLASS}>{VALUE_SEPARATOR}</span>}
             <FieldValue text={option.label} icon={option.image} colorRole={option.colorRole as ColorRole | undefined}
               onClick={goto} />

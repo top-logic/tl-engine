@@ -5,26 +5,15 @@
  */
 package com.top_logic.layout.view.model;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.model.TLObject;
-import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.listen.ModelChangeEvent;
-import com.top_logic.model.listen.ModelChangeEvent.ChangeType;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.listen.ObservedObjects;
@@ -83,10 +72,9 @@ public final class TracedComputationObserver<T> implements ModelListener {
 	private final ObservedObjects _observedObjects = new ObservedObjects(this);
 
 	/**
-	 * The values of the attributes read by the last run of the computation, by the identity of the
-	 * object they were read from.
+	 * The values of the attributes read by the last run of the computation.
 	 */
-	private Map<ObjectKey, ReadValues> _readValues = Map.of();
+	private ReadValues _readValues = new ReadValues(null);
 
 	private T _result;
 
@@ -203,22 +191,9 @@ public final class TracedComputationObserver<T> implements ModelListener {
 		if (!_attached) {
 			return;
 		}
-		if (affects(event)) {
+		if (_readValues.affectedBy(event)) {
 			recompute();
 		}
-	}
-
-	private boolean affects(ModelChangeEvent event) {
-		for (ReadValues read : _readValues.values()) {
-			ChangeType change = event.getChange(read.object());
-			if (change == ChangeType.DELETED) {
-				return true;
-			}
-			if (change == ChangeType.UPDATED && read.changed()) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**
@@ -232,88 +207,12 @@ public final class TracedComputationObserver<T> implements ModelListener {
 			result = _computation.get();
 		}
 
-		Map<ObjectKey, ReadValues> readValues = new LinkedHashMap<>();
-		for (Pointer pointer : trace) {
-			TLObject object = pointer.object();
-			ObjectKey key = object.tId();
-			if (key == null) {
-				// An object without identity is named by no change event.
-				continue;
-			}
-			readValues.computeIfAbsent(key, x -> new ReadValues(object)).remember(pointer.attribute());
-		}
-		_readValues = readValues;
-		List<TLObject> objects = new ArrayList<>(readValues.size());
-		for (ReadValues read : readValues.values()) {
-			objects.add(read.object());
-		}
-		_observedObjects.observe(objects);
+		_readValues = new ReadValues(null);
+		_readValues.remember(trace);
+		_observedObjects.observe(_readValues.objects());
 
 		_result = result;
 		_onChange.accept(result);
-	}
-
-	/**
-	 * Reads the value of an attribute plainly: neither recorded by, nor redirected to an overlay of,
-	 * a {@link TracingScope} the caller may have open.
-	 */
-	private static Object readPlain(TLObject object, TLStructuredTypePart attribute) {
-		try (TracingScope scope = TracingScope.open(null, null)) {
-			return snapshot(object.tValue(attribute));
-		}
-	}
-
-	/**
-	 * A copy of a collection value that does not follow later changes of the value read.
-	 */
-	private static Object snapshot(Object value) {
-		if (value instanceof Set<?> set) {
-			return new HashSet<>(set);
-		}
-		if (value instanceof Collection<?> collection) {
-			return new ArrayList<>(collection);
-		}
-		return value;
-	}
-
-	/**
-	 * The attributes of a single object read by the computation, with the values they had.
-	 */
-	private static final class ReadValues {
-
-		private final TLObject _object;
-
-		private final Map<TLStructuredTypePart, Object> _values = new LinkedHashMap<>();
-
-		ReadValues(TLObject object) {
-			_object = object;
-		}
-
-		TLObject object() {
-			return _object;
-		}
-
-		void remember(TLStructuredTypePart attribute) {
-			if (_values.containsKey(attribute)) {
-				return;
-			}
-			_values.put(attribute, _object.tValid() ? readPlain(_object, attribute) : null);
-		}
-
-		/**
-		 * Whether one of the remembered attributes now has a different value.
-		 */
-		boolean changed() {
-			if (!_object.tValid()) {
-				return true;
-			}
-			for (Map.Entry<TLStructuredTypePart, Object> entry : _values.entrySet()) {
-				if (!Objects.equals(entry.getValue(), readPlain(_object, entry.getKey()))) {
-					return true;
-				}
-			}
-			return false;
-		}
 	}
 
 }

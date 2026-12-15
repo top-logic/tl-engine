@@ -38,6 +38,8 @@ import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.ReactValueColor;
 import com.top_logic.layout.react.control.ScriptingModelKey;
+import com.top_logic.layout.react.control.form.ModelDisplay;
+import com.top_logic.layout.react.control.form.OwnerDependentDisplay;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.identity.ObjectIdIndex;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
@@ -49,7 +51,6 @@ import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.scripting.recorder.ref.ContextDependent;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
-import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ObservedObjects;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.tool.execution.ExecutableState;
@@ -97,7 +98,8 @@ import com.top_logic.util.error.TopLogicException;
  * {@link #getTooltipContent(String)}.
  * </p>
  */
-public class ReactDropdownSelectControl extends ReactFormFieldControl implements TooltipProvider {
+public class ReactDropdownSelectControl extends ReactFormFieldControl
+		implements TooltipProvider, OwnerDependentDisplay {
 
 	/** The React component drawing a list that opens on demand. */
 	private static final String MODULE_DROPDOWN = "TLDropdownSelect";
@@ -175,7 +177,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	 *
 	 * <p>
 	 * An option keeps its id while it is an option or an element of the value, across every
-	 * {@link #loadOptions() load} of the option list. An option gets its id when it is first
+	 * {@link #publishOptions() load} of the option list. An option gets its id when it is first
 	 * described to the client or addressed by its key, so an option list that is never opened
 	 * allocates ids for the value only.
 	 * </p>
@@ -209,6 +211,40 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	 * </p>
 	 */
 	private final ObservedObjects _displayedObjects = new ObservedObjects(event -> refreshDisplay());
+
+	/**
+	 * Reads what is displayed of the options and the value.
+	 *
+	 * @see #setModelDisplay(ModelDisplay)
+	 */
+	private ModelDisplay _modelDisplay;
+
+	/** Describes the value and sends the description to the client. */
+	private Runnable _valueUpdate;
+
+	/**
+	 * Builds the option list and sends it to the client while {@link #_optionsRequested}, tells the
+	 * client otherwise that the list it holds is outdated.
+	 */
+	private Runnable _optionsUpdate;
+
+	/** Formats the {@link #_fallbackValue} and sends its text to the client. */
+	private Runnable _fallbackUpdate;
+
+	/**
+	 * Whether the {@link #_optionsUpdate} builds the option list. A list that opens on demand is
+	 * built only on request, so that a change of an option merely outdates it.
+	 */
+	private boolean _optionsRequested;
+
+	/** Whether the client holds the current option list. */
+	private boolean _optionsLoaded;
+
+	/** The inherited value shown while the field holds none, {@code null} for none. */
+	private Object _fallbackValue;
+
+	/** Whether a text for the {@link #_fallbackValue} is shown. */
+	private boolean _fallbackShown;
 
 	/**
 	 * Creates a new {@link ReactDropdownSelectControl}.
@@ -298,6 +334,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 		_customOrder = customOrder;
 		_display = display;
 		_orientation = orientation;
+		_optionsRequested = display.showsAllOptions();
+		bindDisplay(ModelDisplay.ofField(model));
 		initSelectState();
 		_displayedObjects.observeValue(model.getValue());
 		addAttachListener(() -> _displayedObjects.attach(modelScope()));
@@ -307,6 +345,29 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 		SelectOptionsListener optionsListener = (source, newOptions) -> invalidateOptions();
 		addAttachListener(() -> _selectModel.addOptionsListener(optionsListener));
 		addDetachListener(() -> _selectModel.removeOptionsListener(optionsListener));
+	}
+
+	/**
+	 * Sets how the control reads what it displays of its options and its value - their labels, their
+	 * images and their order by label -, and how it follows the changes of what it has read.
+	 *
+	 * <p>
+	 * To be set once, when the control is created. By default, the field decides, see
+	 * {@link ModelDisplay#ofField(FieldModel)}. In any case, the display follows the commits changing
+	 * the objects of the value.
+	 * </p>
+	 */
+	public void setModelDisplay(ModelDisplay modelDisplay) {
+		bindDisplay(modelDisplay);
+		updateValueState();
+		invalidateOptions();
+	}
+
+	private void bindDisplay(ModelDisplay modelDisplay) {
+		_modelDisplay = modelDisplay;
+		_valueUpdate = modelDisplay.observe(this, this::describeValue, this::showValue);
+		_optionsUpdate = modelDisplay.observe(this, this::describeOptions, this::showOptions);
+		_fallbackUpdate = modelDisplay.observe(this, this::describeFallback, this::showFallback);
 	}
 
 	/**
@@ -387,16 +448,18 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	 * <p>
 	 * With free entry, the user either chooses an option or enters a text, which the client sends
 	 * with the {@link EnterTextArguments#COMMAND} command. The entered text is trimmed; an empty
-	 * text changes nothing. A text that matches the label of an option, of a value of the field,
+	 * text leaves the value alone. A text that matches the label of an option, of a value of the field,
 	 * or of a value created before from an entered text, ignoring case, chooses that value. Any
 	 * other text is converted by the given function, and its result is chosen: it replaces the
 	 * value of a field holding one value and is added to the values of a field holding several.
 	 * </p>
 	 *
 	 * <p>
-	 * The function may refuse a text by throwing a {@link TopLogicException}, whose message the
-	 * user is shown; the value of the field then stays as it is. A {@code null} result leaves the
-	 * value unchanged as well.
+	 * The function may refuse a text by throwing a {@link TopLogicException}. The text is then
+	 * {@link FieldModel#rejectInput(ResKey, Object) rejected} like a text that is no number in a number
+	 * field: the value of the field stays as it is, the field has the message as its error and
+	 * shows the text until the user enters another one - an empty text is enough -, chooses an option,
+	 * or empties the field. A {@code null} result leaves the value unchanged without an error.
 	 * </p>
 	 *
 	 * <p>
@@ -427,7 +490,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	}
 
 	/**
-	 * Re-describes the displayed value after one of the objects it consists of has changed.
+	 * Re-describes the displayed value after one of the objects it consists of, or the object
+	 * holding it, has changed.
 	 *
 	 * <p>
 	 * The option list carries the labels of those objects as well, so it goes stale with them, see
@@ -435,22 +499,30 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	 * </p>
 	 *
 	 * <p>
-	 * While one of the displayed objects is deleted, the display is left alone: a deleted object has
-	 * no type any more, so neither its label nor the color of its value can be resolved from it. The
-	 * deletion is delivered before the value of the field is replaced, so the field keeps what it
-	 * shows until it receives its next value or is removed from the display.
+	 * While one of the displayed objects is deleted, the display of the value is left alone, see
+	 * {@link #describeValue()}.
 	 * </p>
 	 */
 	private void refreshDisplay() {
-		for (TLObject displayed : _displayedObjects.observedObjects()) {
-			if (!displayed.tValid()) {
-				return;
-			}
+		if (ModelDisplay.isDeleted(_displayedObjects.observedObjects())) {
+			return;
 		}
 		Object tx = beginUpdate();
 		updateValueState();
 		invalidateOptions();
 		commitUpdate(tx);
+	}
+
+	/**
+	 * Describes the value, the options and the inherited value again: the owner may be edited in
+	 * another state than before, and so may be the objects displayed.
+	 */
+	@Override
+	public void ownerChanged(Object owner) {
+		refreshDisplay();
+		if (_fallbackValue != null) {
+			_fallbackUpdate.run();
+		}
 	}
 
 	/**
@@ -491,6 +563,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 				DropdownSelectState.Orientation.HORIZONTAL.protocolName());
 		}
 		invalidateOptions();
+		showRejectedInput();
 	}
 
 	/**
@@ -507,7 +580,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 		if (_display.showsAllOptions()) {
 			publishOptions();
 		} else {
-			setOptionsLoaded(false);
+			_optionsUpdate.run();
 		}
 	}
 
@@ -518,31 +591,51 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	 * @return Whether the list could be built.
 	 */
 	private boolean publishOptions() {
+		_optionsRequested = true;
 		try {
-			loadOptions();
-			return true;
-		} catch (Exception ex) {
-			Logger.error("Failed to load the options of a select field.", ex, this);
-			setOptionsLoaded(false);
-			return false;
+			_optionsUpdate.run();
+		} finally {
+			_optionsRequested = _display.showsAllOptions();
 		}
+		return _optionsLoaded;
 	}
 
 	/**
-	 * Builds the option list, indexes it, and sends it to the client together with the value.
+	 * Builds the option list and indexes it.
 	 *
 	 * <p>
 	 * An option or value element indexed before keeps its id; one that is neither an option nor
 	 * an element of the value any more loses it.
 	 * </p>
+	 *
+	 * @return The descriptors of the options, {@code null} if the list is not
+	 *         {@link #_optionsRequested requested} or cannot be built.
 	 */
-	private void loadOptions() {
-		List<?> options = sortedOptions();
-		List<Object> indexed = new ArrayList<>(options);
-		indexed.addAll(selection());
-		_optionIds.setObjects(indexed);
-		List<Map<String, Object>> descriptors = buildOptionDescriptors(options);
+	private List<Map<String, Object>> describeOptions() {
+		if (!_optionsRequested) {
+			return null;
+		}
+		try {
+			List<?> options = sortedOptions();
+			List<Object> indexed = new ArrayList<>(options);
+			indexed.addAll(selection());
+			_optionIds.setObjects(indexed);
+			return buildOptionDescriptors(options);
+		} catch (Exception ex) {
+			Logger.error("Failed to load the options of a select field.", ex, this);
+			return null;
+		}
+	}
 
+	/**
+	 * Sends the given option list to the client together with the value, or tells the client without
+	 * a list that the one it holds is outdated.
+	 */
+	private void showOptions(List<Map<String, Object>> descriptors) {
+		if (descriptors == null) {
+			setOptionsLoaded(false);
+			return;
+		}
 		Object tx = beginUpdate();
 		putState(DropdownSelectState.OPTIONS__PROP, descriptors);
 		setOptionsLoaded(true);
@@ -563,8 +656,45 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 		return result;
 	}
 
+	/**
+	 * Shows a text that was refused as free entry beside the value, whose state names options.
+	 */
+	@Override
+	protected void displayRejectedInput(Object input) {
+		putState(DropdownSelectState.REJECTED_TEXT__PROP, input);
+	}
+
+	@Override
+	protected void withdrawRejectedInput() {
+		putState(DropdownSelectState.REJECTED_TEXT__PROP, null);
+	}
+
 	private void updateValueState() {
-		putState(FieldState.VALUE__PROP, toOptionDescriptors(getSelectionSorted()));
+		_valueUpdate.run();
+	}
+
+	/**
+	 * The descriptors of the value.
+	 *
+	 * <p>
+	 * A deleted object has no type any more, so neither its label nor the color of its value can be
+	 * resolved from it. A deletion is delivered before the value of the field is replaced, so the
+	 * field keeps what it shows until it receives its next value or is removed from the display.
+	 * </p>
+	 *
+	 * @return {@code null} to leave the display as it is, while an object of the value is deleted.
+	 */
+	private List<Map<String, Object>> describeValue() {
+		if (ModelDisplay.isDeleted(selection())) {
+			return null;
+		}
+		return toOptionDescriptors(getSelectionSorted());
+	}
+
+	private void showValue(List<Map<String, Object>> descriptors) {
+		if (descriptors != null) {
+			putState(FieldState.VALUE__PROP, descriptors);
+		}
 	}
 
 	/**
@@ -642,6 +772,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	}
 
 	private void setOptionsLoaded(boolean loaded) {
+		_optionsLoaded = loaded;
 		putState(DropdownSelectState.OPTIONS_LOADED__PROP, loaded);
 	}
 
@@ -678,6 +809,29 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	@Override
 	protected String formatElement(Object value) {
 		return value == null ? null : _labelProvider.getLabel(value);
+	}
+
+	/**
+	 * Shows the given inherited value by the labels its objects have where the field is displayed.
+	 */
+	@Override
+	public void setFallbackValue(Object fallback) {
+		_fallbackValue = fallback;
+		_fallbackUpdate.run();
+	}
+
+	private String describeFallback() {
+		if (ModelDisplay.isDeleted(_fallbackValue)) {
+			return null;
+		}
+		return formatValue(_fallbackValue);
+	}
+
+	private void showFallback(String text) {
+		if (_fallbackShown || text != null) {
+			_fallbackShown = text != null;
+			setFallbackText(text);
+		}
 	}
 
 	/**
@@ -758,6 +912,8 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 		if (!acceptsClientValue()) {
 			return;
 		}
+		// Choosing an option or emptying the field replaces a text that was refused.
+		_selectModel.discardRejectedInput();
 		List<Object> newSelection = resolveOptions(arguments.getValue());
 		if (!_customOrder) {
 			newSelection = inHeldOrder(newSelection);
@@ -809,6 +965,11 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	 * </p>
 	 *
 	 * <p>
+	 * A text that stands for no value becomes the {@link FieldModel#getRejectedInput() rejected input}
+	 * of the field, with the reason as its error.
+	 * </p>
+	 *
+	 * <p>
 	 * The text names the value itself, so the command is recorded as it was dispatched and replays
 	 * in a later session: there, the text chooses the value of that label, or creates it again.
 	 * </p>
@@ -823,12 +984,26 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 		}
 		String text = arguments.getText() == null ? "" : arguments.getText().trim();
 		if (text.isEmpty()) {
+			_selectModel.discardRejectedInput();
 			return;
 		}
 
 		Object value = findByLabel(text);
-		if (value == null) {
-			value = _textToValue.apply(text);
+		boolean entered = value == null;
+		if (entered) {
+			try {
+				value = _textToValue.apply(text);
+			} catch (TopLogicException ex) {
+				_selectModel.rejectInput(ex.getErrorKey(), text);
+				if (_selectModel.getInputError() == null) {
+					// The field cannot hold the text, so the user is told by the failure.
+					throw ex;
+				}
+				return;
+			}
+		}
+		_selectModel.discardRejectedInput();
+		if (entered) {
 			if (value == null) {
 				return;
 			}
@@ -871,12 +1046,19 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 			if (candidate == null || isMasked(candidate)) {
 				continue;
 			}
-			String label = _labelProvider.getLabel(candidate);
+			String label = displayedLabel(candidate);
 			if (label != null && label.trim().equalsIgnoreCase(text)) {
 				return candidate;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The label the given option is displayed with.
+	 */
+	private String displayedLabel(Object option) {
+		return _modelDisplay.read(() -> _labelProvider.getLabel(option));
 	}
 
 	/**
@@ -920,7 +1102,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 
 		@Override
 		public ReactOptionScope keyContext() {
-			return new ReactOptionScope(optionsAndValue(), _labelProvider);
+			return new ReactOptionScope(optionsAndValue(), ReactDropdownSelectControl.this::displayedLabel);
 		}
 
 		/**
@@ -1075,7 +1257,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 		if (resourceProvider == null) {
 			return null;
 		}
-		String tooltip = resourceProvider.getTooltip(option);
+		String tooltip = _modelDisplay.read(() -> resourceProvider.getTooltip(option));
 		if (tooltip == null || tooltip.isEmpty()) {
 			return null;
 		}
@@ -1158,9 +1340,11 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 
 	/**
 	 * The current selection in the order the model holds it.
+	 *
+	 * @see ModelDisplay#valueOf(FieldModel)
 	 */
 	private List<?> selection() {
-		Object value = _selectModel.getValue();
+		Object value = ModelDisplay.valueOf(_selectModel);
 		if (!(value instanceof List)) {
 			return value != null ? Collections.singletonList(value) : Collections.emptyList();
 		}
@@ -1174,11 +1358,13 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl implements
 	@SuppressWarnings({ "unchecked", "rawtypes" })
 	private List<?> sortedOptions() {
 		List<?> options = offeredOptions();
+		// A deleted object has no label any more, and it can no longer be chosen.
+		options.removeIf(ModelDisplay::isDeleted);
 		if (options.size() <= 1 || _optionComparator == null) {
 			return options;
 		}
 		Object[] array = options.toArray();
-		Arrays.sort(array, (Comparator) _optionComparator);
+		Arrays.sort(array, (Comparator) ValueOrder.withCurrentLabels(_optionComparator));
 		return Arrays.asList(array);
 	}
 

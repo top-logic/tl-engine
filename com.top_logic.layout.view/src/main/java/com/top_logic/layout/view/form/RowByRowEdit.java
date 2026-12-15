@@ -261,8 +261,8 @@ public class RowByRowEdit implements StateHandler {
 	}
 
 	/**
-	 * A value of the given row was entered: in its cell, or by the commit of a dialog editing the
-	 * parts of the row.
+	 * A value of the given row was entered, be it one that was rejected: in its cell, or by the
+	 * commit of a dialog editing the parts of the row.
 	 *
 	 * <p>
 	 * The first input locks the object of the row; a further one renews the lock. When the lock

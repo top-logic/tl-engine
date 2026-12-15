@@ -63,7 +63,16 @@ export interface ChoiceValue {
   /** Moves the chosen option at the position `from` to the position `to`. */
   move(from: number, to: number): void;
 
-  /** Takes a text of the user's own as the value, or as one more value; a blank one is not sent. */
+  /**
+   * The text the field has refused as free entry, to be shown with the error of the field until the
+   * user corrects it; `null` without one. An option chosen meanwhile replaces it at once.
+   */
+  rejectedText: string | null;
+
+  /**
+   * Takes a text of the user's own as the value, or as one more value. A blank one withdraws the
+   * {@link ChoiceValue.rejectedText} and is not sent without one.
+   */
   enterText(text: string): void;
 }
 
@@ -76,11 +85,12 @@ export interface ChoiceValue {
  */
 export function useChoiceValue(): ChoiceValue {
   const state = useTLState();
-  const { value, current, edit, editOnServer } = usePendingValue(chosenOptions);
+  const { value, edited, current, edit, editOnServer } = usePendingValue(chosenOptions);
 
   const locked = state.disabled === true || state.editable === false;
   const multiSelect = state.multiSelect === true;
   const mandatory = state.mandatory === true;
+  const rejectedText = edited ? null : (state.rejectedText as string | null | undefined) ?? null;
 
   const choose = useCallback((selection: OptionDescriptor[]) => {
     if (locked) return;
@@ -116,9 +126,9 @@ export function useChoiceValue(): ChoiceValue {
 
   const enterText = useCallback((text: string) => {
     const entered = text.trim();
-    if (locked || entered === '') return;
+    if (locked || (entered === '' && rejectedText === null)) return;
     editOnServer(CMD_ENTER_TEXT, { [ARG_TEXT]: entered });
-  }, [locked, editOnServer]);
+  }, [locked, rejectedText, editOnServer]);
 
-  return { value, current, choose, press, move, enterText };
+  return { value, current, choose, press, move, rejectedText, enterText };
 }

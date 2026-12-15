@@ -12,8 +12,6 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.configedit.ConfigControlProvider;
 import com.top_logic.layout.configedit.ConfigFieldModel;
-import com.top_logic.layout.form.model.FieldModel;
-import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.values.edit.DefaultValueModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -56,9 +54,12 @@ public class TLScriptConfigControlProvider implements ConfigControlProvider {
 	public ReactControl createControl(ReactContext context, ConfigFieldModel model) {
 		Supplier<List<String>> variables = contextVariables(model);
 		TLScriptEditorReactControl control =
-			new TLScriptEditorReactControl(context, source(model.getValue()), !model.isEditable(), variables);
+			new TLScriptEditorReactControl(context,
+				ScriptFieldListener.text(model, TLScriptConfigControlProvider::source), !model.isEditable(), variables);
 		ResKey[] pendingError = { null };
+		String[] pendingText = { null };
 		control.setValueCallback(text -> {
+			pendingText[0] = text;
 			if (text == null || text.isBlank()) {
 				pendingError[0] = null;
 				store(model, null);
@@ -81,35 +82,15 @@ public class TLScriptConfigControlProvider implements ConfigControlProvider {
 			if (pendingError[0] != null) {
 				// An input error, like the one a text field reports for a value its format rejects: it
 				// is shown at once, not only after the form was submitted.
-				model.setError(pendingError[0]);
+				model.rejectInput(pendingError[0], pendingText[0]);
 			}
 		});
 
-		FieldModelListener listener = new FieldModelListener() {
-			@Override
-			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-				control.setValue(source(newValue));
-			}
-
-			@Override
-			public void onEditabilityChanged(FieldModel source, boolean editable) {
-				control.setReadOnly(!editable);
-			}
-
-			@Override
-			public void onValidationChanged(FieldModel source) {
-				// The field shows the error of the model; the editor reports its own parse failures.
-			}
-		};
-		model.addListener(listener);
-		control.addCleanupAction(() -> model.removeListener(listener));
+		ScriptFieldListener.follow(model, TLScriptConfigControlProvider::source, true, control);
 
 		return control;
 	}
 
-	/**
-	 * Computes the names of the variables the edited property declares for its script.
-	 */
 	/**
 	 * The script editor spans several lines and takes the whole row.
 	 */
@@ -118,6 +99,9 @@ public class TLScriptConfigControlProvider implements ConfigControlProvider {
 		return true;
 	}
 
+	/**
+	 * Computes the names of the variables the edited property declares for its script.
+	 */
 	private static Supplier<List<String>> contextVariables(ConfigFieldModel model) {
 		DefaultValueModel valueModel = new DefaultValueModel(model.getConfig(), model.getProperty());
 		return () -> ScriptContextVariablesResolver.resolve(valueModel);
@@ -128,7 +112,7 @@ public class TLScriptConfigControlProvider implements ConfigControlProvider {
 	 */
 	private static void store(ConfigFieldModel model, Expr expr) {
 		model.setValue(expr);
-		model.setError(null);
+		model.discardRejectedInput();
 	}
 
 	/**

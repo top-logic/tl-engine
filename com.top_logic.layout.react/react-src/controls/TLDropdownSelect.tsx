@@ -227,8 +227,10 @@ function EntryRow({
  * highlighted. Closing the list by leaving it - a press outside, Tab, a click on the field - takes a
  * non-blank text as well; Escape closes the list and drops the text. Once the text is taken, the
  * search is cleared; a single-valued field closes its list, a multi-valued one keeps it open for
- * the next entry. A text the server refuses (e.g. one that is no valid value) is reported by the
- * server like any failed command, in the window's snackbar.
+ * the next entry. A text the server refuses (e.g. one that is no valid value, `rejectedText`) stays:
+ * a single-valued field shows it in place of its value, a multi-valued one after its chips - in
+ * little room in place of them -, and opening the list puts it into the search field for correction.
+ * Leaving the emptied search field withdraws it.
  */
 const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DropdownSelectStateJson>>();
@@ -236,7 +238,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const sendCommand = useTLCommand();
 
   // Server state
-  const { value, current, choose, move, enterText } = useChoiceValue();
+  const { value, current, choose, move, rejectedText, enterText } = useChoiceValue();
   const multiSelect = state.multiSelect === true;
   const customOrder = state.customOrder === true;
   const disabled = state.disabled === true;
@@ -287,11 +289,35 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const searchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const listChipsRef = useRef<HTMLDivElement>(null);
+  /** Whether the user has typed into the search field since it was filled or cleared by the field. */
+  const typedRef = useRef(false);
 
   // Type-ahead in a list without a search field. A prefix typed before the options have arrived
   // waits for them in pendingPrefixRef.
   const typeAhead = useTypeAhead();
   const pendingPrefixRef = useRef<string | null>(null);
+
+  /** Fills the search field with the given text, which is nothing the user has typed. */
+  const presetSearch = useCallback((text: string) => {
+    typedRef.current = false;
+    setSearchTerm(text);
+  }, []);
+
+  const handleSearch = useCallback((text: string) => {
+    typedRef.current = true;
+    setSearchTerm(text);
+  }, []);
+
+  /** Takes the typed text of a free entry when the user leaves the open list. */
+  const takeTextOnLeave = useCallback(() => {
+    if (freeEntry && typedRef.current) enterText(searchTerm);
+  }, [freeEntry, enterText, searchTerm]);
+
+  // A refused text is put into the search field when the list is opened, and when the refusal arrives
+  // while the list of a multi-valued field is still open.
+  useEffect(() => {
+    if (isOpen && rejectedText !== null && !typedRef.current) presetSearch(rejectedText);
+  }, [isOpen, rejectedText, presetSearch]);
 
   // Derived: selected value IDs for fast lookup
   const selectedIds = useMemo(
@@ -373,9 +399,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   // Close the dropdown on a press outside the control and its (portalled) list, taking the text of a
   // free entry.
   useCloseOnOutsidePress(isOpen, [containerRef, dropdownRef], () => {
-    if (freeEntry) enterText(searchTerm);
+    takeTextOnLeave();
     setIsOpen(false);
-    setSearchTerm('');
+    presetSearch('');
   });
 
   // The popup is placed at the field by the one popover placement (flipped, shifted, following
@@ -388,10 +414,10 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const openDropdown = useCallback(() => {
     if (disabled || !editable) return;
     setIsOpen(true);
-    setSearchTerm('');
+    presetSearch('');
     setHighlightedIndex(-1);
     setLoadError(false);
-  }, [disabled, editable]);
+  }, [disabled, editable, presetSearch]);
 
   // The open list asks for its options while it has none: on opening, and when the server drops
   // them while the list stands open (after a free entry, whose value the options then include).
@@ -403,10 +429,10 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   const closeDropdown = useCallback(() => {
     setIsOpen(false);
-    setSearchTerm('');
+    presetSearch('');
     setHighlightedIndex(-1);
     containerRef.current?.focus();
-  }, []);
+  }, [presetSearch]);
 
   const selectOption = useCallback(
     (optionValue: string) => {
@@ -414,16 +440,17 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       if (!opt) return;
       if (multiSelect) {
         choose([...current(), opt]);
-        setSearchTerm('');
+        presetSearch('');
         setHighlightedIndex(-1);
         return;
       }
-      if (current()[0]?.value !== optionValue) {
+      // The chosen option replaces a refused text, too.
+      if (current()[0]?.value !== optionValue || rejectedText !== null) {
         choose([opt]);
       }
       closeDropdown();
     },
-    [multiSelect, allOptions, choose, current, closeDropdown]
+    [multiSelect, allOptions, choose, current, closeDropdown, presetSearch, rejectedText]
   );
 
   /**
@@ -435,10 +462,10 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     if (!multiSelect) {
       closeDropdown();
     } else {
-      setSearchTerm('');
+      presetSearch('');
       setHighlightedIndex(-1);
     }
-  }, [enterText, searchTerm, multiSelect, closeDropdown]);
+  }, [enterText, searchTerm, multiSelect, closeDropdown, presetSearch]);
 
   const removeOption = useCallback(
     (optionValue: string, removed: Element | null = null) => {
@@ -454,13 +481,13 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     (e: React.MouseEvent) => {
       if (!containerRef.current?.contains(e.target as Node)) return;
       if (isOpen) {
-        if (freeEntry) enterText(searchTerm);
+        takeTextOnLeave();
         closeDropdown();
       } else {
         openDropdown();
       }
     },
-    [isOpen, openDropdown, closeDropdown, freeEntry, enterText, searchTerm]
+    [isOpen, openDropdown, closeDropdown, takeTextOnLeave]
   );
 
   const clearAll = useCallback(
@@ -561,7 +588,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
               break;
             }
           }
-          if (freeEntry) enterText(searchTerm);
+          takeTextOnLeave();
           closeDropdown();
           // Let Tab propagate naturally for focus management.
           break;
@@ -587,8 +614,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       selectOption,
       entryText,
       takeText,
-      freeEntry,
-      enterText,
+      takeTextOnLeave,
       searchTerm,
       multiSelect,
       value,
@@ -613,12 +639,12 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
           ? e.target === buttons[0]
           : e.target === buttons[buttons.length - 1] && searchRef.current === null;
         if (leaves) {
-          if (freeEntry) enterText(searchTerm);
+          takeTextOnLeave();
           closeDropdown();
         }
       }
     },
-    [closeDropdown, freeEntry, enterText, searchTerm]
+    [closeDropdown, takeTextOnLeave]
   );
 
   const handleRetry = useCallback(
@@ -667,7 +693,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
 
   // -- Editable or disabled rendering --
 
-  const showClearButton = offersClearByModel(state, value.length > 0);
+  const showClearButton = offersClearByModel(state, value.length > 0 || rejectedText !== null);
   const listboxId = `${controlId}-listbox`;
 
   const chips = multiSelect && value.map((v, idx) => (
@@ -683,6 +709,11 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       dragState={dragEnabled ? reorderState(reorder.itemState(idx)) : undefined}
     />
   ));
+
+  /** The refused text of a free entry, as the field shows a single value. */
+  const rejected = rejectedText === null ? null : (
+    <span className="tl-select__value"><span className="tl-field-value__text">{rejectedText}</span></span>
+  );
 
   // The position is usePopover's (see above); layer, surface and shadow are the design system's
   // (tl-popover), the inner layout is tl-select__popup's.
@@ -716,7 +747,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
             ref={searchRef}
             icon={ICON_SEARCH}
             value={searchTerm}
-            onChange={setSearchTerm}
+            onChange={handleSearch}
             onKeyDown={handleKeyDown}
             placeholder={i18n['js.dropdownSelect.filterPlaceholder']}
             aria-label={i18n['js.dropdownSelect.filterPlaceholder']}
@@ -805,10 +836,10 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
         onClick={handleFieldClick}
         onKeyDown={handleKeyDown}
       >
-        {chipsInList ? <OptionValues value={value} singleLine /> : (
+        {chipsInList && rejectedText === null ? <OptionValues value={value} singleLine /> : (
           <span className="tl-select__values" data-tl-axis={multiSelect ? 'horizontal' : undefined} {...reorder.containerProps}>
-            {value.length === 0 ? (
-              <span className="tl-select__placeholder">{emptyOptionLabel}</span>
+            {rejectedText !== null && (!multiSelect || chipsInList) ? rejected : value.length === 0 ? (
+              rejected ?? <span className="tl-select__placeholder">{emptyOptionLabel}</span>
             ) : !multiSelect ? (
               // A single value is shown as it is. A chip sets one entry off from the next and
               // carries the button removing just that one; with a single value there is nothing to
@@ -818,7 +849,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
               <span className="tl-select__value" {...optionTooltipProps(value[0])}>
                 <OptionLabel option={value[0]} labelClassName="tl-field-value__text" />
               </span>
-            ) : chips}
+            ) : <>{chips}{rejected}</>}
           </span>
         )}
         <span className="tl-select__controls">

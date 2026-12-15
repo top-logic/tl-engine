@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.react.control;
 
+import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -21,6 +22,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
@@ -31,6 +33,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.MoveElementArguments;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactNumberInputControl;
 import com.top_logic.layout.react.control.form.ReactRenderedHtmlControl;
 import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.form.RemoveElementArguments;
@@ -743,6 +746,81 @@ public class TestReactValueListControl extends TestCase {
 
 	private static FieldSpec ordered() {
 		return FieldSpec.of(String.class, "Texts").setOrdered(true);
+	}
+
+	/**
+	 * A text rejected in a value is an error of the field, until all rejected texts are replaced or
+	 * their values removed.
+	 */
+	public void testRejectedInputIsErrorOfField() {
+		AbstractFieldModel model = new AbstractFieldModel(Arrays.asList(1, 2, 3));
+		ValueList list = numbers(model);
+		list.type(0, "one");
+		ResKey first = model.getInputError();
+		assertNotNull(first);
+		list.type(1, "two");
+		assertEquals(first, model.getInputError());
+		assertEquals(Arrays.asList(1, 2, 3), model.getValue());
+
+		list.type(0, "5");
+		assertNotNull(model.getInputError());
+		assertFalse(first.equals(model.getInputError()));
+
+		list.remove(1);
+		assertNull(model.getInputError());
+		assertEquals(2, list.elements().size());
+	}
+
+	/**
+	 * When the error of the field is dropped because its edit has ended, each value is shown again in
+	 * place of the text rejected in it.
+	 */
+	public void testRejectedInputDroppedWithErrorOfField() {
+		AbstractFieldModel model = new AbstractFieldModel(Arrays.asList(1, 2));
+		ValueList list = numbers(model);
+		list.type(0, "one");
+		list.type(1, "two");
+
+		model.setError(null);
+		assertNull(model.getInputError());
+		for (int n = 0; n < 2; n++) {
+			AbstractFieldModel element =
+				(AbstractFieldModel) ((ReactFormFieldControl) list.elements().get(n)).getFieldModel();
+			assertNull(element.getInputError());
+		}
+		assertEquals(List.of("1", "2"), list.values());
+	}
+
+	/** A list created anew for a field shows the texts rejected in the values of the former list. */
+	public void testRejectedInputOfFormerList() {
+		AbstractFieldModel model = new AbstractFieldModel(Arrays.asList(1, 2, 3));
+		ValueList former = numbers(model);
+		former.type(1, "two");
+		former.type(2, "three");
+		former.cleanupTree();
+
+		ValueList list = numbers(model);
+		assertEquals(List.of("1", "two", "three"), list.values());
+		ResKey second = model.getInputError();
+		assertNotNull(second);
+
+		list.type(1, "5");
+		assertEquals(List.of("1", "5", "three"), list.values());
+		assertEquals(Arrays.asList(1, 5L, 3), model.getValue());
+		assertNotNull(model.getInputError());
+		assertFalse(second.equals(model.getInputError()));
+
+		list.remove(0);
+		assertEquals(List.of("5", "three"), list.values());
+		assertNotNull(model.getInputError());
+
+		list.type(1, "7");
+		assertNull(model.getInputError());
+	}
+
+	private static ValueList numbers(FieldModel model) {
+		return list(model, FieldSpec.of(Integer.class, "Numbers"),
+			(context, field, element) -> new ReactNumberInputControl(context, element, new DecimalFormat("0")));
 	}
 
 	private static ValueList list(Object value, FieldSpec spec) {

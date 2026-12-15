@@ -915,6 +915,8 @@
 						In edit mode every row is editable. The focus of a cell editor - by a click or by
 						Tab - selects its row, so "Delete selected" in the toolbar removes the row being
 						worked in. "Add" adds a row; the removed rows are deleted on "Save".
+						Grouped by a column, the header row of a group shows the sum of the amounts as
+						currently edited.
 					-->
 					<form input="gridAnchor">
 						<table
@@ -931,7 +933,9 @@
 								<column attribute="string"/>
 								<column attribute="priority"/>
 								<column attribute="active"/>
-								<column attribute="amount"/>
+								<column attribute="amount">
+									<aggregate><![CDATA[$members.map(r -> $r.get(`demo.react:Demo#amount`)).filter(v -> $v != null).sum()]]></aggregate>
+								</column>
 								<column attribute="price"/>
 								<column attribute="date"/>
 							</columns>

@@ -136,6 +136,11 @@ function search(): HTMLInputElement | null {
   return document.querySelector<HTMLInputElement>('.tl-select__search-group input');
 }
 
+/** The clear button beside the arrow of the field, or `null` where it offers none. */
+function clearButton(): HTMLButtonElement | null {
+  return document.getElementById(SELECT_ID)!.querySelector<HTMLButtonElement>('.tl-select__controls button');
+}
+
 /** Opens the list with a click on the field. */
 function open(): void {
   act(() => field().click());
@@ -346,11 +351,6 @@ describe('a select without free entry', () => {
 });
 
 describe('the clear button of a select', () => {
-  /** The clear button beside the arrow of the field, or `null` where it offers none. */
-  function clearButton(): HTMLButtonElement | null {
-    return document.getElementById(SELECT_ID)!.querySelector<HTMLButtonElement>('.tl-select__controls button');
-  }
-
   it('empties an optional field with a value', async () => {
     mountSelect({ value: [ALPHA], editable: true, mandatory: false });
 
@@ -488,6 +488,110 @@ describe('a multi select in little room', () => {
     expect(field().textContent).toBe('Alpha, Beta');
     open();
     expect(listChips()).toBeNull();
+  });
+});
+
+describe('a free entry the server has refused', () => {
+  const REFUSED = { freeEntry: true, hasError: true, rejectedText: 'abc' };
+
+  /** The text of the closed field. */
+  function shown(): string {
+    return document.getElementById(SELECT_ID)!.querySelector('.tl-select__values')!.textContent ?? '';
+  }
+
+  function pressOutside(): void {
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+    });
+  }
+
+  it('stays in the field in place of its value, also when the field is mounted anew', () => {
+    mountSelect({ ...REFUSED, value: [ALPHA] });
+    expect(shown()).toBe('abc');
+  });
+
+  it('follows the chosen options of a multi-valued field', () => {
+    mountSelect({ ...REFUSED, value: [ALPHA], multiSelect: true });
+    expect(shown()).toContain('Alpha');
+    expect(shown()).toContain('abc');
+  });
+
+  it('takes the place of the options of a multi-valued field in little room', () => {
+    mountSelect({ ...REFUSED, value: [ALPHA], multiSelect: true, compact: true });
+    expect(shown()).toBe('abc');
+  });
+
+  it('is in the search field of the opened list for correction', async () => {
+    mountSelect({ ...REFUSED, value: [ALPHA] });
+    open();
+    expect(search()!.value).toBe('abc');
+    type('12');
+    key('Enter');
+    await settle();
+
+    expect(sent).toEqual([entered('12')]);
+  });
+
+  it('is not sent again by leaving the list without an edit', async () => {
+    mountSelect({ ...REFUSED, value: [ALPHA] });
+    open();
+    pressOutside();
+    await settle();
+
+    expect(sent).toEqual([]);
+    expect(shown()).toBe('abc');
+  });
+
+  it('is withdrawn by emptying the search field', async () => {
+    mountSelect({ ...REFUSED, value: [ALPHA] });
+    open();
+    type('');
+    pressOutside();
+    await settle();
+    expect(sent).toEqual([entered('')]);
+
+    act(() => sse.deliver(SELECT_ID, { rejectedText: null, hasError: false }));
+    expect(shown()).toBe('Alpha');
+  });
+
+  it('is replaced by the option chosen, also by the one the field still holds', async () => {
+    mountSelect({ ...REFUSED, value: [ALPHA] });
+    open();
+    type('alpha');
+    key('Enter');
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: ['a'] } }]);
+  });
+
+  it('is removed by the clear button of a field without a value', async () => {
+    mountSelect({ ...REFUSED, editable: true, mandatory: false });
+    act(() => clearButton()!.click());
+    await settle();
+
+    expect(sent).toEqual([{ command: CMD_VALUE_CHANGED, args: { value: [] } }]);
+  });
+
+  it('returns into the search field of the list still open', async () => {
+    mountSelect({ freeEntry: true, multiSelect: true });
+    open();
+    type('abc');
+    key('Enter');
+    await settle();
+    expect(search()!.value).toBe('');
+
+    act(() => sse.deliver(SELECT_ID, { rejectedText: 'abc', hasError: true }));
+    await settle();
+    expect(search()!.value).toBe('abc');
+  });
+});
+
+describe('a value with nothing to show', () => {
+  it('is left out of the values of a read-only field with its separator', () => {
+    const unnamed = { value: 'u', label: '' };
+    mountSelect({ value: [unnamed, ALPHA, unnamed, BETA], multiSelect: true, editable: false });
+
+    expect(document.getElementById(SELECT_ID)!.textContent).toBe('Alpha, Beta');
   });
 });
 

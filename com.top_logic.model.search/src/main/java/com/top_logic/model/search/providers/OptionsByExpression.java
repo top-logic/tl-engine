@@ -46,6 +46,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.trace.ScriptTracer;
@@ -234,9 +235,12 @@ public class OptionsByExpression implements Generator, ConfiguredInstance<Option
 			return _list;
 		}
 	
+		/**
+		 * The options computed by the function, none if it reads a value the user must not read.
+		 */
 		private List<?> createOptions() {
-			List<?> list = SearchExpression
-				.asList(_function.execute(this, _updateContainer, getObject()));
+			List<?> list = SearchExpression.asList(
+				ReadDenied.orElse(() -> _function.execute(this, _updateContainer, getObject()), null));
 			if (_normalizer != null) {
 				return list.stream().map(_normalizer).collect(Collectors.toList());
 			}

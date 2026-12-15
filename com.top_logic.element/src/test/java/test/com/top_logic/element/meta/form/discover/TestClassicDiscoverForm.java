@@ -56,6 +56,7 @@ import com.top_logic.layout.table.provider.generic.TableConfigModelService;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
@@ -348,6 +349,20 @@ public class TestClassicDiscoverForm extends BasicTestCase {
 			assertNull(labels.getCssClass(_hiddenStored));
 			assertEquals(MetaResourceProvider.INSTANCE.getLabel(_own), labels.getLabel(_own));
 			assertFalse(SelectFieldUtils.getOptionContextMenu(targets).hasContextMenu(_hiddenStored));
+			return null;
+		});
+	}
+
+	/**
+	 * The form object editing an object is masked like the edited object, the one of an object being
+	 * created is not.
+	 */
+	public void testFormObjectMasked() {
+		asUser(() -> {
+			AttributeFormContext form = form();
+			assertTrue(DiscoverRight.isMasked(form.editObject(_hidden)));
+			assertFalse(DiscoverRight.isMasked(form.editObject(_own)));
+			assertFalse(DiscoverRight.isMasked(form.createObject(type(TARGET), null)));
 			return null;
 		});
 	}

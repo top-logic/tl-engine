@@ -116,6 +116,13 @@ public class CompositionFieldModel extends AbstractFieldModel {
 	}
 
 	/**
+	 * The rows the list is compared with to find out whether it {@link #isDirty() changed}.
+	 */
+	List<TLObject> getOriginalList() {
+		return new ArrayList<>(_originalList);
+	}
+
+	/**
 	 * Removes a row overlay from dirty tracking.
 	 */
 	public void removeRowOverlay(TLObjectOverlay overlay) {

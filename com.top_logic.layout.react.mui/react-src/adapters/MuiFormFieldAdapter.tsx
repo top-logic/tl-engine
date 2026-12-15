@@ -1,6 +1,7 @@
 import {
   React, useTLState, useTLCommand, TLChild, ThemeIcon, FieldLabelContext, fieldLabel, focusFieldInput, rootClassName,
-  useFormLayout, usePart, TOOLTIP_ATTR, FieldExplanation, explanationTooltip,
+  useFormLayout, usePart, TOOLTIP_ATTR, FieldExplanation, explanationTooltip, useFocusAfterRemove,
+  firstFocusable, CompactFieldMessages,
 } from 'tl-react-bridge';
 import type { TLCellProps, FormFieldStateJson } from 'tl-react-bridge';
 import FormControl from '@mui/material/FormControl';
@@ -8,7 +9,7 @@ import FormLabel from '@mui/material/FormLabel';
 import FormHelperText from '@mui/material/FormHelperText';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-const { useCallback, useMemo, useState } = React;
+const { useCallback, useMemo, useRef, useState } = React;
 
 /** The icon of the button resetting the field to its inherited value (the one TLFormField uses). */
 const RESET_ICON = 'css:fa-solid fa-rotate-left';
@@ -21,9 +22,74 @@ const ICON_CLASS = 'tl-icon-sm';
 
 /**
  * The root of the field keeps the grid of the design system's `tl-form-field`: FormControl brings
- * `inline-flex`, which would take precedence over the class, since the MUI styles come later.
+ * `inline-flex`, which would take precedence over the class, since the MUI styles come later. It would
+ * also take precedence over the `hidden` attribute of an invisible field.
  */
-const ROOT_SX: SxProps<Theme> = { display: 'grid' };
+const ROOT_SX = { display: 'grid', '&[hidden]': { display: 'none' } } as const;
+
+/**
+ * The height of an input in a table cell, the one the design system gives a field there (table.css):
+ * a step lower than the row, so that neither the input nor its marker is cut off.
+ */
+const CELL_INPUT_HEIGHT = 'calc(var(--tl-size-row) - 2 * var(--tl-space-2xs))';
+
+/** The input part of a compact field, ahead of the styles MUI nests into its composed inputs. */
+const COMPACT_INPUT = '&.tl-form-field--compact > .tl-form-field__input';
+
+/** The box of an input in a single line: text, number, selection, date. A text area keeps its lines. */
+const COMPACT_BOX = `${COMPACT_INPUT} :is(.MuiInputBase-root, .MuiPickersInputBase-root):not(.MuiInputBase-multiline)`;
+
+/** Leaves the height of an input to the box around it. */
+const NO_BLOCK_PADDING = { paddingTop: 0, paddingBottom: 0 } as const;
+
+/**
+ * The inputs of a compact field in the {@link CELL_INPUT_HEIGHT}: MUI makes them as high as their
+ * padding asks for, also with the size `small`.
+ */
+const COMPACT_INPUT_SX = {
+  [COMPACT_BOX]: { height: CELL_INPUT_HEIGHT, minHeight: 0, ...NO_BLOCK_PADDING },
+  [`${COMPACT_BOX} :is(.MuiInputBase-input, .MuiPickersInputBase-sectionsContainer)`]: { ...NO_BLOCK_PADDING },
+  // The buttons in the box (clear, open) would cover its border.
+  [`${COMPACT_BOX} .MuiIconButton-root`]: {
+    maxHeight: `calc(${CELL_INPUT_HEIGHT} - 2 * var(--tl-border-width-sm))`, ...NO_BLOCK_PADDING,
+  },
+  [`${COMPACT_INPUT} :is(.MuiCheckbox-root, .MuiRadio-root)`]: {
+    width: CELL_INPUT_HEIGHT, height: CELL_INPUT_HEIGHT, padding: 0,
+  },
+  [`${COMPACT_INPUT} .MuiToggleButton-root`]: { height: CELL_INPUT_HEIGHT, ...NO_BLOCK_PADDING },
+  // The track takes its height from the padding of the switch, the thumb its place from its own.
+  [`${COMPACT_INPUT} .MuiSwitch-root`]: { height: CELL_INPUT_HEIGHT, ...NO_BLOCK_PADDING, alignItems: 'center' },
+  [`${COMPACT_INPUT} .MuiSwitch-track`]: { height: '50%' },
+  [`${COMPACT_INPUT} .MuiSwitch-switchBase`]: { height: '100%', ...NO_BLOCK_PADDING },
+} as const;
+
+/**
+ * The root of a compact field, the frame of the marker standing for its messages. The marker is
+ * drawn by the part `Button` and sits on the top end corner, half of it beyond the end of the field,
+ * where it covers nothing of the input; a table cell keeps that room free.
+ */
+const COMPACT_ROOT_SX: SxProps<Theme> = {
+  ...ROOT_SX,
+  ...COMPACT_INPUT_SX,
+  position: 'relative',
+  '& > .tl-form-field__marker': {
+    position: 'absolute',
+    insetBlockStart: 0,
+    insetInlineEnd: 0,
+    translate: '50% 0',
+    width: 'var(--tl-size-icon-sm)',
+    height: 'var(--tl-size-icon-sm)',
+    minWidth: 0,
+    minHeight: 0,
+    p: 0,
+    borderRadius: '50%',
+    bgcolor: 'var(--tl-surface-field)',
+  },
+  '& > .tl-form-field__marker:hover': { bgcolor: 'var(--tl-surface-interactive-hover)' },
+  '& > .tl-form-field__marker .tl-icon-md': { fontSize: 'var(--tl-size-icon-sm)' },
+  '& > .tl-form-field__marker[data-tl-state="error"]': { color: 'error.main' },
+  '& > .tl-form-field__marker[data-tl-state="warning"]': { color: 'warning.main' },
+};
 
 /** A message (error, warning, help text) as a row: its icon in front of its text. */
 const MESSAGE_SX = { display: 'flex', alignItems: 'flex-start', gap: 0.5, m: 0 } as const;
@@ -67,6 +133,10 @@ const WARNING_SX = { ...MESSAGE_SX, color: 'warning.main' } as const;
  * <li>field → the input control, given the label association through
  *     {@link FieldLabelContext} exactly as TLFormField gives it: the label names the input, the
  *     error, each warning and the shown help text describe it;</li>
+ * <li>compact → `tl-form-field--compact`: the field takes no room beside or below its input, as in
+ *     a table cell. Its label is hidden, it shows neither marks nor help, and a marker stands for
+ *     the error or the warnings ({@link CompactFieldMessages}), as TLFormField draws it. Its input
+ *     has the height of a field in a table cell, whatever its kind;</li>
  * <li>the configured CSS class → className of the root.</li>
  * </ul>
  *
@@ -84,7 +154,8 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const fieldControlId = field?.controlId;
   const readOnly = formLayout.readOnly;
   const labelPos = state.labelPosition ?? formLayout.resolvedLabelPosition;
-  const labelHidden = labelPos === 'hidden';
+  const compact = state.compact === true;
+  const labelHidden = compact || labelPos === 'hidden';
 
   const label = state.label ?? '';
   const error = state.error ?? null;
@@ -93,7 +164,6 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const dirty = state.dirty === true;
   const visible = state.visible !== false;
   const resetLabel = readOnly ? null : (state.resetLabel ?? null);
-  const reset = useCallback(() => { void sendCommand(CMD_RESET); }, [sendCommand]);
 
   const [helpVisible, setHelpVisible] = useState(false);
   const toggleHelp = useCallback(() => setHelpVisible(shown => !shown), []);
@@ -102,7 +172,7 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   // An error displaces the warnings.
   const showError = !readOnly && error != null;
   const showWarnings = !readOnly && error == null && warnings != null && warnings.length > 0;
-  const showHelp = !readOnly && !!helpText;
+  const showHelp = !readOnly && !compact && !!helpText;
   const required = !readOnly && state.required === true;
   const errorId = `${controlId}-error`;
   const warningId = (index: number) => `${controlId}-warning-${index}`;
@@ -125,6 +195,16 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     [controlId, fieldControlId, hasLabel, describedBy],
   );
 
+  // The button vanishes with the value it removes: the focus goes to the input.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const focusTarget = () => (inputId === null ? null : document.getElementById(inputId))
+    ?? (rootRef.current === null ? null : firstFocusable(rootRef.current));
+  const noteReset = useFocusAfterRemove(resetLabel === null, () => null, focusTarget);
+  const reset = useCallback((event: React.MouseEvent) => {
+    noteReset(0, event.currentTarget);
+    void sendCommand(CMD_RESET);
+  }, [noteReset, sendCommand]);
+
   const handleLabelClick = useCallback((event: React.MouseEvent) => {
     if (inputId !== null) {
       focusFieldInput(event, inputId);
@@ -135,17 +215,22 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const labelExplanation = explanationTooltip(hasTooltip, state.tooltipText);
   const labelTooltip: Record<string, string> = labelExplanation === null ? {} : { [TOOLTIP_ATTR]: labelExplanation };
   const explanation = explanationTooltip(hasTooltip, state.tooltipText, helpText);
-  const showInfo = labelHidden && explanation !== null;
+  const showInfo = labelHidden && !compact && explanation !== null;
+
+  const messages = showError ? [{ id: errorId, text: error }]
+    : showWarnings ? warnings.map((text, index) => ({ id: warningId(index), text })) : [];
 
   const className = rootClassName(
     state,
     'tl-form-field',
-    `tl-form-field--${labelPos}`,
+    `tl-form-field--${labelHidden ? 'hidden' : labelPos}`,
+    compact && 'tl-form-field--compact',
     state.fullLine === true && 'tl-form-field--full',
   );
 
   return (
-    <FormControl id={controlId} component="div" className={className} sx={ROOT_SX}
+    <FormControl id={controlId} ref={rootRef} component="div" className={className}
+      sx={compact ? COMPACT_ROOT_SX : ROOT_SX}
       data-tl-state={dirty ? 'dirty' : undefined} hidden={!visible || undefined}>
       {!labelHidden && (
         <div className="tl-form-field__label">
@@ -180,7 +265,11 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
           </span>
         )}
       </div>
-      {showError && (
+      {compact && (
+        <CompactFieldMessages controlId={controlId} kind={showError ? 'error' : 'warning'} messages={messages}
+          icon={showError ? state.errorIcon : state.warningIcon} rootRef={rootRef} focusTarget={focusTarget} />
+      )}
+      {!compact && showError && (
         <div className="tl-form-field__message">
           <FormHelperText id={errorId} component="div" role="alert" error variant="standard" sx={MESSAGE_SX}>
             {typeof state.errorIcon === 'string' && <ThemeIcon encoded={state.errorIcon} className={ICON_CLASS} />}
@@ -188,7 +277,7 @@ const MuiFormFieldAdapter: React.FC<TLCellProps> = ({ controlId }) => {
           </FormHelperText>
         </div>
       )}
-      {showWarnings && warnings.map((message, index) => (
+      {!compact && showWarnings && warnings.map((message, index) => (
         <div key={index} className="tl-form-field__message">
           <FormHelperText id={warningId(index)} component="div" aria-live="polite" variant="standard"
             sx={WARNING_SX}>

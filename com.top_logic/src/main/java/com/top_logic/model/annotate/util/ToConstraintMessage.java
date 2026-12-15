@@ -16,7 +16,7 @@ import com.top_logic.basic.config.script.ScriptConversion;
 import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.model.security.DiscoverRight;
 
 /**
  * {@link ValueConverter} converting a script value to the message of a failed
@@ -95,8 +95,7 @@ public final class ToConstraintMessage implements ValueConverter {
 
 	private static Object maskArgument(Object argument) {
 		if (argument instanceof TLObject object) {
-			return ModelAccessRights.getInstance().isDiscoverAllowed(object) ? argument
-				: I18NConstants.MASKED_OBJECT;
+			return DiscoverRight.isDiscoverable(object) ? argument : I18NConstants.MASKED_OBJECT;
 		} else if (argument instanceof ResKey nested) {
 			return maskUndiscoverable(nested);
 		} else if (argument instanceof Collection<?> collection) {

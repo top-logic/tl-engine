@@ -7,13 +7,15 @@ package com.top_logic.layout.view.form;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 import com.top_logic.base.security.util.Secret;
-import com.top_logic.basic.col.Sink;
 import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.DisplayAnnotations;
@@ -21,7 +23,6 @@ import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.definition.FormVisibility;
-import com.top_logic.model.util.Pointer;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
@@ -50,6 +51,17 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * - and calls back its owner when an attribute changes that the last {@link #computeMode(TLObject,
  * boolean, boolean) computed} dynamic mode depends on, so that the owner recomputes and applies the
  * mode.
+ * </p>
+ *
+ * <p>
+ * A tracker that {@link #followCommits(ReactControl, FormControl) follows the commits} also calls
+ * back its owner when a stored change of any object the dynamic mode was computed from changes the
+ * mode, and when a commit gives or takes a right the display depends on: the right to read the value
+ * the owner asked for last (see {@link #checkDisplayable(TLObject, TLStructuredTypePart)}), and the
+ * right to write it, once it has limited or allowed an edit of the displayed object. An input in the
+ * edited object that the user may not write any longer is dropped then: the user could neither save
+ * nor take back an input of a value displayed read-only or not at all.
+ * An input the user may still write stays and is saved, also while its value is not displayed.
  * </p>
  */
 public class AttributeModeTracker {
@@ -96,6 +108,41 @@ public class AttributeModeTracker {
 
 	private Set<TLStructuredTypePart> _dependencies = Collections.emptySet();
 
+	/** Keeps the {@link #_dynamicMode} up to date with commits, {@code null} if not requested. */
+	private ObservedComputation<FormVisibility> _observation;
+
+	/** The object the {@link #_dynamicMode} was last requested for. */
+	private TLObject _object;
+
+	/** Whether the {@link #_object} was edited when the {@link #_dynamicMode} was last requested. */
+	private boolean _editMode;
+
+	/** The dynamic mode the owner was last told. */
+	private FormVisibility _dynamicMode = FormVisibility.DEFAULT;
+
+	/** Whether the owner is requesting the {@link #_dynamicMode} right now. */
+	private boolean _computing;
+
+	/**
+	 * The object the rights of the user were last asked for, {@code null} for none.
+	 */
+	private TLObject _rightsObject;
+
+	/** The attribute of {@link #_rightsObject} the rights of the user were last asked for. */
+	private TLStructuredTypePart _rightsPart;
+
+	/**
+	 * Whether the user may read the {@link #_rightsPart}, {@code null} if it is not displayed
+	 * whatever the user may read.
+	 */
+	private Boolean _readable;
+
+	/**
+	 * Whether the user may write the {@link #_rightsPart}, {@code null} while nothing depends on
+	 * it.
+	 */
+	private Boolean _writable;
+
 	/**
 	 * Creates an {@link AttributeModeTracker} for an attribute of the object of a form.
 	 *
@@ -119,6 +166,111 @@ public class AttributeModeTracker {
 	public AttributeModeTracker(AttributeChanges changes, Runnable onModeDependencyChanged) {
 		_changes = changes;
 		_onModeDependencyChanged = onModeDependencyChanged;
+	}
+
+	/**
+	 * Makes this tracker call back its owner also when a commit changes the dynamic mode of the
+	 * attribute or the rights of the user its display depends on.
+	 *
+	 * <p>
+	 * The objects the {@link ModeSelector} reads are observed while the given control is displayed.
+	 * An attribute without a {@link ModeSelector} causes no such observation. The rights are checked
+	 * by the single observation the form has for all its attributes, see
+	 * {@link FormControl#followRights(java.util.function.BooleanSupplier)}.
+	 * </p>
+	 *
+	 * @param control
+	 *        The control displaying the attribute. This tracker must not outlive it.
+	 * @param form
+	 *        The form displaying the attribute, whose {@link FormControl#getModelScope() model scope}
+	 *        reports the stored changes.
+	 */
+	public void followCommits(ReactControl control, FormControl form) {
+		_observation =
+			new ObservedComputation<>(control, form::getModelScope, () -> _modeSelector != null && _object != null,
+				this::selectMode, () -> true, this::onDynamicMode);
+		control.addCleanupAction(form.followRights(this::recheckRights));
+	}
+
+	/**
+	 * Whether the given attribute {@link #isDisplayable(TLObject, TLStructuredTypePart) can be
+	 * displayed} on the given object. A tracker that {@link #followCommits(ReactControl,
+	 * FormControl) follows the commits} calls back its owner when a commit changes the answer, also
+	 * while it is {@link #detach() detached}: an owner displaying nothing waits for the right to
+	 * display the value.
+	 */
+	public boolean checkDisplayable(TLObject object, TLStructuredTypePart part) {
+		if (object != _rightsObject || part != _rightsPart) {
+			_rightsObject = object;
+			_rightsPart = part;
+			_writable = null;
+		}
+		_readable = isStaticallyHidden(object, part) ? null : Boolean.valueOf(isReadable(object, part));
+		return Boolean.TRUE.equals(_readable);
+	}
+
+	/**
+	 * Forgets the object the rights of the user were last asked for, as its owner displays none.
+	 */
+	public void forgetRights() {
+		_rightsObject = null;
+		_rightsPart = null;
+		_readable = null;
+		_writable = null;
+	}
+
+	/**
+	 * Compares the rights of the user with those the display was decided by, after a commit that may
+	 * have changed them. If they differ, the owner is called back and an input the user may not write
+	 * any longer is dropped.
+	 *
+	 * @return Whether the rights changed.
+	 */
+	boolean recheckRights() {
+		TLObject object = _rightsObject;
+		TLStructuredTypePart part = _rightsPart;
+		if (object == null || !object.tValid()) {
+			return false;
+		}
+		Boolean readable = _readable == null ? null : Boolean.valueOf(isReadable(object, part));
+		Boolean writable = _writable == null ? null : Boolean.valueOf(isWritable(object, part));
+		if (Objects.equals(readable, _readable) && Objects.equals(writable, _writable)) {
+			return false;
+		}
+		_readable = readable;
+		_writable = writable;
+		TLObjectOverlay forbidden =
+			Boolean.FALSE.equals(writable) && object instanceof TLObjectOverlay overlay ? overlay : null;
+		boolean displayed = Boolean.TRUE.equals(readable);
+		if (forbidden != null && displayed) {
+			// The owner displays the stored value.
+			dropInput(forbidden, part);
+		}
+		_onModeDependencyChanged.run();
+		if (forbidden != null && !displayed) {
+			// Only now that the owner displays no value any longer, the stored value may take the place
+			// of the input.
+			dropInput(forbidden, part);
+		}
+		return true;
+	}
+
+	/**
+	 * Drops the input the given overlay holds for the given attribute.
+	 */
+	static void dropInput(TLObjectOverlay overlay, TLStructuredTypePart part) {
+		if (holdsInput(overlay, part)) {
+			overlay.revert(part);
+		}
+	}
+
+	/**
+	 * Whether the given overlay holds an input for the given attribute.
+	 */
+	static boolean holdsInput(TLObjectOverlay overlay, TLStructuredTypePart part) {
+		// The buffers of rows edited in a table stand in for the referenced objects without being an
+		// input.
+		return part instanceof TLReference ? overlay.isModified(part) : overlay.isChanged(part);
 	}
 
 	/**
@@ -154,6 +306,11 @@ public class AttributeModeTracker {
 		_part = null;
 		_modeSelector = null;
 		_dependencies = Collections.emptySet();
+		_object = null;
+		_dynamicMode = FormVisibility.DEFAULT;
+		if (_observation != null) {
+			_observation.stop();
+		}
 	}
 
 	/**
@@ -192,16 +349,7 @@ public class AttributeModeTracker {
 		boolean editable;
 		boolean mandatory;
 		boolean disabled = false;
-		FormVisibility mode = FormVisibility.DEFAULT;
-		if (_modeSelector != null) {
-			Set<TLStructuredTypePart> dependencies = new HashSet<>();
-			Sink<Pointer> sink = pointer -> dependencies.add(pointer.attribute());
-			OverlayLookup overlays = _changes.overlays();
-			mode = _modeSelector.getMode(object, part, editMode);
-			_modeSelector.traceDependencies(object, part, editMode, sink,
-				overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);
-			_dependencies = dependencies;
-		}
+		FormVisibility mode = computeDynamicMode(object, editMode);
 		switch (mode) {
 			case HIDDEN:
 			case READ_ONLY:
@@ -231,7 +379,11 @@ public class AttributeModeTracker {
 		if (editing && editable) {
 			// The access rights cap the mode of the model: a value the user may not write on this
 			// object is read-only.
-			if (!isWritable(object, part)) {
+			boolean writable = isWritable(object, part);
+			if (object == _rightsObject && part == _rightsPart) {
+				_writable = Boolean.valueOf(writable);
+			}
+			if (!writable) {
 				editable = false;
 				mandatory = false;
 			}
@@ -239,6 +391,59 @@ public class AttributeModeTracker {
 		// A disabled attribute is presented as an inactive input only while editing; otherwise it
 		// shows its value like any other.
 		return new AttributeMode(visible, editing && editable, mandatory, editing && disabled);
+	}
+
+	/**
+	 * Computes the mode the dynamic {@link ModeSelector} of the {@link #attach(TLStructuredTypePart)
+	 * attached} attribute selects on the given object and records its dependencies.
+	 *
+	 * @param object
+	 *        The displayed object.
+	 * @param editMode
+	 *        Whether the object is edited.
+	 * @return The selected mode, {@link FormVisibility#DEFAULT} for an attribute without a
+	 *         {@link ModeSelector}: its static visibility applies.
+	 */
+	public FormVisibility computeDynamicMode(TLObject object, boolean editMode) {
+		_object = object;
+		_editMode = editMode;
+		if (_observation == null) {
+			_dynamicMode = selectMode();
+		} else {
+			_computing = true;
+			try {
+				_observation.update();
+			} finally {
+				_computing = false;
+			}
+		}
+		return _dynamicMode;
+	}
+
+	private FormVisibility selectMode() {
+		if (_modeSelector == null) {
+			return FormVisibility.DEFAULT;
+		}
+		if (_object instanceof TLObject object && !object.tValid()) {
+			// Nothing to decide for an object just deleted.
+			return _dynamicMode;
+		}
+		Set<TLStructuredTypePart> dependencies = new HashSet<>();
+		OverlayLookup overlays = _changes.overlays();
+		FormVisibility mode = _modeSelector.getMode(_object, _part, _editMode);
+		_modeSelector.traceDependencies(_object, _part, _editMode, ObservedComputation.recordAttributes(dependencies),
+			overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);
+		_dependencies = dependencies;
+		return mode;
+	}
+
+	private void onDynamicMode(FormVisibility mode) {
+		if (_computing) {
+			_dynamicMode = mode;
+		} else if (mode != _dynamicMode) {
+			// The owner computes the mode again, which also decides the rights of the user.
+			_onModeDependencyChanged.run();
+		}
 	}
 
 	private void onFieldChanged(TLStructuredTypePart changedPart) {

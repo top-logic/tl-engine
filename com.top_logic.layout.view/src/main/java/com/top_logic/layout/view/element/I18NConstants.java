@@ -97,11 +97,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey DETACHED_PANELS_TOOLTIP;
 
 	/**
-	 * @en {0} views in windows of their own
-	 */
-	public static ResKey1 DETACHED_PANELS_COUNT__COUNT;
-
-	/**
 	 * @en Bring back
 	 */
 	public static ResKey DETACHED_PANELS_DOCK;

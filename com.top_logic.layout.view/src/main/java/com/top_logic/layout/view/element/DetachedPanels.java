@@ -144,8 +144,8 @@ public class DetachedPanels {
 			if (count == 0) {
 				return null;
 			}
-			return new BadgeDisplay(Integer.toString(count), false, BadgeRole.BRAND,
-				Resources.getInstance().getString(I18NConstants.DETACHED_PANELS_COUNT__COUNT.fill(count)));
+			// A plain count: it is read after the label of the button.
+			return new BadgeDisplay(Integer.toString(count), false, BadgeRole.BRAND, null);
 		}
 
 		@Override

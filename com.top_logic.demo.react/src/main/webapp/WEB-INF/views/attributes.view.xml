@@ -881,6 +881,7 @@
 								<column attribute="date"/>
 								<column attribute="dueDateRequired"/>
 								<column attribute="dueDate"/>
+								<column attribute="dateTimeShort"/>
 								<column attribute="time"/>
 								<column attribute="attachments"/>
 								<column attribute="documents"/>

@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.ComparableComparator;
 import com.top_logic.basic.col.CustomComparator;
 import com.top_logic.basic.col.LazyListModifyable;
@@ -29,6 +30,7 @@ import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.gui.layout.LayoutConfig;
 import com.top_logic.layout.DisplayContext;
@@ -714,6 +716,29 @@ public class SelectFieldUtils {
 	public static void writeSelectionAsTextEditable(Appendable out, FormField field, List<?> selection)
 			throws IOException {
 		internalWriteSelectionAsText(out, field, false, getMultiSelectionSeparatorFormat(field), selection);
+	}
+
+	/**
+	 * The label of the {@link FormField#getPlaceholder() placeholder} of the given field.
+	 * 
+	 * <p>
+	 * The placeholder is a value of the field, for a {@link SelectField} a list of options.
+	 * </p>
+	 * 
+	 * @return <code>null</code>, if the field has no placeholder.
+	 */
+	public static String getPlaceholderLabel(FormField field) {
+		Object placeholder = field.getPlaceholder();
+		if (Utils.isEmpty(placeholder)) {
+			return null;
+		}
+		StringBuilder result = new StringBuilder();
+		try {
+			writeSelectionAsTextEditable(result, field, toList(placeholder));
+		} catch (IOException ex) {
+			throw new UnreachableAssertion(ex);
+		}
+		return result.toString();
 	}
 
 	private static void internalWriteSelectionAsText(Appendable out, FormField field, boolean useEmptyLabel,

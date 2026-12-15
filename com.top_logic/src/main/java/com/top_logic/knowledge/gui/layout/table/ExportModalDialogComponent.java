@@ -106,6 +106,7 @@ public class ExportModalDialogComponent extends FormComponent{
 		SelectField theExportOptionsField = FormFactory.newSelectField(EXPORT_OPTIONS_FIELD, getDialogOptions());
 		theExportOptionsField.setOptionLabelProvider(new I18NResourceProvider(getResPrefix()));
 		theExportOptionsField.setAsSingleSelection(NORMAL_EXPORT);
+		theExportOptionsField.setMandatory(true);
 		theCtx.addMember(theExportOptionsField);
 	    return theCtx;
     }

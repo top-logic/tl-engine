@@ -8,6 +8,7 @@ package com.top_logic.layout.form.control;
 import java.io.IOException;
 import java.util.Map;
 
+import com.top_logic.basic.listener.EventType.Bubble;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
@@ -23,6 +24,13 @@ import com.top_logic.util.Utils;
 /**
  * {@link Control} displaying a {@link FormField} with a {@link Boolean} value as collection of
  * radio buttons.
+ * 
+ * <p>
+ * An option for no value is offered, if the control is {@link #setResetable(boolean) resetable}, or
+ * if the field is not mandatory and has a {@link FormField#getPlaceholder() placeholder}. With a
+ * placeholder, the option is labelled with this inherited value. Without an option for no value, an
+ * empty non-mandatory field is displayed as <code>false</code>.
+ * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -71,7 +79,7 @@ public class BooleanChoiceControl extends AbstractFormFieldControl {
 		this.falseLabelKey = falseLabelKey;
 	}
 	
-	/** Sets the label of the option for no value. */
+	/** Sets the label of the option for no value of a field without an inherited value. */
 	public void setNoneLabelKey(ResKey noneLabelKey) {
 		this.noneLabelKey = noneLabelKey;
 	}
@@ -97,11 +105,11 @@ public class BooleanChoiceControl extends AbstractFormFieldControl {
 		if (falseFirst) {
 			writeOption(out, res, false);
 			writeOption(out, res, true);
-			if (_resetable) {
+			if (offersNoValue()) {
 				writeOption(out, res, null);
 			}
 		} else {
-			if (_resetable) {
+			if (offersNoValue()) {
 				writeOption(out, res, null);
 			}
 			writeOption(out, res, true);
@@ -133,8 +141,33 @@ public class BooleanChoiceControl extends AbstractFormFieldControl {
 		out.beginBeginTag(LABEL);
 		out.writeAttribute(FOR_ATTR, optionId);
 		out.endBeginTag();
-		out.writeText(res.getString(getLabelKey(option)));
+		out.writeText(getLabel(res, option));
 		out.endTag(LABEL);
+	}
+
+	/**
+	 * Whether there is an option for no value.
+	 */
+	private boolean offersNoValue() {
+		return _resetable || getInheritedValue() != null;
+	}
+
+	/**
+	 * The value that is in effect while the field has no value, <code>null</code> if there is none.
+	 */
+	private Boolean getInheritedValue() {
+		FormField field = getFieldModel();
+		return !field.isMandatory() && field.getPlaceholder() instanceof Boolean inherited ? inherited : null;
+	}
+
+	private String getLabel(Resources res, Boolean option) {
+		if (option == null) {
+			Boolean inherited = getInheritedValue();
+			if (inherited != null) {
+				return res.getString(I18NConstants.VALUE_INHERITED__VALUE.fill(res.getString(getLabelKey(inherited))));
+			}
+		}
+		return res.getString(getLabelKey(option));
 	}
 
 	private ResKey getLabelKey(Boolean option) {
@@ -166,7 +199,7 @@ public class BooleanChoiceControl extends AbstractFormFieldControl {
 
 	private Object getDisplayedFieldValue() {
 		FormField field = getFieldModel();
-		return _resetable || field.isMandatory() ? field.getValue() : Utils.isTrue((Boolean) field.getValue());
+		return offersNoValue() || field.isMandatory() ? field.getValue() : Utils.isTrue((Boolean) field.getValue());
 	}
 
 	@Override
@@ -174,8 +207,14 @@ public class BooleanChoiceControl extends AbstractFormFieldControl {
 		out.beginBeginTag(SPAN);
 		writeControlAttributes(context, out);
 		out.endBeginTag();
-		out.writeText(Resources.getInstance().getString(getLabelKey((Boolean) getDisplayedFieldValue())));
+		out.writeText(getLabel(Resources.getInstance(), (Boolean) getDisplayedFieldValue()));
 		out.endTag(SPAN);
+	}
+
+	@Override
+	public Bubble handleMandatoryChanged(FormField sender, Boolean oldValue, Boolean newValue) {
+		// The inherited value is only offered for a non-mandatory field.
+		return repaintOnEvent(sender);
 	}
 
 	@Override

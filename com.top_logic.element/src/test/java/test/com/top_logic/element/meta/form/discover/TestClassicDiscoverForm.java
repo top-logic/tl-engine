@@ -272,6 +272,22 @@ public class TestClassicDiscoverForm extends BasicTestCase {
 	}
 
 	/**
+	 * The label of an inherited value does not reveal an undiscoverable object.
+	 */
+	public void testInheritedUndiscoverableMasked() {
+		asUser(() -> {
+			AttributeFormContext form = form();
+			TLFormObject overlay = form.editObject(_holder);
+			FormField target = editField(form, overlay, SINGLE_TARGET);
+			target.setPlaceholder(List.of(_hiddenStored));
+			assertEquals(MaskedValues.placeholder(), SelectFieldUtils.getPlaceholderLabel(target));
+			target.setPlaceholder(List.of(_own));
+			assertEquals("own", SelectFieldUtils.getPlaceholderLabel(target));
+			return null;
+		});
+	}
+
+	/**
 	 * Adding a discoverable target keeps the stored undiscoverable one.
 	 */
 	public void testAddDiscoverableKeepsStoredUndiscoverable() {

@@ -19,7 +19,6 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.IDBuilder;
 import com.top_logic.basic.listener.EventType.Bubble;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
@@ -231,18 +230,17 @@ public class DropDownControl extends AbstractSelectControl {
 		{
 			String label;
 			if (isMultiple()) {
-				label = SelectFieldUtils.getEmptySelectionLabel(dropdown, false);
+				String inherited = SelectFieldUtils.getSelectionList(dropdown).isEmpty()
+					? SelectFieldUtils.getPlaceholderLabel(dropdown)
+					: null;
+				label = inherited != null ? inherited : SelectFieldUtils.getEmptySelectionLabel(dropdown, false);
 			} else {
 				if (_selection.size() > 0) {
 					label = getItemLabel(dropdown, _selection.get(0));
 					renderItemIcon(context, out, dropdown, _selection.get(0), Flavor.DEFAULT);
 				} else {
-					Object placeholder = dropdown.getPlaceholder();
-					if (Utils.isEmpty(placeholder)) {
-						label = SelectFieldUtils.getEmptySelectionLabel(dropdown);
-					} else {
-						label = getItemLabel(dropdown, placeholder);
-					}
+					String inherited = SelectFieldUtils.getPlaceholderLabel(dropdown);
+					label = inherited != null ? inherited : SelectFieldUtils.getEmptySelectionLabel(dropdown);
 				}
 			}
 			out.beginBeginTag(SPAN);

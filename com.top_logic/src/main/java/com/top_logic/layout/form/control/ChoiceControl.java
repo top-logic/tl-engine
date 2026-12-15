@@ -13,7 +13,6 @@ import java.util.Set;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.Filter;
 import com.top_logic.basic.listener.EventType.Bubble;
-import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
@@ -148,14 +147,10 @@ public class ChoiceControl extends AbstractSelectControl implements OptionModelL
 	 * in effect while the field itself has no value.
 	 * </p>
 	 */
-	private static String getNoValueLabel(DisplayContext context, SelectField field) throws IOException {
-		Object placeholder = field.getPlaceholder();
-		if (Utils.isEmpty(placeholder)) {
-			return context.getResources().getString(I18NConstants.VALUE_NONE);
-		}
-		StringBuilder inherited = new StringBuilder();
-		SelectFieldUtils.writeSelectionAsTextEditable(inherited, field, SelectFieldUtils.toList(placeholder));
-		return context.getResources().getString(I18NConstants.VALUE_INHERITED__VALUE.fill(inherited.toString()));
+	private static String getNoValueLabel(DisplayContext context, SelectField field) {
+		String inherited = SelectFieldUtils.getPlaceholderLabel(field);
+		return context.getResources().getString(
+			inherited == null ? I18NConstants.VALUE_NONE : I18NConstants.VALUE_INHERITED__VALUE.fill(inherited));
 	}
 
 	/**

@@ -14,10 +14,18 @@ import java.util.Map;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.junit.TestResources;
+
 /**
  * Tests for extension hooks in {@link AbstractStreamingProvider}.
  */
 public class TestAbstractStreamingProviderHooks extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	/**
 	 * Minimal concrete subclass that exposes protected methods for testing.
@@ -59,7 +67,7 @@ public class TestAbstractStreamingProviderHooks extends TestCase {
 		}
 	}
 
-	private final StubProvider _provider = new StubProvider();
+	private final StubProvider _provider = TestResources.closeAfterTest(new StubProvider());
 
 	/** */
 	public void testParseRetryAfterRatelimitResetFallback() {

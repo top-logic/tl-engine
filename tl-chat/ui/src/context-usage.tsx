@@ -1,4 +1,4 @@
-import { React, usePopupTrigger } from 'tl-react-bridge'
+import { React, tooltipProps, usePart, usePopupTrigger } from 'tl-react-bridge'
 import type { bundle } from './i18n'
 import { effortLabel, modelLabel } from './models'
 import { ChatPopup } from './popup'
@@ -170,6 +170,7 @@ export const ContextUsage = React.memo(function ContextUsage({
   const [open, setOpen] = useState(false)
   const [gauge, setGauge] = useState<HTMLButtonElement | null>(null)
   const trigger = usePopupTrigger(open, setOpen, 'dialog')
+  const MenuTrigger = usePart('MenuTrigger')
   const reading = readContext(snapshot)
   const tone = reading.ratio > 0.9 ? 'ember' : reading.ratio > 0.7 ? 'warn' : 'ok'
   const circumference = 2 * Math.PI * RADIUS
@@ -184,17 +185,16 @@ export const ContextUsage = React.memo(function ContextUsage({
 
   return (
     <div className="context-wrap">
-      <button
-        type="button"
+      <MenuTrigger
         ref={setGauge}
-        className={`context-gauge tone-${tone}${open ? ' is-open' : ''}`}
-        aria-expanded={trigger.expanded}
-        aria-haspopup={trigger.haspopup}
+        appearance="ghost"
+        expanded={trigger.expanded}
+        haspopup={trigger.haspopup}
         aria-label={`${labels.contextUsage}: ${label}`}
-        title={label}
+        {...tooltipProps(label)}
         onClick={trigger.onClick}
       >
-        <svg viewBox="0 0 32 32" aria-hidden="true">
+        <svg viewBox="0 0 32 32" aria-hidden="true" className={`context-gauge tone-${tone}`}>
           <circle className="gauge-track" cx="16" cy="16" r={RADIUS} />
           <circle
             className="gauge-arc"
@@ -205,7 +205,7 @@ export const ContextUsage = React.memo(function ContextUsage({
             transform="rotate(-90 16 16)"
           />
         </svg>
-      </button>
+      </MenuTrigger>
       <ChatPopup
         open={open}
         anchor={gauge}

@@ -317,7 +317,7 @@ describe('rich text editor', () => {
     const { editor, surface } = await mountEditor({ value: TEXT, editable: true });
     selectWorld(editor);
 
-    const trigger = screen.getByRole('button', { name: 'js.wysiwyg.heading' });
+    const trigger = screen.getByRole('button', { name: 'js.wysiwyg.heading: js.wysiwyg.paragraph' });
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     await user.click(trigger);
@@ -374,7 +374,7 @@ describe('rich text editor', () => {
     await user.click(entries[1]);
     expect(editor.isActive('orderedList')).toBe(true);
 
-    await user.click(screen.getByRole('button', { name: 'js.wysiwyg.lists' }));
+    await user.click(screen.getByRole('button', { name: 'js.wysiwyg.lists: js.wysiwyg.orderedList' }));
     entries = within(screen.getByRole('menu')).getAllByRole('menuitemcheckbox');
     expect(entries.map(entry => entry.getAttribute('aria-checked'))).toEqual(['false', 'true']);
 

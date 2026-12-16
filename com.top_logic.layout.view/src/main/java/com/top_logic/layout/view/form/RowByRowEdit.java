@@ -31,7 +31,7 @@ import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.DeleteObject;
+import com.top_logic.model.security.DeleteRight;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -483,14 +483,14 @@ public class RowByRowEdit implements StateHandler {
 	 * A new row, whose object is not created yet, may be deleted: it is dropped.
 	 * </p>
 	 *
-	 * @see DeleteObject#mayDelete(TLObject)
+	 * @see DeleteRight#mayDelete(TLObject)
 	 */
 	public boolean mayDelete(Object row) {
 		if (!(row instanceof TLObject rowObject)) {
 			return true;
 		}
 		TLObject object = storedObject(rowObject);
-		return object == null || !object.tValid() || DeleteObject.mayDelete(object);
+		return object == null || !object.tValid() || DeleteRight.mayDelete(object);
 	}
 
 	/**
@@ -498,7 +498,7 @@ public class RowByRowEdit implements StateHandler {
 	 *
 	 * <p>
 	 * Before anything changes, the user's right to delete the stored object of each row is
-	 * checked, see {@link DeleteObject#checkDeletePermission(TLObject)}: without it, no row is
+	 * checked, see {@link DeleteRight#checkDeletePermission(TLObject)}: without it, no row is
 	 * deleted.
 	 * </p>
 	 */
@@ -506,7 +506,7 @@ public class RowByRowEdit implements StateHandler {
 		for (TLObject row : rows) {
 			TLObject object = storedObject(row);
 			if (object != null && object.tValid()) {
-				DeleteObject.checkDeletePermission(object);
+				DeleteRight.checkDeletePermission(object);
 			}
 		}
 		if (_editedRow != null) {

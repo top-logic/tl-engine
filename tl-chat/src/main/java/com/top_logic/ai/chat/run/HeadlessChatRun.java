@@ -64,7 +64,10 @@ public final class HeadlessChatRun {
 	 *
 	 * <p>
 	 * The account is bound to the calling thread for the run, with security checks on; a caller in
-	 * a system context needs no binding of its own. A run stopped through {@code cancel}, by an
+	 * a system context needs no binding of its own. The run itself acts as the account from any
+	 * calling thread - also from a job that works for the window of another user - and belongs to
+	 * no window: it runs in a session of its own with the account's language and time zone, and its
+	 * tools reach no window. A run stopped through {@code cancel}, by an
 	 * interrupt of the calling thread, or by the cancellation of the calling thread's
 	 * {@link CancelScope} is stopped through its own cancellation token, and this method returns
 	 * {@link Status#STOPPED} at once, without waiting for the run to wind down. An interrupt stays
@@ -99,8 +102,9 @@ public final class HeadlessChatRun {
 			SessionRecord record = request.session();
 			TLObject session = record == null ? null : openSession(tracker, account, mode, record);
 
-			SendResult sent = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
-				account.getName(), request.message(), null, request.options());
+			// No window: the run belongs to none, also when the calling thread works for one.
+			SendResult sent = ChatProcessor.sendMessage(tracker, null, account.getName(), request.message(), null,
+				request.options());
 			if (sent.isBusy()) {
 				throw new IllegalStateException("The chat of a headless run of '" + account.getName()
 					+ "' is busy, although it was created for this run only.");

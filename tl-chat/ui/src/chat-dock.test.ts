@@ -4,7 +4,18 @@ import { renderToStaticMarkup } from 'react-dom/server'
 // @ts-expect-error The type check of the browser bundle knows no Node modules; the test runs on Node.
 import { readFileSync } from 'node:fs'
 import { escapeHandlers, resetTLBridge, setTLState, tlCommands } from '../test/tl-react-bridge'
-import { ARG_OPEN, CMD_SET_OPEN, DOCK_BADGE, launcherMark, readDockState, TLChatDock } from './chat-dock'
+import {
+  ARG_OPEN,
+  CMD_SET_OPEN,
+  DOCK_BADGE,
+  DOCK_HEIGHT,
+  DOCK_SAVED_HEIGHT,
+  DOCK_SAVED_WIDTH,
+  DOCK_WIDTH,
+  launcherMark,
+  readDockState,
+  TLChatDock,
+} from './chat-dock'
 import { chatStore, type ChatBootstrap } from './chat-store'
 
 afterEach(() => resetTLBridge())
@@ -61,7 +72,19 @@ describe('readDockState', () => {
       label: 'Albert',
       open: false,
       badge: null,
+      width: null,
+      height: null,
+      saved: null,
     })
+  })
+
+  it('reads the configured and the remembered size', () => {
+    const read = readDockState(
+      dockState({ [DOCK_WIDTH]: '60%', [DOCK_HEIGHT]: '600px', [DOCK_SAVED_WIDTH]: 900, [DOCK_SAVED_HEIGHT]: 500 }),
+    )
+    expect(read.width).toBe('60%')
+    expect(read.height).toBe('600px')
+    expect(read.saved).toEqual({ width: 900, height: 500 })
   })
 
   it('takes the panel state from dockOpen', () => {
@@ -78,7 +101,15 @@ describe('readDockState', () => {
   })
 
   it('is empty rather than broken when the control wrote nothing', () => {
-    expect(readDockState({})).toEqual({ icon: '', label: '', open: false, badge: null })
+    expect(readDockState({})).toEqual({
+      icon: '',
+      label: '',
+      open: false,
+      badge: null,
+      width: null,
+      height: null,
+      saved: null,
+    })
   })
 })
 
@@ -129,7 +160,7 @@ describe('the rendered dock', () => {
     expect(html).toContain('aria-expanded="false"')
     expect(html).toContain('aria-controls="dock-test-panel"')
     expect(html).toContain('aria-label="Open Albert"')
-    expect(html).toContain('class="bi bi-stars"')
+    expect(html).toContain('data-image="css:bi bi-stars"')
   })
 
   /**

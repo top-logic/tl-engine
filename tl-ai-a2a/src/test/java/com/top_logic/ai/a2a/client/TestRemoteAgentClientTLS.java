@@ -39,6 +39,7 @@ import com.sun.net.httpserver.HttpsServer;
 import com.top_logic.ai.a2a.A2AService.RemoteAgentConfig;
 import com.top_logic.ai.a2a.client.RemoteAgents.RemoteAgent;
 import com.top_logic.ai.a2a.protocol.Json;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -116,6 +117,7 @@ public class TestRemoteAgentClientTLS extends TestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
+		TestResources.closeAll();
 		_https.stop(0);
 		TestingSecretSource.clear();
 		super.tearDown();
@@ -179,7 +181,7 @@ public class TestRemoteAgentClientTLS extends TestCase {
 			+ "</remote-agent>";
 		RemoteAgentConfig config = (RemoteAgentConfig) TypedConfiguration.parse(CharacterContents.newContent(xml));
 		RemoteAgents agents =
-			new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of(config));
+			TestResources.closeAfterTest(new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of(config)));
 		return agents.get("other");
 	}
 

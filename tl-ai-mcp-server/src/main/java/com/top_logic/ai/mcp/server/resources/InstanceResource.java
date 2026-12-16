@@ -38,9 +38,17 @@ import com.top_logic.util.Resources;
  * MCP resource that provides detailed information about a specific TopLogic instance by its TID.
  *
  * <p>
- * This resource retrieves an object using the efficient TopLogic API and returns all its attributes
- * and their values as JSON. This allows AI agents to inspect specific object instances and
- * understand their current state.
+ * This resource retrieves an object using the efficient TopLogic API and returns the attributes the
+ * calling account may read and their values as JSON. This allows AI agents to inspect specific
+ * object instances and understand their current state.
+ * </p>
+ *
+ * <p>
+ * It follows the rules of the Discover right, as the tool <code>getInstance</code> does: an object
+ * the account may discover is described with the attributes it may read, also when it may not read
+ * the object as a whole; an object it may not discover is answered like a TID that names nothing. In
+ * the value of a reference, an object the account may not discover is the placeholder
+ * <code>{"_hidden": true}</code> at its place (see {@link ReadFilter#disclose(Object)}).
  * </p>
  *
  * <p>
@@ -54,7 +62,7 @@ import com.top_logic.util.Resources;
  * <li><code>tid</code> - The object's TID</li>
  * <li><code>type</code> - The object's type information</li>
  * <li><code>module</code> - The module containing the object's type</li>
- * <li><code>attributes</code> - A map of all attribute names and their values</li>
+ * <li><code>attributes</code> - A map of the readable attribute names and their values</li>
  * </ul>
  *
  * <p>
@@ -95,7 +103,8 @@ public class InstanceResource {
 	 * Handles requests to read the instance resource.
 	 *
 	 * <p>
-	 * Establishes the calling account's TopLogic context and delegates to {@link #readInstance(McpCaller, String, String)}.
+	 * Establishes the calling account's TopLogic context and delegates to
+	 * {@link #read(ReadFilter, String)} with the account's {@link McpCaller#readFilter() read filter}.
 	 * </p>
 	 *
 	 * @param caller
@@ -105,15 +114,30 @@ public class InstanceResource {
 	 * @return The resource content with the instance information.
 	 */
 	private static List<McpResourceContents> read(McpCaller caller, String uri) {
-		// Extract TID from URI
+		// Read as the account this request was authenticated as, so that model access rights
+		// apply. The system interaction this used to open is the engine's super-user bypass.
+		return McpCaller.require(caller).inContext(() -> read(caller.readFilter(), uri));
+	}
+
+	/**
+	 * Reads the instance resource with the given URI as the given read filter allows.
+	 *
+	 * <p>
+	 * Must be called in the context of the account the read filter belongs to.
+	 * </p>
+	 *
+	 * @param readFilter
+	 *        What the calling account may see.
+	 * @param uri
+	 *        The URI of the resource, with the TID.
+	 * @return The resource content with the instance information, or an error message.
+	 */
+	static List<McpResourceContents> read(ReadFilter readFilter, String uri) {
 		String tid = extractTidFromUri(uri);
 		if (tid == null) {
 			return createErrorResult(uri, "Invalid instance URI: missing TID parameter");
 		}
-
-		// Read as the account this request was authenticated as, so that model access rights
-		// apply. The system interaction this used to open is the engine's super-user bypass.
-		return McpCaller.require(caller).inContext(() -> readInstance(caller, tid, uri));
+		return readInstance(readFilter, tid, uri);
 	}
 
 	/**
@@ -134,15 +158,15 @@ public class InstanceResource {
 	 * Reads instance information from the TopLogic knowledge base.
 	 *
 	 * <p>
-	 * This method must be called within a TopLogic thread context (see {@link #read}).
+	 * This method must be called within a TopLogic thread context (see {@link #read(McpCaller, String)}).
 	 * </p>
 	 *
-	 * @param caller The account the request was authenticated as
+	 * @param readFilter What the calling account may see
 	 * @param tid The TopLogic identifier of the object to retrieve
 	 * @param uri The URI of the resource
 	 * @return The resource content with the instance information as JSON, or an error message
 	 */
-	private static List<McpResourceContents> readInstance(McpCaller caller, String tid, String uri) {
+	private static List<McpResourceContents> readInstance(ReadFilter readFilter, String tid, String uri) {
 		try {
 
 			String[] split = tid.split(":");
@@ -165,12 +189,11 @@ public class InstanceResource {
 			// Wrap it as a TLObject
 			TLObject tlObject = WrapperFactory.getWrapper(ko);
 
-			ReadFilter readFilter = caller.readFilter();
-			if (!readFilter.canRead(tlObject)) {
+			if (!readFilter.canDiscover(tlObject)) {
 				// Deliberately the same answer as a TID that resolves to nothing. Saying "you may
-				// not read this one" would confirm that an object with this TID exists, which is
-				// itself a disclosure - the same rule ReadFilter follows for a collection, where an
-				// unreadable element is omitted rather than replaced by a placeholder.
+				// not see this one" would confirm that an object with this TID exists, which is
+				// itself a disclosure - the same rule ReadFilter follows in the value of a reference,
+				// where the placeholder of such an object says nothing about it.
 				return createErrorResult(uri, "Object with TID '" + tid + "' not found");
 			}
 
@@ -188,7 +211,7 @@ public class InstanceResource {
 
 	/**
 	 * Builds a JSON representation of the instance including the attributes the calling account may
-	 * read.
+	 * read. The account may discover the instance; it need not read it as a whole.
 	 *
 	 * @param readFilter The read filter of the calling account
 	 * @param obj The TLObject to serialize
@@ -217,8 +240,8 @@ public class InstanceResource {
 			} else {
 				// Attributes. ReadFilter is the one place a TLObject becomes something a client gets to
 				// see: it leaves out an attribute the account may not read, and it filters the value
-				// itself recursively, so a reference to an object the account may not read is dropped
-				// rather than disclosed as an identity.
+				// itself recursively, so a reference to an object the account may not discover is the
+				// placeholder rather than an identity.
 				json.name("attributes");
 				writeJsonData(json, readFilter.attributesOf(obj));
 
@@ -226,7 +249,7 @@ public class InstanceResource {
 				json.name("metadata");
 				json.beginObject();
 				// The container is another object's identity, so it is disclosed only when that object is
-				// readable - and the reference it is held by goes with it, because naming the attribute
+				// discoverable - and the reference it is held by goes with it, because naming the attribute
 				// while withholding the value says that there is a container the account may not see.
 				TLObject container = (TLObject) readFilter.visible(obj.tContainer());
 				json.name("container").value(container == null ? null : container.tId().toString());
@@ -288,8 +311,9 @@ public class InstanceResource {
 	 *
 	 * <p>
 	 * The filter has already decided what may be disclosed and in what shape - primitives, lists,
-	 * string-keyed maps, and a readable object reduced to its identity - so this method makes no
-	 * decision of its own and only serialises.
+	 * string-keyed maps, a discoverable object reduced to its identity, and the placeholder of an
+	 * object the account may not discover - so this method makes no decision of its own and only
+	 * serialises.
 	 * </p>
 	 */
 	private static void writeJsonData(JsonWriter json, Object data) throws IOException {

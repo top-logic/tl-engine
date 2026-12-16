@@ -5,7 +5,7 @@
  */
 package test.com.top_logic.layout.view.form;
 
-import static com.top_logic.model.search.expr.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT;
+import static com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;

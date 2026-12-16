@@ -30,6 +30,9 @@ public class SearchResult extends de.haumacher.msgbuf.data.AbstractDataObject im
 	/** @see #getMatchedField() */
 	public static final String MATCHED_FIELD__PROP = "matchedField";
 
+	/** @see #getMatchedWords() */
+	public static final String MATCHED_WORDS__PROP = "matchedWords";
+
 	/** @see #getContext() */
 	public static final String CONTEXT__PROP = "context";
 
@@ -48,6 +51,8 @@ public class SearchResult extends de.haumacher.msgbuf.data.AbstractDataObject im
 	private int _score = 0;
 
 	private String _matchedField = "";
+
+	private final java.util.List<String> _matchedWords = new java.util.ArrayList<>();
 
 	private final java.util.Map<String, String> _context = new java.util.LinkedHashMap<>();
 
@@ -125,7 +130,9 @@ public class SearchResult extends de.haumacher.msgbuf.data.AbstractDataObject im
 	}
 
 	/**
-	 * Relevance score.
+	 * Relevance score: the sum of the scores of the words in {@link #getMatchedWords()}, each scored by
+	 * the field it matched (exact name, name prefix, name contains, qualified name, label,
+	 * description).
 	 */
 	public final int getScore() {
 		return _score;
@@ -145,7 +152,8 @@ public class SearchResult extends de.haumacher.msgbuf.data.AbstractDataObject im
 	}
 
 	/**
-	 * Which field was matched (name, <code>qualifiedName</code>, label, description).
+	 * Which field the best scoring word of the element itself matched (name,
+	 * <code>qualifiedName</code>, label, description).
 	 */
 	public final String getMatchedField() {
 		return _matchedField;
@@ -162,6 +170,49 @@ public class SearchResult extends de.haumacher.msgbuf.data.AbstractDataObject im
 	/** Internal setter for {@link #getMatchedField()} without chain call utility. */
 	protected final void internalSetMatchedField(String value) {
 		_matchedField = value;
+	}
+
+	/**
+	 * The words of the query that count for this element, in the order of the query: the words that
+	 * match the element itself and, for an attribute, the words that match name or label of the type
+	 * it is defined in.
+	 */
+	public final java.util.List<String> getMatchedWords() {
+		return _matchedWords;
+	}
+
+	/**
+	 * @see #getMatchedWords()
+	 */
+	public com.top_logic.ai.core.tools.model.messages.SearchResult setMatchedWords(java.util.List<? extends String> value) {
+		internalSetMatchedWords(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getMatchedWords()} without chain call utility. */
+	protected final void internalSetMatchedWords(java.util.List<? extends String> value) {
+		_matchedWords.clear();
+		_matchedWords.addAll(value);
+	}
+
+	/**
+	 * Adds a value to the {@link #getMatchedWords()} list.
+	 */
+	public com.top_logic.ai.core.tools.model.messages.SearchResult addMatchedWord(String value) {
+		internalAddMatchedWord(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addMatchedWord(String)} without chain call utility. */
+	protected final void internalAddMatchedWord(String value) {
+		_matchedWords.add(value);
+	}
+
+	/**
+	 * Removes a value from the {@link #getMatchedWords()} list.
+	 */
+	public final void removeMatchedWord(String value) {
+		_matchedWords.remove(value);
 	}
 
 	/**
@@ -264,6 +315,7 @@ public class SearchResult extends de.haumacher.msgbuf.data.AbstractDataObject im
 			QUALIFIED_NAME__PROP, 
 			SCORE__PROP, 
 			MATCHED_FIELD__PROP, 
+			MATCHED_WORDS__PROP, 
 			CONTEXT__PROP, 
 			LABEL__PROP, 
 			DESCRIPTION__PROP);
@@ -296,6 +348,7 @@ public class SearchResult extends de.haumacher.msgbuf.data.AbstractDataObject im
 			case QUALIFIED_NAME__PROP: return getQualifiedName();
 			case SCORE__PROP: return getScore();
 			case MATCHED_FIELD__PROP: return getMatchedField();
+			case MATCHED_WORDS__PROP: return getMatchedWords();
 			case CONTEXT__PROP: return getContext();
 			case LABEL__PROP: return getLabel();
 			case DESCRIPTION__PROP: return getDescription();
@@ -311,6 +364,7 @@ public class SearchResult extends de.haumacher.msgbuf.data.AbstractDataObject im
 			case QUALIFIED_NAME__PROP: internalSetQualifiedName((String) value); break;
 			case SCORE__PROP: internalSetScore((int) value); break;
 			case MATCHED_FIELD__PROP: internalSetMatchedField((String) value); break;
+			case MATCHED_WORDS__PROP: internalSetMatchedWords(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
 			case CONTEXT__PROP: internalSetContext((java.util.Map<String, String>) value); break;
 			case LABEL__PROP: internalSetLabel((String) value); break;
 			case DESCRIPTION__PROP: internalSetDescription((String) value); break;
@@ -342,6 +396,12 @@ public class SearchResult extends de.haumacher.msgbuf.data.AbstractDataObject im
 		out.value(getScore());
 		out.name(MATCHED_FIELD__PROP);
 		out.value(getMatchedField());
+		out.name(MATCHED_WORDS__PROP);
+		out.beginArray();
+		for (String x : getMatchedWords()) {
+			out.value(x);
+		}
+		out.endArray();
 		out.name(CONTEXT__PROP);
 		out.beginObject();
 		for (java.util.Map.Entry<String,String> entry : getContext().entrySet()) {
@@ -363,6 +423,16 @@ public class SearchResult extends de.haumacher.msgbuf.data.AbstractDataObject im
 			case QUALIFIED_NAME__PROP: setQualifiedName(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case SCORE__PROP: setScore(in.nextInt()); break;
 			case MATCHED_FIELD__PROP: setMatchedField(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case MATCHED_WORDS__PROP: {
+				java.util.List<String> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in));
+				}
+				in.endArray();
+				setMatchedWords(newValue);
+			}
+			break;
 			case CONTEXT__PROP: {
 				java.util.Map<String, String> newValue = new java.util.LinkedHashMap<>();
 				in.beginObject();

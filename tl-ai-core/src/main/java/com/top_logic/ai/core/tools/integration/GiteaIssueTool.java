@@ -8,7 +8,6 @@ package com.top_logic.ai.core.tools.integration;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
@@ -33,6 +32,7 @@ import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.HeaderCredentials;
+import com.top_logic.basic.credential.LazyHttpClient;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.exception.I18NRuntimeException;
@@ -76,7 +76,7 @@ import com.top_logic.ai.core.tools.util.DataClassSerializer;
  * the prompt come from the same statement.
  * </p>
  */
-public class GiteaIssueTool {
+public class GiteaIssueTool implements AutoCloseable {
 
 	/**
 	 * Configuration options for {@link GiteaIssueTool}.
@@ -122,7 +122,7 @@ public class GiteaIssueTool {
 
 	private final CredentialProvider _credentials;
 
-	private final HttpClient _httpClient;
+	private final LazyHttpClient _httpClient;
 
 	/**
 	 * Creates a {@link GiteaIssueTool} authenticated with the access token in the secret
@@ -149,7 +149,17 @@ public class GiteaIssueTool {
 		}
 		_credentials = context.getInstance(credentials);
 		ClientTLS tls = context.getInstance(config.getTls());
-		_httpClient = HttpClients.newBuilder(tls).connectTimeout(HTTP_TIMEOUT).build();
+		// The TLS settings are those of now, the client is created with the first request.
+		_httpClient = new LazyHttpClient(HttpClients.newPinnedBuilder(tls).connectTimeout(HTTP_TIMEOUT)::build);
+	}
+
+	/**
+	 * Ends the client of the requests to the Gitea server. Called by the factory that created this
+	 * tool when the tool registry shuts down.
+	 */
+	@Override
+	public void close() {
+		_httpClient.close();
 	}
 
 	/**
@@ -295,7 +305,7 @@ public class GiteaIssueTool {
 		_credentials.authenticate(RequestAuthentication.of(authenticated));
 		HttpRequest httpRequest = authenticated.build();
 		// Stopping the run ends the wait for the server.
-		return RunCancellationBinding.whileBlocked(() -> _httpClient.send(httpRequest, BodyHandlers.ofString()));
+		return RunCancellationBinding.whileBlocked(() -> _httpClient.get().send(httpRequest, BodyHandlers.ofString()));
 	}
 
 	/**

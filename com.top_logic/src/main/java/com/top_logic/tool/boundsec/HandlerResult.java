@@ -25,6 +25,7 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.CommandContextDescription;
 import com.top_logic.util.error.ContextDescription;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * The result object of a {@link com.top_logic.tool.boundsec.CommandHandler}.
@@ -571,6 +572,27 @@ public class HandlerResult extends LazyTypedAnnotatable implements ContextDescri
 	public static HandlerResult error(ResKey errorKey, Throwable ex) {
 		HandlerResult result = new HandlerResult();
 		result.setException(new I18NRuntimeException(errorKey, ex));
+		return result;
+	}
+
+	/**
+	 * Creates a failed {@link HandlerResult} for a problem thrown by a command.
+	 * 
+	 * <p>
+	 * An {@link I18NRuntimeException} is reported as it is, any other problem as an internal error
+	 * of severity {@link ErrorSeverity#SYSTEM_FAILURE}.
+	 * </p>
+	 */
+	public static HandlerResult error(Throwable problem) {
+		HandlerResult result = new HandlerResult();
+		if (problem instanceof I18NRuntimeException i18nProblem) {
+			result.setException(i18nProblem);
+		} else {
+			TopLogicException internal =
+				new TopLogicException(com.top_logic.util.I18NConstants.INTERNAL_ERROR, problem);
+			internal.initSeverity(ErrorSeverity.SYSTEM_FAILURE);
+			result.setException(internal);
+		}
 		return result;
 	}
 

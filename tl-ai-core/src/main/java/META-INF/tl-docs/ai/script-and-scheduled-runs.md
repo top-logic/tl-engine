@@ -121,12 +121,12 @@ HeadlessChatOutcome outcome = HeadlessChatRun.run(
 	cancel);
 ```
 
-- `account` is a `Person`; the run binds it to the calling thread itself, with security checks on.
+- `account` is a `Person`; the run binds it to the calling thread itself, with security checks on. The run acts as this account from any thread - a thread without an interaction, a system context, or a job that works for a window, also the window of another user (a `JobRunner` job of `<start-job>`). It belongs to no window: it runs in a session of its own with the account's language and time zone, and its tools reach no window, not even the one its job works for.
 - `options` names the agent, model and the object the run is about (`ChatRunOptions#subject()`); `null` for the defaults.
 - `SessionRecord` asks for a chat session of the account with that title and, optionally, a subject of the session; `null` records none. A session that cannot be created or activated is a `TopLogicException`, and nothing is sent.
 - The call blocks until the run ends. Cancelling `cancel` - for example from a timer of the caller, there is no timeout parameter - stops the run through the run's own cancellation token, as the chat's stop button does, never by interrupting its thread; an interrupt of the calling thread and the cancellation of its `CancelScope` do the same.
 
-A `TaskProgressTracker` stands in for the browser window (approval mode, session, conversation state), and `ChatProcessor.sendMessage` is the entry point, so the conversation memory and the recording of a chat run apply to a headless one as well. The `HeadlessChatOutcome` says how the run ended:
+A `TaskProgressTracker` stands in for the browser window (approval mode, session, conversation state), and `ChatProcessor.sendMessage` is the entry point, called without a window sub-session, so the conversation memory and the recording of a chat run apply to a headless one as well. Every chat run, in a window or not, acts as the account its tracker serves (`TaskProgressTracker#getAccount()`), never as the person of the sub-session it is derived from; in a window that account is the window's user. A tracker that serves no account refuses the send. The `HeadlessChatOutcome` says how the run ended:
 
 | `status` | when |
 |--|--|

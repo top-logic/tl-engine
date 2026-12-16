@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
 
@@ -59,13 +60,20 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 		return openDialog(closeOnBackdrop, child, null, handler);
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Dismissing the dialog - Escape outside its content, a click on its backdrop - is
+	 * {@link #dismissTopDialog() checked for unsaved changes} in the given channel.
+	 * </p>
+	 */
 	@Override
 	public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DirtyChannel dirtyChannel,
 			DialogResultHandler<Void> handler) {
 		ReactContext ctx = getReactContext();
 
-		ReactDialogControl dialog = new ReactDialogControl(ctx, closeOnBackdrop,
-			() -> closeTopDialog(DialogResult.cancelled()));
+		ReactDialogControl dialog = new ReactDialogControl(ctx, closeOnBackdrop, this::dismissTopDialog);
 		dialog.setChild(child);
 		dialog.open();
 
@@ -81,6 +89,23 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 		}
 
 		return entry;
+	}
+
+	@Override
+	public void dismissTopDialog() {
+		if (_stack.isEmpty()) {
+			return;
+		}
+		DialogEntry top = _stack.get(_stack.size() - 1);
+		if (!top.isClosable()) {
+			return;
+		}
+		DirtyChannel dirtyChannel = top.dirtyChannel();
+		if (dirtyChannel != null && dirtyChannel.hasDirtyHandlers()) {
+			throw new ChannelVetoException(dirtyChannel.getDirtyHandlers(),
+				() -> closeDialog(top, DialogResult.cancelled()));
+		}
+		closeDialog(top, DialogResult.cancelled());
 	}
 
 	@Override

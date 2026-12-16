@@ -110,7 +110,7 @@ public class StdioMcpTransport implements McpTransportConfig {
 	}
 
 	@Override
-	public McpClientTransport createTransport() {
+	public McpClientTransport createTransport(Connection connection) {
 		ServerParameters.Builder builder = ServerParameters.builder(_command);
 
 		if (_args != null && !_args.isEmpty()) {

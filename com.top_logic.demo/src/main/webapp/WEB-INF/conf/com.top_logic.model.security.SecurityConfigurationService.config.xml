@@ -710,6 +710,55 @@
 							roles="DemoTypes.Administrator, DemoTypes.Responsible"
 						/>
 					</class>
+					<!--
+						The user management of the superusers: the engine locks the attributes of an
+						account that decide who the user is and what the user may do, and an attribute
+						grant replaces the module grant for its attribute. The superusers create
+						accounts and edit the accounts of other users, so they are granted writing each
+						of these attributes.
+					-->
+					<part name="tl.accounts:Person#name">
+						<grant
+							operation="Write"
+							roles="SecurityStructure.superuser"
+						/>
+					</part>
+					<part name="tl.accounts:Person#authDeviceID">
+						<grant
+							operation="Write"
+							roles="SecurityStructure.superuser"
+						/>
+					</part>
+					<part name="tl.accounts:Person#locked">
+						<grant
+							operation="Write"
+							roles="SecurityStructure.superuser"
+						/>
+					</part>
+					<part name="tl.accounts:Person#restrictedUser">
+						<grant
+							operation="Write"
+							roles="SecurityStructure.superuser"
+						/>
+					</part>
+					<part name="tl.accounts:Person#mfaRequirement">
+						<grant
+							operation="Write"
+							roles="SecurityStructure.superuser"
+						/>
+					</part>
+					<part name="tl.accounts:Person#representativeGroup">
+						<grant
+							operation="Write"
+							roles="SecurityStructure.superuser"
+						/>
+					</part>
+					<part name="tl.accounts:Person#contact">
+						<grant
+							operation="Write"
+							roles="SecurityStructure.superuser"
+						/>
+					</part>
 					<module name="test.defaultValue"
 						without-security="true"
 					/>

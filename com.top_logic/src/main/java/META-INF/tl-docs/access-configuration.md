@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
+description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in the view layer needs (a remove in TL-Script keeps the part, the classic layout UI does not check it), role rules of the AccessManager, the role PersonalProfile (what a user may write on the own account tl.accounts:Person and contact Contacts:PersonContact, the write-locked account attributes, locking own attributes of an application), the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
 order: 20
 ---
 
@@ -70,9 +70,9 @@ cannot (a plain knowledge item standing for itself) grants no role, so only the 
    altogether, while a restricted one is still decided by its own roles; another access parent of
    the object may still allow the operation.
 5. The roles granted the operation, or an operation implying it, on the object's type are looked
-   up (for a module singleton, the
-   singleton's own grants take precedence; `Discover` on such a singleton is implied by its own
-   grants and by the rights on the attributes and compositions of its type).
+   up (for a module singleton whose `<singleton>` entry names the operation, its own grants
+   **replace** those of its type for this operation, see
+   [Singleton rights](#singleton-rights-which-operations-a-singleton-decides)).
 6. `AccessManager.hasRole(person, object, roles)` decides whether the user holds one of them on the
    object.
 7. For an attribute value: the attribute rights in effect for the object's type and the attribute's
@@ -126,7 +126,7 @@ instead of replacing them.
 			<module name="tl.demo.projectManagement">
 				<grant inherit="true" operation="Read" roles="demo.react.ProjectMember, demo.react.ProjectAdmin"/>
 			</module>
-			<!-- Grants on a module singleton, taking precedence over the class grants. -->
+			<!-- Grants on a module singleton, replacing the class grants of the operations it names. -->
 			<singleton name="SecurityStructure#ROOT">
 				<grant operation="Read" roles="Viewer"/>
 			</singleton>
@@ -175,6 +175,12 @@ instead of replacing them.
   `<module>` the operation is then granted to nobody (including what the module and the
   generalizations contributed), on a `<part>` the attribute is no longer restricted and the class
   decision applies. A later `<grant>` may grant the operation again.
+- On a `<part>`, a `<revoke>` with `roles` needs a preceding `<grant>` of the operation on the same
+  attribute, in the same or an underlying configuration layer; otherwise the start fails with a
+  configuration error. Without such a grant the attribute is not restricted, and the class rights
+  apply, so there are no roles to take away. To deny an operation on an attribute to all roles,
+  write `<grant operation="Read" roles=""/>` on the `<part>`; to leave it to some roles only, name
+  these roles in the `<grant>` of the `<part>`.
 - `inherit="true"` passes the rule on to the specializations of the type. The rights of a type are
   computed as: what its generalizations pass on, plus the module rules of its module, plus its own
   rules. A module rule applies to every class of the module, also to specializations defined in
@@ -239,6 +245,44 @@ check it on with `<access-control>` and are decided by these grants as well (art
 `view-layer/access-control` of the module `com.top_logic.layout.view`). The operation `Administration` of the
 engine's administration views is declared on the security root (`<singleton
 name="SecurityStructure#ROOT">`) and granted there.
+
+### Singleton rights: which operations a `<singleton>` decides
+
+A `<singleton name="...">` entry grants operations on one module singleton. It replaces the grants
+of the singleton's type **per operation**, like an attribute right does for an attribute:
+
+- An operation the entry names in a `<grant>` or `<revoke>` is decided by the entry alone. The
+  grants of the type for this operation do not apply to the singleton. A `<revoke>` without roles
+  denies the operation to everyone on the singleton.
+- Every other operation is decided by the grants of the singleton's type (with its module and
+  inherited grants), as for any other object of the type.
+- `Discover` on the singleton is held by every role holding an operation on it, and by the rights on
+  the attributes and compositions of its type.
+- An operation granted on the singleton implies the operations declared `implied-by` it, as on a
+  type.
+
+```xml
+<singleton name="SecurityStructure#ROOT">
+	<grant operation="Read" roles="Viewer"/>
+	<grant operation="Administration" roles="Administrator"/>
+</singleton>
+<class name="SecurityStructure:Root">
+	<operations>
+		<operation name="MyOperation"/>
+	</operations>
+	<grant operation="Read" roles="Guest"/>
+	<grant operation="MyOperation" roles="Administrator"/>
+</class>
+```
+
+On `SecurityStructure#ROOT`, `Read` is granted to `Viewer` only (the singleton entry names it),
+`Administration` to `Administrator`, and `MyOperation` to `Administrator` by the class grant (the
+singleton entry does not name it). An entry with `<operations>` only, like the one of the engine
+declaring `Administration`, decides nothing: the singleton is decided by the grants of its type.
+
+The coverage check counts the rights of a singleton for its type: a type whose singleton is granted
+`Read` (or another operation) is not reported as having no read grant, and an operation the
+singleton grants is not reported as ungranted.
 
 ### Discover attributes: what `Discover` makes readable
 
@@ -735,6 +779,43 @@ lists the delegated operations: a combinator of restricted building blocks that 
 the type inherits do not apply. `getParentTypes(type)` returns the union of the parent types of
 the building blocks, `null` where they are not known statically.
 
+### Removing a part from a composition
+
+To take a part out of a composition does not delete the part. The part stays without container,
+and it can be added to another composition, also of another object: a move is a remove followed by
+an add. This needs only the `Write` right on the composition. The TL-Script functions `set` and
+`remove` and `<persist-transient>` into a single-valued composition take a part out in this way.
+
+The view layer deletes the part that the user removes from a composition. This delete needs the
+`Delete` right on the part, as `delete()` does, in addition to the `Write` right on the
+composition. The check runs before the save changes anything: the save of a form, of a
+`<composition-table>` and of a row-editing `<table>` or `<tree-table>` with `on-remove="DELETE"`
+(also for the parts removed in the dialogs that edit the compositions of the rows, at any depth),
+and the delete of rows in a row-editing `<table>` without a form, which deletes them at once.
+A refusal has the message of `delete()`, and nothing changes. For a part the user may not discover
+(a dialog sees only the parts the user may discover), the refusal names only the container and the
+composition, not the part. A row-editing `<table>` or `<tree-table>` with
+`on-remove="DELETE"` deletes each removed row, so it asks the `Delete` right also for a row that is
+no part of a composition.
+
+- A part with an access parent (such as `<container/>`) needs `Write` on its parent for `Delete`,
+  see above. A user who writes the container and the composition removes its parts.
+- A part type that decides for itself (`<self/>`, or a role rule of its own) needs a `Delete`
+  grant for each role that removes such parts in the view layer. The rule "a member adds, only
+  an owner removes" is configuration: grant `Create` to the member and the owner, and `Delete` to
+  the owner only.
+- A part that is deleted with another removed part is not checked on its own, as a delete checks
+  only the deleted object.
+
+The view layer does not offer the remove of a row the user may not delete: a table shows no delete
+button for it and does not execute *Delete selected* while it is selected
+(`RowSetTableControl#isRemovable(Object)`).
+
+The classic layout UI does not check this `Delete` right: its composition field deletes a removed
+part with the `Write` right on the composition alone, as it does not apply the model based
+security throughout (see the note on attribute rights above). An application that relies on the
+`Delete` right of parts must use the view layer for such compositions.
+
 ### Caching of decisions
 
 Every decision of `isAllowed` is memoized per interaction (request) in an `AccessDecisionCache`
@@ -865,6 +946,66 @@ The engine ships such rules for the account types `tl.accounts:Group` and `tl.ac
 `inherit="true"` (`tl.units.config.xml`). The grants are the application's: for its users to read
 the currencies, it grants `Read` on the module `tl.units` to a role they hold on the security root.
 
+### The role `PersonalProfile`: the own account and contact
+
+Every user holds the role `PersonalProfile` on exactly two objects: the own account
+(`tl.accounts:Person`, identity rule `PersonalProfileForPerson`) and, with the module
+`com.top_logic.contact`, the own contact (`Contacts:PersonContact`, rule `PersonalProfileForContact`
+navigating `tl.accounts:Person#contact` backwards). The engine grants the role `Read` and `Write` on
+both types, so a user reads and edits the own profile without any further configuration.
+
+On the account, `Write` covers the settings of the user: `tl.accounts:Person#language`, `#country`,
+`#timezone`, and `#mfaSecret` (setting up and resetting the multi-factor authentication). The
+attributes that decide who the user is and what the user may do are locked: for each of them a
+`<part>` entry grants `Write` to no role, which replaces the class grant for the attribute (see
+[Attribute rights](#attribute-rights-which-types-a-part-applies-to)). Only administrators, who
+bypass the check, write them:
+
+| Attribute of `tl.accounts:Person` | Locked in |
+|---|---|
+| `name`, `authDeviceID`, `locked`, `restrictedUser`, `mfaRequirement`, `representativeGroup`, `unusedNotified`, `admin` | `tl.accounts.config.xml` (`com.top_logic.element`) |
+| `contact` | `personalProfileContactSecurity.config.xml` (`com.top_logic.contact`) |
+
+The reference `contact` is locked because role rules typically navigate through contacts: a user
+who could point the own account to the contact of another user would hold that user's roles.
+
+An application with a role for user management gives that role the write right on a locked
+attribute with a `<part>` entry of its own. The entry is appended to the engine's entry for the
+attribute, so it adds the role and leaves the attribute locked for everybody else:
+
+```xml
+<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+	<instance>
+		<security-config>
+			<part name="tl.accounts:Person#locked">
+				<grant operation="Write" roles="my.app.UserAdmin"/>
+			</part>
+		</security-config>
+	</instance>
+</config>
+```
+
+A `Write` grant for such a role on the class `tl.accounts:Person` alone does not reach a locked
+attribute, since the attribute rights decide it.
+
+Creating an account is decided the same way: the initial values of a new object are checked
+against the attribute rights, so a role that creates accounts needs the write right on the locked
+attributes the create dialog fills, at least `name`. The demo application `tl-demo` grants its role
+`SecurityStructure.superuser` the locked attributes its user management edits
+(`com.top_logic.model.security.SecurityConfigurationService.config.xml`).
+
+The lock list covers the attributes the engine defines. An application that adds attributes to
+`tl.accounts:Person` or `Contacts:PersonContact` which role rules or other permissions depend on
+(e.g. a reference a role rule navigates) locks them the same way, optionally naming the roles that
+may write - otherwise the owner of the account or contact changes them through the class grant of
+`PersonalProfile`:
+
+```xml
+<part name="Contacts:PersonContact#myDepartment">
+	<grant operation="Write"/>
+</part>
+```
+
 ### Historic versions of objects
 
 A historic version of an object (e.g. `inRevision`, the value of a historic reference) is checked
@@ -978,7 +1119,7 @@ module not listed in its `excluded-modules` and reports, per type:
 | Finding | Meaning | Fix |
 |---|---|---|
 | no role source | neither a role rule nor a role parent rule applies and the type has no access parent, so no user can hold a role and every access is denied (direct assignments do not count as a definition); for a composition part, the message names the compositions holding it | access parent (`<container/>` for a composition part), role parent rule, role rule, or mark internal |
-| no read grant | no role is granted `Read` on the type (after module and inherited grants), so its objects are inaccessible to every user | grant on the type or its module, or mark internal |
+| no read grant | no role is granted `Read` on the type (after module and inherited grants) or an operation on a singleton of the type, so its objects are inaccessible to every user | grant on the type, its module or its singleton, or mark internal |
 | dead grant | an operation is granted to roles that no rule can deliver where the operation is checked; the grant never takes effect. `Create` is checked on the context the caller passes (`isAllowedCreate(person, type, context)`, the security root without context). As the context is not known statically, a role counts when it can be delivered on one of the plausible contexts or their role parents: the security root; a container, i.e. a concrete class whose composition - as in effect on that class, a narrowing override included - holds the type or one of its generalizations; a type the created type references (the targets of its references in effect, inverse references included, and their specializations; computed references and its own compositions left out). Every other operation is checked on the type or its role parents | add a rule delivering the role there, or grant a role delivered there |
 | shadowed rules | the type has a configured access parent, but role rules or role parent rules apply to it; they have no effect | delete the rules, or drop the access parent |
 | ignored grant | an operation is granted on the type (by the type or a generalization; a grant of a module entry only is not reported), but the access parent decides it alone; the grant has no effect | name the object itself as candidate (`<any-of><self/>...</any-of>`), or revoke the grant |

@@ -1,4 +1,4 @@
-import { React } from 'tl-react-bridge'
+import { ICON_CLOSE, React, usePart } from 'tl-react-bridge'
 import type { bundle } from './i18n'
 
 const { useEffect, useRef } = React
@@ -63,6 +63,7 @@ export function ImagePreview({
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const Button = usePart('Button')
 
   useEffect(() => {
     const el = dialog.current
@@ -99,9 +100,9 @@ export function ImagePreview({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <button type="button" className="md-image-close" aria-label={labels.imageClose} autoFocus onClick={onClose}>
-        ×
-      </button>
+      <div className="md-image-close">
+        <Button label={labels.imageClose} image={ICON_CLOSE} display="icon-only" appearance="ghost" onClick={onClose} />
+      </div>
       <img className="md-image-full" src={image.src} alt={image.alt} />
     </dialog>
   )

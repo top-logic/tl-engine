@@ -406,11 +406,17 @@ public final class ChatViewBinding {
 	/**
 	 * What a conversation created now in this chat is about, or <code>null</code> for nothing.
 	 *
+	 * <p>
+	 * A transient object - the row of an evaluation the presentation pane shows - is no subject: the
+	 * stored conversation could not refer to it.
+	 * </p>
+	 *
 	 * @see #singleObject(Object)
 	 */
 	public TLObject subject() {
 		ViewChannel channel = _subject;
-		return channel == null ? null : singleObject(channel.get());
+		TLObject result = channel == null ? null : singleObject(channel.get());
+		return result == null || result.tTransient() ? null : result;
 	}
 
 	/**
@@ -793,8 +799,8 @@ public final class ChatViewBinding {
 	 *        The context of the control the browser asked through; names the window and its queue.
 	 * @param token
 	 *        The browser's part of the listener id, see {@link ChatSSEHandler#isToken(String)}.
-	 * @return Whether the stream was started; <code>false</code> for a token that is not acceptable
-	 *         or a context without a window.
+	 * @return Whether the stream was started; <code>false</code> for a token that is not acceptable,
+	 *         a context without a window, or while the chat threads are not running.
 	 */
 	public boolean attachStream(ReactContext context, String token) {
 		SSEUpdateQueue queue = context.getSSEQueue();
@@ -809,7 +815,14 @@ public final class ChatViewBinding {
 			replaced = _stream;
 			_stream = started;
 		}
-		started.start();
+		if (!started.start()) {
+			synchronized (_shown) {
+				if (_stream == started) {
+					_stream = replaced;
+				}
+			}
+			return false;
+		}
 		if (replaced != null) {
 			replaced.stop();
 		}

@@ -15,6 +15,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.model.TLModel;
+import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.tools.model.ModelBrowserTool;
@@ -140,8 +141,10 @@ public class ModelDigestGeneratorTest extends BasicTestCase {
 	 */
 	public void testDigestCarriesDescriptionsInTheGivenLanguage() {
 		TLModel model = ModelService.getApplicationModel();
-		String english = ModelDigestGenerator.generate(model, false, ModelSecurity.UNCHECKED, Locale.ENGLISH);
-		String german = ModelDigestGenerator.generate(model, false, ModelSecurity.UNCHECKED, Locale.GERMAN);
+		String english = ModelDigestGenerator.generate(model, false,
+			null, ToolExecutionContext.UNLIMITED_RESULT_CHARS, ModelSecurity.UNCHECKED, Locale.ENGLISH);
+		String german = ModelDigestGenerator.generate(model, false,
+			null, ToolExecutionContext.UNLIMITED_RESULT_CHARS, ModelSecurity.UNCHECKED, Locale.GERMAN);
 
 		assertTrue(english, english.contains("## demo.events (13 types, 8 enums)\n"
 			+ "// Demo model for events, venues, sessions, registrations, sponsorships and invoices.\n"));
@@ -169,7 +172,8 @@ public class ModelDigestGeneratorTest extends BasicTestCase {
 	 */
 	public void testDigestDescribesEnumValuesOfApplicationModulesOnly() {
 		TLModel model = ModelService.getApplicationModel();
-		String digest = ModelDigestGenerator.generate(model, true, ModelSecurity.UNCHECKED, Locale.ENGLISH);
+		String digest = ModelDigestGenerator.generate(model, true,
+			null, ToolExecutionContext.UNLIMITED_RESULT_CHARS, ModelSecurity.UNCHECKED, Locale.ENGLISH);
 
 		assertTrue(digest, digest.contains("// Lifecycle status of an event.\nenum EventStatus {\n"
 			+ "  DRAFT // Being prepared, not announced yet.\n"
@@ -185,7 +189,7 @@ public class ModelDigestGeneratorTest extends BasicTestCase {
 	 */
 	public void testOutlineModelToolReturnsDigest() {
 		ModelBrowserTool tool = new ModelBrowserTool();
-		String overview = tool.outlineModel(Boolean.FALSE, ToolContext.unrestricted());
+		String overview = tool.outlineModel(Boolean.FALSE, null, ToolContext.unrestricted());
 
 		assertNotNull("Overview should not be null", overview);
 		assertTrue("Overview should contain the events module",
@@ -207,7 +211,8 @@ public class ModelDigestGeneratorTest extends BasicTestCase {
 	 * </p>
 	 */
 	private static String digest(TLModel model, boolean includeFramework) {
-		return ModelDigestGenerator.generate(model, includeFramework, ModelSecurity.UNCHECKED, Locale.ENGLISH);
+		return ModelDigestGenerator.generate(model, includeFramework,
+			null, ToolExecutionContext.UNLIMITED_RESULT_CHARS, ModelSecurity.UNCHECKED, Locale.ENGLISH);
 	}
 
 	/** */

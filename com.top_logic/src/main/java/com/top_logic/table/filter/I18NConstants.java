@@ -75,6 +75,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey VALUE_NONE;
 
 	/**
+	 * @en Search values
+	 */
+	public static ResKey VALUE_SEARCH;
+
+	/**
+	 * @en Not all values are shown. Enter a search text to narrow them down.
+	 */
+	public static ResKey MORE_VALUES_NOTICE;
+
+	/**
 	 * @en Invert
 	 */
 	public static ResKey FILTER_INVERT;

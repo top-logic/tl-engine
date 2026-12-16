@@ -30,6 +30,7 @@ import com.top_logic.ai.a2a.A2AService;
 import com.top_logic.ai.a2a.client.RemoteAgents.RemoteAgent;
 import com.top_logic.ai.a2a.protocol.A2AError;
 import com.top_logic.ai.a2a.protocol.Json;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
@@ -87,6 +88,7 @@ public class TestRemoteAgentCredentials extends TestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
+		TestResources.closeAll();
 		_server.stop(0);
 		System.clearProperty(VARIABLE);
 		super.tearDown();
@@ -198,7 +200,7 @@ public class TestRemoteAgentCredentials extends TestCase {
 			+ " config:interface='" + A2AService.RemoteAgentConfig.class.getName() + "'"
 			+ " name='other' card-url='" + url() + "'>" + content + "</remote-agent>";
 		RemoteAgentConfig config = (RemoteAgentConfig) TypedConfiguration.parse(CharacterContents.newContent(xml));
-		RemoteAgents agents = new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of(config));
+		RemoteAgents agents = TestResources.closeAfterTest(new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of(config)));
 		return agents.get("other");
 	}
 

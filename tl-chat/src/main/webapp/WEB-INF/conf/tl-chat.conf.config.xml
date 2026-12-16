@@ -16,6 +16,11 @@
 						framework's own agent. Without a resolver, none.
 					-->
 					<module key="com.top_logic.ai.chat.backend.ConversationBackendService$Module" value="true"/>
+					<!--
+						Owns the threads of the chat (agent runs, streams to the browser windows) and
+						ends them when the application stops.
+					-->
+					<module key="com.top_logic.ai.chat.layout.ChatThreads$Module" value="true"/>
 				</modules>
 			</instance>
 		</config>

@@ -116,6 +116,12 @@ export type {
 export { INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, operableSelector } from './bridge/interactive';
 export { ATTR_LONG_PRESS, LONG_PRESS_EVENT } from './bridge/touch-drag';
 export type { PointerDragOptions } from './bridge/pointer-drag';
+export { useResizeGesture, RESIZE_EDGES, RESIZE_EDGE_ATTR, RESIZE_CURSORS } from './bridge/resize-gesture';
+export { useViewportSize, viewportLength } from './bridge/viewport-size';
+export type { ViewportSize } from './bridge/viewport-size';
+export type {
+  ResizeEdge, ResizeSize, ResizeOffset, ResizeAnchor, ResizeGestureOptions, ResizeHandleProps, ResizeGesture,
+} from './bridge/resize-gesture';
 export { useCloseOnOutsidePress, pressClosedSurface } from './bridge/outside-press';
 export type { InsideRef } from './bridge/outside-press';
 export { usePopover } from './bridge/popover';
@@ -207,7 +213,7 @@ export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-m
 export type { ThemeMode } from './bridge/theme-mode';
 export { rootClassName, stateAttr } from './bridge/css';
 export { tokenPx, tokenMs, useTokenPx, useTokenSwitch } from './bridge/token-px';
-export { useElementWidth, useElementHeight } from './bridge/element-size';
+export { useElementWidth, useElementHeight, useScrollsVertically } from './bridge/element-size';
 export { isEditorTarget } from './bridge/editor-target';
 export { filterOptions, labelMatches } from './bridge/filter-options';
 export { useFocusAfterRemove } from './bridge/focus-after-remove';
@@ -225,6 +231,8 @@ export { useFloatingFrame, FloatingFrame, FloatingRail, useFloatingAnchor, FLOAT
 export type { FloatingEdge, FloatingFrameHost, FloatingAnchor } from './bridge/floating-anchor';
 export { registerTransientOverlay, useTransientOverlay, useTransientOverlayRects, clearance, useOverlayClearance } from './bridge/transient-overlay';
 export type { ClearanceBox } from './bridge/transient-overlay';
+export { useDisplayTime, RELEASE_GRACE_MS } from './bridge/display-time';
+export type { DisplayTime, HoldProps } from './bridge/display-time';
 
 // Re-export React so that control bundles use the SAME React instance.
 //

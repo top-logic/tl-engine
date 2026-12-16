@@ -1,5 +1,5 @@
 ---
-description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, when saving, cancelling or switching the edit mode of a form with an action chain (<save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
+description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields showing HTML a value computes for the object of the form (macro and report attributes, an input control following the object with OwnerDependentDisplay), fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, when saving, cancelling or switching the edit mode of a form with an action chain (<save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
 order: 40
 ---
 
@@ -440,7 +440,11 @@ The project demo offers the members of a ticket's project under `@`:
    `display` says nothing; `<classification-display>` and `<reference-display>` reach
    `SelectControlProvider` the same way.
 3. The type map of `FieldControlService` and, failing that, the `FieldControlRegistry` entry for the
-   kind of value the type holds.
+   kind of value the type holds. Where neither knows the value, a text is edited in a text input
+   (`FieldControlRegistry.TEXT`), and any other value is displayed read-only by its label
+   (`FieldControlRegistry.LABEL`, see `MetaLabelProvider`): a value of `tl.model.wysiwyg:Html` in an
+   application without `tl-layout-react-wysiwyg`, for instance, shows its text, not its string
+   representation, and is not edited.
 
 **Files** — a value of `tl.core:Binary` is a file. A single file is one file field
 (`FieldControlRegistry.BINARY`, `ReactBinaryFieldControl`): an upload area while the field is
@@ -637,7 +641,7 @@ A `<form>` in edit mode checks the constraints of the model on the server: it cr
 
 A check reads the values entered in the form, not the stored ones: it receives the form's overlay of the object, and an expression navigating to another object that the form also edits reads that object's entered values as well (`OverlayLookup`). Which attributes a check reads is recorded each time it runs, so a check depending on another field - a total compared with a limit, a code unique within a category - runs again when that field changes, including dependencies that only arise from the values currently entered.
 
-**Errors and warnings.** A check is of type `error` (the default) or `warning`. All checks of an attribute run and their results are collected, except that a failed mandatory check skips the others (a length or a range of an empty value says nothing useful). The field displays its first error and all of its warnings. Model checks report at a field only once it is revealed - after the user changed its value, or after an attempt to save - so a create form does not open covered with "mandatory" errors; an input the field cannot parse (a number field holding text) is reported at once.
+**Errors and warnings.** A check is of type `error` (the default) or `warning`. All checks of an attribute run and their results are collected, except that a failed mandatory check skips the others (a length or a range of an empty value says nothing useful). The field displays its first error and all of its warnings. Model checks report at a field only once it is revealed - after its value was changed within the edit (by the user, or by a value listener reacting to an input), or after an attempt to save - so a create form does not open covered with "mandatory" errors, and a field that takes over a value stored by someone else does not report it; an input the field cannot parse (a number field holding text) is reported at once.
 
 **Only errors block saving.** `<store-form-state/>` (and the form's own save) runs every check once more - a check consulting stored data, such as `<unique/>`, may have a different outcome since the value was entered - reveals all fields and stores nothing while an error remains; warnings never prevent saving. Save and every other command storing the form state stay enabled in edit mode while the form displays errors: a click on them is what names the errors. After the refusal, the focus is in the first field of the form that shows an error and is visible, scrolled into view - also when the button sits in a toolbar or a dialog footer outside the form, since the refusal names the form (`ValidationErrors.refusal(title, errors, scope)`); a form behind a modal dialog gets the focus once the dialog has closed. A field on a tab that is not shown, or in a table row that is not being edited, is named in the list only. A command that must not be offered while the form displays an error states the executability rule `<form-valid/>` (`FormValid`), which disables it.
 
@@ -664,7 +668,7 @@ No command gets the rule implicitly; a command states it in its `<executability>
 
 The rule counts only errors on display: an error the user cannot see yet leaves the command enabled, and the attempt to execute it is what reveals the error.
 
-**A value without an object.** A `<value-input mandatory="true">` reports a missing value without a form: its field is marked mandatory and shows the message of the mandatory check (`MandatoryConstraintCheck`) once the user empties it, and its `<on-submit>` command does not run on the empty value (see [view-owned values](doc:view-layer/basics)). A `<value-count max="..."/>` among the `<annotations>` of a `<value-input multiple="true">` is checked the same way: more values than the maximum make the field invalid, with the message of the value count check, and its `<on-submit>` command does not run on them. The other constraints - `<constraints>`, `<size-constraint>`, `<value-range>` - are checks over an object and need a `<form>` over one.
+**A value without an object.** A `<value-input mandatory="true">` reports a missing value without a form: its field is marked mandatory and shows the message of the mandatory check (`MandatoryConstraintCheck`) once the user empties it (not when the channel is emptied from elsewhere, e.g. by the submit command), and its `<on-submit>` command does not run on the empty value (see [view-owned values](doc:view-layer/basics)). A `<value-count max="..."/>` among the `<annotations>` of a `<value-input multiple="true">` is checked the same way: more values than the maximum make the field invalid, with the message of the value count check, and its `<on-submit>` command does not run on them. The other constraints - `<constraints>`, `<size-constraint>`, `<value-range>` - are checks over an object and need a `<form>` over one.
 
 **A field the object does not have is hidden.** A `<field attribute="x"/>` whose attribute the type of the displayed object lacks - a form over a selection that may hold objects of several types - is not displayed, label included, and appears again when an object with that attribute is displayed. A field is equally hidden while the form displays no object or a deleted one, and when the attribute is hidden by its visibility annotation.
 
@@ -755,7 +759,7 @@ A `<form>` offers Edit, Save and Cancel in the toolbar of the enclosing panel by
 
 Four actions work on the edit session of the form they run in:
 
-- `<store-form-state/>` (`StoreFormStateAction`) checks the input, reveals every error and aborts the chain while one remains; otherwise it stores the input and results in the stored object. The edit session goes on, now without unsaved changes. Inside a `<with-transaction>`, the storing joins that transaction, and the scripts of its `<with-result>` and after it in the same `<with-transaction>` are committed together with the stored values - or not at all.
+- `<store-form-state/>` (`StoreFormStateAction`) checks the input, reveals every error and aborts the chain while one remains; otherwise it stores the input and results in the stored object. The edit session goes on; once the transaction is committed, it holds no unsaved changes any more. Inside a `<with-transaction>`, the storing joins that transaction, and the scripts of its `<with-result>` and after it in the same `<with-transaction>` are committed together with the stored values - or not at all. Until that commit, the form holds its input as unsaved changes.
 - `<leave-edit-mode/>` (`LeaveEditModeAction`) ends the edit session without storing or dropping anything. A form that still holds unsaved changes refuses: the chain aborts and the form stays in edit mode with its input.
 - `<discard-form-state/>` (`DiscardFormStateAction`) drops the input and ends the edit session.
 - `<enter-edit-mode/>` (`EnterEditModeAction`) starts the edit session like the form's own Edit button: it locks the object and is subject to the edit permission: the `edit-operation` of the form on the object (`Write` by default, see [the operation check of a command](doc:view-layer/access-control#operations-on-objects-operation)) and the rules of `<edit-executability>`. A form that shows no object, or whose permission refuses, aborts the chain, so no later action runs on a form that cannot be edited. The action brings the edit permission as its own rule, so a command running it is hidden or disabled like the form's own Edit button. A form already in edit mode keeps its session.
@@ -778,7 +782,9 @@ A save that post-processes the stored values stores them and runs its script ove
 </form>
 ```
 
-`<leave-edit-mode/>` belongs outside the `<with-transaction>`: inside it, the form would show view mode before the commit, and a commit that fails would have ended the edit session already. Like `<enter-edit-mode/>` and `<discard-form-state/>`, it changes the state of the view, so placing it inside the transaction is reported as a configuration error (see [transactions](doc:view-layer/commands#transactions-with-transaction)). After it, a failed commit aborts the chain before the form leaves edit mode, so the form stays in edit mode.
+**The input counts as saved when the transaction is committed.** Storing leaves the edit session as the user filled it: the fields, the fields of a referenced object (`<object-fields>`) and the changed and new rows of the tables of the form keep their input, and the form reports it as unsaved changes until the outermost transaction is committed (`FormControl.executeStoreState()`). When the commit fails - the form's own, or the one of the enclosing `<with-transaction>`, because a later action of the chain failed or the model refused the change at commit, a value check of an attribute the form does not show, say - the form therefore stays in edit mode with everything the user entered. Saving again tries the commit again and reports the same error while its cause persists; once the cause is gone, it stores every change once. Cancel and leaving the form ask about the unsaved changes.
+
+The order of a save chain follows from that: `<with-transaction>` ... `</with-transaction>`, then `<leave-edit-mode/>`. `<leave-edit-mode/>` belongs outside the `<with-transaction>`: inside it, the commit is still ahead, so the form holds unsaved changes and refuses to leave the edit mode. Like `<enter-edit-mode/>` and `<discard-form-state/>`, it changes the state of the view, so placing it inside the transaction is reported as a configuration error (see [transactions](doc:view-layer/commands#transactions-with-transaction)). After it, a failed commit aborts the chain before the form leaves edit mode, so the form stays in edit mode.
 
 The actions find the form only where the form runs them: in its `<save-action>` and `<cancel-action>`, and in the commands of its own `<commands>`. A command in the `<commands>` of a surrounding `<panel>` runs outside the form, and the four actions have no effect there. A form with `mode-switch="false"` offers no Edit, Save and Cancel of its own, so its `<commands>` can provide them with these actions. The form publishes its mode on the channel named by `editMode`, and the commands decide on it whether they are shown. The tickets demo derives the ticket in view mode and in edit mode from that channel and hides each command while its main argument is empty:
 
@@ -872,6 +878,20 @@ The same applies to every script a form evaluates for an object it edits: a `dyn
 
 A TL-Script function implemented in Java, such as `demoTicketsIsClosed` above, takes part in this without any cooperation: it reads the attributes of its arguments through `tValue(...)`, `tValueByName(...)` or generated getters like any other Java code. The form evaluates its scripts in a `TracingScope`, which reports every attribute read made on the evaluating thread as a dependency and answers it from the values entered in the form. In edit mode, the function receives the form's overlay of an object, so it declares its parameter as `TLObject` rather than a generated interface.
 
+A value may also stand for HTML it computes for its object: a `tl.model.search:Macro` attribute
+holds an expression, a `tl.model.search:Report` attribute a template, and the field shows what they
+produce for the object of the form, not the expression or the template. The value is the same for
+every object, and it does not change when another attribute of the object does, so the field
+cannot follow the object through the value. The input control of such a value learns the object
+from the owner of its field description (`FieldSpec#getOwner()`) when it is created, and later
+through `OwnerDependentDisplay#ownerChanged(Object)`: the field calls it after the form switched to
+another object, after a stored change of the displayed object, and after a change stored to the
+object while it is edited. The control displays the value again for that object; a control
+composed of others - the deck of a report showing its editor or its HTML, the list of the values of
+a multi-valued field - hands the object on to them. An input control of an application whose
+display depends on the object implements the interface in the same way; a provider's preview text
+and empty check are computed per call from the owner of the description they are given.
+
 ## Fields with a fallback
 
 An attribute with a `<fallback-storage>` (any storage implementing `StorageWithFallback`) inherits its value from another attribute until a value is entered for it. Its `<field>` edits only the entered (explicit) value: an empty field stores nothing, and the inherited value applies. While the field is empty, the input shows the inherited value the way it shows a value of its own - a text or number as placeholder, a select (single or multiple, of classifiers or objects) in place of its "choose" text, a date as greyed hint beside the input, a slider with its handle greyed at the inherited value, a formatted text or code editor as placeholder in the editor. A boolean field is tri-state: its third state stands for "no explicit value" and describes the inherited value in its tooltip; a group of radio buttons labels its "none" option with the inherited value.
@@ -895,6 +915,36 @@ The demo ticket has a `publicStatus`, a status selected from the ticket states w
 	</annotations>
 </reference>
 ```
+
+## The CSS class of a field
+
+The container of a `<field>` - its label and its input - carries up to three kinds of CSS class, side by side and in this order:
+
+1. the `css-class` of the `<field>` in the view ([styling a single element](doc:view-layer/basics#styling-a-single-element-css-class)),
+2. the class the model annotates to the attribute with `<css-class>` (`TLCssClass`): its static class (`value`), then the class its algorithm (`dynamic-css-class`, a `CssClassProvider` such as `<cell-class-by-expression>`) computes for the displayed object and the value of the attribute,
+3. the class marking the state of the value of a [field with a fallback](#fields-with-a-fallback) (`css-explicit` / `css-fallback`).
+
+The annotation is the one of the attribute itself, of the attribute it overrides, or of the type of its values. The cells of a table column of the same attribute carry the same classes, see [the classes of a cell](doc:view-layer/tables#row-and-cell-roles-marking-rows-and-cells-by-their-data). The classes have no meaning in the theme; the application styles them in its own stylesheet.
+
+```xml
+<property name="amount" type="tl.core:Double">
+	<annotations>
+		<css-class>
+			<cell-class-by-expression css-classes="value -> $value > 50 ? 'tlDemoAmountHigh' : null"/>
+		</css-class>
+	</annotations>
+</property>
+```
+
+The computed class follows what the form shows. It is computed from the object the form displays - while the form is edited, from the values entered so far - and computed again
+
+- when a value is entered in the field,
+- when another attribute of the object changes in the form, by its field or by a value listener, since the algorithm may read any value of the object (the second argument of `<cell-class-by-expression>` is the object),
+- when the form displays another object, switches between view and edit mode, or the displayed object is changed elsewhere.
+
+So the field takes the class of an entered value before it is saved, and drops it when the edit is cancelled.
+
+`AttributeFieldControl` computes the class with `AnnotationCssClassProvider.forAttribute(…)`, the function the table column of the attribute uses as well, and hands it to the container as `ReactFormFieldChromeControl#setAttributeCssClass(String)`; the view's class is `setCssClass(String)`, the state class `setStateCssClass(String)`.
 
 ## Fields of a type known at runtime
 

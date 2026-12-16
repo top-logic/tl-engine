@@ -55,11 +55,11 @@ import com.top_logic.util.Resources;
  * guesses.</li>
  * <li>An <b>enumeration</b> takes the classifier's name.</li>
  * <li>A <b>reference</b> takes the identifier of an object, resolved through {@link TidResolver} and
- * therefore read-checked: a reference to an object the principal may not read is refused like one to
- * an object that does not exist.</li>
+ * therefore checked for the Discover right: a reference to an object the principal may not discover
+ * is refused like one to an object that does not exist.</li>
  * <li>A <b>multiple</b> attribute takes a list of such values. For a reference, the list is the new
  * value as the principal reads it: {@link ObjectEditTool} keeps the elements that the principal may
- * not read.</li>
+ * not discover.</li>
  * </ul>
  *
  * <p>
@@ -425,9 +425,9 @@ final class AttributeValues {
 			ModelSecurity security) {
 		TLObject target;
 		if (value instanceof TLObject object) {
-			// A caller that already holds the object read it under its own rights; still asked again,
-			// since what may be written into a reference is what the principal may read.
-			if (!security.canRead(object)) {
+			// A caller that already holds the object found it under its own rights; still asked again,
+			// since what may be written into a reference is what the principal may discover.
+			if (!security.canDiscover(object)) {
 				throw new IllegalArgumentException(TidDiagnostics.explain(ReadFilter.idOf(object),
 					TidDiagnostics.Types.NONE));
 			}
@@ -440,7 +440,7 @@ final class AttributeValues {
 					+ describe(value) + ".");
 			}
 			try {
-				target = TidResolver.resolve(id, security);
+				target = TidResolver.resolveDiscoverable(id, security);
 			} catch (IllegalArgumentException ex) {
 				// Most often a name the user said ("set the owner to Smith"). Saying which type the
 				// reference takes spares the model a model lookup before it searches for the object.
@@ -472,7 +472,7 @@ final class AttributeValues {
 
 	/**
 	 * What the model reads for a stored value: JSON-compatible data, with every object the principal
-	 * may not read left out.
+	 * may not discover left out.
 	 *
 	 * <p>
 	 * A date is written in the ISO form this class reads and an internationalised text as one text per
@@ -510,11 +510,13 @@ final class AttributeValues {
 	 * <p>
 	 * The check of {@link #echo(TLStructuredTypePart, Object, ReadFilter)}, so that a write applies a
 	 * value to exactly the elements that a read of the value shows. A classifier is always shown: it is
-	 * a model element, which every user may read.
+	 * a model element, which every user may read. Any other object is shown if the principal may
+	 * discover it, as {@link ReadFilter#disclose(Object)} decides.
 	 * </p>
 	 */
 	static boolean shown(Object element, ReadFilter filter) {
-		return !(element instanceof TLObject object) || element instanceof TLClassifier || filter.canRead(object);
+		return !(element instanceof TLObject object) || element instanceof TLClassifier
+			|| filter.canDiscover(object);
 	}
 
 	private static String dateText(TLStructuredTypePart part, Date date) {

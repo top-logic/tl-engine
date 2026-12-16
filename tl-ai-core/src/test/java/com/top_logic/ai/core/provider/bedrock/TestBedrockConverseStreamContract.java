@@ -17,6 +17,7 @@ import java.util.Map;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
@@ -32,6 +33,12 @@ import com.top_logic.ai.core.provider.StreamHandler;
  * {@code processStream} emits the correct sequence of {@link StreamEvent}s.</p>
  */
 public class TestBedrockConverseStreamContract extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	// ---- Testable subclass ----
 
@@ -89,7 +96,7 @@ public class TestBedrockConverseStreamContract extends TestCase {
 		buf.write(frame(eventHeaders("metadata"),
 			"{\"usage\":{\"inputTokens\":5,\"outputTokens\":2}}"));
 
-		List<StreamEvent> events = new TestableProvider().parse(
+		List<StreamEvent> events = TestResources.closeAfterTest(new TestableProvider()).parse(
 			new ByteArrayInputStream(buf.toByteArray()));
 
 		StreamEventContractAssertions.assertValidStream(events);
@@ -118,7 +125,7 @@ public class TestBedrockConverseStreamContract extends TestCase {
 		buf.write(frame(eventHeaders("metadata"),
 			"{\"usage\":{\"inputTokens\":8,\"outputTokens\":4}}"));
 
-		List<StreamEvent> events = new TestableProvider().parse(
+		List<StreamEvent> events = TestResources.closeAfterTest(new TestableProvider()).parse(
 			new ByteArrayInputStream(buf.toByteArray()));
 
 		StreamEventContractAssertions.assertValidStream(events);
@@ -150,7 +157,7 @@ public class TestBedrockConverseStreamContract extends TestCase {
 		buf.write(frame(eventHeaders("metadata"),
 			"{\"usage\":{\"inputTokens\":5,\"outputTokens\":2}}"));
 
-		List<StreamEvent> events = new TestableProvider().parse(
+		List<StreamEvent> events = TestResources.closeAfterTest(new TestableProvider()).parse(
 			new ByteArrayInputStream(buf.toByteArray()));
 
 		StreamEventContractAssertions.assertValidStream(events);
@@ -177,7 +184,7 @@ public class TestBedrockConverseStreamContract extends TestCase {
 		ByteArrayOutputStream buf = new ByteArrayOutputStream();
 		buf.write(frame(excHeaders, "{\"message\":\"slow down\"}"));
 
-		List<StreamEvent> events = new TestableProvider().parse(
+		List<StreamEvent> events = TestResources.closeAfterTest(new TestableProvider()).parse(
 			new ByteArrayInputStream(buf.toByteArray()));
 
 		long errorCount = events.stream().filter(StreamEvent.Error.class::isInstance).count();
@@ -203,7 +210,7 @@ public class TestBedrockConverseStreamContract extends TestCase {
 			"{\"stopReason\":\"end_turn\"}"));
 		// No metadata frame.
 
-		List<StreamEvent> events = new TestableProvider().parse(
+		List<StreamEvent> events = TestResources.closeAfterTest(new TestableProvider()).parse(
 			new ByteArrayInputStream(buf.toByteArray()));
 
 		StreamEventContractAssertions.assertValidStream(events);
@@ -238,7 +245,7 @@ public class TestBedrockConverseStreamContract extends TestCase {
 			"{\"usage\":{\"inputTokens\":5,\"outputTokens\":2,"
 				+ "\"cacheReadInputTokens\":900,\"cacheWriteInputTokens\":2403}}"));
 
-		List<StreamEvent> events = new TestableProvider().parse(
+		List<StreamEvent> events = TestResources.closeAfterTest(new TestableProvider()).parse(
 			new ByteArrayInputStream(buf.toByteArray()));
 
 		StreamEventContractAssertions.assertValidStream(events);

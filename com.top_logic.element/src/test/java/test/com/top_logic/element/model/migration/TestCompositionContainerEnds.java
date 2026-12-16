@@ -21,13 +21,6 @@ import junit.framework.Test;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.col.NameValueBuffer;
-import com.top_logic.basic.config.ConfigurationDescriptor;
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.ConfigurationReader;
-import com.top_logic.basic.config.DefaultInstantiationContext;
-import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.sql.SQLH;
@@ -290,24 +283,6 @@ public class TestCompositionContainerEnds extends AbstractLinkTableMigrationTest
 			+ " inverse-reference=\"" + CONTAINER + "#" + REFERENCED + "\" mandatory=\"true\"/>"
 			+ "<create-inverse-reference name=\"" + PART + "#" + LINKERS + "\""
 			+ " inverse-reference=\"" + CONTAINER + "#" + LINKED + "\" multiple=\"true\"/>";
-	}
-
-	/**
-	 * Reads a migration with the given processors.
-	 */
-	private static MigrationConfig migration(String processors) throws ConfigurationException {
-		String migrationXML =
-			"<" + MigrationUtil.ROOT_TAG_NAME + ">"
-				+ "<version name=\"test\" module=\"test\"/>"
-				+ "<processors>" + processors + "</processors>"
-				+ "</" + MigrationUtil.ROOT_TAG_NAME + ">";
-		InstantiationContext context = new DefaultInstantiationContext(TestCompositionContainerEnds.class);
-		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(MigrationConfig.class);
-		MigrationConfig migration = (MigrationConfig) new ConfigurationReader(context,
-			Collections.singletonMap(MigrationUtil.ROOT_TAG_NAME, descriptor))
-				.setSource(CharacterContents.newContent(migrationXML)).read();
-		context.checkErrors();
-		return migration;
 	}
 
 	/**

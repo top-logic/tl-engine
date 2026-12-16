@@ -1,3 +1,5 @@
+import { followLink } from './own-link';
+
 /**
  * Saves data a control serves itself (its data endpoint) as a file of the user.
  *
@@ -27,13 +29,7 @@ export async function downloadBlob(url: string, fileName: string): Promise<boole
   // A link carrying the download attribute makes the browser save the data under the file name; the
   // blob address is freed once the link was followed.
   const blobUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = blobUrl;
-  link.download = fileName;
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+  followLink(blobUrl, { download: fileName });
   URL.revokeObjectURL(blobUrl);
   return true;
 }

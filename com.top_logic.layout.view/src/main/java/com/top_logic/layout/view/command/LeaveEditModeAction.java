@@ -22,8 +22,10 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * Ends the edit session of the form and releases its lock, without storing or discarding
- * anything. It is placed in a save action chain after the changes have been stored, e.g. after a
- * {@link StoreFormStateAction} and the scripts running in the same {@link WithTransactionAction}.
+ * anything. It is placed in a save action chain after the changes have been stored and committed:
+ * after the {@link WithTransactionAction} holding the {@link StoreFormStateAction} and the scripts
+ * running with it, not inside it. Changes stored in a transaction that is not committed yet are
+ * unsaved changes of the form.
  * </p>
  *
  * <p>

@@ -92,8 +92,8 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
  * Tests that an object link in a formatted text follows the rule for a masked element: a reader who
  * may not discover the linked object receives a placeholder, and no label, no link and no identity
  * of the object, from the editor as from the outputs derived from the text. Saving the text keeps
- * each hidden link that the reader did not delete. Following a link to such an object leads
- * nowhere.
+ * each hidden link that the reader did not delete, and keeps a link that the client sends only if
+ * the reader may discover its object. Following a link to such an object leads nowhere.
  *
  * <p>
  * The test model {@value #MODULE} and its access rights are installed from the configuration next
@@ -232,6 +232,197 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * The HTML parser reads a CDATA section as a comment up to the first closing angle bracket, so
+	 * the start tag of a link in it lands in a comment and its label in the following text. The
+	 * label is masked as well, up to the end tag of the link.
+	 */
+	public void testLabelOfLinkDividedByCdataSectionIsMasked() {
+		becomeUser(_reader);
+		String text = "<p><![CDATA[x" + link(_hidden, HIDDEN_LABEL) + "]]> for details.</p>";
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		String value = clientValue(display);
+		assertMasked(value, _hidden, HIDDEN_LABEL);
+		assertTrue(value, value.contains("for details."));
+	}
+
+	/**
+	 * The label of a link divided by a CDATA section is masked also where no end tag of the link
+	 * follows it.
+	 */
+	public void testLabelOfDividedLinkWithoutEndTagIsMasked() {
+		becomeUser(_reader);
+		String text = "<p><![CDATA[x" + link(_hidden, HIDDEN_LABEL).replace("</a>", "") + "]]></p>";
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		assertMasked(clientValue(display), _hidden, HIDDEN_LABEL);
+	}
+
+	/**
+	 * The label of a link divided by a CDATA section can stand in the value of an attribute of an
+	 * element that follows: it is masked as well.
+	 */
+	public void testLabelInAttributeAfterDividedLinkIsMasked() {
+		becomeUser(_reader);
+		String startTag = link(_hidden, "").replace("</a>", "");
+		String text = "<p><![CDATA[x" + startTag + "]]><span title=\"" + HIDDEN_LABEL + "\">x</span></a> for details.</p>";
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		String value = clientValue(display);
+		assertMasked(value, _hidden, HIDDEN_LABEL);
+		assertTrue(value, value.contains("for details."));
+	}
+
+	/**
+	 * The outputs derived from a text mask the label of a link divided by a CDATA section, as the
+	 * display does: the first line, the label and the Excel export.
+	 */
+	public void testDerivedOutputsMaskLabelOfDividedLink() throws IOException {
+		becomeUser(_reader);
+		StructuredText text = new StructuredText("<p><![CDATA[x" + link(_hidden, HIDDEN_LABEL) + "]]> for details.</p>");
+
+		String preview = WysiwygControlProvider.htmlPreview(text);
+		assertFalse(preview, preview.contains(HIDDEN_LABEL));
+		assertTrue(preview, preview.contains("for details."));
+
+		String label = MetaLabelProvider.INSTANCE.getLabel(text);
+		assertFalse(label, label.contains(HIDDEN_LABEL));
+		assertTrue(label, label.contains("for details."));
+
+		try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+			Cell cell = workbook.createSheet("Data").createRow(0).createCell(0);
+			new StructuredTextExcelHandler().setValue(cell, workbook, text, null);
+
+			String exported = cell.getRichStringCellValue().getString();
+			assertFalse(exported, exported.contains(HIDDEN_LABEL));
+			assertTrue(exported, exported.contains("for details."));
+		}
+	}
+
+	/**
+	 * Escaped link markup whose class is written with a character reference, escaped as well: the
+	 * client shows the reference, and the characters read as HTML give an object link. It is
+	 * masked as well.
+	 */
+	public void testEscapedLinkMarkupWithEncodedClassIsMasked() {
+		becomeUser(_reader);
+		String escaped =
+			encodedClassLink(_hidden, HIDDEN_LABEL).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+		ReactWysiwygControl display = control(field(textWith(escaped), false));
+
+		assertMasked(clientValue(display), _hidden, HIDDEN_LABEL);
+	}
+
+	/**
+	 * The parser reads the character <code>&lt;</code> before a character reference as text, and
+	 * the reference gives the letter: the text holds the start tag of a link. It is masked, also in
+	 * the value of an attribute.
+	 */
+	public void testStartTagWithReferenceAfterLessThanIsMasked() {
+		for (String start : List.of("<&#97;", "<&#65;", "<&#x61;", "<&#X41;", "<&#097;", "<&#97")) {
+			assertSpellingMasked(start, "<p>See " + start + " class=\"tlObject\" href=\"" + href(_hidden) + "\">"
+				+ HIDDEN_LABEL + "</a> for details.</p>");
+		}
+		assertSpellingMasked("attribute", "<p><span title='<&#x61; class=\"tlObject\" href=\"" + href(_hidden) + "\">"
+			+ HIDDEN_LABEL + "</a>'>See</span> for details.</p>");
+	}
+
+	/**
+	 * The parser decodes a bare <code>&amp;</code> and the reference <code>&amp;num;</code> to the
+	 * characters <code>&amp;#</code>, which read as HTML give a letter of the class: the escaped
+	 * markup is the markup of an object link. It is masked.
+	 */
+	public void testClassWithReferenceOfNumberSignIsMasked() {
+		for (String className : List.of("tl&&num;79;bject", "tl&&num;x4f;bject", "tl&&num;79bject")) {
+			assertSpellingMasked(className, escapedLinkWithClass(className));
+		}
+	}
+
+	/**
+	 * Each spelling of the start of a link that the parser decodes to <code>&lt;a</code> is masked:
+	 * named and numeric references, in upper and lower case, with and without leading zeros and
+	 * semicolon.
+	 */
+	public void testEachSpellingOfStartTagIsMasked() {
+		for (String start : List.of("&lt;a", "&LT;a", "&lta", "&LTa", "&lt;A", "&#60;a", "&#060;a", "&#60a",
+			"&#x3c;a", "&#X3C;a", "&#x003C;a", "&lt;&#97;")) {
+			assertSpellingMasked(start, "<p>See " + start + " class=\"tlObject\" href=\"" + href(_hidden) + "\">"
+				+ HIDDEN_LABEL + "</a> for details.</p>");
+		}
+	}
+
+	/**
+	 * Each spelling of the class of a link in escaped markup that, read as HTML, gives the class
+	 * {@link TLObjectLinkUtil#TL_OBJECT} is masked.
+	 */
+	public void testEachSpellingOfClassIsMasked() {
+		for (String className : List.of("TLOBJECT", "tl&#79;bject", "tl&#x4f;bject", "tl&amp;#79;bject",
+			"tl&amp#79;bject", "tl&AMP;#79;bject", "tl&AMP#79;bject", "tl&#38;#79;bject", "tl&&#35;79;bject",
+			"tl&#x26;#x4F;bject")) {
+			assertSpellingMasked(className, escapedLinkWithClass(className));
+		}
+	}
+
+	/**
+	 * A start tag of a hidden link in a comment between two paragraphs, without end tag: its label
+	 * ends at the start of the next paragraph, so the text and the image of the following
+	 * paragraphs stay.
+	 */
+	public void testLabelAfterStartTagAtTopLevelEndsAtNextBlock() {
+		becomeUser(_reader);
+		String text = "<p>Intro</p><!--" + link(_hidden, "").replace("</a>", "") + "-->" + HIDDEN_LABEL
+			+ "<p>Report text <img src=\"data:image/png;base64,AAAA\" alt=\"chart\"></p><p>Conclusion</p>";
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		String value = clientValue(display);
+		assertFalse(value, value.contains(HIDDEN_LABEL));
+		assertFalse(value, value.contains(idArgument(_hidden)));
+		assertTrue(value, value.contains("Report text"));
+		assertTrue(value, value.contains("data:image/png;base64,AAAA"));
+		assertTrue(value, value.contains("chart"));
+		assertTrue(value, value.contains("Conclusion"));
+	}
+
+	/**
+	 * Asserts that the read-only display of the given text masks the link to {@link #_hidden} that
+	 * the text holds in the given spelling.
+	 */
+	private void assertSpellingMasked(String spelling, String text) {
+		becomeUser(_reader);
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		String value = clientValue(display);
+		assertFalse("Spelling " + spelling + ": the client receives the label: " + value, value.contains(HIDDEN_LABEL));
+		assertFalse("Spelling " + spelling + ": the client receives the identity: " + value,
+			value.contains(idArgument(_hidden)));
+	}
+
+	/**
+	 * Escaped markup of a link to {@link #_hidden} with the given class, and with a bare
+	 * <code>&amp;</code> in its destination, as a writer can type it.
+	 */
+	private String escapedLinkWithClass(String className) {
+		return "<p>See &lt;a class=\"" + className + "\" href=\"" + href(_hidden) + "\"&gt;" + HIDDEN_LABEL
+			+ "&lt;/a&gt; for details.</p>";
+	}
+
+	/**
+	 * A text that the HTML check refuses is sent as plain text: its characters, with the markup of
+	 * a link in a CDATA section, are masked as well.
+	 */
+	public void testRefusedTextMasksLinkInCdataSection() {
+		becomeUser(_reader);
+		// The browser reads an element with an event attribute from this text.
+		String refused = "<p><!--><img src=\"x\" onerror=\"window.tlProbe=1\">--></p>";
+		String text = refused + "<p>See <![CDATA[" + link(_hidden, HIDDEN_LABEL) + "]]> for details.</p>";
+		ReactWysiwygControl display = control(field(new StructuredText(text), false));
+
+		String value = clientValue(display);
+		assertTrue("The text is not sent as plain text: " + value, value.contains("&lt;![CDATA["));
+		assertMasked(value, _hidden, HIDDEN_LABEL);
+	}
+
+	/**
 	 * The editor of a text sends no label and no identity of a linked object the reader may not
 	 * discover, but a placeholder in its place.
 	 */
@@ -240,6 +431,20 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 		ReactWysiwygControl editor = control(field(textWith(link(_hidden, HIDDEN_LABEL)), true));
 
 		assertMasked(editor.stateAsJSON(), _hidden, HIDDEN_LABEL);
+	}
+
+	/**
+	 * A link whose class is written with a character reference is an object link for the parser
+	 * and the browser: the editor and the label of the text mask it like any other.
+	 */
+	public void testLinkWithEncodedClassIsMasked() {
+		becomeUser(_reader);
+		String link = encodedClassLink(_hidden, HIDDEN_LABEL);
+		ReactWysiwygControl editor = control(field(textWith(link), true));
+
+		assertMasked(editor.stateAsJSON(), _hidden, HIDDEN_LABEL);
+		assertEquals("See " + MaskedValues.placeholder() + " for details.",
+			MetaLabelProvider.INSTANCE.getLabel(textWith(link)));
 	}
 
 	/**
@@ -359,6 +564,143 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 		send(editor, clientValue(editor).replace("for details", "for all details"));
 
 		assertEquals("<p>See " + link + " for all details.</p>", storedSource(field));
+	}
+
+	/**
+	 * A link that the client writes by hand to an object the writer may not discover is not saved:
+	 * its text stays as plain text.
+	 */
+	public void testSaveDropsNewLinkToUndiscoverableObject() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+
+		send(editor, "<p>Text " + link(_hidden, "forged") + "</p>");
+
+		assertEquals("<p>Text forged</p>", storedSource(field));
+	}
+
+	/**
+	 * A link that the client writes by hand to an identity without an object is not saved: its text
+	 * stays as plain text.
+	 */
+	public void testSaveDropsNewLinkToNoObject() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+
+		send(editor, "<p>Text " + anchor(GONE_HREF, GONE_LABEL) + "</p>");
+
+		assertEquals("<p>Text " + GONE_LABEL + "</p>", storedSource(field));
+	}
+
+	/**
+	 * A new link to an object the writer may discover is saved as the client wrote it, a mention
+	 * from the list as well as a link with a label of the writer's own.
+	 */
+	public void testSaveKeepsNewLinkToDiscoverableObject() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+		String text = "<p>Text " + mention(_shown, SHOWN_LABEL) + " and " + link(_shown, "other label") + "</p>";
+
+		send(editor, text);
+
+		assertEquals(text, storedSource(field));
+	}
+
+	/**
+	 * The stored text gives no exemption: a link to an object the writer may not discover is not
+	 * saved where the client sends it as a link, also where the stored text holds it. Otherwise a
+	 * guessed link would tell which object a placeholder stands for.
+	 */
+	public void testSaveDropsLinkOfStoredTextSentAsLink() {
+		becomeUser(_reader);
+		StructuredText stored = textWith(link(_hidden, HIDDEN_LABEL));
+		AbstractFieldModel field = field(stored, true);
+		ReactWysiwygControl editor = control(field);
+
+		send(editor, stored.getSourceCode().replace("for details", "for all details"));
+
+		assertEquals("<p>See " + HIDDEN_LABEL + " for all details.</p>", storedSource(field));
+	}
+
+	/**
+	 * A link whose CSS class the client writes with a character reference is checked as well: the
+	 * client takes it as an object link.
+	 */
+	public void testSaveDropsLinkWithEncodedClass() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+
+		send(editor, "<p>Text " + link(_hidden, "forged").replace("tlObject", "tl&#79;bject") + "</p>");
+
+		assertEquals("<p>Text forged</p>", storedSource(field));
+	}
+
+	/**
+	 * A link that is not saved is removed together with its wrapper, which holds the icon of the
+	 * object's type; its label stays.
+	 */
+	public void testSaveDropsWrapperOfDroppedLink() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+		String wrapper = "<span class=\"" + TLObjectLinkUtil.TL_OBJECT_WRAPPER + "\"><img src=\"/type-icon.png\">&nbsp;"
+			+ link(_hidden, "forged") + "</span>";
+
+		send(editor, "<p>Text " + wrapper + "</p>");
+
+		assertEquals("<p>Text forged</p>", storedSource(field));
+	}
+
+	/**
+	 * Only the type icon of the wrapper of a link that is not saved is removed: the other content of
+	 * the wrapper stays, also a placeholder, which gets back its link.
+	 */
+	public void testSaveKeepsOtherContentOfWrapperOfDroppedLink() {
+		becomeUser(_reader);
+		String link = link(_hidden, HIDDEN_LABEL);
+		AbstractFieldModel field = field(textWith(link), true);
+		ReactWysiwygControl editor = control(field);
+		String placeholder = placeholders(clientValue(editor)).get(0);
+		String wrapper = "<span class=\"" + TLObjectLinkUtil.TL_OBJECT_WRAPPER + "\"><img src=\"/type-icon.png\">&nbsp;"
+			+ anchor(GONE_HREF, "a") + " and " + placeholder + "</span>";
+
+		send(editor, "<p>See " + wrapper + " for details.</p>");
+
+		assertEquals("<p>See a and " + link + " for details.</p>", storedSource(field));
+	}
+
+	/**
+	 * The content of a link that is not saved stays in its place, so that a placeholder in it gets
+	 * back its link.
+	 */
+	public void testSaveKeepsPlaceholderInDroppedLink() {
+		becomeUser(_reader);
+		String link = link(_hidden, HIDDEN_LABEL);
+		AbstractFieldModel field = field(textWith(link), true);
+		ReactWysiwygControl editor = control(field);
+		String placeholder = placeholders(clientValue(editor)).get(0);
+
+		send(editor, "<p>See " + anchor(GONE_HREF, "x " + placeholder) + " for details.</p>");
+
+		assertEquals("<p>See x " + link + " for details.</p>", storedSource(field));
+	}
+
+	/**
+	 * A new link that is saved gets the destination that the engine writes for its object, without
+	 * the host and the query of the client.
+	 */
+	public void testSaveGivesNewLinkTheDestinationOfItsObject() {
+		becomeUser(_reader);
+		AbstractFieldModel field = field(new StructuredText("<p>Text</p>"), true);
+		ReactWysiwygControl editor = control(field);
+
+		send(editor, "<p>Text " + anchor("https://host.invalid/app/" + href(_shown) + "&section=s1", "label") + "</p>");
+
+		assertEquals("<p>Text " + link(_shown, "label") + "</p>", storedSource(field));
 	}
 
 	/**
@@ -803,6 +1145,11 @@ public class TestMaskedObjectLinks extends AbstractSearchExpressionTest {
 	private static String anchor(String href, String label) {
 		return "<a class=\"" + TLObjectLinkUtil.TL_OBJECT + "\" href=\"" + href.replace("&", "&amp;") + "\">" + label
 			+ "</a>";
+	}
+
+	/** An object link whose class is written with a character reference for the letter "O". */
+	private static String encodedClassLink(TLObject object, String label) {
+		return link(object, label).replace(TLObjectLinkUtil.TL_OBJECT, TLObjectLinkUtil.TL_OBJECT.replace("O", "&#79;"));
 	}
 
 	/** An object link as the editor stores it for a mention presented as chip. */

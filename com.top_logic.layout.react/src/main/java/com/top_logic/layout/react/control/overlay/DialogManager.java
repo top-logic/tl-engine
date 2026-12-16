@@ -8,6 +8,7 @@ package com.top_logic.layout.react.control.overlay;
 import java.util.List;
 
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
 
@@ -70,6 +71,30 @@ public interface DialogManager {
 	 *         with}, bottom-most dialog first, each handler once.
 	 */
 	List<StateHandler> dirtyHandlers();
+
+	/**
+	 * Dismisses the topmost dialog the way its user does: with the close button of its window, with
+	 * Escape, or with a click on its backdrop.
+	 *
+	 * <p>
+	 * The dialog is closed with {@link DialogResult#cancelled()}. While the {@link DirtyChannel} the
+	 * dialog was {@link #openDialog(boolean, ReactControl, DirtyChannel, DialogResultHandler) opened
+	 * with} holds unsaved changes, a {@link ChannelVetoException} naming them is thrown instead: it
+	 * leaves the dialog open and asks the user whether to save or discard the changes, closing the
+	 * dialog only after the user decided to. Nothing happens while the dialog is not
+	 * {@link DialogHandle#isClosable() closable}.
+	 * </p>
+	 *
+	 * @implSpec Closes the topmost dialog with {@link DialogResult#cancelled()}, matching the
+	 *           default of {@link #openDialog(boolean, ReactControl, DirtyChannel, DialogResultHandler)},
+	 *           which keeps no channel to check.
+	 *
+	 * @throws ChannelVetoException
+	 *         If the dialog holds unsaved changes.
+	 */
+	default void dismissTopDialog() {
+		closeTopDialog(DialogResult.cancelled());
+	}
 
 	/**
 	 * Closes the topmost dialog with the given result.

@@ -21,6 +21,7 @@ import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.Committable;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
+import com.top_logic.knowledge.service.ReplaySection;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.merge.MergeConflictException;
@@ -89,6 +90,11 @@ public class ImmutableDBContext extends DBContext {
 
 	@Override
 	Transaction begin(boolean anonymous, ResKey commitMessage) {
+		throw uncomittable();
+	}
+
+	@Override
+	ReplaySection openReplaySection() {
 		throw uncomittable();
 	}
 

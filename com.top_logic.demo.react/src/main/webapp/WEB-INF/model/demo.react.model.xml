@@ -186,6 +186,14 @@
 							</input-control>
 						</annotations>
 					</property>
+					<!-- Edited in the code editor of its type, in the language of its annotation. -->
+					<property name="htmlCode"
+						type="tl.model.search:Code"
+					>
+						<annotations>
+							<code-editor-language value="ace/mode/html"/>
+						</annotations>
+					</property>
 					<property name="script"
 						type="tl.model.search:Expr"
 					/>
@@ -205,13 +213,22 @@
 					<property name="size"
 						type="tl.core:Long"
 					/>
+					<!-- An amount above 50 is marked by a computed CSS class, which tl-demo-react.css styles. -->
 					<property name="amount"
 						type="tl.core:Double"
-					/>
+					>
+						<annotations>
+							<css-class>
+								<cell-class-by-expression css-classes="value -> $value > 50 ? 'tlDemoAmountHigh' : null"/>
+							</css-class>
+						</annotations>
+					</property>
+					<!-- Every display of the price carries a static CSS class, which tl-demo-react.css styles. -->
 					<property name="price"
 						type="tl.core:Double"
 					>
 						<annotations>
+							<css-class value="tlDemoPrice"/>
 							<format>
 								<decimal pattern="#,##0.00"/>
 							</format>
@@ -704,6 +721,47 @@
 					>
 						<annotations>
 							<visibility value="read-only"/>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+			<!--
+				Postcard of the HTML attributes demo: the text of a card is a report, a template
+				evaluated for the card in view mode and edited as its source; the greeting is a template
+				shown and edited as source only; the headline is a macro computed from the recipient.
+			-->
+			<class name="Postcard">
+				<annotations>
+					<instance-presentation icon="css:bi bi-postcard"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="headline"
+						type="tl.model.search:Macro"
+					>
+						<annotations>
+							<storage-algorithm>
+								<macro>
+									<expr><![CDATA[card -> {{{<p>To <b>{$card.get(`demo.react:Postcard#name`).toUpperCase()}</b> ({$card.get(`demo.react:Postcard#name`).length()} letters)</p>}}}]]></expr>
+								</macro>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<property name="text"
+						type="tl.model.search:Report"
+					>
+						<annotations>
+							<multi-line rows="6"/>
+						</annotations>
+					</property>
+					<property name="greeting"
+						type="tl.model.search:Template"
+					>
+						<annotations>
+							<multi-line rows="3"/>
 						</annotations>
 					</property>
 				</attributes>

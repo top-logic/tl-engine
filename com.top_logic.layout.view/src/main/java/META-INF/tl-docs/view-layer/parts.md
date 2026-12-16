@@ -152,8 +152,9 @@ What an adapter has to keep:
   and report a change through their callback; the new value arrives with the next render.
 - **The helpers of the button.** `buttonPartAttributes(props)` returns the attributes an
   implementation of `Button` sets (accessible name, pressed / current / checked state, role and
-  roving tabindex of a menu entry, tooltip), `buttonLinkAttributes(props)` those of the anchor of a
-  link. `MuiButtonAdapter.tsx` spreads both.
+  roving tabindex of a menu entry, tooltip, `aria-disabled` and `aria-busy` of a busy button),
+  `buttonLinkAttributes(props)` those of the anchor of a link. `MuiButtonAdapter.tsx` spreads both.
+  A `busy` button is not `disabled`: it keeps the focus, and the implementation drops its press.
 
 The MUI adapter of every part is in `com.top_logic.layout.react.mui/react-src/adapters/` with its
 test; tests mounting the TopLogic controls with the MUI parts (`checkboxes.test.tsx`,

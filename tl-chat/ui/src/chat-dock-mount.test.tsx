@@ -121,7 +121,7 @@ describe('the dock in a live page', () => {
     setTLState(dockState())
     act(() => root.render(React.createElement(TLChatDock, { controlId: 'dock', state: dockState() })))
     await records()
-    const launcher = host.querySelector<HTMLButtonElement>('.tl-chat-dock__launcher')!
+    const launcher = host.querySelector<HTMLButtonElement>('button[aria-controls="dock-panel"]')!
     act(() => launcher.click())
     act(() => launcher.click())
     const sent = tlCommands().filter((c) => c.name === CMD_SET_OPEN).map((c) => c.args?.[ARG_OPEN])

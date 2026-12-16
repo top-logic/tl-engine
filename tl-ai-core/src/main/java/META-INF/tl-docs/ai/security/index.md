@@ -31,6 +31,8 @@ Neither substitutes for the other: `changeData` is one tool but can touch any ty
 
 There is no security mode, flag or agent setting that answers "who does this run act as" differently: a run that cannot name an authenticated account does not start ([identity](doc:ai/security/identity)).
 
+**Which objects the data tools show** follows the engine's [Discover right](doc:access-discover-spec), as TL-Script and the user interface do: an object the account may discover is shown with its identity and label, an attribute value only if the account may read the attribute. The tools that read the attribute values of an object show an object the account may not discover as a placeholder at its place (the masked view), a script result leaves it out (the filtered view); a reference may be set to every discoverable object ([data authorization](doc:ai/security/data-authorization#the-readfilter-chokepoint)).
+
 **Where read scoping happens**, stated here rather than discovered later: the output filter covers **objects and attribute values**, not what a script has already reduced to plain data before the filter runs - a **count**, or a **label** reached through string coercion. Those are bounded one step earlier, by the secured evaluation of the script: `all(...)`, references and the inputs deliver only the objects the acting account may *discover* (the engine's Discover right), so a count or a label discloses nothing about any other object. A label is as visible as its object, which puts the obligation on the modeller to keep confidential information out of the names of objects that accounts may discover without reading them. [Data authorization](doc:ai/security/data-authorization#what-labels-are) has the mechanism and the control (`canRead()`).
 
 ## Threat model

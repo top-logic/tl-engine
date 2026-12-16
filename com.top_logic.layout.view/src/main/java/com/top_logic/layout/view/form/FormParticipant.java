@@ -8,9 +8,11 @@ package com.top_logic.layout.view.form;
 import java.util.List;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.react.control.form.PendingInput;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.util.error.TopLogicException;
 
@@ -94,6 +96,26 @@ public interface FormParticipant {
 	}
 
 	/**
+	 * Announces the buffers this participant stores in {@link #persist(Transaction)} and
+	 * {@link #applyState()} to the given save, see
+	 * {@link BufferSave#add(List, TLObject, TLReference)}.
+	 *
+	 * <p>
+	 * Called by {@link FormControl#executeStoreState()} for all participants if the form object is
+	 * persistent, within the transaction of the save and before any participant stores anything. A
+	 * new object that several participants or the form reach is thereby created as part of the
+	 * container that holds it in a composition, whoever stores first: the new row of a table that a
+	 * reference of the form's object points to, for instance.
+	 * </p>
+	 *
+	 * @param save
+	 *        The save of the form, through which the buffers are stored.
+	 */
+	default void announceBuffers(BufferSave save) {
+		// Default no-op for participants that store no buffers of their own.
+	}
+
+	/**
 	 * Applies buffered overlay changes to the underlying base objects.
 	 *
 	 * <p>
@@ -102,6 +124,20 @@ public interface FormParticipant {
 	 * the main overlay is applied. For a persistent form object, this happens within the KB
 	 * transaction opened for {@link #persist(Transaction)}. For example, a composition table applies
 	 * its row overlays here.
+	 * </p>
+	 *
+	 * <p>
+	 * Storing into a persistent object leaves the editing state of the participant as it is, see
+	 * {@link #persist(Transaction)}.
+	 * </p>
+	 *
+	 * <p>
+	 * A participant that stores into a persistent object here does so in a transaction of its own,
+	 * since a form over a new (transient) object opens none. Within that transaction it stores its
+	 * buffers through the {@link FormControl#bufferSave() save of the form}, cleans them up
+	 * {@link Transaction#afterCommit(AfterCommitAction) after the commit}, and calls
+	 * {@link FormControl#joinStore(Transaction)} before it commits, so that the form goes on with its
+	 * edit session and all input until the outermost transaction is committed.
 	 * </p>
 	 */
 	default void applyState() {
@@ -115,8 +151,20 @@ public interface FormParticipant {
 	 * Called by {@link FormControl#executeStoreState()} for all participants if the form object is
 	 * persistent, after validation and the write-rights check, within an open transaction, and before
 	 * {@link #applyState()} and the main overlay application. Participants persist new transient
-	 * objects, update overlay reference lists, and delete orphaned objects here. For a transient form
-	 * object, this method is not called.
+	 * objects and delete orphaned objects here. For a transient form object, this method is not
+	 * called.
+	 * </p>
+	 *
+	 * <p>
+	 * The participant leaves its editing state as it is: its buffers keep their values, a new object
+	 * stays the new (transient) object, and {@link #isDirty()} keeps reporting the changes. When the
+	 * transaction is rolled back or its commit fails, the participant thereby still holds what the
+	 * user entered, and the next save stores it again. What has to be cleaned up once the changes
+	 * are stored is registered as {@link Transaction#afterCommit(AfterCommitAction) action after the
+	 * commit}, which runs when the outermost transaction is committed. Buffers are stored through
+	 * the {@link BufferSave} of the save of the form, to which they were
+	 * {@link #announceBuffers(BufferSave) announced}, so that a new object that several participants
+	 * and the form reach is created once.
 	 * </p>
 	 *
 	 * @param tx

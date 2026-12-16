@@ -135,6 +135,23 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 	}
 
 	/**
+	 * Name of the system property or environment variable that, when set, lets the start of this
+	 * service give the {@link #getSuperUserName() super user} a fresh password.
+	 */
+	public static final String RESET_PASSWORD_VARIABLE = "tl_reset_password";
+
+	/**
+	 * Name of the system property or environment variable holding the password to set for the
+	 * {@link #getSuperUserName() super user}, instead of generating one.
+	 */
+	public static final String INITIAL_PASSWORD_VARIABLE = "tl_initial_password";
+
+	/**
+	 * @see #takeInitialPasswordNotice()
+	 */
+	private String _initialPasswordNotice;
+
+	/**
 	 * Creates a {@link PersonManager} from configuration.
 	 * 
 	 * @param context
@@ -340,7 +357,7 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 			}
 		} else {
 			boolean passwordReset =
-				Environment.getSystemPropertyOrEnvironmentVariable("tl_reset_password", null) != null;
+				Environment.getSystemPropertyOrEnvironmentVariable(RESET_PASSWORD_VARIABLE, null) != null;
 			if (passwordReset) {
 				try (Transaction tx = kb().beginTransaction(I18NConstants.RESETTING_ROOT_PASSWORD)) {
 					setupRootPassword(existingAccount, loginName);
@@ -358,17 +375,40 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 			return;
 		}
 		String initialPassword =
-			Environment.getSystemPropertyOrEnvironmentVariable("tl_initial_password", null);
+			Environment.getSystemPropertyOrEnvironmentVariable(INITIAL_PASSWORD_VARIABLE, null);
 
 		if (initialPassword == null) {
 			initialPassword = SecureRandomService.getInstance().getRandomString();
-			Logger.info("Initial password for '" + loginName + "': " + initialPassword, PersonManager.class);
+			synchronized (this) {
+				_initialPasswordNotice = "Initial password for '" + loginName + "': " + initialPassword;
+			}
 		} else {
 			Logger.info("Initial password for '" + loginName + "' set up from environment variable.",
 				PersonManager.class);
 		}
 
 		device.setPassword(root, initialPassword.toCharArray());
+	}
+
+	/**
+	 * Hands out the notice about the password generated for the {@link #getSuperUserName() super
+	 * user}.
+	 *
+	 * <p>
+	 * A notice exists after this service has generated a password, because the account was created
+	 * or {@link #RESET_PASSWORD_VARIABLE} requested a password reset while
+	 * {@link #INITIAL_PASSWORD_VARIABLE} was not set. The notice names the login name and the
+	 * password in plain text. It is handed out exactly once, so that the password is announced in
+	 * a single place.
+	 * </p>
+	 *
+	 * @return The notice to announce, <code>null</code> if no password was generated or the notice
+	 *         has been taken before.
+	 */
+	public synchronized String takeInitialPasswordNotice() {
+		String notice = _initialPasswordNotice;
+		_initialPasswordNotice = null;
+		return notice;
 	}
 
 	private void internalStartUp() {

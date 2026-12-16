@@ -71,14 +71,13 @@
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
-/* Am Kopf wird das Fenster gezogen; maximiert nicht. */
+/* Am Kopf wird das Fenster gezogen, wenn es sich ziehen lässt (~="movable"); sonst zeigt er keinen Griff. */
 .tl-dialog__surface > .tl-titlebar {
-  cursor: grab;
   user-select: none;
 }
 
-.tl-dialog__surface[data-tl-state~="maximized"] > .tl-titlebar {
-  cursor: default;
+.tl-dialog__surface[data-tl-state~="movable"] > .tl-titlebar {
+  cursor: grab;
 }
 
 .tl-dialog__body {

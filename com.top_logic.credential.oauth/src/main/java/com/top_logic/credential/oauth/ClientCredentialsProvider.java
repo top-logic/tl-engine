@@ -13,6 +13,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.RequestAuthentication;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
@@ -173,7 +174,7 @@ public class ClientCredentialsProvider extends AbstractConfiguredInstance<Client
 	 * </p>
 	 */
 	@Override
-	public String getSecret() {
+	public String getSecret(SecretPhase phase) {
 		return currentToken().getAccessToken().getValue();
 	}
 
@@ -183,7 +184,7 @@ public class ClientCredentialsProvider extends AbstractConfiguredInstance<Client
 	 * @return The cached token, <code>null</code> if none is cached or it is due for renewal.
 	 */
 	@Override
-	public String lookup() {
+	public String lookup(SecretPhase phase) {
 		IssuedToken token = _tokens.getCached();
 		return token == null ? null : token.getAccessToken().getValue();
 	}

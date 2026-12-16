@@ -163,8 +163,8 @@ interface Sync {
  * at a time: up from the first movable column freezes it, down from the last frozen one releases it, down from the
  * last movable one hides it, up from a hidden one shows it at the end of "Movable"; within "Hidden" it moves nothing.
  *
- * Unless the table is a tree (state `groupable` false), each row also offers a toggle grouping the rows by its column,
- * hidden or shown; the toggle of a column the rows are not grouped by groups them by it, as the innermost group level
+ * Unless the table is a tree (state `groupable` false), each row of a column the rows can be grouped by (entry
+ * `groupable`) also offers a toggle grouping the rows by its column, hidden or shown; the toggle of a column the rows are not grouped by groups them by it, as the innermost group level
  * if they are grouped already, the toggle of a grouping column removes the level of that column alone. Like lock and
  * minus it appears on hover or focus, but on a grouped row it always stands, so the current grouping is in sight.
  * Grouped by several columns, the toggle of each grouping column carries the number of its group level as a badge
@@ -503,7 +503,7 @@ const TLColumnSelect: React.FC<TLCellProps> = ({ controlId }) => {
         />
         <span className="tl-reorder-list__label">{entry.label}</span>
         <span className="tl-reorder-list__actions">
-          {groupable && (
+          {groupable && entry.groupable !== false && (
             <Button
               label={i18n[grouped ? 'js.table.ungroupColumn'
                 : grouping.length > 0 ? 'js.table.groupByAlso' : 'js.table.groupBy']}

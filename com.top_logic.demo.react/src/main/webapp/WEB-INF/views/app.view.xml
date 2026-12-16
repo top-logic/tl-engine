@@ -223,6 +223,33 @@
 							<de>Graph-Demo</de>
 						</label>
 					</nav-item>
+					<nav-item id="flow-tree-offset-demo"
+						icon="css:bi bi-diagram-2"
+					>
+						<view-ref view="demo/flow-tree-offset-demo.view.xml"/>
+						<label>
+							<en>Tree column offset</en>
+							<de>Spaltenversatz im Baum</de>
+						</label>
+					</nav-item>
+					<nav-item id="flow-tree-align-demo"
+						icon="css:bi bi-diagram-2"
+					>
+						<view-ref view="demo/flow-tree-align-demo.view.xml"/>
+						<label>
+							<en>Tree column alignment</en>
+							<de>Spaltenausrichtung im Baum</de>
+						</label>
+					</nav-item>
+					<nav-item id="flow-tree-direction-demo"
+						icon="css:bi bi-diagram-2"
+					>
+						<view-ref view="demo/flow-tree-direction-demo.view.xml"/>
+						<label>
+							<en>Tree directions</en>
+							<de>Richtungen im Baum</de>
+						</label>
+					</nav-item>
 					<nav-item id="flow-clip-demo"
 						icon="css:bi bi-crop"
 					>
@@ -257,6 +284,15 @@
 						<label>
 							<en>HTML content</en>
 							<de>HTML-Inhalte</de>
+						</label>
+					</nav-item>
+					<nav-item id="html-attributes"
+						icon="css:bi bi-postcard"
+					>
+						<view-ref view="demo/postcards-demo.view.xml"/>
+						<label>
+							<en>HTML attributes</en>
+							<de>HTML-Attribute</de>
 						</label>
 					</nav-item>
 					<nav-item id="alert-demo"

@@ -178,7 +178,7 @@ public class TestColumnFilterDialog extends TestCase {
 	public void testValueRows() {
 		ColumnFilterDialog dialog = dialog(view(10), CITY, null);
 		List<ReactFormFieldChromeControl> checks = checkFields(dialog.body());
-		assertEquals(2, checks.size());
+		assertEquals("Two values and no value.", 3, checks.size());
 		Map<?, ?> bern = state(checks.get(0));
 		assertEquals("Bern (2)", bern.get(FormFieldState.LABEL__PROP));
 		assertEquals(LabelPosition.HIDDEN.getExternalName(), bern.get(FormFieldState.LABEL_POSITION__PROP));
@@ -217,7 +217,7 @@ public class TestColumnFilterDialog extends TestCase {
 		assertTrue(checkFields(dialog.body()).isEmpty());
 
 		switchTo(dialog, ColumnFilter.KIND_VALUES);
-		assertEquals(List.of("Bern (2)", "Hamburg (1)"),
+		assertEquals(List.of("Bern (2)", "Hamburg (1)", noValueLabel() + " (0)"),
 			checkFields(dialog.body()).stream().map(c -> state(c).get(FormFieldState.LABEL__PROP)).toList());
 	}
 
@@ -298,21 +298,93 @@ public class TestColumnFilterDialog extends TestCase {
 
 	/** A kind the column does not offer for its values is shown as not available while it is active. */
 	public void testKindNotAvailable() {
-		// Two distinct places, but a list of at most one value.
-		ColumnFilterDialog dialog = dialog(view(1), CITY, new OptionsFilterState(Set.of("Bern")));
+		Column<Row, Object> city = DefaultColumn.<Row, Object> builder(CITY, Row::city)
+			.renderer(value -> CellContent.text(String.valueOf(value)))
+			.filters(List.of(
+				new TextColumnFilter<>(String::valueOf) {
+					@Override
+					public boolean offered(MatchCounts counts) {
+						return false;
+					}
+				},
+				OptionsColumnFilter.<Object, String> occurring(TestColumnFilterDialog::cityKeys,
+					BoundCodec.text(Function.identity()), 10)))
+			.build();
+		List<Column<Row, ?>> columns = List.of(city);
+		TableView<Row> view = DefaultTableView.create(columns, new ListRowSource<>(rows(), columns), null, null,
+			SortSpec.NONE, List.of(), List.of(), null);
+		ColumnFilterDialog dialog = dialog(view, CITY,
+			new ColumnFilterState(ColumnFilter.KIND_TEXT, TextFilterState.contains("e"), false));
 		ReactDropdownSelectControl kinds = single(dialog.body(), ReactDropdownSelectControl.class);
-		assertEquals(List.of(ColumnFilter.KIND_VALUES), ((FieldModel) kinds.getModel()).getValue());
+		assertEquals(List.of(ColumnFilter.KIND_TEXT), ((FieldModel) kinds.getModel()).getValue());
 		assertEquals(1, all(dialog.body(), ReactAlertControl.class).size());
+		assertFalse("The notice is shown.", all(dialog.body(), ReactAlertControl.class).get(0).isHidden());
 		assertEquals(Resources.getInstance().getString(I18NConstants.FILTER_KIND_NOT_AVAILABLE_NOTICE),
 			state(all(dialog.body(), ReactAlertControl.class).get(0)).get(AlertState.MESSAGE_TEXT__PROP));
 
-		switchTo(dialog, ColumnFilter.KIND_TEXT);
+		switchTo(dialog, ColumnFilter.KIND_VALUES);
 		assertTrue("An offered kind has no notice.", all(dialog.body(), ReactAlertControl.class).isEmpty());
 
-		ColumnFilterDialog unfiltered = dialog(view(1), CITY, null);
+		ColumnFilterDialog unfiltered = dialog(view, CITY, null);
 		assertTrue("A kind not offered is not offered in the switch of an unfiltered column.",
 			all(unfiltered.body(), ReactDropdownSelectControl.class).isEmpty());
-		assertEquals(ColumnFilter.KIND_TEXT, unfiltered.editor().activeKind());
+		assertEquals(ColumnFilter.KIND_VALUES, unfiltered.editor().activeKind());
+	}
+
+	/**
+	 * A column holding more values than are shown at a time offers its list of values with a search
+	 * field: the rows follow the search text, the search input stays, a notice tells about the
+	 * values left out, and a checked value stays selected.
+	 */
+	public void testSearchNarrowsValues() {
+		// Two distinct places, but a list showing one value at a time.
+		ColumnFilterDialog dialog = dialog(view(1), CITY, null);
+		assertEquals(ColumnFilter.KIND_VALUES, dialog.editor().activeKind());
+		ReactTextInputControl search = single(dialog.body(), ReactTextInputControl.class);
+		assertEquals(List.of("Bern (2)", noValueLabel() + " (0)"), checkLabels(dialog));
+		ReactAlertControl notice = single(dialog.body(), ReactAlertControl.class);
+		assertFalse("The notice is shown.", notice.isHidden());
+		assertEquals(
+			Resources.getInstance().getString(com.top_logic.table.filter.I18NConstants.MORE_VALUES_NOTICE),
+			state(notice).get(AlertState.MESSAGE_TEXT__PROP));
+
+		((FieldModel) checkFields(dialog.body()).get(0).getField().getModel()).setValue(Boolean.TRUE);
+		((FieldModel) search.getModel()).setValue("ham");
+		assertSame("The search input stays, keeping its focus.", search,
+			single(dialog.body(), ReactTextInputControl.class));
+		assertEquals("A checked value stays.", List.of("Bern (2)", "Hamburg (1)", noValueLabel() + " (0)"),
+			checkLabels(dialog));
+		assertTrue("No value left out.", all(dialog.body(), ReactAlertControl.class).isEmpty());
+
+		((FieldModel) checkFields(dialog.body()).get(1).getField().getModel()).setValue(Boolean.TRUE);
+		assertEquals(new OptionsFilterState(Set.of("Bern", "Hamburg")), dialog.read());
+	}
+
+	/**
+	 * The notice about the values left out shows in a list of many values, also when the list is
+	 * opened from another kind of filter.
+	 */
+	public void testNoticeForManyValues() {
+		List<Row> rows = new ArrayList<>();
+		for (int n = 1; n <= 120; n++) {
+			rows.add(new Row(n % 10 == 0 ? null : "Item " + n, Integer.valueOf(n), Boolean.TRUE));
+		}
+		List<Column<Row, ?>> columns = columns(50);
+		TableView<Row> view = DefaultTableView.create(columns, new ListRowSource<>(rows, columns), null, null,
+			SortSpec.NONE, List.of(), List.of(), null);
+		ColumnFilterDialog dialog = dialog(view, CITY,
+			new ColumnFilterState(ColumnFilter.KIND_TEXT, TextFilterState.contains("e"), false));
+		switchTo(dialog, ColumnFilter.KIND_VALUES);
+		assertEquals("50 values and no value.", 51, checkFields(dialog.body()).size());
+		assertFalse("The notice is shown.", single(dialog.body(), ReactAlertControl.class).isHidden());
+	}
+
+	private static List<Object> checkLabels(ColumnFilterDialog dialog) {
+		return checkFields(dialog.body()).stream().<Object> map(c -> state(c).get(FormFieldState.LABEL__PROP)).toList();
+	}
+
+	private static String noValueLabel() {
+		return Resources.getInstance().getString(com.top_logic.table.filter.I18NConstants.VALUE_NONE);
 	}
 
 	/** The bounds of a range are entered by the input the factory creates for the column. */

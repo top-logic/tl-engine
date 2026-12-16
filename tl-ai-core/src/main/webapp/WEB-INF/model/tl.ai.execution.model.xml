@@ -123,9 +123,8 @@
 						reference (the default deletion policy) - the conversation about a project
 						outlives the project, and drops out of that project's list.
 
-						Navigating back from the deleted object itself is another matter, and is
-						the engine's rather than this attribute's: referers() refuses a lookup from
-						a deleted object. See TestSessionSubject.
+						The list of a page that still holds the deleted object is empty: referers()
+						finds nothing for a deleted object.
 					-->
 					<reference name="subject"
 						type="tl.model:TLObject"

@@ -8,6 +8,7 @@
 			<instance class="com.top_logic.basic.module.ModuleSystem">
 				<modules>
 					<module key="com.top_logic.basic.util.AllocationService$Module" value="true"/>
+					<module key="com.top_logic.basic.util.ResourceCleaner$Module" value="true"/>
 					<module key="com.top_logic.basic.credential.SecretStoreService$Module" value="true"/>
 					<module key="com.top_logic.basic.sql.ConnectionPoolRegistry$Module" value="true"/>
 					<module key="com.top_logic.basic.sched.SchedulerService$Module" value="true"/>
@@ -27,7 +28,12 @@
 		
 		<config service-class="com.top_logic.basic.credential.SecretStoreService">
 			<instance class="com.top_logic.basic.credential.SecretStoreService">
-				<store class="com.top_logic.basic.credential.EnvironmentSecretStore"/>
+				<store class="com.top_logic.basic.credential.ChainSecretStore">
+					<stores>
+						<env-store id="env"/>
+						<directory-store id="directory" directory="%SECRETS_DIR%"/>
+					</stores>
+				</store>
 			</instance>
 		</config>
 

@@ -9,6 +9,7 @@ import java.util.List;
 
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretReference;
 import com.top_logic.basic.credential.SecretReferences;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -36,8 +37,9 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * {@link #store(SecretReference, String)} and {@link #remove(SecretReference)} write and remove
  * the secret of a reference that gives the secret by its name, through the
- * {@link SecretStoreService}, where it {@link #storable(SecretReference) can be stored}. The
- * secret is neither returned nor logged nor put into a message.
+ * {@link SecretStoreService}, where it {@link #storable(SecretReference) can be stored};
+ * {@link #storeProblem(SecretReference)} and {@link #removeProblem(SecretReference)} tell why
+ * not. The secret is neither returned nor logged nor put into a message.
  * </p>
  *
  * @implNote Every public static method here is a TL-Script function named by the
@@ -196,48 +198,86 @@ public class SecretFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * Why the given secret cannot be written from the application, so that the service referring
+	 * to it receives the written value.
+	 *
+	 * @param reference
+	 *        The reference to the secret.
+	 * @return The reason, <code>null</code> if the reference gives the secret by its
+	 *         {@link SecretReference#getSecretName() name} and the {@link SecretStoreService} can
+	 *         store a secret of this name.
+	 *
+	 * @see #store(SecretReference, String)
+	 * @see SecretStoreService#storeSecretProblem(String, SecretPhase)
+	 */
+	@Label("Why a secret cannot be written")
+	@SideEffectFree
+	public static ResKey storeProblem(SecretReference reference) {
+		String name = reference == null ? null : reference.getSecretName();
+		if (name == null) {
+			return I18NConstants.ERROR_SECRET_NOT_NAMED;
+		}
+		return SecretStoreService.storeSecretProblem(name, reference.getPhase());
+	}
+
+	/**
+	 * Why the given secret cannot be removed from the application.
+	 *
+	 * <p>
+	 * A secret that cannot be {@link #storeProblem(SecretReference) written} cannot be removed
+	 * either. A secret that can be written is removable only while the writable store holds it.
+	 * </p>
+	 *
+	 * @param reference
+	 *        The reference to the secret.
+	 * @return The reason, <code>null</code> if {@link #remove(SecretReference)} removes the secret
+	 *         the service referring to it receives.
+	 *
+	 * @see #remove(SecretReference)
+	 * @see SecretStoreService#canRemoveSecret(String, SecretPhase)
+	 */
+	@Label("Why a secret cannot be removed")
+	@SideEffectFree
+	public static ResKey removeProblem(SecretReference reference) {
+		ResKey storeProblem = storeProblem(reference);
+		if (storeProblem != null) {
+			return storeProblem;
+		}
+		if (!SecretStoreService.canRemoveSecret(reference.getSecretName(), reference.getPhase())) {
+			return I18NConstants.ERROR_SECRET_NOT_IN_WRITABLE_STORE;
+		}
+		return null;
+	}
+
+	/**
 	 * Whether the given secret can be written from the application, so that the service referring
 	 * to it receives the written value.
 	 *
 	 * @param reference
 	 *        The reference to the secret.
-	 * @return Whether the reference gives the secret by its {@link SecretReference#getSecretName()
-	 *         name} and the {@link SecretStoreService} can store a secret of this name,
-	 *         <code>false</code> without a reference.
+	 * @return Whether there is no reason against writing the secret.
 	 *
-	 * @see SecretStoreService#canStoreSecret(String)
+	 * @see #storeProblem(SecretReference)
 	 */
 	@Label("Whether a secret can be written")
 	@SideEffectFree
 	public static boolean storable(SecretReference reference) {
-		if (reference == null) {
-			return false;
-		}
-		String name = reference.getSecretName();
-		return name != null && SecretStoreService.Module.INSTANCE.isActive()
-			&& SecretStoreService.canStoreSecret(name);
+		return storeProblem(reference) == null;
 	}
 
 	/**
-	 * Whether the given secret can be removed from the application: it can be
-	 * {@link #storable(SecretReference) written}, and the writable store holds it.
+	 * Whether the given secret can be removed from the application.
 	 *
 	 * @param reference
 	 *        The reference to the secret.
-	 * @return Whether {@link #remove(SecretReference)} removes the secret the service referring to
-	 *         it receives, <code>false</code> without a reference.
+	 * @return Whether there is no reason against removing the secret.
 	 *
-	 * @see SecretStoreService#canRemoveSecret(String)
+	 * @see #removeProblem(SecretReference)
 	 */
 	@Label("Whether a secret can be removed")
 	@SideEffectFree
 	public static boolean removable(SecretReference reference) {
-		if (reference == null) {
-			return false;
-		}
-		String name = reference.getSecretName();
-		return name != null && SecretStoreService.Module.INSTANCE.isActive()
-			&& SecretStoreService.canRemoveSecret(name);
+		return removeProblem(reference) == null;
 	}
 
 	/**
@@ -257,7 +297,7 @@ public class SecretFunctions extends TLScriptFunctions {
 	 *         If the reference does not give the secret by its name, or the secret is empty.
 	 * @throws com.top_logic.basic.exception.I18NRuntimeException
 	 *         If the secret cannot be stored, see {@link SecretStoreService#storeSecret(String,
-	 *         String)}. No message contains the secret.
+	 *         String, SecretPhase)}. No message contains the secret.
 	 *
 	 * @see #storable(SecretReference)
 	 */
@@ -267,7 +307,7 @@ public class SecretFunctions extends TLScriptFunctions {
 		if (StringServices.isEmpty(secret)) {
 			throw new TopLogicException(I18NConstants.ERROR_NO_VALUE);
 		}
-		SecretStoreService.storeSecret(name, secret);
+		SecretStoreService.storeSecret(name, secret, reference.getPhase());
 	}
 
 	/**
@@ -280,13 +320,14 @@ public class SecretFunctions extends TLScriptFunctions {
 	 * @throws TopLogicException
 	 *         If the reference does not give the secret by its name.
 	 * @throws com.top_logic.basic.exception.I18NRuntimeException
-	 *         If the secret cannot be removed, see {@link SecretStoreService#removeSecret(String)}.
+	 *         If the secret cannot be removed, see {@link SecretStoreService#removeSecret(String,
+	 *         SecretPhase)}.
 	 *
 	 * @see #storable(SecretReference)
 	 */
 	@Label("Remove a secret")
 	public static boolean remove(SecretReference reference) {
-		return SecretStoreService.removeSecret(secretName(reference));
+		return SecretStoreService.removeSecret(secretName(reference), reference.getPhase());
 	}
 
 	private static String secretName(SecretReference reference) {

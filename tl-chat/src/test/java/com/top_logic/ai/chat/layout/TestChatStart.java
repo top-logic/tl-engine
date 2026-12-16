@@ -319,6 +319,7 @@ public class TestChatStart extends BasicTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
-				ConversationBackendService.Module.INSTANCE));
+				ConversationBackendService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

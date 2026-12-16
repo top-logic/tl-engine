@@ -40,6 +40,7 @@ import com.top_logic.ai.a2a.protocol.A2AError;
 import com.top_logic.ai.a2a.protocol.ArtifactRef;
 import com.top_logic.ai.a2a.protocol.Json;
 import com.top_logic.ai.a2a.protocol.TaskState;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -120,6 +121,7 @@ public class TestRemoteAgentOrigin extends TestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
+		TestResources.closeAll();
 		_cardHost.stop(0);
 		_agentServer.stop(0);
 		super.tearDown();
@@ -153,7 +155,7 @@ public class TestRemoteAgentOrigin extends TestCase {
 
 	/** A remote agent without credentials: the messages and the caller metadata do not go out either. */
 	public void testAgentWithoutCredentials() throws Exception {
-		RemoteAgents agents = new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of());
+		RemoteAgents agents = TestResources.closeAfterTest(new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of()));
 		agents.add(new RemoteAgent("alpha", _cardUrl, List.of(), null, A2AClient.NO_CREDENTIALS));
 		assertNothingSent(() -> ask(agents));
 		assertNothingSent(() -> fetch(agents));
@@ -246,16 +248,23 @@ public class TestRemoteAgentOrigin extends TestCase {
 		RemoteAgentConfig config = (RemoteAgentConfig) TypedConfiguration.parse(CharacterContents.newContent(xml));
 		BufferingProtocol log = new BufferingProtocol();
 
-		RemoteAgents agents = new RemoteAgents(new SimpleInstantiationContext(log), List.of(config));
+		RemoteAgents agents = TestResources.closeAfterTest(new RemoteAgents(new SimpleInstantiationContext(log), List.of(config)));
 
 		assertEquals(log.getErrors().toString(), invalid.size(), log.getErrors().size());
 		for (int n = 0; n < invalid.size(); n++) {
 			String error = log.getErrors().get(n);
 			assertTrue(error, error.contains("'" + invalid.get(n) + "'") && error.contains("'alpha'"));
 		}
-		assertTrue(agents.get("alpha").allows("https://other.example.com:8443/a2a/alpha"));
-		assertFalse("An origin of an invalid entry is allowed.",
-			agents.get("alpha").allows("https://bad.example.com/a2a/alpha"));
+		assertEquals("An agent with a refused entry is not added.", List.of(), agents.names());
+
+		String validXml = xml.replace(", " + String.join(", ", invalid), "");
+		BufferingProtocol validLog = new BufferingProtocol();
+		RemoteAgents valid = TestResources.closeAfterTest(new RemoteAgents(new SimpleInstantiationContext(validLog),
+			List.of((RemoteAgentConfig) TypedConfiguration.parse(CharacterContents.newContent(validXml)))));
+		assertEquals(validLog.getErrors().toString(), 0, validLog.getErrors().size());
+		assertTrue(valid.get("alpha").allows("https://other.example.com:8443/a2a/alpha"));
+		assertFalse("An origin that is not listed is allowed.",
+			valid.get("alpha").allows("https://bad.example.com/a2a/alpha"));
 	}
 
 	/** Which addresses give the start warning: http to a host that is not a loopback host. */
@@ -310,7 +319,7 @@ public class TestRemoteAgentOrigin extends TestCase {
 	}
 
 	private static RemoteAgents agents(String cardUrl, String... endpointOrigins) {
-		RemoteAgents agents = new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of());
+		RemoteAgents agents = TestResources.closeAfterTest(new RemoteAgents(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of()));
 		agents.add(new RemoteAgent("alpha", cardUrl, List.of(endpointOrigins),
 			null, request -> request.setHeader(CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER + " " + TOKEN)));
 		return agents;

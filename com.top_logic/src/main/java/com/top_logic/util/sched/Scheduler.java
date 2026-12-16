@@ -837,10 +837,28 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			synchronized (_maintenanceModeLockObject) {
 				_fixLeaveMaintenanceMode = (_maintenanceModeRequester == task);
 			}
+			fixClusterLockAfterFailedStart(task);
+			return ensureActiveOrScheduled(entry);
+		}
+	}
+
+	/**
+	 * Schedules the release of the cluster lock, if the failed start has left it behind.
+	 * 
+	 * <p>
+	 * Never fails: The reason for the failed start may also prevent checking the lock, and the
+	 * {@link Task} must be scheduled again nevertheless. A lock that is left behind in that case
+	 * belongs to this node and does not prevent the next start of the {@link Task} on this node.
+	 * </p>
+	 */
+	private void fixClusterLockAfterFailedStart(Task task) {
+		try {
 			if ((!task.isNodeLocal()) && task.isPersistent() && ((TaskLogWrapper) task.getLog()).hasClusterLock()) {
 				_clusterLocksToFix.add(task);
 			}
-			return ensureActiveOrScheduled(entry);
+		} catch (Throwable ex) {
+			logError("Failed to check the cluster lock of task '" + task.getName() + "' after its start has failed.",
+				ex);
 		}
 	}
 
@@ -888,6 +906,9 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			return TaskStartResponse.RESCHEDULE_DELAYED;
 		}
 		enforceTaskLog(task);
+		/* A task added during this round may have a log that was created after the session revision
+		 * was updated at the beginning of the round. Such a log cannot be accessed. */
+		updateSessionRevision();
 		if (_taskLogsToFix.contains(task.getName())) {
 			Logger.warn("Task '" + task.getName() + "' cannot be started, as the task log has to be repaired first.",
 				Scheduler.class);

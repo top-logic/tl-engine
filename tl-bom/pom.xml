@@ -73,15 +73,15 @@
 			because an inheriting project interpolates the property in its own context.
 		-->
 		<tl.version>8.0.0-SNAPSHOT</tl.version>
-		<jetty.version>12.1.15</jetty.version>
+		<jetty.version>12.1.16</jetty.version>
 		<poi.version>5.5.1</poi.version>
 		<kafka.version>3.9.2</kafka.version>
 		<zookeeper.version>3.10.0</zookeeper.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<log4j.version>2.26.1</log4j.version>
-		<fasterxml.version>2.23.0</fasterxml.version>
+		<fasterxml.version>2.23.1</fasterxml.version>
 		<!-- Jackson 3 (tools.jackson), used by the MCP SDK; managed apart from Jackson 2 (com.fasterxml). -->
-		<tools.jackson.version>3.2.4</tools.jackson.version>
+		<tools.jackson.version>3.3.0</tools.jackson.version>
 		<!-- Also the version of the msgbuf generator plugin of the modules. -->
 		<msgbuf.version>1.3.0</msgbuf.version>
 		<mcp.sdk.version>2.2.0</mcp.sdk.version>
@@ -696,6 +696,13 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-chat</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-chat-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -1148,7 +1155,7 @@
 			<dependency>
 				<groupId>com.github.librepdf</groupId>
 				<artifactId>openpdf</artifactId>
-				<version>1.4.3</version>
+				<version>1.4.4</version>
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
@@ -1213,7 +1220,7 @@
 			<dependency>
 			    <groupId>org.apache.httpcomponents.client5</groupId>
 			    <artifactId>httpclient5</artifactId>
-			    <version>5.6.5</version>
+			    <version>5.6.6</version>
 			</dependency>
 			<dependency>
 			    <groupId>org.apache.commons</groupId>
@@ -1264,7 +1271,7 @@
 			    <!-- Note: Overrides the vulnerable version requested by kafka-clients. -->
 			    <groupId>com.github.luben</groupId>
 			    <artifactId>zstd-jni</artifactId>
-			    <version>1.6.0-1</version>
+			    <version>1.6.0-2</version>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.zookeeper</groupId>
@@ -1476,13 +1483,13 @@
 				<!-- Hugging Face tokenizers of DJL for tl-ai-index-onnx (Apache-2.0). -->
 				<groupId>ai.djl.huggingface</groupId>
 				<artifactId>tokenizers</artifactId>
-				<version>0.40.0</version>
+				<version>0.41.0</version>
 			</dependency>
 			<dependency>
 				<!-- Qdrant vector store client of tl-ai-vector-index. -->
 				<groupId>io.qdrant</groupId>
 				<artifactId>client</artifactId>
-				<version>1.20.0</version>
+				<version>1.20.1</version>
 			</dependency>
 			<dependency>
 				<groupId>com.googlecode.json-simple</groupId>
@@ -1656,7 +1663,7 @@
 			<dependency>
 				<groupId>com.nimbusds</groupId>
 				<artifactId>nimbus-jose-jwt</artifactId>
-				<version>10.11</version>
+				<version>10.11.1</version>
 			</dependency>
 			<dependency>
 				<groupId>net.minidev</groupId>

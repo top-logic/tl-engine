@@ -81,7 +81,7 @@ public final class FilterEditors {
 			OptionsFilterState selection = (OptionsFilterState) current;
 			if (filter instanceof OptionsColumnFilter<?> optionsFilter) {
 				// The options of an options filter are values of the column (or no value).
-				return new OptionsFilterEditor(optionsFilter.options(counts, selection), selection, counts, true);
+				return new OptionsFilterEditor(optionsFilter, selection, counts);
 			}
 			// Other filters offer options standing for conditions on a cell, e.g. patterns.
 			return new OptionsFilterEditor(options.values(), selection, counts, false);

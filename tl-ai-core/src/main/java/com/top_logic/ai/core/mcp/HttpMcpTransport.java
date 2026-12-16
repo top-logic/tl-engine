@@ -164,31 +164,52 @@ public class HttpMcpTransport implements McpTransportConfig {
 	}
 
 	/**
-	 * A transport whose requests carry only the credentials of the {@link McpTransportContext} of
-	 * their call. A request that the library sends by itself gets none.
-	 *
-	 * <p>
-	 * The {@link McpClientConnection} uses {@link #createTransport(Supplier, Runnable)}, which gives
-	 * such a request the headers of the last call that succeeded.
-	 * </p>
+	 * What a {@link McpTransportConfig.Connection} that sends credentials tells its transport about
+	 * them.
 	 */
-	@Override
-	public McpClientTransport createTransport() {
-		return createTransport(() -> CredentialHeaders.NONE, () -> {
-			// No caller of this transport invalidates the credentials.
-		});
+	interface CredentialState extends Connection {
+
+		/**
+		 * The credential headers of the last call of the connection that succeeded,
+		 * {@link CredentialHeaders#NONE} before the first one.
+		 */
+		CredentialHeaders lastSucceeded();
+
+		/**
+		 * Called when the server rejects the credential headers of a request (HTTP 401).
+		 */
+		void credentialsRejected();
+
 	}
 
 	/**
 	 * Creates the transport of one connection.
 	 *
-	 * @param lastSucceeded
-	 *        The headers of the last call of the connection that succeeded.
-	 * @param rejected
-	 *        Called when the server rejects the headers of a request (HTTP 401).
+	 * <p>
+	 * A request carries the credentials of the {@link McpTransportContext} of its call. A request
+	 * that the library sends by itself gets the headers of
+	 * {@link CredentialState#lastSucceeded()}, if the connection is a {@link CredentialState}, and
+	 * none otherwise. The library does not close the HTTP client of the transport: the client is
+	 * built with {@link Connection#httpClientBuilder()}, so the connection ends it.
+	 * </p>
 	 */
-	McpClientTransport createTransport(Supplier<CredentialHeaders> lastSucceeded, Runnable rejected) {
+	@Override
+	public McpClientTransport createTransport(Connection connection) {
+		Supplier<CredentialHeaders> lastSucceeded;
+		Runnable rejected;
+		if (connection instanceof CredentialState state) {
+			lastSucceeded = state::lastSucceeded;
+			rejected = state::credentialsRejected;
+		} else {
+			lastSucceeded = () -> CredentialHeaders.NONE;
+			rejected = () -> {
+				// The connection does not invalidate credentials.
+			};
+		}
+		HttpClient.Builder clientBuilder = connection.httpClientBuilder();
 		return HttpClientStreamableHttpTransport.builder(_url)
+			// The protocol version the library sets on the builder it creates by default.
+			.clientBuilder(clientBuilder.version(HttpClient.Version.HTTP_1_1))
 			// Without an endpoint, the library resolves its default endpoint "/mcp" against the
 			// URL, which replaces the path and the query of the URL.
 			.endpoint(_url)

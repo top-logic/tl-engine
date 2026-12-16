@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.execution;
 
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -21,7 +23,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.TaskState;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
-import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.util.model.ModelService;
 
@@ -48,6 +50,10 @@ import com.top_logic.util.model.ModelService;
  * </p>
  */
 public class TestSessionSubject extends BasicTestCase {
+
+	/** The {@code rows} expression of a session list scoped to an object. */
+	private static final String SESSIONS_ABOUT =
+		"x -> ifElse(isEmpty($x), list(), $x.referers(`tl.ai.execution:AgentSession#subject`))";
 
 	/** An object of an unrelated type stands in the reference and is found by navigating back. */
 	public void testSubjectIsWrittenAndFoundBackwards() {
@@ -122,71 +128,27 @@ public class TestSessionSubject extends BasicTestCase {
 	}
 
 	/**
-	 * Navigating back <em>from the deleted object itself</em> fails - which is a fact about the
-	 * engine that a host writing a scoped list has to know.
-	 *
-	 * <p>
-	 * The session is safe either way: the test above shows its reference cleared and the row
-	 * intact. This is the other side, and it is not about {@code subject} at all -
-	 * {@link TLObject#tReferers} throws for any deleted object, and TL-Script's {@code referers}
-	 * calls exactly that. So a {@code rows} expression of the form
-	 * {@code ifElse(isEmpty($x), list(), $x.referers(...))} answers while {@code $x} is empty and
-	 * while it is live, and throws in the window where the channel still holds an object that was
-	 * deleted meanwhile - a window every channel-bound element on such a page shares (a
-	 * {@code <form>} over the same channel is in the same position).
-	 * </p>
-	 *
-	 * <p>
-	 * Pinned here rather than left to be rediscovered: it is the one thing about this feature that
-	 * a host cannot guess from the model, and TL-Script has no "is this still there" to guard it
-	 * with.
-	 * </p>
+	 * The scoped list of an object that was deleted is empty: the {@code rows} expression answers
+	 * also while a channel still holds the deleted object.
 	 */
-	public void testNavigatingBackFromTheDeletedObjectItselfFails() {
+	public void testScopedListOfDeletedSubjectIsEmpty() {
 		AgentSession owner = newSession("holds the task that goes");
 		AgentTask doomed = onlyTaskOf(owner, "subject-vanishing");
 		AgentSession session = newSession("about the vanishing task");
 		assertTrue(store().setSubject(session, doomed));
 		HistoryUtils.updateSessionRevision();
+		assertEquals(Set.of(session), sessionsAbout(doomed));
 
 		store().syncTasks(owner, List.of(), null);
 		HistoryUtils.updateSessionRevision();
 
-		try {
-			sessionsAbout(doomed);
-			fail("Expected the engine to refuse a lookup from a deleted object.");
-		} catch (IllegalStateException expected) {
-			// What the engine does today. Should it ever start answering "nothing", this test says
-			// so rather than a page failing to.
-		}
-	}
-
-	/**
-	 * The way round it that a host has: ask the sessions, not the deleted object.
-	 *
-	 * <p>
-	 * Reading a cleared reference is empty, so a scan plus a filter answers where navigating back
-	 * throws - at the cost of being a scan. This is what a page that must survive the deletion of
-	 * the object its channel holds has to write today.
-	 * </p>
-	 */
-	public void testTheSessionSideAnswersEvenAfterTheSubjectIsDeleted() {
-		AgentSession owner = newSession("holds the task that goes, too");
-		AgentTask doomed = onlyTaskOf(owner, "subject-vanishing-2");
-		AgentSession session = newSession("about the other vanishing task");
-		assertTrue(store().setSubject(session, doomed));
-		HistoryUtils.updateSessionRevision();
-
-		store().syncTasks(owner, List.of(), null);
-		HistoryUtils.updateSessionRevision();
-
-		assertNull("The reference is cleared, so no scan matches the deleted object.",
-			session.getSubject());
+		assertFalse("The subject is deleted.", doomed.tValid());
+		assertEquals(Set.of(), sessionsAbout(doomed));
 	}
 
 	/** The sessions a {@code rows} expression would list for {@code subject}. */
-	private static Set<? extends TLObject> sessionsAbout(TLObject subject) {
-		return subject.tReferers(TlAiExecutionFactory.getSubjectAgentSessionAttr());
+	private static Set<?> sessionsAbout(TLObject subject) {
+		return new HashSet<>((Collection<?>) TLScriptExecutor.compile(SESSIONS_ABOUT).execute(subject));
 	}
 
 	/**

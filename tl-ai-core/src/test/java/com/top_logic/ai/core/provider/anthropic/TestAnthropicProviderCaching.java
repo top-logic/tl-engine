@@ -11,6 +11,7 @@ import java.util.UUID;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.TextContent;
@@ -29,9 +30,15 @@ import de.haumacher.msgbuf.json.JsonReader;
  */
 public class TestAnthropicProviderCaching extends TestCase {
 
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
+
 	/** */
 	public void testSystemPromptHasCacheControl() throws Exception {
-		AnthropicMessagesProvider provider = new AnthropicMessagesProvider(FixedCredentials.NONE);
+		AnthropicMessagesProvider provider = TestResources.closeAfterTest(new AnthropicMessagesProvider(FixedCredentials.NONE));
 
 		UserMessage userMsg = new UserMessage(
 			UUID.randomUUID().toString(),
@@ -99,7 +106,7 @@ public class TestAnthropicProviderCaching extends TestCase {
 
 	/** */
 	public void testEmptySystemPromptOmitted() throws Exception {
-		AnthropicMessagesProvider provider = new AnthropicMessagesProvider(FixedCredentials.NONE);
+		AnthropicMessagesProvider provider = TestResources.closeAfterTest(new AnthropicMessagesProvider(FixedCredentials.NONE));
 
 		UserMessage userMsg = new UserMessage(
 			UUID.randomUUID().toString(),
@@ -129,7 +136,7 @@ public class TestAnthropicProviderCaching extends TestCase {
 
 	/** */
 	public void testNullSystemPromptOmitted() throws Exception {
-		AnthropicMessagesProvider provider = new AnthropicMessagesProvider(FixedCredentials.NONE);
+		AnthropicMessagesProvider provider = TestResources.closeAfterTest(new AnthropicMessagesProvider(FixedCredentials.NONE));
 
 		UserMessage userMsg = new UserMessage(
 			UUID.randomUUID().toString(),
@@ -159,7 +166,7 @@ public class TestAnthropicProviderCaching extends TestCase {
 
 	/** */
 	public void testLastUserMessageHasCacheControl() throws Exception {
-		AnthropicMessagesProvider provider = new AnthropicMessagesProvider(FixedCredentials.NONE);
+		AnthropicMessagesProvider provider = TestResources.closeAfterTest(new AnthropicMessagesProvider(FixedCredentials.NONE));
 		Instant now = Instant.now();
 
 		UserMessage user1 = new UserMessage(
@@ -192,7 +199,7 @@ public class TestAnthropicProviderCaching extends TestCase {
 
 	/** */
 	public void testToolResultGroupHasCacheControl() throws Exception {
-		AnthropicMessagesProvider provider = new AnthropicMessagesProvider(FixedCredentials.NONE);
+		AnthropicMessagesProvider provider = TestResources.closeAfterTest(new AnthropicMessagesProvider(FixedCredentials.NONE));
 		Instant now = Instant.now();
 
 		UserMessage user1 = new UserMessage(
@@ -227,7 +234,7 @@ public class TestAnthropicProviderCaching extends TestCase {
 
 	/** */
 	public void testSingleUserMessageGetsCacheControl() throws Exception {
-		AnthropicMessagesProvider provider = new AnthropicMessagesProvider(FixedCredentials.NONE);
+		AnthropicMessagesProvider provider = TestResources.closeAfterTest(new AnthropicMessagesProvider(FixedCredentials.NONE));
 
 		UserMessage user = new UserMessage(
 			UUID.randomUUID().toString(), Instant.now(),
@@ -249,7 +256,7 @@ public class TestAnthropicProviderCaching extends TestCase {
 
 	/** */
 	public void testThreeUserMessagesOnlyLastTwoCached() throws Exception {
-		AnthropicMessagesProvider provider = new AnthropicMessagesProvider(FixedCredentials.NONE);
+		AnthropicMessagesProvider provider = TestResources.closeAfterTest(new AnthropicMessagesProvider(FixedCredentials.NONE));
 		Instant now = Instant.now();
 
 		UserMessage user1 = new UserMessage(

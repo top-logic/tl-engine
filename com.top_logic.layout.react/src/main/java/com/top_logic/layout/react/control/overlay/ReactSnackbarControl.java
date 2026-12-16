@@ -10,6 +10,7 @@ import java.io.StringWriter;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.Logger;
@@ -45,6 +46,25 @@ public class ReactSnackbarControl extends ReactControl {
 
 	/** The {@link ReactCommandHandler} that dismisses a shown snackbar. */
 	public static final String DISMISS_COMMAND = "dismiss";
+
+	/**
+	 * The time in milliseconds to notice a message and to turn to it, the base of its display time.
+	 *
+	 * @see #READING_TIME_PER_CHARACTER
+	 */
+	public static final int DEFAULT_DURATION = 5000;
+
+	/**
+	 * The time in milliseconds to read one character of a message, about 1000 characters per minute.
+	 *
+	 * <p>
+	 * The {@link SnackbarState#DURATION__PROP display time} of a message is the duration the snackbar
+	 * was created with plus the time to read its text.
+	 * </p>
+	 */
+	public static final int READING_TIME_PER_CHARACTER = 60;
+
+	private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
 
 	/**
 	 * The visual variant of a snackbar notification.
@@ -87,10 +107,19 @@ public class ReactSnackbarControl extends ReactControl {
 	 *        The visual variant to display the message with.
 	 */
 	private record Message(String message, String content, Variant variant) {
-		// Pure value.
+
+		/** The number of characters the user has to read. */
+		int length() {
+			if (content != null) {
+				return HTML_TAG.matcher(content).replaceAll("").length();
+			}
+			return message == null ? 0 : message.length();
+		}
 	}
 
 	private Runnable _dismissHandler;
+
+	private final int _duration;
 
 	private int _generation;
 
@@ -107,7 +136,7 @@ public class ReactSnackbarControl extends ReactControl {
 	 *        Called when the snackbar is dismissed.
 	 */
 	public ReactSnackbarControl(ReactContext context, String message, Variant variant, Runnable dismissHandler) {
-		this(context, message, variant, 5000, dismissHandler);
+		this(context, message, variant, DEFAULT_DURATION, dismissHandler);
 	}
 
 	/**
@@ -118,7 +147,8 @@ public class ReactSnackbarControl extends ReactControl {
 	 * @param variant
 	 *        The visual variant.
 	 * @param duration
-	 *        Auto-dismiss delay in ms (0 = sticky).
+	 *        Auto-dismiss delay in ms, without the {@link #READING_TIME_PER_CHARACTER time to read the
+	 *        text}; 0 for messages that stay until they are dismissed.
 	 * @param dismissHandler
 	 *        Called when the snackbar is dismissed.
 	 */
@@ -126,6 +156,7 @@ public class ReactSnackbarControl extends ReactControl {
 			Runnable dismissHandler) {
 		super(context, null, REACT_MODULE);
 		_dismissHandler = dismissHandler;
+		_duration = duration;
 		setMessage(message);
 		setVariant(variant);
 		putState(SnackbarState.DURATION__PROP, duration);
@@ -197,9 +228,14 @@ public class ReactSnackbarControl extends ReactControl {
 		putState(SnackbarState.MESSAGE_TEXT__PROP, message.message());
 		putState(SnackbarState.CONTENT__PROP, message.content());
 		putState(SnackbarState.VARIANT__PROP, message.variant().getExternalName());
+		putState(SnackbarState.DURATION__PROP, displayTime(message));
 		setVisible(true);
 		putState(SnackbarState.GENERATION__PROP, _generation);
 		commitUpdate(tx);
+	}
+
+	private int displayTime(Message message) {
+		return _duration == 0 ? 0 : _duration + message.length() * READING_TIME_PER_CHARACTER;
 	}
 
 	private String currentMessage() {

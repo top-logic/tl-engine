@@ -57,6 +57,7 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
+import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewActionChain;
@@ -352,6 +353,28 @@ public class TestVerifyIdentityAction extends BasicTestCase {
 			message.startsWith(Resources.getInstance().getString(com.top_logic.layout.react.I18NConstants.ERROR_COMMAND_FAILED)));
 		assertTrue("The message of an unexpected failure is what the user is left with: " + message,
 			message.contains(FAILURE_MESSAGE));
+	}
+
+	/**
+	 * Tests that the refusal answered for a failed decision names all messages of the failure, when
+	 * the window the chain waits in is gone and cannot show them.
+	 */
+	public void testFailedDecisionWithoutWindowNamesAllReasons() {
+		TopLogicException failure = new TopLogicException(ResKey.text("The account cannot be connected."),
+			new TopLogicException(ResKey.text("The identity belongs to another account.")));
+		ChainAwaitingIdentity waiting = new ChainAwaitingIdentity(dialogContext(sink()), (expected, identity) -> {
+			throw failure;
+		}, "in", new UntouchedContinuation(),
+			TestVerifyIdentityAction.class, action -> {
+				// The window is gone.
+			});
+
+		VerificationResult result = waiting.handle(null, null);
+
+		assertFalse(result.isDelivered());
+		assertEquals("The account cannot be connected. The identity belongs to another account.",
+			Resources.getInstance().getString(result.getMessage()));
+		assertEquals("There is no window to show the refusal in.", List.of(), _shown);
 	}
 
 	/**
@@ -733,6 +756,24 @@ public class TestVerifyIdentityAction extends BasicTestCase {
 			}
 		});
 		return new DefaultViewContext(new DefaultReactContext("", "test", queue, new ReactWindowRegistry("test")));
+	}
+
+	/** The continuation of a chain that must neither continue nor end. */
+	private static final class UntouchedContinuation implements Continuation {
+		@Override
+		public void resume(Object value) {
+			fail("The chain does not continue.");
+		}
+
+		@Override
+		public void abort() {
+			fail("A chain whose window is gone is left alone.");
+		}
+
+		@Override
+		public void onAbort(Runnable compensation) {
+			fail("Nothing to compensate.");
+		}
 	}
 
 	/** A context reporting what it shows to the given sink. */

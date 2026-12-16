@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.jsoup.nodes.Element;
+
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedPolymorphicConfiguration;
@@ -164,6 +166,11 @@ public class SafeHTML extends ManagedClass {
 
 		@Override
 		public void check(String html) throws I18NException {
+			// Ignore.
+		}
+
+		@Override
+		public void check(Element content) throws I18NException {
 			// Ignore.
 		}
 	};

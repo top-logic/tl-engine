@@ -36,9 +36,6 @@ import com.top_logic.layout.react.control.form.ReactImageFieldControl;
  */
 public class ImageFieldControlProvider implements ReactFieldControlProvider {
 
-	/** Separates the names of the images in the preview of a field. */
-	private static final String PREVIEW_SEPARATOR = ", ";
-
 	private final ImageValues _imageValues;
 
 	private final String _defaultAcceptedTypes;
@@ -98,7 +95,7 @@ public class ImageFieldControlProvider implements ReactFieldControlProvider {
 				continue;
 			}
 			if (result.length() > 0) {
-				result.append(PREVIEW_SEPARATOR);
+				result.append(FieldControlRegistry.PREVIEW_SEPARATOR);
 			}
 			result.append(image.getName());
 		}

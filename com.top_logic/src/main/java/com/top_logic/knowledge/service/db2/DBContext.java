@@ -18,7 +18,9 @@ import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.CommitActions;
 import com.top_logic.knowledge.service.CommitHandler;
 import com.top_logic.knowledge.service.Committable;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
+import com.top_logic.knowledge.service.ReplaySection;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.merge.MergeConflictException;
@@ -72,6 +74,16 @@ public abstract class DBContext extends AbstractCommitContext implements CommitA
 	abstract boolean addCommittableDelete(Committable commitable);
 
 	abstract Transaction begin(boolean anonymous, ResKey commitMessage);
+
+	/**
+	 * Opens a section of the current transaction in which recorded changes are applied again.
+	 * 
+	 * @throws IllegalStateException
+	 *         If there is no current transaction.
+	 * 
+	 * @see KnowledgeBase#beginReplay()
+	 */
+	abstract ReplaySection openReplaySection();
 
 	/**
 	 * Forget all about the transaction.

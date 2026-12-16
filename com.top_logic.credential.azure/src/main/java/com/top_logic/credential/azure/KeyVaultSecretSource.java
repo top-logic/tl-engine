@@ -13,6 +13,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.util.ResKey;
 
@@ -154,13 +155,13 @@ public class KeyVaultSecretSource extends AbstractConfiguredInstance<KeyVaultSec
 	}
 
 	@Override
-	public String getSecret() {
+	public String getSecret(SecretPhase phase) {
 		Config config = getConfig();
 		return _client.getSecret(config.getSecretName(), StringServices.nonNull(config.getSecretVersion()), false);
 	}
 
 	@Override
-	public String lookup() {
+	public String lookup(SecretPhase phase) {
 		Config config = getConfig();
 		return _client.getSecret(config.getSecretName(), StringServices.nonNull(config.getSecretVersion()), true);
 	}

@@ -12,7 +12,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.ControlCommand;
-import com.top_logic.layout.basic.DefaultPopupMenuModel;
 import com.top_logic.layout.basic.I18NConstants;
 import com.top_logic.layout.basic.PopupMenuModel;
 import com.top_logic.layout.basic.contextmenu.menu.Menu;
@@ -63,12 +62,13 @@ public class ContextMenuOpener extends ControlCommand {
 		DefaultPopupDialogModel dialogModel = new DefaultPopupDialogModel(DefaultLayoutData.scrollingLayout(0, 0));
 
 		String contextId = (String) arguments.get(CONTEXT_MENU_VALUE);
-		Menu menu = ((ContextMenuOwner) control).createContextMenu(contextId);
+		ContextMenuOwner owner = (ContextMenuOwner) control;
+		Menu menu = owner.createContextMenu(contextId);
 		if (menu == null || !menu.hasVisibleEntries()) {
 			return HandlerResult.DEFAULT_RESULT;
 		}
 
-		PopupMenuModel popupModel = new DefaultPopupMenuModel(null, menu);
+		PopupMenuModel popupModel = owner.createContextMenuModel(contextId, menu);
 		HTMLFragment content = PopupMenuButtonControl.createPopupMenuContent(popupModel, dialogModel.getCloseAction());
 		LayoutUtils.openPopupAtPosition(commandContext, dialogModel, arguments, content);
 		return HandlerResult.DEFAULT_RESULT;

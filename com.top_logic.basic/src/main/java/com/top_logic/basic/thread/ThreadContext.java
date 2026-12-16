@@ -31,6 +31,18 @@ import com.top_logic.basic.util.ComputationEx2;
  */
 public class ThreadContext extends ThreadSafeSubSessionContext {
 
+	/**
+	 * The number of active requests to switch off the security checks, per thread.
+	 *
+	 * <p>
+	 * A thread has an entry only while {@link #isSecurityBypassed() the security checks are
+	 * bypassed}. Key and value are classes of the Java runtime, so that a thread that outlives the
+	 * application (e.g. a thread of the servlet container) keeps no reference to a class of the
+	 * application.
+	 * </p>
+	 */
+	private static final ThreadLocal<Integer> SECURITY_BYPASS_DEPTH = new ThreadLocal<>();
+
     /** Name of the user currently logged in */
 	private String currentUserName;
 
@@ -132,7 +144,7 @@ public class ThreadContext extends ThreadSafeSubSessionContext {
 	 * @see #inSystemContext(Class, InContext)
 	 */
 	public static boolean isSecurityBypassed() {
-		return SecurityState.current()._depth > 0;
+		return securityBypassDepth() != null;
 	}
 
 	/**
@@ -183,13 +195,11 @@ public class ThreadContext extends ThreadSafeSubSessionContext {
 	 *        The job to execute.
 	 */
 	public static void withSecurityChecks(boolean enabled, InContext job) {
-		SecurityState state = SecurityState.current();
-		int before = state._depth;
-		state._depth = enabled ? 0 : before + 1;
+		int before = switchSecurityChecks(enabled);
 		try {
 			job.inContext();
 		} finally {
-			state._depth = before;
+			setSecurityBypassDepth(before);
 		}
 	}
 
@@ -208,13 +218,11 @@ public class ThreadContext extends ThreadSafeSubSessionContext {
 	 */
 	public static <T, E1 extends Throwable, E2 extends Throwable> T withSecurityChecks(boolean enabled,
 			ComputationEx2<T, E1, E2> job) throws E1, E2 {
-		SecurityState state = SecurityState.current();
-		int before = state._depth;
-		state._depth = enabled ? 0 : before + 1;
+		int before = switchSecurityChecks(enabled);
 		try {
 			return job.run();
 		} finally {
-			state._depth = before;
+			setSecurityBypassDepth(before);
 		}
 	}
 
@@ -461,21 +469,51 @@ public class ThreadContext extends ThreadSafeSubSessionContext {
 	}
 
 	/**
-	 * Per-thread state of {@link #isSecurityBypassed()}.
+	 * Switches the security checks of the current thread on or off.
+	 *
+	 * @param enabled
+	 *        Whether access checks are performed from now on.
+	 * @return The number of requests to switch off the security checks that were active before, to
+	 *         be restored with {@link #setSecurityBypassDepth(int)}.
 	 */
-	private static final class SecurityState {
+	private static int switchSecurityChecks(boolean enabled) {
+		Integer current = securityBypassDepth();
+		int before = current == null ? 0 : current.intValue();
+		setSecurityBypassDepth(enabled ? 0 : before + 1);
+		return before;
+	}
 
-		private static final ThreadLocal<SecurityState> STATE = ThreadLocal.withInitial(SecurityState::new);
-
-		/**
-		 * The number of active requests to switch off the security checks.
-		 */
-		int _depth;
-
-		static SecurityState current() {
-			return STATE.get();
+	/**
+	 * Sets the number of active requests to switch off the security checks in the current thread.
+	 *
+	 * <p>
+	 * Without an active request, the current thread keeps no entry in
+	 * {@link #SECURITY_BYPASS_DEPTH}.
+	 * </p>
+	 */
+	private static void setSecurityBypassDepth(int depth) {
+		if (depth == 0) {
+			SECURITY_BYPASS_DEPTH.remove();
+		} else {
+			SECURITY_BYPASS_DEPTH.set(Integer.valueOf(depth));
 		}
+	}
 
+	/**
+	 * The number of active requests to switch off the security checks in the current thread, or
+	 * {@code null}, if there is none.
+	 *
+	 * <p>
+	 * Asking leaves no entry for {@link #SECURITY_BYPASS_DEPTH} in the current thread.
+	 * </p>
+	 */
+	static Integer securityBypassDepth() {
+		Integer depth = SECURITY_BYPASS_DEPTH.get();
+		if (depth == null) {
+			// Reading a thread-local without a value registers an empty entry for it.
+			SECURITY_BYPASS_DEPTH.remove();
+		}
+		return depth;
 	}
 
 }

@@ -7,6 +7,7 @@ import { Thread } from './thread'
 import { chatReducer, type ChatAction } from './reducer'
 import { bundle, type Language } from './i18n'
 import type { ChatMessage } from './types'
+import { buttonName } from '../test/buttons'
 
 /**
  * What the recorded trace says about an approval, once a reader opens it (Gitea #512).
@@ -64,10 +65,14 @@ async function openTrace(actions: ChatAction[], language: Language, entries = tr
       title: 'Titel',
     } as never),
   ))
-  /* The panel renders its entries only once it is open, so the entry heads are clicked afterwards. */
-  for (const selector of entries ? ['.trace-panel-head', '.trace-entry-head'] : ['.trace-panel-head']) {
-    for (const head of container.querySelectorAll(selector)) {
-      commit(() => (head as HTMLElement).click())
+  /* The panel renders its entries only once it is open, so the entry toggles are pressed afterwards. */
+  const labels = bundle(language)
+  for (const toggle of container.querySelectorAll('button[aria-expanded="false"]')) {
+    if (buttonName(toggle) === labels.expand(labels.trace)) commit(() => (toggle as HTMLElement).click())
+  }
+  if (entries) {
+    for (const toggle of container.querySelectorAll('.trace-panel button[aria-expanded="false"]')) {
+      commit(() => (toggle as HTMLElement).click())
     }
   }
   return container.innerHTML

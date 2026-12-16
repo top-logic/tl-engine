@@ -119,6 +119,10 @@ public class AddTLClassGeneralization extends TLModelBaseLineMigrationProcessor<
 
 	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel) throws Exception {
 		QualifiedTypeName specialisation = getConfig().getName();
+		if (_util.getTLTypeOrWarn(log, connection, specialisation,
+			"Adding generalizations to '" + _util.qualifiedName(specialisation) + "'") == null) {
+			return false;
+		}
 		boolean updateModelBaseline = false;
 		for (Generalization generalization : getConfig().getGeneralizations()) {
 			QualifiedTypeName typeName = generalization.getType();

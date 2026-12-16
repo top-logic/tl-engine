@@ -225,6 +225,14 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 		 * module without stored version, so that a skipped migration counts as applied afterwards.
 		 * Skipped migrations of a module without stored version are logged.
 		 * </p>
+		 *
+		 * <p>
+		 * The setting applies to every database of the application, also to one that never
+		 * contained the data of a listed module. There, the migrations of the module are applied as
+		 * well; their model processors find no module or type to change, skip their step with a
+		 * warning, and the automatic model update creates the module with its current definition
+		 * afterwards.
+		 * </p>
 		 */
 		@Format(CommaSeparatedStrings.class)
 		@Name(MINIMUM_MODULES)

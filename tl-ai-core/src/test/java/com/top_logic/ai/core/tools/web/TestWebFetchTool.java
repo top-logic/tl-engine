@@ -9,10 +9,18 @@ import java.net.URI;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.junit.TestResources;
+
 /**
  * Tests for {@link WebFetchTool} URL validation, HTML extraction and untrusted-content framing.
  */
 public class TestWebFetchTool extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	public void testRejectsNonHttpScheme() {
 		assertNotNull(WebFetchTool.validateUrl(URI.create("ftp://example.com/x")));
@@ -37,7 +45,7 @@ public class TestWebFetchTool extends TestCase {
 	 * machine's DNS.
 	 */
 	public void testAnUnresolvableHostIsAClearToolError() {
-		String answer = new WebFetchTool().webFetch("https://nowhere.invalid/", null);
+		String answer = TestResources.closeAfterTest(new WebFetchTool()).webFetch("https://nowhere.invalid/", null);
 
 		assertTrue("names the lookup failure and the host: " + answer,
 			answer.startsWith("Error:") && answer.contains("could not resolve host")

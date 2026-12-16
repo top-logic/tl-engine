@@ -9,8 +9,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
+import junit.framework.TestSuite;
 
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -159,6 +165,14 @@ public class TestChatWindowStream extends TestCase {
 		}
 		assertFalse("The handler must stop once its window's page is left.", _handler.isActive());
 		assertNull(ChatEventHandlerRegistry.find(_tracker));
+	}
+
+	/**
+	 * Runs the tests with the {@link ChatThreads}, whose workers write the frames of a stream.
+	 */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(
+			ServiceTestSetup.createSetup(new TestSuite(TestChatWindowStream.class), ChatThreads.Module.INSTANCE));
 	}
 
 }

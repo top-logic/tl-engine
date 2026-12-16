@@ -17,6 +17,7 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.RunInfo;
 import com.top_logic.ai.tool.api.Tool;
@@ -259,6 +260,7 @@ public class TestRunInfoInTool extends TestCase {
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.withThreadContext(new TestSuite(TestRunInfoInTool.class)));
+			ServiceTestSetup.withThreadContext(ServiceTestSetup.createSetup(
+				new TestSuite(TestRunInfoInTool.class), AgentRuntimeService.Module.INSTANCE)));
 	}
 }

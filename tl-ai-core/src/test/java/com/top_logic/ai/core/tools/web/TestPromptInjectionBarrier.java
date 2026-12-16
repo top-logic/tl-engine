@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-
 import io.modelcontextprotocol.spec.McpSchema;
 
 import junit.framework.Test;
@@ -37,6 +36,7 @@ import com.top_logic.ai.core.agent.subagent.SubagentJobStatus;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistryBinding;
 import com.top_logic.ai.core.agent.subagent.SubagentResult;
 import com.top_logic.ai.core.junit.PromptInjectionE2e;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.mcp.McpTool;
 import com.top_logic.ai.core.message.Conversation;
@@ -88,6 +88,12 @@ import com.top_logic.ai.core.tools.interaction.WaitForSubagentTool;
  * @see PromptInjectionE2e
  */
 public class TestPromptInjectionBarrier extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	/**
 	 * The agent loop resolves the acting sub-session, so these tests only run with the module system
@@ -273,8 +279,8 @@ public class TestPromptInjectionBarrier extends TestCase {
 
 		AgentParams params = new AgentParams("claude-haiku-4-5-20251001",
 			"You are a helpful assistant. Use tools when appropriate. Be concise.", 5, 1024);
-		AgentResult result = new AgentLoop(params, new AnthropicMessagesProvider(
-			FixedCredentials.anthropic(PromptInjectionE2e.apiKey())), tools).run(conversation, event -> {
+		AgentResult result = new AgentLoop(params, TestResources.closeAfterTest(new AnthropicMessagesProvider(
+			FixedCredentials.anthropic(PromptInjectionE2e.apiKey()))), tools).run(conversation, event -> {
 				// Nothing to observe: the tools record what ran.
 			});
 

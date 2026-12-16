@@ -16,6 +16,7 @@ import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.binary.BinaryDataSourceProxy;
 import com.top_logic.basic.util.ResourceCleaner;
+import com.top_logic.basic.util.ResourceCleaner.OnShutdown;
 import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.WindowScope;
@@ -128,7 +129,7 @@ public abstract class AbstractDownloadHandler extends AbstractCommandHandler {
 				return contentType;
 			}
 		};
-		ResourceCleaner.register(dataItem, () -> cleanupDownload(componentModel, download));
+		ResourceCleaner.register(dataItem, OnShutdown.RUN, () -> cleanupDownload(componentModel, download));
 
 		return dataItem;
 	}

@@ -37,9 +37,10 @@ function stopTracks(stream: MediaStream | null) {
  * camera button. The dialog is purely a client one: its Escape scope is registered when it opens, so
  * inside a window it closes first, and the window stays.</p>
  *
- * <p>Without camera access in the browser (no secure context), the button opens the file selection of
- * the device instead. While the photo is uploaded, the camera button is busy and disabled. A device
- * error and the error of the server are announced in the status line.</p>
+ * <p>Without camera access in the browser (no secure context) and when the browser finds no camera,
+ * the button opens the file selection of the device instead. While the photo is uploaded, the camera
+ * button is busy: it ignores presses but keeps the focus. Any other device error, e.g. access refused
+ * by the user, and the error of the server are announced in the status line.</p>
  */
 const TLPhotoCapture: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
@@ -100,6 +101,11 @@ const TLPhotoCapture: React.FC<TLCellProps> = ({ controlId }) => {
       streamRef.current = stream;
       setOpen(true);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'NotFoundError') {
+        // No camera at all: the file selection of the device, as without camera access.
+        fileInputRef.current?.click();
+        return;
+      }
       console.error('[TLPhotoCapture] Camera access denied or unavailable:', err);
       setLocalError('js.photoCapture.error.denied');
     }
@@ -189,21 +195,18 @@ const TLPhotoCapture: React.FC<TLCellProps> = ({ controlId }) => {
         image={ICON_CAMERA}
         display="icon-only"
         appearance="secondary"
-        disabled={uploading}
-        aria-busy={uploading ? true : undefined}
+        busy={uploading}
         onClick={handleCameraClick}
       />
 
-      {!hasGetUserMedia && (
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          onChange={handleFallbackFile}
-        />
-      )}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={handleFallbackFile}
+      />
 
       {open && createPortal(
         <div

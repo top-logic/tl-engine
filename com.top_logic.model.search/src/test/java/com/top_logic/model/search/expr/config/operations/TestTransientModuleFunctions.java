@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.search.expr.config.operations;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -163,6 +164,18 @@ public class TestTransientModuleFunctions extends AbstractSearchExpressionTest {
 		}
 		assertEquals(List.of(),
 			AttributeOperations.instancesWithValue(month, "name", "2026-07", TLObject.class));
+	}
+
+	public void testAllOfTransientType() throws Exception {
+		Object result = run("{"
+			+ "module = " + MODULE + ";"
+			+ "month = $module.moduleType('Month');"
+			+ "$month.new();"
+			+ "all($month);"
+			+ "}");
+
+		assertEquals("A transient type has no stored instances, also not the transient one just created.",
+			List.of(), List.copyOf((Collection<?>) result));
 	}
 
 	public void testLabels() throws Exception {

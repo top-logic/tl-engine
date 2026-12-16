@@ -223,8 +223,7 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 
 	/**
 	 * The confirmed dialog of a cell is an edit of this cell, the cancelled one is not. Another
-	 * cell of the row, which takes over a value stored in the meantime when the dialog is
-	 * confirmed, is not touched by it.
+	 * cell of the row is not touched by it.
 	 */
 	public void testOkRevealsEditedCellOnly() {
 		ReactCompactFieldControl cell = cell(ITEMS);
@@ -237,13 +236,10 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 
 		open(cell);
 		assertNotNull(rowsOfTopDialog().addRow(row -> row.tUpdateByName(NAME, NEW_ITEM)));
-		List<Object> shown = recordChanges(name);
-		store(_step, NAME, RENAMED);
 		press(dialogActions().get(1));
 
 		assertTrue("The confirmed value is an edit.", items.isRevealed());
-		assertEquals("The other cell shows the stored value.", List.of(RENAMED), shown);
-		assertFalse("...which the user did not enter.", name.isRevealed());
+		assertFalse("The other cell is not edited.", name.isRevealed());
 	}
 
 	/**

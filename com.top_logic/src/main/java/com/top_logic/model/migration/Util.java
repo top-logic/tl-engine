@@ -314,6 +314,18 @@ public class Util {
 	}
 
 	/**
+	 * Check for a row describing the current state of an object, not a historic one.
+	 *
+	 * <p>
+	 * A deleted model element keeps its historic rows. A lookup of the current model must not
+	 * find it.
+	 * </p>
+	 */
+	public static SQLExpression eqCurrent() {
+		return eqSQL(column(BasicTypes.REV_MAX_DB_NAME), literalLong(Revision.CURRENT_REV));
+	}
+
+	/**
 	 * Serializes the given {@link AnnotatedConfig annotation} as child of an
 	 * {@link AnnotationConfigs}.
 	 * 
@@ -937,6 +949,7 @@ public class Util {
 			table(SQLH.mangleDBName(TlModelFactory.KO_NAME_TL_MODULE)),
 			and(
 				eqBranch(),
+				eqCurrent(),
 				eqSQL(
 					column(SQLH.mangleDBName(ApplicationObjectUtil.MODULE_NAME_ATTR)),
 					parameter(DBType.STRING, "moduleName"))))).toSql(sqlDialect);
@@ -1108,6 +1121,7 @@ public class Util {
 				table(SQLH.mangleDBName(tlTypeTable)),
 				and(
 					eqBranch(),
+					eqCurrent(),
 					eqSQL(
 						column(refID(PersistentType.MODULE_REF)),
 						parameter(DBType.ID, "moduleId")),
@@ -1155,6 +1169,7 @@ public class Util {
 				table(SQLH.mangleDBName(tlTypeTable)),
 				and(
 					eqBranch(),
+					eqCurrent(),
 					eqSQL(
 						column(refID(PersistentType.MODULE_REF)),
 						parameter(DBType.ID, "moduleId")),
@@ -1651,7 +1666,7 @@ public class Util {
 				+ TLModelUtil.qualifiedName(specialisationModule, specialisationName) + " found for generalization "
 				+ TLModelUtil.qualifiedName(generalisationModule, generalisationName) + ".");
 		}
-		for (TypeGeneralization existing : getTLClassGeneralizationLinks(con, specialization)) {
+		for (TypeGeneralization existing : getGeneralizationLinks(con, specialization, false, true)) {
 			if (existing.getDestination().equals(generalization.getID())) {
 				return false;
 			}
@@ -2182,6 +2197,7 @@ public class Util {
 			table(SQLH.mangleDBName(TlModelFactory.KO_NAME_TL_CLASSIFIER)),
 			and(
 				eqBranch(),
+				eqCurrent(),
 				eqSQL(
 					column(refID(FastListElement.OWNER_ATTRIBUTE)),
 					parameter(DBType.ID, "owner")),
@@ -2219,7 +2235,7 @@ public class Util {
 	 */
 	public List<TypeGeneralization> getTLClassGeneralizationLinks(PooledConnection connection, Type specialization)
 			throws SQLException {
-		return getGeneralizationLinks(connection, specialization, false);
+		return getGeneralizationLinks(connection, specialization, false, false);
 	}
 
 	/**
@@ -2228,11 +2244,20 @@ public class Util {
 	 */
 	public List<TypeGeneralization> getTLClassSpecializationLinks(PooledConnection connection, Type generalization)
 			throws SQLException {
-		return getGeneralizationLinks(connection, generalization, true);
+		return getGeneralizationLinks(connection, generalization, true, false);
 	}
 
-	private List<TypeGeneralization> getGeneralizationLinks(PooledConnection connection, Type type, boolean backwards)
-			throws SQLException {
+	/**
+	 * Retrieves the {@link TypeGeneralization} links of the given {@link TLClass}.
+	 *
+	 * @param backwards
+	 *        Whether to retrieve the links where the given class is in the destination end, not in
+	 *        the source end.
+	 * @param currentOnly
+	 *        Whether to retrieve only the links of the current model, not the ones deleted before.
+	 */
+	private List<TypeGeneralization> getGeneralizationLinks(PooledConnection connection, Type type, boolean backwards,
+			boolean currentOnly) throws SQLException {
 		DBHelper sqlDialect = connection.getSQLDialect();
 
 		String givenColumn;
@@ -2263,7 +2288,8 @@ public class Util {
 					eqSQL(
 						column(givenColumn),
 						parameter(DBType.ID, "tlClass")),
-					eqBranch()))).toSql(sqlDialect);
+					eqBranch(),
+					currentOnly ? eqCurrent() : literalTrueLogical()))).toSql(sqlDialect);
 
 		List<TypeGeneralization> searchResult = new ArrayList<>();
 		try (ResultSet dbResult =

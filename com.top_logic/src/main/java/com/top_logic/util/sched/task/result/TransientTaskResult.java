@@ -66,6 +66,12 @@ public class TransientTaskResult implements TaskResult {
 	 */
 	public TransientTaskResult(Task task, ResultType type, ResKey message, Date start, Date end,
 			Throwable exception) {
+		this(task, type, message, start, end, TaskResultCommon.dumpException(exception),
+			TaskCommon.getCurrentClusterNodeName(), null, null);
+	}
+
+	private TransientTaskResult(Task task, ResultType type, ResKey message, Date start, Date end,
+			String exceptionDump, String clusterNode, File logFile, List<String> warnings) {
 		// Fail early, as the code is based on the assumption that these values are never null.
 		checkNonNull(task, type, message, start);
 		_task = task;
@@ -73,8 +79,30 @@ public class TransientTaskResult implements TaskResult {
 		_message = message;
 		_startDate = start;
 		_endDate = end;
-		_exception = TaskResultCommon.dumpException(exception);
-		_clusterNode = TaskCommon.getCurrentClusterNodeName();
+		_exception = exceptionDump;
+		_clusterNode = clusterNode;
+		_logFile = logFile;
+		_warnings = warnings;
+	}
+
+	/**
+	 * A transient copy of the given {@link TaskResult}, as it is now.
+	 *
+	 * <p>
+	 * The copy holds the values of the given result, including the cluster node it was produced
+	 * on, its log file and its warnings. It does not follow later changes of the given result, and
+	 * changing the copy does not change the given result.
+	 * </p>
+	 *
+	 * @param result
+	 *        The result to copy, e.g. a persistent result of a task run.
+	 * @return A new {@link TransientTaskResult} with the values of the given result.
+	 */
+	public static TransientTaskResult copyOf(TaskResult result) {
+		List<String> warnings = result.getWarnings();
+		return new TransientTaskResult(result.getTask(), result.getResultType(), result.getMessage(),
+			result.getStartDate(), result.getEndDate(), result.getExceptionDump(), result.getClusterNode(),
+			result.getLogFile(), warnings.isEmpty() ? null : new ArrayList<>(warnings));
 	}
 
 	private void checkNonNull(Task task, ResultType type, ResKey message, Date start) {

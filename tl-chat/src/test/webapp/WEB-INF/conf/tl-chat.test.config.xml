@@ -6,6 +6,16 @@
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
 		<!--
+			Objects the presentation pane shows in a form. For TestPresentationPaneForm.
+		-->
+		<config service-class="com.top_logic.util.model.ModelService">
+			<instance>
+				<declarations>
+					<declaration file="/WEB-INF/model/test.pane.model.xml"/>
+				</declarations>
+			</instance>
+		</config>
+		<!--
 			The texts of the resource keys the tests' pages use. For TestPageCommandTool.
 		-->
 		<config service-class="com.top_logic.basic.util.ResourcesModule">

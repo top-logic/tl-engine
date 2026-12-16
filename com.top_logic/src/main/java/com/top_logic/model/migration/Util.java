@@ -326,6 +326,21 @@ public class Util {
 	}
 
 	/**
+	 * Value of a column identifying a model element among the rows of its table, e.g. its owner
+	 * or its name.
+	 *
+	 * @param column
+	 *        The database name of the column.
+	 * @param type
+	 *        The database type of the column.
+	 * @param value
+	 *        The value of the element in the column.
+	 */
+	private record Key(String column, DBType type, Object value) {
+		// Pure value.
+	}
+
+	/**
 	 * Identifier and life time of the row that creates a model element.
 	 *
 	 * @param id
@@ -346,10 +361,103 @@ public class Util {
 	 * A migration creates a model element as if it existed since the creation of the model, so
 	 * that data migrated to it is valid in historic revisions, too.
 	 * </p>
+	 *
+	 * <p>
+	 * When an element with the given keys was deleted before, e.g. incrementally while the
+	 * application was running, the element is revived instead: The new row has the identifier of
+	 * the deleted element and starts directly after its deletion. Creating a new element as if it
+	 * existed since the creation of the model would let both elements exist with the same name in
+	 * the historic revisions before the deletion.
+	 * </p>
+	 *
+	 * @param table
+	 *        The {@link MetaObject} name of the table of the element.
+	 * @param keys
+	 *        The values identifying the element in the table.
 	 */
-	private NewRow newRow(PooledConnection con) throws SQLException {
+	private NewRow newRow(PooledConnection con, long branch, String table, Key... keys) throws SQLException {
+		NewRow revived = deletedRow(con, branch, table, keys);
+		if (revived != null) {
+			return revived;
+		}
 		long revCreate = getRevCreate(con);
 		return new NewRow(newID(con), revCreate, revCreate);
+	}
+
+	/**
+	 * The row reviving the most recently deleted model element with the given keys.
+	 *
+	 * <p>
+	 * Only an element whose last row has the given keys counts as deleted: An element whose keys
+	 * changed later (e.g. a renamed element) is not revived under its old keys.
+	 * </p>
+	 *
+	 * @return The row continuing the deleted element, or <code>null</code> when there is no such
+	 *         element.
+	 */
+	private NewRow deletedRow(PooledConnection con, long branch, String table, Key... keys) throws SQLException {
+		DBHelper sqlDialect = con.getSQLDialect();
+		String tableName = SQLH.mangleDBName(table);
+
+		List<Parameter> parameters = new ArrayList<>();
+		parameters.add(branchParamDef());
+		List<SQLExpression> conditions = new ArrayList<>();
+		conditions.add(eqBranch());
+		conditions.add(lt(column(BasicTypes.REV_MAX_DB_NAME), literalLong(Revision.CURRENT_REV)));
+		Object[] arguments = new Object[keys.length + 1];
+		arguments[0] = branch;
+		for (int n = 0; n < keys.length; n++) {
+			Key key = keys[n];
+			String name = "key" + n;
+			parameters.add(parameterDef(key.type(), name));
+			conditions.add(eqSQL(column(key.column()), parameter(key.type(), name)));
+			arguments[n + 1] = key.value();
+		}
+		CompiledStatement selectDeleted = query(parameters,
+			select(
+				columns(
+					columnDef(BasicTypes.IDENTIFIER_DB_NAME),
+					columnDef(BasicTypes.REV_MAX_DB_NAME),
+					columnDef(BasicTypes.REV_CREATE_DB_NAME)),
+				table(tableName),
+				and(conditions.toArray(SQLExpression[]::new)),
+				orders(orderDescending(column(BasicTypes.REV_MAX_DB_NAME))))).toSql(sqlDialect);
+
+		// The rows with the keys, the last row of each element first.
+		Map<TLID, NewRow> candidates = new LinkedHashMap<>();
+		try (ResultSet dbResult = selectDeleted.executeQuery(con, arguments)) {
+			while (dbResult.next()) {
+				TLID id = LongID.valueOf(dbResult.getLong(1));
+				long revMax = dbResult.getLong(2);
+				long revCreate = dbResult.getLong(3);
+				candidates.putIfAbsent(id, new NewRow(id, revMax + 1, revCreate));
+			}
+		}
+		if (candidates.isEmpty()) {
+			return null;
+		}
+
+		CompiledStatement selectLastRevision = query(
+			parameters(
+				branchParamDef(),
+				parameterDef(DBType.ID, "id")),
+			select(
+				columns(
+					columnDef(max(column(BasicTypes.REV_MAX_DB_NAME)))),
+				table(tableName),
+				and(
+					eqBranch(),
+					eqSQL(
+						column(BasicTypes.IDENTIFIER_DB_NAME),
+						parameter(DBType.ID, "id"))))).toSql(sqlDialect);
+		for (NewRow candidate : candidates.values()) {
+			try (ResultSet dbResult = selectLastRevision.executeQuery(con, branch, candidate.id())) {
+				if (dbResult.next() && dbResult.getLong(1) == candidate.revMin() - 1) {
+					return candidate;
+				}
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -424,7 +532,10 @@ public class Util {
 		Module module = getTLModuleOrFail(con, branch, moduleName);
 		String impl =
 			associationType ? TLStructuredTypeColumns.ASSOCIATION_TYPE : TLStructuredTypeColumns.CLASS_TYPE;
-		NewRow row = newRow(con);
+		NewRow row = newRow(con, module.getBranch(), TlModelFactory.KO_NAME_TL_CLASS,
+			new Key(refID(PersistentType.MODULE_REF), DBType.ID, module.getID()),
+			new Key(SQLH.mangleDBName(TLNamed.NAME_ATTRIBUTE), DBType.STRING, className),
+			new Key(SQLH.mangleDBName(TLStructuredTypeColumns.META_ELEMENT_IMPL), DBType.STRING, impl));
 		TLID newIdentifier = row.id();
 
 		CompiledStatement createType = query(
@@ -673,7 +784,10 @@ public class Util {
 		}
 		TLID ownerID = ownerClass.getID();
 		int ownerOrder = newAttributeOrder(con, branch, ownerID);
-		NewRow row = newRow(con);
+		NewRow row = newRow(con, branch, ApplicationObjectUtil.META_ATTRIBUTE_OBJECT_TYPE,
+			new Key(refID(TLStructuredTypePart.OWNER_ATTR), DBType.ID, ownerID),
+			new Key(SQLH.mangleDBName(TLNamed.NAME_ATTRIBUTE), DBType.STRING, partName),
+			new Key(SQLH.mangleDBName(ApplicationObjectUtil.IMPLEMENTATION_NAME), DBType.STRING, impl));
 		TLID partID = row.id();
 		TLID definitionID = selfDefined ? partID : IdentifierUtil.nullIdForMandatoryDatabaseColumns();
 
@@ -884,7 +998,8 @@ public class Util {
 		DBHelper sqlDialect = con.getSQLDialect();
 
 		TLID modelId = getTLModuleOrFail(con, branch, TlModelFactory.TL_MODEL_STRUCTURE).getModel();
-		NewRow row = newRow(con);
+		NewRow row = newRow(con, branch, TlModelFactory.KO_NAME_TL_MODULE,
+			new Key(SQLH.mangleDBName(TLModule.NAME_ATTR), DBType.STRING, moduleName));
 		TLID newIdentifier = row.id();
 
 		CompiledStatement createModule = query(
@@ -1713,7 +1828,9 @@ public class Util {
 	 */
 	public BranchIdType addGeneralization(PooledConnection con, long branch, TLID specializationID,
 			TLID generalizationID, int newOrderValue) throws SQLException {
-		NewRow row = newRow(con);
+		NewRow row = newRow(con, branch, ApplicationObjectUtil.META_ELEMENT_GENERALIZATIONS,
+			new Key(refID(SourceReference.REFERENCE_SOURCE_NAME), DBType.ID, specializationID),
+			new Key(refID(DestinationReference.REFERENCE_DEST_NAME), DBType.ID, generalizationID));
 		TLID newIdentifier = row.id();
 
 		CompiledStatement createGeneralisation = query(
@@ -2473,7 +2590,9 @@ public class Util {
 			Kind kind, DBColumnType dbType, PolymorphicConfiguration<? extends StorageMapping<?>> storageMapping,
 			String annotations) throws SQLException, MigrationException {
 		Module module = getTLModuleOrFail(con, branch, moduleName);
-		NewRow row = newRow(con);
+		NewRow row = newRow(con, module.getBranch(), TlModelFactory.KO_NAME_TL_PRIMITIVE,
+			new Key(refID(PersistentType.MODULE_REF), DBType.ID, module.getID()),
+			new Key(SQLH.mangleDBName(TLNamed.NAME_ATTRIBUTE), DBType.STRING, typeName));
 		TLID newIdentifier = row.id();
 
 		CompiledStatement createType = query(
@@ -3097,7 +3216,9 @@ public class Util {
 		DBHelper sqlDialect = con.getSQLDialect();
 
 		Module module = getTLModuleOrFail(con, branch, moduleName);
-		NewRow row = newRow(con);
+		NewRow row = newRow(con, branch, TlModelFactory.KO_NAME_TL_ENUMERATION,
+			new Key(refID(PersistentType.MODULE_REF), DBType.ID, module.getID()),
+			new Key(SQLH.mangleDBName(TLNamed.NAME_ATTRIBUTE), DBType.STRING, enumName));
 		TLID newIdentifier = row.id();
 
 		CompiledStatement createEnum = query(
@@ -3384,7 +3505,9 @@ public class Util {
 		} else {
 			sortOrder = orders.get(orders.size() - 1).getOrder() + 1;
 		}
-		NewRow row = newRow(con);
+		NewRow row = newRow(con, branch, TlModelFactory.KO_NAME_TL_CLASSIFIER,
+			new Key(refID(FastListElement.OWNER_ATTRIBUTE), DBType.ID, enumeration.getID()),
+			new Key(SQLH.mangleDBName(TLNamed.NAME_ATTRIBUTE), DBType.STRING, classifierName));
 		TLID newIdentifier = row.id();
 
 		CompiledStatement createClassifier = query(

@@ -7,6 +7,7 @@ package com.top_logic.knowledge.security;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.base.cluster.ClusterManager;
 import com.top_logic.base.cluster.ClusterManager.PropertyType;
@@ -41,6 +43,7 @@ import com.top_logic.basic.db.model.DBIndex;
 import com.top_logic.basic.db.model.DBSchemaFactory;
 import com.top_logic.basic.db.model.DBTable;
 import com.top_logic.basic.db.model.util.SchemaExtraction;
+import com.top_logic.basic.sql.CommitContext;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.sql.DB2Helper;
@@ -71,7 +74,12 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.db.DBUtil;
+import com.top_logic.util.db.DBUtil.ResultAsBoolean;
+import com.top_logic.util.db.DBUtil.ResultAsIdList;
+import com.top_logic.util.db.DBUtil.ResultAsIntList;
 import com.top_logic.util.db.DBUtil.ResultAsMapFromStringToWrapperList;
+import com.top_logic.util.db.DBUtil.ResultAsWrapperList;
+import com.top_logic.util.db.ResultExtractor;
 
 /**
  * Storage for permissions.
@@ -535,6 +543,29 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 		}
 		try {
 			return executor.getEntries(groupIDs, businessObjectIDs, roleIDs);
+		} catch (SQLException e) {
+			throw new StorageException("Error while requesting the database.", e);
+		}
+	}
+
+	/**
+	 * The entries stored for the given reason on the given business objects.
+	 *
+	 * @param reason
+	 *        The reason of the requested entries, see {@link StorageEntry#reason()}.
+	 * @param businessObjectIDs
+	 *        The identifiers of the business objects whose entries are requested.
+	 * @return The matching entries, without duplicates.
+	 * @throws StorageException
+	 *         If some error occurs while requesting the database.
+	 */
+	public List<StorageEntry> getEntriesOfReason(int reason, Collection<TLID> businessObjectIDs)
+			throws StorageException {
+		if (businessObjectIDs.isEmpty()) {
+			return Collections.emptyList();
+		}
+		try {
+			return executor.getEntriesOfReason(reason, businessObjectIDs);
 		} catch (SQLException e) {
 			throw new StorageException("Error while requesting the database.", e);
 		}
@@ -1216,15 +1247,12 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 	 *
 	 * @param aChangesInformation
 	 *        an Object containing all change informations needed for updates
-	 * @param invalidRules
-	 *        an Object containing all invalid rules
 	 * @throws StorageException
 	 *         if some error occurs while requesting the database
 	 */
-	public final void updateSecurity(Object aChangesInformation, Object invalidRules)
-			throws StorageException {
+	public final void updateSecurity(Object aChangesInformation) throws StorageException {
 		if (autoUpdate)
-			internalUpdateSecurity(aChangesInformation, invalidRules);
+			internalUpdateSecurity(aChangesInformation);
     }
 
     /**
@@ -1233,12 +1261,10 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 	 *
 	 * @param aChangesInformation
 	 *        an Object containing all change informations needed by subclasses for updates
-	 * @param invalidRules
-	 *        an Object containing all invalid rules
 	 * @throws StorageException
 	 *         if some error occurs while requesting the database
 	 */
-	protected void internalUpdateSecurity(Object aChangesInformation, Object invalidRules) throws StorageException {
+	protected void internalUpdateSecurity(Object aChangesInformation) throws StorageException {
         // Nothing to do here
     }
 
@@ -1299,6 +1325,12 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 
     /**
      * This method must be called before calling any write methods.
+     *
+     * <p>
+     * Until the given handler commits or rolls back, the methods reading from this storage see the
+     * uncommitted changes, if they are called in the current thread. Other threads see the committed
+     * state.
+     * </p>
      *
      * @param aHandler
      *            the commit handler to get committed by
@@ -1649,6 +1681,32 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
         }
 
 		/**
+		 * Executes a statement reading from the security table.
+		 *
+		 * <p>
+		 * While a transaction is open for the current thread, see {@link #begin(CommitHandler)}, the
+		 * statement is executed in this transaction and sees its uncommitted changes. Otherwise, it
+		 * sees the committed state. All reads of the security table must use this method.
+		 * </p>
+		 *
+		 * @param sql
+		 *        The statement to execute.
+		 * @param params
+		 *        The parameters of the statement, <code>null</code> for a statement without
+		 *        parameters.
+		 * @param extractor
+		 *        Reads the result.
+		 */
+		protected final <T> T query(String sql, Object[] params, ResultExtractor<T> extractor) throws SQLException {
+			CommitContext transaction = getWriteCacheIfExists();
+			if (transaction == null) {
+				return DBUtil.executeQuery(sql, params, extractor);
+			}
+			// Without retry: A retry would continue on a connection that lost the changes made before.
+			return DBUtil.executeQuery(transaction.getConnection(), sql, params, extractor);
+		}
+
+		/**
 		 * Whether there is a row matching the given vector.
 		 *
 		 * @param aVector
@@ -1664,7 +1722,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
             sb.append(SQL_HAS_ROLE_INFIX);
             appendWhereStatement(sb, aVector);
             dbHelper.limitLast(sb, 1);
-            return DBUtil.executeQueryAsBoolean(sb.toString(), nonNullStorageValues(aVector));
+            return query(sb.toString(), nonNullStorageValues(aVector), ResultAsBoolean.INSTANCE).booleanValue();
         }
 
 		/**
@@ -1679,8 +1737,8 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			StringBuilder sb = new StringBuilder(1024);
             sb.append(SQL_GET_ROLES_PREFIX);
             appendWhereStatement(sb, aVector);
-			return DBUtil.executeQueryAsWrapperList(sb.toString(), nonNullStorageValues(aVector), BoundedRole.OBJECT_NAME,
-				BoundedRole.class);
+			return query(sb.toString(), nonNullStorageValues(aVector),
+				new ResultAsWrapperList<>(BoundedRole.OBJECT_NAME, BoundedRole.class));
         }
 
 		/** Whether there is a row with one of the given groups, business objects and roles. */
@@ -1697,7 +1755,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
             sb.append(SQL_HAS_ROLE_FROM_COLLECTION_STATEMENT_PART_3);
 			dbHelper.literalSet(sb, DBType.ID, aRoleIDList);
             dbHelper.limitLast(sb, 1);
-            return DBUtil.executeQueryAsBoolean(sb.toString());
+            return query(sb.toString(), null, ResultAsBoolean.INSTANCE).booleanValue();
         }
 
 		/**
@@ -1716,7 +1774,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			sb.append(SQL_HAS_ROLE_FROM_COLLECTION_STATEMENT_PART_3);
 			dbHelper.literalSet(sb, DBType.ID, roleIDs);
 			dbHelper.limitLast(sb, 1);
-			return DBUtil.executeQueryAsBoolean(sb.toString());
+			return query(sb.toString(), null, ResultAsBoolean.INSTANCE).booleanValue();
 		}
 
 		/** The roles of all rows with one of the given groups and business objects. */
@@ -1727,7 +1785,8 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			dbHelper.literalSet(sb, DBType.ID, aGroupIDList);
             sb.append(SQL_GET_ROLES_FROM_COLLECTION_STATEMENT_PART_2);
 			dbHelper.literalSet(sb, DBType.ID, aBusinessObjectIDList);
-			return DBUtil.executeQueryAsWrapperList(sb.toString(), BoundedRole.OBJECT_NAME, BoundedRole.class);
+			return query(sb.toString(), null,
+				new ResultAsWrapperList<>(BoundedRole.OBJECT_NAME, BoundedRole.class));
         }
 
 		/** The business objects of all rows with one of the given groups and roles. */
@@ -1739,7 +1798,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			dbHelper.literalSet(sb, DBType.ID, aGroupIDList);
             sb.append(SQL_GET_BOS_FROM_COLLECTION_STATEMENT_PART_2);
 			dbHelper.literalSet(sb, DBType.ID, aRoleIDList);
-			return DBUtil.executeQueryAsIdList(sb.toString());
+			return query(sb.toString(), null, ResultAsIdList.INSTANCE);
         }
 
 		/**
@@ -1764,7 +1823,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 				dbHelper.literalSet(sb, DBType.ID, aRoleIDList);
             	sb.append(SQL_GET_BOS_FROM_COLLECTION_STATEMENT_PART_3);
 				dbHelper.literalSet(sb, DBType.ID, aBusinessObjectIDList.subList(low, high));
-				List<TLID> partResult = DBUtil.executeQueryAsIdList(sb.toString());
+				List<TLID> partResult = query(sb.toString(), null, ResultAsIdList.INSTANCE);
             	if (result == null) {
             		result = partResult;
 				} else {
@@ -1783,43 +1842,70 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 		 */
 		public List<StorageEntry> getEntries(Collection<TLID> groupIDs, Collection<TLID> businessObjectIDs,
 				Collection<TLID> roleIDs) throws SQLException {
+			return queryEntries(groupIDs, businessObjectIDs, roleIDs, null);
+		}
+
+		/**
+		 * The entries stored for the given reason on the given business objects.
+		 *
+		 * @see SecurityStorage#getEntriesOfReason(int, Collection)
+		 */
+		public List<StorageEntry> getEntriesOfReason(int reason, Collection<TLID> businessObjectIDs)
+				throws SQLException {
+			return queryEntries(null, businessObjectIDs, null, Integer.valueOf(reason));
+		}
+
+		/**
+		 * The entries matching the given restrictions.
+		 *
+		 * The given business objects are queried in chunks of the maximum set size of the database.
+		 */
+		private List<StorageEntry> queryEntries(Collection<TLID> groupIDs, Collection<TLID> businessObjectIDs,
+				Collection<TLID> roleIDs, Integer reason) throws SQLException {
 			if (businessObjectIDs == null) {
-				return queryEntries(groupIDs, null, roleIDs);
+				return query(entriesStatement(groupIDs, null, roleIDs, reason), null,
+					SecurityStorageExecutor::readEntries);
 			}
-			List<TLID> objects = List.copyOf(businessObjectIDs);
+			// An object contained in two chunks would deliver its entries twice.
+			List<TLID> objects = List.copyOf(Set.copyOf(businessObjectIDs));
 			List<StorageEntry> result = new ArrayList<>();
 			int chunkSize = dbHelper.getMaxSetSize();
 			for (int low = 0; low < objects.size(); low += chunkSize) {
-				result.addAll(
-					queryEntries(groupIDs, objects.subList(low, Math.min(low + chunkSize, objects.size())), roleIDs));
+				List<TLID> chunk = objects.subList(low, Math.min(low + chunkSize, objects.size()));
+				result.addAll(query(entriesStatement(groupIDs, chunk, roleIDs, reason), null,
+					SecurityStorageExecutor::readEntries));
 			}
 			return result;
 		}
 
-		private List<StorageEntry> queryEntries(Collection<TLID> groupIDs, Collection<TLID> businessObjectIDs,
-				Collection<TLID> roleIDs) throws SQLException {
+		private String entriesStatement(Collection<TLID> groupIDs, Collection<TLID> businessObjectIDs,
+				Collection<TLID> roleIDs, Integer reason) {
 			StringBuilder sb = new StringBuilder(4096);
 			sb.append(SQL_GET_ENTRIES_PREFIX);
-			boolean where = appendRestriction(sb, ATTRIBUTE_GROUP, groupIDs, false);
-			where = appendRestriction(sb, ATTRIBUTE_BUSINESS_OBJECT, businessObjectIDs, where);
-			appendRestriction(sb, ATTRIBUTE_ROLE, roleIDs, where);
-			return DBUtil.executeQuery(sb.toString(), null, result -> {
-				List<StorageEntry> entries = new ArrayList<>();
-				while (result.next()) {
-					entries.add(new StorageEntry(IdentifierUtil.getId(result, 1), IdentifierUtil.getId(result, 2),
-						IdentifierUtil.getId(result, 3), result.getInt(4)));
-				}
-				return entries;
-			});
+			boolean where = appendRestriction(sb, ATTRIBUTE_GROUP, DBType.ID, groupIDs, false);
+			where = appendRestriction(sb, ATTRIBUTE_BUSINESS_OBJECT, DBType.ID, businessObjectIDs, where);
+			where = appendRestriction(sb, ATTRIBUTE_ROLE, DBType.ID, roleIDs, where);
+			appendRestriction(sb, ATTRIBUTE_REASON, DBType.INT, reason == null ? null : List.of(reason), where);
+			return sb.toString();
 		}
 
-		private boolean appendRestriction(StringBuilder sb, String column, Collection<TLID> ids, boolean where) {
-			if (ids == null) {
+		private static List<StorageEntry> readEntries(ResultSet result) throws SQLException {
+			List<StorageEntry> entries = new ArrayList<>();
+			while (result.next()) {
+				entries.add(new StorageEntry(IdentifierUtil.getId(result, 1), IdentifierUtil.getId(result, 2),
+					IdentifierUtil.getId(result, 3), result.getInt(4)));
+			}
+			return entries;
+		}
+
+		private boolean appendRestriction(StringBuilder sb, String column, DBType type, Collection<?> values,
+				boolean where) {
+			if (values == null) {
 				return where;
 			}
 			sb.append(where ? " AND " : " WHERE ");
 			sb.append(dbHelper.columnRef(column)).append(" IN ");
-			dbHelper.literalSet(sb, DBType.ID, ids);
+			dbHelper.literalSet(sb, type, values);
 			return true;
 		}
 
@@ -1835,7 +1921,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			StringBuilder sb = new StringBuilder(1024);
             sb.append(SQL_GET_REASONS_PREFIX);
             appendWhereStatement(sb, aVector);
-			return DBUtil.executeQueryAsIntList(sb.toString(), nonNullStorageValues(aVector));
+			return query(sb.toString(), nonNullStorageValues(aVector), ResultAsIntList.INSTANCE);
         }
 
 		/**
@@ -1850,7 +1936,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			StringBuilder sb = new StringBuilder(1024);
             sb.append(SQL_GET_BUSINESS_OBJECTS_PREFIX);
             appendWhereStatement(sb, aVector);
-			return DBUtil.executeQueryAsIdList(sb.toString(), nonNullStorageValues(aVector));
+			return query(sb.toString(), nonNullStorageValues(aVector), ResultAsIdList.INSTANCE);
         }
 
 		/**
@@ -1865,8 +1951,8 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			StringBuilder sb = new StringBuilder(1024);
             sb.append(SQL_GET_GROUPS_PREFIX);
             appendWhereStatement(sb, aVector);
-			return DBUtil.executeQueryAsWrapperList(sb.toString(), nonNullStorageValues(aVector), Group.OBJECT_NAME,
-				Group.class);
+			return query(sb.toString(), nonNullStorageValues(aVector),
+				new ResultAsWrapperList<>(Group.OBJECT_NAME, Group.class));
         }
 
         /**
@@ -1898,7 +1984,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
             	}
             	sb.append(')');
 				theResult.putAll(
-					DBUtil.executeQuery(getWriteConnection(), sb.toString(), nonNullStorageValues(aVector),
+					query(sb.toString(), nonNullStorageValues(aVector),
 					new ResultAsMapFromStringToWrapperList<>(Group.OBJECT_NAME, Group.class)));
             	low  += inSize;
             	high += inSize;
@@ -2086,7 +2172,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
             dbHelper.limitColumns(sb, 1);
             sb.append(SQL_HAS_ROLE_INFIX);
             dbHelper.limitLast(sb, 1);
-            return !DBUtil.executeQueryAsBoolean(sb.toString());
+            return !query(sb.toString(), null, ResultAsBoolean.INSTANCE).booleanValue();
         }
 
         /** Removes all rows from the security table. */

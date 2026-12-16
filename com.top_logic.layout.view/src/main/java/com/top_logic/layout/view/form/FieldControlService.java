@@ -615,11 +615,6 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 
 		// 5. The control registered for the kind of value the type holds. The same registry
 		// serves configuration properties, so both are edited alike.
-		if (!(type instanceof TLPrimitive)) {
-			throw new IllegalArgumentException("No input edits a value of type '" + TLModelUtil.qualifiedName(type)
-				+ "' held by a plain field: an object is chosen from options (a select field), the parts of a"
-				+ " composition are edited in the table of the parts.");
-		}
 		return FieldControlRegistry.getInstance().providerFor(field);
 	}
 

@@ -84,7 +84,7 @@ public class TestReactSideRailControl extends TestCase {
 	 */
 	public void testStripClosesTheRailOfAHeadlessSection() {
 		ReactSideRailControl rail = new ReactSideRailControl(_context, Side.LEFT, true, 0, 280, true,
-			List.of(new Section(TASKS, "Tasks", null, 0, true, text())), Set.of());
+			List.of(new Section(TASKS, "Tasks", null, 0, true, 0, text())), Set.of());
 
 		show(rail, TASKS);
 		assertFalse(rail.isOpen());

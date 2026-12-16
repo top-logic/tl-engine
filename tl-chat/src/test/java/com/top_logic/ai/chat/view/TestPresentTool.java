@@ -36,6 +36,8 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
+import com.top_logic.layout.react.control.table.SelectRowArguments;
+import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -64,6 +66,7 @@ import com.top_logic.ai.core.tools.present.ChartSpec;
 import com.top_logic.ai.core.tools.present.PresentAs;
 import com.top_logic.ai.core.tools.present.Presentation;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
+import com.top_logic.table.Row;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -93,6 +96,15 @@ public class TestPresentTool extends BasicTestCase {
 	/** A children function creating two transient accounts below a chat, and nothing below them. */
 	private static final String TRANSIENT_CHILDREN = "s -> ifElse($s.instanceOf(`tl.ai.execution:AgentSession`), "
 		+ "list(1, 2).map(i -> new(`tl.accounts:Person`, transient: true)), list())";
+
+	/**
+	 * A children function creating one restricted transient account below an account that is not
+	 * restricted, and nothing below a restricted one: the rows of a tree of transient objects, two
+	 * levels deep.
+	 */
+	private static final String TRANSIENT_PERSON_CHILDREN = "p -> ifElse($p.get(`tl.accounts:Person#restrictedUser`) == true, list(), "
+		+ "list(1).map(i -> {c = new(`tl.accounts:Person`, transient: true); "
+		+ "$c.set(`tl.accounts:Person#restrictedUser`, true); $c;}))";
 
 	/** The type of the fixture's top-level objects. */
 	private static final String SESSION_TYPE = "tl.ai.execution:AgentSession";
@@ -839,6 +851,117 @@ public class TestPresentTool extends BasicTestCase {
 		} finally {
 			pane.dispose();
 		}
+	}
+
+	/**
+	 * A click on any row of a tree table in the pane opens the row's object in a form, as in a flat
+	 * table: a top-level row as well as a row below it.
+	 */
+	public void testAClickOnATreeTableRowOpensItsObject() throws Exception {
+		withWindow();
+		allow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "paneTreeClickWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPane pane = new PresentationPane(new DefaultViewContext(react), input,
+			new ReactControl(react, null, "TLTest"), () -> {
+				// Nothing to tell a browser.
+			});
+		try {
+			tree(PresentAs.TREE_TABLE, OWNER, context(ModelSecurity.UNCHECKED));
+			Presentation presented = (Presentation) _channel.get();
+
+			input.set(presented);
+			click(treeTable(pane), first);
+			assertEquals("A top-level row opens its object.", first, input.get());
+			assertEquals("form", topKind(pane));
+
+			input.set(presented);
+			click(treeTable(pane), user);
+			assertEquals("A row below another one opens its object.", user, input.get());
+			assertEquals("form", topKind(pane));
+		} finally {
+			pane.dispose();
+		}
+	}
+
+	/**
+	 * A click on a row of a tree table of transient objects opens the row's object in a form, as in
+	 * a flat table: a top-level row as well as a row below it.
+	 */
+	public void testAClickOnATransientTreeTableRowOpensItsObject() throws Exception {
+		withWindow();
+		allow();
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "paneTransientTreeClickWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPane pane = new PresentationPane(new DefaultViewContext(react), input,
+			new ReactControl(react, null, "TLTest"), () -> {
+				// Nothing to tell a browser.
+			});
+		try {
+			String query = "list(1, 2).map(i -> new(`tl.accounts:Person`, transient: true))";
+			assertSays("a tree table of 2 top-level objects", _tool.present(query, null, PresentAs.TREE_TABLE, null,
+				TRANSIENT_PERSON_CHILDREN, null, null, "", context(ModelSecurity.UNCHECKED)));
+			Presentation presented = (Presentation) _channel.get();
+			TLObject top = presented.objects().get(0);
+
+			input.set(presented);
+			click(treeTable(pane), top);
+			assertSame("A transient top-level row opens its object.", top, input.get());
+			assertEquals("form", topKind(pane));
+
+			input.set(presented);
+			TableViewControl<?> table = treeTable(pane);
+			Object child = rowObjects(table).stream().filter(o -> !presented.objects().contains(o)).findFirst()
+				.orElseThrow(() -> new AssertionError("No row below a top-level row: " + rowObjects(table)));
+			click(table, child);
+			assertSame("A transient row below another one opens its object.", child, input.get());
+			assertEquals("form", topKind(pane));
+		} finally {
+			pane.dispose();
+		}
+	}
+
+	/**
+	 * The tree table of the top step of the given pane, displayed: attached, as in a browser window
+	 * showing the pane.
+	 */
+	private static TableViewControl<?> treeTable(PresentationPane pane) {
+		List<Map<String, Object>> steps = pane.state();
+		Map<String, Object> top = steps.get(steps.size() - 1);
+		assertEquals("tree_table", top.get("kind"));
+		Object control = top.get("control");
+		assertTrue("Not a table: " + control, control instanceof TableViewControl);
+		TableViewControl<?> table = (TableViewControl<?>) control;
+		if (!table.isAttached()) {
+			table.attach();
+		}
+		return table;
+	}
+
+	/** The kind of the top step of the given pane. */
+	private static Object topKind(PresentationPane pane) {
+		List<Map<String, Object>> steps = pane.state();
+		return steps.get(steps.size() - 1).get("kind");
+	}
+
+	/** Clicks the displayed row of the given object, as the browser does. */
+	private static void click(TableViewControl<?> table, Object object) {
+		int index = rowObjects(table).indexOf(object);
+		assertTrue("No row displayed for " + object + " among " + rowObjects(table), index >= 0);
+		table.executeCommand(TableViewControl.CMD_SELECT, Map.of(SelectRowArguments.ROW_ID, table.rowIdAt(index)));
+	}
+
+	/** The objects of the displayed rows of the given table, in display order. */
+	private static List<Object> rowObjects(TableViewControl<?> table) {
+		List<Object> result = new ArrayList<>();
+		for (Row<?> row : table.getView().rows(0, table.getView().rowCount())) {
+			result.add(row.key());
+		}
+		return result;
 	}
 
 	/**

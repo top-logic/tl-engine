@@ -339,6 +339,14 @@ final class PresentationPane {
 	}
 
 	/**
+	 * The title of the step shown, {@code null} while the pane shows nothing.
+	 */
+	String title() {
+		Step top = top();
+		return top == null ? null : top._title;
+	}
+
+	/**
 	 * Returns to the step below the top one, or closes the pane when there is none.
 	 */
 	void back() {

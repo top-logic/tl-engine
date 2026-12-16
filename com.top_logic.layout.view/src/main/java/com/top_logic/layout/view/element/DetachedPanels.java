@@ -25,12 +25,14 @@ import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.util.Resources;
 
 /**
- * The panels of an application shell that are shown in browser windows of their own.
+ * The panels (and other {@link ViewDetachment detachable elements}) of an application shell that
+ * are shown in browser windows of their own.
  *
  * <p>
  * An {@code <app-shell>} puts this into the {@link ViewContext#getScope(Class) scope} of its
- * regions; a {@link PanelElement.Config#getDetachable() detachable} panel offers to open in a
- * window of its own only where it finds one. While panels are detached, the shell's app bar offers
+ * regions, a page without an app bar an {@link #unlisted()} one; a
+ * {@link PanelElement.Config#getDetachable() detachable} panel offers to open in a window of its
+ * own only where it finds one. While panels are detached, the shell's app bar offers
  * a button with their number, whose menu lists them: an entry brings the window of a panel to the
  * front, or the panel back to its place.
  * </p>
@@ -52,7 +54,7 @@ public class DetachedPanels {
 
 	private final CommandScope _commandScope;
 
-	private final List<PanelDetachment> _detached = new ArrayList<>();
+	private final List<ViewDetachment> _detached = new ArrayList<>();
 
 	private final ListCommand _command = new ListCommand();
 
@@ -61,28 +63,37 @@ public class DetachedPanels {
 	 *
 	 * @param commandScope
 	 *        The scope whose commands the app bar of the shell shows, where the button listing the
-	 *        detached panels is offered while there are any.
+	 *        detached panels is offered while there are any; {@code null} for none.
 	 */
 	public DetachedPanels(CommandScope commandScope) {
 		_commandScope = commandScope;
 	}
 
 	/**
+	 * Detached elements of a page without an app bar, such as a view in a tab of the classic
+	 * layout: an element may leave for a window of its own, and the window itself is the only way
+	 * back.
+	 */
+	public static DetachedPanels unlisted() {
+		return new DetachedPanels(null);
+	}
+
+	/**
 	 * The panels shown in windows of their own, in the order they were detached.
 	 */
-	public List<PanelDetachment> getDetached() {
+	public List<ViewDetachment> getDetached() {
 		return List.copyOf(_detached);
 	}
 
 	/**
 	 * Records that the given panel is shown in a window of its own.
 	 */
-	void add(PanelDetachment panel) {
+	void add(ViewDetachment panel) {
 		if (_detached.contains(panel)) {
 			return;
 		}
 		_detached.add(panel);
-		if (_detached.size() == 1) {
+		if (_detached.size() == 1 && _commandScope != null) {
 			_commandScope.addCommand(_command);
 		}
 		_command.fireStateChanged();
@@ -91,11 +102,11 @@ public class DetachedPanels {
 	/**
 	 * Records that the given panel is back in its place.
 	 */
-	void remove(PanelDetachment panel) {
+	void remove(ViewDetachment panel) {
 		if (!_detached.remove(panel)) {
 			return;
 		}
-		if (_detached.isEmpty()) {
+		if (_detached.isEmpty() && _commandScope != null) {
 			_commandScope.removeCommand(_command);
 		}
 		_command.fireStateChanged();
@@ -179,7 +190,7 @@ public class DetachedPanels {
 			List<CommandModel> focus = new ArrayList<>();
 			List<CommandModel> dock = new ArrayList<>();
 			int n = 0;
-			for (PanelDetachment panel : _detached) {
+			for (ViewDetachment panel : _detached) {
 				String title = panel.getTitle();
 				focus.add(SimpleCommandModel.create("focus" + n, title, ctx -> panel.focus())
 					.setImage(FOCUS_ICON));

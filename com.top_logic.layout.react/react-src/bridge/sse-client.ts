@@ -16,9 +16,11 @@ import {
   handleWindowOpen,
   handleWindowClose,
   handleWindowFocus,
+  handleWindowTitle,
   type WindowOpenEventData,
   type WindowCloseEventData,
   type WindowFocusEventData,
+  type WindowTitleEventData,
 } from './window-manager';
 import {
   handleRouteChangeEvent,
@@ -29,7 +31,9 @@ import {
 import { handlePick, type PickEventData } from './element-picker';
 import { handleDownload, type DownloadEventData } from './download';
 import { handleOpenUrl, type OpenUrlEventData } from './open-url';
-import { afterNavigationGrace, isPageLeaving, mayBeNavigating, onPageLeave, reloadForStaleUi } from './page-leave';
+import {
+  afterNavigationGrace, isPageLeaving, mayBeNavigating, onPageLeave, reloadForStaleUi, unlessClosingWithOpener,
+} from './page-leave';
 import { leavePageWhenAnswered } from './command-channel';
 import {
   MAX_RETRY_BACKOFF_MS,
@@ -231,12 +235,19 @@ function createEventSource(url: string): void {
       }
       // The stream was refused: the session is gone (401 after a server restart), or a proxy does
       // not let an event stream through. Polling tells the two apart - its first request answers
-      // 401 or 410 for a lost session, which reloads the page then.
-      usePolling('the event stream was refused');
+      // 401 or 410 for a lost session, which reloads the page then. A page closed by its opener
+      // finds its stream refused first: the server ended its window.
+      unlessClosingWithOpener(() => {
+        if (!isPageLeaving()) usePolling('the event stream was refused');
+      });
       return;
     }
-    console.warn('[TLReact] SSE connection error, will reconnect automatically.');
-    reportUnreachable();
+    // A page closed by its opener loses its stream first: the server ended its window.
+    unlessClosingWithOpener(() => {
+      if (isPageLeaving()) return;
+      console.warn('[TLReact] SSE connection error, will reconnect automatically.');
+      reportUnreachable();
+    });
   };
 }
 
@@ -583,6 +594,9 @@ function dispatch(data: unknown): void {
       break;
     case 'WindowFocusEvent':
       handleWindowFocus(payload as unknown as WindowFocusEventData);
+      break;
+    case 'WindowTitleEvent':
+      handleWindowTitle(payload as unknown as WindowTitleEventData);
       break;
     case 'RouteChangeEvent':
       handleRouteChangeEvent(payload as unknown as RouteChangeEventData);

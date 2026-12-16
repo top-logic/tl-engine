@@ -6,6 +6,7 @@
 package com.top_logic.layout.react.control.layout;
 
 import java.util.Map;
+import java.util.function.Consumer;
 
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.layout.react.ReactContext;
@@ -209,6 +210,8 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 
 	private Runnable _dockHandler;
 
+	private Consumer<String> _titleListener;
+
 	/**
 	 * Publishes the {@link #getToolbar() toolbar} or {@link #getButtonBar() button bar} while it
 	 * holds a command, so that a panel with nothing to show in its header draws none.
@@ -353,9 +356,25 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 
 	/**
 	 * Sets the panel title.
+	 *
+	 * @see #setTitleListener(Consumer)
 	 */
 	public void setTitle(String title) {
 		putState(TITLE, title);
+		if (_titleListener != null) {
+			_titleListener.accept(title);
+		}
+	}
+
+	/**
+	 * Sets what learns of a new {@link #setTitle(String) title} of the panel, e.g. the browser
+	 * window the panel is shown in.
+	 *
+	 * @param listener
+	 *        Called with the new title; {@code null} for none.
+	 */
+	public void setTitleListener(Consumer<String> listener) {
+		_titleListener = listener;
 	}
 
 	/**

@@ -198,6 +198,42 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_NOT_A_FILE__VALUE;
 
 	/**
+	 * @en The resource "{0}" was saved in the development checkout.
+	 */
+	public static ResKey1 WRITE_RESOURCE_DONE__PATH;
+
+	/**
+	 * @en The resource "{0}" was not saved: There is no content to save.
+	 */
+	public static ResKey1 ERROR_WRITE_RESOURCE_NO_CONTENT__PATH;
+
+	/**
+	 * @en The resource "{0}" was not saved: "{1}" is no binary value.
+	 */
+	public static ResKey2 ERROR_WRITE_RESOURCE_NOT_BINARY__PATH_VALUE;
+
+	/**
+	 * @en The resource "{0}" was not saved: Its path is not below a folder that is released for writing in
+	 *     the configuration of the application.
+	 */
+	public static ResKey1 ERROR_WRITE_RESOURCE_NOT_RELEASED__PATH;
+
+	/**
+	 * @en The resource "{0}" was not saved: The application does not run in a development checkout.
+	 */
+	public static ResKey1 ERROR_WRITE_RESOURCE_DEPLOYED__PATH;
+
+	/**
+	 * @en The resource "{0}" was not saved: The development checkout contains no such file.
+	 */
+	public static ResKey1 ERROR_WRITE_RESOURCE_NO_FILE__PATH;
+
+	/**
+	 * @en Saving the resource "{0}" in the development checkout failed.
+	 */
+	public static ResKey1 ERROR_WRITE_RESOURCE_FAILED__PATH;
+
+	/**
 	 * @en Conflicting changes
 	 */
 	public static ResKey REVERT_CONFLICTS_TITLE;

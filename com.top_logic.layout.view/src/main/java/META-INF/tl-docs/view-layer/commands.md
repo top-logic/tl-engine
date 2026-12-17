@@ -1,5 +1,5 @@
 ---
-description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, opening a web address with <open-url>, opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), toolbar groups (command cliques), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
+description: Read before writing commands, drops or other action chains in a .view.xml - the named arguments of a chain (command inputs with as, the value names of triggers such as activate-as, submit-as, link-as), actions with a result and their follow-up actions in <with-result> (result, as), transactions with <with-transaction>, telling the user what model-level code (a ModificationListener) changed in a commit once it succeeded (CommitActions.afterCommit, AfterCommitAction receiving the UpdateEvent of the commit, InfoService), value= on single-value actions, scripts using the arguments as variables, <write-channel clear>, branching with <if> / <switch>, <notify>, writing a binary value back into a file of the development checkout with <write-resource>, opening a web address with <open-url>, opening a window of a view with <open-window> (singleton-key, channel-values, the popup blocker), toolbar groups (command cliques), floating action buttons and speed dials with <floating-action>, the access a command declares (<access> with <operation> and <create>), <create-transient>, <persist-transient>, <delete-object>, moving the keyboard focus to an element of the view with <focus element> (its target, its scope, a request waiting for the element to be built, the load check of the id), intrinsic rules following further objects with TypeObservingRule, reverting a commit with <revert-change-set>, long-running jobs with <start-job> / <job-status> (the follow-up actions of a completed job in <with-result> and of a cancelled one in <on-cancel>, a point of no return with jobUncancelable / JobMonitor.uncancelable, closing the display of an ended job, closing a dialog from the follow-up of its job), and a command written in Java (ViewCommand) and how it fails or refuses with a TopLogicException.
 order: 50
 ---
 
@@ -7,7 +7,7 @@ order: 50
 
 ## A command is a chain of actions over named arguments
 
-`<generic-command>` (`GenericViewCommand`) runs the `<execute-script>`, `<store-form-state>`, `<enter-edit-mode>`, `<leave-edit-mode>` (which switch the edit mode of the form running the command, see [saving with an action chain](doc:view-layer/forms#saving-with-an-action-chain)), `<confirm>`, `<notify>`, `<verify-identity>`, `<with-transaction>`, `<open-dialog>`, `<open-window>`, `<write-channel>`, `<download>`, … actions written inside it as one chain (`ViewActionChain`). A drop, an upload, an activation and every other trigger of a chain runs its actions the same way.
+`<generic-command>` (`GenericViewCommand`) runs the `<execute-script>`, `<store-form-state>`, `<enter-edit-mode>`, `<leave-edit-mode>` (which switch the edit mode of the form running the command, see [saving with an action chain](doc:view-layer/forms#saving-with-an-action-chain)), `<confirm>`, `<notify>`, `<verify-identity>`, `<with-transaction>`, `<open-dialog>`, `<open-window>`, `<write-channel>`, `<download>`, `<write-resource>`, … actions written inside it as one chain (`ViewActionChain`). A drop, an upload, an activation and every other trigger of a chain runs its actions the same way.
 
 **The arguments of a chain are named values** (`ActionArguments`), and **they flow unchanged through the chain**: every action of the chain sees the same arguments, whatever the actions before it produced. Which names exist is decided by what triggered the chain:
 
@@ -52,7 +52,7 @@ The result of an action does not reach the actions *following* it. An action wit
 
 `<with-transaction>` (`WithTransactionAction`) runs the actions written inside it in one transaction with the arguments of the chain, commits it with its `<commitMessage>` (filled with the label of the default argument) and results in the result of its last inner action. When an inner action throws, the transaction is rolled back and the command fails.
 
-The actions in the transaction only read and modify the model. An action that changes the state of the view — `<write-channel>`, `<open-dialog>`, `<close-dialog>`, `<close-popover>`, `<notify>`, `<show-object>`, `<show-view>`, `<download>`, `<open-url>`, `<open-window>`, `<scroll-to-anchor>`, `<history-back>`, the wizard and tile-stack navigation, … (`ViewAction#changesViewState()`) — would keep its effect when the commit fails, e.g. a channel holding an object that was never created. Configured inside the transaction, it is reported as a configuration error when the view is loaded. It belongs to the `<with-result>` of the transaction, whose actions run only after a successful commit, with the arguments of the chain and the result of the transaction under the name `as` gives (`result` without one):
+The actions in the transaction only read and modify the model. An action that changes the state of the view — `<write-channel>`, `<open-dialog>`, `<close-dialog>`, `<close-popover>`, `<notify>`, `<show-object>`, `<show-view>`, `<download>`, `<write-resource>`, `<open-url>`, `<open-window>`, `<scroll-to-anchor>`, `<history-back>`, the wizard and tile-stack navigation, … (`ViewAction#changesViewState()`) — would keep its effect when the commit fails, e.g. a channel holding an object that was never created. Configured inside the transaction, it is reported as a configuration error when the view is loaded. It belongs to the `<with-result>` of the transaction, whose actions run only after a successful commit, with the arguments of the chain and the result of the transaction under the name `as` gives (`result` without one):
 
 ```xml
 <generic-command inputs="model" placement="BUTTON_BAR">
@@ -104,7 +104,7 @@ The declarative way to react on changes within the commit, without writing a `Mo
 
 ## Actions processing one value: `value`
 
-`<write-channel>`, `<open-dialog>` (the value it binds into the dialog), `<delete-object>`, `<persist-transient>`, `<show-object>`, `<show-view>`, `<download>`, `<open-url>`, `<scroll-to-anchor>`, `<wizard-goto>` and the other actions working on a single value (`WithValueArgument`) process the **default argument**: the innermost result of an enclosing action, or the main argument of the trigger outside of follow-up actions. `value="<name>"` selects another argument by name:
+`<write-channel>`, `<open-dialog>` (the value it binds into the dialog), `<delete-object>`, `<persist-transient>`, `<show-object>`, `<show-view>`, `<download>`, `<write-resource>`, `<open-url>`, `<scroll-to-anchor>`, `<wizard-goto>` and the other actions working on a single value (`WithValueArgument`) process the **default argument**: the innermost result of an enclosing action, or the main argument of the trigger outside of follow-up actions. `value="<name>"` selects another argument by name:
 
 ```xml
 <generic-command inputs="selection as ticket, project">
@@ -424,6 +424,31 @@ A menu entry opening the script recorder - name, image, label and the rules of v
 ```
 
 - **A browser opens a window only shortly after a click of the user**, like for [`<open-url>`](#opening-a-web-address-open-url). Place `<open-window>` in a chain the user triggers, before anything that takes long. A chain run without a click of the user - e.g. a page command an AI agent runs (`<agent-command>`) - may find its window blocked by the browser; the blocked window is not reported back to the chain.
+
+## Writing a file of the development checkout: `<write-resource>`
+
+`<write-resource path="…"/>` (`WriteResourceAction`) replaces the content of a resource of the web application in the development checkout with the binary value it processes (see [`value`](#actions-processing-one-value-value)), for example the result of `instanceExport(...)`, so that objects edited in the running application can be committed as initial data. `path` is relative to the root of the web application. The action passes its value on unchanged.
+
+A command saving the contacts, shown only where the file can be written back:
+
+```xml
+<generic-command image="css:bi bi-save">
+  <label><en>Save contacts</en><de>Kontakte speichern</de></label>
+  <executability>
+    <visible-if expr="webResourceEditable('/WEB-INF/data/contacts.objects.xml')"/>
+  </executability>
+  <execute-script function="all(`my.module:Contact`).instanceExport(name: 'contacts.objects.xml')">
+    <with-result>
+      <write-resource path="/WEB-INF/data/contacts.objects.xml"/>
+    </with-result>
+  </execute-script>
+</generic-command>
+```
+
+- **Where it writes.** The resource must be in a folder released for writing, by default `/WEB-INF/data/`; the list `writable` of `ResourceAccess$Config` releases further folders, see [folders `webResource` can read](doc:access-script-functions#folders-webresource-can-read). The application must run in a development checkout (`tl_operation_mode=development`) that contains the file: a file that does not exist is not created, and a deployed application writes nothing. `webResourceEditable(path)` answers the same question in advance.
+- **What fails.** A path not released, a deployed application, a missing file, a value that is empty or not binary, and an I/O error each fail the command with a message of their own; the actions following it do not run. The value is produced completely before the file is touched, so an export that fails leaves the file as it was.
+- **When success is reported.** The message follows the actions after the `<write-resource>`: if one of them fails or aborts the chain, no success is reported. The file stays written, since a chain does not roll back files. If a later action waits for the user, e.g. a `<confirm>`, the message appears while the chain waits.
+- Writing a file is not part of a transaction: the action belongs to the `<with-result>` of a `<with-transaction>`, not into it.
 
 ## Reverting a commit: `<revert-change-set>`
 

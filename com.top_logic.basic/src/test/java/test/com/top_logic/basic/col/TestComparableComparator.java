@@ -7,6 +7,7 @@ package test.com.top_logic.basic.col;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 
@@ -19,6 +20,7 @@ import test.com.top_logic.basic.TestNamedComparator.NamedImpl;
 
 import com.top_logic.basic.Named;
 import com.top_logic.basic.col.ComparableComparator;
+import com.top_logic.basic.util.Utils;
 
 /**
  * This Class tests the ComparableComparator.
@@ -164,6 +166,36 @@ public class TestComparableComparator extends TestCase{
 
 			assertTrue(cC.compare(new NamedImpl("alpha"), new NamedImpl("Zulu")) < 0);
 			assertTrue(cC.compare(new NamedImpl("alpha"), new NamedImpl("Alpha")) < 0);
+			return null;
+		});
+	}
+
+	/**
+	 * Tests that {@link Named} objects without {@link Named#getName() name} are sorted before all
+	 * others.
+	 */
+	public void testNamedWithoutName() throws Exception {
+		BasicTestCase.executeInDefaultLocale(Locale.GERMAN, () -> {
+			check(0, new NamedImpl(null), new NamedImpl(null));
+			check(-1, new NamedImpl(null), new NamedImpl("alpha"));
+			return null;
+		});
+	}
+
+	/**
+	 * Tests that a collection with objects without {@link Named#getName() name} can be displayed.
+	 */
+	public void testSortForDisplayWithoutName() throws Exception {
+		BasicTestCase.executeInDefaultLocale(Locale.GERMAN, () -> {
+			NamedImpl unnamed1 = new NamedImpl(null);
+			NamedImpl zulu = new NamedImpl("Zulu");
+			NamedImpl unnamed2 = new NamedImpl(null);
+			NamedImpl alpha = new NamedImpl("alpha");
+
+			Object sorted =
+				Utils.createSortedListForDisplay(new LinkedHashSet<>(List.of(unnamed1, zulu, unnamed2, alpha)));
+
+			assertEquals(List.of(unnamed1, unnamed2, alpha, zulu), sorted);
 			return null;
 		});
 	}

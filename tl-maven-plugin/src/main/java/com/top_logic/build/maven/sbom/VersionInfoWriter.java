@@ -43,6 +43,12 @@ import com.google.gson.stream.JsonWriter;
  * <code>npm</code>) if it has none. {@link #ARTIFACT_ID} is the name without namespace, {@link #NAME}
  * the full name (e.g. <code>@floating-ui/react</code>).
  * </p>
+ *
+ * <p>
+ * The missing version or license of a library with {@link Library#UNDETERMINED_PROPERTY} is written as
+ * {@link #UNKNOWN}, so that the gap is visible wherever the libraries are displayed. The
+ * {@link #COMMENTS} of the license give the reason.
+ * </p>
  */
 public class VersionInfoWriter {
 
@@ -93,6 +99,9 @@ public class VersionInfoWriter {
 
 	/** Libraries of the application. */
 	public static final String DEPENDENCIES = "dependencies";
+
+	/** {@link #VERSION} or name of a license that cannot be determined. */
+	public static final String UNKNOWN = "unknown";
 
 	/** Prefix of the address of a Git repository that is accessed with the protocol following it. */
 	private static final String GIT_PROTOCOL_PREFIX = "git+";
@@ -157,14 +166,40 @@ public class VersionInfoWriter {
 		if (purl != null && PackageURL.StandardTypes.MAVEN.equals(purl.getType())) {
 			writeString(json, GROUP_ID, purl.getNamespace());
 			writeString(json, ARTIFACT_ID, purl.getName());
-			writeString(json, VERSION, component.getVersion());
+			writeString(json, VERSION, version(component));
+			if (!Library.isBlank(purl.getSubpath())) {
+				// Not the artifact itself, but a part of it.
+				writeString(json, NAME, component.getName());
+			}
 		} else {
 			writeLibraryName(json, component, purl);
 		}
 		writeString(json, DESCRIPTION, component.getDescription());
 		writeString(json, URL, homepage(component));
 		writeManufacturer(json, component);
-		writeLicenses(json, component.getLicenses());
+		writeLicenses(json, licenses(component));
+	}
+
+	private static String version(Component component) {
+		String version = component.getVersion();
+		return Library.isBlank(version) && Library.getUndetermined(component) != null ? UNKNOWN : version;
+	}
+
+	private static LicenseChoice licenses(Component component) {
+		LicenseChoice licenses = component.getLicenses();
+		String undetermined = Library.getUndetermined(component);
+		if (undetermined == null || Library.hasLicense(component)) {
+			return licenses;
+		}
+		Property reason = new Property();
+		reason.setName(Library.LICENSE_COMMENTS_PROPERTY);
+		reason.setValue(undetermined);
+		License unknown = new License();
+		unknown.setName(UNKNOWN);
+		unknown.addProperty(reason);
+		LicenseChoice result = new LicenseChoice();
+		result.addLicense(unknown);
+		return result;
 	}
 
 	private void writeLibraryName(JsonWriter json, Component component, PackageURL purl) throws IOException {
@@ -174,7 +209,7 @@ public class VersionInfoWriter {
 
 		writeString(json, GROUP_ID, group);
 		writeString(json, ARTIFACT_ID, localName);
-		writeString(json, VERSION, component.getVersion());
+		writeString(json, VERSION, version(component));
 		writeString(json, NAME, fullName(component));
 	}
 
@@ -278,15 +313,7 @@ public class VersionInfoWriter {
 	}
 
 	private static String comments(License license) {
-		List<Property> properties = license.getProperties();
-		if (properties == null) {
-			return null;
-		}
-		return properties.stream()
-			.filter(property -> Library.LICENSE_COMMENTS_PROPERTY.equals(property.getName()))
-			.map(Property::getValue)
-			.findFirst()
-			.orElse(null);
+		return Library.property(license.getProperties(), Library.LICENSE_COMMENTS_PROPERTY);
 	}
 
 	private void writeOrganization(JsonWriter json, String name, String url) throws IOException {

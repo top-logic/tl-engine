@@ -1,0 +1,244 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/ckeditor4@4.21.0",
+      "authors": [
+        {
+          "name": "CKSource"
+        }
+      ],
+      "name": "ckeditor4",
+      "version": "4.21.0",
+      "description": "JavaScript WYSIWYG web text editor.",
+      "licenses": [
+        {
+          "expression": "GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1"
+        }
+      ],
+      "copyright": "Copyright (c) 2003-2023, CKSource Holding sp. z o.o. All rights reserved.",
+      "purl": "pkg:npm/ckeditor4@4.21.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://ckeditor.com/ckeditor-4/"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/ckeditor/ckeditor4"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/codemirror@5.2.0",
+          "authors": [
+            {
+              "name": "Marijn Haverbeke"
+            }
+          ],
+          "name": "codemirror",
+          "version": "5.2.0",
+          "description": "In-browser code editing made bearable",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "copyright": "Copyright (C) 2014 by Marijn Haverbeke and others",
+          "purl": "pkg:npm/codemirror@5.2.0",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://codemirror.net/"
+            },
+            {
+              "type": "vcs",
+              "url": "https://github.com/codemirror/codemirror5"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/css.escape@1.5.1",
+          "authors": [
+            {
+              "name": "Mathias Bynens"
+            }
+          ],
+          "name": "css.escape",
+          "version": "1.5.1",
+          "description": "A robust polyfill for the `CSS.escape` utility method as defined in CSSOM.",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "purl": "pkg:npm/css.escape@1.5.1",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://mths.be/cssescape"
+            },
+            {
+              "type": "vcs",
+              "url": "https://github.com/mathiasbynens/CSS.escape"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/es6-promise",
+          "authors": [
+            {
+              "name": "Yehuda Katz"
+            },
+            {
+              "name": "Tom Dale"
+            },
+            {
+              "name": "Stefan Penner"
+            }
+          ],
+          "name": "es6-promise",
+          "description": "Polyfill for promises, vendor/promise.js.",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "copyright": "Copyright (c) 2014 Yehuda Katz, Tom Dale, Stefan Penner and contributors",
+          "purl": "pkg:npm/es6-promise",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://github.com/stefanpenner/es6-promise"
+            },
+            {
+              "type": "vcs",
+              "url": "https://github.com/stefanpenner/es6-promise"
+            }
+          ],
+          "properties": [
+            {
+              "name": "toplogic:undetermined",
+              "value": "Version: neither vendor/promise.js nor LICENSE.md of CKEditor names it."
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/picomodal",
+          "authors": [
+            {
+              "name": "James Frasca"
+            }
+          ],
+          "name": "picomodal",
+          "description": "Modal dialogs of the CKEditor samples, contained in samples/js/sf.js.",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "copyright": "Copyright (c) 2012 James Frasca",
+          "purl": "pkg:npm/picomodal",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://github.com/Nycto/PicoModal"
+            },
+            {
+              "type": "vcs",
+              "url": "https://github.com/Nycto/PicoModal"
+            }
+          ],
+          "properties": [
+            {
+              "name": "toplogic:undetermined",
+              "value": "Version: neither samples/js/sf.js nor LICENSE.md of CKEditor names it."
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:github/FortAwesome/Font-Awesome",
+          "authors": [
+            {
+              "name": "Dave Gandy"
+            }
+          ],
+          "name": "Font Awesome subset of Fontello",
+          "description": "Icons of the toolbar configurator of the CKEditor samples.",
+          "licenses": [
+            {
+              "license": {
+                "name": "SIL"
+              }
+            }
+          ],
+          "copyright": "Copyright (C) 2012 by Dave Gandy",
+          "purl": "pkg:github/FortAwesome/Font-Awesome",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "http://fortawesome.github.com/Font-Awesome/"
+            }
+          ],
+          "properties": [
+            {
+              "name": "toplogic:undetermined",
+              "value": "Version: not named in samples/toolbarconfigurator/font. Version of the license: LICENSE.txt in the same folder only says \"SIL\"."
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:github/WebSpellChecker/ckeditor-plugin-scayt",
+          "authors": [
+            {
+              "name": "CKSource"
+            }
+          ],
+          "name": "SCAYT plugin for CKEditor 4",
+          "description": "Spell checking while typing.",
+          "licenses": [
+            {
+              "expression": "GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1"
+            }
+          ],
+          "copyright": "Copyright (c) 2012, CKSource - Frederico Knabben. All rights reserved.",
+          "purl": "pkg:github/WebSpellChecker/ckeditor-plugin-scayt",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://webspellchecker.com/wsc-scayt-ckeditor4/"
+            },
+            {
+              "type": "vcs",
+              "url": "https://github.com/WebSpellChecker/ckeditor-plugin-scayt"
+            }
+          ],
+          "properties": [
+            {
+              "name": "toplogic:undetermined",
+              "value": "Version: neither the script nor README.md, CHANGELOG.md and LICENSE.md of the plugin name it."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

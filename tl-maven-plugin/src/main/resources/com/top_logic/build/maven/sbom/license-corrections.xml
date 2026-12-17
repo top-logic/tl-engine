@@ -59,4 +59,9 @@
 	<library purl="pkg:maven/com.github.peteroupc/datautilities">
 		<license id="CC0-1.0" url="http://www.creativecommons.org/publicdomain/zero/1.0/"/>
 	</library>
+
+	<!-- package.json: "SEE LICENSE IN LICENSE". That file is the MIT license with an additional condition on the bpmn.io watermark. -->
+	<library purl="pkg:npm/bpmn-js">
+		<license name="bpmn.io License" url="https://github.com/bpmn-io/bpmn-js/blob/main/LICENSE"/>
+	</library>
 </license-corrections>

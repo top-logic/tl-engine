@@ -1,0 +1,166 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/ckeditor/ckeditor4@4.16.2#plugins/ajax",
+      "authors": [
+        {
+          "name": "CKSource"
+        }
+      ],
+      "name": "CKEditor 4 Ajax Data Loading",
+      "version": "4.16.2",
+      "description": "This plugin provides additional APIs to work with Ajax and XML in the editor.",
+      "licenses": [
+        {
+          "expression": "GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1"
+        }
+      ],
+      "copyright": "Copyright (c) 2003-2021, CKSource - Frederico Knabben. All rights reserved.",
+      "purl": "pkg:github/ckeditor/ckeditor4@4.16.2#plugins/ajax",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://ckeditor.com/cke4/addon/ajax"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/ckeditor/ckeditor4/tree/4.16.2/plugins/ajax"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/RyanSiu1995/ckeditor-ImageUploader@ef6c117b1239f1e910904b39c72e579134c15e79",
+      "authors": [
+        {
+          "name": "Ryan Siu"
+        }
+      ],
+      "name": "ckeditor-ImageUploader",
+      "version": "2017-10-18",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2017 Ryan Siu",
+      "purl": "pkg:github/RyanSiu1995/ckeditor-ImageUploader@ef6c117b1239f1e910904b39c72e579134c15e79",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/RyanSiu1995/ckeditor-ImageUploader"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/RyanSiu1995/ckeditor-ImageUploader"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/ckeditor/ckeditor4@4.18.0#plugins/indentblock",
+      "authors": [
+        {
+          "name": "CKSource"
+        }
+      ],
+      "name": "CKEditor 4 Indent Block",
+      "version": "4.18.0",
+      "description": "This plugin handles indentation of text blocks.",
+      "licenses": [
+        {
+          "expression": "GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1"
+        }
+      ],
+      "copyright": "Copyright (c) 2003-2022, CKSource Holding sp. z o.o. All rights reserved.",
+      "purl": "pkg:github/ckeditor/ckeditor4@4.18.0#plugins/indentblock",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://ckeditor.com/cke4/addon/indentblock"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/ckeditor/ckeditor4/tree/4.18.0/plugins/indentblock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/ckeditor/ckeditor4@4.17.2#plugins/templates",
+      "authors": [
+        {
+          "name": "CKSource"
+        }
+      ],
+      "name": "CKEditor 4 Content Templates",
+      "version": "4.17.2",
+      "description": "This plugin provides content templates with customizable templates.",
+      "licenses": [
+        {
+          "expression": "GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1"
+        }
+      ],
+      "copyright": "Copyright (c) 2003-2022, CKSource Holding sp. z o.o. All rights reserved.",
+      "purl": "pkg:github/ckeditor/ckeditor4@4.17.2#plugins/templates",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://ckeditor.com/cke4/addon/templates"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/ckeditor/ckeditor4/tree/4.17.2/plugins/templates"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/ckeditor/ckeditor4@4.16.2#plugins/xml",
+      "authors": [
+        {
+          "name": "CKSource"
+        }
+      ],
+      "name": "CKEditor 4 XML",
+      "version": "4.16.2",
+      "description": "This plugin provides the CKEDITOR.xml API which is a tool for working with XML.",
+      "licenses": [
+        {
+          "expression": "GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1"
+        }
+      ],
+      "copyright": "Copyright (c) 2003-2021, CKSource - Frederico Knabben. All rights reserved.",
+      "purl": "pkg:github/ckeditor/ckeditor4@4.16.2#plugins/xml",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://ckeditor.com/cke4/addon/xml"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/ckeditor/ckeditor4/tree/4.16.2/plugins/xml"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "simplelink",
+      "name": "simplelink",
+      "description": "CKEditor plugin inserting a link, plugins/simplelink.",
+      "properties": [
+        {
+          "name": "toplogic:undetermined",
+          "value": "Origin, version and license: the files have no header, and their history starts with the import of the code base. It may be own code."
+        }
+      ]
+    }
+  ]
+}

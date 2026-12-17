@@ -36,6 +36,21 @@ public class Library {
 	/** Name of the {@link Property} of a license holding the comments of the project model on it. */
 	public static final String LICENSE_COMMENTS_PROPERTY = "toplogic:license:comments";
 
+	/**
+	 * Name of the {@link Property} of a component whose version, license or origin cannot be
+	 * determined.
+	 *
+	 * <p>
+	 * The value is a text saying what could not be determined, and why. Only a component with this
+	 * property may lack a version, package URL or license in a hand-maintained list. The property is
+	 * part of the bill of materials of an application.
+	 * </p>
+	 */
+	public static final String UNDETERMINED_PROPERTY = "toplogic:undetermined";
+
+	/** Separator between a package URL and the path of a part of the package. */
+	private static final String SUBPATH_SEPARATOR = "#";
+
 	private final Component _component;
 
 	private final Model _model;
@@ -161,13 +176,49 @@ public class Library {
 	/**
 	 * The text identifying the library in its version: its package URL without qualifiers, or group,
 	 * name and version of a library without package URL.
+	 *
+	 * <p>
+	 * The subpath of a package URL is part of the text: several parts of the same package are separate
+	 * libraries, e.g. single plugins taken from the repository of an editor.
+	 * </p>
 	 */
 	public String getCoordinates() {
 		PackageURL purl = PackageUrls.parse(_component.getPurl());
 		if (purl != null) {
-			return purl.getCoordinates();
+			String subpath = purl.getSubpath();
+			return isBlank(subpath) ? purl.getCoordinates() : purl.getCoordinates() + SUBPATH_SEPARATOR + subpath;
 		}
 		return nonNull(_component.getGroup()) + "/" + _component.getName() + "@" + nonNull(_component.getVersion());
+	}
+
+	/**
+	 * What could not be determined about the given component ({@link #UNDETERMINED_PROPERTY}),
+	 * <code>null</code> if nothing is noted.
+	 */
+	static String getUndetermined(Component component) {
+		return property(component.getProperties(), UNDETERMINED_PROPERTY);
+	}
+
+	/**
+	 * Whether at least one license of the given component is known.
+	 */
+	static boolean hasLicense(Component component) {
+		LicenseChoice licenses = component.getLicenses();
+		return licenses != null && licenses.getItems() != null && !licenses.getItems().isEmpty();
+	}
+
+	/**
+	 * The value of the first property with the given name, <code>null</code> if there is none.
+	 */
+	static String property(List<Property> properties, String name) {
+		if (properties == null) {
+			return null;
+		}
+		return properties.stream()
+			.filter(property -> name.equals(property.getName()))
+			.map(Property::getValue)
+			.findFirst()
+			.orElse(null);
 	}
 
 	private static String nonNull(String value) {

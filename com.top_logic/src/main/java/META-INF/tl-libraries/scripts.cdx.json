@@ -1,0 +1,262 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/clientsniffer@3.03",
+      "authors": [
+        {
+          "name": "Netscape Communications"
+        }
+      ],
+      "name": "Client Sniffer",
+      "version": "3.03",
+      "description": "Detection of the vendor and version of the browser.",
+      "licenses": [
+        {
+          "license": {
+            "name": "Client Sniffer License",
+            "text": {
+              "content": "Permission granted to reuse and distribute."
+            },
+            "url": "https://tools.ietf.org/html/rfc2936#page-8"
+          }
+        }
+      ],
+      "copyright": "(C) Netscape Communications 1999-2001",
+      "purl": "pkg:generic/clientsniffer@3.03",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www-archive.mozilla.org/docs/web-developer/sniffer/browser_type.html"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/colortranslator.js@1.3",
+      "authors": [
+        {
+          "name": "Axel Schneider"
+        }
+      ],
+      "name": "ColorTranslator.js",
+      "version": "1.3",
+      "description": "Conversion of colors between RGB, HSV and HSL, contained in script/tl/color.js.",
+      "purl": "pkg:generic/colortranslator.js@1.3",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "http://axelschneider.info"
+        }
+      ],
+      "properties": [
+        {
+          "name": "toplogic:undetermined",
+          "value": "License: neither the header of the script nor the website of its author names one."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/fotorama@4.6.4",
+      "authors": [
+        {
+          "name": "Artem Polikarpov"
+        }
+      ],
+      "name": "fotorama",
+      "version": "4.6.4",
+      "description": "A simple, stunning, powerful jQuery gallery.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2011-2014 Artem Polikarpov",
+      "purl": "pkg:npm/fotorama@4.6.4",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "http://fotorama.io/"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/artpolikarpov/fotorama"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "pkg:github/Modernizr/Modernizr@v2.6.2",
+          "authors": [
+            {
+              "name": "Faruk Ates"
+            },
+            {
+              "name": "Paul Irish"
+            },
+            {
+              "name": "Alex Sexton"
+            }
+          ],
+          "name": "Modernizr",
+          "version": "2.6.2",
+          "description": "Detection of browser features, custom build contained in Fotorama.",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            },
+            {
+              "license": {
+                "name": "BSD"
+              }
+            }
+          ],
+          "purl": "pkg:github/Modernizr/Modernizr@v2.6.2",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://modernizr.com/"
+            },
+            {
+              "type": "vcs",
+              "url": "https://github.com/Modernizr/Modernizr"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/spin.js@1.3.2",
+          "authors": [
+            {
+              "name": "Felix Gnass"
+            }
+          ],
+          "name": "spin.js",
+          "version": "1.3.2",
+          "description": "An animated CSS3 loading spinner with VML fallback for IE.",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "copyright": "Copyright (c) 2011-2013 Felix Gnass",
+          "purl": "pkg:npm/spin.js@1.3.2",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://spin.js.org/"
+            },
+            {
+              "type": "vcs",
+              "url": "https://github.com/fgnass/spin.js"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:github/rdallasgray/bez@5ae01365c16f9fbb2409337c473974ed97dcb517",
+          "authors": [
+            {
+              "name": "Robert Dallas Gray"
+            }
+          ],
+          "name": "Bez",
+          "version": "1.0.10",
+          "description": "A jQuery plugin to convert CSS3 cubic-bezier co-ordinates to jQuery-compatible easing functions.",
+          "licenses": [
+            {
+              "license": {
+                "id": "BSD-2-Clause"
+              }
+            }
+          ],
+          "copyright": "Copyright 2011 Robert Dallas Gray. All rights reserved.",
+          "purl": "pkg:github/rdallasgray/bez@5ae01365c16f9fbb2409337c473974ed97dcb517",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://github.com/rdallasgray/bez"
+            },
+            {
+              "type": "vcs",
+              "url": "https://github.com/rdallasgray/bez"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/tanepiper/jquery-password-meter@f505c0fd91683ee78910ec1986b1f0bd5d89d9f0",
+      "authors": [
+        {
+          "name": "Tane Piper"
+        }
+      ],
+      "name": "jQuery Password Strength Plugin",
+      "version": "2.1",
+      "description": "A jQuery plugin to provide accessibility functions.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2008 Tane Piper",
+      "purl": "pkg:github/tanepiper/jquery-password-meter@f505c0fd91683ee78910ec1986b1f0bd5d89d9f0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/tanepiper/jquery-password-meter"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/tanepiper/jquery-password-meter"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/dmuy/MDTimePicker@v1.0",
+      "authors": [
+        {
+          "name": "Dionlee Uy"
+        }
+      ],
+      "name": "MDTimePicker",
+      "version": "1.0",
+      "description": "Material Design inspired jQuery time picker plugin.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2017 Dionlee Uy",
+      "purl": "pkg:github/dmuy/MDTimePicker@v1.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/dmuy/MDTimePicker"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/dmuy/MDTimePicker"
+        }
+      ]
+    }
+  ]
+}

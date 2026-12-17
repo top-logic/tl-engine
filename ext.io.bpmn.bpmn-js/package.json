@@ -1,5 +1,6 @@
 {
   "name": "ext-io-bpmn-bpmn-js",
+  "version": "8.1.0",
   "private": true,
   "description": "Copies the bpmn-js modeler distribution and its BPMN font into the web application and scopes its stylesheets to bpmn-js diagrams.",
   "scripts": {

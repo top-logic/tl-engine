@@ -57,6 +57,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import com.top_logic.build.maven.sbom.Library;
 import com.top_logic.build.maven.sbom.SbomReader;
 import com.top_logic.build.maven.sbom.VersionInfoWriter;
 
@@ -389,6 +390,43 @@ public class TestCreateVersionInfo {
 		String message = failure.getMessage();
 		assertTrue(message, message.contains("broken-module.jar!/META-INF/tl-libraries/packages.cdx.json"));
 		assertFalse("Nothing written.", _versionFile.exists());
+	}
+
+	/**
+	 * What could not be determined about a library is part of the bill of materials, and displayed as
+	 * unknown.
+	 */
+	@Test
+	public void testUndetermined() throws Exception {
+		String reason = "The file has no header.";
+		String property = "\"properties\": [{ \"name\": \"" + Library.UNDETERMINED_PROPERTY + "\", \"value\": \""
+			+ reason + "\" }]";
+		addModule("my-module", ("{ \"bomFormat\": \"CycloneDX\", \"specVersion\": \"1.7\", \"version\": 1, \"components\": ["
+			+ "{ \"type\": \"library\", \"name\": \"script\", " + property + " },"
+			+ "{ \"type\": \"library\", \"name\": \"My Class\", \"version\": \"1.0\", "
+			+ "\"purl\": \"pkg:maven/my.group/lib@1.0#my/MyClass.java\", "
+			+ "\"licenses\": [{ \"expression\": \"GPL-2.0-only WITH Classpath-exception-2.0\" }], " + property + " }"
+			+ "] }").getBytes(StandardCharsets.UTF_8));
+
+		_mojo.execute();
+
+		for (String name : List.of("script", "My Class")) {
+			org.cyclonedx.model.Property written = component(bom(), name).getProperties().get(0);
+			assertEquals(Library.UNDETERMINED_PROPERTY, written.getName());
+			assertEquals(reason, written.getValue());
+		}
+		assertAllReachable();
+
+		JsonObject script = dependency("script");
+		assertEquals(VersionInfoWriter.UNKNOWN, string(script, VersionInfoWriter.VERSION));
+		assertEquals(List.of(VersionInfoWriter.UNKNOWN), licenses(script));
+		JsonObject license = script.getAsJsonArray(VersionInfoWriter.LICENSES).get(0).getAsJsonObject();
+		assertEquals(reason, string(license, VersionInfoWriter.COMMENTS));
+
+		JsonObject source = dependency("My Class");
+		assertEquals("lib", string(source, VersionInfoWriter.ARTIFACT_ID));
+		assertEquals("1.0", string(source, VersionInfoWriter.VERSION));
+		assertEquals(List.of("GPL-2.0-only WITH Classpath-exception-2.0"), licenses(source));
 	}
 
 	/** License corrections by name and by version are applied to both files. */

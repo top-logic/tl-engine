@@ -19,6 +19,13 @@
 	<properties>
 		<!-- renovate: datasource=node-version depName=node -->
 		<node.version>24.21.0</node.version>
+
+		<!--
+			Directory the frontend-maven-plugin installs Node and npm into, and the goal npm-libraries of the
+			tl-maven-plugin runs npm from. One Node installation per version, shared by all frontend modules of
+			the build: a version change installs into a new directory, never over an existing installation.
+		-->
+		<tl.node.installDirectory>${maven.multiModuleProjectDirectory}/node/${node.version}</tl.node.installDirectory>
 		
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
@@ -131,19 +138,9 @@
 				</property>
 			</activation>
 
-			<build>
-				<pluginManagement>
-					<plugins>
-						<plugin>
-							<groupId>com.github.eirslett</groupId>
-							<artifactId>frontend-maven-plugin</artifactId>
-							<configuration>
-								<installDirectory>${project.build.directory}/node/${node.version}</installDirectory>
-							</configuration>
-						</plugin>
-					</plugins>
-				</pluginManagement>
-			</build>
+			<properties>
+				<tl.node.installDirectory>${project.build.directory}/node/${node.version}</tl.node.installDirectory>
+			</properties>
 		</profile>
 	</profiles>
 
@@ -720,12 +717,7 @@
 					<version>1.15.4</version>
 					<configuration>
 						<nodeVersion>v${node.version}</nodeVersion>
-
-						<!--
-							One Node installation per version, shared by all frontend modules of the build. A
-							version change installs into a new directory, never over an existing installation.
-						-->
-						<installDirectory>${maven.multiModuleProjectDirectory}/node/${node.version}</installDirectory>
+						<installDirectory>${tl.node.installDirectory}</installDirectory>
 					</configuration>
 				</plugin>
 				<plugin>

@@ -15,8 +15,8 @@
   
   <licenses>
   	<license>
-  		<name>Camunda Public License</name>
-  		<url>https\://raw.githubusercontent.com/bpmn-io/bpmn-js/master/LICENSE</url>
+  		<name>bpmn.io License</name>
+  		<url>https://github.com/bpmn-io/bpmn-js/blob/main/LICENSE</url>
   	</license>
   </licenses>
 
@@ -60,6 +60,20 @@
             <configuration>
               <arguments>run build</arguments>
             </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>com.top-logic</groupId>
+        <artifactId>tl-maven-plugin</artifactId>
+
+        <executions>
+          <execution>
+            <id>npm-libraries</id>
+            <goals>
+              <goal>npm-libraries</goal>
+            </goals>
           </execution>
         </executions>
       </plugin>

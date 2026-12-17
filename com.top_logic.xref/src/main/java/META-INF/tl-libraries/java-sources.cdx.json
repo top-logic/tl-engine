@@ -1,0 +1,44 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:maven/de.haumacher.msgbuf/msgbuf-api#de/haumacher/msgbuf",
+      "authors": [
+        {
+          "name": "Bernhard Haumacher"
+        }
+      ],
+      "name": "msgbuf base classes",
+      "description": "Classes AbstractDataObject and JsonUtil in com.top_logic.xref.model.",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2021 Bernhard Haumacher et al. All Rights Reserved.",
+      "purl": "pkg:maven/de.haumacher.msgbuf/msgbuf-api#de/haumacher/msgbuf",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/msgbuf/msgbuf"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/msgbuf/msgbuf"
+        }
+      ],
+      "properties": [
+        {
+          "name": "toplogic:undetermined",
+          "value": "Version: the headers name none. The license is the one of the msgbuf project, the copies do not name it."
+        }
+      ]
+    }
+  ]
+}

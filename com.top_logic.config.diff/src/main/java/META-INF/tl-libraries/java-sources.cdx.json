@@ -1,0 +1,44 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/google/diff-match-patch",
+      "authors": [
+        {
+          "name": "Neil Fraser"
+        }
+      ],
+      "name": "Diff Match and Patch",
+      "description": "Class com.top_logic.config.diff.google.diff_match_patch, modified.",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "copyright": "Copyright 2006 Google Inc.",
+      "purl": "pkg:github/google/diff-match-patch",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "http://code.google.com/p/google-diff-match-patch/"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/google/diff-match-patch"
+        }
+      ],
+      "properties": [
+        {
+          "name": "toplogic:undetermined",
+          "value": "Version: the header names none. The code is older than the first commit of the repository on GitHub (2018-01-23)."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:github/ckeditor/ckeditor4@4.18.0#plugins/codesnippet",
+      "authors": [
+        {
+          "name": "CKSource"
+        }
+      ],
+      "name": "CKEditor 4 Code Snippet",
+      "version": "4.18.0",
+      "description": "This plugin inserts code fragments with syntax highlighting.",
+      "licenses": [
+        {
+          "expression": "GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1"
+        }
+      ],
+      "copyright": "Copyright (c) 2003-2022, CKSource Holding sp. z o.o. All rights reserved.",
+      "purl": "pkg:github/ckeditor/ckeditor4@4.18.0#plugins/codesnippet",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://ckeditor.com/cke4/addon/codesnippet"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/ckeditor/ckeditor4/tree/4.18.0/plugins/codesnippet"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/ckeditor-code-tag@0.1",
+      "authors": [
+        {
+          "name": "Daniel Svane"
+        }
+      ],
+      "name": "CodeTag",
+      "version": "0.1",
+      "description": "CKEditor plugin marking text as inline code.",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "copyright": "Copyright (c) 2020 Daniel Svane",
+      "purl": "pkg:generic/ckeditor-code-tag@0.1",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/danielsvane/ckeditor-code-tag"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/danielsvane/ckeditor-code-tag"
+        }
+      ]
+    }
+  ]
+}

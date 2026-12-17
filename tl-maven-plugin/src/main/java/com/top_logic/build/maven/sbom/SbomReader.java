@@ -133,23 +133,35 @@ public class SbomReader {
 	 *        Description of the origin of the document for messages.
 	 */
 	public Bom read(byte[] json, String source) throws IOException {
-		JsonParser parser = new JsonParser();
-		Bom bom;
-		List<ParseException> problems;
-		try {
-			bom = parser.parse(json);
-			Version version = bom == null ? null : Version.fromVersionString(bom.getSpecVersion());
-			if (version == null) {
-				throw invalid(source, "It declares no supported version of the CycloneDX specification.", null);
-			}
-			problems = parser.validate(json, version);
-		} catch (ParseException ex) {
-			Throwable reason = Objects.requireNonNullElse(ex.getCause(), ex);
-			throw invalid(source, reason.getMessage(), ex);
-		}
+		Bom bom = parse(json, source);
+		List<ParseException> problems =
+			new JsonParser().validate(json, Version.fromVersionString(bom.getSpecVersion()));
 		if (!problems.isEmpty()) {
 			throw invalid(source,
 				problems.stream().map(Throwable::getMessage).collect(Collectors.joining("; ")), null);
+		}
+		return bom;
+	}
+
+	/**
+	 * Parses the given CycloneDX JSON document without validating it against the schema.
+	 *
+	 * <p>
+	 * This is for the output of a tool that has to be corrected before it is valid.
+	 * </p>
+	 *
+	 * @param source
+	 *        Description of the origin of the document for messages.
+	 */
+	Bom parse(byte[] json, String source) throws IOException {
+		Bom bom;
+		try {
+			bom = new JsonParser().parse(json);
+		} catch (ParseException ex) {
+			throw invalid(source, Objects.requireNonNullElse(ex.getCause(), ex).getMessage(), ex);
+		}
+		if (bom == null || Version.fromVersionString(bom.getSpecVersion()) == null) {
+			throw invalid(source, "It declares no supported version of the CycloneDX specification.", null);
 		}
 		return bom;
 	}

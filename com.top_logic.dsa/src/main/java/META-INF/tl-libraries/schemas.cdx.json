@@ -1,0 +1,48 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/sun-web-app-dtd@2.2",
+      "authors": [
+        {
+          "name": "Sun Microsystems, Inc."
+        }
+      ],
+      "name": "Sun web application DTD",
+      "version": "2.2",
+      "description": "web-app_2_2.dtd in com.top_logic.dsa.util.",
+      "copyright": "Copyright 1999 Sun Microsystems, Inc. All rights reserved.",
+      "purl": "pkg:generic/sun-web-app-dtd@2.2",
+      "properties": [
+        {
+          "name": "toplogic:undetermined",
+          "value": "License: the header says that the file is \"distributed under licenses restricting its use, copying, distribution\" and must not be reproduced without written authorization, but names no license."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/sun-web-app-dtd@2.3",
+      "authors": [
+        {
+          "name": "Sun Microsystems, Inc."
+        }
+      ],
+      "name": "Sun web application DTD",
+      "version": "2.3",
+      "description": "web-app_2_3.dtd in com.top_logic.dsa.util.",
+      "copyright": "Copyright 2000-2001 Sun Microsystems, Inc. All rights reserved.",
+      "purl": "pkg:generic/sun-web-app-dtd@2.3",
+      "properties": [
+        {
+          "name": "toplogic:undetermined",
+          "value": "License: the header says that the file is \"distributed under licenses restricting its use, copying, distribution\" and must not be reproduced without written authorization, but names no license."
+        }
+      ]
+    }
+  ]
+}

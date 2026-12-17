@@ -31,6 +31,7 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.model.ActivationName;
 import com.top_logic.layout.view.security.AccessChecks;
 import com.top_logic.layout.view.security.UnitAccess;
 import com.top_logic.layout.view.security.UnitHiding;
@@ -51,9 +52,9 @@ import java.util.List;
  * <p>
  * A tile with an {@link Config#getAction() action} is an entry point: the whole tile is the
  * surface the user activates, and the tile is announced by the action's label, or by its
- * {@link Config#getLabel() name} where the action carries no label of its own. The tile is marked as an entry point
- * by how it answers the user - the pointer, the raise under it, the focus ring around it - and by
- * its name.
+ * {@link Config#getLabel() name} where the action carries no label of its own. The tile is marked
+ * as an entry point by how it answers the user - the pointer, the raise under it, the focus ring
+ * around it - and by its name.
  * </p>
  *
  * <p>
@@ -337,20 +338,26 @@ public class TileElement implements TileDeclaration {
 
 	/**
 	 * What the given model offers as the tile's action, {@code null} for no model.
+	 *
+	 * <p>
+	 * Where the command has no label of its own, the action is named after the tile, so that the
+	 * tile is announced by what it shows.
+	 * </p>
 	 */
 	public TileAction toAction(ViewCommandModel model) {
-		return model == null ? null : new TileAction(model, actionName(), name() == null);
+		if (model == null) {
+			return null;
+		}
+		ActivationName name = ActivationName.of(nameText());
+		return new TileAction(model, name.label(), name.namedByContent());
 	}
 
 	/**
-	 * The name the tile's action is offered under where the command has no label of its own: the
-	 * name of the tile, so that the tile is announced by what it shows. Without a name, the general
-	 * one, which the client completes by the title the content displays.
+	 * The text of the {@link #getName() name} of this tile, {@code null} for none.
 	 */
-	private String actionName() {
-		ResKey title = name();
-		ResKey label = title == null ? I18NConstants.TABLE_ACTIVATE_ROW : I18NConstants.TILE_ACTIVATE__TITLE.fill(title);
-		return Resources.getInstance().getString(label);
+	private String nameText() {
+		ResKey name = name();
+		return name == null ? null : Resources.getInstance().getString(name);
 	}
 
 	@Override
@@ -363,9 +370,8 @@ public class TileElement implements TileDeclaration {
 	 */
 	@Override
 	public DashboardTiles createTiles(ViewContext context, DashboardTiles.Host host) {
-		ResKey name = getName();
 		DashboardTiles.Entry entry = new DashboardTiles.Entry(_id, _width, _rowSpan,
-			name == null ? null : Resources.getInstance().getString(name), getTitle(), _optional, hiding(context),
+			nameText(), getTitle(), _optional, hiding(context),
 			() -> createTileContent(context), null, null);
 		return () -> List.of(entry);
 	}

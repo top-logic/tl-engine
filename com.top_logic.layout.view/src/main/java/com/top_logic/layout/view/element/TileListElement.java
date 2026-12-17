@@ -20,6 +20,7 @@ import java.util.List;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
@@ -41,6 +42,7 @@ import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ItemActivation;
 import com.top_logic.layout.react.control.layout.ReactDashboardControl.TileContent;
 import com.top_logic.layout.react.control.layout.TileWidth;
 import com.top_logic.layout.view.ChildGroup;
@@ -229,9 +231,11 @@ public class TileListElement implements TileDeclaration {
 		 * TL-Script expression computing the name of the tile of an object.
 		 *
 		 * <p>
-		 * Sees the same variables as the {@link #getWidth() width}. A hidden tile is offered to be
-		 * added again under this name, and a tile is announced by it while it is moved. Without an
-		 * expression, a tile is named after its object.
+		 * Sees the same variables as the {@link #getWidth() width}. A tile is announced by this
+		 * name where it is activated and while it is moved, and a hidden tile is offered to be added
+		 * again under it. The label of the {@link #getAction() action} itself takes precedence where
+		 * the tile is activated. Without an expression, or where it yields nothing, a tile is named
+		 * after its object.
 		 * </p>
 		 */
 		@Name(LABEL)
@@ -356,9 +360,6 @@ public class TileListElement implements TileDeclaration {
 		/** The model of the action, {@code null} without one. */
 		private final ViewCommandModel _actionModel;
 
-		/** What activating a tile runs, {@code null} without an action. */
-		private final CommandItemActivation _activation;
-
 		private final Runnable _activationListener;
 
 		private List<Object> _items;
@@ -370,12 +371,10 @@ public class TileListElement implements TileDeclaration {
 			_instances = new TemplateInstances(List.of(_content), _config.getElementChannel(), _config.getId());
 			if (_action != null && _actionConfig != null) {
 				_actionModel = ViewCommandModel.forCommand(context, _action, _actionConfig, elementName(_config));
-				_activation = new CommandItemActivation(_actionModel);
 				_activationListener = host::activationChanged;
 				_actionModel.addStateChangeListener(_activationListener);
 			} else {
 				_actionModel = null;
-				_activation = null;
 				_activationListener = null;
 			}
 
@@ -411,8 +410,10 @@ public class TileListElement implements TileDeclaration {
 				Object alive = AliveValues.aliveOrNull(item);
 				String label = label(item, inputs, alive);
 				ReactControl control = _instances.get(item);
-				result.add(new Entry(tileId(item), width(inputs, alive), rowSpan(inputs, alive), label,
-					ResKey.text(label), false, null, () -> new TileContent(control, null), _activation, item));
+				String id = tileId(item);
+				result.add(new Entry(id, width(inputs, alive), rowSpan(inputs, alive), label,
+					ResKey.text(label == null ? id : label), false, null, () -> new TileContent(control, null),
+					activation(label), item));
 			}
 			return result;
 		}
@@ -453,17 +454,30 @@ public class TileListElement implements TileDeclaration {
 		}
 
 		/**
-		 * The name of the tile; the {@link MaskedValues#placeholder()} where the label script reads
-		 * a value the user must not read ({@link ReadDenied}).
+		 * What activating a tile of the given name runs, {@code null} without an action.
+		 */
+		private ItemActivation activation(String label) {
+			return _actionModel == null ? null : new CommandItemActivation(_actionModel, item -> label);
+		}
+
+		/**
+		 * The name of the tile: what the label script yields, else the label of the object,
+		 * {@code null} if there is neither.
+		 *
+		 * <p>
+		 * Where the label script reads a value the user must not read ({@link ReadDenied}), the tile
+		 * is named by the {@link MaskedValues#placeholder()}.
+		 * </p>
 		 */
 		private String label(Object item, InputValues inputs, Object alive) {
-			Object value = ReadDenied.orElseGet(
-				() -> _labelExecutor == null ? item : _labelExecutor.apply(inputs, alive),
-				MaskedValues::placeholder);
-			if (value instanceof String text) {
-				return text;
+			if (_labelExecutor != null) {
+				String label = ValueLabel.label(ReadDenied.<Object> orElseGet(
+					() -> _labelExecutor.apply(inputs, alive), MaskedValues::placeholder));
+				if (!StringServices.isEmpty(label)) {
+					return label;
+				}
 			}
-			return ValueLabel.labelOrNone(value);
+			return StringServices.nonEmpty(ValueLabel.labelOrNone(item));
 		}
 
 		@Override

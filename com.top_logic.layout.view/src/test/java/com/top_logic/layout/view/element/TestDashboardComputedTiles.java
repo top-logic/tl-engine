@@ -16,6 +16,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.layout.react.control.CommandFailures;
 import test.com.top_logic.layout.view.command.ArgumentsProbe;
+import test.com.top_logic.layout.view.model.CommittedModelChanges;
+import test.com.top_logic.layout.view.model.CommittedModelChanges.ScopedReactContext;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -23,6 +25,8 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.gui.ThemeFactory;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.layout.provider.LabelProviderService;
@@ -47,14 +51,17 @@ import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.DisabledIf;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
 
 /**
  * Tests the tiles a {@link TileListElement &lt;tiles&gt;} entry contributes to a
  * {@link DashboardElement dashboard}: one tile per object, between the fixed tiles, sized by the
- * scripts over the object, following the computed objects, and activated with the object.
+ * scripts over the object, following the computed objects, and named and activated with the object.
  */
 public class TestDashboardComputedTiles extends BasicTestCase {
 
@@ -78,6 +85,9 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 
 	/** The name the object is given by {@link TileListElement.Config#ELEMENT_AS}. */
 	private static final String ELEMENT_AS = "name";
+
+	/** The script computing the name of a tile from its object. */
+	private static final String TILE_NAME_SCRIPT = "toString(\"Tile \", $" + ELEMENT_AS + ")";
 
 	/** The object whose tile is wide and two rows high. */
 	private static final String BIG = "b";
@@ -245,6 +255,119 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 		assertEquals("a", ArgumentsProbe.SEEN.get(0).get(ELEMENT_AS));
 	}
 
+	/**
+	 * A computed tile is opened under the name the label script computes, the name it is moved
+	 * under.
+	 */
+	public void testActionNamedByLabelScript() throws Exception {
+		ReactDashboardControl dashboard = createDashboard(_context);
+		dashboard.attach();
+
+		assertNamed(dashboard, tileId("a"), "Tile a");
+	}
+
+	/**
+	 * Without a label script, and where the script yields nothing - no value, or an empty text - the
+	 * tile is named by the label of its object.
+	 */
+	public void testNamedByObject() throws Exception {
+		ReactDashboardControl withoutScript = createDashboard(_context, "", "");
+		withoutScript.attach();
+		assertNamed(withoutScript, tileId("a"), "a");
+
+		ReactDashboardControl yieldsNothing = createDashboard(_context,
+			label("if($%1$s == \"a\", null, if($%1$s == \"b\", \"\", \"Tile\"))".formatted(ELEMENT_AS)), "");
+		yieldsNothing.attach();
+		assertNamed(yieldsNothing, tileId("a"), "a");
+		assertNamed(yieldsNothing, tileId(BIG), BIG);
+	}
+
+	/**
+	 * A tile whose label script yields nothing for an object without a label has no name: the client
+	 * names its action by the title the content displays, and a hidden tile is offered under its id.
+	 */
+	public void testNamedByContent() throws Exception {
+		inUserContext(() -> {
+			_names.set(List.of(""));
+			CommandScope scope = new CommandScope(List.of());
+			ReactDashboardControl dashboard =
+				createDashboard(_context.withScope(CommandScope.class, scope), label("null"), "");
+			dashboard.attach();
+
+			Map<?, ?> tile = tile(dashboard, tileId(""));
+			assertNull(tile.get(TILE_LABEL));
+			Map<?, ?> action = (Map<?, ?>) tile.get(TILE_ACTION);
+			assertEquals(Resources.getInstance().getString(I18NConstants.TABLE_ACTIVATE_ROW),
+				action.get(ItemAction.LABEL));
+			assertEquals(Boolean.TRUE, action.get(ItemAction.NAMED_BY_CONTENT));
+
+			dashboard.enterEditMode();
+			assertNull(CommandFailures.outcome(() -> dashboard.executeClientCommand(
+				ReactDashboardControl.HIDE_COMMAND, Map.of(HideTileArguments.TILE_ID, tileId("")))));
+			assertEquals(tileId(""), tileCommand(scope, tileId("")).getLabel());
+		});
+	}
+
+	/**
+	 * The label of the command takes precedence over the name of the tile where the tile is
+	 * activated, not where it is moved.
+	 */
+	public void testCommandLabel() throws Exception {
+		ReactDashboardControl dashboard = createDashboard(_context, label(TILE_NAME_SCRIPT),
+			"label=\"class.com.top_logic.layout.view.I18NConstants.TABLE_EXPORT_EXCEL\"");
+		dashboard.attach();
+
+		Map<?, ?> tile = tile(dashboard, tileId("a"));
+		assertEquals("Tile a", tile.get(TILE_LABEL));
+		Map<?, ?> action = (Map<?, ?>) tile.get(TILE_ACTION);
+		assertEquals(
+			Resources.getInstance().getString(com.top_logic.layout.view.I18NConstants.TABLE_EXPORT_EXCEL),
+			action.get(ItemAction.LABEL));
+		assertNull(action.get(ItemAction.NAMED_BY_CONTENT));
+	}
+
+	/**
+	 * When the object changes, the tile is opened and moved under the name the label script computes
+	 * from the changed object.
+	 */
+	public void testNameFollowsTheObject() throws Exception {
+		GlobalModelEventForwarder modelScope = CommittedModelChanges.modelScope();
+		TLModule module = CommittedModelChanges.createModule(modelScope, "test.tiles.before");
+		try {
+			ViewContext context = new DefaultViewContext(new ScopedReactContext(modelScope));
+			context.registerChannel(NAMES, _names);
+			_names.set(List.of(module));
+			ReactDashboardControl dashboard = createDashboard(context,
+				label("\"Module \" + $%s.get(`tl.model:TLNamedPart#name`)".formatted(ELEMENT_AS)), "");
+			dashboard.attach();
+			String id = OBJECTS + TileListElement.TILE_ID_SEPARATOR + TileListElement.objectKey(module);
+			assertNamed(dashboard, id, "Module test.tiles.before");
+
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				module.setName("test.tiles.after");
+				tx.commit();
+			}
+			modelScope.synthesizeModelEvents();
+
+			assertNamed(dashboard, id, "Module test.tiles.after");
+			dashboard.detach();
+		} finally {
+			CommittedModelChanges.deleteModule(modelScope, module);
+		}
+	}
+
+	/**
+	 * Checks that the given tile is both moved and opened under the given name.
+	 */
+	private static void assertNamed(ReactDashboardControl dashboard, String tileId, String name) {
+		Map<?, ?> tile = tile(dashboard, tileId);
+		assertEquals(name, tile.get(TILE_LABEL));
+		Map<?, ?> action = (Map<?, ?>) tile.get(TILE_ACTION);
+		assertEquals(Resources.getInstance().getString(I18NConstants.TILE_ACTIVATE__TITLE.fill(name)),
+			action.get(ItemAction.LABEL));
+		assertNull(action.get(ItemAction.NAMED_BY_CONTENT));
+	}
+
 	private static void activate(ReactDashboardControl dashboard, String name) {
 		assertNull(CommandFailures.outcome(() -> dashboard.executeClientCommand(
 			ReactDashboardControl.ACTIVATE_COMMAND, Map.of(ActivateTileArguments.TILE_ID, tileId(name)))));
@@ -304,7 +427,21 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 		}
 	}
 
+	/** The attribute configuring the given label script for the computed tiles. */
+	private static String label(String script) {
+		return TileListElement.Config.LABEL + "='" + script + "'";
+	}
+
 	private static ReactDashboardControl createDashboard(ViewContext context) {
+		return createDashboard(context, label(TILE_NAME_SCRIPT), "");
+	}
+
+	/**
+	 * Creates the dashboard with the given additional attributes of the computed tiles and of the
+	 * command activating them.
+	 */
+	private static ReactDashboardControl createDashboard(ViewContext context, String tilesAttributes,
+			String commandAttributes) {
 		String view = """
 			<view>
 				<dashboard id="%s">
@@ -317,10 +454,10 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 						element-as="%s"
 						width='if($%s == "%s", "full", "quarter")'
 						row-span='if($%s == "%s", 2, 1)'
-						label='toString("Tile ", $%s)'
+						%s
 					>
 						<text input="element"/>
-						<action class="%s">
+						<action class="%s" %s>
 							<executability>
 								<%s expr='if($%s == "%s", "%s")'/>
 							</executability>
@@ -333,8 +470,8 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 				</dashboard>
 			</view>
 			""".formatted(DASHBOARD, FIRST, OBJECTS, NAMES, NAMES, ELEMENT_AS,
-			ELEMENT_AS, BIG, ELEMENT_AS, BIG, ELEMENT_AS,
-			GenericViewCommand.class.getName(),
+			ELEMENT_AS, BIG, ELEMENT_AS, BIG, tilesAttributes,
+			GenericViewCommand.class.getName(), commandAttributes,
 			DisabledIf.Config.TAG_NAME, ELEMENT_AS, LOCKED, LOCKED_REASON,
 			ArgumentsProbe.class.getName(), LAST);
 		try {

@@ -43,7 +43,7 @@ A `<tiles>` entry works like an [`<object-list>`](doc:view-layer/lists):
 
 - `items` computes the objects from the values of its `inputs`. It is evaluated again when an input changes, when a displayed object changes, and when an object of the `observed-types` is created, changed or deleted.
 - The content is instantiated once per object, with the object published on the `element-channel` (default `element`). The tile of an object that stays keeps its controls; a new object gets a new tile, the tile of a vanished object disappears.
-- `width`, `row-span` and `label` are scripts over the inputs and the object, named `element` or as `element-as` says. `width` yields the name of a width (`quarter`, `third`, `half`, `two-thirds`, `full`) as text or as a classifier of that name; an unknown value is logged and the tile is a quarter wide. Without `row-span` a tile spans one row; without `label` it is named after its object.
+- `width`, `row-span` and `label` are scripts over the inputs and the object, named `element` or as `element-as` says. `width` yields the name of a width (`quarter`, `third`, `half`, `two-thirds`, `full`) as text or as a classifier of that name; an unknown value is logged and the tile is a quarter wide. Without `row-span` a tile spans one row; without `label`, or where the script yields nothing, it is named after its object.
 - `<action>` runs with the object as its main argument, named like the object. The tile is activated like a fixed tile, through the shared activation of the item containers (`ItemActivation`, `CommandItemActivation`): the rules of the command decide per object whether the tile is an entry point, refused with a reason, or only a display.
 
 The content of every computed tile is created when its object appears, also while the tile is hidden.
@@ -52,7 +52,7 @@ The content of every computed tile is created when its object appears, also whil
 
 A tile with an `<action>` is announced by a name, and every tile is while the user moves it. The name is the first of:
 
-1. the `label` of the `<tile>`; a computed tile is opened under the label of its object and moved under its `label` script, if it has one,
+1. the `label` of the `<tile>`; for a computed tile, what its `label` script yields, else the label of its object,
 2. the title of the panel the tile displays, its `<title>` or else its `<title-content>`,
 3. a general name: "Open", while moving the position ("Tile 2").
 

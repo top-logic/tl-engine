@@ -36,26 +36,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:generic/sun-web-app-dtd@2.2",
-      "authors": [
-        {
-          "name": "Sun Microsystems, Inc."
-        }
-      ],
-      "name": "Sun web application DTD",
-      "version": "2.2",
-      "description": "xml/dtd/web-app_2.2.dtd",
-      "copyright": "Copyright 1999 Sun Microsystems, Inc. All rights reserved.",
-      "purl": "pkg:generic/sun-web-app-dtd@2.2",
-      "properties": [
-        {
-          "name": "toplogic:undetermined",
-          "value": "License: the header says that the file is \"distributed under licenses restricting its use, copying, distribution\" and must not be reproduced without written authorization, but names no license."
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "uml-xmi-01-02-16.dtd",
       "name": "UML XMI DTD",
       "description": "xml/dtd/uml-xmi-01-02-16.dtd",

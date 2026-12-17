@@ -37,31 +37,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:generic/colortranslator.js@1.3",
-      "authors": [
-        {
-          "name": "Axel Schneider"
-        }
-      ],
-      "name": "ColorTranslator.js",
-      "version": "1.3",
-      "description": "Conversion of colors between RGB, HSV and HSL, contained in script/tl/color.js.",
-      "purl": "pkg:generic/colortranslator.js@1.3",
-      "externalReferences": [
-        {
-          "type": "website",
-          "url": "http://axelschneider.info"
-        }
-      ],
-      "properties": [
-        {
-          "name": "toplogic:undetermined",
-          "value": "License: neither the header of the script nor the website of its author names one."
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "pkg:npm/fotorama@4.6.4",
       "authors": [
         {

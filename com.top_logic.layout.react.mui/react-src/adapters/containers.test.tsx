@@ -238,8 +238,8 @@ describe('a card takes its surface from where it lies', () => {
     const dialog = { level: 'overlay', inset: 'page' } as const;
     expect(panelSurface(page, false)).toEqual({ level: 'base', inset: 'panel' });
     expect(panelSurface(dialog, false)).toEqual({ level: 'overlay', inset: 'panel' });
-    expect(panelSurface(page, true)).toEqual({ level: 'layer', inset: 'card' });
-    expect(panelSurface(dialog, true)).toEqual({ level: 'overlay', inset: 'card' });
+    expect(panelSurface(page, true)).toEqual({ level: 'layer', inset: 'panel' });
+    expect(panelSurface(dialog, true)).toEqual({ level: 'overlay', inset: 'panel' });
   });
 });
 

@@ -1,5 +1,5 @@
 import {
-  React, useTLState, TLChild, FillBarrier, rootClassName, SurfaceProvider, useSurface, cardSurfaceClass, paintedLevel, ButtonDefaults,
+  React, useTLState, TLChild, FillBarrier, rootClassName, SurfaceProvider, useSurface, cardSurfaceClass, panelSurface, ButtonDefaults,
 } from 'tl-react-bridge';
 import type { TLCellProps, CardStateJson, ChildControlJson, Surface } from 'tl-react-bridge';
 
@@ -17,8 +17,8 @@ const { useMemo } = React;
 const TLCard: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<CardStateJson>>();
   const surface = useSurface();
-  // What the card is for the components inside: a surface with compact insets, on a floating surface that surface's level.
-  const inner = useMemo<Surface>(() => ({ level: paintedLevel(surface.level), inset: 'card' }), [surface.level]);
+  // What the card is for the components inside: a surface, on a floating surface that surface's level.
+  const inner = useMemo<Surface>(() => panelSurface(surface, true), [surface]);
 
   const title = state.title ?? null;
   const padding = state.padding ?? 'default';

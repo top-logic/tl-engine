@@ -146,7 +146,7 @@ const MODIFIERS = {
     'align-end', 'align-stretch', 'justify-start', 'justify-center', 'justify-end', 'justify-space-between',
     'justify-space-around', 'justify-space-evenly', 'wrap', 'grow-first', 'full-line']),
   'tl-grid': new Set(['gap-compact', 'gap-default', 'gap-loose']),
-  'tl-inset': new Set(['panel', 'card']), // Ohne Modifier: die Seite.
+  'tl-inset': new Set(['panel', 'compact']), // Ohne Modifier: die Seite.
   'tl-bounded': new Set([]),
   'tl-item': new Set([]),
   'tl-deck': new Set([]),

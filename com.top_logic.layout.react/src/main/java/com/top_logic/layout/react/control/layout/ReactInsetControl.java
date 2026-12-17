@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.react.control.layout;
 
+import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 
@@ -17,12 +18,50 @@ import com.top_logic.layout.react.control.ReactControl;
  * explicit inset where a view places content (e.g. a stack of cards) that would otherwise glue to
  * the container border.
  * </p>
+ *
+ * <p>
+ * The React component receives the following state:
+ * </p>
+ * <ul>
+ * <li>{@code child} - the content child control descriptor</li>
+ * <li>{@link #SIZE} - the {@link InsetSize#getExternalName() external name} of the
+ * {@link InsetSize}</li>
+ * </ul>
  */
 public class ReactInsetControl extends ReactControl {
 
 	private static final String REACT_MODULE = "TLInset";
 
 	private static final String CHILD = "child";
+
+	/** @see #setSize(InsetSize) */
+	public static final String SIZE = "size";
+
+	/**
+	 * How far an inset keeps its content from the border of its container.
+	 */
+	public enum InsetSize implements ExternallyNamed {
+
+		/** The distance of the place the inset stands in: wider on a page than in a panel. */
+		DEFAULT("default"),
+
+		/**
+		 * A small distance above and below the content, e.g. for the entries of a list. At the
+		 * sides, the content lines up with the title of a panel around it.
+		 */
+		COMPACT("compact");
+
+		private final String _externalName;
+
+		InsetSize(String externalName) {
+			_externalName = externalName;
+		}
+
+		@Override
+		public String getExternalName() {
+			return _externalName;
+		}
+	}
 
 	private final ReactControl _child;
 
@@ -37,7 +76,15 @@ public class ReactInsetControl extends ReactControl {
 	public ReactInsetControl(ReactContext context, ReactControl child) {
 		super(context, null, REACT_MODULE);
 		_child = child;
+		setSize(InsetSize.DEFAULT);
 		putState(CHILD, child);
+	}
+
+	/**
+	 * Sets how far the content is kept from the border, {@link InsetSize#DEFAULT} unless set.
+	 */
+	public final void setSize(InsetSize size) {
+		putState(SIZE, size.getExternalName());
 	}
 
 	/**

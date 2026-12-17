@@ -248,7 +248,7 @@ th, td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #d3e0d7; }
 												display="thumbnail"
 												input="element"
 											/>
-											<inset>
+											<inset inset-size="compact">
 												<text
 													input="element"
 													overflow="ellipsis"

@@ -68,7 +68,7 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  *     container offers; capped at the available width, so the panel stays visible on a narrow
  *     screen)
  * - hoverActions: boolean (hide toolbar buttons until the panel is hovered or a button is focused)
- * - appearance: "default" | "card" | "elevated-card" (card draws the panel as a card (tl-card), insets inside compact;
+ * - appearance: "default" | "card" | "elevated-card" (card draws the panel as a card (tl-card);
  *     elevated-card draws like card: a card lies in the page, only what floats above it casts a shadow)
  * - toolbar: ChildDescriptor (a TLToolbar control, may be absent)
  * - buttonBar: ChildDescriptor (a TLToolbar control, may be absent)
@@ -121,7 +121,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const helpId = `${controlId}-help`;
 
   // What the panel is for the components inside: drawn as a card it is a surface and raises the level, plain it
-  // paints none and passes on the level it lies on; its insets are those of a card or a panel.
+  // paints none and passes on the level it lies on.
   const inner = useMemo<Surface>(() => panelSurface(surface, card), [surface, card]);
 
   const handleMinimize = useCallback(() => {

@@ -129,12 +129,12 @@ A key belongs to a composition when `isComposing` is set or when its key code is
 Containers are flush: a `<panel>`, a `<tab>`, a `<pane>`, a dialog window and the simple layouts `<stack>` / `<grid>` lay their content out up to their border and add no padding. The content owns its breathing room:
 
 - **Content that fills** - a `<table>`, a `<flow-diagram>`, a `<split-panel>`, a `<tab-bar>` of its own panels, an `<adaptive-detail>`, an `<html display="document">` - stays edge to edge. Nothing is set.
-- **Content that flows** - texts, stacks, grids, alerts, buttons, cards, a form that does not span its container - keeps the page inset as distance to the border (`tl-inset`; how far is decided by the surface it stands on: 1.5rem on a page, 1rem in a panel, compact in a card). Where it stands decides how:
+- **Content that flows** - texts, stacks, grids, alerts, buttons, cards, a form that does not span its container - keeps the page inset as distance to the border (`tl-inset`; how far is decided by the surface it stands on: 1.5rem on a page, 1rem in a panel, drawn as a card or not). Where it stands decides how:
   - directly in a `<panel>`: `with-inset="true"` on the panel (first choice). It insets the panel body, not the title and the toolbar (`PanelElement.Config` extends `InsetOptions`).
   - a `<form>` or `<fields>` that is the content of a dialog, a tab or a pane, or the sole content of a panel: `with-inset="true"` on the form / fields (`FormLayoutOptions` extends `InsetOptions`).
   - any other content not directly in a panel (a tab, a pane, a wizard step, a `<visible-if>` that must not leave an empty padded box behind): wrap it in `<inset>` (`InsetElement`).
 
-All three render the same `ReactInsetControl` (`.tl-inset`). Content is inset **once**: a panel with `with-inset` holds no form / fields with `with-inset` and no `<inset>`. A nested `<panel>` is a container of its own and decides for its own body. In a card (`appearance="card"`, `<card>`) an inset is compact; the card tells it (React context `useSurface`).
+All three render the same `ReactInsetControl` (`.tl-inset`). Content is inset **once**: a panel with `with-inset` holds no form / fields with `with-inset` and no `<inset>`. A nested `<panel>` is a container of its own and decides for its own body. Where the content is to stand closer to the title above it and the border below it - the entries of a list drawn as cards - `inset-size="compact"` beside `with-inset`, or on the `<inset>`, reduces the space above and below (`InsetSizeOptions`); at the sides the content still lines up with the title.
 
 ```xml
 <panel with-inset="true">

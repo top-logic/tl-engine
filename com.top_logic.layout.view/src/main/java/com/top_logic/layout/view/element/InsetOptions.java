@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.view.element;
 
-import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.layout.react.ReactContext;
@@ -22,7 +21,7 @@ import com.top_logic.layout.react.control.layout.ReactInsetControl;
  * edge to edge.
  * </p>
  */
-public interface InsetOptions extends ConfigurationItem {
+public interface InsetOptions extends InsetSizeOptions {
 
 	/** Configuration name for {@link #getInset()}. */
 	String INSET = "with-inset";
@@ -34,7 +33,7 @@ public interface InsetOptions extends ConfigurationItem {
 	 * Inset content keeps the page inset as distance to the border of its container, exactly as an
 	 * {@link InsetElement} around it does. Without it, the content reaches up to the border, which
 	 * is what content wants that fills its container, or that stands in a container keeping a
-	 * distance of its own.
+	 * distance of its own. How far the content is inset is chosen by {@link #getInsetSize()}.
 	 * </p>
 	 *
 	 * <p>
@@ -63,7 +62,9 @@ public interface InsetOptions extends ConfigurationItem {
 		if (!options.getInset()) {
 			return content;
 		}
-		return new ReactInsetControl(context, content);
+		ReactInsetControl result = new ReactInsetControl(context, content);
+		result.setSize(options.getInsetSize());
+		return result;
 	}
 
 }

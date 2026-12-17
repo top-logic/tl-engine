@@ -175,7 +175,7 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		/** Flush panel filling its container. */
 		DEFAULT("default"),
 
-		/** Bordered, rounded card with compact content insets, e.g. one entry of an item list. */
+		/** Bordered, rounded card, e.g. one entry of an item list. */
 		CARD("card"),
 
 		/**

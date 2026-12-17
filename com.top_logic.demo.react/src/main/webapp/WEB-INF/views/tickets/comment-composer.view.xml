@@ -16,6 +16,7 @@
 			<form
 				initial-edit-mode="true"
 				input="comment"
+				inset-size="compact"
 				mode-switch="false"
 				with-inset="true"
 			>

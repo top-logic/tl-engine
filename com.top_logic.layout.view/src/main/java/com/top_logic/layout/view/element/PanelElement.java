@@ -168,9 +168,14 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 		boolean getHoverActions();
 
 		/**
-		 * The panel's visual variant: {@code card} renders a bordered, rounded panel with compact
-		 * content insets, e.g. for one entry of an item list. {@code elevated-card} is a card that
-		 * stands out by a shadow, where the design system draws cards with one.
+		 * The panel's visual variant: {@code card} renders a bordered, rounded panel, e.g. for
+		 * one entry of an item list. {@code elevated-card} is a card that stands out by a shadow,
+		 * where the design system draws cards with one.
+		 *
+		 * <p>
+		 * The content of a card reaches up to its border like that of every panel, unless
+		 * {@link #getInset()} is set.
+		 * </p>
 		 */
 		@Name(APPEARANCE)
 		PanelAppearance getAppearance();

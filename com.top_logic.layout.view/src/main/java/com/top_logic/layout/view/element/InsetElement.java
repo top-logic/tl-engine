@@ -15,6 +15,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
+import com.top_logic.layout.react.control.layout.ReactInsetControl.InsetSize;
 import com.top_logic.layout.view.ContainerElement;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -39,7 +40,7 @@ public class InsetElement extends ContainerElement {
 	 * Configuration for {@link InsetElement}.
 	 */
 	@TagName("inset")
-	public interface Config extends ContainerElement.Config {
+	public interface Config extends ContainerElement.Config, InsetSizeOptions {
 
 		@Override
 		@ClassDefault(InsetElement.class)
@@ -48,6 +49,8 @@ public class InsetElement extends ContainerElement {
 
 	private final String _cssClass;
 
+	private final InsetSize _insetSize;
+
 	/**
 	 * Creates a new {@link InsetElement} from configuration.
 	 */
@@ -55,6 +58,7 @@ public class InsetElement extends ContainerElement {
 	public InsetElement(InstantiationContext context, Config config) {
 		super(context, config);
 		_cssClass = config.getCssClass();
+		_insetSize = config.getInsetSize();
 	}
 
 	@Override
@@ -64,6 +68,7 @@ public class InsetElement extends ContainerElement {
 		ReactControl content = ContentControls.combine(context, childControls);
 
 		ReactInsetControl result = new ReactInsetControl(context, content);
+		result.setSize(_insetSize);
 		result.setCssClass(_cssClass);
 		return result;
 	}

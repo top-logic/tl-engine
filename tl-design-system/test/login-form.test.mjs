@@ -24,7 +24,7 @@ test('„oder“ steht zentriert, die Farbe kommt aus tone', () => {
 test('die Anmeldekarte hat Platz: großer Rand, Titel ohne Linie, weiter Feldabstand', () => {
   has('.tl-login-card > .tl-titlebar', 'padding: var(--tl-space-lg) var(--tl-space-xl) var(--tl-space-sm);');
   has('.tl-login-card > .tl-titlebar', 'border-bottom: 0;');
-  has('.tl-login-card .tl-inset--card', 'padding: var(--tl-space-sm) var(--tl-space-xl) var(--tl-space-xl);');
+  has('.tl-login-card .tl-inset--panel', 'padding: var(--tl-space-sm) var(--tl-space-xl) var(--tl-space-xl);');
   has('.tl-login-card .tl-form-layout', 'row-gap: var(--tl-space-lg);');
 });
 

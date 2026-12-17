@@ -10,8 +10,11 @@ import React, { createContext, useContext } from 'react';
  */
 export type SurfaceLevel = 'base' | 'layer' | 'overlay';
 
-/** How far an inset keeps its content from the border: as on the page, in a panel, in a card. */
-export type InsetKind = 'page' | 'panel' | 'card';
+/** The place an inset stands in, which decides how far it keeps its content from the border: the page or a panel. */
+export type InsetKind = 'page' | 'panel';
+
+/** How far an inset keeps its content from the border: as its place wants it, or with less space above and below. */
+export type InsetSize = 'default' | 'compact';
 
 /** The surface a component is drawn on. */
 export interface Surface {
@@ -43,10 +46,10 @@ export function paintedLevel(outer: SurfaceLevel): SurfaceLevel {
 
 /**
  * What a panel tells the components inside. Only what paints a surface raises the level: a panel drawn as a card
- * does, a plain panel paints none and passes on the level it lies on. Its insets are those of a card or a panel.
+ * does, a plain panel paints none and passes on the level it lies on. Its insets are those of a panel, drawn as a card or not.
  */
 export function panelSurface(outer: Surface, card: boolean): Surface {
-  return { level: card ? paintedLevel(outer.level) : outer.level, inset: card ? 'card' : 'panel' };
+  return { level: card ? paintedLevel(outer.level) : outer.level, inset: 'panel' };
 }
 
 /** The class giving a card the surface of its level: none on the page. */
@@ -60,7 +63,10 @@ export function cardSurfaceClass(level: SurfaceLevel): string | undefined {
   return undefined;
 }
 
-/** The class giving an inset the padding of its surface: none on the page. */
-export function insetClass(inset: InsetKind): string | undefined {
+/** The class giving an inset its padding: that of the compact size, else that of its surface - none on the page. */
+export function insetClass(inset: InsetKind, size: InsetSize = 'default'): string | undefined {
+  if (size === 'compact') {
+    return 'tl-inset--compact';
+  }
   return inset === 'page' ? undefined : `tl-inset--${inset}`;
 }

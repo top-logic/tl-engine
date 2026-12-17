@@ -142,7 +142,7 @@ export type { PopupTrigger, PopupKind } from './bridge/popup-trigger';
 export { DisplayClassProvider, useDisplayClass } from './bridge/display-class';
 export type { DisplayClass } from './bridge/display-class';
 export { SurfaceProvider, useSurface, cardSurfaceClass, insetClass, paintedLevel, panelSurface } from './bridge/surface';
-export type { Surface, SurfaceLevel, InsetKind } from './bridge/surface';
+export type { Surface, SurfaceLevel, InsetKind, InsetSize } from './bridge/surface';
 export { separatorMove, separatorStep, movedSize } from './bridge/separator';
 export type { SeparatorMove, SeparatorOrientation } from './bridge/separator';
 // A popover surface needs both its own ref and the hook's setFloating on one element; controls

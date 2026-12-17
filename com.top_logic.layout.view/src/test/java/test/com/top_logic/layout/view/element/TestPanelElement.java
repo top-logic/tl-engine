@@ -26,6 +26,7 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
+import com.top_logic.layout.react.control.layout.ReactInsetControl.InsetSize;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl.PanelAppearance;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
@@ -39,6 +40,7 @@ import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
+import com.top_logic.layout.view.element.InsetElement;
 import com.top_logic.layout.view.element.InsetOptions;
 import com.top_logic.layout.view.element.PanelElement;
 import com.top_logic.layout.view.element.StackElement;
@@ -57,6 +59,18 @@ public class TestPanelElement extends TestCase {
 
 	/** Position of the panel saying nothing about the inset in the stack of the test view. */
 	private static final int FLUSH_PANEL = 1;
+
+	/** Position of the card saying nothing about the inset in the stack of the test view. */
+	private static final int FLUSH_CARD = 2;
+
+	/** Position of the card setting the inset in the stack of the test view. */
+	private static final int INSET_CARD = 3;
+
+	/** Position of the card setting a compact inset in the stack of the test view. */
+	private static final int COMPACT_CARD = 4;
+
+	/** Position of the panel whose content is a compact inset in the stack of the test view. */
+	private static final int COMPACT_INSET = 5;
 
 	/** The view the panels with and without commands are read from. */
 	private static final String BARS_VIEW = "test-panel-bars.view.xml";
@@ -110,6 +124,31 @@ public class TestPanelElement extends TestCase {
 		ReactControl body = body(FLUSH_PANEL);
 		assertTrue("The body of a panel not asking for an inset must be its content itself, but is " + body,
 			body instanceof ReactStackControl);
+	}
+
+	/** A card is a panel: without a word about the inset, its body content reaches up to the border. */
+	public void testACardBodyIsFlushByDefault() throws Exception {
+		ReactControl body = body(FLUSH_CARD);
+		assertTrue("The body of a card not asking for an inset must be its content itself, but is " + body,
+			body instanceof ReactStackControl);
+	}
+
+	/** The inset has the size configured, the same default in a panel and in a card. */
+	public void testInsetSize() throws Exception {
+		assertInsetSize(InsetSize.DEFAULT, INSET_PANEL);
+		assertInsetSize(InsetSize.DEFAULT, INSET_CARD);
+		assertInsetSize(InsetSize.COMPACT, COMPACT_CARD);
+	}
+
+	/** The size is available at an {@link InsetElement} as well. */
+	public void testSizeOfAnInsetElement() throws Exception {
+		assertInsetSize(InsetSize.COMPACT, COMPACT_INSET);
+	}
+
+	private static void assertInsetSize(InsetSize expected, int index) throws Exception {
+		ReactControl body = body(index);
+		assertTrue("The body must be wrapped in an inset, but is " + body, body instanceof ReactInsetControl);
+		assertEquals(expected.getExternalName(), state(body).get(ReactInsetControl.SIZE));
 	}
 
 	/** A panel without title and commands displays neither a toolbar nor a button bar. */

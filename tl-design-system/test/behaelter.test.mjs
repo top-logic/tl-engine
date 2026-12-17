@@ -134,10 +134,10 @@ test('ohne Modell steht die Meldung des Formulars in seiner Mitte, mit Innenabst
   assert.match(d, /text-align:\s*center/);
 });
 
-test('tl-inset: auf der Seite space-lg, im Panel space-md, in der Karte space-xs space-md — keine eigene Variable', () => {
+test('tl-inset: auf der Seite space-lg, im Panel space-md, kompakt space-xs space-md — keine eigene Variable', () => {
   assert.match(decl('layout', '.tl-inset'), /padding:\s*var\(--tl-space-lg\)/);
   assert.match(decl('layout', '.tl-inset--panel'), /padding:\s*var\(--tl-space-md\)/);
-  assert.match(decl('layout', '.tl-inset--card'), /padding:\s*var\(--tl-space-xs\) var\(--tl-space-md\)/);
+  assert.match(decl('layout', '.tl-inset--compact'), /padding:\s*var\(--tl-space-xs\) var\(--tl-space-md\)/);
   assert.doesNotMatch(ohneKommentar(readGenerated('layout', 'layout.css')), /page-inset|--tl-grid-gap|tlFill/);
 });
 

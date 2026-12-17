@@ -3,9 +3,9 @@ import type { TLCellProps, PasswordInputStateJson } from 'tl-react-bridge';
 import { showsValueOnly, validationOf } from './form/fieldState';
 import { ClearButton, offersClearOnRequest } from './form/ClearButton';
 
-const { useCallback, useRef } = React;
+const { useCallback, useEffect, useRef, useState } = React;
 
-/** What a read-only password field shows in place of the password. */
+/** What a password field shows in place of a password that is set. */
 const MASK = '••••••••';
 
 /**
@@ -22,33 +22,91 @@ const MASK = '••••••••';
  * box, shown only while the input holds something (see offersClearOnRequest); it sends the empty
  * value at once instead of after the debounce and hands the focus back to the input.
  *
+ * With state.concealed the field holds a password the client does not know: the input shows the
+ * mask in its place. Focusing the input empties it, so that a new password is entered as a whole;
+ * leaving it without typing drops the empty text instead of sending it and shows the mask again,
+ * which keeps the password. While the mask is shown, a field that is not mandatory offers the
+ * ClearButton, which removes the password. Text the user has typed stays shown until the edit
+ * mode ends, also when the server sends the state anew, which never holds it.
+ *
  * The state of the value is the validation of the box (see validationOf), a mandatory field a
  * required box, and the message of an error the tooltip of the input. A read-only field shows a
- * mask in place of the value (part `FieldValue`); a disabled field renders the input as an inactive
- * one (see showsValueOnly). A hidden field renders nothing.
+ * mask in place of a password that is set and nothing for an empty one (part `FieldValue`); a
+ * disabled field renders the input as an inactive one (see showsValueOnly). A hidden field renders
+ * nothing.
  */
 const TLPasswordInput: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<PasswordInputStateJson>>();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
-  const { text, setText, commit, onBlur, onKeyDown } = useTLTypingField();
+  const { text, setText, commit, revert, onBlur, onKeyDown } = useTLTypingField();
   const TextInput = usePart('TextInput');
   const FieldValue = usePart('FieldValue');
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
+  // Whether the field conceals its password: the server never sends it, only whether one is set.
+  const concealing = state.concealed !== undefined;
+  // Whether the user has focused the input of a concealed password to enter a new one.
+  const [entering, setEntering] = useState(false);
+  // What the user has typed into a concealing field in this edit, `null` for nothing. The state of
+  // the server never holds it, so it is kept here: a state sent anew - by a table loading its rows
+  // again, for instance - must not take it from the input.
+  const [typed, setTyped] = useState<string | null>(null);
+  const editable = state.editable !== false;
+  useEffect(() => {
+    if (!editable) {
+      setTyped(null);
+    }
+  }, [editable]);
+
+  const shown = typed !== null ? typed : text;
+  const masked = state.concealed === true && !entering && shown === '';
+
+  const handleChange = useCallback((t: string) => {
+    if (concealing) {
+      setTyped(t);
+    }
+    setText(t);
+  }, [concealing, setText]);
+
   const handleClear = useCallback(async () => {
+    setTyped(null);
     setText('');
     // The gesture is the whole edit, so it is reported at once rather than after the debounce.
     await commit();
     inputRef.current?.focus();
   }, [setText, commit]);
 
+  const handleFocus = useCallback(() => {
+    if (masked) {
+      setEntering(true);
+    }
+  }, [masked]);
+
+  const handleBlur = useCallback(async () => {
+    const enteredNothing = entering && shown === '';
+    setEntering(false);
+    if (enteredNothing) {
+      // Leaving the emptied mask is no removal of the password.
+      setTyped(null);
+      revert();
+      return;
+    }
+    await onBlur();
+  }, [entering, shown, revert, onBlur]);
+
   if (state.hidden === true) {
     return null;
   }
   if (showsValueOnly(state)) {
-    return <FieldValue id={controlId} className={rootClassName(state) || undefined} text={MASK} />;
+    const set = state.concealed === true || shown !== '';
+    return <FieldValue id={controlId} className={rootClassName(state) || undefined} text={set ? MASK : ''} />;
   }
+
+  const disabled = state.disabled === true;
+  const offersClear = masked
+    ? !disabled && state.mandatory !== true
+    : offersClearOnRequest(state, shown !== '');
 
   return (
     <span id={controlId}>
@@ -57,16 +115,17 @@ const TLPasswordInput: React.FC<TLCellProps> = ({ controlId }) => {
         ref={inputRef}
         {...labelProps}
         type="password"
-        value={text}
+        value={masked ? MASK : shown}
         placeholder={state.placeholder}
-        disabled={state.disabled === true}
+        disabled={disabled}
         required={state.mandatory === true}
         validation={validationOf(state)}
         tooltip={state.hasError === true ? state.errorMessage : undefined}
         className={rootClassName(state) || undefined}
-        action={offersClearOnRequest(state, text !== '') ? <ClearButton onClick={handleClear} /> : undefined}
-        onChange={setText}
-        onBlur={onBlur}
+        action={offersClear ? <ClearButton onClick={handleClear} /> : undefined}
+        onChange={handleChange}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
         onKeyDown={onKeyDown}
       />
     </span>

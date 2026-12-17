@@ -5,6 +5,8 @@ package com.top_logic.layout.react.state.impl;
  */
 public class PasswordInputState_Impl extends com.top_logic.layout.react.state.impl.ClearableFieldState_Impl implements com.top_logic.layout.react.state.PasswordInputState {
 
+	private boolean _concealed = false;
+
 	/**
 	 * Creates a {@link PasswordInputState_Impl} instance.
 	 *
@@ -12,6 +14,22 @@ public class PasswordInputState_Impl extends com.top_logic.layout.react.state.im
 	 */
 	public PasswordInputState_Impl() {
 		super();
+	}
+
+	@Override
+	public final boolean isConcealed() {
+		return _concealed;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.PasswordInputState setConcealed(boolean value) {
+		internalSetConcealed(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isConcealed()} without chain call utility. */
+	protected final void internalSetConcealed(boolean value) {
+		_concealed = value;
 	}
 
 	@Override
@@ -137,6 +155,21 @@ public class PasswordInputState_Impl extends com.top_logic.layout.react.state.im
 	@Override
 	public String jsonType() {
 		return PASSWORD_INPUT_STATE__TYPE;
+	}
+
+	@Override
+	protected void writeFields(de.haumacher.msgbuf.json.JsonWriter out) throws java.io.IOException {
+		super.writeFields(out);
+		out.name(CONCEALED__PROP);
+		out.value(isConcealed());
+	}
+
+	@Override
+	protected void readField(de.haumacher.msgbuf.json.JsonReader in, String field) throws java.io.IOException {
+		switch (field) {
+			case CONCEALED__PROP: setConcealed(in.nextBoolean()); break;
+			default: super.readField(in, field);
+		}
 	}
 
 }

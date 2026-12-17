@@ -71,6 +71,18 @@
 			</generalizations>
 			<annotations>
 				<instance-presentation icon="css:bi bi-flag"/>
+				<!--
+					The name identifies a milestone within its project only: an update compares it with the
+					milestones the project has before the import. An ID containing the name of the project
+					would not match any more, when the file renames the project. Outside of its project, the
+					name identifies no milestone, so the lookup among all milestones finds nothing.
+				-->
+				<instance-resolver>
+					<impl>
+						<build-id><![CDATA[milestone -> $milestone.get(`tl.demo.projectManagement:Milestone#name`)]]></build-id>
+						<resolve><![CDATA[context -> kind -> id -> null]]></resolve>
+					</impl>
+				</instance-resolver>
 				<main-properties properties="name, dueDate"/>
 				<form-definition>
 					<form>
@@ -161,6 +173,9 @@
 			</generalizations>
 			<annotations>
 				<instance-presentation icon="css:bi bi-folder2"/>
+				<instance-resolver>
+					<resolver-by-attribute attribute="tl.demo.projectManagement:ProjectScope#name"/>
+				</instance-resolver>
 			</annotations>
 			<attributes>
 				<property name="name"

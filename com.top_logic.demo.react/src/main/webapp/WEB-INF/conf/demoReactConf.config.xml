@@ -378,6 +378,8 @@
 					<declaration file="/WEB-INF/model/DemoCharts.model.xml"/>
 					<declaration file="/WEB-INF/model/test.constraints.model.xml"/>
 					<declaration file="/WEB-INF/model/test.flowchart.model.xml"/>
+					<declaration file="/WEB-INF/model/extension.Contacts.model.xml"/>
+					<declaration file="/WEB-INF/model/extension.tl.accounts.model.xml"/>
 					<declaration file="/WEB-INF/model/tl.demo.projectManagement.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.filter.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.calendar.model.xml"/>

@@ -17,6 +17,23 @@
 	or leaving the input after a change - stores the entered budget (submit-on="change"), which the
 	budget column and, through the observation of the project, the field then show. A negative
 	budget is refused with an error message.
+	
+	An administrator of an application running in a development checkout transfers the projects and
+	their contacts between the application and the file data/Z01_Project.objects.xml of the checkout,
+	from which a new database is filled: "Save project data" writes the file, so that the edited data
+	can be committed, "Load project data" updates the objects with a file that was edited or pulled.
+	Both commands consist of general building blocks only: webResource(), instanceImport() and
+	instanceExport(), and the action write-resource. webResourceEditable() hides them in a deployed
+	application. They need the rights of an administrator, because a file written by somebody who does
+	not read all projects would lack the others.
+	
+	The file identifies a project and, within its project, a milestone by the name and a contact by
+	its e-mail address (the instance-resolver annotations of the model), so loading the file again
+	creates no duplicates. A name or an e-mail address changed in the file leaves the old one as
+	global-id until the next save. Saving is refused, if such an identification is missing or
+	ambiguous. The contacts of accounts are not part of the file: they are created with the accounts.
+	The baselines are left out as well, since they refer to historic versions, which exist in this
+	database only.
 -->
 <view>
 	<channels>
@@ -245,6 +262,99 @@
 					]]></function>
 					<with-result>
 						<download/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+			<generic-command name="loadProjectData"
+				clique="more"
+				image="css:bi bi-box-arrow-in-down"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Load project data</en>
+					<de>Projektdaten laden</de>
+				</label>
+				<tooltip>
+					<en>Updates the projects and contacts with the file Z01_Project.objects.xml of the development checkout.</en>
+					<de>Aktualisiert die Projekte und Kontakte mit der Datei Z01_Project.objects.xml des Entwicklungs-Checkouts.</de>
+				</tooltip>
+				<executability>
+					<visible-if expr="webResourceEditable('/WEB-INF/data/Z01_Project.objects.xml') &amp;&amp; currentUser().get(`tl.accounts:Person#admin`)"/>
+				</executability>
+				<confirm expr="#('Load the project data from the development checkout? Projects (by name), their milestones (by name within the project) and contacts (by e-mail address) that exist are updated, missing ones are created. The tickets, notes and deliverables of these projects are replaced by those of the file, milestones missing in the file are deleted. Changes that were not saved are lost. Other projects and contacts, and the baselines, are kept.'@en, 'Projektdaten aus dem Entwicklungs-Checkout laden? Vorhandene Projekte (nach Name), deren Meilensteine (nach Name im Projekt) und Kontakte (nach E-Mail-Adresse) werden aktualisiert, fehlende angelegt. Die Tickets, Notizen und Liefergegenstände dieser Projekte werden durch die der Datei ersetzt, in der Datei fehlende Meilensteine gelöscht. Nicht gespeicherte Änderungen gehen verloren. Andere Projekte und Kontakte sowie die Abnahmestände bleiben erhalten.'@de)"/>
+				<with-transaction>
+					<commitMessage>
+						<en>Loaded the project data from the development checkout.</en>
+						<de>Projektdaten aus dem Entwicklungs-Checkout geladen.</de>
+					</commitMessage>
+					<execute-script function="webResource('/WEB-INF/data/Z01_Project.objects.xml').instanceImport(update: true)"/>
+				</with-transaction>
+			</generic-command>
+			<generic-command name="saveProjectData"
+				clique="more"
+				image="css:bi bi-save"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Save project data</en>
+					<de>Projektdaten speichern</de>
+				</label>
+				<tooltip>
+					<en>Writes all projects and contacts to the file Z01_Project.objects.xml of the development checkout.</en>
+					<de>Schreibt alle Projekte und Kontakte in die Datei Z01_Project.objects.xml des Entwicklungs-Checkouts.</de>
+				</tooltip>
+				<executability>
+					<visible-if expr="webResourceEditable('/WEB-INF/data/Z01_Project.objects.xml') &amp;&amp; currentUser().get(`tl.accounts:Person#admin`)"/>
+				</executability>
+				<execute-script>
+					<function><![CDATA[
+						{
+							nameOf = p -> $p.get(`tl.demo.projectManagement:ProjectScope#name`);
+							emailOf = c -> $c.get(`Contacts:PersonContact#email`);
+							sortKey = c -> toString($c.get(`Contacts:PersonContact#name`), " ", $c.get(`Contacts:PersonContact#firstname`));
+
+							// The contacts of accounts are created with the accounts.
+							contacts = all(`Contacts:PersonContact`)
+								.filter(c -> $c.get(`Contacts:PersonContact#account`) == null)
+								.sort(comparator(c -> $sortKey($c)));
+							projects = all(`tl.demo.projectManagement:ProjectScope`)
+								.sort(comparator(p -> $nameOf($p)));
+
+							// Without a unique identification, loading the file would create duplicates.
+							badContacts = $contacts.filter(c -> $emailOf($c).isEmpty()
+								|| $contacts.filter(other -> $emailOf($other) == $emailOf($c)).size() > 1);
+							if(!$badContacts.isEmpty(),
+								throw(#('Not saved: each contact needs an e-mail address of its own, by which the file identifies it. Please correct: {0}'@en,
+									'Nicht gespeichert: Jeder Kontakt benötigt eine eigene E-Mail-Adresse, über die ihn die Datei identifiziert. Bitte korrigieren: {0}'@de)
+									.fill($badContacts.map(c -> $c.get(`Contacts:PersonContact#fullName`)).join(", "))));
+							badProjects = $projects.filter(p -> $projects.filter(other -> $nameOf($other) == $nameOf($p)).size() > 1);
+							if(!$badProjects.isEmpty(),
+								throw(#('Not saved: each project needs a name of its own, by which the file identifies it. Used more than once: {0}'@en,
+									'Nicht gespeichert: Jedes Projekt benötigt einen eigenen Namen, über den es die Datei identifiziert. Mehrfach vergeben: {0}'@de)
+									.fill($badProjects.map(p -> $nameOf($p)).toSet().join(", "))));
+							badMilestones = $projects.map(p -> {
+								names = $p.get(`tl.demo.projectManagement:ProjectScope#milestones`)
+									.map(m -> $m.get(`tl.demo.projectManagement:Milestone#name`));
+								$names.filter(name -> $names.filter(other -> $other == $name).size() > 1)
+									.toSet()
+									.map(name -> toString($nameOf($p), ": ", $name));
+							}).flatten();
+							if(!$badMilestones.isEmpty(),
+								throw(#('Not saved: each milestone of a project needs a name of its own, by which the file identifies it. Used more than once: {0}'@en,
+									'Nicht gespeichert: Jeder Meilenstein eines Projekts benötigt einen eigenen Namen, über den ihn die Datei identifiziert. Mehrfach vergeben: {0}'@de)
+									.fill($badMilestones.join(", "))));
+
+							concat($contacts, $projects).instanceExport(
+								name: 'Z01_Project.objects.xml',
+								excludes: [
+									`tl.demo.projectManagement:ProjectScope#baselines`,
+									// Given by the milestone of each ticket.
+									`tl.demo.projectManagement:Milestone#tickets`
+								]);
+						}
+					]]></function>
+					<with-result>
+						<write-resource path="/WEB-INF/data/Z01_Project.objects.xml"/>
 					</with-result>
 				</execute-script>
 			</generic-command>

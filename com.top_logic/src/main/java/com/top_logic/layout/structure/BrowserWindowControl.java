@@ -82,6 +82,7 @@ import com.top_logic.layout.history.HistoryEntry;
 import com.top_logic.layout.layoutRenderer.BrowserWindowRenderer;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.layout.servlet.CacheControl;
+import com.top_logic.layout.servlet.ContentDelivery;
 import com.top_logic.layout.servlet.ContentDisposition;
 import com.top_logic.layout.window.WindowComponent;
 import com.top_logic.layout.window.WindowManager;
@@ -1190,7 +1191,7 @@ public class BrowserWindowControl extends WindowControl<BrowserWindowControl>
 			response.setContentLengthLong(size);
 		}
 		
-		dataItem.deliverTo(response.getOutputStream());
+		ContentDelivery.sendContent(response, dataItem);
 	}
 
 	

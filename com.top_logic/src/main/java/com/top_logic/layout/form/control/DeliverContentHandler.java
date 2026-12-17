@@ -13,6 +13,7 @@ import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.layout.ContentHandler;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.URLParser;
+import com.top_logic.layout.servlet.ContentDelivery;
 
 /**
  * Deliver the content of the held {@link BinaryDataSource} as stream to the browser.
@@ -57,9 +58,12 @@ public class DeliverContentHandler implements ContentHandler {
 		HttpServletResponse response = context.asResponse();
 
 		response.setContentType(data.getContentType());
-		response.setContentLength((int) data.getSize());
+		long size = data.getSize();
+		if (size >= 0) {
+			response.setContentLengthLong(size);
+		}
 		response.setHeader("Cache-Control", "max-age=180");
 
-		data.deliverTo(response.getOutputStream());
+		ContentDelivery.sendContent(response, data);
 	}
 }

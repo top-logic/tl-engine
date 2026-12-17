@@ -6,10 +6,8 @@
 package com.top_logic.layout.react.servlet;
 
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.io.UncheckedIOException;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Collection;
@@ -38,7 +36,6 @@ import com.top_logic.base.services.simpleajax.JSFunctionCall;
 import com.top_logic.base.services.simpleajax.PropertyUpdate;
 import com.top_logic.base.services.simpleajax.RangeReplacement;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.io.ShieldedOutputStream;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.DirectDownload;
 import com.top_logic.basic.io.binary.scan.UploadGuardRequest;
@@ -69,6 +66,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.protocol.RouteRefusal;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue.PendingDownload;
+import com.top_logic.layout.servlet.ContentDelivery;
 import com.top_logic.layout.servlet.ContentDisposition;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.scripting.ReactWindowReplay;
@@ -362,12 +360,7 @@ public class ReactServlet extends TopLogicServlet {
 	 * the control shows another file; the content may also be confidential to the user.
 	 * </p>
 	 *
-	 * <p>
-	 * If producing the content fails, the response is not completed and the failure is passed on:
-	 * The servlet container answers with an error, or breaks the connection, if a part of the content
-	 * was already sent. The browser reports a failed download in both cases, instead of saving a
-	 * truncated file.
-	 * </p>
+	 * @see ContentDelivery#sendContent(HttpServletResponse, com.top_logic.basic.io.binary.BinaryDataSource)
 	 */
 	static void sendData(HttpServletResponse response, BinaryData data) throws IOException {
 		response.setContentType(data.getContentType());
@@ -381,19 +374,7 @@ public class ReactServlet extends TopLogicServlet {
 		if (size >= 0) {
 			response.setContentLengthLong(size);
 		}
-		OutputStream out = response.getOutputStream();
-		ShieldedOutputStream body = new ShieldedOutputStream(out);
-		try {
-			data.deliverTo(body);
-		} catch (IOException ex) {
-			if (body.hasFailed()) {
-				throw ex;
-			}
-			// Not a problem of the connection to the client: An IOException might be taken for a
-			// client that has gone, which would complete the response regularly.
-			throw new UncheckedIOException(ex);
-		}
-		out.close();
+		ContentDelivery.sendContent(response, data);
 	}
 
 	/**

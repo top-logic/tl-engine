@@ -5,7 +5,6 @@
 	template="com.top_logic.element/form.template.xml"
 >
 	<arguments
-		buttonbar="true"
 		model="selection(com.top_logic.demo/technical/components/fallbackValues/displays/displaysTable.layout.xml#Table)"
 		type="test.fallback:C"
 	>

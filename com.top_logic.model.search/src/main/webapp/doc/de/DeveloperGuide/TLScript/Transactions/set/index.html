@@ -5,6 +5,7 @@
 <h2>Beschreibung</h2>
 <p>Aktualisiert den Wert des Attributs <code class="hljs inlineCode">attribute</code> des Objektes <code class="hljs inlineCode">object</code> zu <code class="hljs inlineCode">value</code>.</p>
 <p>Der Wert wird als Ganzes ersetzt, auch Elemente, die der Benutzer nicht entdecken darf, werden dabei entfernt. Um einzelne Elemente zu ändern, verwenden Sie <code class="hljs inlineCode">add</code> und <code class="hljs inlineCode">remove</code>; diese behalten alle übrigen Elemente bei. Beispielsweise entfernt <code class="hljs inlineCode">$o.set(`$attr`, $o.get(`$attr`).concat($x))</code> alle Elemente, die der Benutzer nicht entdecken darf, da sie nicht Teil des Wertes sind, den das Skript sieht. Eine Referenz kann nur auf Objekte gesetzt werden, die der Benutzer entdecken darf (oder die bereits referenziert sind).</p>
+<p>Ein Attribut vom Typ <code class="hljs inlineCode">tl.model.search:Expr</code> wird auf den Quelltext des Ausdrucks als String gesetzt, z.B. <code class="hljs inlineCode">$o.set(`my.module:MyClass#formula`, "x -&gt; $x * 10")</code>. Ein Funktionswert wie <code class="hljs inlineCode">x -&gt; $x * 10</code> lässt sich nicht speichern, da er keinen Quelltext hat und von Variablen des Skripts abhängen kann, das ihn erzeugt hat.</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
  <thead>

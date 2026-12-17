@@ -17,11 +17,9 @@ import com.top_logic.dob.meta.TypeContext;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.search.expr.Definition;
-import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.compile.transform.CreateTableAccess;
 import com.top_logic.model.search.expr.compile.transform.FilterCompiler;
-import com.top_logic.model.search.expr.compile.transform.HasSecurityCheck;
 import com.top_logic.model.search.expr.compile.transform.HasSideEffects;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.interpreter.ConstantFolding;
@@ -40,11 +38,23 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 public class SearchExpressionCompiler {
 
 	/**
-	 * {@link Transformations#distributeOrAnd1()}, which changes the evaluation order of
-	 * <code>and</code> and <code>or</code>, see {@link #SECURED_TRANSFORMS}.
+	 * The structural simplifications applied to a whole side effect free expression.
+	 *
+	 * <p>
+	 * Each of them keeps the evaluation order of <code>and</code> and <code>or</code>: it evaluates
+	 * no operand the original expression would not evaluate. An expression that applies the access
+	 * rights of the current user may throw the {@link com.top_logic.model.search.expr.ReadDenied}
+	 * signal on any read, so evaluating an additional operand could change its result.
+	 * </p>
+	 *
+	 * <p>
+	 * {@link Transformations#distributeOrAnd1()} is no such transformation and is therefore missing
+	 * here: it rewrites {@code (b1 and b2) or b3} to {@code (b1 or b3) and (b2 or b3)}. For
+	 * {@code b1 == false} and {@code b3 == true}, the original never evaluates {@code b2}, the
+	 * rewritten expression does. It only serves the compilation of a filter function into a
+	 * database condition, where the {@link FilterCompiler} applies it to a copy of the function.
+	 * </p>
 	 */
-	private static final Transformation DISTRIBUTE_OR_AND_1 = Transformations.distributeOrAnd1();
-
 	private static final Transformation[] TRANSFORMS = {
 		Transformations.emptyUnion1(),
 		Transformations.emptyUnion2(),
@@ -75,26 +85,24 @@ public class SearchExpressionCompiler {
 
 		Transformations.distributeNotAnd(),
 		Transformations.distributeNotOr(),
-		DISTRIBUTE_OR_AND_1,
 		Transformations.distributeOrAnd2(),
 
 		Transformations.pulloutUnionFromFilter()
 	};
 
 	/**
-	 * The {@link #TRANSFORMS} that keep the evaluation order of <code>and</code> and
-	 * <code>or</code>, for an expression that may throw the {@link ReadDenied} signal.
+	 * The structural simplifications applied to a whole side effect free expression, followed by
+	 * the given additional transformations.
 	 *
-	 * <p>
-	 * {@link #DISTRIBUTE_OR_AND_1} rewrites {@code (b1 and b2) or b3} to
-	 * {@code (b1 or b3) and (b2 or b3)}. For {@code b1 == false} and {@code b3 == true}, the
-	 * original never evaluates {@code b2} and is <code>true</code>, the rewritten expression
-	 * evaluates {@code b2} and throws, if {@code b2} reads a denied value.
-	 * </p>
+	 * @param additional
+	 *        Transformations to apply in addition.
+	 * @return A new array with all transformations.
 	 */
-	private static final Transformation[] SECURED_TRANSFORMS = Arrays.stream(TRANSFORMS)
-		.filter(transform -> transform != DISTRIBUTE_OR_AND_1)
-		.toArray(Transformation[]::new);
+	public static Transformation[] transformsWith(Transformation... additional) {
+		Transformation[] result = Arrays.copyOf(TRANSFORMS, TRANSFORMS.length + additional.length);
+		System.arraycopy(additional, 0, result, TRANSFORMS.length, additional.length);
+		return result;
+	}
 
 	private final CreateTableAccess _createSource;
 
@@ -136,7 +144,7 @@ public class SearchExpressionCompiler {
 			expr = ConstantFolding.transform(expr);
 
 			// Structurally simplify the expression (union pull-out, and pull-out)
-			expr = SearchExpressionCompiler.applyTransform(expr, hasSecurityCheck(expr) ? SECURED_TRANSFORMS : TRANSFORMS);
+			expr = SearchExpressionCompiler.applyTransform(expr, TRANSFORMS);
 		} else {
 			// Execute operations on literals.
 			expr = ConstantFolding.transform(expr);
@@ -155,10 +163,6 @@ public class SearchExpressionCompiler {
 		}
 
 		return expr;
-	}
-
-	private static boolean hasSecurityCheck(SearchExpression expr) {
-		return expr.visit(HasSecurityCheck.INSTANCE, null).booleanValue();
 	}
 
 	private boolean isSideEffectFree(SearchExpression expr) {

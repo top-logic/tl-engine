@@ -53,6 +53,9 @@ import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.expr.Filter;
+import com.top_logic.model.search.expr.KBQuery;
+import com.top_logic.model.search.expr.Lambda;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
@@ -1028,6 +1031,9 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 			filterProjects(BUDGET + " < 150 or !(" + CONFIDENTIAL + " == null)"),
 			filterProjects("(" + BUDGET + " > 500 and " + CONFIDENTIAL + " == 'x') or " + BUDGET + " > 50"),
 			filterProjects(BUDGET + " > 50 or (" + BUDGET + " > 500 and " + CONFIDENTIAL + " == 'x')"),
+			filterProjects("(" + BUDGET + " < 150 and " + CONFIDENTIAL + ".stringStartsWith('s')) or " + BUDGET + " > 150"),
+			filterProjects(BUDGET + " > 50 and ((" + BUDGET + " < 150 and " + CONFIDENTIAL
+				+ ".stringStartsWith('s')) or " + BUDGET + " > 150)"),
 			filterProjects(RESPONSIBLE_SALARY + " > 1000"),
 			filterProjects(RESPONSIBLE_SALARY + " == null"),
 			filterProjects("!(" + RESPONSIBLE_SALARY + " > 1000)"),
@@ -1067,6 +1073,91 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 
 		assertEquals(set(_p1, _p2), evalInterpretedAndCompiled(filterProjects(condition)));
 		assertEquals(set(_p1, _p2), asSet(eval(filterProjects(condition))));
+	}
+
+	/**
+	 * A secured filter {@code (b and r) or a} with a part {@code r} that cannot be compiled gets a
+	 * database condition from the distributed form {@code (b or a) and (r or a)}, while the original
+	 * filter function is evaluated on the database hits.
+	 *
+	 * <p>
+	 * For {@code b == false} and {@code a == true}, the original never reads the denied value in
+	 * {@code r}, so that the object stays in the result.
+	 * </p>
+	 */
+	public void testOrOfAndWithInterpretedPartGetsDatabaseCondition() throws Exception {
+		setConfidential(_p1, "s1");
+		String condition =
+			"(" + BUDGET + " > 500 and " + CONFIDENTIAL + ".stringStartsWith('s')) or " + BUDGET + " > 150";
+		String script = filterProjects(condition);
+		assertTrue(hasDatabaseCondition(script));
+
+		becomeUser(_user);
+		assertEquals(set(_p2), evalInterpretedAndCompiled(script));
+
+		String readsDenied =
+			filterProjects("(" + BUDGET + " < 150 and " + CONFIDENTIAL + ".stringStartsWith('s')) or " + BUDGET + " > 150");
+		assertTrue(hasDatabaseCondition(readsDenied));
+		// p1 (budget 100) reads the denied value and is dropped; p2 (budget 200) does not read it and
+		// is kept by the right side.
+		assertEquals(set(_p2), evalInterpretedAndCompiled(readsDenied));
+
+		becomeUser(_root);
+		assertEquals(set(_p2), evalInterpretedAndCompiled(script));
+		assertEquals(set(_p1, _p2), evalInterpretedAndCompiled(readsDenied));
+	}
+
+	/**
+	 * The distributed form of a filter function using a variable of the enclosing script provides
+	 * a database condition comparing with the value of the variable.
+	 */
+	public void testOrOfAndWithOuterVariable() throws Exception {
+		setConfidential(_p1, "s1");
+		String script = "limit -> " + filterProjects(
+			"(" + BUDGET + " < $limit and " + CONFIDENTIAL + ".stringStartsWith('s')) or " + BUDGET + " > $limit");
+		SearchExpression compiled = QueryExecutor.compileExpr(kb(), model(), search(script));
+		SearchExpression query = ((Lambda) compiled).getBody();
+		while (query instanceof Filter filter) {
+			query = filter.getBase();
+		}
+		// The database condition depends on the variable and is built at evaluation time.
+		assertFalse("No database condition: " + compiled, ((KBQuery) query).getDynamicFilters().isEmpty());
+
+		becomeUser(_user);
+		assertEquals(set(_p2), asSet(executeInterpreted(search(script), 150)));
+		assertEquals(set(_p2), asSet(execute(search(script), 150)));
+
+		becomeUser(_root);
+		assertEquals(set(_p1, _p2), asSet(executeInterpreted(search(script), 150)));
+		assertEquals(set(_p1, _p2), asSet(execute(search(script), 150)));
+	}
+
+	/**
+	 * In a filter of an unsecured script, the distributed form of {@code (b and r) or a} also
+	 * provides the database condition, and the original filter function is evaluated on the
+	 * database hits.
+	 */
+	public void testOrOfAndUnsecuredGetsDatabaseCondition() throws Exception {
+		setConfidential(_p1, "s1");
+		String script = filterProjects(
+			"(" + BUDGET + " > 50 and " + CONFIDENTIAL + ".stringStartsWith('s')) or " + BUDGET + " > 150");
+
+		SearchExpression interpreted = QueryExecutor.resolve(model(), search(script));
+		UpdateSecurityVisitor.disableSecurity(interpreted);
+		SearchExpression compiled = QueryExecutor.resolve(model(), search(script));
+		UpdateSecurityVisitor.disableSecurity(compiled);
+		compiled = QueryExecutor.compileExpr(kb(), model(), compiled);
+		assertTrue(hasDatabaseCondition(compiled, script));
+
+		becomeUser(_user);
+		assertEquals(set(_p1, _p2), asSet(executeUnsecured(interpreted)));
+		assertEquals(set(_p1, _p2), asSet(executeUnsecured(compiled)));
+	}
+
+	private static Object executeUnsecured(SearchExpression expr) {
+		QueryExecutor executor = QueryExecutor.executor(kb(), model(), expr);
+		executor.disableSecurity();
+		return executor.execute();
 	}
 
 	/**

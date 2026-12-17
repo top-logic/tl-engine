@@ -52,6 +52,7 @@ import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.interpreter.ConstantFolding;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
 import com.top_logic.model.search.expr.parser.SearchExpressionParserTokenManager;
@@ -328,7 +329,15 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 	 * </p>
 	 */
 	protected static boolean hasDatabaseCondition(String script) throws ParseException {
-		SearchExpression compiled = compileExpr(kb(), model(), search(script));
+		return hasDatabaseCondition(compileExpr(kb(), model(), search(script)), script);
+	}
+
+	/**
+	 * Whether the given compiled form of the given script filters with a condition in the database.
+	 *
+	 * @see #hasDatabaseCondition(String)
+	 */
+	protected static boolean hasDatabaseCondition(SearchExpression compiled, String script) throws ParseException {
 		KBQuery query;
 		SearchExpression recheck;
 		if (compiled instanceof Filter filter && filter.getBase() instanceof KBQuery base) {
@@ -355,10 +364,10 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 
 	/**
 	 * The function of the outermost filter of the given script, in the form the compiler produces
-	 * (resolved, but not compiled into a database query).
+	 * (resolved and with folded constants, but not compiled into a database query).
 	 */
 	private static String filterFunction(String script) throws ParseException {
-		SearchExpression resolved = resolve(model(), search(script));
+		SearchExpression resolved = ConstantFolding.transform(resolve(model(), search(script)));
 		return ((Filter) resolved).getFunction().toString();
 	}
 

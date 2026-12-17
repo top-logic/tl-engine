@@ -6,9 +6,15 @@
 package com.top_logic.model.search.expr.compile.transform;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.UnreachableAssertion;
+import com.top_logic.basic.treexf.Match;
+import com.top_logic.basic.treexf.Node;
+import com.top_logic.basic.treexf.Transformation;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.meta.TypeContext;
@@ -23,6 +29,7 @@ import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.And;
 import com.top_logic.model.search.expr.Call;
 import com.top_logic.model.search.expr.CompareOp;
+import com.top_logic.model.search.expr.Definition;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Foreach;
@@ -35,6 +42,7 @@ import com.top_logic.model.search.expr.Or;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.Var;
+import com.top_logic.model.search.expr.compile.SearchExpressionCompiler;
 import com.top_logic.model.search.expr.compile.eval.CompiledAnd;
 import com.top_logic.model.search.expr.compile.eval.CompiledContext;
 import com.top_logic.model.search.expr.compile.eval.ReadChecks;
@@ -42,7 +50,9 @@ import com.top_logic.model.search.expr.compile.eval.CompiledValue;
 import com.top_logic.model.search.expr.compile.eval.InterpretedExpression;
 import com.top_logic.model.search.expr.compile.eval.Value;
 import com.top_logic.model.search.expr.compile.eval.Variable;
+import com.top_logic.model.search.expr.interpreter.DefResolver;
 import com.top_logic.model.search.expr.interpreter.Rewriter;
+import com.top_logic.model.search.expr.interpreter.transform.Transformations;
 import com.top_logic.model.search.expr.visit.Copy;
 import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 
@@ -67,6 +77,16 @@ import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
  * The database applies no read checks. If the compiled part contains an attribute access with a
  * read check, the database condition only pre-selects, and the whole filter function is evaluated
  * on each database hit once more, see {@link ReadChecks#compiledSecuredAccess()}.
+ * </p>
+ *
+ * <p>
+ * A filter function {@code (b1 and b2) or b3} whose part {@code b2} cannot be compiled has no
+ * compiled part, since an <code>or</code> is only compiled if both of its sides are. Its
+ * distributed form {@code (b1 or b3) and (b2 or b3)} has the compiled part {@code b1 or b3}. The
+ * distributed form evaluates {@code b2} where the original does not ({@code b1 == false},
+ * {@code b3 == true}), which changes the result if {@code b2} reads a value the current user must
+ * not read. The distributed form therefore only provides the database condition, and the original
+ * filter function is evaluated on each database hit.
  * </p>
  *
  * <p>
@@ -113,24 +133,23 @@ public class FilterCompiler extends Rewriter<Void> {
 			throw new IllegalArgumentException("Invalid filter function, no free variable found: " + testFunction);
 		}
 
-		ReadChecks readChecks = ReadChecks.withReadChecks();
-		Value evaluator = testFunction.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType, readChecks));
-		if (readChecks.prevented() || query.getUnrestricted() != null) {
+		Compilation compilation = compileFunction(testFunction, varName, tableType, ReadChecks::withReadChecks);
+		if (compilation.readChecks().prevented() || query.getUnrestricted() != null) {
 			if (!(testFunction instanceof Lambda)) {
 				// The filter is applied to the result of the query, whichever variant is executed.
 				return compose(expr, arg);
 			}
-			return compileVariants(base, varName, tableType, evaluator, readChecks, testFunction);
+			return compileVariants(base, varName, tableType, compilation, testFunction);
 		}
 
+		Value evaluator = compilation.evaluator();
 		if (evaluator.hasCompiledPart()) {
 			CompiledValue compiled = evaluator.compiled();
 
 			SearchExpression enhancedBase = base.visit(InjectCompiled.INSTANCE, compiled);
-			if (readChecks.compiledSecuredAccess()) {
-				// The database condition applies no read checks, see
-				// CompiledExpression.processAccess(). The whole filter function decides on each
-				// database hit, so that a denied read drops it.
+			if (compilation.recheck()) {
+				// The database condition only pre-selects, see Compilation.recheck(). The whole
+				// filter function decides on each database hit.
 				return SearchExpressionFactory.filter(enhancedBase, testFunction);
 			}
 			if (evaluator.hasInterpretedPart()) {
@@ -151,35 +170,98 @@ public class FilterCompiler extends Rewriter<Void> {
 	 * <p>
 	 * The parts of the filter function that cannot be evaluated by the database become
 	 * {@link KBQuery#getFilters() filters} of the respective variant, so that the choice of the
-	 * variant decides about the whole filter. If the database condition of the variant with read
-	 * checks contains an access with a read check, the whole filter function becomes its filter
-	 * instead, see {@link ReadChecks#compiledSecuredAccess()}.
+	 * variant decides about the whole filter. If the database condition of a variant only
+	 * pre-selects, the whole filter function becomes its filter instead, see
+	 * {@link Compilation#recheck()}.
 	 * </p>
 	 */
-	private KBQuery compileVariants(SearchExpression base, Object varName, MetaObject tableType, Value evaluator,
-			ReadChecks readChecks, SearchExpression testFunction) {
+	private KBQuery compileVariants(SearchExpression base, Object varName, MetaObject tableType,
+			Compilation compilation, SearchExpression testFunction) {
 		KBQuery query = foldFilters(base);
 
 		// The compilation reuses parts of the filter function in its result, the variant without
 		// read checks must therefore be compiled from a copy.
 		SearchExpression functionCopy = testFunction.visit(Copy.INSTANCE, null);
-		Value unrestrictedEvaluator =
-			functionCopy.visit(ExpressionCompiler.INSTANCE,
-				new VarBinding(varName, tableType, ReadChecks.withoutReadChecks()));
+		Compilation unrestrictedCompilation =
+			compileFunction(functionCopy, varName, tableType, ReadChecks::withoutReadChecks);
 
 		KBQuery unrestricted = query.getUnrestricted();
 		if (unrestricted == null) {
 			unrestricted = (KBQuery) query.visit(Copy.INSTANCE, null);
 		}
-		KBQuery result;
-		if (evaluator.hasCompiledPart() && readChecks.compiledSecuredAccess()) {
-			result = (KBQuery) query.visit(InjectCompiled.INSTANCE, evaluator.compiled());
-			result.setFilters(append(result.getFilters(), testFunction));
-		} else {
-			result = extend(query, varName, evaluator);
-		}
-		result.setUnrestricted(extend(unrestricted, varName, unrestrictedEvaluator));
+		KBQuery result = extend(query, varName, compilation, testFunction);
+		result.setUnrestricted(extend(unrestricted, varName, unrestrictedCompilation, functionCopy));
 		return result;
+	}
+
+	/**
+	 * Compiles the given filter function.
+	 *
+	 * <p>
+	 * If the filter function is not compiled completely, its form distributed with
+	 * {@link Transformations#distributeOrAnd1()} is compiled as well. If the distributed form has a
+	 * compiled part, it provides the database condition, and the original filter function is
+	 * evaluated on each database hit ({@link Compilation#recheck()}). This is exact: for readable
+	 * values, the distributed form has the same result as the original, so that the database
+	 * delivers each object the original keeps; the evaluation in memory drops every other one.
+	 * </p>
+	 *
+	 * @param function
+	 *        The filter function.
+	 * @param varName
+	 *        The name of the variable the filter function binds to the tested object.
+	 * @param tableType
+	 *        The table of the tested objects.
+	 * @param readChecks
+	 *        Creates the {@link ReadChecks} for a compilation.
+	 */
+	private static Compilation compileFunction(SearchExpression function, Object varName, MetaObject tableType,
+			Supplier<ReadChecks> readChecks) {
+		ReadChecks originalChecks = readChecks.get();
+		Value original = function.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType, originalChecks));
+		Compilation originalCompilation = new Compilation(original, originalChecks, false);
+		if (!original.hasInterpretedPart()) {
+			return originalCompilation;
+		}
+
+		SearchExpression distributed = distribute(function);
+		if (distributed == null) {
+			return originalCompilation;
+		}
+		ReadChecks distributedChecks = readChecks.get();
+		Value distributedValue =
+			distributed.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType, distributedChecks));
+		if (!distributedValue.hasCompiledPart()) {
+			return originalCompilation;
+		}
+		return new Compilation(distributedValue, distributedChecks, true);
+	}
+
+	/**
+	 * The form of the given filter function distributed with
+	 * {@link Transformations#distributeOrAnd1()}, or <code>null</code>, if the transformation does
+	 * not apply.
+	 *
+	 * <p>
+	 * A function with side effects is not distributed, since the distributed form evaluates some of
+	 * its parts more than once.
+	 * </p>
+	 */
+	private static SearchExpression distribute(SearchExpression function) {
+		if (!(function instanceof Lambda)) {
+			return null;
+		}
+		if (function.visit(HasSideEffects.INSTANCE, null).booleanValue()) {
+			return null;
+		}
+		OuterDefinitions outer = new OuterDefinitions();
+		function.visit(outer, null);
+
+		RecordingTransformation distributeOrAnd = new RecordingTransformation(Transformations.distributeOrAnd1());
+		SearchExpression distributed = SearchExpressionCompiler.applyTransform(
+			function.visit(Copy.INSTANCE, null), outer.definitions(),
+			SearchExpressionCompiler.transformsWith(distributeOrAnd));
+		return distributeOrAnd.applied() ? distributed : null;
 	}
 
 	/**
@@ -202,15 +284,23 @@ public class FilterCompiler extends Rewriter<Void> {
 
 	/**
 	 * Adds the given (partially) compiled filter function to the given query.
+	 *
+	 * @param function
+	 *        The filter function, evaluated on each database hit if the compiled part only
+	 *        pre-selects, see {@link Compilation#recheck()}.
 	 */
-	private static KBQuery extend(KBQuery query, Object varName, Value evaluator) {
+	private static KBQuery extend(KBQuery query, Object varName, Compilation compilation,
+			SearchExpression function) {
+		Value evaluator = compilation.evaluator();
 		KBQuery result;
 		if (evaluator.hasCompiledPart()) {
 			result = (KBQuery) query.visit(InjectCompiled.INSTANCE, evaluator.compiled());
 		} else {
 			result = query;
 		}
-		if (evaluator.hasInterpretedPart()) {
+		if (compilation.recheck()) {
+			result.setFilters(append(result.getFilters(), function));
+		} else if (evaluator.hasInterpretedPart()) {
 			result.setFilters(append(result.getFilters(),
 				SearchExpressionFactory.lambda(varName, evaluator.interpreted())));
 		}
@@ -330,6 +420,89 @@ public class FilterCompiler extends Rewriter<Void> {
 
 	private static record VarBinding(Object varName, MetaObject tableType, ReadChecks readChecks) {
 		// nothing special here
+	}
+
+	/**
+	 * The compilation of a filter function.
+	 *
+	 * @param evaluator
+	 *        The compiled filter function with its compiled and its interpreted part.
+	 * @param readChecks
+	 *        The {@link ReadChecks} observed during the compilation.
+	 * @param distributed
+	 *        Whether the {@link #evaluator()} is compiled from the distributed form of the filter
+	 *        function, see {@link FilterCompiler#compileFunction}.
+	 */
+	private static record Compilation(Value evaluator, ReadChecks readChecks, boolean distributed) {
+
+		/**
+		 * Whether the compiled part of the {@link #evaluator()} only pre-selects, so that the
+		 * whole filter function must be evaluated on each database hit instead of the interpreted
+		 * part of the {@link #evaluator()}.
+		 *
+		 * <p>
+		 * This is the case, if the compiled part is compiled from the distributed form of the
+		 * filter function, or if it contains an access with a read check, which the database does
+		 * not apply (see {@link ReadChecks#compiledSecuredAccess()}).
+		 * </p>
+		 */
+		boolean recheck() {
+			return evaluator.hasCompiledPart() && (distributed || readChecks.compiledSecuredAccess());
+		}
+	}
+
+	/**
+	 * {@link Transformation} recording whether it was applied.
+	 */
+	private static class RecordingTransformation extends Transformation {
+
+		private boolean _applied;
+
+		RecordingTransformation(Transformation transformation) {
+			super(transformation.getPattern(), transformation.getReplacement());
+		}
+
+		@Override
+		public Node replace(Match match, Node node) {
+			Node result = super.replace(match, node);
+			if (result != node) {
+				_applied = true;
+			}
+			return result;
+		}
+
+		/**
+		 * Whether this transformation replaced a node.
+		 */
+		boolean applied() {
+			return _applied;
+		}
+	}
+
+	/**
+	 * Collects the {@link Definition}s of the variables, the visited expression uses without
+	 * binding them itself.
+	 */
+	private static class OuterDefinitions extends DefResolver {
+
+		private final Map<Object, Definition> _definitions = new HashMap<>();
+
+		@Override
+		protected Definition resolveUnbound(Var expr) {
+			Definition definition = expr.getDef();
+			if (definition == null) {
+				return super.resolveUnbound(expr);
+			}
+			_definitions.put(expr.getName(), definition);
+			return definition;
+		}
+
+		/**
+		 * The {@link Definition}s of the variables used without binding, indexed by variable name.
+		 */
+		Map<Object, Definition> definitions() {
+			return _definitions;
+		}
 	}
 
 	private static class ExpressionCompiler extends DefaultDescendingVisitor<Value, VarBinding> {

@@ -21,9 +21,10 @@ import MuiCheckboxAdapter from './MuiCheckboxAdapter';
 import MuiTextInputAdapter from './MuiTextInputAdapter';
 import MuiChipAdapter from './MuiChipAdapter';
 import MuiSkeletonAdapter from './MuiSkeletonAdapter';
+import MuiCardAdapter from './MuiCardAdapter';
 import { childControl, mountAdapter, settle, resetTableView } from './wire-test-support';
 
-// The panel looks up the part Button; the table (Task 7) also the toggle of its tree rows, the selection boxes of its
+// The panel looks up the parts Button and Card; the table (Task 7) also the toggle of its tree rows, the selection boxes of its
 // rows, the boxes of its search and the chips of its named filters. Without them a control throws ("No component
 // registered for the part …") instead of failing an expectation.
 replacePart('MenuTrigger', MuiMenuTriggerAdapter);
@@ -33,6 +34,7 @@ replacePart('Checkbox', MuiCheckboxAdapter);
 replacePart('TextInput', MuiTextInputAdapter);
 replacePart('Chip', MuiChipAdapter);
 replacePart('Skeleton', MuiSkeletonAdapter);
+replacePart('Card', MuiCardAdapter);
 
 beforeEach(() => {
   resetTableView();

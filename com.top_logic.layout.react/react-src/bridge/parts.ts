@@ -5,15 +5,18 @@ import { menuItemProps } from './button-defaults';
 import type { BadgeJson, ButtonStateJson } from '../state/control-state';
 import type { ReorderItemProps } from './list-reorder';
 import type { PopoverPlacement } from './popover';
+import type { SurfaceLevel } from './surface';
 import { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED } from './tooltip-host';
 
 // The parts (atoms) of the React UI: the presentational elements the controls draw themselves with
 // - a button, the trigger of a menu, the toggle disclosing content, a checkbox, a text box, the value
-// of a field, a chip, a badge, a divider, a placeholder for loading content, a progress bar, a spinner, a list to pick from, a button copying a text. A part has a typed props contract and no server state: the control
-// maps its state to the props of the part, sends its commands and handles keyboard bindings and
-// navigation, and the part only draws. The controls bundle registers a default for every part (registerPart); a customer
-// component library replaces a part (replacePart) and so changes how the part looks wherever a
-// control draws it - as a control of its own, in a toolbar or in a table.
+// of a field, a chip, a badge, a divider, a placeholder for loading content, a progress bar, a spinner,
+// a list to pick from, a button copying a text, the frame of a card. A part has a typed props contract
+// and no server state: the control maps its state to the props of the part, sends its commands and
+// handles keyboard bindings and navigation, and the part only draws. The controls bundle registers a
+// default for every part (registerPart); a customer component library replaces a part (replacePart) and
+// so changes how the part looks wherever a control draws it - as a control of its own, in a toolbar or
+// in a table.
 //
 // A part is added by a props interface, an entry in PartProps, a default registered by the controls
 // bundle and, where a library draws it, an adapter of that library.
@@ -22,7 +25,9 @@ import { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED } from './tooltip-host'
 // grid row giving the part its track), never through the className of the part: an implementation
 // styles the root of the part itself, and the rules of a component library win against the
 // stylesheets of TopLogic (cascade layers `tl, mui`), so margin, width, flex, position or display
-// set through the className would be lost. The className of a part only marks it.
+// set through the className would be lost. The className of a part only marks it. The part Card is
+// the exception: it is the root of the control it frames and leaves the layout to the classes of the
+// control (CardPartProps).
 
 /**
  * Attributes a part passes on to the element it draws as they are: the `aria-*` attributes naming
@@ -1215,6 +1220,50 @@ export interface CopyButtonPartProps extends PartAttributes {
 }
 
 /**
+ * The props of the part {@link PartProps.Card}: the frame of a card - its surface, its border or
+ * shadow, its corners - around the content the control gives it, e.g. a panel drawn as a card with its
+ * title bar, its body and its button bar.
+ *
+ * <p>Every implementation guarantees:</p>
+ * <ul>
+ * <li>It draws one element, which carries {@link id}, {@link className}, {@link style} and the
+ *     attributes passed through, and the {@link children} are its direct children. The classes are
+ *     those of the control the card frames: they lay out the children, let the card fill its
+ *     container and place it over its container while a `data-tl-state` says it is maximized. The
+ *     implementation therefore leaves `display`, `position`, `flex`, `min-height`, the size and the
+ *     padding of the element alone.</li>
+ * <li>It clips its content at its corners without becoming a scroll container.</li>
+ * <li>It keeps the {@link children} mounted whatever prop changes: they hold the state of the content, such
+ *     as a selection or a scroll position.</li>
+ * </ul>
+ */
+export interface CardPartProps extends PartAttributes {
+  /** The ID of the drawn element. */
+  id?: string;
+
+  /**
+   * The level of the surface the card lies on, from which an implementation may take the surface of
+   * the card, so that a card inside a card stands out.
+   */
+  level: SurfaceLevel;
+
+  /**
+   * Whether the card is to stand out by a shadow instead of a border, where the design of the
+   * implementation knows a card with a shadow.
+   */
+  elevated?: boolean;
+
+  /** The classes of the control the card frames, see above. */
+  className?: string;
+
+  /** Inline style of the drawn element, e.g. the width of the control. */
+  style?: React.CSSProperties;
+
+  /** The content of the card, e.g. title bar, body and button bar. */
+  children?: React.ReactNode;
+}
+
+/**
  * The parts of the React UI by name, each with its props. The name is what {@link registerPart},
  * {@link replacePart} and {@link usePart} take; the props are the contract every implementation of
  * the part fulfils.
@@ -1264,6 +1313,9 @@ export interface PartProps {
 
   /** A button copying a text to the clipboard: {@link CopyButtonPartProps}. */
   CopyButton: CopyButtonPartProps;
+
+  /** The frame of a card around its content: {@link CardPartProps}. */
+  Card: CardPartProps;
 }
 
 /** The name of a part, see {@link PartProps}. */

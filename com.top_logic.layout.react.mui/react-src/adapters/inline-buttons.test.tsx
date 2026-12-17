@@ -25,6 +25,7 @@ import MuiChipAdapter from './MuiChipAdapter';
 import MuiDividerAdapter from './MuiDividerAdapter';
 import MuiSkeletonAdapter from './MuiSkeletonAdapter';
 import MuiBadgeAdapter from './MuiBadgeAdapter';
+import MuiCardAdapter from './MuiCardAdapter';
 
 replacePart('Button', MuiButtonAdapter);
 // The gear of the table is the trigger of its view.
@@ -42,6 +43,8 @@ replacePart('Divider', MuiDividerAdapter);
 replacePart('Skeleton', MuiSkeletonAdapter);
 // The group toggle of a grouping column carries its group level as a badge.
 replacePart('Badge', MuiBadgeAdapter);
+// The panel looks up the frame it has as a card.
+replacePart('Card', MuiCardAdapter);
 
 /** The labels of the buttons: the keys, as the test stub translates each key to itself. */
 const LABEL_MINIMIZE = 'js.panel.minimize';

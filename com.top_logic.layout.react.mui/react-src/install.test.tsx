@@ -76,7 +76,8 @@ function htmlAttributes(): string[] {
 }
 
 /** The parts the MUI module draws. */
-const PART_NAMES = ['Button', 'MenuTrigger', 'DisclosureToggle', 'Checkbox', 'TextInput', 'FieldValue', 'Chip', 'Badge', 'Avatar', 'Divider', 'Skeleton', 'ProgressBar', 'Spinner', 'Listbox', 'CopyButton'];
+const PART_NAMES = ['Button', 'MenuTrigger', 'DisclosureToggle', 'Checkbox', 'TextInput', 'FieldValue', 'Chip', 'Badge', 'Avatar', 'Divider', 'Skeleton', 'ProgressBar', 'Spinner', 'Listbox', 'CopyButton',
+  'Card'];
 
 /** The names the parts or components were replaced under, in the order of the calls. */
 function replacedNames(replace: { mock: { calls: unknown[][] } }): unknown[] {
@@ -113,6 +114,8 @@ describe('installMui', () => {
     expect(replacedNames(replace)).not.toContain('TLNumberInput');
     // The progress control draws its bar through the part.
     expect(replacedNames(replace)).not.toContain('TLProgress');
+    // A panel drawn as a card draws its frame through the part.
+    expect(replacedNames(replace)).not.toContain('TLCard');
     // The avatar control draws its circle through the part.
     expect(replacedNames(replace)).not.toContain('TLAvatar');
     replacePart.mock.calls.forEach(([, adapter]) => expect(adapter).toBeTypeOf('function'));

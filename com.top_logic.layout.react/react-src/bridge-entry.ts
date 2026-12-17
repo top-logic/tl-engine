@@ -99,6 +99,7 @@ export type {
   ListboxPartProps,
   ListboxEntry,
   CopyButtonPartProps,
+  CardPartProps,
 } from './bridge/parts';
 export {
   useSuggestions, applySuggestion, CMD_SUGGEST, ARG_SUGGEST_TEXT, ARG_SUGGEST_CARET, SUGGEST_DEBOUNCE_MS,

@@ -91,8 +91,8 @@ There are two levels of replacement:
   draws them; it holds no server state and sends no command. The part appears as a control of its
   own and inline in toolbars, menus, tables, trees, form groups and the sidebar, so one replacement
   reaches all of them. The parts are `Button`, `MenuTrigger`, `DisclosureToggle`, `Checkbox`,
-  `TextInput`, `FieldValue`, `Chip`, `Badge`, `Divider`, `Skeleton`, `ProgressBar`, `Spinner` and `Listbox`; the list
-  with the places each is drawn, the registry and a part adapter are in
+  `TextInput`, `FieldValue`, `Chip`, `Badge`, `Avatar`, `Divider`, `Skeleton`, `ProgressBar`, `Spinner`,
+  `Listbox`, `CopyButton` and `Card`, the frame of a panel drawn as a card; the list with the places each is drawn, the registry and a part adapter are in
   [Parts: the atoms of the React UI](doc:view-layer/parts).
 - **A control, with `replace`.** The adapter renders the complete state of a control under its
   component name and sends its commands — a window, a dialog, a menu, a select, a tab bar, the
@@ -614,9 +614,9 @@ installMui({ theme: customerTheme, replace: 'all' });
   functions included (e.g. a `typography` computed from the palette);
 - `replace?: 'all' | readonly ComponentName[]` — the parts and controls rendered with Material UI,
   `'all'` (the default, `ALL_COMPONENTS`) or a selection of `COMPONENT_NAMES`, typed as the union
-  `ComponentName`: the 11 part names ([The parts](doc:view-layer/parts#the-parts)) and the 18
-  control names of [The replaceable components](#the-replaceable-components) that have an adapter
-  (all but `TLAccordion`), e.g. `replace: ['Button', 'Checkbox', 'TLWindow']`. A part is drawn
+  `ComponentName`: the 16 part names ([The parts](doc:view-layer/parts#the-parts)) and the 17
+  names of those of [the replaceable components](#the-replaceable-components) that have an adapter
+  (`CONTROL_ADAPTERS` of `react-src/install.ts`), e.g. `replace: ['Button', 'Checkbox', 'TLWindow']`. A part is drawn
   with Material UI wherever a control draws it, a control is replaced as a whole. What is not
   selected keeps its TopLogic rendering and follows the theme through the derived properties.
 

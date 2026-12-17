@@ -9,6 +9,9 @@ Das Control ist `TLCard` (`CardState` in `state.proto`): `title`, `headerActions
 (`default` \| `compact` \| `none` → `tl-card__body--pad-<stufe>`), `variant` (`outlined` \| `elevated`; `elevated`
 zeichnet wie `outlined` — eine Karte schwebt nicht).
 
+Ein Panel als Karte zeichnet seine Wurzel mit dem Part `Card` (`CardPartProps`): `level` ist die Lage (unten),
+`elevated` zeichnet wie ohne. Eine Komponentenbibliothek ersetzt den Part; Kopf und Körper bleiben die des Panels.
+
 ## Fläche nach Lage (Weg B)
 
 Die Stufe folgt der Verschachtelung, nicht einer Variante. Das TSX liest sie aus `useSurface()`:

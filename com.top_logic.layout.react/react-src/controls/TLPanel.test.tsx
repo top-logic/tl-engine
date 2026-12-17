@@ -16,6 +16,7 @@ import type { TLCellProps } from 'tl-react-bridge';
 import TLPanel from './TLPanel';
 import TLStack from './TLStack';
 import ButtonPart from './button/ButtonPart';
+import CardPart from './card/CardPart';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -41,6 +42,7 @@ beforeAll(() => {
   register('TLStack', TLStack);
   register('HeadChild', HeadChild);
   registerPart('Button', ButtonPart);
+  registerPart('Card', CardPart);
   // The panel fetches the labels of its buttons; the server answers with none.
   vi.stubGlobal('fetch', vi.fn(async () =>
     new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })));
@@ -100,6 +102,18 @@ async function mountPanel(state: Record<string, unknown>): Promise<void> {
 
 function root(): HTMLElement {
   return document.querySelector<HTMLElement>('.tl-panel')!;
+}
+
+/** The attributes of the element besides its classes, by name. */
+function attributesOf(element: HTMLElement): Record<string, string> {
+  return Object.fromEntries(Array.from(element.attributes)
+    .filter(attribute => attribute.name !== 'class')
+    .map(attribute => [attribute.name, attribute.value]));
+}
+
+/** The classes of the children of the element, in their order. */
+function childClasses(element: HTMLElement): string[] {
+  return Array.from(element.children).map(child => child.className);
 }
 
 function title(): HTMLElement | null {
@@ -376,6 +390,31 @@ describe('the appearance of a panel', () => {
     await mountPanel({ title: 'Preview', appearance });
 
     expect(root().classList).toContain('tl-card');
+  });
+
+  it('carries everything the panel has on its root on the card', async () => {
+    const state = {
+      title: 'Preview', expansionState: 'MAXIMIZED', fill: true, fullLine: true, hoverActions: true, cssClass: 'mine',
+    };
+    await mountPanel({ ...state, appearance: 'default' });
+    const plain = { classes: [...root().classList], attributes: attributesOf(root()), parts: childClasses(root()) };
+    act(() => unmount(PANEL_ID));
+    findMountPoint(PANEL_ID)?.remove();
+    await settle();
+    await mountPanel({ ...state, appearance: 'card' });
+
+    expect([...root().classList].sort()).toEqual([...plain.classes, 'tl-card'].sort());
+    expect(attributesOf(root())).toEqual(plain.attributes);
+    expect(plain.attributes).toEqual({ id: PANEL_ID, 'data-tl-state': 'maximized' });
+    expect(childClasses(root())).toEqual(plain.parts);
+  });
+
+  it('gives the part Card the level it lies on', async () => {
+    const inner = { controlId: 'inner', module: 'TLPanel', state: { title: 'Inner', appearance: 'card' } };
+    await mountPanel({ title: 'Outer', appearance: 'card', child: inner });
+
+    expect(root().classList).not.toContain('tl-card--nested');
+    expect(document.getElementById('inner')!.classList).toContain('tl-card--nested');
   });
 
   it('default draws no card', async () => {

@@ -46,6 +46,7 @@ import TLDeckPane from './TLDeckPane';
 import TLGrid from './TLGrid';
 import TLPanel from './TLPanel';
 import ButtonPart from './button/ButtonPart';
+import CardPart from './card/CardPart';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -66,6 +67,7 @@ beforeAll(() => {
   register('TLGrid', TLGrid);
   register('TLPanel', TLPanel);
   registerPart('Button', ButtonPart);
+  registerPart('Card', CardPart);
   // A panel fetches the labels of its buttons; the server answers with none.
   vi.stubGlobal('fetch', vi.fn(async () =>
     new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })));

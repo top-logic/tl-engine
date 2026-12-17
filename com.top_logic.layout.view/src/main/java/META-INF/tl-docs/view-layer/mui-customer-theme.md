@@ -45,7 +45,7 @@ tl-react-bridge bundle       React, the part registry (registerPart / replacePar
 - **The TopLogic components that are not replaced follow the theme.** Tables, trees, panels, the
   sidebar and toolbars read CSS custom properties that `installMui` derives from the MUI theme and
   writes into the page ([Following the MUI theme](doc:view-layer/customer-component-library#following-the-mui-theme)).
-- **What is MUI is a free choice**: all 12 parts and 19 controls the module has adapters for, or a
+- **What is MUI is a free choice**: all 16 parts and 17 controls the module has adapters for, or a
   selection.
 - **There is exactly one Material UI on the page**, the one in `tl-react-mui`. The theme and every
   customer component import Material UI from there, so they share the theme context, the emotion
@@ -427,7 +427,9 @@ anything.
 | `ProgressBar` | the part: progress controls, job status, loading options | `LinearProgress` |
 | `Spinner` | the part: busy indicators | `CircularProgress` |
 | `Listbox` | the part: the suggestions under a text field | `Paper`, `List`, `ListItemButton` |
-| `TLDatePicker`, `TLSelect`, `TLDropdownSelect`, `TLSegmentedChoice`, `TLChoiceGroup`, `TLTabBar`, `TLWindow`, `TLDialog`, `TLMenu`, `TLSnackbar`, `TLAlert`, `TLFormField`, `TLText`, `TLCard`, `TLAppBar`, `TLBreadcrumb`, `TLSlider` | the control as a whole | the MUI counterpart, documented on each `Mui*Adapter.tsx` |
+| `CopyButton` | the part: the button copying a preformatted text | `IconButton` |
+| `Card` | the part: the frame of a panel drawn as a card (`<panel appearance="card">`); its title bar and its content are those of the panel | `Card`: `variant="outlined"`, for `appearance="elevated-card"` `variant="elevation"` |
+| `TLDatePicker`, `TLSelect`, `TLDropdownSelect`, `TLSegmentedChoice`, `TLChoiceGroup`, `TLTabBar`, `TLWindow`, `TLDialog`, `TLMenu`, `TLSnackbar`, `TLAlert`, `TLFormField`, `TLText`, `TLAppBar`, `TLBreadcrumb`, `TLSlider` | the control as a whole | the MUI counterpart, documented on each `Mui*Adapter.tsx` |
 | `TLFloatingAction` | the control as a whole: one action, several actions | `Fab` (`extended` when the action shows its label), `SpeedDial` with a `SpeedDialAction` per action (its label as tooltip) |
 
 The parts are described in [Parts: the atoms of the React UI](doc:view-layer/parts), the controls
@@ -488,7 +490,7 @@ kind of customer CSS has its place there:
 | Customer CSS | Place | Effect |
 |---|---|---|
 | the theme: `palette`, `typography`, `components.MuiX.styleOverrides`, `variants`; `styled`, `sx` and `css` of customer components | layer `mui`, automatically: the emotion cache of `tl-react-mui` writes every rule there | wins against the engine's stylesheets on the same element, whatever the specificity |
-| rules of the application's `css-class` names (`<card css-class="acmeGlass">`) | unlayered: a `<stylesheet>` without `layer` | wins against the engine and against MUI, e.g. the background of the MUI `Card` the card is rendered with |
+| rules of the application's `css-class` names (`<panel appearance="card" css-class="acmeGlass">`) | unlayered: a `<stylesheet>` without `layer` | wins against the engine and against MUI, e.g. the background of the MUI `Card` the panel is drawn with |
 | a global base stylesheet: resets, element selectors (`a`, `h1`, `body`) | a layer of its own between `tl` and `mui`: `layers="tl, acme-base, mui"` on the `ClientResources` instance and `layer="acme-base"` on the `<stylesheet>` | overrides the engine's element styles but not the MUI components, and not the `css-class` rules |
 
 A global base stylesheet left unlayered would override the MUI components as well: an element

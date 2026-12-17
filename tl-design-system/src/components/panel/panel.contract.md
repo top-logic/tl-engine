@@ -17,7 +17,7 @@ Das Control ist `TLPanel` (`ReactPanelControl`).
 | `buttonBar` | Kind, optional | Toolbar am Fuß (`tl-button-bar`, Knöpfe secondary) |
 | `expansionState` | `NORMALIZED` \| `MINIMIZED` \| `MAXIMIZED` \| `HIDDEN` | `data-tl-state~="minimized"`, `data-tl-state~="maximized"`; versteckt rendert nichts |
 | `showMinimize`, `showMaximize`, `showPopOut` | boolean | Kopfknöpfe (`tl-titlebar__buttons`, Part `Button`, `small`) |
-| `appearance` | `default` \| `card` \| `elevated-card` | `card`: die Wurzel trägt `tl-card` (Vertrag `card`); `elevated-card` zeichnet wie `card` — eine Karte schwebt nicht |
+| `appearance` | `default` \| `card` \| `elevated-card` | `card`: die Wurzel ist der Part `Card` und trägt `tl-card` (Vertrag `card`); `elevated-card` gibt dem Part `elevated` und zeichnet wie `card` — eine Karte schwebt nicht |
 | `hoverActions` | boolean | `tl-panel--hover-actions` |
 | `fullLine` | boolean | `tl-panel--full-line` |
 

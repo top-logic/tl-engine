@@ -24,6 +24,7 @@ import ProgressBarPart from './controls/progress/ProgressBarPart';
 import SpinnerPart from './controls/progress/SpinnerPart';
 import CopyButtonPart from './controls/button/CopyButtonPart';
 import ListboxPart from './controls/listbox/ListboxPart';
+import CardPart from './controls/card/CardPart';
 
 import TLTextInput from './controls/TLTextInput';
 import TLPasswordInput from './controls/TLPasswordInput';
@@ -133,6 +134,7 @@ registerPart('ProgressBar', ProgressBarPart);
 registerPart('Spinner', SpinnerPart);
 registerPart('Listbox', ListboxPart);
 registerPart('CopyButton', CopyButtonPart);
+registerPart('Card', CardPart);
 
 register('TLButton', TLButton);
 register('TLUploadButton', TLUploadButton);

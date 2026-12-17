@@ -1,8 +1,9 @@
 import {
   React, useTLState, useTLCommand, TLChild, useI18N, useFillHost, FillProvider, FillBarrier, FlowRegion, useFlowRegion,
   rootClassName, stateAttr,
-  ThemeIcon, ButtonDefaults, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, cardSurfaceClass, panelSurface, isInteractiveWithin,
-  useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps, useDisplayClass,
+  ThemeIcon, ButtonDefaults, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, panelSurface,
+  isInteractiveWithin, useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps,
+  useDisplayClass,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 
@@ -68,8 +69,8 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  *     container offers; capped at the available width, so the panel stays visible on a narrow
  *     screen)
  * - hoverActions: boolean (hide toolbar buttons until the panel is hovered or a button is focused)
- * - appearance: "default" | "card" | "elevated-card" (card draws the panel as a card (tl-card);
- *     elevated-card draws like card: a card lies in the page, only what floats above it casts a shadow)
+ * - appearance: "default" | "card" | "elevated-card" (card draws the panel with the part Card,
+ *     elevated-card as an elevated one, which only a design with a shadow for cards draws differently)
  * - toolbar: ChildDescriptor (a TLToolbar control, may be absent)
  * - buttonBar: ChildDescriptor (a TLToolbar control, may be absent)
  * - child: ChildDescriptor (absent while the panel is shown in a browser window of its own)
@@ -102,7 +103,8 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const alwaysFill = state.fill === true;
   const neverFill = state.fill === false;
   const hoverActions = state.hoverActions === true;
-  const card = state.appearance === 'card' || state.appearance === 'elevated-card';
+  const appearance = state.appearance as string | undefined;
+  const card = appearance === 'card' || appearance === 'elevated-card';
   const width = (state.width as string | undefined) ?? undefined;
   const errorMessage = state.errorMessage as string | undefined;
   const explanation = (state.explanation as string | undefined) ?? null;
@@ -174,6 +176,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const bodyFlowing = useFlowRegion() && !isMaximized;
   const floating = useFloatingFrame();
   const Button = usePart('Button');
+  const Card = usePart('Card');
 
   if (isHidden) {
     return null;
@@ -229,14 +232,12 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const minimizeLabel = isMinimized ? i18n['js.panel.restore'] : i18n['js.panel.minimize'];
   const maximizeLabel = isMaximized ? i18n['js.panel.restore'] : i18n['js.panel.maximize'];
 
-  return (
-    <div
-      id={controlId}
-      className={rootClassName(state, 'tl-panel', card && 'tl-card', card && cardSurfaceClass(surface.level),
-        fullLine && 'tl-panel--full-line', hoverActions && 'tl-panel--hover-actions', fillClass)}
-      data-tl-state={stateAttr(isMinimized && 'minimized', isMaximized && 'maximized')}
-      style={panelStyle}
-    >
+  const className = rootClassName(state, 'tl-panel', fullLine && 'tl-panel--full-line',
+    hoverActions && 'tl-panel--hover-actions', fillClass);
+  const stateWords = stateAttr(isMinimized && 'minimized', isMaximized && 'maximized');
+
+  const content = (
+    <>
       {hasHeader && (
         <div className="tl-titlebar" onDoubleClick={handleHeadDoubleClick} onClick={handleHeadClick}>
           {hasTitle && <h2 className="tl-titlebar__title tl-type-heading-sm" {...tooltipProps(explanation)}>{title}</h2>}
@@ -332,6 +333,19 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
           </div>
         </ButtonDefaults>
       )}
+    </>
+  );
+
+  // Drawn as a card, the root of the panel is the part Card. The root stays the same component in every state of the
+  // panel, so its content stays mounted.
+  return card ? (
+    <Card id={controlId} level={surface.level} elevated={appearance === 'elevated-card'} className={className}
+      data-tl-state={stateWords} style={panelStyle}>
+      {content}
+    </Card>
+  ) : (
+    <div id={controlId} className={className} data-tl-state={stateWords} style={panelStyle}>
+      {content}
     </div>
   );
 };

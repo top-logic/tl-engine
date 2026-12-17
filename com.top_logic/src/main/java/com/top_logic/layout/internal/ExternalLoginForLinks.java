@@ -135,8 +135,16 @@ public final class ExternalLoginForLinks {
 	 * To be called when the browser has returned. If the user is still anonymous and no
 	 * {@link ExternalLoginFailure} tells why, an uncompleted login is reported.
 	 * </p>
+	 * 
+	 * @param request
+	 *        The request opening the window, <code>null</code> if the window is created without a
+	 *        browser.
 	 */
 	public static void finishAttempt(HttpServletRequest request) {
+		if (request == null) {
+			// The window is not opened by a browser.
+			return;
+		}
 		HttpSession session = request.getSession(false);
 		if (!isAttempted(session)) {
 			return;

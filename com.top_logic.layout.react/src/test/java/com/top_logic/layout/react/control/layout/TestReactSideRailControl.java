@@ -56,9 +56,9 @@ public class TestReactSideRailControl extends TestCase {
 
 	/**
 	 * A click on the icon of a section opens the rail with the section expanded; a second click on
-	 * the shown section closes the rail. Both are the user's choice for the column.
+	 * the shown section collapses it, as its header does, and leaves the rail open.
 	 */
-	public void testStripOpensAndClosesTheRail() {
+	public void testStripOpensTheRailAndCollapsesTheSection() {
 		ReactSideRailControl rail = rail(false, Set.of());
 
 		show(rail, SOURCES);
@@ -68,10 +68,30 @@ public class TestReactSideRailControl extends TestCase {
 		assertEquals(List.of("expanded sources true", "column true", "open true"), _events);
 
 		show(rail, SOURCES);
-		assertFalse(rail.isOpen());
-		assertTrue("Closing keeps the section expanded.", rail.isExpanded(SOURCES));
-		assertEquals(List.of("expanded sources true", "column true", "open true", "column false", "open false"),
+		assertTrue("Collapsing a section does not close the rail.", rail.isOpen());
+		assertFalse(rail.isExpanded(SOURCES));
+		assertEquals(List.of("expanded sources true", "column true", "open true", "expanded sources false"),
 			_events);
+
+		show(rail, SOURCES);
+		assertTrue(rail.isOpen());
+		assertTrue("A click on the icon of a collapsed section expands it.", rail.isExpanded(SOURCES));
+	}
+
+	/**
+	 * A section without header cannot be collapsed: a click on its icon while it is shown closes the
+	 * rail, the only way left to close it from the strip.
+	 */
+	public void testStripClosesTheRailOfAHeadlessSection() {
+		ReactSideRailControl rail = new ReactSideRailControl(_context, Side.LEFT, true, 0, 280, true,
+			List.of(new Section(TASKS, "Tasks", null, 0, true, 0, text())), Set.of());
+
+		show(rail, TASKS);
+		assertFalse(rail.isOpen());
+		assertTrue("The section stays expanded.", rail.isExpanded(TASKS));
+
+		show(rail, TASKS);
+		assertTrue(rail.isOpen());
 	}
 
 	/**

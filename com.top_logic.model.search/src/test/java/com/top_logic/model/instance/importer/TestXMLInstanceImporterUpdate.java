@@ -30,14 +30,18 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.service.I18NConstants;
+import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLPrimitive;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.factory.TLFactory;
 import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.instance.exporter.ResolverByColumnAttribute;
 import com.top_logic.model.instance.exporter.XMLInstanceExporter;
 import com.top_logic.model.instance.importer.resolver.AccountResolver;
 import com.top_logic.model.instance.importer.resolver.InstanceResolver;
@@ -67,6 +71,8 @@ public class TestXMLInstanceImporterUpdate extends AbstractSearchExpressionTest 
 
 	private static final String TASK = "Task";
 
+	private static final String TEAM = "Team";
+
 	private int _nextId = 1;
 
 	private BufferingI18NLog _log;
@@ -76,7 +82,7 @@ public class TestXMLInstanceImporterUpdate extends AbstractSearchExpressionTest 
 	@Override
 	protected void tearDown() throws Exception {
 		try (Transaction tx = begin()) {
-			for (String type : List.of(PROJECT, MILESTONE, TASK)) {
+			for (String type : List.of(PROJECT, MILESTONE, TASK, TEAM)) {
 				for (TLObject object : all(type)) {
 					if (object.tValid()) {
 						object.tDelete();
@@ -646,6 +652,229 @@ public class TestXMLInstanceImporterUpdate extends AbstractSearchExpressionTest 
 
 		assertEquals(list(project, children(project, "milestones").get(0), null, null), result);
 		assertEquals(messages().toString(), 0, _log.getEntries().size());
+	}
+
+	/** Without update: a new owner gets its own parts, the existing ones stay where they are. */
+	public void testNewOwnerDoesNotTakePartsOfExistingObject() throws Exception {
+		TLObject p1 = importNew(project("P1", milestones(milestone("A", value("note", "old"))),
+			attribute("closing", milestone("End")))).get(0);
+		TLObject oldPart = children(p1, "milestones").get(0);
+		TLObject oldClosing = (TLObject) p1.tValueByName("closing");
+
+		List<TLObject> result = importNew(
+			project("Q", attribute("related", ref("a"), ref("end"))),
+			project("P2", milestones(identified("a", "A", value("note", "new"))),
+				attribute("closing", identified("end", "End"))));
+
+		assertEquals(messages().toString(), 0, _log.getEntries().size());
+		assertEquals(list(oldPart), p1.tValueByName("milestones"));
+		assertSame(oldClosing, p1.tValueByName("closing"));
+		assertEquals("old", oldPart.tValueByName("note"));
+
+		TLObject newPart = children(result.get(1), "milestones").get(0);
+		TLObject newClosing = (TLObject) result.get(1).tValueByName("closing");
+		assertNotSame(oldPart, newPart);
+		assertNotSame(oldClosing, newClosing);
+		assertEquals("new", newPart.tValueByName("note"));
+		assertEquals(list(newPart, newClosing), result.get(0).tValueByName("related"));
+		assertEquals(4, all(MILESTONE).size());
+	}
+
+	/** An object that is part of nothing becomes part of a new owner. */
+	public void testNewOwnerTakesFreeObject() throws Exception {
+		TLObject free = importNew(milestone("A")).get(0);
+
+		TLObject project = importNew(project("P", milestones(milestone("A")))).get(0);
+
+		assertEquals(list(free), project.tValueByName("milestones"));
+		assertEquals(list(free), all(MILESTONE));
+	}
+
+	/**
+	 * Owners in the same file do not share parts, also if the resolver finds objects of the running
+	 * import, and if the value of the first owner is not stored yet.
+	 */
+	public void testSamePartInSeveralNewOwners() throws Exception {
+		for (boolean delayed : new boolean[] { false, true }) {
+			String suffix = delayed ? "-delayed" : "";
+			String part = "A" + suffix;
+			setUpImporter(false, ModelService.getInstance().getFactory());
+			_importer.addResolver(MODULE + ":" + MILESTONE, new InstanceResolver() {
+				@Override
+				public TLObject resolve(I18NLog log, Object context, String kind, String id) {
+					return _importer.getAllImportedObjects().stream()
+						.filter(o -> o.tType() == type(MILESTONE) && id.equals(buildId(o))).findFirst().orElse(null);
+				}
+
+				@Override
+				public String buildId(TLObject obj) {
+					return (String) obj.tValueByName("name");
+				}
+			});
+			List<TLObject> result;
+			try (Transaction tx = begin()) {
+				result = _importer.importInstances(load(objects(
+					project("P1" + suffix, delayed ? milestones(milestone(part), ref("c")) : milestones(milestone(part))),
+					project("P2" + suffix, milestones(milestone(part), milestone(part))),
+					identified("c", "C" + suffix))));
+				tx.commit();
+			}
+
+			assertEquals(messages().toString(), 0, _log.getEntries().size());
+			assertEquals(delayed ? list(part, "C" + suffix) : list(part), names(children(result.get(0), "milestones")));
+			List<TLObject> second = children(result.get(1), "milestones");
+			assertEquals(list(part, part), names(second));
+			assertNotSame(second.get(0), second.get(1));
+			assertFalse(second.contains(children(result.get(0), "milestones").get(0)));
+		}
+	}
+
+	public void testTransientOwnerGetsOwnParts() throws Exception {
+		TLObject p1 = importNew(project("P1", milestones(milestone("A")))).get(0);
+		TLObject oldPart = children(p1, "milestones").get(0);
+
+		setUpImporter(false, TransientObjectFactory.INSTANCE);
+		TLObject p2 = _importer.importInstances(load(objects(project("P2", milestones(milestone("A")))))).get(0);
+
+		assertEquals(messages().toString(), 0, _log.getEntries().size());
+		TLObject newPart = children(p2, "milestones").get(0);
+		assertNotSame(oldPart, newPart);
+		assertTrue(newPart.tTransient());
+		assertEquals(list(oldPart), p1.tValueByName("milestones"));
+	}
+
+	/** The name of a group is unique in the database: no second group can be created. */
+	public void testPartWithUniqueDatabaseKey() throws Exception {
+		String group = "TestXMLInstanceImporterUpdate";
+		TLObject team = runTeamImport("T1", group);
+		assertEquals(messages().toString(), 0, _log.getEntries().size());
+		Object groups = team.tValueByName("groups");
+
+		try {
+			runTeamImport("T2", group);
+			fail("Must not create a second group.");
+		} catch (KnowledgeBaseException ex) {
+			// The database refuses the group the import has reported.
+		}
+
+		assertEquals(messages().toString(), 1, _log.getEntries().size());
+		BufferingI18NLog.Entry entry = _log.getEntries().get(0);
+		assertEquals(Level.ERROR, entry.getLevel());
+		assertEquals(com.top_logic.model.instance.importer.I18NConstants.KEY_OF_PART_NOT_UNIQUE__TYPE_ID_LOC_OWNER,
+			entry.getMessage().plain());
+		assertEquals("tl.accounts:Group", entry.getMessage().arguments()[0]);
+		assertEquals(group, entry.getMessage().arguments()[1]);
+		assertEquals(groups, team.tValueByName("groups"));
+		assertEquals(list(team), all(TEAM));
+	}
+
+	private TLObject runTeamImport(String team, String group) throws Exception {
+		setUpImporter(false, ModelService.getInstance().getFactory());
+		TLStructuredTypePart name = (TLStructuredTypePart) TLModelUtil.findPart(model(), "tl.accounts:Group#name");
+		_importer.addResolver("tl.accounts:Group",
+			new ResolverByColumnAttribute(name, (TLPrimitive) name.getType(), "Group", "name"));
+		try (Transaction tx = begin()) {
+			TLObject result = _importer.importInstances(load(objects(
+				"<object type='" + MODULE + ":" + TEAM + "'>" + value("name", team)
+					+ attribute("groups", "<object type='tl.accounts:Group' global-id='" + group + "'>"
+						+ value("name", group) + "</object>")
+					+ "</object>"))).get(0);
+			tx.commit();
+			return result;
+		}
+	}
+
+	/** A reference in a composition must not add an object to a second container. */
+	public void testReferenceToPartOfOtherObject() throws Exception {
+		importNew(project("P1", milestones(milestone("A"))));
+
+		for (TLFactory factory : List.of(ModelService.getInstance().getFactory(), TransientObjectFactory.INSTANCE)) {
+			assertOtherContainer(false, factory, "A", "P2", "P1", project("P2", milestones(globalRef("A"))));
+			assertOtherContainer(false, factory, "A", "P2", "P1",
+				project("P1", milestones(identified("a", "A"))), project("P2", milestones(ref("a"))));
+			assertOtherContainer(false, factory, "A", "P2", "P1",
+				project("P2", attribute("closing", ref("a"))), project("P1", milestones(identified("a", "A"))));
+
+			// Both owners are new.
+			assertOtherContainer(false, factory, "N", "P3", "P2",
+				identified("n", "N"), project("P2", milestones(ref("n"))), project("P3", milestones(ref("n"))));
+			assertOtherContainer(false, factory, "N", "P2", "P3",
+				project("P2", milestones(ref("n"))), project("P3", milestones(identified("n", "N"))));
+			assertOtherContainer(false, factory, "N", "P2", "P2",
+				project("P2", milestones(identified("n", "N")), attribute("closing", ref("n"))));
+		}
+
+		TLFactory factory = ModelService.getInstance().getFactory();
+		assertOtherContainer(true, factory, "A", "P2", "P1", project("P2", milestones(globalRef("A"))));
+		assertOtherContainer(true, factory, "A", "P2", "P1",
+			project("P2", milestones(globalRef("A"))), project("P1", milestones(milestone("A"))));
+		assertOtherContainer(true, factory, "A", "P2", "P1",
+			project("P1", milestones(identified("a", "A"))), project("P2", milestones(ref("a"))));
+		// Removed from its container, but added to two others.
+		assertOtherContainer(true, factory, "A", "P3", "P2", project("P1", attribute("milestones")),
+			project("P2", milestones(globalRef("A"))), project("P3", milestones(globalRef("A"))));
+	}
+
+	private void assertOtherContainer(boolean update, TLFactory factory, String part, String newOwner,
+			String currentOwner, String... objects) throws Exception {
+		setUpImporter(update, factory);
+		try (Transaction tx = begin()) {
+			_importer.importInstances(load(objects(objects)));
+			// Not committed.
+		}
+
+		assertEquals(messages().toString(), 1, _log.getEntries().size());
+		BufferingI18NLog.Entry entry = _log.getEntries().get(0);
+		assertEquals(Level.ERROR, entry.getLevel());
+		assertEquals(com.top_logic.model.instance.importer.I18NConstants.PART_HAS_OTHER_CONTAINER__OBJ_TYPE_LOC_OWNER_CURRENT,
+			entry.getMessage().plain());
+		Object[] arguments = entry.getMessage().arguments();
+		assertEquals(part, arguments[0]);
+		assertEquals(MODULE + ":" + MILESTONE, arguments[1]);
+		assertTrue(arguments[2].toString(), arguments[2].toString().contains("import.xml"));
+		assertEquals(newOwner, arguments[3]);
+		assertEquals(currentOwner, arguments[4]);
+	}
+
+	/** An object is moved by a local reference, if it is removed from its container. */
+	public void testMoveByLocalReference() throws Exception {
+		TLObject p1 = importNew(project("P1", milestones(milestone("A"), milestone("B")))).get(0);
+		List<TLObject> before = children(p1, "milestones");
+
+		List<TLObject> result = importUpdate(
+			project("P2", milestones(ref("a"))),
+			identified("a", "A"),
+			project("P1", attribute("closing", globalRef("B")), attribute("milestones")));
+
+		assertEquals(list(before.get(0)), result.get(0).tValueByName("milestones"));
+		assertEquals(list(), p1.tValueByName("milestones"));
+		assertSame(before.get(1), p1.tValueByName("closing"));
+		assertEquals(2, all(MILESTONE).size());
+	}
+
+	/** An object would be deleted together with its container, although it is referenced elsewhere. */
+	public void testReferenceToPartOfDeletedObject() throws Exception {
+		importNew(project("P1", milestones(milestone("A", attribute("steps", milestone("S"))))));
+
+		assertOtherContainer(true, ModelService.getInstance().getFactory(), "S", "P2", "A",
+			project("P1", attribute("milestones")), project("P2", milestones(globalRef("S"))));
+	}
+
+	public void testTopLevelForwardsReference() throws Exception {
+		List<TLObject> result = importNew(ref("a"), project("P", milestones(identified("a", "A"))));
+
+		assertEquals(children(result.get(1), "milestones").get(0), result.get(0));
+	}
+
+	public void testUnknownTopLevelReference() throws Exception {
+		setUpImporter(false, TransientObjectFactory.INSTANCE);
+		List<TLObject> result = _importer.importInstances(load(objects(ref("x"), project("P"))));
+
+		assertNull(result.get(0));
+		assertNotNull(result.get(1));
+		assertEquals(messages().toString(), 1, _log.getEntries().size());
+		assertEquals(com.top_logic.model.instance.importer.I18NConstants.UNRESOLVED_REFERENCE__ID_LOC,
+			_log.getEntries().get(0).getMessage().plain());
 	}
 
 	/** An object is exported with its values, also if it is referenced before its container. */

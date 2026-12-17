@@ -57,6 +57,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey5 NO_COUNTERPART_IN_EXISTING_OBJECT__REF_LOC_TYPE_ID_OBJLOC;
 
 	/**
+	 * @en The object of type "{0}" with ID "{1}" described at {2} cannot be created: "{3}" already has a part with the same key, and the database allows this key only once.
+	 */
+	public static ResKey4 KEY_OF_PART_NOT_UNIQUE__TYPE_ID_LOC_OWNER;
+
+	/**
+	 * @en The object "{0}" of type "{1}" referenced at {2} cannot become part of "{3}", because it is already part of "{4}". An object can be part of only one object.
+	 */
+	public static ResKey5 PART_HAS_OTHER_CONTAINER__OBJ_TYPE_LOC_OWNER_CURRENT;
+
+	/**
 	 * @en Failed to import object with ID "{0}" of type "{1}": {2}.
 	 */
 	public static ResKey3 FAILED_TO_IMPORT__ID_TYPE_MSG;

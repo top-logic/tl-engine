@@ -76,6 +76,18 @@
 				<generalization type="Milestone"/>
 			</generalizations>
 		</class>
+		<class name="Team">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<reference name="groups"
+					composite="true"
+					multiple="true"
+					type="tl.accounts:Group"
+				/>
+			</attributes>
+		</class>
 		<class name="Task">
 			<attributes>
 				<property name="name"

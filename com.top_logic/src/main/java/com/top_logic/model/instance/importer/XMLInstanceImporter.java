@@ -43,6 +43,9 @@ import com.top_logic.basic.io.binary.BinaryDataURI;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.dob.MOAttribute;
+import com.top_logic.dob.meta.MOIndex;
+import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.ModelKind;
@@ -110,6 +113,23 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 * @see #findSkipped(InstanceRefConf, TLStructuredTypePart)
 	 */
 	private final Map<String, GlobalRefConf> _skippedGlobalRefs = new HashMap<>();
+
+	/**
+	 * The places of all objects that this import has resolved as element of a composite reference.
+	 * 
+	 * <p>
+	 * The value of the reference may not be stored yet, if it contains a forwards reference. For an
+	 * object that was resolved through a reference, its container before is included.
+	 * </p>
+	 * 
+	 * @see #checkContainers()
+	 */
+	private final Map<TLObject, List<PartLocation>> _locationsByPart = new LinkedHashMap<>();
+
+	/**
+	 * @see #checkUniqueKeys()
+	 */
+	private final List<AdditionalPart> _additionalParts = new ArrayList<>();
 
 	private Resolvers _resolvers = new Resolvers(_log);
 
@@ -236,12 +256,24 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 * </p>
 	 * 
 	 * <p>
-	 * An {@link InstanceRefConf} to an object described within such an attribute value leads to the
-	 * corresponding existing object: An object described within a composition reference is searched
-	 * among the objects its existing owner currently has in this reference, in the same way as when
-	 * updating (see below). All other objects are resolved by their global ID. If there is no such
-	 * object, or it is not unique, an error is reported for the reference. Descriptions that are not
-	 * referenced are not resolved.
+	 * An object described within a composition reference of a newly created owner is an exception: An
+	 * existing object that is already part of another object stays there, and a new part is created.
+	 * The same holds for an object that the import has already added to another object.
+	 * </p>
+	 * 
+	 * <p>
+	 * With and without update, an {@link InstanceRefConf} or {@link GlobalRefConf} within a
+	 * composition reference adds exactly the referenced object. An error is reported, if this object
+	 * is still part of another composition reference after all values are stored.
+	 * </p>
+	 * 
+	 * <p>
+	 * An {@link InstanceRefConf} to an object described within the attribute values of an existing
+	 * object leads to the corresponding existing object: An object described within a composition
+	 * reference is searched among the objects its existing owner currently has in this reference, in
+	 * the same way as when updating (see below). All other objects are resolved by their global ID. If
+	 * there is no such object, or it is not unique, an error is reported for the reference.
+	 * Descriptions that are not referenced are not resolved.
 	 * </p>
 	 * 
 	 * <p>
@@ -330,7 +362,8 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 * 
 	 * @param objects
 	 *        The description of the objects to import.
-	 * @return The top-level objects that were present in the given configuration.
+	 * @return The top-level objects that were present in the given configuration, see
+	 *         {@link #importInstances(List)}.
 	 */
 	public List<TLObject> importInstances(ObjectsConf objects) {
 		for (ResolverDef def : objects.getResolvers().values()) {
@@ -345,16 +378,22 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	/**
 	 * Instantiates all given configurations.
 	 * 
-	 * @return The objects imported from the given configurations.
+	 * @return The objects imported from the given configurations. An entry is <code>null</code>, if
+	 *         its object could not be imported or its reference is unknown, which is reported as
+	 *         error. It is also <code>null</code>, without an error, if it refers to a part that an
+	 *         existing object does not have.
 	 */
 	public List<TLObject> importInstances(List<? extends ValueConf> configs) {
 		List<TLObject> result = new ArrayList<>();
+		Map<Integer, InstanceRefConf> forwards = new LinkedHashMap<>();
 		for (ValueConf config : configs) {
 			TLObject obj;
 			try {
 				obj = (TLObject) config.visit(this, null);
 			} catch (UnresolvedRef ex) {
+				// Retried below.
 				obj = null;
+				forwards.put(Integer.valueOf(result.size()), ex.getRef());
 			}
 			result.add(obj);
 		}
@@ -364,9 +403,158 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		}
 		_delayed.clear();
 
-		deleteRemovedChildren();
+		for (Entry<Integer, InstanceRefConf> forward : forwards.entrySet()) {
+			InstanceRefConf ref = forward.getValue();
+			try {
+				result.set(forward.getKey().intValue(), visit(ref, null));
+			} catch (UnresolvedRef ex) {
+				if (!isSkipped(ref)) {
+					reportUnresolved(ref);
+				}
+			}
+		}
+
+		checkUniqueKeys();
+		if (checkContainers()) {
+			deleteRemovedChildren();
+		} else {
+			// The import has failed, the container of an object is not well-defined.
+			_removedChildren.clear();
+		}
+		_locationsByPart.clear();
 
 		return result;
+	}
+
+	/**
+	 * Whether the given reference leads to the content of an existing object that is not updated.
+	 */
+	private boolean isSkipped(InstanceRefConf ref) {
+		return _skippedObjects.containsKey(ref.getId()) || _skippedGlobalRefs.containsKey(ref.getId());
+	}
+
+	/**
+	 * Reports parts that were created although the database does not allow a second object with the
+	 * same key.
+	 * 
+	 * <p>
+	 * Without this check, committing the import would fail with a database error that does not name
+	 * the object.
+	 * </p>
+	 */
+	private void checkUniqueKeys() {
+		for (AdditionalPart part : _additionalParts) {
+			TLObject existing = part.existing();
+			if (!hasSameUniqueKey(part.created(), existing)) {
+				continue;
+			}
+			TLObject container = existing.tContainer();
+			if (container == null) {
+				container = _locationsByPart.get(existing).get(0).owner();
+			}
+			ObjectConf config = part.config();
+			_log.error(I18NConstants.KEY_OF_PART_NOT_UNIQUE__TYPE_ID_LOC_OWNER.fill(config.getType(),
+				config.getGlobalId(), config.location(), MetaLabelProvider.INSTANCE.getLabel(container)));
+		}
+		_additionalParts.clear();
+	}
+
+	/**
+	 * Reports references in compositions that would add an object to a second container.
+	 * 
+	 * <p>
+	 * This is checked after all values are stored: only then it is decided, whether an object was
+	 * removed from its previous container. A container that the import deletes counts, too: its parts
+	 * are deleted with it.
+	 * </p>
+	 * 
+	 * @return Whether all objects have at most one container.
+	 */
+	private boolean checkContainers() {
+		boolean ok = true;
+		for (Entry<TLObject, List<PartLocation>> entry : _locationsByPart.entrySet()) {
+			if (entry.getValue().size() == 1) {
+				continue;
+			}
+			TLObject part = entry.getKey();
+			List<PartLocation> locations =
+				entry.getValue().stream().filter(location -> location.contains(part)).toList();
+			if (locations.size() <= 1) {
+				continue;
+			}
+
+			ok = false;
+			// The object belongs to the place where it was before, or where it is described.
+			PartLocation current =
+				locations.stream().filter(l -> l.ref() == null).findFirst().orElse(locations.get(0));
+			for (PartLocation location : locations) {
+				if (location != current && location.ref() != null) {
+					_log.error(I18NConstants.PART_HAS_OTHER_CONTAINER__OBJ_TYPE_LOC_OWNER_CURRENT.fill(
+						MetaLabelProvider.INSTANCE.getLabel(part), TLModelUtil.qualifiedName(part.tType()),
+						location.ref().location(), MetaLabelProvider.INSTANCE.getLabel(location.owner()),
+						MetaLabelProvider.INSTANCE.getLabel(current.owner())));
+				}
+			}
+		}
+		return ok;
+	}
+
+	/**
+	 * Remembers that the given object is an element of the given composite reference.
+	 * 
+	 * @param config
+	 *        The description of the element.
+	 */
+	private void addLocation(TLObject part, Storage storage, ValueConf config) {
+		List<PartLocation> locations = _locationsByPart.computeIfAbsent(part, x -> new ArrayList<>());
+		if (config instanceof ObjectConf) {
+			addLocation(locations, new PartLocation(storage.getOwner(), storage.getPart().getName(), null));
+			return;
+		}
+
+		if (locations.isEmpty()) {
+			TLReference reference = part.tContainerReference();
+			if (reference != null) {
+				locations.add(new PartLocation(part.tContainer(), reference.getName(), null));
+			}
+		}
+		addLocation(locations, new PartLocation(storage.getOwner(), storage.getPart().getName(), config));
+	}
+
+	private static void addLocation(List<PartLocation> locations, PartLocation location) {
+		if (locations.stream().noneMatch(location::isSamePlace)) {
+			locations.add(location);
+		}
+	}
+
+	private static boolean hasSameUniqueKey(TLObject created, TLObject existing) {
+		if (created.tTransient() || existing.tTransient()) {
+			return false;
+		}
+		MOStructure table = created.tTable();
+		if (!table.equals(existing.tTable())) {
+			return false;
+		}
+		for (MOIndex index : table.getIndexes()) {
+			if (index.isUnique() && index != table.getPrimaryKey() && hasSameKey(index, created, existing)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasSameKey(MOIndex index, TLObject created, TLObject existing) {
+		for (MOAttribute attribute : index.getAttributes()) {
+			if (attribute.isSystem()) {
+				// Branch and revision are the same for all current objects.
+				continue;
+			}
+			Object value = created.tGetData(attribute.getName());
+			if (value == null || !value.equals(existing.tGetData(attribute.getName()))) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -565,6 +753,9 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		try {
 			Object result = ref.visit(this, storage.getPart());
 			resolved.put(ref, result);
+			if (storage.isComposite() && result instanceof TLObject part) {
+				addLocation(part, storage, ref);
+			}
 			return result;
 		} finally {
 			_storage = before;
@@ -644,6 +835,11 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			if (_updateExisting) {
 				return importObject(ref, existing);
 			}
+			if (inComposition() && isPartOfOther(existing)) {
+				TLObject created = createObject(ref);
+				_additionalParts.add(new AdditionalPart(ref, created, existing));
+				return importObject(ref, created);
+			}
 			addObject(ref.getId(), existing);
 			skipContent(new ExistingObject(ref, existing));
 			return existing;
@@ -651,6 +847,18 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			_log.error(I18NConstants.FAILED_TO_IMPORT__ID_TYPE_MSG.fill(ref.getId(), ref.getType(), ExceptionUtil.reasonKey(ex)), ex);
 			return null;
 		}
+	}
+
+	/**
+	 * Whether the given object must not become the value of the currently resolved composite
+	 * reference, because it would be taken away from its container.
+	 */
+	private boolean isPartOfOther(TLObject existing) {
+		if (_locationsByPart.containsKey(existing)) {
+			return true;
+		}
+		TLObject container = existing.tContainer();
+		return container != null && container != _storage.getOwner();
 	}
 
 	/**
@@ -1080,6 +1288,46 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 */
 	private record ChildKey(String kind, String id) {
 		// Pure value.
+	}
+
+	/**
+	 * A part that was created, because the existing object with the same global ID is part of another
+	 * object.
+	 * 
+	 * @param config
+	 *        The description of the part.
+	 * @param created
+	 *        The new part.
+	 * @param existing
+	 *        The object that was found by the global ID of the description.
+	 */
+	private record AdditionalPart(ObjectConf config, TLObject created, TLObject existing) {
+		// Pure value.
+	}
+
+	/**
+	 * A composite reference that contains an object.
+	 * 
+	 * @param owner
+	 *        The object that has the composite reference.
+	 * @param attribute
+	 *        The name of the composite reference.
+	 * @param ref
+	 *        The reference that adds the object, <code>null</code>, if the object is described there,
+	 *        or was there before the import.
+	 */
+	private record PartLocation(TLObject owner, String attribute, ValueConf ref) {
+
+		boolean isSamePlace(PartLocation other) {
+			return owner == other.owner && attribute.equals(other.attribute);
+		}
+
+		/**
+		 * Whether the given object is currently stored here.
+		 */
+		boolean contains(TLObject part) {
+			return asCollection(owner.tValueByName(attribute)).contains(part);
+		}
 	}
 
 	/**

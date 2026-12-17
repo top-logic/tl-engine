@@ -26,6 +26,12 @@
 
 <p>If a key occurs more than once in a composition reference of a container, in the file or among the existing objects, it is ambiguous. The import then writes a warning to the log, creates all objects of the file with this key and deletes the existing ones with this key. Objects with a unique key are updated as usual.</p>
 
+<h3>Parts of new objects</h3>
+
+<p>Without <code class="hljs inlineCode">update: true</code>, a new object never takes a part away from another object. If the file describes a new project with a milestone <em>Design</em> and another project already has a milestone with this key, the existing milestone stays in its project and the new project receives a milestone of its own. An existing object that is not part of any other object is used as it is. If the database allows the key only once, the import reports an error.</p>
+
+<p>With and without <code class="hljs inlineCode">update: true</code>, a <code class="hljs inlineCode">ref</code> or <code class="hljs inlineCode">global-ref</code> in a composition reference adds exactly the referenced object. The import reports an error if this object would then be part of two objects. With <code class="hljs inlineCode">update: true</code>, an object is moved if the file also describes the composition reference of its previous container without it.</p>
+
 <h3>References to existing objects</h3>
 
 <p>Without <code class="hljs inlineCode">update: true</code>, the file can describe further objects within an object that already exists, for example the milestones of an existing project. If another object of the file refers to such a milestone with <code class="hljs inlineCode">ref</code>, it receives the corresponding existing milestone. The milestone is searched by its key among the current milestones of the existing project. The existing project and its milestones are not changed.</p>

@@ -26,6 +26,12 @@
 
 <p>Kommt ein Schlüssel in einer Kompositionsreferenz eines Containers mehrfach vor, in der Datei oder unter den vorhandenen Objekten, ist er mehrdeutig. Der Import schreibt dann eine Warnung in das Log, legt alle Objekte der Datei mit diesem Schlüssel neu an und löscht die vorhandenen mit diesem Schlüssel. Objekte mit eindeutigem Schlüssel werden wie gewohnt aktualisiert.</p>
 
+<h3>Teile neuer Objekte</h3>
+
+<p>Ohne <code class="hljs inlineCode">update: true</code> nimmt ein neues Objekt einem anderen Objekt nie einen Teil weg. Beschreibt die Datei ein neues Projekt mit einem Meilenstein <em>Design</em> und hat ein anderes Projekt bereits einen Meilenstein mit diesem Schlüssel, bleibt der vorhandene Meilenstein in seinem Projekt, und das neue Projekt erhält einen eigenen Meilenstein. Ein vorhandenes Objekt, das nicht Teil eines anderen Objekts ist, wird unverändert verwendet. Lässt die Datenbank den Schlüssel nur einmal zu, meldet der Import einen Fehler.</p>
+
+<p>Mit und ohne <code class="hljs inlineCode">update: true</code> fügt ein <code class="hljs inlineCode">ref</code> oder <code class="hljs inlineCode">global-ref</code> in einer Kompositionsreferenz genau das referenzierte Objekt hinzu. Der Import meldet einen Fehler, wenn dieses Objekt danach Teil von zwei Objekten wäre. Mit <code class="hljs inlineCode">update: true</code> wird ein Objekt verschoben, wenn die Datei auch die Kompositionsreferenz seines bisherigen Containers ohne dieses Objekt beschreibt.</p>
+
 <h3>Referenzen auf vorhandene Objekte</h3>
 
 <p>Ohne <code class="hljs inlineCode">update: true</code> kann die Datei innerhalb eines bereits vorhandenen Objekts weitere Objekte beschreiben, z.B. die Meilensteine eines vorhandenen Projekts. Verweist ein anderes Objekt der Datei mit <code class="hljs inlineCode">ref</code> auf einen solchen Meilenstein, erhält es den entsprechenden vorhandenen Meilenstein. Der Meilenstein wird über seinen Schlüssel unter den aktuellen Meilensteinen des vorhandenen Projekts gesucht. Das vorhandene Projekt und seine Meilensteine werden nicht geändert.</p>

@@ -318,7 +318,7 @@ public class ChangeEntryJournalPersistancyHandler implements
 	 * @param aMap
 	 *        The Map of the dataObject to be filled.
 	 * @param res
-	 *        A ResultSet based on a DO_STORAGE.
+	 *        A ResultSet based on JOURNAL_ATTRIBUTE_PRE or JOURNAL_ATTRIBUTE_POST.
 	 * @param nameIndex
 	 *        of resultSet's name-entry
 	 */

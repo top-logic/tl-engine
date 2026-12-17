@@ -855,8 +855,6 @@ public class TestFlexWrapper extends BasicTestCase {
      * Main fucntion for direct execution.
      */
     public static void main(String[] args) {
-        // Testcase will fail when calling this without dropping
-        //              TRUNCATE TABLE DO_STORAGE;
         // SHOW_TIME             = true;     // for debugging
         // KBSetup.CREATE_TABLES = false;    // for debugging
 

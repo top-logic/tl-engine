@@ -60,7 +60,7 @@ public class NewStruct extends GenericMethod {
 
 		if (arguments.length != type.size() + 1) {
 			throw new TopLogicException(I18NConstants.ERROR_ARGUMENT_COUNT_MISMATCH__EXPECTED_ACTUAL_EXPR
-				.fill(type, arguments.length, this));
+				.fill(type, arguments.length - 1, this));
 		}
 
 		return new StructValue(type, Arrays.copyOfRange(arguments, 1, arguments.length));
